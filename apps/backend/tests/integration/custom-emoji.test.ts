@@ -15,7 +15,6 @@ function pngImage(): Promise<Buffer> {
     .toBuffer()
 }
 
-/** A one-frame GIF that declares a `side`×`side` canvas in a few dozen bytes. */
 function hugeCanvasGif(side: number): Buffer {
   const gif = Buffer.from(
     "474946383961" + "00000000" + "800000" + "000000ffffff" + "2c00000000" + "00000000" + "00" + "02024c0100" + "3b",
@@ -25,7 +24,6 @@ function hugeCanvasGif(side: number): Buffer {
   return gif
 }
 
-/** Frames of noise share nothing, so the animation stays heavy however hard it is compressed. */
 function noiseAnimation(frameCount: number): Promise<Buffer> {
   return sharp({
     create: {

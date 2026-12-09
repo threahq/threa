@@ -1,4 +1,3 @@
-/** One request the fake received: the Web API method, its form parameters and the bearer token, if any. */
 export interface FakeSlackCall {
   method: string
   params: Record<string, string>
@@ -11,19 +10,14 @@ type Reply = (params: Record<string, string>, token: string | null) => unknown
 export interface FakeSlack {
   baseUrl: string
   calls: FakeSlackCall[]
-  /** Answers every call of `method` with `reply(params, token)` until replaced. */
   route: (method: string, reply: Reply) => void
-  /** Answers the next call of `method` with `body` (HTTP 200 unless given), ahead of its route; first in, first out. */
   replyOnce: (method: string, body: unknown, status?: number) => void
-  /** Answers the next call of `method` with HTTP 429 and `Retry-After: <seconds>`. */
   rateLimitNext: (method: string, retryAfterSeconds: number) => void
-  /** Sends `X-OAuth-Scopes: <scopes>` with every answer from now on, as Slack does for the calling token; null stops. */
   grantScopes: (scopes: string | null) => void
   callsOf: (method: string) => FakeSlackCall[]
   stop: () => Promise<void>
 }
 
-/** A real HTTP server on an ephemeral port, standing in for `https://slack.com` (INV-48: no mocked client). */
 export function startFakeSlack(): FakeSlack {
   const calls: FakeSlackCall[] = []
   const routes = new Map<string, Reply>()

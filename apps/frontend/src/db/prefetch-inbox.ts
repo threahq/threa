@@ -2,11 +2,6 @@ import type { StreamEvent } from "@threahq/types"
 import type { SlotCarrier } from "@/lib/slots"
 import { transactionDone } from "./sqlite-mirror/idb-reads"
 
-/**
- * What the service worker fetched to warm one account's database, as the
- * server sent it: an intent the app applies against the rows it holds then,
- * never a row image.
- */
 export type PrefetchPayload =
   | {
       kind: "streamBootstrap"
@@ -23,19 +18,12 @@ export type PrefetchPayload =
       around: SlotCarrier & { events: StreamEvent[] }
     }
 
-/** Its own database and version, so queueing a prefetch never opens, let alone upgrades, an account database. */
 const INBOX_DATABASE = "threa-sw-inbox"
 const ENTRIES_STORE = "entries"
 const BY_DATABASE_INDEX = "dbName"
 
-/**
- * Per account database, after coalescing to one entry per stream and kind. A
- * push queues at most two, so this holds twenty streams' warm-up for an app
- * nobody opens; older ones only precede the boot's own sync.
- */
 export const PREFETCH_INBOX_MAX_ENTRIES = 40
 
-/** Past it a prefetch is dropped unapplied: the boot's own sync is fresher, and nothing tapped it in time. */
 export const PREFETCH_INBOX_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 interface InboxRow {
@@ -48,7 +36,6 @@ export interface InboxEntry {
   payload: PrefetchPayload
 }
 
-/** One tab drains a database's inbox at a time, so no entry lands after a later one. */
 export function prefetchInboxLockName(dbName: string): string {
   return `${INBOX_DATABASE}:${dbName}`
 }
@@ -77,11 +64,6 @@ async function withInbox<T>(mode: IDBTransactionMode, run: (entries: IDBObjectSt
 
 const nothing = () => undefined
 
-/**
- * Queues after every earlier prefetch for `dbName`. It supersedes the queued
- * one of its stream and kind, and past {@link PREFETCH_INBOX_MAX_ENTRIES} the
- * oldest go: a prefetch is a warm-up, so dropping one loses nothing local.
- */
 export function appendPrefetch(dbName: string, payload: PrefetchPayload): Promise<void> {
   return withInbox("readwrite", (entries) => {
     const kept: IDBValidKey[] = []
@@ -102,7 +84,6 @@ export function appendPrefetch(dbName: string, payload: PrefetchPayload): Promis
   })
 }
 
-/** Every prefetch queued for `dbName`, oldest first. */
 export function queuedPrefetches(dbName: string): Promise<InboxEntry[]> {
   return withInbox("readonly", (entries) => {
     const index = entries.index(BY_DATABASE_INDEX)
@@ -120,7 +101,6 @@ export function deletePrefetches(keys: readonly number[]): Promise<void> {
   })
 }
 
-/** Drops every prefetch queued for `dbName`. */
 export function discardPrefetches(dbName: string): Promise<void> {
   return withInbox("readwrite", (entries) => {
     const queued = entries.index(BY_DATABASE_INDEX).openKeyCursor(dbName)

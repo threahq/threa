@@ -17,7 +17,6 @@ import {
   type OrgWorkspaceEnsureRequest,
   type WorkspaceSettings,
   type WorkspaceRoleSlug,
-  type WorkspaceTier,
 } from "@threahq/types"
 import { WorkspaceSettingsRepository } from "../workspace-settings"
 import { HttpError, isUniqueViolation } from "../../lib/errors"
@@ -29,7 +28,6 @@ import { AvatarUploadRepository } from "./avatar-upload-repository"
 import type { AvatarService } from "./avatar-service"
 import { processWorkspaceIcon } from "./workspace-icon-image"
 
-/** Type-checked against the interface so renaming the setting breaks the build (INV-33). */
 const BILLING_TIMEZONE_KEY = "billingTimezone" satisfies keyof WorkspaceSettings
 
 function deriveSlugFromEmail(email: string): string {
@@ -47,7 +45,6 @@ export interface CreateWorkspaceParams {
   email: string
   userName: string
   setupCompleted?: boolean
-  /** The creator's IANA timezone; seeds the workspace's billing boundary. */
   timezone?: string
 }
 
@@ -88,10 +85,6 @@ export class WorkspaceService {
     return WorkspaceRepository.list(this.pool, { workosUserId })
   }
 
-  /**
-   * The region owns the name once the workspace exists. The event both reaches open clients and
-   * drives `WorkspaceIdentitySyncHandler`, which mirrors name and icon into the control-plane registry.
-   */
   async renameWorkspace(workspaceId: string, name: string): Promise<Workspace> {
     return withTransaction(this.pool, async (client) => {
       const workspace = await WorkspaceRepository.updateName(client, workspaceId, name)
@@ -136,14 +129,6 @@ export class WorkspaceService {
     return workspace
   }
 
-  /**
-   * Create a workspace from a control-plane instruction.
-   * Accepts a pre-generated ID and slug — skips invite validation and slug generation
-   * since the control-plane already handled those.
-   *
-   * Idempotent: if the workspace already exists (e.g. control-plane retrying after
-   * its local DB commit failed), returns the existing workspace instead of failing.
-   */
   async createWorkspaceFromControlPlane(params: {
     id: string
     name: string
@@ -151,7 +136,6 @@ export class WorkspaceService {
     ownerWorkosUserId: string
     ownerEmail: string
     ownerName: string
-    /** The creator's IANA zone; seeds the workspace's billing boundary. */
     timezone?: string
   }): Promise<Workspace> {
     try {
@@ -186,8 +170,6 @@ export class WorkspaceService {
         return ws
       })
     } catch (error) {
-      // Idempotency guard: if this exact workspace PK already exists, return it.
-      // Only catch PK collisions — slug or other constraint violations are real errors.
       if (isUniqueViolation(error, "workspaces_pkey")) {
         const existing = await WorkspaceRepository.findById(this.pool, params.id)
         if (existing) return existing
@@ -196,12 +178,6 @@ export class WorkspaceService {
     }
   }
 
-  /**
-   * Ensure an unclaimed org workspace exists with an unclaimed user for each person. A person
-   * resolves to the user their external identity already maps to, else to the user with their
-   * email, else to a new user; their identity then maps to that user. Repeat calls are no-ops for
-   * people already present.
-   */
   async ensureOrgWorkspaceFromControlPlane(params: OrgWorkspaceEnsureRequest): Promise<void> {
     const { workspaceId: wsId, people } = params
     await withTransaction(this.pool, async (client) => {
@@ -211,8 +187,6 @@ export class WorkspaceService {
         slug: params.slug,
         tier: params.tier,
       })
-      // Serializes concurrent ensures for this workspace, so the find-or-insert per person below
-      // never creates the same person twice.
       await WorkspaceRepository.findByIdForUpdate(client, wsId)
 
       const identities = people.flatMap((person) => (person.externalIdentity ? [person.externalIdentity] : []))
@@ -246,11 +220,6 @@ export class WorkspaceService {
     })
   }
 
-  /**
-   * Bind a claimer to their regional user and, for the first claimer, make them the owner. The
-   * workspace lock serializes this against ensures and removals; every step converges, so a replay,
-   * or a self-heal that bound the user first, ends in the same state.
-   */
   async claimOrgWorkspaceFromControlPlane(params: OrgWorkspaceClaimRequest): Promise<void> {
     const { workspaceId: wsId, workosUserId, email, name, role } = params
     await withTransaction(this.pool, async (client) => {
@@ -289,12 +258,6 @@ export class WorkspaceService {
     })
   }
 
-  /**
-   * Hand the workspace's unclaimed user with this email to `workosUserId`, so a person the workspace
-   * already knows signs in as that user instead of a duplicate. `role`, when given, replaces the
-   * user's role in the same write. Null when there is none to bind; the caller then creates the user
-   * as it would have anyway.
-   */
   async bindUnclaimedUser(
     client: Querier,
     params: { workspaceId: string; workosUserId: string; email: string; role?: WorkspaceRoleSlug }
@@ -343,10 +306,6 @@ export class WorkspaceService {
         setupCompleted: params.setupCompleted,
       })
 
-      // The owner's zone is the workspace's money boundary until an admin says
-      // otherwise. Seeded here because `users.setup_completed` defaults to true —
-      // a workspace creator never runs `completeUserSetup`, so this is the only
-      // point in the create flow where their timezone is known.
       if (params.timezone && isValidIanaTimezone(params.timezone)) {
         await WorkspaceSettingsRepository.insertOverrideIfAbsent(client, id, BILLING_TIMEZONE_KEY, params.timezone)
       }
@@ -396,16 +355,6 @@ export class WorkspaceService {
     })
   }
 
-  /**
-   * Idempotently ensure a regional `users` row exists for a confirmed member.
-   * Drives the same creation path as invite-accept (system stream + outbox
-   * fan-out) so a self-healed user is indistinguishable from a normally
-   * provisioned one. `setupCompleted: false` routes them through first-run
-   * setup, which fills in the details the failed sync never delivered.
-   *
-   * Concurrent first requests race on the `(workspace_id, workos_user_id)`
-   * unique constraint; the loser re-reads and returns the winner (INV-20).
-   */
   async ensureUserProvisioned(params: {
     workspaceId: string
     workosUserId: string
@@ -509,15 +458,10 @@ export class WorkspaceService {
 
   async removeUser(workspaceId: string, userId: string): Promise<void> {
     return withTransaction(this.pool, async (client) => {
-      // An org-workspace ensure holds this lock while it links identities, so it can never link one
-      // to a user this removal deletes.
       await WorkspaceRepository.findByIdForUpdate(client, workspaceId)
       await UserApiKeyRepository.revokeAllByUser(client, workspaceId, userId)
       await UserRepository.remove(client, workspaceId, userId)
       await UserExternalIdentityRepository.deleteForUser(client, workspaceId, userId)
-      // Read state is user-private truth; drop it on account removal (same tx).
-      // stream_members is orphaned here rather than deleted, so this is the
-      // user-lifecycle cleanup site, not a mirror of a membership delete.
       await ReadStateRepository.deleteForUser(client, workspaceId, userId)
       await UserDeviceContextRepository.delete(client, workspaceId, userId)
 
@@ -558,7 +502,6 @@ export class WorkspaceService {
     workspaceId: string,
     params: { name?: string; slug?: string; timezone: string; locale: string }
   ): Promise<User> {
-    // Phase 1: Fast reads
     const { user, orgId } = await withClient(this.pool, async (client) => {
       const user = await UserRepository.findById(client, workspaceId, userId)
       if (!user) {
@@ -573,18 +516,12 @@ export class WorkspaceService {
       return { user, orgId }
     })
 
-    // Phase 2: External API call — no DB connection held
     const preferEmailSlug = await this.shouldPreferEmailSlug(orgId, user.email)
 
-    // Phase 3: Transaction with retry on slug collision.
-    // generateUniqueSlug checks availability within the transaction, but a concurrent
-    // transaction can claim the same slug before our COMMIT. The UNIQUE constraint
-    // catches this — retry with a fresh check so the next attempt sees the committed slug.
     const MAX_SLUG_ATTEMPTS = 3
     for (let attempt = 1; ; attempt++) {
       try {
         return await withTransaction(this.pool, async (client) => {
-          // Re-read user inside transaction to get fresh slug (Phase 1 value may be stale)
           const currentUser = await UserRepository.findById(client, workspaceId, userId)
           if (!currentUser || currentUser.setupCompleted) {
             throw new HttpError("User setup already completed", { status: 400, code: "SETUP_ALREADY_COMPLETED" })
@@ -635,12 +572,6 @@ export class WorkspaceService {
     }
   }
 
-  /**
-   * Refresh the user's device timezone as reported by a connected client
-   * (socket heartbeat / workspace join). No-ops without an outbox event when
-   * the stored value already matches, so the frequent reporters stay cheap.
-   * Returns the updated user, or null when nothing changed.
-   */
   async refreshUserTimezone(userId: string, workspaceId: string, timezone: string): Promise<User | null> {
     return withTransaction(this.pool, async (client) => {
       const updated = await UserRepository.updateTimezoneIfChanged(client, workspaceId, userId, timezone)
@@ -681,11 +612,6 @@ export class WorkspaceService {
     })
   }
 
-  /**
-   * Set or clear the caller's cosmetic status. `emoji`/`text`/`expiresAt` are
-   * passed straight through (clearing = all null), so the user-row write and
-   * the `workspace_user:updated` broadcast stay in one transaction (INV-7).
-   */
   async setUserStatus(
     userId: string,
     workspaceId: string,
@@ -711,13 +637,6 @@ export class WorkspaceService {
     })
   }
 
-  /**
-   * Pause or resume the caller's notifications independently of their status
-   * ("pause for an hour" / "until I turn it back on"). The user-row write and
-   * the `workspace_user:updated` broadcast stay in one transaction (INV-7) so
-   * the do-not-disturb badge appears on every device atomically. A non-null
-   * `until` is a timed pause; `null` means indefinite.
-   */
   async setNotificationPause(userId: string, workspaceId: string, pause: { until: Date | null }): Promise<User> {
     return withTransaction(this.pool, async (client) => {
       const updated = await UserRepository.update(client, workspaceId, userId, {
@@ -737,7 +656,6 @@ export class WorkspaceService {
     })
   }
 
-  /** Resume the caller's notifications, clearing any manual pause. */
   async clearNotificationPause(userId: string, workspaceId: string): Promise<User> {
     return withTransaction(this.pool, async (client) => {
       const updated = await UserRepository.update(client, workspaceId, userId, {
@@ -758,16 +676,13 @@ export class WorkspaceService {
   }
 
   async uploadAvatar(userId: string, workspaceId: string, buffer: Buffer): Promise<User> {
-    // Phase 1: Verify user exists and capture current avatar for replacement tracking
     const user = await UserRepository.findById(this.pool, workspaceId, userId)
     if (!user) {
       throw new HttpError("User not found", { status: 404, code: "USER_NOT_FOUND" })
     }
 
-    // Phase 2: Upload raw buffer to S3 (single fast PUT, no processing)
     const rawS3Key = await this.avatarService.uploadRaw({ buffer, workspaceId, userId })
 
-    // Phase 3: Create upload tracking row and enqueue job
     const uploadId = avatarUploadId()
     try {
       await AvatarUploadRepository.insert(this.pool, {
@@ -797,7 +712,6 @@ export class WorkspaceService {
       const currentUser = await UserRepository.findById(client, workspaceId, userId)
       oldAvatarUrl = currentUser?.avatarUrl ?? null
 
-      // Delete any in-flight upload rows — racing workers will see their row gone and skip
       await AvatarUploadRepository.deleteByUserId(client, workspaceId, userId)
 
       const result = await UserRepository.update(client, workspaceId, userId, {

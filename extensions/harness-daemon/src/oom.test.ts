@@ -167,12 +167,10 @@ describe("typeBrief", () => {
       logged,
       deps: {
         capture: () => text,
-        classify: (captured: string) =>
-          captured.includes("Enter to confirm")
-            ? ("safe-dialog" as const)
-            : captured.includes("❯ ")
-              ? ("idle" as const)
-              : ("working" as const),
+        classify: (captured: string) => {
+          if (captured.includes("Enter to confirm")) return "safe-dialog" as const
+          return captured.includes("❯ ") ? ("idle" as const) : ("working" as const)
+        },
         type: (_paneId: string, line: string) => {
           typed.push(line)
           return true

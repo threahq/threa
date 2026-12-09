@@ -12,16 +12,8 @@ import { UserRepository } from "../workspaces"
 import { PersonaRepository, AgentSessionRepository } from "../agents"
 import * as dbModule from "../../db"
 
-// Phase 2.3d (N-4): the claim response carries an inline context handle — the
-// last messages preceding the trigger from the invocation's own stream, so an
-// external runner gets the conversation it was invoked into without a second
-// round-trip. Scoping is per-location (INV-62): the invocation's stream IS the
-// grant, with thread access resolving through the root — never the bot's
-// standing channel grants and never a direct stream_members filter.
-
 function createResponse() {
   const payloads: unknown[] = []
-  // setAuditSubjects / auditSkip write to res.locals in the claim handler.
   const res = { locals: {} as Record<string, unknown> } as Response
   res.status = mock(() => res) as unknown as Response["status"]
   res.json = mock((body: unknown) => {
@@ -56,7 +48,6 @@ function historyMessage(overrides: Partial<Message>): Message {
 }
 
 function arrangeClaim(params: { stream: Stream | null; surrounding?: Message[]; streamIsE2e?: boolean }) {
-  // The invocation lands in a thread; access resolves through the root channel.
   const invocation = {
     id: "binv_1",
     workspaceId: "ws_1",
@@ -86,7 +77,6 @@ function arrangeClaim(params: { stream: Stream | null; surrounding?: Message[]; 
     completedAt: null,
   }
 
-  // Presence fan-out no-ops (no granted streams) so the claim path stays focused.
   spyOn(BotChannelAccessRepository, "getGrantedStreamIds").mockResolvedValue([])
   spyOn(BotRepository, "findById").mockResolvedValue({
     id: "bot_1",
@@ -199,7 +189,6 @@ describe("claimBotInvocation context handle", () => {
 
     await handlers.claimBotInvocation(req, res)
 
-    // The window mirrors the enclave's assignment cap (30 before the trigger).
     expect(findSurrounding.mock.calls[0]?.slice(1)).toEqual(["ws_1", "msg_trigger", "stream_thread", 30, 0])
     const data = (payloads[0] as { data: Record<string, unknown> }).data
     expect(data.context).toEqual({
@@ -224,7 +213,6 @@ describe("claimBotInvocation context handle", () => {
           createdAt: "2026-06-12T08:01:00.000Z",
         },
         {
-          // Another bot's message is conversational input, not this runner's own output.
           messageId: "msg_3",
           role: "user",
           authorId: "bot_2",
@@ -252,15 +240,11 @@ describe("claimBotInvocation context handle", () => {
     const data = (payloads[0] as { data: Record<string, unknown> }).data
     const context = data.context as { messages: { messageId: string }[] }
     expect(context.messages.map((m) => m.messageId)).toEqual(["msg_1"])
-    // The location is the grant: a stream_members or bot-channel-grant filter
-    // would silently drop thread context (membership ≠ access).
     expect(isMember).not.toHaveBeenCalled()
     expect(isStreamAccessibleForBot).not.toHaveBeenCalled()
   })
 
   it("withholds context entirely for an E2E stream — no plaintext history leaves the enclave path", async () => {
-    // The delivery verdict (Phase 2.4a) is the withhold predicate: an E2E
-    // stream is never `plaintext` for a third-party bot, grant or no grant.
     const { handlers, req, findSurrounding } = arrangeClaim({
       stream: threadStream,
       streamIsE2e: true,

@@ -27,7 +27,6 @@ export interface Activity {
   workspaceId: string
   userId: string
   activityType: string
-  /** Null only for saved_reminder rows fired by standalone (message-less) saved items. */
   streamId: string | null
   messageId: string | null
   actorId: string
@@ -39,7 +38,6 @@ export interface Activity {
   emoji: string | null
 }
 
-/** A row flipped from unread to read by a mark-read UPDATE (its RETURNING content). */
 export interface ClearedActivity {
   activityId: string
   streamId: string | null
@@ -54,15 +52,12 @@ export interface InsertActivityParams {
   workspaceId: string
   userId: string
   activityType: string
-  /** Null only for saved_reminder rows fired by standalone (message-less) saved items. */
   streamId: string | null
   messageId: string | null
-  /** User/persona/bot/system id of the actor whose action produced this row. */
   actorId: string
   actorType: string
   context?: Record<string, unknown>
   isSelf?: boolean
-  /** Required when activityType === "reaction"; NULL for all other types. */
   emoji?: string | null
 }
 
@@ -75,25 +70,13 @@ export interface InsertActivityBatchParams {
   actorId: string
   actorType: string
   context?: Record<string, unknown>
-  /**
-   * Mark these rows as the user's own activity. Self rows are inserted already
-   * read so they show in the feed without inflating unread counts.
-   */
   isSelf?: boolean
-  /**
-   * Recipients whose read watermark already covers this message. Their rows are
-   * inserted already read (read_at = NOW()) so an activity for a message the user
-   * has already read never resurfaces as unread — the same born-read treatment as
-   * self rows, applied per user rather than to the whole batch.
-   */
   readUserIds?: ReadonlySet<string>
-  /** Required when activityType === "reaction"; NULL for all other types. */
   emoji?: string | null
 }
 
 const MENTION_TYPES = [...MENTION_ACTIVITY_TYPES]
 
-/** Column list for user_activity; single source of truth for SELECT lists */
 const USER_ACTIVITY_COLUMNS =
   "id, workspace_id, user_id, activity_type, stream_id, message_id, actor_id, actor_type, context, read_at, created_at, is_self, emoji"
 
@@ -115,12 +98,6 @@ function mapRowToActivity(row: ActivityRow): Activity {
   }
 }
 
-/**
- * Rows whose stream is sealed (archived itself or under an archived ancestor)
- * leave the feed and the badge counts while the seal holds, and come back
- * when it lifts: archival writes nothing to `user_activity`. Rows with no
- * stream (standalone saved reminders) always pass.
- */
 const STREAM_NOT_SEALED = sql.raw(`(user_activity.stream_id IS NULL OR NOT EXISTS (
   SELECT 1 FROM streams s
   WHERE s.id = user_activity.stream_id
@@ -128,28 +105,10 @@ const STREAM_NOT_SEALED = sql.raw(`(user_activity.stream_id IS NULL OR NOT EXIST
     AND ${effectivelyArchivedSql("s")}
 ))`)
 
-/**
- * Rows on a stream the reader can no longer read (removed from its private root, a doc's share
- * revoked) leave the feed and the counts, and come back with access: losing access writes nothing
- * to `user_activity`. Rows with no stream pass.
- */
 function streamReadableSql(workspaceId: string, userId: string): QueryConfig {
   return composeSql`(user_activity.stream_id IS NULL OR ${streamAccessPredicateSql(workspaceId, userId, "user_activity.stream_id")})`
 }
 
-/**
- * Pick the ON CONFLICT target for the given activity type. Reactions dedup by
- * (workspace, user, message, actor, emoji); most other types dedup by
- * (workspace, user, message, type, actor). Both are partial unique indexes —
- * the WHERE clause is required so Postgres can match the conflict target to
- * the correct index.
- *
- * `saved_reminder` is intentionally excluded from the non-reaction dedup index
- * (see migration 20260417200220) because the firing service is already
- * idempotent via `reminder_sent_at IS NULL`, and each save-then-remind
- * lifecycle should produce a distinct feed row. For that type we emit a plain
- * INSERT with no ON CONFLICT clause.
- */
 function conflictClauseFor(activityType: string) {
   if (activityType === ActivityTypes.REACTION) {
     return sql.raw(
@@ -157,8 +116,6 @@ function conflictClauseFor(activityType: string) {
     )
   }
   if (activityType === ActivityTypes.SAVED_REMINDER || activityType === ActivityTypes.MISSED_CALL) {
-    // Both carry a null message_id, so the (…, message_id, …) dedup arbiter can
-    // never match — emit a plain INSERT and let every occurrence mint a row.
     return sql.raw("")
   }
   return sql.raw(
@@ -170,8 +127,6 @@ export const ActivityRepository = {
   async insert(db: Querier, params: InsertActivityParams): Promise<Activity | null> {
     const id = activityId()
     const isSelf = params.isSelf ?? false
-    // Self rows are inserted already read so they show in the feed without
-    // inflating unread counts.
     const readAt = isSelf ? new Date() : null
     const emoji = params.emoji ?? null
     const result = await db.query<ActivityRow>(sql`
@@ -202,13 +157,6 @@ export const ActivityRepository = {
     return result.rows[0] ? mapRowToActivity(result.rows[0]) : null
   },
 
-  /**
-   * Batch insert activities for multiple users sharing the same message context.
-   * Single UNNEST query replaces N sequential inserts. ON CONFLICT deduplicates.
-   *
-   * When `isSelf` is true, rows are inserted already read (read_at = NOW()) so
-   * the user's own activity shows in the feed without inflating unread counts.
-   */
   async insertBatch(db: Querier, params: InsertActivityBatchParams): Promise<Activity[]> {
     if (params.userIds.length === 0) return []
 
@@ -216,8 +164,6 @@ export const ActivityRepository = {
     const contextJson = JSON.stringify(params.context ?? {})
     const isSelf = params.isSelf ?? false
     const emoji = params.emoji ?? null
-    // read_at is per-row: self rows are always born read; non-self rows are born
-    // read only for recipients whose watermark already covers this message.
     const nowIso = new Date().toISOString()
     const readAt = params.userIds.map((userId) => (isSelf || params.readUserIds?.has(userId) ? nowIso : null))
 
@@ -284,13 +230,6 @@ export const ActivityRepository = {
     return result.rows.map(mapRowToActivity)
   },
 
-  /**
-   * Per-stream mention counts, per-stream total counts, and workspace-wide total
-   * — one GROUP BY with FILTER, limited to streams the reader can still read.
-   *
-   * Self rows are excluded because they're inserted already read; this keeps
-   * the filter explicit and defensive against any future change to that invariant.
-   */
   async countUnreadGrouped(
     db: Querier,
     userId: string,
@@ -309,8 +248,6 @@ export const ActivityRepository = {
         AND ${STREAM_NOT_SEALED}
       GROUP BY stream_id
     `)
-    // Access is checked in a second query over just the streams holding unread rows: folded into
-    // the count, the predicate inflates the plan enough to trip JIT compilation at a few thousand rows.
     const readable = await listAccessibleStreamIds(
       db,
       workspaceId,
@@ -375,19 +312,6 @@ export const ActivityRepository = {
     return row ? { activityId: row.activity_id, streamId: row.stream_id } : null
   },
 
-  /**
-   * Mark a user's unread activity rows read for specific messages — the
-   * message-granular coupling for conversation reads: marking a conversation
-   * read clears exactly its messages' activity, never the stream's other
-   * topics (contrast `markStreamAsRead`, the whole-stream open coupling).
-   */
-  /**
-   * Of `messageIds`, which ones `@`-mentioned `userId` — the Mine-lens signal
-   * (board `buildBoardPosts`). One batched presence read (INV-56), index-backed by
-   * the non-reaction dedup key on (workspace, user, message, type, actor)
-   * (mention is non-reaction).
-   * Workspace-scoped (INV-8); `ActivityTypes.MENTION`, not a literal (INV-33).
-   */
   async findMentionedMessageIds(
     db: Querier,
     workspaceId: string,
@@ -468,15 +392,6 @@ export const ActivityRepository = {
     return result.rows.map((row) => ({ activityId: row.activity_id, streamId: row.stream_id }))
   },
 
-  /**
-   * Of `activityIds`, which are still unread — under FOR SHARE, as the
-   * activity:created publisher's ordering barrier against activity:read: a row
-   * can be read (and its activity:read logged) between the source transaction's
-   * commit and the publish. The share lock serializes the two — a concurrent
-   * read UPDATE blocks until this transaction commits, so the sync log orders
-   * created before read; a read committed first shows up here as already read
-   * and the stale creation is never published.
-   */
   async findStillUnreadIds(db: Querier, workspaceId: string, activityIds: string[]): Promise<Set<string>> {
     if (activityIds.length === 0) return new Set()
     const result = await db.query<{ id: string }>(sql`
@@ -489,11 +404,6 @@ export const ActivityRepository = {
     return new Set(result.rows.map((row) => row.id))
   },
 
-  /**
-   * One activity row owned by `userId`, plus whether its stream is currently
-   * sealed. Plain read (no lock): delayed push delivery re-reads it on every
-   * attempt and must never block the mark-read UPDATE.
-   */
   async findForUser(
     db: Querier,
     workspaceId: string,
@@ -511,13 +421,6 @@ export const ActivityRepository = {
     return row ? { activity: mapRowToActivity(row), streamSealed: !row.stream_not_sealed } : null
   },
 
-  /**
-   * Delete the reaction activity row for a specific (message, actor, emoji).
-   * Removes exactly what `processReactionAdded` would have created for that
-   * emoji — the author's notification row and the reactor's self row are
-   * scoped by user_id so both are deleted together here.
-   * Returns deleted rows so the caller can emit compensating socket events.
-   */
   async deleteReactionForEmoji(
     db: Querier,
     params: { workspaceId: string; messageId: string; actorId: string; emoji: string }

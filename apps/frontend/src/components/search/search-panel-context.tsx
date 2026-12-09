@@ -5,34 +5,19 @@ import { capture } from "@/lib/analytics/posthog"
 import type { SearchRefinement } from "@threahq/types"
 
 interface OpenSearchOptions {
-  /** Seed the search input (e.g. text carried over from the quick switcher). */
   query?: string
 }
 
 interface SearchPanelContextValue {
-  /** Desktop only — true while the sidebar is in search mode. */
   isOpen: boolean
-  /** The current search query (shared so reopening the panel restores it). */
   query: string
   setQuery: (query: string) => void
-  /** Committed refinements, oldest first; each is a removable chip. */
   refines: SearchRefinement[]
   setRefines: (refines: SearchRefinement[]) => void
-  /** Result the user last opened — drives the active row styling. */
   activeResultId: string | null
   setActiveResultId: (id: string | null) => void
-  /**
-   * Open workspace search. Desktop: switches the sidebar into search mode
-   * (pinning it if collapsed). Mobile: navigates to the full-page search view.
-   */
   openSearch: (options?: OpenSearchOptions) => void
-  /** Leave search mode and return the sidebar to the stream list. */
   closeSearch: () => void
-  /**
-   * The mounted panel registers how to focus its input so `openSearch` can
-   * refocus it when the panel is already open (mod+shift+f after focus
-   * wandered elsewhere). Pass null on unmount.
-   */
   registerFocusHandler: (handler: (() => void) | null) => void
 }
 
@@ -55,8 +40,6 @@ export function SearchPanelProvider({ workspaceId, children }: { workspaceId: st
     (options?: OpenSearchOptions) => {
       capture("search_opened")
       if (isMobile) {
-        // Mobile gets the full-page experience (mirrors memory/file explorer).
-        // The sidebar overlay would otherwise sit on top of the page.
         collapse()
         const params = new URLSearchParams()
         if (options?.query) params.set("q", options.query)
@@ -71,13 +54,9 @@ export function SearchPanelProvider({ workspaceId, children }: { workspaceId: st
         setActiveResultId(null)
       }
       setIsOpen(true)
-      // Search lives in the sidebar — make sure it's actually visible.
-      // togglePinned resolves collapsed/preview → pinned on desktop.
       if (state !== "pinned") {
         togglePinned()
       }
-      // Already-open panel: refocus the input (first open is handled by the
-      // panel's own autoFocus — no handler is registered yet at that point).
       focusInputRef.current?.()
     },
     [isMobile, collapse, navigate, workspaceId, state, togglePinned]

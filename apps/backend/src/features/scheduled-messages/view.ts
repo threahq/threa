@@ -1,15 +1,6 @@
 import type { ScheduledMessageView } from "@threahq/types"
 import type { ScheduledMessage } from "./repository"
 
-/**
- * Wire shape for a scheduled-message row. `editActiveUntil` exposes the
- * worker fence so the frontend can render a "currently being edited"
- * affordance across devices.
- *
- * Unlike saved-messages we do NOT denormalize a live message snapshot —
- * `contentJson` and `contentMarkdown` are already canonical on the scheduled
- * row itself (it IS the draft). The frontend renders directly from these.
- */
 export function toScheduledMessageView(row: ScheduledMessage): ScheduledMessageView {
   return {
     id: row.id,

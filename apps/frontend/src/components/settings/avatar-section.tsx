@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { SETTING_CONTROL_HEIGHT } from "./setting-primitives"
 import { toast } from "sonner"
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024
 
 interface AvatarSectionProps {
   workspaceId: string
@@ -27,7 +27,6 @@ export function AvatarSection({ workspaceId, userName, avatarUrl }: AvatarSectio
     const file = e.target.files?.[0]
     if (!file) return
 
-    // Reset input so the same file can be re-selected
     e.target.value = ""
 
     if (file.size > MAX_FILE_SIZE) {

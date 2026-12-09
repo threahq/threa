@@ -20,12 +20,6 @@ export const DateFilterList = forwardRef<SuggestionListRef, DateFilterListProps>
   const [filterType, setFilterType] = useState<DateFilterType>("after")
   const listRef = useRef<SuggestionListRef>(null)
 
-  // Calendar is closed explicitly via:
-  // - User selects a date (handleDateSelect)
-  // - User presses Escape (onKeyDown handler)
-  // - Popover closes entirely (parent handles via onExit)
-  // We don't close on items change to avoid jarring UX when typing while calendar is open
-
   const { refs, floatingStyles } = useFloating({
     placement: placement ?? "bottom-start",
     middleware: [offset(4), flip(), shift({ padding: 8 })],
@@ -77,7 +71,6 @@ export const DateFilterList = forwardRef<SuggestionListRef, DateFilterListProps>
           setShowCalendar(false)
           return true
         }
-        // Calendar handles its own keyboard navigation
         return false
       }
       return listRef.current?.onKeyDown(event) ?? false

@@ -1,18 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { createChannel, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * User-journey e2e for board⇄timeline draft sharing (the 2026-08-06 staging
- * rework). Each test is a naive user's flow, asserted at the surface — no
- * implementation reach-ins beyond what a user can see.
- *
- * 1. A half-typed timeline reply is pick-up-able from the conversation's card
- *    on the board, and continuing there works.
- * 2. Stashing on the board STICKS: the resting button stops advertising, the
- *    reopened composer is empty, and the pile still offers the row.
- * 3. Sending a fast-typed message never leaves a stray draft behind.
- */
-
 function workspaceIdFrom(page: Page): string {
   const match = page.url().match(/\/w\/(ws_[a-z0-9]+)/i)
   if (!match) throw new Error(`No workspace id in url ${page.url()}`)
@@ -45,7 +33,7 @@ test.describe("draft sharing across surfaces", () => {
   test("a half-typed timeline reply is picked up from the board and continues there", async ({ page }) => {
     const composer = page.locator("[data-editor-zone='main'] [contenteditable='true']").last()
     await typeInto(page, composer, "I think we should wait until the")
-    await page.waitForTimeout(900) // debounce persists it
+    await page.waitForTimeout(900)
 
     await page.goto(`/w/${workspaceId}/board?lens=all`)
     await page
@@ -55,8 +43,6 @@ test.describe("draft sharing across surfaces", () => {
     const boardComposer = page.locator("[contenteditable='true']").last()
     await expect(boardComposer).toBeFocused({ timeout: 10_000 })
 
-    // The pile offers the timeline draft as "From elsewhere"; picking it lands
-    // the content here with no error toast (take-over, never a refusal).
     await page
       .getByRole("button", { name: /drafts/i })
       .last()
@@ -68,7 +54,6 @@ test.describe("draft sharing across surfaces", () => {
       timeout: 10_000,
     })
 
-    // Continuing the thought works in place.
     const continued = page.locator("[contenteditable='true']").last()
     await continued.click()
     await page.keyboard.press("End")

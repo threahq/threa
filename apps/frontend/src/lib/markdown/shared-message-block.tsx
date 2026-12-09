@@ -12,28 +12,12 @@ import { useMarkdownBlockContext } from "./markdown-block-context"
 interface SharedMessagePointerBlockProps {
   streamId: string
   messageId: string
-  /** Author name parsed from the markdown link text; used as a pre-hydration fallback. */
   authorName: string
-  /**
-   * The conversation the message was shared from, when the pointer carries one
-   * (share originated on a board card / conversation panel). Reopens the source
-   * in that conversation's side panel; absent pointers link to the home-stream
-   * permalink as before.
-   */
   conversationId?: string
-  /** Source revision the pointer pins, parsed off the href; null = unpinned. */
   version: number | null
-  /** Span of the pinned revision the pointer renders; null = the whole message. */
   range: ContentRange | null
 }
 
-/**
- * Renders the inline pointer card for a sharedMessage node when a message body
- * passes through markdown rendering (i.e. the timeline, thread panel, and any
- * other surface that consumes `contentMarkdown`). The in-composer card lives
- * in `SharedMessageView` (a TipTap NodeView); both route through the shared
- * resolver hook + `SharedMessageCardBody` so cache + render behavior matches.
- */
 export function SharedMessagePointerBlock({
   streamId,
   messageId,
@@ -64,9 +48,6 @@ export function SharedMessagePointerBlock({
 
   if (!workspaceId) return card
 
-  // A conversation-origin pointer reopens the source in its conversation panel
-  // (resolved under the clicking viewer's own access — the panel self-guards);
-  // otherwise the card links to the message's home-stream permalink as before.
   const target = conversationId
     ? buildConversationPanelPath(workspaceId, conversationId, messageId)
     : `/w/${workspaceId}/s/${streamId}?m=${messageId}`
@@ -78,7 +59,6 @@ export function SharedMessagePointerBlock({
   )
   if (!unsharedFlavor || !carryingMessageId) return link
 
-  // The prompt's button sits beside the Link, never inside it (INV-40).
   return (
     <div>
       {link}

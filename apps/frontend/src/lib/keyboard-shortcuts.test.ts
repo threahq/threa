@@ -49,7 +49,6 @@ describe("detectConflicts", () => {
 
   it("excludes disabled shortcuts from conflict detection", () => {
     const conflicts = detectConflicts({ formatBold: "none", toggleSidebar: "mod+b" })
-    // formatBold is disabled, so mod+b is only used by toggleSidebar — no conflict
     expect(conflicts.get("mod+b")).toBeUndefined()
   })
 })
@@ -105,10 +104,8 @@ describe("parse and format bindings", () => {
 
 describe("getEffectiveEditorBindings", () => {
   it("excludes editor bindings that conflict with global app shortcuts", () => {
-    // User binds toggleSidebar to mod+b — formatBold should be excluded
     const bindings = getEffectiveEditorBindings({ toggleSidebar: "mod+b" })
     expect(bindings.formatBold).toBeUndefined()
-    // Other editor shortcuts unaffected
     expect(bindings.formatItalic).toBe("mod+i")
   })
 
@@ -143,7 +140,6 @@ describe("sidebarQuickJump shortcut", () => {
     expect(detectConflicts({ toggleSidebar: "mod+2" })).toEqual(
       new Map([["mod+2", [QUICK_JUMP_ACTION_ID, "toggleSidebar"]]])
     )
-    // The range follows a rebound modifier.
     expect(detectConflicts({ [QUICK_JUMP_ACTION_ID]: "alt+1", toggleSidebar: "alt+9" })).toEqual(
       new Map([["alt+9", [QUICK_JUMP_ACTION_ID, "toggleSidebar"]]])
     )
@@ -153,7 +149,6 @@ describe("sidebarQuickJump shortcut", () => {
     const event = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init)
     expect(quickJumpSlotFromEvent(event({ key: "1", metaKey: true }), "mod+1")).toBe(1)
     expect(quickJumpSlotFromEvent(event({ key: "7", ctrlKey: true }), "mod+1")).toBe(7)
-    // Alt rewrites the character on macOS; the physical key still decides.
     expect(quickJumpSlotFromEvent(event({ key: "™", code: "Digit2", altKey: true }), "alt+1")).toBe(2)
     expect(quickJumpSlotFromEvent(event({ key: "1" }), "mod+1")).toBeNull()
     expect(quickJumpSlotFromEvent(event({ key: "1", metaKey: true, shiftKey: true }), "mod+1")).toBeNull()
@@ -167,7 +162,6 @@ describe("sidebarQuickJump shortcut", () => {
     expect(capture({ key: "2", altKey: true })).toBe("alt+1")
     expect(capture({ key: "Meta", metaKey: true })).toBeNull()
     expect(capture({ key: "k", metaKey: true })).toBeNull()
-    // A bare digit would hijack typing.
     expect(capture({ key: "1" })).toBeNull()
   })
 })
@@ -219,20 +213,24 @@ describe("pane shortcuts", () => {
 
   it("should match Alt bindings by physical key when Alt rewrites the character", () => {
     platform("MacIntel")
-    // ⌥W types "∑" and ⌥[ types a curly quote on a US Mac.
     expect(matchesKeyBinding(key({ key: "∑", code: "KeyW", altKey: true }), "alt+w")).toBe(true)
     expect(matchesKeyBinding(key({ key: "“", code: "BracketLeft", altKey: true }), "alt+[")).toBe(true)
     expect(matchesKeyBinding(key({ key: "ˇ", code: "KeyT", altKey: true, shiftKey: true }), "alt+shift+t")).toBe(true)
     expect(matchesKeyBinding(key({ key: "≥", code: "Period", altKey: true }), "alt+.")).toBe(true)
-    // ⌥8 types "[" on a Swedish Mac; that's typing, not Alt+[.
     expect(matchesKeyBinding(key({ key: "[", code: "Digit8", altKey: true }), "alt+[")).toBe(false)
-    // Without Alt the character decides, so Dvorak and friends keep their letters.
     expect(matchesKeyBinding(key({ key: "w", code: "Comma", metaKey: true }), "mod+w")).toBe(true)
+  })
+
+  it("should not match mod+[ when AltGr types [ on a Nordic layout", () => {
+    platform("Win32")
+    expect({
+      altGr: matchesKeyBinding(key({ key: "[", code: "Digit8", ctrlKey: true, altKey: true }), "mod+["),
+      ctrlBracket: matchesKeyBinding(key({ key: "[", code: "BracketLeft", ctrlKey: true }), "mod+["),
+    }).toEqual({ altGr: false, ctrlBracket: true })
   })
 
   it("should leave characters ⌥ types on a Mac to the composer", () => {
     platform("MacIntel")
-    // ⌥ on the bracket keys types "[" and "]" on an Italian Mac.
     expect(matchesKeyBinding(key({ key: "[", code: "BracketLeft", altKey: true }), "alt+[")).toBe(false)
     expect(matchesKeyBinding(key({ key: "]", code: "BracketRight", altKey: true }), "alt+]")).toBe(false)
     expect(keyEventToBinding(key({ key: "[", code: "Digit8", altKey: true }))).toBeNull()
@@ -244,11 +242,9 @@ describe("pane shortcuts", () => {
       ["MacIntel", { metaKey: true }],
     ] as const) {
       platform(name)
-      // Swedish §, where a US layout has another character.
       expect(keyEventToBinding(key({ key: "§", code: "Backquote", ...modifier }))).toBe("mod+§")
       expect(detectConflicts({ nextPane: "mod+§" }).get("mod+§")).toEqual(["toggleSidebar", "nextPane"])
     }
-    // AltGr reports Control with Alt, and keeps what it types.
     platform("Win32")
     const altGrE = key({ key: "€", code: "KeyE", ctrlKey: true, altKey: true })
     expect(keyEventToBinding(altGrE)).toBe("mod+alt+€")

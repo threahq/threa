@@ -6,10 +6,6 @@ import { useLiveDocTitle } from "@/components/docs/use-live-doc-title"
 import type { DocEmbedAttrs } from "./doc-embed-extension"
 import { stampNodeAttrs } from "./stamp-node-attrs"
 
-/**
- * In-editor doc chip. A node inserted without a title (a pasted doc link) gets the doc's real name
- * written back, so serialization carries it instead of the generic "Doc".
- */
 export function DocEmbedView({ node, editor, getPos }: NodeViewProps) {
   const attrs = node.attrs as DocEmbedAttrs
   const { workspaceId } = useParams<{ workspaceId: string }>()

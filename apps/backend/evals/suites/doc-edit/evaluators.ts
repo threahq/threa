@@ -1,10 +1,3 @@
-/**
- * Doc Edit Evaluators
- *
- * Deterministic checks on the readback: whether the turn wrote, how many
- * writes it applied, which sections moved, and that each write carried a reason.
- */
-
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { DocEditOutput, DocEditExpected, DocSectionChange } from "./types"
 import { DOC_EDIT_ACCURACY_GATE } from "./config"
@@ -31,7 +24,6 @@ function verdict(name: string, failure: string | null): EvaluatorResult {
   return { name, score: failure ? 0 : 1, passed: !failure, details: failure ?? undefined }
 }
 
-/** Evaluators that only judge a turn expected to write: skipped otherwise, failed on a task error. */
 function writeCaseEvaluator(
   name: string,
   failure: (output: DocEditOutput, expected: DocEditExpected) => string | null
@@ -60,7 +52,6 @@ export const writeDecisionEvaluator: Evaluator<DocEditOutput, DocEditExpected> =
   },
 }
 
-/** One applied write per request; a retry after `not_found` still lands exactly one. */
 export const singleWriteEvaluator = writeCaseEvaluator("single-write", (output) => {
   if (output.writeCount === 1) return null
   const kinds = [

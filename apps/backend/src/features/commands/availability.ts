@@ -1,7 +1,6 @@
 import type { Pool } from "pg"
 import {
   BotInvocationCapabilities,
-  BotRuntimeKinds,
   BotRuntimeStatuses,
   BotTypes,
   ASIDE_COMMAND,
@@ -38,14 +37,6 @@ import {
   SPAWN_THINKING_ARG,
 } from "./catalog"
 
-/**
- * How long held presence stands without a refresh. The supervisor re-posts it
- * every watch pass (60s); five missed passes is a supervisor that stopped, and
- * the commands it advertised would have nothing left to deliver them. Scoped to
- * held presence on purpose: a session that speaks for itself posts presence on
- * change, not on a timer, so the same check would hide a live agent that has
- * been quiet for an hour.
- */
 const SUPERVISOR_HELD_PRESENCE_TTL_MS = 5 * 60_000
 
 export function supervisorHeldPresenceExpired(presence: BotRuntimeInstance, nowMs = Date.now()): boolean {
@@ -68,24 +59,17 @@ export type ResolvedCommand =
 
 export interface RuntimeCommandTarget {
   botId: string
-  /** The live runtime's kind — drives kind-specific invocation routing (e.g. stop/reconnect capability). */
   runtimeKind: BotRuntimeKind
   rootStreamId: string
   activeStreamId: string
   responseStreamId: string
   targetInstanceId: string
   targetRuntimeSessionId: string
-  /** Whether this user may invoke the target through mention routing for dedupe. */
   supportsMentionable: boolean
-  /** Lowercased canonical names the runtime currently advertises. */
   advertisedCommandNames: ReadonlySet<string>
-  /** Thinking levels the runtime supports for the current model. Empty = runtime did not advertise. */
   advertisedThinkingLevels: readonly string[]
-  /** Model suggestions the runtime advertises for autocomplete. Empty = runtime did not advertise. */
   advertisedModelSuggestions: readonly CommandArgumentSuggestion[]
-  /** Runtimes the linked session can hand `/spawn` off to, each carrying its own models and levels. */
   advertisedSpawnRuntimes: readonly CommandArgumentSuggestion[]
-  /** The runtime a `/spawn` that names none lands on, so its lists are the ones offered up front. */
   advertisedSpawnDefault: string | null
 }
 
@@ -159,8 +143,6 @@ export class CommandAvailabilityService {
     if (!projected) return []
     const asideHost = canHostAside(projected)
     if (stream.originWorkspaceId) {
-      // A shared channel's copy offers only `/aside`: any other command's effects
-      // would stay on this side, unseen by the host, while an aside belongs here.
       return listClientActionCommandInfos()
         .filter((info) => isClientActionAvailableInStream(info, stream, { asideHost }))
         .map((info) => ({ info, executionKind: CommandKinds.CLIENT_ACTION }))
@@ -207,7 +189,6 @@ export class CommandAvailabilityService {
 
 async function isServerCommandAvailableInStream(name: string, stream: Stream, db: Querier): Promise<boolean> {
   if (name === REPLIES_COMMAND) return isRepliesAvailableInStream(db, stream)
-  // Its message is written as plaintext, so a sealed stream never offers it.
   if (name === THREAD_COMMAND) return stream.e2eEnabled !== true && isRepliesAvailableInStream(db, stream)
   if (name !== "invite") return true
   if (stream.type === StreamTypes.CHANNEL) return true
@@ -216,11 +197,6 @@ async function isServerCommandAvailableInStream(name: string, stream: Stream, db
   return root?.type === StreamTypes.CHANNEL
 }
 
-/**
- * Client-action commands are gated per host stream. `/aside` follows the create
- * path's own rules (host type, no E2E host, `canHostAside`) so the palette never
- * offers an aside the server would refuse — and never inside an aside.
- */
 export function isClientActionAvailableInStream(
   info: CommandInfo,
   stream: Stream,
@@ -262,10 +238,6 @@ async function resolveRuntimeCommandTarget(
     instanceId: link.instanceId,
   })
   if (!presence) return null
-  // Session-control is for runtimes that drive a long-lived linked session
-  // (Pi natively, the Claude Code channel via tmux, the Hermes connector via
-  // its Runs API, an SDK-built custom runtime through its actuator). Each gates the surfaced command set on what
-  // it advertises in `sessionControlCommands`.
   if (resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking === "none") return null
   if (presence.status !== BotRuntimeStatuses.AVAILABLE && presence.status !== BotRuntimeStatuses.BUSY) return null
   if (supervisorHeldPresenceExpired(presence)) return null
@@ -285,8 +257,6 @@ async function resolveRuntimeCommandTarget(
     responseStreamId: stream.id,
     targetInstanceId: link.instanceId,
     targetRuntimeSessionId: link.runtimeSessionId,
-    // Mirror BotRepository.findInvocableByIds: the composite must choose the
-    // same trigger as the later message outbox so their idempotency keys match.
     supportsMentionable:
       botHasCapability(bot, BotInvocationCapabilities.MENTIONABLE) &&
       (bot.type === BotTypes.SHARED || bot.ownerUserId === params.userId),
@@ -301,7 +271,6 @@ async function resolveRuntimeCommandTarget(
   }
 }
 
-/** A capability array is whatever the runtime sent; anything that isn't a string is dropped. */
 function toStrings(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : []
 }
@@ -321,12 +290,6 @@ function toSuggestion(entry: unknown): CommandArgumentSuggestion | null {
   return suggestion
 }
 
-/**
- * A spawn runtime carries the models and thinking levels of ITS binary, read on
- * the runtime's machine — a Claude desk spawning Pi offers Pi's list. They ride
- * along as the suggestion's own args so the picker can switch lists when the
- * typed runtime changes.
- */
 function resolveAdvertisedSpawnRuntimes(presence: BotRuntimeInstance): readonly CommandArgumentSuggestion[] {
   const raw = presence.capabilities.spawnRuntimes
   if (!Array.isArray(raw)) return []
@@ -362,8 +325,6 @@ function applyAdvertisedSuggestions(info: CommandInfo, target: RuntimeCommandTar
   }
   if (info.name === "spawn" && target.advertisedSpawnRuntimes.length > 0) {
     const withRuntimes = withArgSuggestions(info, "runtime", target.advertisedSpawnRuntimes)
-    // The overrides start out on the runtime a bare `/spawn` lands on; naming a
-    // runtime swaps in that suggestion's own args.
     const fallback = target.advertisedSpawnRuntimes.find((one) => one.value === target.advertisedSpawnDefault)
     return (fallback?.args ?? []).reduce(
       (carried, arg) => withArgSuggestions(carried, arg.name, arg.suggestions ?? []),
@@ -385,12 +346,6 @@ function withArgSuggestions(
   }
 }
 
-/**
- * Lowercased intersection of the canonical Pi session-control commands with
- * what the runtime currently advertises. Empty set means "not supported".
- * Returning the intersection (instead of a plain boolean) lets the caller
- * surface exactly the commands the runtime can actually handle.
- */
 export function resolveAdvertisedSessionControlCommandNames(presence: BotRuntimeInstance): ReadonlySet<string> {
   if (presence.capabilities.supportsSessionControlCommands !== true) return new Set()
   const advertised = presence.capabilities.sessionControlCommands

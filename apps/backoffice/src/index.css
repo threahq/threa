@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Switzer body/UI and Commit Mono data/code, self-hosted like the main app — admin visitor IPs stay first-party */
 @font-face {
   font-family: "Switzer";
   src: url("/fonts/switzer.woff2") format("woff2");
@@ -32,13 +31,6 @@
   font-style: normal;
 }
 
-/*
- * Threa Backoffice — same golden-thread theme as the main app, slimmed of the
- * chat-specific tokens (sidebar strip, chart palette, ProseMirror). Treat this
- * file as a subset of apps/frontend/src/index.css: if you want to add a token
- * here, add it to the main app first so the two stay in sync.
- */
-
 @layer base {
   :root {
     color-scheme: light;
@@ -58,8 +50,6 @@
     --secondary-foreground: 30 15% 25%;
 
     --muted: 35 12% 93%;
-    /* The main app's settings shade (--muted-foreground-strong): every back office
-     * page is settings-dense 13px meta, which needs more than 4.5:1. */
     --muted-foreground: 30 8% 38%;
 
     --accent: 40 50% 94%;

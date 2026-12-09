@@ -46,8 +46,6 @@ beforeEach(async () => {
     db.drafts.clear(),
   ])
 })
-// Order is load-bearing: held responses are released and in-flight work settles
-// against a live engine. Destroying first would change what late responses hit.
 afterEach(async () => {
   for (const release of releases.splice(0)) release()
   await Promise.allSettled(tracked.splice(0))
@@ -122,7 +120,6 @@ function interceptPreviewWrite(onWrite: () => void) {
         .get(["ws_1", "evt_stream_a_2"])
         .then((event) => {
           expect(event).toMatchObject({ id: "evt_stream_a_2", streamId: "stream_a" })
-          // UI ownership changes run outside the preview's transaction context.
           Dexie.ignoreTransaction(onWrite)
         })
     })
@@ -219,7 +216,6 @@ describe("preview history recovery", () => {
       await pause()
       expect(await db.streams.bulkGet(oldIds.map((id) => ["ws_1", id]))).toEqual(oldIds.map(() => undefined))
     } finally {
-      // Obsolete bodies must settle against a live engine before destruction.
       held.resolve()
       await reconnect
       await pause()

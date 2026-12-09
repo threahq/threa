@@ -1,6 +1,6 @@
 import { it, expect, vi, beforeEach, afterEach } from "vitest"
 import { createRef, useState } from "react"
-import { act, render, cleanup, screen } from "@testing-library/react"
+import { act, render, cleanup, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { JSONContent } from "@threahq/types"
@@ -11,6 +11,7 @@ import * as giphyModule from "@/hooks/use-giphy-enabled"
 import * as streamCommandsModule from "@/hooks/use-stream-commands"
 import * as createDocModule from "@/hooks/use-create-doc"
 import * as contextsModule from "@/contexts"
+import * as applyExternalContentModule from "./apply-external-content"
 import { RichEditor, type RichEditorHandle } from "./rich-editor"
 
 const NO_MENTIONABLES = { mentionables: [], isLoading: false }
@@ -87,4 +88,31 @@ it("should restore a previously emitted document when an external clear is undon
   act(() => replace(saved))
 
   expect(screen.getByRole("textbox", { name: "Message input" })).toHaveTextContent("restore this draft")
+})
+
+it("should land a restored value on the next frame when the first apply throws", async () => {
+  const { editor, replace, emitted } = mountControlledEditor()
+  act(() => {
+    editor.commands.insertContent("restore this draft")
+  })
+  const saved = emitted()
+  act(() => replace(EMPTY_DOC))
+
+  const realApply = applyExternalContentModule.applyExternalEditorContent
+  let failNext = true
+  spyOnExport(applyExternalContentModule, "applyExternalEditorContent").mockReturnValue(((
+    ...args: Parameters<typeof realApply>
+  ) => {
+    if (failNext) {
+      failNext = false
+      return false
+    }
+    return realApply(...args)
+  }) as typeof realApply)
+
+  act(() => replace(saved))
+
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Message input" })).toHaveTextContent("restore this draft")
+  )
 })

@@ -16,7 +16,6 @@ interface ExplorerListProps {
   fetchNextPage: () => void
   selectedId: string | null
   onSelect: (id: string) => void
-  /** Picker override forwarded to each {@link ExplorerRow}; see its prop doc. */
   onSelectAttachment?: (item: AttachmentSearchItem) => void
   onClearFilters?: () => void
   onWidenScope?: () => void

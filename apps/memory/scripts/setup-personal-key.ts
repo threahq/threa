@@ -1,7 +1,3 @@
-/**
- * Mints a personal key for an ingested user, named by `usr_` id or `<source>:<external user id>`.
- * Usage: DATABASE_URL=… bun run setup:personal-key --workspace ws_… --user slack:U…
- */
 import { parseArgs } from "node:util"
 import { KeyService } from "../src/auth/key-service"
 import { withDatabase } from "./with-database"

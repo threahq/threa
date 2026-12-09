@@ -26,10 +26,6 @@ function sessionEvent(eventType: StreamEvent["eventType"], payload: unknown): St
   }
 }
 
-// A RUNNING board session is the same live card the timeline mounts — same
-// component, live counts/substep read from the agent-activity store by session
-// id, same stop/redirect affordances — not a board-only summary that only catches
-// up at completion.
 describe("BoardEventRowItem running session", () => {
   const started = sessionEvent("agent_session:started", {
     sessionId: "session_live",
@@ -61,9 +57,6 @@ describe("BoardEventRowItem running session", () => {
 
   function mount(onRedirectSession?: () => void) {
     return render(
-      // A running card mounts the live effect grid, which subscribes through
-      // `useAgentTrace` — so this harness needs the query client the board sits
-      // under in the app.
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={["/w/ws_1/board"]}>
           <Routes>
@@ -94,10 +87,8 @@ describe("BoardEventRowItem running session", () => {
     vi.spyOn(hooksModule, "useStopAgentSession").mockReturnValue(stop as never)
     mount()
 
-    // Mid-run, off the socket rail — the terminal payload has not landed.
     expect(screen.getByText("Updating your notification settings")).toBeInTheDocument()
     expect(screen.getByText(/4 steps/)).toBeInTheDocument()
-    // And the run can still be stopped or redirected from the board.
     expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Redirect" })).toBeInTheDocument()
   })

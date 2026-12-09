@@ -43,7 +43,6 @@ function profile(overrides: Partial<BotProfile> = {}): BotProfile {
 }
 
 async function seedOwner() {
-  // The users table's live snapshot replaces the seeded cache once it loads.
   await seedWorkspaceUser(WORKSPACE_ID, "usr_owner", "Ada")
   seedWorkspaceCache(WORKSPACE_ID, {
     workspace: {
@@ -117,7 +116,6 @@ function renderModal(onOpenUserProfile = vi.fn()) {
 }
 
 beforeEach(() => {
-  // A Dexie live snapshot left by the previous case outranks the seeded cache.
   resetWorkspaceTableRegistry()
   resetWorkspaceStoreCache()
   vi.spyOn(useFormattedDateModule, "useFormattedDate").mockReturnValue({

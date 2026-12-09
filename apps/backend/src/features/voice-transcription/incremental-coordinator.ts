@@ -1,4 +1,3 @@
-import { ulid } from "ulid"
 import { parseMarkdown } from "@threahq/prosemirror"
 import type { VoicePolishLevel, VoiceReplacementAckStatus } from "@threahq/types"
 import { VOICE_POLISH_WIDEN_MAX_WINDOWS, VOICE_POLISH_WINDOW_MAX_CHARS, voicePolishConfig } from "./config"
@@ -6,6 +5,7 @@ import { IncrementalVoiceEngine, scalarLength, type VoicePolishWindow } from "./
 import type { PolishOutcome, PolishTranscript } from "./polish"
 import type { DecideVoiceBoundaryScopeInput, VoiceBoundaryScopeOutcome } from "./scope"
 import { logger } from "../../lib/logger"
+import { opaqueToken } from "../../lib/id"
 
 export type IncrementalPolishResult =
   | { status: "applied"; operationId: string; widened: boolean; scope: "tail" | "widen_previous" }
@@ -171,7 +171,7 @@ export class IncrementalPolishCoordinator {
           { chunkId: predecessorSnapshot.chunkId, throughRevision: predecessorSnapshot.throughRevision },
           { chunkId: snapshot.chunkId, throughRevision: snapshot.throughRevision },
         ],
-        ulid(),
+        opaqueToken(),
         widenedRaw,
         authoritative,
         "widen_previous",
@@ -233,7 +233,7 @@ export class IncrementalPolishCoordinator {
       return { status: outcome.status }
     }
     if (signal.aborted) return { status: "canceled" }
-    const operationId = ulid()
+    const operationId = opaqueToken()
     if (
       !this.deps.engine.registerOperation({
         operationId,

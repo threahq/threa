@@ -4,8 +4,6 @@ import { getUploadJobByAttachmentId, resumeUploadFromHandle, resumeUploadWithFil
 let picker: HTMLInputElement | null = null
 let pickHandler: ((file: File) => void) | null = null
 
-// In the document only while the system picker is open: a file input left on the page is the first
-// one any `input[type="file"]` lookup finds.
 function sharedPicker(): HTMLInputElement {
   if (!picker) {
     const input = document.createElement("input")
@@ -40,11 +38,6 @@ function openPicker(attachmentId: string, filename: string): void {
   input.click()
 }
 
-/**
- * Continues a paused upload from its remembered file handle, or opens the system file picker; the
- * picked file continues it only if it is the same file. Without a handle the picker opens in the
- * same tick, which iOS Safari requires.
- */
 export function pickFileToResume(attachmentId: string, filename: string): void {
   if (!getUploadJobByAttachmentId(attachmentId)?.hasFileHandle) {
     openPicker(attachmentId, filename)

@@ -45,7 +45,6 @@ const fixtures: Record<string, Fixture> = {}
 
 function resetFixtures() {
   fixtures[streamA.id] = { events: makeEvents("a"), lastReadEventId: "a0", unreadCount: 2 }
-  // Pointer already at the tail: B has nothing new for the scan to advance to.
   fixtures[streamB.id] = { events: makeEvents("b"), lastReadEventId: "b2", unreadCount: 0 }
 }
 
@@ -56,7 +55,6 @@ function rect(top: number, bottom: number): DOMRect {
 const VIEWPORT_RECT = rect(0, 100)
 const ROW_RECTS = [rect(-50, -10), rect(10, 50), rect(50, 90)]
 
-// Occupies StreamContent's tracker slot so its key applies; renders the real tracker over stubbed geometry.
 function TrackerSlot(props: React.ComponentProps<typeof RealTracker>) {
   const fixture = fixtures[props.streamId]
   const containerRef = useRef<HTMLDivElement>(null)
@@ -123,7 +121,6 @@ function renderContent(stream: Stream) {
 beforeEach(() => {
   resetFixtures()
   vi.useFakeTimers()
-  // Synchronous rAF returning 0: a truthy id would wedge the scan's schedule guard.
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     cb(0)
     return 0

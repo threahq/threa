@@ -3,16 +3,17 @@ import type { AISpendDenialReason } from "./api"
 
 export const VOICE_PROTOCOL_VERSION = 4 as const
 export const VOICE_LEGACY_PROTOCOL_VERSION = 3 as const
+export const VOICE_PROVIDER_FLUSH_WAIT_MS = 1_500
+export const VOICE_POLISH_FINAL_DEADLINE_MS = 8_000
 
-export type VoiceTerminationMode = "format" | "send_as_is" | "abort"
+export const VOICE_TERMINATION_MODES = ["format", "send_as_is", "abort"] as const
+export type VoiceTerminationMode = (typeof VOICE_TERMINATION_MODES)[number]
 export type VoiceRelayPhase = "live" | "formatting" | "closing" | "closed"
 
 export interface VoiceStartAck {
   ok: boolean
   error?: string
-  /** Stable machine code for a refused start, e.g. `AI_SPEND_DENIED`. */
   code?: string
-  /** Set with `code: "AI_SPEND_DENIED"` so the client can say which limit stopped it. */
   spendDenial?: AISpendDenialReason
   protocolVersion: number
 }
@@ -46,7 +47,6 @@ export type VoiceTranscriptDeltaV4 =
       isFinal: true
       chunkId: string
       afterChunkId?: string
-      /** Preserve a hard scalar split without inserting whitespace between chunks. */
       joinPrevious?: boolean
       contentJson: JSONContent
     })

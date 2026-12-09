@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
 import { backofficeKeys, getWaitlist, type WaitlistEntry } from "@/api/backoffice"
 
-/** Known statuses get a deliberate colour; anything unexpected falls back to outline. */
 const STATUS_TONE: Record<string, BadgeProps["tone"]> = {
   pending: "warning",
   invited: "primary",

@@ -9,11 +9,11 @@ import { GITHUB_WEBHOOK_PATH } from "./features/github-webhooks"
 
 interface CreateAppOptions {
   corsAllowedOrigins: string[]
+  isProduction: boolean
 }
 
 export function createApp(options: CreateAppOptions): Express {
   const app = express()
-  const isProduction = process.env.NODE_ENV === "production"
   const requestLoggingIgnoredPaths = ["/health", "/readyz"]
 
   app.set("trust proxy", 1)
@@ -29,7 +29,7 @@ export function createApp(options: CreateAppOptions): Express {
         },
       },
       frameguard: { action: "deny" },
-      hsts: isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+      hsts: options.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
       referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     })
   )
@@ -48,14 +48,8 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.use(cors({ origin: createCorsOriginChecker(options.corsAllowedOrigins), credentials: true }))
   app.use(cookieParser())
-  // The GitHub webhook route needs the raw request bytes for HMAC verification,
-  // so the JSON parser must not consume its body first. The route mounts its own
-  // express.raw() parser in registerRoutes.
   const jsonParser = express.json()
   app.use((req, res, next) => {
-    // Match the trailing-slash tolerance of the webhook route (Express non-strict
-    // routing) and the router regex, so a POST to `/webhook/` still skips the JSON
-    // parser and reaches express.raw() with an intact body for HMAC verification.
     const path = req.path.length > 1 ? req.path.replace(/\/$/, "") : req.path
     if (path === GITHUB_WEBHOOK_PATH) return next()
     return jsonParser(req, res, next)

@@ -147,9 +147,6 @@ describe("WorkspaceSelectPage", () => {
   })
 
   it("does not auto-redirect off a single cached workspace until the list is authoritative", async () => {
-    // A pending invitation isn't known until the network list resolves; the
-    // cached single workspace renders as a selectable entry meanwhile so the
-    // redirect can't skip an invite the user hasn't been shown yet.
     mockUseWorkspaces.mockReturnValue({
       workspaces: undefined,
       cachedWorkspaces: [makeWorkspace("workspace_solo", "Solo")],

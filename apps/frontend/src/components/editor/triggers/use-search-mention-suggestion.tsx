@@ -4,11 +4,6 @@ import { MentionList } from "./mention-list"
 import { filterSearchMentionables, useMentionables } from "@/hooks/use-mentionables"
 import { useSuggestion } from "./use-suggestion"
 
-/**
- * Hook for @mention suggestions in search context.
- * Unlike the regular useMentionSuggestion, this excludes broadcast mentions
- * (@channel, @here) since they don't make sense to search for.
- */
 export function useSearchMentionSuggestion() {
   const { mentionables } = useMentionables()
 

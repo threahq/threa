@@ -48,9 +48,9 @@ describe("useForwardScroll", () => {
   it("forwards a touch drag as scroll delta and resets on end", () => {
     const { scrollBy, gestures, order, handlers } = setup()
     handlers.onTouchStart(touch(100))
-    handlers.onTouchMove(touch(70)) // finger up 30 → scroll down 30
+    handlers.onTouchMove(touch(70))
     expect(scrollBy).toHaveBeenLastCalledWith({ top: 30 })
-    handlers.onTouchMove(touch(55)) // up another 15
+    handlers.onTouchMove(touch(55))
     expect(scrollBy).toHaveBeenLastCalledWith({ top: 15 })
     expect(gestures).toEqual([
       { type: "touchstart", clientY: 100 },
@@ -60,7 +60,7 @@ describe("useForwardScroll", () => {
     expect(order).toEqual(["touchstart", "touchmove", "scroll", "touchmove", "scroll"])
     handlers.onTouchEnd(endTouch())
     scrollBy.mockClear()
-    handlers.onTouchMove(touch(10)) // no active drag → no-op
+    handlers.onTouchMove(touch(10))
     expect(scrollBy).not.toHaveBeenCalled()
   })
 

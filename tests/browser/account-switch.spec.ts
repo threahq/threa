@@ -9,27 +9,8 @@ import {
   type AccountFixture,
 } from "./account-fixtures"
 
-/**
- * Two accounts signed in to one browser context, both members of the same
- * workspace, each with a private scratchpad only they can read.
- *
- * The switch is driven through the real picker (sidebar account menu ->
- * "Switch account" -> the account row), so it exercises the production
- * `/api/accounts/switch` + `AccountScopeProvider` lifecycle rather than a
- * fixture that flips state behind the UI. What the assertions protect: the
- * destination account's identity, sidebar, stream content and landing
- * destination all change together, and the outgoing account's private
- * scratchpad and messages never appear under the account that switched in.
- */
-
 test.describe.configure({ timeout: 240_000 })
 
-/**
- * The destination account owns the whole surface: its own identity in the
- * sidebar footer, its own private scratchpad in the stream list, and no trace
- * of the account that just left. Asserted on presence rather than visibility,
- * because a phone parks the sidebar off-screen while keeping it mounted.
- */
 async function expectAccountOwnsWorkspace(page: Page, present: AccountFixture, absent: AccountFixture) {
   const sidebar = page.getByRole("navigation", { name: "Sidebar navigation" })
   await expect(sidebar.getByRole("button").filter({ hasText: present.profileName })).not.toHaveCount(0, {
@@ -41,12 +22,6 @@ async function expectAccountOwnsWorkspace(page: Page, present: AccountFixture, a
   await expect(page.getByText(absent.message)).toHaveCount(0)
 }
 
-/**
- * The destination lands somewhere of its own inside the workspace — never left
- * on the outgoing account's stream, which that account cannot read. The
- * workspace index restores the destination's own last surface, so the exact
- * path is the destination's business, not this test's.
- */
 async function expectLandedOffOutgoingStream(page: Page, workspaceId: string, outgoing: AccountFixture) {
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}(?:[/?#]|$)`), { timeout: 30_000 })
   await expect(page).not.toHaveURL(new RegExp(outgoing.scratchpadId))
@@ -61,24 +36,20 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
   test("an explicit switch swaps identity, sidebar and stream content, and back again", async ({ page }) => {
     const { workspaceId, a, b } = await setUpSharedWorkspace(page)
 
-    // ─── B is active after the add, and only sees its own private scratchpad ───
     await expectAccountOwnsWorkspace(page, b, a)
     await openScratchpad(page, b)
 
-    // ─── The picker labels each row from the workspace roster, by workos id ───
     await openAccountPicker(page, b.profileName)
     const dialog = page.getByRole("dialog").filter({ has: page.getByText("Switch account") })
     await expect(dialog.getByText(b.profileName)).toBeVisible({ timeout: 15_000 })
     await expect(dialog.getByText(a.profileName)).toBeVisible()
     await expect(dialog.getByText(b.user.name)).toHaveCount(0)
 
-    // ─── Switch to A: lands on A's own home, under A's identity and data ───
     await pickAccount(page, a.user.email)
     await expectLandedOffOutgoingStream(page, workspaceId, b)
     await expectAccountOwnsWorkspace(page, a, b)
     await openScratchpad(page, a)
 
-    // ─── A composes: the optimistic row carries A's authorship before the ack ───
     let releaseSend = () => {}
     const sendGate = new Promise<void>((resolve) => {
       releaseSend = resolve
@@ -100,14 +71,12 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
     await page.keyboard.press("Enter")
 
     const optimisticRow = page.locator("[data-author-name]").filter({ hasText: optimisticText }).first()
-    // The send is still held open, so this row can only be the optimistic one.
     await expect(optimisticRow).toHaveAttribute("data-author-name", a.profileName, { timeout: 20_000 })
 
     releaseSend()
     await expect(optimisticRow).toHaveAttribute("data-author-name", a.profileName, { timeout: 30_000 })
     await page.unroute("**/api/workspaces/*/messages")
 
-    // ─── Switch back to B: B's own surface returns, A's is gone again ───
     await openAccountPicker(page, a.profileName)
     await pickAccount(page, b.user.email)
     await expectLandedOffOutgoingStream(page, workspaceId, a)
@@ -121,9 +90,6 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
 
     await expectAccountOwnsWorkspace(page, b, a)
 
-    // A channel both accounts belong to. A send A leaves in flight would be a
-    // real publication under B here — in A's private scratchpad the server
-    // refuses B on access alone, so the assertion would prove nothing.
     const channelSlug = `shared-${Date.now().toString(36)}`
     const created = await page.request.post(`/api/workspaces/${workspaceId}/streams`, {
       data: { type: "channel", slug: channelSlug, visibility: "public" },
@@ -146,17 +112,8 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
       await expect(page.getByRole("main").getByText(seedText).first()).toBeVisible({ timeout: 30_000 })
     }
     await openChannel()
-    // The picker lists this browser's accounts from a workspace-scoped query,
-    // so it is empty until the reload above has its bootstrap. Settle here
-    // rather than racing the dialog.
     await expectAccountOwnsWorkspace(page, a, b)
 
-    // Hold A's send open past the switch. The retire budget is bounded, so the
-    // request is still on the wire when the cookie starts naming B — exactly
-    // the race the account assertion and the queue's fence checks exist for.
-    // The route stays installed for the rest of the test: unrouting while the
-    // handler is still awaiting the gate cancels the request under test. Once
-    // the gate resolves it passes every later send straight through.
     let releaseSend = () => {}
     const sendGate = new Promise<void>((resolve) => {
       releaseSend = resolve
@@ -184,9 +141,6 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
     await pickAccount(page, b.user.email)
     await expectAccountOwnsWorkspace(page, b, a)
 
-    // The send lands now, as B holds the cookie. B can read this channel, so
-    // an accepted send would land right here, authored by B — the server has
-    // to refuse it on the account the client formed it for.
     const refused = page.waitForResponse(
       (response) => response.request().method() === "POST" && response.url().includes("/messages"),
       { timeout: 30_000 }
@@ -199,12 +153,9 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
     })
 
     await openChannel()
-    // Long enough for the refused send to be mishandled — deleted from the
-    // outbox, or retried as B — before the switch back reads the outcome.
     await page.waitForTimeout(3_000)
     await expect(page.getByText(strandedText)).toHaveCount(0)
 
-    // ─── Back on A: the message A composed is still A's, and it delivers ───
     await openAccountPicker(page, b.profileName)
     await pickAccount(page, a.user.email)
     await expectAccountOwnsWorkspace(page, a, b)
@@ -215,10 +166,6 @@ test.describe("Account switch — two accounts sharing a workspace", () => {
       { timeout: 30_000 }
     )
 
-    // Exactly one copy on the server: the queued row really delivers on return
-    // (the row on screen above is still optimistic until it does), the fence
-    // must not have let a retry double-send it, and the refusal must not have
-    // been read as delivery.
     const strandedCopies = async (): Promise<number> => {
       const response = await page.request.get(`/api/workspaces/${workspaceId}/streams/${channelId}/events?limit=100`)
       if (!response.ok()) return -1

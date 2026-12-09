@@ -22,8 +22,6 @@ function withoutBlockIds(node: JSONContent): JSONContent {
   }
 }
 
-// Key order is normalized because a stored document comes back from jsonb with
-// its keys reordered, while an incoming one keeps the order its sender built.
 function contentKey(node: JSONContent): string {
   return JSON.stringify(withoutBlockIds(node), (_key, value: unknown) =>
     value !== null && typeof value === "object" && !Array.isArray(value)
@@ -32,17 +30,7 @@ function contentKey(node: JSONContent): string {
   )
 }
 
-/**
- * Ids are unique within a document: a copied or split block that brought its
- * id along is minted a fresh one, so an anchor never resolves to two blocks.
- * Never mutates `doc`; returns it unchanged when every block already has an id.
- */
 export function ensureBlockIds(doc: JSONContent, mintBlockId: () => string, previous?: JSONContent): JSONContent {
-  // Ids never travel through markdown, so an edit sent as markdown arrives
-  // id-less: a block whose content matches a block of the previous revision
-  // takes that block's id back, so anchors on unchanged blocks survive.
-  // An id the incoming document already carries is never carried onto
-  // another block, wherever in document order its owner sits.
   const carried = new Map<string, string[]>()
   const claimed = new Set<string>()
   const index = (node: JSONContent, onBlock: (node: JSONContent, id: string) => void) => {

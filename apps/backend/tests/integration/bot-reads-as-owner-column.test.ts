@@ -1,9 +1,3 @@
-/**
- * `bots.reads_as_owner` round-trips through the real schema (INV-68) and the
- * personal-only shape invariant holds at the write boundary: a shared bot can
- * never carry TRUE (create refuses; a hand-written row fails loudly at read).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
@@ -71,8 +65,6 @@ describe("bots.reads_as_owner", () => {
       })
     ).rejects.toThrow("cannot have readsAsOwner=true")
 
-    // A writer that bypassed the repo contract fails loudly at the next read
-    // instead of silently widening a shared bot's reach.
     const rogueId = botId()
     await pool.query(
       `INSERT INTO bots (id, workspace_id, type, owner_user_id, reads_as_owner, traits, slug, name)
@@ -81,9 +73,6 @@ describe("bots.reads_as_owner", () => {
     )
     await expect(BotRepository.findById(pool, testWorkspaceId, rogueId)).rejects.toThrow("reads_as_owner=true")
 
-    // The dynamic-SET update can never plant the invalid combination either:
-    // enabling reads-as-owner matches only personal rows, so a shared target
-    // yields no row instead of a write that fails after the fact.
     const sharedId = botId()
     await BotRepository.create(pool, {
       id: sharedId,

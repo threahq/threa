@@ -14,10 +14,6 @@ export interface TriggerSelection {
   empty: boolean
 }
 
-/**
- * Detects a second click on a trigger button while its empty suggestion is active.
- * In that state, the click should remove the inserted trigger character instead of inserting another one.
- */
 export function shouldRemoveTriggerOnToggle(
   trigger: string,
   suggestionState: SuggestionPluginState | null | undefined,

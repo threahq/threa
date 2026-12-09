@@ -42,18 +42,9 @@ import { BlockquoteBlock } from "./blockquote-block"
 import { SharedMessagePointerBlock } from "./shared-message-block"
 import CodeBlock from "./code-block"
 
-// The serializer emits these prefixes verbatim, no marks or extra text. Match
-// the shape exactly so a mixed paragraph like "FYI Shared a message from
-// [Alice](...)" doesn't get hijacked into a pointer block.
 const SHARED_MESSAGE_PREFIX = "Shared a message from "
 const QUOTE_ATTRIBUTION_PREFIX = "— "
 
-/**
- * Resolve a `<p>` (or `<p>`-shaped node's children) that matches the exact
- * serializer-produced "prefix text + single anchor" pattern. Returns the
- * parsed href payload plus the anchor's plain-text content (the human-readable
- * author name) when matched, `null` otherwise.
- */
 function matchAnchorParagraph<T>(
   children: ReactNode,
   expectedPrefix: string,
@@ -71,12 +62,6 @@ function matchAnchorParagraph<T>(
   return { ...parsed, linkText: extractTextFromChildren(props.children as ReactNode) }
 }
 
-/**
- * Detects whether a paragraph's children are *exactly* the serializer-produced
- * shared-message pointer line (prefix text + a `shared-message:` anchor and
- * nothing else). Mixed paragraphs that happen to contain such a link are
- * intentionally not matched — they'd lose their surrounding text.
- */
 function findSharedMessageInChildren(children: ReactNode): {
   streamId: string
   messageId: string
@@ -97,13 +82,6 @@ function findSharedMessageInChildren(children: ReactNode): {
   }
 }
 
-/**
- * Walk a blockquote's children for the serializer's quote-reply attribution
- * paragraph: a `<p>` whose children are exactly "— " followed by a single
- * `quote:` anchor. Returns the parsed metadata plus the children that come
- * before that paragraph (the actual quoted content), or `null` if this is
- * a regular blockquote or the last paragraph isn't an exact attribution shape.
- */
 function extractQuoteReplyFromChildren(children: ReactNode): {
   authorName: string
   streamId: string
@@ -137,12 +115,6 @@ function extractQuoteReplyFromChildren(children: ReactNode): {
   return null
 }
 
-/**
- * Walk a blockquote's children for the serializer's agent-block attribution
- * paragraph: the FIRST `<p>`, whose children are exactly "— " followed by a
- * single `agent:` anchor. Attribution leads here (a quote reply's trails), so
- * the two blockquote-shaped nodes never claim each other's markdown.
- */
 function extractAgentBlockFromChildren(children: ReactNode): {
   authorId: string
   authorName: string
@@ -151,8 +123,6 @@ function extractAgentBlockFromChildren(children: ReactNode): {
   const childArray: ReactNode[] = Children.toArray(children)
   for (let i = 0; i < childArray.length; i++) {
     const child = childArray[i]
-    // Whitespace between blocks is a child too; the attribution must be the
-    // first ELEMENT, and anything before it disqualifies the blockquote.
     if (!isValidElement(child)) continue
     const props = child.props as Record<string, unknown>
     const match = matchAnchorParagraph(props.children as ReactNode, QUOTE_ATTRIBUTION_PREFIX, parseAgentBlockHref)
@@ -176,8 +146,6 @@ function extractTextFromChildren(children: ReactNode): string {
 
 const BARE_MESSAGE_ID = /^msg_[0-9A-HJKMNP-TV-Z]{26}$/i
 
-// The pointer parsers accept any non-empty segments; only id-shaped ones get
-// navigation, so a junk href can't become a navigable chip.
 const isIdShaped = (value: string, prefix: string) => value.startsWith(prefix) && value.length > prefix.length
 
 function MarkdownLink({
@@ -188,7 +156,6 @@ function MarkdownLink({
 }: {
   href?: string
   title?: string
-  /** An inline image alone on its row (`rehypeMediaRows`). */
   singleImage?: boolean
   children: ReactNode
 }) {
@@ -203,8 +170,6 @@ function MarkdownLink({
   if (messagePointer) {
     const authoredLabel = extractTextFromChildren(children)
     const label = BARE_MESSAGE_ID.test(authoredLabel) ? "Message" : authoredLabel
-    // Parsed but not id-shaped: the target would be junk. Render inert text —
-    // never the dead custom-protocol anchor the external branch would produce.
     if (!isIdShaped(messagePointer.streamId, "stream_") || !isIdShaped(messagePointer.messageId, "msg_")) {
       return <span>{label}</span>
     }
@@ -236,11 +201,6 @@ function MarkdownLink({
     )
   }
 
-  // `memo:` reference — render the inline memo chip. The hydrated preview card
-  // renders separately below the message (`MemoPreviewList`). The chip links to
-  // the memo in the memory explorer.
-  // `giphy:` reference — render the inline chip; the GIF preview surfaces below
-  // the message (`GiphyPreviewList`), like memo cards and attachments.
   const giphyHref = href ? parseGiphyHref(href) : null
   if (giphyHref) {
     return <GifChip label={<ProcessedChildren>{children}</ProcessedChildren>} />
@@ -260,8 +220,6 @@ function MarkdownLink({
   const memoHref = href ? parseMemoHref(href) : null
   if (memoHref) {
     const label = <MemoChip label={<ProcessedChildren>{children}</ProcessedChildren>} />
-    // Outside a workspace route there's no memory explorer to link to — render
-    // the chip without an anchor rather than an `href="#"` that jumps to top.
     if (!workspaceId) return label
     const target = `/w/${workspaceId}/memory?memo=${memoHref.memoId}`
     const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -276,10 +234,6 @@ function MarkdownLink({
     )
   }
 
-  // `user:`/`persona:`/`bot:`/`broadcast:`/`channel:` pointer — render the inline
-  // mention/channel chip (INV-64). The id rides on the href; the slug is the link
-  // text. Rendered directly (not via ProcessedChildren) so the label isn't
-  // re-scanned as a bare `@slug`.
   const mentionPointer = href ? parseMentionPointerHref(href) : null
   if (mentionPointer) {
     const label = extractTextFromChildren(children)
@@ -292,14 +246,6 @@ function MarkdownLink({
     const attachmentId = href.replace("attachment:", "")
     const { mimeType, display } = parseAttachmentMetadata(title)
 
-    // Still uploading/scanning, failed, or quarantined: the bytes may not
-    // exist (or must not be served), and the status chip below the message
-    // already says so — a healthy-looking clickable link here would
-    // contradict it. Render muted (no link affordance) until the state
-    // settles (the socket patch / bootstrap overlay re-renders this when it
-    // does). It stays TAPPABLE: activating routes through openAttachment,
-    // whose pending guard toasts the reason — on touch there is no hover, so
-    // a tap is the only way a phone user can learn why the link is dimmed.
     const pendingState = attachmentContext?.getAttachmentPendingState(attachmentId) ?? null
     if (pendingState) {
       return (
@@ -321,7 +267,6 @@ function MarkdownLink({
       )
     }
 
-    // A pill reference to an inline image elsewhere in the body stays a chip.
     const inlineImage = display === "inline" ? attachmentContext?.inlineImages.get(attachmentId) : undefined
     if (attachmentContext && inlineImage) {
       return (
@@ -357,7 +302,6 @@ function MarkdownLink({
     )
   }
 
-  // Regular link — sync hover with link preview context
   const handleMouseEnter = () => {
     if (href) linkPreviewContext?.setHoveredLinkUrl(href)
   }
@@ -368,11 +312,6 @@ function MarkdownLink({
 
   const internalPath = href ? resolveInternalAppPath(href) : null
 
-  // In-app stream/message/conversation links render as the same named chip the
-  // composer shows. Stream cards are suppressed in `link-preview-list`; message
-  // and conversation keep their below-message card (the chip is a compact
-  // reference, the card the rich preview). Keyed on URL classification so old and
-  // new messages render identically.
   const inAppRef = href ? classifyDraftLink(href) : null
   if (inAppRef && (inAppRef.kind === "stream" || inAppRef.kind === "message") && workspaceId) {
     return (
@@ -392,9 +331,6 @@ function MarkdownLink({
     return <DelegationLinkInline href={inAppRef.url} workspaceId={workspaceId} />
   }
 
-  // A `/go/<place>` URL is an `app:` link from outside the app. Inside a
-  // workspace it opens the place directly instead of leaving the workspace for
-  // the top-level redirect route; a bare URL takes the place's name.
   const goAppHref = internalPath ? appLinkHrefFromGoPath(internalPath) : null
   const goDestination = goAppHref ? parseAppLinkHref(goAppHref) : null
   if (goAppHref && goDestination && workspaceId) {
@@ -408,8 +344,6 @@ function MarkdownLink({
   }
 
   if (internalPath) {
-    // Modifier-clicks and middle-clicks fall through to the native <a> so the
-    // user still gets "open in new tab" / right-click menu semantics.
     const handleInternalClick = (e: MouseEvent<HTMLAnchorElement>) => {
       if (e.defaultPrevented) return
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -429,11 +363,6 @@ function MarkdownLink({
     )
   }
 
-  // The message-level long-press hook skips its timer when the touch starts
-  // inside an <a href> (via deferToNativeLinks: true), so long-press here gets
-  // the native browser menu (e.g. "Open in Firefox", "Copy link") instead of
-  // the message drawer.
-  // Only inside a message: site icons mark the links people post, not the links in other rendered markdown.
   const external = href && linkPreviewContext ? describeExternalLink(href) : null
   if (href && external) {
     return (
@@ -450,8 +379,6 @@ function MarkdownLink({
   }
 
   return (
-    // break-all so long URLs wrap inside the message column instead of
-    // forcing horizontal overflow (URLs rarely contain whitespace).
     <a
       href={href}
       target="_blank"
@@ -466,7 +393,6 @@ function MarkdownLink({
 }
 
 export const markdownComponents: Components = {
-  // Headers - scaled for message context, process @mentions, #channels, and :emoji:
   h1: ({ children }) => (
     <h1 className="text-xl font-bold mt-4 mb-2 first:mt-0">
       <ProcessedChildren>{children}</ProcessedChildren>
@@ -498,10 +424,6 @@ export const markdownComponents: Components = {
     </h6>
   ),
 
-  // Paragraphs - process @mentions, #channels, and :emoji:. If the paragraph
-  // carries a shared-message: anchor, swap the whole paragraph for the pointer
-  // card (the serializer emits a single-line paragraph for each share, so
-  // this lossless swap is always correct).
   p: ({ children }) => {
     const share = findSharedMessageInChildren(children)
     if (share) {
@@ -523,20 +445,12 @@ export const markdownComponents: Components = {
     )
   },
 
-  // Links - handles both regular links and attachment:// URLs
-  // [&_span] ensures inline-flex elements like TriggerChips inherit underline decoration
   a: ({ href, title, children, node }) => (
     <MarkdownLink href={href} title={title} singleImage={isSingleImage(node)}>
       {children}
     </MarkdownLink>
   ),
 
-  // Inline only. Blocks are detected in `pre`, never here: remark sets
-  // `language-*` on the inner <code> only when the fence declared one, so a bare
-  // ``` fence reaches this branch and loses `white-space: pre`.
-  //
-  // break-all so long identifiers, paths, or tokens inside backticks wrap inside
-  // the message column instead of overflowing.
   code: ({ children }) => (
     <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono break-all">{children}</code>
   ),
@@ -546,11 +460,7 @@ export const markdownComponents: Components = {
       | { props?: { className?: string; children?: ReactNode } }
       | undefined
     const className = inner?.props?.className ?? ""
-    // \S+ so info words with symbols (c#, c++) reach the registry intact;
-    // className is space-joined, so the capture stops at the next class.
     const language = /language-(\S+)/.exec(className)?.[1] ?? "text"
-    // The whole <pre>, not just its <code>: embedded HTML can put markup inside
-    // the code, or leave the <code> out.
     return <CodeBlock language={language}>{extractTextFromChildren(children)}</CodeBlock>
   },
 
@@ -566,14 +476,12 @@ export const markdownComponents: Components = {
     </em>
   ),
 
-  // Strikethrough (GFM) - [&_span] ensures inline-flex elements like TriggerChips inherit decoration
   del: ({ children }) => (
     <del className="line-through text-muted-foreground [&_span]:[text-decoration:inherit]">
       <ProcessedChildren>{children}</ProcessedChildren>
     </del>
   ),
 
-  // Blockquote — detect quote-reply attribution pattern (quote: protocol link)
   blockquote: ({ children }) => {
     const agentBlock = extractAgentBlockFromChildren(children)
     if (agentBlock) {
@@ -612,7 +520,6 @@ export const markdownComponents: Components = {
     )
   },
 
-  // Task list checkboxes (read-only)
   input: ({ type, checked }) => {
     if (type === "checkbox") {
       return <Checkbox checked={checked} disabled className="inline-grid mr-2 align-text-bottom cursor-default" />
@@ -620,13 +527,6 @@ export const markdownComponents: Components = {
     return null
   },
 
-  // Tables — Shadcn UI Table; its own wrapper is the horizontal scroller.
-  // `w-max` sizes to content, not to the message column: at column width the
-  // auto layout crushes each column to its minimum, and `break-all` on inline
-  // code makes that minimum one character. Cells cap at 70vw so a prose-heavy
-  // column can't run away instead — `anywhere` rather than `break-word` because
-  // only `anywhere` lowers min-content, so a cell holding one unbreakable token
-  // can be sized down to that cap at all.
   table: ({ children }) => (
     <div className="my-2">
       <Table className="w-max min-w-full table-auto [&_code]:[overflow-wrap:anywhere] [&_code]:[word-break:normal]">
@@ -650,7 +550,6 @@ export const markdownComponents: Components = {
 
   hr: () => <hr className="my-4 border-border" />,
 
-  // Images - render as links (no embedding for external URLs)
   img: ({ src, alt }) => (
     <a
       href={src}

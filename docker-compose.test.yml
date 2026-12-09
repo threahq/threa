@@ -1,11 +1,3 @@
-# Isolated test infrastructure - separate from dev services
-# Used for unit tests, integration tests, e2e tests, and Playwright browser tests
-#
-# Ports are intentionally different from docker-compose.yml to allow parallel execution:
-# - Postgres: 5455 (dev uses 5454)
-# - S3 (SeaweedFS): 9002 (dev uses 9099)
-# - SeaweedFS admin UI: 9003 (dev uses 9001)
-
 services:
   postgres-test:
     image: pgvector/pgvector:pg17

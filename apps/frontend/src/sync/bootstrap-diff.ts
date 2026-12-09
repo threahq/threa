@@ -1,12 +1,5 @@
 export const BOOTSTRAP_DIFF_IGNORED_KEYS: ReadonlySet<string> = new Set(["_cachedAt"])
 
-/**
- * For payload fields whose timestamps carry no data: the server synthesises both
- * with `new Date()` on every read (`mergeOverrides` in the user-preferences and
- * workspace-settings services — only the individual overrides are stored), so an
- * unchanged value arrives with two fresh stamps on every bootstrap and would be
- * rewritten forever. Applies to the compared value's own keys only.
- */
 export const SERVER_STAMP_IGNORED_KEYS: ReadonlySet<string> = new Set([
   ...BOOTSTRAP_DIFF_IGNORED_KEYS,
   "createdAt",
@@ -29,11 +22,6 @@ function isPlainObjectOrArray(value: object): boolean {
   return tag === "[object Object]" || tag === "[object Array]"
 }
 
-/**
- * The caller's ignore set applies to the compared value's own keys only; nested
- * values fall back to the base set, so ignoring a synthesized top-level stamp
- * cannot blind the comparison to a real nested `updatedAt`.
- */
 export function semanticEqual(
   a: unknown,
   b: unknown,
@@ -44,18 +32,11 @@ export function semanticEqual(
 
 function semanticEqualAt(a: unknown, b: unknown, ignoreKeys: ReadonlySet<string>): boolean {
   if (Object.is(a, b)) return true
-  // A nullable field a wire payload omits and a cached row stores as `null`
-  // are the same data arriving in two serialization shapes. Treating them as
-  // different makes the two writers (socket mirror vs bootstrap apply)
-  // rewrite each other's row forever — one row per bootstrap, forever.
   if ((a === undefined || a === null) && (b === undefined || b === null)) return true
   if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false
 
   const aIsArray = Array.isArray(a)
   if (aIsArray !== Array.isArray(b)) return false
-  // Exotic instances (Date/Map/Set/RegExp) carry no own enumerable keys, so a
-  // plain key walk would call every pair equal and silently skip the write.
-  // Reference identity is the only equality we can prove here: they always write.
   if (!isPlainObjectOrArray(a) || !isPlainObjectOrArray(b)) return Object.is(a, b)
   if (aIsArray) {
     const left = a as unknown[]
@@ -112,10 +93,6 @@ export function diffSingleton<T>(
 
 export type ConfirmableTable = "streams" | "streamMemberships" | "streamReadState"
 
-// A skipped row keeps its old `_cachedAt` (no IDB write), but the local-wins
-// gates read that stamp as "when did we last know this row matched the server".
-// Confirmations restore that meaning without a write; per-JS-context is the
-// correct scope, since the gates compare against this context's fetch windows.
 const rowConfirmations = new Map<string, number>()
 
 function confirmationKey(workspaceId: string, table: ConfirmableTable, id: string): string {
@@ -127,10 +104,6 @@ export function recordRowConfirmation(workspaceId: string, table: ConfirmableTab
   const previous = rowConfirmations.get(key)
   if (previous !== undefined && previous >= at) return
   rowConfirmations.set(key, at)
-}
-
-export function rowConfirmedAt(workspaceId: string, table: ConfirmableTable, id: string): number | undefined {
-  return rowConfirmations.get(confirmationKey(workspaceId, table, id))
 }
 
 export function effectiveFreshness(workspaceId: string, table: ConfirmableTable, id: string, cachedAt: number): number {

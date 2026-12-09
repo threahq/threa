@@ -4,14 +4,6 @@ import type { JSONContent } from "@tiptap/react"
 import { CONTAINER_NODE_TYPES, LEAF_NODE_TYPES, sliceContent } from "@threahq/prosemirror"
 import { createEditorExtensions } from "./editor-extensions"
 
-/**
- * `@threahq/prosemirror` computes document positions from JSON alone, with no
- * schema — the backend and the workers have no editor to ask. This file is the
- * drift guard: it builds the real tiptap schema and proves the schema-less
- * numbers are the schema's numbers. It fails when an extension adds a node, or
- * turns a leaf into a container, without the shared sets following.
- */
-
 const schema = getSchema(createEditorExtensions({ placeholder: "" }))
 
 const fixture: JSONContent = {
@@ -132,8 +124,6 @@ const fixture: JSONContent = {
   ],
 }
 
-// Attrs come back from the schema with their defaults filled in, so comparing
-// a slice to a `cut` compares content and not attribute normalisation.
 const node = schema.nodeFromJSON(fixture)
 const doc = node.toJSON() as JSONContent
 

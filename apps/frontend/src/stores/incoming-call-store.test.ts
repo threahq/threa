@@ -42,7 +42,6 @@ describe("incoming call store", () => {
     expect(result.current).toHaveLength(1)
     expect(result.current[0].attemptId).toBe("callinv_1")
 
-    // A settle arriving from any device (or this one) removes the overlay.
     act(() => settleIncomingCall("callinv_1"))
     expect(result.current).toEqual([])
   })

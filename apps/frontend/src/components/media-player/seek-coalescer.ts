@@ -11,12 +11,9 @@ interface SeekRequest {
 
 export interface SeekCoalescer {
   request(time: number, exact: boolean): void
-  /** Call when the media element fires `seeked`. */
   seeked(): void
   reset(): void
-  /** Time of the seek currently being decoded, or null when none is. */
   readonly inFlight: number | null
-  /** Newest requested time that hasn't landed yet, or null when idle. */
   readonly target: number | null
 }
 
@@ -27,7 +24,6 @@ export function createSeekCoalescer(media: SeekableMedia): SeekCoalescer {
   function apply(req: SeekRequest) {
     if (!req.exact && typeof media.fastSeek === "function") media.fastSeek(req.time)
     else media.currentTime = req.time
-    // No `seeked` follows a seek the element did not start (no metadata, nothing seekable).
     inFlight = media.seeking ? req : null
   }
 

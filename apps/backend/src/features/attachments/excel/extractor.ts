@@ -8,9 +8,7 @@ export interface ExtractedSheet {
   columns: number
   headers: string[]
   columnTypes: string[]
-  /** All rows as strings (computed values) */
   data: string[][]
-  /** First N rows for display */
   sampleRows: string[][]
 }
 
@@ -110,9 +108,6 @@ export function extractExcel(buffer: Buffer, _format: ExcelFormat): ExcelExtract
   return { sheets, metadata, charts }
 }
 
-/**
- * Generate Excel-style column headers: A, B, ..., Z, AA, AB, ...
- */
 function generateColumnHeaders(count: number): string[] {
   return Array.from({ length: count }, (_, i) => {
     let result = ""
@@ -125,10 +120,6 @@ function generateColumnHeaders(count: number): string[] {
   })
 }
 
-/**
- * Detect a structurally defined header row via AutoFilter.
- * Returns the 0-indexed row number, or null if no header detected.
- */
 function detectHeaderRow(worksheet: XLSX.WorkSheet): number | null {
   const autofilter = (worksheet as Record<string, unknown>)["!autofilter"] as { ref?: string } | undefined
   if (autofilter?.ref) {
@@ -137,10 +128,6 @@ function detectHeaderRow(worksheet: XLSX.WorkSheet): number | null {
   return null
 }
 
-/**
- * Read column types from cell metadata instead of guessing from strings.
- * Uses cell.t (type) and cell.z (number format) from the worksheet.
- */
 function readColumnTypes(
   worksheet: XLSX.WorkSheet,
   startRow: number,
@@ -191,19 +178,11 @@ function resolveColumnType(cellTypes: string[]): string {
   return "text"
 }
 
-/**
- * Check if an Excel number format code represents a date.
- * Looks for 'y' (year) or 'd' (day) tokens, which are unambiguous date signals.
- */
 function looksLikeDateFormat(fmt: string): boolean {
   const stripped = fmt.replace(/\[.*?\]/g, "").replace(/"[^"]*"/g, "")
   return /[yd]/i.test(stripped)
 }
 
-/**
- * Extract chart metadata from workbook.
- * SheetJS has limited chart support, so we extract what's available.
- */
 function extractChartMetadata(workbook: XLSX.WorkBook): ExtractedChart[] {
   const charts: ExtractedChart[] = []
 
@@ -211,7 +190,6 @@ function extractChartMetadata(workbook: XLSX.WorkBook): ExtractedChart[] {
     const sheet = workbook.Sheets[sheetName]
     if (!sheet) continue
 
-    // SheetJS exposes chart sheets as separate entries marked with !type
     if ((sheet as Record<string, unknown>)["!type"] === "chart") {
       charts.push({
         sheetName,

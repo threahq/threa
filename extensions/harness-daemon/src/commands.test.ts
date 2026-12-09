@@ -35,10 +35,6 @@ const recorded: BackfillOutcome[] = [{ subject: "/repo/a", disposition: "recorde
 const tombstoned: TombstoneOutcome[] = [{ subject: "claude-1", disposition: "tombstoned" }]
 
 test("startupReconciliation backfills, then sweeps, then tombstones", async () => {
-  // The tombstone pass is the only half that talks to the network, and nothing
-  // the sweep does depends on it — ahead of the sweep it delayed every boot
-  // revival by one request per worktree-gone row. The lock is held across each
-  // half and released before the sweep either way.
   const calls: string[] = []
 
   await startupReconciliation({
@@ -74,9 +70,6 @@ test("startupReconciliation backfills, then sweeps, then tombstones", async () =
 })
 
 test("a lock the startup pass cannot take is logged, and the sweep still runs", async () => {
-  // acquireProcessLock spins to a 10-minute deadline and throws when the holder
-  // is alive. Letting that escape exited the process, launchd restarted it, and
-  // it took the lock again — a crash loop with no transports and no reap.
   const swept: string[] = []
   const logged: string[] = []
 
@@ -148,7 +141,6 @@ function clearHarness(agent: ManagedAgent, overrides: Partial<ClearDeps> = {}) {
   return { calls, killed, persisted, revived, deps }
 }
 
-/** Resolves as `first` once, then `rest` — a kill that worked makes the pane disappear. */
 function paneSequence(first: ReturnType<ClearDeps["resolvePane"]>, rest: ReturnType<ClearDeps["resolvePane"]>) {
   let seen = 0
   return () => (seen++ === 0 ? first : rest)
@@ -156,17 +148,12 @@ function paneSequence(first: ReturnType<ClearDeps["resolvePane"]>, rest: ReturnT
 
 describe("clearAgent", () => {
   test("kills the verified pane and relaunches fresh, holding the lock across both", async () => {
-    // The lock is the whole reason this is safe to run while the watcher sweeps:
-    // released between kill and relaunch, the watcher revives the OLD
-    // conversation into the worktree the clear just emptied.
     const { calls, killed, persisted, revived, deps } = clearHarness(online, {
       resolvePane: paneSequence({ status: "found", pane: livePane }, { status: "missing" }),
     })
 
     await clearAgent("fix-sidebar", deps)
 
-    // The marker lands BEFORE the kill: a relaunch that fails after it leaves the
-    // next sweep completing the clear instead of resuming the old conversation.
     expect(calls).toEqual(["lock", "persist", "kill", "revive", "release"])
     expect(killed).toEqual(["@7"])
     const stamped = persisted[0]
@@ -182,8 +169,6 @@ describe("clearAgent", () => {
     })
 
     await expect(clearAgent("fix-sidebar", deps)).rejects.toThrow("only a recycled tmux id")
-    // A refused clear changes no state: a pending marker here would make the next
-    // sweep wipe a conversation nobody asked to drop.
     expect({ calls, persisted }).toEqual({ calls: ["lock", "release"], persisted: [] })
   })
 
@@ -197,8 +182,6 @@ describe("clearAgent", () => {
   })
 
   test("a runtime that will not drain relaunches nothing", async () => {
-    // Relaunching over a process that is still holding the worktree is the
-    // duplicate-session failure the drain exists to prevent.
     const { calls, deps } = clearHarness(online, {
       resolvePane: () => ({ status: "found", pane: livePane }),
     })
@@ -210,8 +193,6 @@ describe("clearAgent", () => {
   })
 
   test("clearing a stopped agent revives it, because clear is an explicit restart", async () => {
-    // reviveAgent returns "skipped stopped" for a stopped row, so passing it
-    // through unchanged would make clear a no-op on exactly the rows that need it.
     const stopped = { ...online, status: "stopped" as const }
     const { revived, deps } = clearHarness(stopped)
 

@@ -5,16 +5,12 @@ import { clampTranslate, fitContain, useZoomPan, zoomToPoint, ZOOM_MAX, ZOOM_STE
 
 describe("fitContain", () => {
   it("fits by width when image is wider than container aspect", () => {
-    // 200x100 image in 500x500 container → width-limited
     expect(fitContain(200, 100, 500, 500)).toEqual({ w: 500, h: 250 })
   })
 })
 
 describe("zoomToPoint", () => {
   it("zoom toward an offset point shifts translate to keep that point anchored", () => {
-    // Start at identity, zoom 1→2 toward point (100, 0) from center.
-    // After zoom, the image-local point that was under (100, 0) must still be under (100, 0).
-    // Formula: tx' = px*(1-k) + tx*k = 100*(1-2) + 0*2 = -100.
     expect(zoomToPoint({ scale: 1, tx: 0, ty: 0 }, 2, 100, 0)).toEqual({ scale: 2, tx: -100, ty: 0 })
   })
 })
@@ -23,7 +19,6 @@ describe("clampTranslate", () => {
   const base = { baseW: 400, baseH: 200, containerW: 400, containerH: 200 }
 
   it("clamps translate to half the overflow at scale 2", () => {
-    // At scale 2, rendered 800x400, container 400x200 → overflow 400x200 → max ±200, ±100.
     const next = clampTranslate(
       { scale: 2, tx: 500, ty: 500 },
       base.containerW,
@@ -36,11 +31,6 @@ describe("clampTranslate", () => {
   })
 })
 
-/**
- * Wires up the hook with a real container div + img, mocked to a known size so
- * the zoom math operates on stable bounds. jsdom does not lay out, so we have
- * to spoof clientWidth/Height and naturalWidth/Height directly.
- */
 function renderZoomPanHarness(opts?: { onZoomChange?: (z: boolean) => void; onScaleChange?: (s: number) => void }) {
   const container = document.createElement("div")
   const img = document.createElement("img")
@@ -99,7 +89,6 @@ describe("useZoomPan (integration)", () => {
     const onScaleChange = vi.fn()
     const harness = renderZoomPanHarness({ onScaleChange })
 
-    // ZOOM_STEP=1.5, ZOOM_MAX=8 → ceil(log_1.5(8)) = 6 steps suffices.
     for (let i = 0; i < 10; i++) act(() => harness.result.current.zoomIn())
 
     const lastScale = onScaleChange.mock.calls.at(-1)?.[0]

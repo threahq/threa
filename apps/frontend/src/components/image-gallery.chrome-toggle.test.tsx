@@ -13,8 +13,6 @@ import type { AttachmentSummary } from "@threahq/types"
 
 const WIDTH = 400
 
-// The toggle is deferred past the double-tap window; anything that should NOT
-// have fired needs a real-time wait comfortably past it before asserting.
 const AFTER_WINDOW = DOUBLE_TAP_MS + 150
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -60,14 +58,11 @@ function renderGallery() {
   render(<RouterProvider router={router} />)
 }
 
-/** The touch tap surface: the strip's clipping container, which owns onClick. */
 function tapContainer(): HTMLElement {
   const dialog = screen.getByRole("dialog")
   const strip = dialog.querySelector<HTMLElement>('div[style*="will-change"]')
   const container = strip?.parentElement
   if (!container) throw new Error("tap container not found")
-  // jsdom rects are all zeros; the tap handler derives its left/right/middle
-  // zone from the container rect, so give it a real one.
   container.getBoundingClientRect = () =>
     ({
       left: 0,
@@ -83,9 +78,6 @@ function tapContainer(): HTMLElement {
   return container
 }
 
-/** ZoomableImage's viewport (only the current image slide mounts it). jsdom's
- *  cssstyle drops `touch-action`, so locate it via the main img's alt — the
- *  zoomable viewport is its direct parent (it owns the gesture listeners). */
 function zoomContainer(): HTMLElement {
   const img = within(screen.getByRole("dialog")).getByAltText("photo2.png")
   const container = img.parentElement
@@ -108,16 +100,13 @@ describe("MediaGallery touch chrome toggle", () => {
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
     expect(chromeHidden()).toBe(false)
 
-    // Single middle tap hides the chrome once the double-tap window passes.
     fireEvent.click(tapContainer(), { clientX: WIDTH / 2 })
-    expect(chromeHidden()).toBe(false) // deferred, not immediate
+    expect(chromeHidden()).toBe(false)
     await waitFor(() => expect(chromeHidden()).toBe(true))
 
-    // Tap again brings it back.
     fireEvent.click(tapContainer(), { clientX: WIDTH / 2 })
     await waitFor(() => expect(chromeHidden()).toBe(false))
 
-    // Hide, close via Escape, reopen: chrome must reset to visible.
     fireEvent.click(tapContainer(), { clientX: WIDTH / 2 })
     await waitFor(() => expect(chromeHidden()).toBe(true))
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
@@ -127,6 +116,23 @@ describe("MediaGallery touch chrome toggle", () => {
     expect(chromeHidden()).toBe(false)
   })
 
+  it("should move focus off the action bar when a tap hides the chrome while focus is on it", async () => {
+    const user = userEvent.setup()
+    renderGallery()
+    await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
+    closeButton().focus()
+
+    fireEvent.click(tapContainer(), { clientX: WIDTH / 2 })
+    await waitFor(() => expect(chromeHidden()).toBe(true))
+
+    expect({
+      dialogOpen: screen.queryByRole("dialog") !== null,
+      focusOnChrome: document.activeElement?.closest("[data-gallery-chrome]") !== null,
+      focusInDialog: screen.getByRole("dialog").contains(document.activeElement),
+    }).toEqual({ dialogOpen: true, focusOnChrome: false, focusInDialog: true })
+  })
+
   it("keeps edge taps as navigation, not chrome toggles", async () => {
     const user = userEvent.setup()
     renderGallery()
@@ -134,13 +140,11 @@ describe("MediaGallery touch chrome toggle", () => {
     await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
     await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument())
 
-    // Left-zone tap navigates back immediately and never toggles.
     fireEvent.click(tapContainer(), { clientX: WIDTH * 0.1 })
     await waitFor(() => expect(screen.getByText("1 / 3")).toBeInTheDocument())
     await sleep(AFTER_WINDOW)
     expect(chromeHidden()).toBe(false)
 
-    // At the first slide there is no prev — the same left-zone tap now toggles.
     fireEvent.click(tapContainer(), { clientX: WIDTH * 0.1 })
     await waitFor(() => expect(chromeHidden()).toBe(true))
   })
@@ -151,21 +155,16 @@ describe("MediaGallery touch chrome toggle", () => {
 
     await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
     await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument())
-    // ZoomableImage mounts only once the slide's full-resolution URL resolves.
     await waitFor(() => zoomContainer())
 
-    // Double-click zoom (the desktop analogue of double-tap; same commit path)
-    // leaves visible chrome alone.
     fireEvent.dblClick(zoomContainer(), { clientX: 100, clientY: 100 })
     await sleep(AFTER_WINDOW)
     expect(chromeHidden()).toBe(false)
 
-    // While zoomed, an edge tap toggles instead of navigating.
     fireEvent.click(tapContainer(), { clientX: WIDTH * 0.1 })
     await waitFor(() => expect(chromeHidden()).toBe(true))
     expect(screen.getByText("2 / 3")).toBeInTheDocument()
 
-    // Zooming all the way back out re-shows the chrome immediately.
     fireEvent.dblClick(zoomContainer(), { clientX: 100, clientY: 100 })
     await waitFor(() => expect(chromeHidden()).toBe(false))
   })

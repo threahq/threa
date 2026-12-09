@@ -4,29 +4,21 @@ import type { PushDeviceState } from "@/hooks/push-device-state"
 
 export interface StreamPushInput {
   streamType: StreamType
-  /** The stream's own level, or null when it has none. */
   level: NotificationLevel | null
-  /** What it gets with no level of its own: a parent's level it follows, or else its type's default. */
   inherited: { level: NotificationLevel; from: { name: string; streamId: string } | null }
   account: PrefNotificationLevel
   quietOutsideWorkingHours: boolean
-  /** The active pause as `formatNotificationPauseLabel` words it, or null when nothing is paused. */
   pauseLabel: string | null
-  /** Push on this device, or null while unknown. */
   device: PushDeviceState | null
 }
 
-/** Plain text, or words that link to the setting they name or to the notification level of the stream they name. */
 export type StreamPushPart = string | { text: string; setting: SettingId } | { text: string; streamId: string }
 
 export interface StreamPushSummary {
-  /** What reaches you, in one short sentence. */
   result: string
-  /** Each layer that decided it, in the order the push gate applies them. */
   reasons: StreamPushPart[][]
 }
 
-/** What each level lets through from a stream. */
 export const STREAM_LETS_THROUGH: Record<Exclude<NotificationLevel, "muted">, string> = {
   everything: "every message",
   activity: "@mentions, reactions and thread replies",
@@ -40,14 +32,6 @@ const DEVICE_BLOCKS: Partial<Record<PushDeviceState, StreamPushPart[]>> = {
   error: [{ text: "Push on this device", setting: "push-device" }, " couldn't turn on."],
 }
 
-/**
- * What reaches you as a push from one stream: a result line, then the layers
- * behind it. The stream's level, its own or the one it inherits, decides what
- * counts, the account level filters it (mentions-only still lets DMs and
- * scratchpads through), then a pause, quiet hours and this device hold
- * delivery back; push turned off for the whole installation stops it. Mirrors
- * the backend's push gate.
- */
 export function summarizeStreamPush(input: StreamPushInput, noun: string): StreamPushSummary {
   const labels = SETTING_CHOICE_LABELS["stream-notifications"]
   const { inherited } = input

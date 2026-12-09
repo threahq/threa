@@ -11,21 +11,17 @@ import { sql } from "../../db"
 import { pushReceiptId } from "../../lib/id"
 
 export const PUSH_RECEIPT_SCOPES = {
-  /** Automatic delivery: consent-gated at issuance, ingest and export. */
   DELIVERY: "delivery",
-  /** Explicit Send test: first-party only, never exported. */
   TEST: "test",
 } as const
 
 export type PushReceiptScope = (typeof PUSH_RECEIPT_SCOPES)[keyof typeof PUSH_RECEIPT_SCOPES]
 
-/** A receipt row whose capability can still record a stage. */
 export interface LivePushReceipt {
   id: string
   scope: PushReceiptScope
   userId: string
   streamId: string | null
-  /** The analytics consent grant a delivery receipt was armed under; null for tests. */
   consentGeneration: string | null
 }
 
@@ -33,7 +29,6 @@ export interface TestReceiptDevice {
   subscriptionId: string
   deviceKey: string
   userAgent: string | null
-  /** Null: this device's worker cannot report, so no capability is issued. */
   tokenHash: string | null
 }
 
@@ -50,20 +45,11 @@ interface TestDeviceRow {
   capability_expires_at: Date
 }
 
-/**
- * Accepted, or unreachable: a lost provider response may still have reached the
- * device. A definite rejection or an unsent invalid registration cannot report.
- */
 function awaitsReceipt(outcome: PushProviderOutcome | null): boolean {
   return outcome === PUSH_PROVIDER_OUTCOMES.ACCEPTED || outcome === PUSH_PROVIDER_OUTCOMES.UNREACHABLE
 }
 
 export const PushReceiptRepository = {
-  /**
-   * Row-lock a delivery's receipt, if it has one, ahead of reading the consent
-   * grant to arm it under: ingest locks the receipt before the grant too, so
-   * both take the same order.
-   */
   async lockDelivery(db: Querier, params: { workspaceId: string; deliveryId: string }): Promise<void> {
     await db.query(sql`
       SELECT 1 FROM push_receipts
@@ -72,14 +58,6 @@ export const PushReceiptRepository = {
     `)
   },
 
-  /**
-   * Arm the receipt for one automatic device delivery with a fresh capability
-   * under the user's current consent grant. Each attempt sends a new token, so
-   * the row keeps only the latest hash; stages an earlier attempt's token
-   * already recorded stay. A revoked receipt, or one armed under a grant that
-   * has since changed, is not re-armed: returns false and the attempt carries
-   * no capability.
-   */
   async armDelivery(
     db: Querier,
     params: {
@@ -125,7 +103,6 @@ export const PushReceiptRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** One row per device of an explicit test, written before any send so an early receipt finds it. */
   async insertTestDevices(
     db: Querier,
     params: {
@@ -181,11 +158,6 @@ export const PushReceiptRepository = {
     `)
   },
 
-  /**
-   * The unexpired, unrevoked receipt this capability belongs to, in this
-   * workspace only, row-locked until the caller's transaction ends so a
-   * concurrent re-arm or revoke cannot land between the read and the write.
-   */
   async findLive(db: Querier, params: { workspaceId: string; tokenHash: string }): Promise<LivePushReceipt | null> {
     const result = await db.query<{
       id: string
@@ -213,13 +185,6 @@ export const PushReceiptRepository = {
       : null
   },
 
-  /**
-   * Record a stage, guarded by the capability it came with. Monotonic and
-   * order-independent: `received` sets its time once; a terminal stage fills
-   * an empty outcome, and `notification_created` replaces a failure or
-   * suppression (a retry's notification can follow an earlier attempt's), but
-   * nothing replaces it. Replays change nothing.
-   */
   async recordStage(
     db: Querier,
     params: {
@@ -232,7 +197,6 @@ export const PushReceiptRepository = {
     const isReceived = params.stage === PUSH_RECEIPT_STAGES.RECEIVED
     const isCreated = params.stage === PUSH_RECEIPT_STAGES.NOTIFICATION_CREATED
     const created = PUSH_RECEIPT_STAGES.NOTIFICATION_CREATED
-    // SET expressions all read the row as it was before this update.
     const result = await db.query(sql`
       UPDATE push_receipts SET
         received_at = CASE WHEN ${isReceived} THEN COALESCE(received_at, NOW()) ELSE received_at END,
@@ -254,11 +218,6 @@ export const PushReceiptRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Consent or E2E policy no longer allows this automatic receipt: drop the
-   * capability and anything it recorded, and mark the delivery revoked so it
-   * leaves every receipt cohort.
-   */
   async revoke(db: Querier, params: { workspaceId: string; id: string; tokenHash: string }): Promise<void> {
     await db.query(sql`
       UPDATE push_receipts SET
@@ -275,7 +234,6 @@ export const PushReceiptRepository = {
     `)
   },
 
-  /** The caller's own unexpired test, or null: another user's or an expired test id reads exactly like a missing one. */
   async findTestProgress(
     db: Querier,
     params: { workspaceId: string; userId: string; testId: string }
@@ -310,11 +268,10 @@ export const PushReceiptRepository = {
     }
   },
 
-  /** Retention: delete rows past `retain_until`, oldest first, in one bounded batch. Returns rows deleted. */
   async deleteExpired(db: Querier, params: { limit: number }): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace
       sql`
+      -- threa:cross-workspace push_receipts -- retention sweep across every workspace
       DELETE FROM push_receipts r
       USING (
         SELECT id, workspace_id FROM push_receipts

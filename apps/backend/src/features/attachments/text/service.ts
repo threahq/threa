@@ -41,7 +41,6 @@ export class TextProcessingService implements TextProcessingServiceLike {
     await processAttachment(this.pool, workspaceId, attachmentId, async (attachment) => {
       log.info({ filename: attachment.filename, mimeType: attachment.mimeType }, "Processing text attachment")
 
-      // Range-read the head only, to skip downloading full binaries.
       const headBuffer = await this.storage.getObjectRange(attachment.storagePath, 0, BINARY_DETECTION.checkSize - 1)
 
       if (isBinaryFile(headBuffer)) {

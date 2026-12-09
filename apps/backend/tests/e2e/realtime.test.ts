@@ -1,12 +1,3 @@
-/**
- * Real-time E2E tests using socket.io-client.
- *
- * Tests verify that:
- * 1. Socket.io authentication works with session cookies
- * 2. Room authorization is enforced
- * 3. Events are broadcast correctly to the right rooms
- */
-
 import { describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from "bun:test"
 import { io, Socket } from "socket.io-client"
 import type { Pool } from "pg"
@@ -31,15 +22,9 @@ function getBaseUrl(): string {
   return process.env.TEST_BASE_URL || "http://localhost:3001"
 }
 
-/**
- * Creates an authenticated socket connection using the same session as the HTTP client.
- */
 function createSocket(client: TestClient): Socket {
-  // Extract cookies from the client's internal state via a test request
-  // This is a bit hacky but works for testing
   const cookies = (client as unknown as { cookies?: Map<string, string> }).cookies
   const socket = io(getBaseUrl(), {
-    // Socket.io-client will use these cookies for authentication
     extraHeaders: {
       Cookie: cookies
         ? Array.from(cookies.entries())
@@ -53,9 +38,6 @@ function createSocket(client: TestClient): Socket {
   return socket
 }
 
-/**
- * Waits for a specific event with optional timeout.
- */
 function waitForEvent<T = unknown>(socket: Socket, eventName: string, timeoutMs: number = 5000): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -73,9 +55,6 @@ function waitForEvent<T = unknown>(socket: Socket, eventName: string, timeoutMs:
   })
 }
 
-/**
- * Waits for socket connection with error handling.
- */
 async function connectSocket(socket: Socket, timeoutMs: number = 5000): Promise<void> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -123,7 +102,6 @@ describe("Real-time Events", () => {
 
   describe("Room Authorization", () => {
     test("should reject joining workspace room when not member", async () => {
-      // Create a second user who is not a member
       const otherClient = new TestClient()
       await loginAs(otherClient, "other-user@example.com", "Other User")
       const otherSocket = createSocket(otherClient)
@@ -171,8 +149,6 @@ describe("Real-time Events", () => {
       const stream1 = await createScratchpad(client, workspaceId)
       const stream2 = await createScratchpad(client, workspaceId)
 
-      // Disable companion mode for both streams to prevent companion job dispatch
-      // This test is about room scoping, not companion behavior
       await client.patch(`/api/workspaces/${workspaceId}/streams/${stream1.id}/companion`, {
         companionMode: "off",
       })
@@ -180,17 +156,13 @@ describe("Real-time Events", () => {
         companionMode: "off",
       })
 
-      // Only join stream1
       await joinRoom(socket, `ws:${workspaceId}:stream:${stream1.id}`)
 
-      // Send message to stream1 - should receive
       const event1Promise = waitForEvent<{ streamId: string; event: any }>(socket, "message:created")
       await sendMessage(client, workspaceId, stream1.id, "Message to stream 1")
       const event1 = await event1Promise
       expect(event1.streamId).toBe(stream1.id)
 
-      // Send message to stream2 - should NOT receive (not joined)
-      // To verify nothing is received, we use a short timeout
       const noEventPromise = waitForEvent(socket, "message:created", 300).catch(() => "no-event")
       await sendMessage(client, workspaceId, stream2.id, "Message to stream 2")
       const result = await noEventPromise
@@ -209,8 +181,6 @@ describe("Real-time Events", () => {
       try {
         await joinRoom(outsiderSocket, `ws:${workspaceId}`)
 
-        // With stream-scoped activity events, the outsider won't receive any
-        // stream:activity event at all (they're not in the stream room)
         const noActivityPromise = waitForEvent(outsiderSocket, "stream:activity", 500).catch(() => "no-event")
         const secret = "TOP SECRET stream content"
 
@@ -225,7 +195,6 @@ describe("Real-time Events", () => {
     test("should deliver stream:activity to members of private streams", async () => {
       const privateStream = await createScratchpad(client, workspaceId, "off")
 
-      // Join the stream room (simulates useSocketEvents membership room join)
       await joinRoom(socket, `ws:${workspaceId}:stream:${privateStream.id}`)
 
       const activityPromise = waitForEvent<{
@@ -348,8 +317,6 @@ describe("Guest roster", () => {
     expect((await client.patch(`/api/workspaces/${workspaceId}/profile`, { name })).status).toBe(200)
   }
 
-  // The stranger goes first: a socket delivers in order, so once a listener has heard the co-member's
-  // update, an earlier update for the stranger that was meant for it would already have arrived.
   const renameStrangerThenCoMember = async (tag: string, laterListeners: Socket[]) => {
     const strangerHeard = waitForEvent(ownerSocket, "workspace_user:updated")
     await rename(strangerClient, `Stranger ${tag}`)

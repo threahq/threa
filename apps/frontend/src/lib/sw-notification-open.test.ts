@@ -28,8 +28,6 @@ describe("openNotificationTarget", () => {
 
     await openNotificationTarget(api, ORIGIN, TARGET, "user_01AAA")
 
-    // includeUncontrolled: a window loaded before this worker took control is the
-    // one the viewer is looking at, and it is not in an uncontrolled-excluding match.
     expect(matchAll).toHaveBeenCalledWith({ type: "window", includeUncontrolled: true })
     expect(window_.postMessage).toHaveBeenCalledWith({
       type: SW_MSG_NOTIFICATION_CLICK,

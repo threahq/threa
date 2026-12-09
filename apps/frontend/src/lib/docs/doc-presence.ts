@@ -10,7 +10,6 @@ export const PRESENCE_SEND_WINDOW_MS = 50
 export interface PresenceUser {
   userId: string
   name: string
-  /** `#rrggbb` */
   color: string
 }
 
@@ -25,7 +24,6 @@ interface ClientRef {
   clock: number
 }
 
-/** Yjs looks a negative or fractional clock up past the end of a client's structs instead of returning null. */
 const isCounter = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
 function isClientRef(value: unknown): value is ClientRef {
@@ -37,7 +35,6 @@ function isClientRef(value: unknown): value is ClientRef {
   )
 }
 
-/** The JSON of a Yjs relative position; y-prosemirror decodes carets with `createRelativePositionFromJSON`, which throws on any other shape. */
 function isRelativePositionJson(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false
   const { type, tname, item, assoc } = value as Record<string, unknown>
@@ -50,12 +47,6 @@ function isRelativePositionJson(value: unknown): boolean {
   )
 }
 
-/**
- * Remote states are rebuilt from the two fields the UI reads. The wire colour is never trusted (y-prosemirror's
- * caret builders put it in inline styles), a state without a valid user is treated as absent (y-prosemirror would
- * render it as "User: <clientId>"), and a caret that would not decode is dropped (one such state would throw inside
- * every later remote edit).
- */
 function sanitizeState(state: unknown): Record<string, unknown> | null {
   if (typeof state !== "object" || state === null) return null
   const { user, cursor } = state as { user?: unknown; cursor?: unknown }
@@ -76,7 +67,6 @@ function samePeers(a: PresenceUser[], b: PresenceUser[]): boolean {
   )
 }
 
-/** One doc session's awareness (who is here, where their caret is), relayed over the socket and never stored. */
 export class DocPresence {
   readonly awareness: Awareness
   private readonly workspaceId: string
@@ -111,19 +101,14 @@ export class DocPresence {
     try {
       const bytes = base64ToBytes(payload.update)
       const header = createDecoder(bytes)
-      // A client sends one state per frame: more would let one member flood every roster, and one under this
-      // client's id would overwrite the local state (y-protocols only protects it against removal).
       if (readVarUint(header) !== 1 || readVarUint(header) === this.awareness.clientID) return
       applyAwarenessUpdate(this.awareness, modifyAwarenessUpdate(bytes, sanitizeState), this)
     } catch {
-      // Any peer can put bytes on this channel; a frame that does not decode is dropped, never thrown into the socket listener.
       return
     }
-    // A newcomer, or a peer that timed us out or withdrew, has none of our state until our next change.
     if ([...this.awareness.getStates().keys()].some((clientId) => !known.has(clientId))) this.announce()
   }
 
-  /** Withdraws the local client from peers (the page is going away or into the back-forward cache) without ending the session. */
   withdraw = (): void => {
     const state = this.awareness.getLocalState()
     if (!state) return
@@ -131,7 +116,6 @@ export class DocPresence {
     this.awareness.setLocalState(null)
   }
 
-  /** Re-announces the state `withdraw` removed; a no-op unless the client withdrew. */
   restore = (): void => {
     const state = this.stateBeforeWithdraw
     if (!state) return
@@ -185,7 +169,6 @@ export class DocPresence {
     if (added.includes(local) || updated.includes(local)) this.scheduleSend()
   }
 
-  /** A peer that timed us out ignores a frame whose clock it has already seen, so every re-announce takes a fresh one. */
   private announce(): void {
     const state = this.awareness.getLocalState()
     if (state) this.awareness.setLocalState(state)
@@ -205,7 +188,6 @@ export class DocPresence {
 
   private sendLocalState(): void {
     const state = this.awareness.getLocalState()
-    // A caret without a user would render as an anonymous "User: <clientId>" on peers.
     if (state && !state.user) return
     this.send({
       workspaceId: this.workspaceId,

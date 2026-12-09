@@ -16,8 +16,6 @@ export default function cleanup(): void {
     ) {
       rmSync(buildRoot, { recursive: true, force: true })
     }
-  } catch {
-    // A failed build removes its own partial output.
-  }
+  } catch {}
   rmSync(infoPath, { force: true })
 }

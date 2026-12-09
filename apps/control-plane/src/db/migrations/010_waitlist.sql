@@ -1,7 +1,3 @@
--- Waitlist signups from the public marketing site (threa.io).
--- Global, unauthenticated capture; email is normalized (lowercased/trimmed)
--- in the service before insert. Status carries the vetting lifecycle:
--- 'pending' on signup, later 'invited' when access is granted.
 
 CREATE TABLE waitlist (
     id TEXT PRIMARY KEY,

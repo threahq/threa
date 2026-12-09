@@ -3,12 +3,6 @@ import type { SavedReminderFireJobData } from "../../lib/queue"
 import { logger } from "../../lib/logger"
 import type { SavedMessagesService } from "./service"
 
-/**
- * Worker handler for `saved.reminder_fire`. Delegates to the service's
- * idempotent `markReminderFired`; the worker itself holds no DB connection
- * across calls (INV-41). Jobs that find the row already done, archived, or
- * already-fired no-op quietly.
- */
 export function createSavedReminderWorker(deps: {
   savedMessagesService: SavedMessagesService
 }): JobHandler<SavedReminderFireJobData> {

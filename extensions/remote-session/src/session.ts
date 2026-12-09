@@ -60,51 +60,29 @@ import {
 import { isNoResponse, withoutNoResponse } from "./no-response"
 import { RouteRevokedError, TurnRoute, type CloseRequest, type PostIntent, type PreparedClose } from "./turn-route"
 
-/** Plain messages: what a running turn may take in, and the base of every idle claim. */
 const MESSAGE_CAPABILITIES = ["active-scratchpad", "mentionable"] as const
 const REACTION_CAPABILITY = "reaction"
 const SEALED_HISTORY_ID_PREFIX = "sealed-"
 export const QUEUED_MESSAGE_CAPABILITY = "queued-message"
 export const SESSION_CONTROL_CAPABILITY = "session-control"
-/** Advertised by every runtime with an actuator, because every one claims `queued-message` when idle. */
 const ENQUEUE_COMMAND = "enqueue"
-// Mirror Pi's STEER_DRAIN_LIMIT: how many queued messages one idle fold takes
-// into a combined turn before stopping (a backstop, not an expected count).
 const FOLD_LIMIT = 10
 
 const CLAIM_TTL_SECONDS = 120
-// With NO socket, the poll is the only delivery path, but a fast fixed cadence
-// is how a single wedged session burned ~29k billed edge requests/day. Back off
-// empty ticks exponentially from config.pollMs to this cap; a claimed turn or a
-// socket reconnect resets to the fast cadence. Worst-case degraded latency for
-// a socketless session is one cap interval.
 const NO_SOCKET_POLL_CAP_MS = 2 * 60 * 1000
 const CLAIM_RETRY_CAP_MS = 2 * 60 * 1000
-// A runtime booting beside the connector usually answers within seconds; the
-// cap keeps a long outage from logging a failed load every few seconds.
 const CONTROL_OPTIONS_RETRY_BASE_MS = 2_000
 const CONTROL_OPTIONS_RETRY_CAP_MS = 5 * 60 * 1000
 const CONTROL_OPTIONS_REFRESH_MS = 2 * 60 * 1000
-// Harness preflight can take 10s and replacement verification up to 15s.
 export const RECONNECT_HANDOFF_FALLBACK_MS = 30_000
 const MAX_CLAIMS_PER_DRAIN = 20
-// Server-side cap on `excludeResponseStreamIds` (`claimInvocationSchema` in
-// apps/backend/src/features/public-api/schemas.ts). A drain excludes every
-// in-flight stream plus each stream it stopped, so the turn cap leaves room
-// for a full drain of stops.
 const MAX_EXCLUDED_RESPONSE_STREAMS = 32
 const MAX_CONCURRENT_TURNS = MAX_EXCLUDED_RESPONSE_STREAMS - MAX_CLAIMS_PER_DRAIN
-// Server-side cap on frames per bot:invocation:steps call (`stepsFrameSchema`
-// in apps/backend/src/features/bot-runtimes/socket-handler.ts).
 const MAX_STEP_FRAMES_PER_CALL = 50
 const MAX_CONTEXT_MESSAGES = 12
 const MAX_MESSAGE_CHARS = 2_000
-// Recent messages to scan for inbound attachments. The trigger message is always
-// the newest, so this comfortably covers it plus the history the agent is shown.
 const ATTACHMENT_SCAN_LIMIT = 30
-// Bounds retained stream keys and callback tokens while covering several hours of typical channel use.
 export const COMPLETED_TURN_MEMORY = 64
-// These 4xx responses can clear on retry; other 4xx responses permanently revoke the route.
 const RETRYABLE_POST_STATUSES = new Set([408, 425, 429])
 
 /** True for a Threa refusal that the same post would only meet again. */
@@ -134,73 +112,50 @@ export interface SpawnRuntimeInfo {
   description?: string
 }
 
-/** A turn handed to the connector for execution by its runtime. */
 export interface DeliveredTurn {
   invocationId: string
   streamId: string
-  /** The stream tree the turn belongs to: the session's scratchpad, or a channel or DM root when the bot was mentioned there. */
+  /** The session's scratchpad, or a channel or DM root when the bot was mentioned there. */
   rootStreamId: string
   sourceMessageId: string
   content: string
-  /** The source message's own text, without the id header, history or manifest `content` adds: for display, such as a thread title. */
+  /** The source message's own text, without the id header, history or manifest that `content` adds. */
   messageText: string
   /** The files `content`'s attachment manifest lists, for a runtime that takes some of them natively. */
   attachments: DownloadedAttachment[]
-  /**
-   * The turn arrived sealed (E2EE): everything the connector records for it is
-   * ciphertext to the server, so a transcript tracer may run in full-detail
-   * mode — the point of sealed steps is more for the owner, nothing for the server.
-   */
+  /** Everything recorded for a sealed turn is ciphertext to the server, so a tracer may record full detail. */
   sealed: boolean
 }
 
-/**
- * How a connector drives its runtime for session control. `stop` is actuated by
- * the SDK itself (it manipulates SDK-owned turn state) using `interrupt()`;
- * every other advertised command is routed to `runCommand`, which returns the
- * user-facing ack markdown. `steer()` is how a plain message reaches a running turn.
- */
 export interface SessionControlInvocationContext {
   rootStreamId: string
-  /** The stream the command was typed in and is answered in: the root, or a thread under it. */
+  /** Where the command was typed and is answered: the root, or a thread under it. */
   streamId: string
-  /** The message the user typed the command into — what a command anchors its thread on. */
+  /** The message the command anchors its thread on. */
   sourceMessageId: string
 }
 
+/** The SDK actuates `stop` itself through `interrupt()`; every other advertised command goes to `runCommand`. */
 export interface SessionControlActuator {
-  /** Command names to advertise (must be Threa catalog names, e.g. "model", "thinking", "compact", "run", "reload", "stop"). The SDK adds "enqueue" itself. */
+  /** Threa catalog names, e.g. "model", "thinking", "compact", "run", "reload", "stop". The SDK adds "enqueue" itself. */
   commands: readonly string[]
-  /** Model options for the composer's arg picker. */
   modelSuggestions?: readonly ModelSuggestionInfo[]
-  /** Levels for the canonical /thinking command's arg picker. */
   thinkingLevels?: readonly string[]
-  /** Runtimes for the canonical /spawn command's arg picker. */
   spawnRuntimes?: readonly SpawnRuntimeInfo[]
-  /** Which of them a `/spawn` naming no runtime lands on, so the picker offers its models first. */
+  /** Where a `/spawn` naming no runtime lands, so the picker offers its models first. */
   spawnDefaultRuntime?: string
   /**
-   * Interrupt the runtime's current turn. False = control lost (e.g. pane gone).
-   * The SDK always passes the stream the turn answers into; a serial runtime may
-   * ignore it, but a runtime declaring `maxConcurrentTurns > 1` must interrupt
-   * only that stream's turn.
+   * False = control lost (e.g. pane gone). A runtime declaring `maxConcurrentTurns > 1`
+   * must interrupt only `streamId`'s turn; a serial runtime may ignore it.
    */
   interrupt(streamId?: string): boolean
   /**
-   * Fold text into the RUNNING turn without interrupting it — the runtime's
-   * native mid-turn steering (typing into Claude Code while it works). When
-   * present, a plain message for a stream with a running turn is offered to
-   * that turn at once. Return true only when the text joined the running turn:
-   * the message then closes with it and the running invocation keeps its trace
-   * and reply. False means the turn cannot take it now; the message waits for
-   * the next turn in its stream. A throw fails the message. Absent, every
-   * message waits for the next turn. A serial runtime may ignore `streamId`,
-   * but a runtime declaring `maxConcurrentTurns > 1` must steer only that
-   * stream's turn. `edit` is set when the text corrects a message the turn
-   * already took (an edited source message), so a runtime can tell a correction
-   * from a new message. `answer` is the message's own text, without the id
-   * header or attachment manifest `text` may carry, for a runtime that takes a
-   * steered message as the answer to a question it has open.
+   * Fold text into the running turn without interrupting it. Return true only when the
+   * text joined the turn (the message then closes with it); false makes the message wait
+   * for the stream's next turn; a throw fails it. Absent, every message waits. A runtime
+   * declaring `maxConcurrentTurns > 1` must steer only `streamId`'s turn. `edit` marks a
+   * correction to a message the turn already took; `answer` is the message's own text,
+   * without the id header or attachment manifest, for answering an open question.
    */
   steer?(
     text: string,
@@ -209,20 +164,15 @@ export interface SessionControlActuator {
     options?: { edit?: boolean; answer?: string }
   ): Promise<boolean> | boolean
   /**
-   * A provider quota hold is on and the turn in flight will resume by itself.
-   * While true, nothing is steered into a running turn and no `/enqueue`d
-   * message is claimed. Plain messages wait for the resumed or next turn;
-   * `/enqueue`d ones wait until the hold ends and no turn is in flight for
-   * their stream.
+   * True while a provider quota hold is on and the in-flight turn will resume by itself:
+   * nothing is steered in, and `/enqueue`d messages are not claimed until the hold ends
+   * and their stream has no turn in flight.
    */
   isHeld?(): boolean
   /**
-   * Load the arg pickers' options from the runtime; reject when they could not
-   * be loaded. `start()` calls it without waiting for it, and a rejection is
-   * logged and retried with capped backoff. After a success it is called again
-   * every few minutes, and presence is republished whenever what it advertises
-   * changed, so a model the runtime gains reaches the pickers without a restart.
-   * A failed refresh must keep the options it last loaded.
+   * Load the arg pickers' options; reject on failure, which is logged and retried with
+   * capped backoff. `start()` does not await it. After a success it reruns every few
+   * minutes and presence republishes on change. A failed refresh must keep the last options.
    */
   loadOptions?(): Promise<void>
   runCommand(
@@ -230,32 +180,28 @@ export interface SessionControlActuator {
     args: string,
     context: SessionControlInvocationContext
   ): Promise<{
-    /** False rejects the command: it closes as failed with `message` as the reason and nothing is posted. */
+    /** False closes the command as failed with `message` as the reason; nothing is posted. */
     ok: boolean
-    /** What the command did ("Set the model to opus"). It lands on the command's own entry, not in the stream. */
+    /** What the command did ("Set the model to opus"), shown on the command's own entry, not in the stream. */
     summary?: string
-    /** Reply markdown, for a command whose result is content the user asked for (`/status`'s report) rather than an account of it. */
+    /** Reply markdown, for a result the user asked for (`/status`'s report) rather than an account of it. */
     message?: string
     afterAck?: () => unknown | Promise<unknown>
     /**
-     * Hand the still-open command to another process, which drives its steps
-     * and closes it with this claim. Nothing is posted and the SDK stops
-     * observing the command once the handoff returns; a throw fails it here.
+     * Hand the still-open command to another process, which closes it with this claim.
+     * Nothing is posted and the SDK stops observing it once this returns; a throw fails it.
      */
     handoff?: (claim: HandedOffCommandClaim) => unknown | Promise<unknown>
     /**
-     * Set by a handoff this session outlives (`/spawn` launches a second agent).
-     * The default assumes the handoff is winding this session down, so presence
-     * parks busy and claiming pauses until the process is gone; a session that
-     * keeps running must answer the next message instead of sitting out the
-     * fallback window. `onHandoffReset` belongs to the parked path only.
+     * Set when this session outlives the handoff (`/spawn` launches a second agent). Unset,
+     * presence parks busy and claiming pauses until the process is gone.
+     * `onHandoffReset` applies only to that parked path.
      */
     handoffKeepsSessionRunning?: boolean
     onHandoffReset?: () => unknown | Promise<unknown>
   }>
 }
 
-/** What another process needs to report on, renew and close a claimed command. */
 export interface HandedOffCommandClaim {
   workspaceId: string
   invocationId: string
@@ -264,62 +210,45 @@ export interface HandedOffCommandClaim {
 }
 
 /**
- * What a connector implements. The SDK owns the whole session lifecycle —
- * linking, claiming, steer/stop semantics, presence, idle timeouts, claim
- * renewal, attachments — and calls the delegate at the two points a runtime
- * differs: delivering a turn into it, and (optionally) driving it.
+ * The SDK owns the session lifecycle (linking, claiming, steer/stop, presence, idle
+ * timeouts, claim renewal, attachments) and calls the delegate only to deliver turns and,
+ * optionally, drive the runtime.
  */
 export interface RemoteSessionDelegate {
-  /** Push a turn into the runtime. Resolve when handed off (not when answered). */
+  /** Resolve once the turn is handed to the runtime, not when it is answered. */
   deliverTurn(turn: DeliveredTurn): Promise<void>
   /**
-   * The scratchpad link was created or resumed (also after an unarchive
-   * reattach). Runs before the link is committed locally and before presence
-   * is synced, so a connector can record what this process now owns. A throw
-   * leaves the session unlinked for this tick (the next poll links again); it
-   * does not stop the session from connecting or claiming meanwhile.
+   * Runs on link create or resume (including an unarchive reattach), before the link is
+   * committed locally or presence synced. A throw leaves the session unlinked until the
+   * next poll; connecting and claiming continue meanwhile.
    */
   onLinked?(link: RuntimeSessionLink): Promise<void> | void
-  /**
-   * Opt in to reaction invocations: claims ask for `reaction` and presence
-   * advertises `supportsReactions`. Off by default so a connector that runs a
-   * fixed command per turn is never re-run by an emoji.
-   */
+  /** Opt in to reaction invocations. Off by default so a fixed-command connector is never re-run by an emoji. */
   reactions?: boolean
-  /** Present iff the connector can drive the runtime. Gates advertising session control (fail-safe). */
+  /** Present iff the connector can drive the runtime; gates advertising session control. */
   sessionControl?: SessionControlActuator
   /**
-   * The linked scratchpad was archived (the server already ended the session
-   * link) and stayed archived through the restore grace window. Called after
-   * the SDK has gone offline and failed its in-flight turns; the connector
-   * finishes the wind-down — the Claude channel pushes its branch and kills
-   * its own tmux window, so this hook may never return. An unarchive within
-   * the grace window reattaches the session instead and this never fires.
+   * The scratchpad stayed archived through the restore grace window. Called after the SDK
+   * has gone offline and failed its in-flight turns; may never return (a connector can
+   * kill its own process here). Never fires when an unarchive reattaches within the window.
    */
   onArchived?: (payload: { rootStreamId: string }) => Promise<void> | void
   /**
-   * A session create was refused because this identity's scratchpad is
-   * archived. `rootStreamId` is the root the link was pinned to
-   * (`expectedRootStreamId`), when it was. Nothing is linked; the SDK retries
-   * on every poll tick until the connector stops it.
+   * Session create was refused because this identity's scratchpad is archived.
+   * `rootStreamId` is set when the link was pinned via `expectedRootStreamId`. The SDK
+   * retries every poll tick until the connector stops it.
    */
   onLinkRefusedArchived?: (payload: { rootStreamId?: string }) => Promise<void> | void
 }
 
 export interface ShutdownOptions {
-  /**
-   * The host runtime died under us — stdin closed and the parent process is
-   * gone: an OOM kill, a crash, a supervisor that took the pane down. A host
-   * that quit and closed us on the way out does not set this.
-   */
+  /** The host died under us (stdin closed and the parent is gone), as opposed to quitting and closing us on its way out. */
   hostGone?: boolean
 }
 
-/** The connector's runtime identity and user-facing wording. */
 export interface RuntimeDescriptor {
   /** Threa runtime kind, e.g. "claude-code-channel". */
   kind: string
-  /** `bot:hello` output manifest. */
   manifest?: BotRuntimeHello["manifest"]
   /** Presence status text while a turn is executing, e.g. "Working in Claude Code…". */
   busyStatusText: string
@@ -328,9 +257,8 @@ export interface RuntimeDescriptor {
   /** Error recorded on in-flight turns when the session shuts down. */
   shutdownErrorMessage: string
   /**
-   * Streams that may run a turn at the same time. Absent = 1 = serial: one turn
-   * at a time across the whole session. Above 1, at most one turn per response
-   * stream runs, and the actuator must honour the `streamId` passed to
+   * Default 1: one turn at a time across the session. Above 1, at most one turn per
+   * response stream, and the actuator must honour the `streamId` passed to
    * `interrupt`/`steer`. At most 12.
    */
   maxConcurrentTurns?: number
@@ -361,11 +289,7 @@ export interface RemoteSessionStatusSnapshot {
 
 type SessionControlCommand = { name: string; args: string }
 
-/**
- * Extract the session-control command (name + args) from a claimed invocation.
- * Prefers the structured `metadata.command` the dispatch endpoint stamps; falls
- * back to parsing the `/name args` prompt for a session-control invocation.
- */
+/** Prefers the structured `metadata.command`; falls back to parsing a session-control invocation's `/name args` prompt. */
 export function parseSessionControlCommand(invocation: ClaimedInvocation): SessionControlCommand | null {
   const meta = invocation.metadata?.command
   if (meta && typeof meta === "object") {
@@ -384,10 +308,7 @@ export function isSessionControlInvocation(invocation: ClaimedInvocation): boole
   return invocation.trigger === SESSION_CONTROL_CAPABILITY && parseSessionControlCommand(invocation) !== null
 }
 
-/**
- * Turn a claimed invocation into the body the runtime reads. The source message
- * is the request; any hydrated history follows as compact context.
- */
+/** The source message is the request; any hydrated history follows as compact context. */
 export function formatInvocationContent(
   invocation: ClaimedInvocation,
   { messageIds = false }: { messageIds?: boolean } = {}
@@ -399,7 +320,6 @@ export function formatInvocationContent(
     .map((message) => {
       const author = message.authorDisplayName?.trim() || message.role
       const content = message.contentMarkdown.trim().slice(0, MAX_MESSAGE_CHARS)
-      // A sealed history message carries no id on the wire, only its sequence.
       const id = !messageIds || message.messageId.startsWith(SEALED_HISTORY_ID_PREFIX) ? "" : ` (${message.messageId})`
       return `- ${author}${id}: ${content}`
     })
@@ -408,17 +328,12 @@ export function formatInvocationContent(
   return [prompt, "", "Earlier in this scratchpad (oldest first, for context):", ...history].join("\n")
 }
 
-/**
- * The source message's text, headed by its id when the runtime reacts (a reaction
- * names its message). A reaction claim's prompt names the reacted message itself.
- */
 function formatSourcePrompt(invocation: ClaimedInvocation, messageIds: boolean): string {
   const prompt = invocation.promptMarkdown.trim() || "(empty message)"
   if (!messageIds || invocation.trigger === REACTION_CAPABILITY || !invocation.sourceMessageId) return prompt
   return `Message ${invocation.sourceMessageId}:\n${prompt}`
 }
 
-/** What one or more messages hand the runtime: text with the attachment manifest appended, and the files it lists. */
 interface TurnInput {
   content: string
   attachments: DownloadedAttachment[]
@@ -429,13 +344,13 @@ function turnInput(content: string, { downloaded, oversized }: InboundAttachment
   return { content: manifest ? `${content}\n\n${manifest}` : content, attachments: downloaded }
 }
 
-/** One prompt for several messages answered by one turn (most recent last). */
+/** Combines messages answered by one turn into one prompt, most recent last. */
 export function buildSteerContent(parts: string[]): string {
   if (parts.length === 1) return parts[0]!
   return ["Handle all of the following together (most recent last):", "", parts.join("\n\n---\n\n")].join("\n")
 }
 
-/** Capabilities advertised in hello + presence. Session control only when the connector can drive the runtime. */
+/** Advertised in hello and presence. */
 export function supportedCapabilitiesFor({
   sessionControl = false,
   reactions = false,
@@ -461,16 +376,12 @@ export function effectiveRuntimeManifest(
   }
 }
 
-/** Which capabilities a claim asks for: everything (idle), session control (busy), or plain messages for a running turn. */
 export type ClaimMode = "idle" | "busy" | "running-turn"
 
 /**
- * Capabilities to claim with. Idle: everything we support, minus `/enqueue`d
- * messages while a quota hold is on. Busy (a turn in flight): session-control
- * ONLY, so /stop jumps the queue while a normal follow-up waits (or is steered
- * in through its own scoped claim). Empty when busy without runtime control
- * (callers must not claim in that state). Running-turn: plain messages only,
- * never `/enqueue`d ones, which wait for idle.
+ * Idle: everything supported, minus `/enqueue`d messages while `held`. Busy: session
+ * control only, so /stop jumps the queue; empty without session control, and callers must
+ * not claim then. Running-turn: plain messages only, never `/enqueue`d ones.
  */
 export function claimCapabilitiesFor(
   mode: ClaimMode,
@@ -522,24 +433,13 @@ interface ObservedClaim {
   updateInProgress: boolean
   restartPending: boolean
   lifecycle: AbortController
-  /** Running turn whose input incorporated this folded/swept claim. */
   runningOwnerInvocationId?: string
-  /**
-   * Joined its owner mid-turn rather than being folded in at its start: an edit
-   * steers the correction into the owner, a cancel unbinds only this claim.
-   */
   steered?: true
 }
 
-/** The turn's source moved on between preparing a post and putting it on the wire. */
 class StaleInputError extends Error {}
 
-/**
- * The descriptive half of a presence body, handed to {@link RemoteSessionOptions.onPresence}
- * after it has been published. Status is included so a supervisor can tell a
- * session that is running from one that shut down; the BIK is not, because it
- * belongs to the running process alone.
- */
+/** The descriptive half of a published presence body; excludes the BIK, which belongs to the running process alone. */
 export interface RuntimePresenceReport {
   runtimeKind: string
   instanceId: string
@@ -550,7 +450,6 @@ export interface RuntimePresenceReport {
   manifest: Record<string, unknown>
 }
 
-/** A presence body on the wire: the report's fields plus the status text and BIK the server needs. */
 type PresenceBody = RuntimePresenceReport & Record<string, unknown>
 
 export interface RemoteSessionOptions {
@@ -558,38 +457,22 @@ export interface RemoteSessionOptions {
   client: ThreaClient
   delegate: RemoteSessionDelegate
   runtime: RuntimeDescriptor
-  /** Injectable for tests. */
   transport?: BotRuntimeTransport
   /**
-   * Tap for the workspace-wide `delegation:available` socket nudge (roadmap
-   * 5.4) — wire it to a `DelegationRunner.notifyAvailable()`. The nudge payload
-   * carries the delegation id so a runner lacking the stream grant can claim it
-   * by id (and, on 404, request access, F3). Only fires on the SDK-constructed
-   * transport; an injected transport owns its callbacks.
+   * The workspace-wide `delegation:available` nudge; wire it to
+   * `DelegationRunner.notifyAvailable()`. Fires only on the SDK-constructed transport.
    */
   onDelegationAvailable?: (payload?: DelegationAvailableNudge) => void
-  /**
-   * Called with every presence this session publishes, hello included, once the
-   * write has gone through. A supervising connector records it so presence can
-   * be held while the session's process is not running; a public connector has
-   * no use for it and leaves it unset.
-   */
+  /** Called with every presence this session publishes, hello included, after the write succeeds. */
   onPresence?: (presence: RuntimePresenceReport) => void
   log?: (message: string) => void
-  /** Override the archive→restore grace window (tests). */
+  /** Archive-to-restore grace window override. */
   archiveGraceMs?: number
 }
 
-/**
- * A linked Threa scratchpad session for one runtime instance. Owns the whole
- * loop: link creation, claim drain + busy semantics, steer/stop, presence,
- * idle timeouts, claim renewal, and attachment plumbing. Connectors implement
- * `RemoteSessionDelegate` and call `sendInterim`/`reply` from their runtime.
- */
-/** What a connector asks its human when it cannot make the call itself. */
 export interface DecisionRequestInput {
   title: string
-  /** Markdown body shown under the title on the card. */
+  /** Markdown shown under the title on the card. */
   body?: string
   options: DecisionOption[]
   allowNote?: boolean
@@ -615,7 +498,6 @@ export class DecisionAbandonedError extends Error {
 
 interface PendingDecision {
   decision: DecisionRequest
-  /** The turn's sealing state, kept so the answer's sealed note can be opened. */
   sealing?: SealingState
   resolve: (outcome: DecisionOutcome) => void
   reject: (error: Error) => void
@@ -627,6 +509,7 @@ function decisionAbortError(decisionId: string): Error {
   return error
 }
 
+/** One runtime instance's linked scratchpad session. Connectors call `sendInterim`/`reply` from their runtime. */
 export class RemoteSession {
   private readonly config: RemoteSessionConfig
   private readonly client: ThreaClient
@@ -668,23 +551,14 @@ export class RemoteSession {
   private presenceTail: Promise<void> = Promise.resolve()
   private readonly observedClaims = new Map<string, ObservedClaim>()
   /**
-   * The plain message a running turn could not take, per stream. Still claimed
-   * and observed; the drain starts the stream's next turn with it once no route
-   * (open or closing) remains for it. One per stream: `claimForRunningTurn`
-   * skips a stream that already has one.
+   * Per stream, the claimed plain message a running turn could not take; the drain starts
+   * the stream's next turn with it once no route remains. `claimForRunningTurn` skips a
+   * stream that already has one.
    */
   private readonly nextTurnBacklog = new Map<string, ClaimedInvocation>()
-  // Weak ownership avoids retaining every unique cancelled invocation id for
-  // the lifetime of a long-running connector while still fencing references
-  // held by an interceptor/fold/command that outlive map removal.
   private readonly cancelledInvocations = new WeakSet<RoutedInvocation>()
   private claimDrainRequested = false
   private claimDrainScheduled = false
-  // The invocation whose turn is executing — the stream a relayed permission
-  // prompt belongs in. Set when a non-intercepted invocation is pushed to the
-  // runtime. Tracking it beats guessing from the in-flight map, where a
-  // follow-up claimed during an open-permission window would otherwise be
-  // picked as the (wrong) target.
   private activeTurnStream: string | undefined
   /** Decisions this session opened and is still awaiting an answer for, keyed by decision id. */
   private readonly pendingDecisions = new Map<string, PendingDecision>()
@@ -721,8 +595,6 @@ export class RemoteSession {
       options.archiveGraceMs === undefined ? {} : { graceMs: options.archiveGraceMs }
     )
     this.bik = new BotKeyring({ keyring: () => this.buildKeyring(), log: this.log })
-    // The transport re-sends this exact object on every reconnect hello, so the
-    // key fields assigned into it at start() (after ensure()) ride every one.
     this.hello = {
       ...this.presenceBody("available"),
       supportedCapabilities: supportedCapabilitiesFor({
@@ -747,10 +619,7 @@ export class RemoteSession {
           onE2eRevoke: (payload) => void this.keyRevokedStream(payload.streamId),
           onBootstrap: (bootstrap) => {
             if (bootstrap.botId) this.botId = bootstrap.botId
-            // A reconnect is exactly when an archive push went missing, so
-            // re-derive before trusting the link the bootstrap arrived on.
             void this.probeArchiveBackstop()
-            // Catch-up for the grants that landed while this instance was down.
             if (bootstrap.e2eGrantedStreamIds.length > 0) void this.keyGrantedStreams(bootstrap.e2eGrantedStreamIds)
             if (bootstrap.availableInvocations.length > 0 || bootstrap.ownedClaims.length > 0) void this.claimDrain()
             if (this.pendingDecisions.size > 0) this.scheduleDecisionPoll(0)
@@ -820,7 +689,8 @@ export class RemoteSession {
   }
 
   get statusSnapshot(): RemoteSessionStatusSnapshot {
-    const linkState = this.archive.detached ? "detached" : this.link ? "linked" : "unlinked"
+    let linkState: RemoteSessionStatusSnapshot["linkState"] = this.link ? "linked" : "unlinked"
+    if (this.archive.detached) linkState = "detached"
     return {
       stopped: this.stopped,
       linkGeneration: this.linkGeneration,
@@ -835,10 +705,7 @@ export class RemoteSession {
     }
   }
 
-  /**
-   * Where this install's E2E keys live and which one it holds. Built lazily so
-   * an operator who never enables encryption is not asked to pick a key store.
-   */
+  /** Lazy, so an operator who never enables encryption is not asked to pick a key store. */
   private buildKeyring(): E2eKeyring {
     const dir = this.config.keyDir ?? join(homedir(), ".threa", "e2e-keys")
     const account = e2eKeyAccount({
@@ -863,19 +730,13 @@ export class RemoteSession {
     })
   }
 
-  // --- Lifecycle ------------------------------------------------------------
-
   async start(): Promise<void> {
-    // Keys before the first hello/presence write: the server reads an
-    // advertised keyring as the instance's complete set, so a write without
-    // these fields unregisters every key and breaks sealed-claim wrap coverage.
     await this.bik.ensure()
     this.advertisedKeyIds = this.bik.identities.map((identity) => identity.publicKeyId).join(",")
     Object.assign(this.hello, this.bik.presenceFields())
     await this.verifyPrincipal()
     void this.loadSessionControlOptions()
     await this.ensureLink()
-    // A shutdown during the awaits above must not reopen the socket.
     if (this.stopped) return
     await this.transport.connect()
     this.startPoll()
@@ -897,7 +758,6 @@ export class RemoteSession {
     if (this.stopped) return
     if (failures > 0) this.log(`session-control options loaded on attempt ${failures + 1}`)
     this.controlOptionsTimer = setTimeout(() => void this.loadSessionControlOptions(), CONTROL_OPTIONS_REFRESH_MS)
-    // Unlinked, the link's presence write and the first hello carry the options.
     const advertised = JSON.stringify(
       runtimeCapabilitiesFor(this.config.runtimeSessionId, control, { reactions: this.reactionsEnabled })
     )
@@ -906,9 +766,6 @@ export class RemoteSession {
 
   /** Create (or recover) the scratchpad link. Best-effort so a transient Threa outage self-heals on the next poll tick. */
   private async ensureLink(): Promise<void> {
-    // While detached the controller's reattach is the ONLY path allowed to
-    // relink: a link created here would cancel a wind-down against a
-    // scratchpad that is still archived server-side.
     if (this.link || this.stopped || this.archive.detached) return
     try {
       await this.createLink()
@@ -937,17 +794,12 @@ export class RemoteSession {
   private async createLink(): Promise<boolean> {
     const generation = this.archive.generation
     const link = await this.createSession()
-    // A pre-archive session-create can resolve AFTER the archive lands;
-    // committing it would resurrect a link to a scratchpad that is archived
-    // server-side and hide the detach from the next probe.
     if (this.stopped) return false
     if (this.archive.generation !== generation) {
       this.log("link response raced an archive state change — dropped; the next probe decides")
       return false
     }
     await this.delegate.onLinked?.(link)
-    // The callback can take real time (it may write files); a shutdown or
-    // archive that landed meanwhile must win, same as above.
     if (this.stopped) return false
     if (this.archive.generation !== generation) {
       this.log("link response raced an archive state change — dropped; the next probe decides")
@@ -986,20 +838,11 @@ export class RemoteSession {
     const withdrawals = this.abandonPendingDecisions()
     this.resetReconnectHandoff()
     await this.reconnectFallbackTask
-    // Fast, idempotent teardown first so SIGTERM cleanup isn't held hostage by
-    // slow writes when Threa is the thing that's unreachable. Dropping the socket
-    // before the offline push means updatePresence falls straight to HTTP rather
-    // than waiting on an ack from a connection that's already going away.
     this.transport.disconnect()
-    // Fence before awaits so an in-flight completion cannot resurrect the route or presence.
     const routes = this.revokeAllRoutes()
     await this.waitForClaimDrain()
     await Promise.all([this.enqueueOfflinePresence(() => this.stopped), withdrawals])
     if (options.hostGone && routes.length > 0) {
-      // Renewal stopped above, so the claims expire on the server and the
-      // next runtime on this scratchpad — the revival — claims the same
-      // messages again and answers them as its own turns. Failing them here
-      // would close those turns for good with nobody left to read the error.
       this.log(`host gone: leaving ${routes.length} in-flight claim(s) to lapse for the revived session`)
       return
     }
@@ -1022,7 +865,6 @@ export class RemoteSession {
   private async failUnansweredRoutes(routes: TurnRoute[]): Promise<void> {
     await Promise.allSettled(
       routes.map((route) =>
-        // Let /complete settle before /fail so an acknowledged answer cannot be overwritten.
         Promise.resolve(route.closing)
           .catch(() => undefined)
           .then(() => {
@@ -1032,8 +874,6 @@ export class RemoteSession {
                 this.client.fail(invocation.id, {
                   instanceId: this.config.instanceId,
                   claimToken: invocation.claimToken,
-                  // The shutdown message is a fixed string (never turn content), so it
-                  // is safe on sealed turns too.
                   errorMessage: this.runtime.shutdownErrorMessage,
                 })
               )
@@ -1062,10 +902,6 @@ export class RemoteSession {
       runtimeSessionId: this.config.runtimeSessionId,
       displayName: this.config.displayName,
       ...(this.config.localCwd ? { localCwd: this.config.localCwd } : {}),
-      // Detached-pending-restore probes always wait. Cold starts replace by
-      // default, but supervisors reviving a known stream can force wait so an
-      // archive between their preflight and process launch cannot mint another
-      // scratchpad.
       ifArchived: this.archive.detached ? "wait" : (this.config.coldStartIfArchived ?? "replace"),
       ifMissing: this.config.expectedRootStreamId ? "error" : (this.config.coldStartIfMissing ?? "create"),
       ...(this.config.defaultLabel && { labelName: this.config.defaultLabel }),
@@ -1077,8 +913,6 @@ export class RemoteSession {
       )
     }
     if (this.config.e2e && link.e2eEnabled !== true) {
-      // A resume of a pre-existing PLAINTEXT scratchpad — nothing to provision,
-      // but the user asked for encryption, so say why they aren't getting it.
       this.log(
         `WARNING: e2e is enabled but the resumed scratchpad ${link.rootStreamId} is plaintext ` +
           "(it predates the setting). Archive it to get a fresh encrypted scratchpad on the next start."
@@ -1092,11 +926,8 @@ export class RemoteSession {
   }
 
   /**
-   * Resolve the owner-key half of an E2E create. Throws with an actionable
-   * message when the owner has no encryption key — ensureLink logs it and
-   * retries each poll tick, so the session self-heals the moment the owner
-   * sets up encryption. This install's own key is phase two's to mint: under
-   * the per-stream policy it is keyed to a scratchpad that does not exist yet.
+   * The owner-key half of an E2E create. Throws an actionable message when the owner has
+   * no encryption key; `ensureLink` retries each tick, so it heals once they set one up.
    */
   private async resolveE2eCreateBlock(): Promise<{ ownerKeyId: string; ownerPublicKey: string }> {
     let ownerKey: { keyId: string; publicKey: string }
@@ -1115,10 +946,9 @@ export class RemoteSession {
   }
 
   /**
-   * Phase two of the encrypted create: mint the generation-0 stream key, wrap
-   * it to the owner's UIK + this install's BIK, and store the wraps. Until this
-   * lands nobody can seal into the scratchpad (INV-E1 keeps plaintext out), so
-   * a failure retries in place; a 409 means an earlier attempt landed.
+   * Mints the generation-0 stream key wrapped to the owner's UIK and this install's BIK.
+   * Nobody can seal into the scratchpad until it lands, so failures retry in place; a 409
+   * means an earlier attempt landed.
    */
   private async provisionE2eStreamKey(
     link: RuntimeSessionLink,
@@ -1143,7 +973,6 @@ export class RemoteSession {
         this.log(`provisioned encrypted scratchpad ${link.rootStreamId} (gen 0, owner + BIK wraps)`)
         return
       } catch (error) {
-        // 409: a previous attempt (this process or a crashed predecessor) landed.
         if (error instanceof ThreaApiError && error.status === 409) return
         if (attempt >= 3) throw error
         await new Promise((resolve) => setTimeout(resolve, attempt * 1_000))
@@ -1151,13 +980,8 @@ export class RemoteSession {
     }
   }
 
-  // --- Claiming -------------------------------------------------------------
-
   /** Returns whether at least one invocation was claimed (feeds the poll backoff reset). */
   private claimDrain(): Promise<boolean> {
-    // No claims while detached-pending-restore: the scratchpad is archived, so
-    // any claimable work predates the archive and would reply into a closed
-    // stream. Restore re-runs the drain.
     if (this.stopped || this.claimRetryTimer || this.archive.detached || this.reconnectHandoff) {
       return Promise.resolve(false)
     }
@@ -1178,17 +1002,9 @@ export class RemoteSession {
 
   private async runClaimDrain(): Promise<boolean> {
     let claimedAny = false
-    // Parallel mode only: streams a /stop in this drain asked to keep quiet.
     const stoppedStreams = new Set<string>()
     try {
       for (let i = 0; i < MAX_CLAIMS_PER_DRAIN; i++) {
-        // One normal turn at a time: once a turn is in flight we claim with
-        // session-control caps ONLY, so /stop still reaches us mid-turn. Without
-        // runtime control there's nothing to claim while busy: strict
-        // one-at-a-time. With `maxConcurrentTurns > 1` "busy" means at capacity;
-        // under it we claim everything except streams already running. A
-        // steer-capable runtime then takes plain messages for the streams that
-        // are running (`claimForRunningTurn`) and injects them into those turns.
         if (this.reconnectHandoff || this.stopped || this.archive.detached) break
         const busy = this.atCapacity
         if (busy && !this.sessionControlEnabled) break
@@ -1204,9 +1020,6 @@ export class RemoteSession {
         if (isSessionControlInvocation(invocation)) {
           const isStop = parseSessionControlCommand(invocation)?.name === "stop"
           await this.handleSessionControl(invocation)
-          // After a stop, don't immediately pull the next queued turn — the user
-          // asked for quiet (mirrors Pi's runStopCommand). In parallel mode the
-          // quiet is that stream's only; other streams keep draining.
           if (isStop) {
             if (this.parallel) {
               stoppedStreams.add(invocation.responseStreamId)
@@ -1218,7 +1031,6 @@ export class RemoteSession {
           continue
         }
         if (!steering && this.routeForStream(invocation.responseStreamId)) {
-          // Adoption can occupy the stream while an idle claim is on the wire.
           if (!exclude.includes(invocation.responseStreamId)) {
             if (this.held || invocation.requiredCapability === QUEUED_MESSAGE_CAPABILITY) {
               this.deferToNextTurn(invocation)
@@ -1238,9 +1050,6 @@ export class RemoteSession {
           continue
         }
         const deferred = await this.startFoldedTurn(invocation)
-        // Session control queued behind the folded messages still runs, and
-        // still runs against the turn the fold just started — a queued /stop
-        // must stop it, not the turn after it.
         for (const control of deferred) {
           if (parseSessionControlCommand(control)?.name === "stop") {
             await this.handleSessionControl(control)
@@ -1284,13 +1093,10 @@ export class RemoteSession {
   }
 
   /**
-   * Claim one invocation and, when it arrives sealed, hydrate it in place: open
-   * the SSK wraps with this install's BIK, decrypt the trigger + history, and
-   * stash the {@link SealingState} every reply/step seals with. From here on the
-   * invocation looks like a plaintext one to the rest of the loop — only the
-   * write paths branch on `sealing`. A hydration failure fails the invocation
-   * loudly (scrubbed reason) and reports "nothing claimed" rather than throwing
-   * the drain into a TTL-recycle loop.
+   * Hydrates a sealed claim in place (decrypted trigger and history plus the
+   * {@link SealingState} writes seal with), so only write paths branch on `sealing`. A
+   * hydration failure fails the invocation with a scrubbed reason and reports nothing
+   * claimed rather than throwing the drain into a TTL-recycle loop.
    */
   private async claimAndHydrate(
     mode: ClaimMode,
@@ -1326,7 +1132,6 @@ export class RemoteSession {
     const identities = await this.bik.ensureForStream(invocation.rootStreamId)
     if (identities.length === 0) return fail("no bot identity key")
     try {
-      // Wraps and the message AAD bind to the ROOT stream that owns the E2E key.
       const opened = await openSealedTurnContext({ sealed, identities, streamId: invocation.rootStreamId })
       const messages: ExternalHistoryMessage[] = opened.history.map((item) => ({
         messageId: `${SEALED_HISTORY_ID_PREFIX}${item.sequence}`,
@@ -1360,8 +1165,6 @@ export class RemoteSession {
     const retryAfter = error instanceof ThreaApiError ? (error.retryAfterMs ?? 0) : 0
     const delay = Math.min(2_147_483_647, Math.max(backoff, retryAfter))
     this.log(`claim failed; retrying in ${delay}ms: ${this.summarize(error)}`)
-    // A connected socket's next poll can be 15 minutes away. Retry the failed
-    // claim independently, and don't let new pushes bypass the cooldown.
     this.claimRetryTimer = setTimeout(() => {
       this.claimRetryTimer = undefined
       this.requestClaimDrain()
@@ -1509,7 +1312,6 @@ export class RemoteSession {
           }
         : { sealing: undefined, sealedAttachments: undefined }),
     })
-    // Never reuse output prepared under the previous source revision/key.
     this.inflight.get(context.invocation.id)?.discardPrepared()
   }
 
@@ -1531,9 +1333,7 @@ export class RemoteSession {
     try {
       if (running.invocation.sourceMessageId !== null)
         this.delegate.sessionControl?.interrupt(running.invocation.responseStreamId)
-    } catch {
-      // Backend authority still fences output when native control is gone.
-    }
+    } catch {}
     running.execution.abort()
     this.clearInflight(running.invocation.id)
     if (this.activeTurnStream === running.invocation.responseStreamId) this.activeTurnStream = undefined
@@ -1572,9 +1372,6 @@ export class RemoteSession {
     }
 
     const steer = this.delegate.sessionControl?.steer
-    // reply() removes the entry before its first await. If renewal wins during
-    // reply preparation, do not steer a turn that is already closing; fence its
-    // pending output and let the backend perform the restart instead.
     const ownerId = context.steered ? context.runningOwnerInvocationId : invocationId
     const route = ownerId ? this.inflight.get(ownerId) : undefined
     if (!steer || !route || !this.isOpen(route)) {
@@ -1582,10 +1379,6 @@ export class RemoteSession {
       return "restart-required"
     }
 
-    // Renewal has already rotated the backend's accepted reply generation.
-    // Install the matching revision/sealing state before any awaited attachment
-    // rebuild or steering so concurrent trace/reply code can never use the old
-    // cryptographic fence. Output methods pause while updateInProgress is true.
     context.updateInProgress = true
     this.installInputUpdate(context, update)
     try {
@@ -1641,9 +1434,6 @@ export class RemoteSession {
     if (!this.claimDrainRequested || this.claimDrainScheduled || this.claiming || this.stopped || this.archive.detached)
       return
     this.claimDrainScheduled = true
-    // A task (not an awaited/microtask re-entry) lets the currently executing
-    // cancellation callback leave its global adapter queue before a replacement
-    // observation calls handle.sync().
     setTimeout(() => {
       this.claimDrainScheduled = false
       if (!this.claimDrainRequested || this.stopped || this.archive.detached) return
@@ -1685,8 +1475,6 @@ export class RemoteSession {
   }
 
   private async failFencedInvocation(invocation: RoutedInvocation, errorMessage: string): Promise<void> {
-    // A sealed turn's error text could echo decrypted content — scrub to a
-    // generic reason (the /fail wire itself is shared, model A).
     const scrubbed = invocation.sealing ? "Sealed turn failed" : errorMessage.slice(0, 1000)
     await this.client
       .fail(invocation.id, {
@@ -1698,15 +1486,9 @@ export class RemoteSession {
   }
 
   /**
-   * Start one turn that answers this message together with every ordinary
-   * message still queued behind it, so one reply answers them all rather than
-   * one turn per message. Return any session-control commands the sweep pulled
-   * up with them.
-   *
-   * The primary invocation keeps the reply; the folded ones close without a
-   * response of their own. Session control is never folded as text — a queued
-   * `/stop` has to stop the turn, not become a line in its prompt — so it is
-   * handed back to the caller.
+   * One turn answers this message and every ordinary message queued behind it; the folded
+   * ones close without a reply of their own. Session-control commands the sweep pulled up
+   * are returned, never folded as text, so a queued `/stop` still stops the turn.
    */
   private async startFoldedTurn(invocation: ClaimedInvocation): Promise<ClaimedInvocation[]> {
     const primary = await this.buildTurnContent(invocation)
@@ -1715,35 +1497,18 @@ export class RemoteSession {
     const control: ClaimedInvocation[] = []
     try {
       for (let i = 1; i < FOLD_LIMIT; i++) {
-        // Scoped to the primary's response stream, server-side. Folding across
-        // streams would answer one stream's question in another and close the
-        // rest unanswered, and a claim taken by mistake cannot be released —
-        // so the filter has to keep it from being claimed at all. Sealing rides
-        // along: a stream is uniformly sealed or uniformly plaintext.
         const extra = await this.claimNext("idle", invocation.responseStreamId).catch(() => null)
         if (!extra) break
         this.markClaimProcessing(extra)
         if (this.isClaimCancelled(extra)) continue
         if (isSessionControlInvocation(extra)) {
           control.push(extra)
-          // Stop folding at a control command: everything after it belongs to
-          // whatever that command decides.
           break
         }
         folded.push(extra)
       }
-      // A folded source can change while a later scoped claim or download is
-      // awaited. Its callback requests a restart for that claim; omit its stale
-      // snapshot from this turn and leave it for backend replacement rather
-      // than executing content that is no longer canonical.
       const foldedParts = await this.foldedTurnParts(folded)
-      // An archive can land while the sweep awaits; delivering into a detached
-      // link publishes busy for a turn whose reply cannot arrive.
       if (this.stopped || this.archive.detached) {
-        // Leave the folded messages claimed, exactly as the primary is left:
-        // closing them here would discard their content for good, while the
-        // primary comes back on the next drain. The drain's own guard says the
-        // restore re-runs the pass — that has to mean all of it.
         return control
       }
       if (this.isClaimCancelled(invocation)) return control
@@ -1759,15 +1524,7 @@ export class RemoteSession {
         liveFolded
       )
     } catch (error) {
-      // Never throw past here. Control claimed by the sweep has to run even when
-      // delivery failed — otherwise a swept /stop is claimed, never handled, and
-      // interrupts an unrelated turn once its claim expires. The messages fail
-      // loudly instead of vanishing into a silent close.
       const reason = `Could not start the turn: ${this.summarize(error)}`
-      // The primary was registered in `inflight` before the delegate ran, so a
-      // throw would otherwise leave the session reporting busy — claiming
-      // session-control only — until the idle timeout fired on an invocation
-      // that is already terminal.
       this.clearInflight(invocation.id)
       await this.failInvocation(invocation, reason).catch(() => undefined)
       await Promise.all(folded.map((item) => this.failInvocation(item, reason).catch(() => undefined)))
@@ -1775,12 +1532,7 @@ export class RemoteSession {
     return control
   }
 
-  /**
-   * The content each folded message contributes, attachments included, for the
-   * ones still live once every download has landed. Every claim here is under
-   * `observeClaim`, which renews it on its own timer, so a slow download cannot
-   * expire the claims the sweep is holding.
-   */
+  /** Content of the folded messages still live after downloads; `observeClaim` renews each claim, so slow downloads cannot expire them. */
   private async foldedTurnParts(
     folded: ClaimedInvocation[]
   ): Promise<Array<{ invocation: ClaimedInvocation; input: TurnInput }>> {
@@ -1832,14 +1584,9 @@ export class RemoteSession {
   ): Promise<void> {
     if (this.isClaimCancelled(invocation)) throw new Error("invocation request is closed")
     this.registerTurn(invocation, inputDependencies)
-    // This is the turn the runtime is now executing; a permission prompt it
-    // triggers belongs in this invocation's stream.
     this.activeTurnStream = invocation.responseStreamId
     await this.syncPresence()
     await this.recordForwardedStep(invocation).catch(() => undefined)
-    // `syncPresence` yields, and an archive landing in that window fails this
-    // invocation and clears it from `inflight`. Handing it to the runtime
-    // anyway would execute a turn whose reply the server has already closed.
     if (
       this.stopped ||
       this.archive.detached ||
@@ -1893,11 +1640,7 @@ export class RemoteSession {
     )
   }
 
-  /**
-   * Close a control invocation with session-authored text or no response. Final
-   * replies and idle timeouts use the prepared-close path so ambiguous retries
-   * retain their exact wire body.
-   */
+  /** For session-authored text or no response; final replies and idle timeouts use the prepared-close path instead. */
   private async completeTurn(
     invocation: RoutedInvocation,
     body: { markdown?: string; noResponse?: true; metadata?: Record<string, unknown>; signal?: AbortSignal }
@@ -2005,7 +1748,6 @@ export class RemoteSession {
           }
           if (!outcome.afterAck) {
             await ackOutcome()
-            // A command can change what presence advertises, like the /thinking levels a new model offers.
             await this.syncPresence()
             return
           }
@@ -2032,8 +1774,6 @@ export class RemoteSession {
   }
 
   private async runStop(invocation: ClaimedInvocation, actuator: SessionControlActuator): Promise<void> {
-    // If the interrupt can't be sent (runtime control lost), the runtime is
-    // still running — don't close its in-flight turns as if we stopped them.
     const streamId = invocation.responseStreamId
     if (this.parallel && !this.routeForStream(streamId)) {
       if (streamId === this.link?.rootStreamId) return await this.stopTurnsOutsideScratchpad(invocation, actuator)
@@ -2050,8 +1790,6 @@ export class RemoteSession {
     await this.syncPresence()
   }
 
-  // Commands can't be typed in a channel or DM, so a turn a mention started
-  // there is stopped from the scratchpad root.
   private async stopTurnsOutsideScratchpad(
     invocation: ClaimedInvocation,
     actuator: SessionControlActuator
@@ -2082,18 +1820,14 @@ export class RemoteSession {
   }
 
   /**
-   * Claim one plain message for a stream whose turn is running, so a
-   * steer-capable runtime takes it into that turn at once. Scoped by response
-   * stream, server-side, to the running ones only: an unscoped plain claim
-   * while busy would start a second turn. Nothing while a quota hold is on,
-   * never `/enqueue`d messages, and nothing for a stream whose earlier messages
-   * already wait for its next turn, so none overtakes them.
+   * Scoped server-side to streams with a running turn, since an unscoped claim while busy
+   * would start a second turn. Claims nothing while held, never `/enqueue`d messages, and
+   * nothing for a stream whose earlier messages already wait for its next turn.
    */
   private async claimForRunningTurn(): Promise<ClaimedInvocation | null> {
     if (!this.delegate.sessionControl?.steer || this.held) return null
     for (const streamId of this.inflightStreams()) {
       const waiting = this.nextTurnBacklog.get(streamId)
-      // A cancelled claim was fenced when it was cancelled; it holds no place in line.
       if ((waiting && !this.isClaimCancelled(waiting)) || !this.openRouteForStream(streamId)) continue
       const invocation = await this.claimNext("running-turn", streamId).catch(() => null)
       if (invocation) return invocation
@@ -2102,12 +1836,9 @@ export class RemoteSession {
   }
 
   /**
-   * Inject a claimed plain message into the turn running in its stream. Only a
-   * confirmed injection binds it to that turn (it then closes with it) and puts
-   * a `steer` step on the turn's trace. A runtime that cannot take it now leaves
-   * it for the stream's next turn; a thrown steer fails it. An injection the
-   * runtime took after the turn closed is the runtime's to run: delivering it
-   * again would run it twice, so it closes like the turn it joined.
+   * Only a confirmed injection binds the message to the running turn and adds a `steer`
+   * step; a refusal defers it to the next turn and a throw fails it. One taken after the
+   * turn closed is not redelivered, which would run it twice.
    */
   private async steerRunningTurn(invocation: ClaimedInvocation): Promise<void> {
     const { content, attachments } = await this.steerContent(invocation)
@@ -2140,7 +1871,6 @@ export class RemoteSession {
     const context = this.observedClaims.get(invocation.id)
     if (context?.invocation === invocation) context.phase = "unstarted"
     this.nextTurnBacklog.set(streamId, invocation)
-    // A route still in flight requests the drain when it closes.
     if (this.routeForStream(streamId)) return
     this.requestClaimDrain()
   }
@@ -2155,12 +1885,7 @@ export class RemoteSession {
     return undefined
   }
 
-  /**
-   * Seal a session-control command ack under the stream key, when the claim
-   * carried the SSK wraps (an E2E scratchpad). Returns undefined on a plaintext
-   * claim or a key race — the caller then takes the plaintext path, which
-   * closes silently on E2E rather than showing the command as failed.
-   */
+  /** Undefined on a plaintext claim or a key race; the plaintext path then closes silently on E2E rather than failing the command. */
   private async sealSessionControlAck(
     invocation: ClaimedInvocation,
     markdown: string
@@ -2177,12 +1902,7 @@ export class RemoteSession {
     }
   }
 
-  /**
-   * Close a session-control command with an account of what it did. The summary
-   * lands on the command's own entry, so nothing is posted in the stream and
-   * there is nothing to seal — it states what happened and never quotes stream
-   * content, the same way the dispatched entry already carries the command args.
-   */
+  /** The summary lands unsealed on the command's own entry, never in the stream, so it must not quote stream content. */
   private async completeAck(invocation: ClaimedInvocation, summary: string): Promise<boolean> {
     if (this.isClaimCancelled(invocation)) return false
     const signal = this.observedClaims.get(invocation.id)?.lifecycle.signal
@@ -2214,9 +1934,6 @@ export class RemoteSession {
   private async completeReply(invocation: ClaimedInvocation, markdown: string): Promise<boolean> {
     if (this.isClaimCancelled(invocation)) return false
     const signal = this.observedClaims.get(invocation.id)?.lifecycle.signal
-    // Sealed session-control reply on E2E: seal it under the stream key and post
-    // it as `sealedReply`. Falls through to the plaintext path when the bot can't
-    // seal (no wrap / key race), which silently closes on E2E.
     const sealedReply = await this.sealSessionControlAck(invocation, markdown)
     if (signal?.aborted || this.isClaimCancelled(invocation)) return false
     try {
@@ -2236,12 +1953,6 @@ export class RemoteSession {
       )
       if (signal?.aborted || this.isClaimCancelled(invocation)) return false
     } catch (error) {
-      // Reached only when the reply couldn't be sealed (no BIK / wrap race, so
-      // `sealSessionControlAck` returned undefined). On an E2E scratchpad the
-      // plaintext reply is rejected with E2E_STREAM_PLAINTEXT_UNSUPPORTED; close
-      // silently — the command still ran and command:completed carries the
-      // feedback. Narrow to that exact code so a capability/validation 400 isn't
-      // masked as a successful close (INV-11, fail loud).
       if (!sealedReply && error instanceof ThreaApiError && error.code === "E2E_STREAM_PLAINTEXT_UNSUPPORTED") {
         try {
           await this.completeTurn(invocation, { noResponse: true })
@@ -2306,11 +2017,7 @@ export class RemoteSession {
     this.releaseObservation(invocation.id)
   }
 
-  /**
-   * Close every in-flight turn that an interrupt just aborted, so none
-   * idle-hangs for an hour. Nothing is posted: the /stop that caused
-   * the interrupt closes with its own account of it, on its own entry.
-   */
+  /** Closes the turns an interrupt aborted, so none idle-hangs; nothing is posted, the /stop carries its own account. */
   private async completeInterruptedTurns(streamId?: string): Promise<void> {
     const routes = this.controlRoutes(streamId)
     const interrupted = new Set(routes.map((route) => route.invocation.id))
@@ -2357,11 +2064,7 @@ export class RemoteSession {
     )
   }
 
-  /**
-   * The text a message steered into a running turn contributes: its prompt and
-   * the manifest of its own attachments — no history and no history
-   * attachments, the running turn already has them.
-   */
+  /** The prompt plus its own attachments' manifest; the running turn already has the history. */
   private async steerContent(
     invocation: ClaimedInvocation,
     options: { strictAttachments?: boolean; signal?: AbortSignal } = {}
@@ -2372,22 +2075,14 @@ export class RemoteSession {
     )
   }
 
-  /**
-   * Download the turn's inbound attachments. `sourceOnly` skips the history
-   * messages' attachments and takes the source message's alone.
-   */
+  /** `sourceOnly` skips the history messages' attachments. */
   private async inboundAttachments(
     invocation: ClaimedInvocation,
     options: { strictAttachments?: boolean; signal?: AbortSignal; sourceOnly?: boolean } = {}
   ): Promise<InboundAttachments> {
     const none: InboundAttachments = { downloaded: [], oversized: [] }
     if (options.signal?.aborted) throw options.signal.reason
-    // The reacted message is the bot's own: its attachments are not something the user just sent.
     if (invocation.trigger === "reaction") return none
-    // A sealed turn's attachments come from the refs hydration opened out of the
-    // sealed payloads — the plaintext message list only holds ciphertext
-    // placeholders, so there is nothing to scan there. The S3 object is opaque
-    // ciphertext; the ref's key decrypts it locally.
     if (invocation.sealing) {
       const refs = invocation.sealedAttachments
       if (!refs) return none
@@ -2408,8 +2103,6 @@ export class RemoteSession {
         return none
       }
     }
-    // Best-effort: a discovery/download failure (e.g. a key without
-    // attachments:read) must never block the prompt from reaching the runtime.
     try {
       const inbound = await downloadInboundAttachments(this.client, {
         streamId: invocation.activeStreamId,
@@ -2432,8 +2125,6 @@ export class RemoteSession {
       return none
     }
   }
-
-  // --- Interim + final output ------------------------------------------------
 
   private route(invocationId: string): TurnRoute | undefined {
     return this.inflight.get(invocationId) ?? this.completed.get(invocationId)
@@ -2543,13 +2234,7 @@ export class RemoteSession {
     }
   }
 
-  /**
-   * A reply that carries no words and no attachments, or only the
-   * no-response sentinel, closes as `noResponse`; a sentinel trailing real
-   * content is dropped and the content posts — the wire's own word for a
-   * turn that said nothing — instead of standing in a message the session never
-   * wrote.
-   */
+  /** An empty reply, or one holding only the no-response sentinel, closes as `noResponse`; a sentinel trailing real content is dropped. */
   private async prepareReply(route: TurnRoute, text: string): Promise<PreparedClose> {
     const sealing = route.invocation.sealing
     const sourceRevision = route.invocation.sourceRevision
@@ -2646,9 +2331,7 @@ export class RemoteSession {
     const invocationId = route.invocation.id
     route.settleClosed(replyText)
     this.inflight.delete(invocationId)
-    // Teardown owns reinsertion and presence if it advanced the route generation.
     if (route.isFenced(this.lifecycle)) return
-    // Keep the same object so ids reserved by posts queued behind this close remain visible.
     this.completed.delete(invocationId)
     this.completed.set(invocationId, route)
     for (const oldest of this.completed.keys()) {
@@ -2808,8 +2491,6 @@ export class RemoteSession {
         message: `Message post raced a source update for ${route.invocation.id}; do not treat it as current-turn output.`,
       }
     }
-    // A send is a sign of life: push the idle timeout out so a turn that keeps
-    // posting progress is never force-closed.
     route.touchIdleTimeout()
     return { ok: true, message: "sent" }
   }
@@ -2836,7 +2517,6 @@ export class RemoteSession {
     if (this.observedClaims.get(route.invocation.id)?.updateInProgress) {
       return { ok: false, message: "Input update is still in progress; retry this reply.", retryable: true }
     }
-    // Resolve an ambiguous earlier close before posting changed text under a new id.
     if (route.prepared && (route.prepared.reason === "timeout" || route.prepared.sourceText !== intent.text)) {
       const resolved = await this.closeWith(route, route.prepared)
       if (!resolved.ok) {
@@ -2914,9 +2594,8 @@ export class RemoteSession {
   }
 
   /**
-   * Close an in-flight turn because the runtime finished it, without the agent
-   * calling `reply`. The caller passes `finalText` only when no post already
-   * carries it:
+   * Close a turn the runtime finished without calling `reply`. Pass `finalText` only when
+   * no post already carries it:
    *
    * | `finalText` | turn posted | close                                  |
    * | ----------- | ----------- | -------------------------------------- |
@@ -2949,13 +2628,9 @@ export class RemoteSession {
   }
 
   /**
-   * Close an in-flight turn as failed: the runtime reported the work itself
-   * failed, so nothing is posted and the invocation carries the reason. Mirrors
-   * what the delivery catch path does after `registerTurn` — the route dies,
-   * presence frees up, and the next claim drain runs. Tracked as the route's
-   * closing task so a shutdown mid-fail awaits it instead of failing the turn
-   * a second time. Returns false when this session holds no route for the id or
-   * the turn already closed, so nothing was failed.
+   * Nothing is posted; the invocation carries the reason, presence frees up and the next
+   * claim drain runs. A shutdown mid-fail awaits it rather than failing the turn twice.
+   * @returns false when this session holds no open route for the id.
    */
   async failTurn(invocationId: string, errorMessage: string): Promise<boolean> {
     const route = this.route(invocationId)
@@ -2979,32 +2654,20 @@ export class RemoteSession {
   }
 
   /**
-   * Record trace steps against an in-flight turn. Fire-and-forget: a failed
-   * frame is logged and dropped, not retried — steps are ephemeral progress,
-   * not state. Returns false when the invocation is no longer taking work
-   * (answered, expired, superseded, or its completion is already on the wire),
-   * which a transcript tailer uses as its stop signal. Frames must arrive
-   * already redacted (or full, on a sealed turn — the tailer decides); this
-   * method ships them verbatim, sealing each one under the stream key when the
-   * turn is sealed so plaintext step content never leaves the machine on an E2E
-   * scratchpad.
+   * Frames ship verbatim, so pass them already redacted; on a sealed turn each is sealed
+   * under the stream key. A failed frame is logged and dropped, never retried.
+   * @returns false once the invocation takes no more work (answered, expired, superseded
+   * or completing): a tailer's stop signal.
    */
   async recordSteps(invocationId: string, frames: StepFrame[], statusText?: string): Promise<boolean> {
     const entry = this.openRoute(invocationId)
     if (!entry) return false
-    // Keep the tracer alive but do not emit old-turn frames while the runtime is
-    // being steered onto a newer authoritative input.
     if (this.observedClaims.get(invocationId)?.updateInProgress) return true
-    // The server rejects >50 frames per steps call (plaintext and sealed alike),
-    // so a large batch (e.g. a transcript replay after late binding) ships in chunks.
     for (let start = 0; start < frames.length; start += MAX_STEP_FRAMES_PER_CALL) {
       const chunk = frames.slice(start, start + MAX_STEP_FRAMES_PER_CALL)
       const sourceRevision = entry.invocation.sourceRevision
       let accepted = false
       if (entry.invocation.sealing) {
-        // Sealed turn: seal each frame under the stream key and ship on the
-        // sealed wire. No statusText — the sealed wire deliberately carries
-        // none (a plaintext status derived from sealed content would leak).
         const sealing = entry.invocation.sealing
         const finished = chunk.filter((frame) => frame.phase !== "started")
         if (finished.length === 0) continue
@@ -3037,9 +2700,6 @@ export class RemoteSession {
           this.log(`recordSteps failed: ${this.summarize(error)}`)
         }
       }
-      // The turn can close during an awaited send (reply, /stop, idle timeout)
-      // — exactly the long multi-chunk replays this loop exists for. Recheck so
-      // the returned boolean stays an honest stop signal for the tailer.
       if (!this.openRoute(invocationId)) return false
       if (accepted && this.isOutputCurrent(entry.invocation, sourceRevision)) entry.touchIdleTimeout()
     }
@@ -3064,7 +2724,6 @@ export class RemoteSession {
       await this.postRouteOwnedMessage(route, body)
       return
     }
-    // The server refuses a plaintext body on an encrypted stream, but only after the files went up unsealed.
     if (hasReplyAttachments(body.content) && (await this.client.getStream(streamId)).e2eEnabled) {
       throw new ThreaApiError(
         `Stream ${streamId} is end-to-end encrypted; a post outside a turn can't be sealed.`,
@@ -3099,10 +2758,7 @@ export class RemoteSession {
     return new Error(`No routable request with invocation_id ${invocationId} exists in this session.`)
   }
 
-  /**
-   * The stream a control command acts on: its own in parallel mode, every stream
-   * (undefined) in serial mode, where one turn runs whichever stream it answers.
-   */
+  /** Its own stream in parallel mode; undefined (every stream) in serial mode. */
   private controlStream(streamId: string): string | undefined {
     return this.parallel ? streamId : undefined
   }
@@ -3156,7 +2812,6 @@ export class RemoteSession {
     }
   }
 
-  /** React to a message as the bot, or remove the reaction. */
   async react(input: { emoji: string; messageId: string; remove?: boolean }): Promise<void> {
     await this.client.setReaction(input.messageId, input.emoji, !input.remove)
   }
@@ -3168,13 +2823,9 @@ export class RemoteSession {
     return (this.parallel ? [...this.inflightStreams()][0] : undefined) ?? this.activeTurnStream
   }
 
-  // --- Decisions ------------------------------------------------------------
-
   /**
-   * Put a call the runtime cannot make to the human on the stream and block on
-   * the answer. The card is opened over HTTP; the answer arrives on the bot
-   * plane (`decision:resolved`/`decision:cancelled`) with a `getDecision` poll
-   * on the socket backstop cadence as the missed-push insurance.
+   * Opens a decision card and resolves when it is answered, cancelled or expired.
+   * @throws `DecisionAbandonedError` when the session tears down first, an `AbortError` when `opts.signal` aborts.
    */
   async requestDecision(input: DecisionRequestInput, opts: { signal?: AbortSignal } = {}): Promise<DecisionOutcome> {
     const streamId =
@@ -3201,13 +2852,9 @@ export class RemoteSession {
       runtimeSessionId: this.config.runtimeSessionId,
       ...(invocationId ? { invocationId } : {}),
     })
-    // A decision that landed non-open already (an instant resolve, an expiry
-    // race) never gets a push — settle from what the POST returned.
     if (decision.status !== "open") {
       return this.outcomeFor(decision, await this.decisionNote(decision, sealing))
     }
-    // shutdown() during the POST already ran abandonPendingDecisions over an
-    // empty map, so registering now would strand this caller forever.
     if (this.stopped) {
       void this.cancelDecision(decision.id).catch(() => {})
       throw new DecisionAbandonedError(decision.id)
@@ -3239,11 +2886,9 @@ export class RemoteSession {
   }
 
   /**
-   * The question half of a sealed create body: the title, body and option
-   * labels travel inside the ciphertext, leaving only ids and tones for the
-   * server to validate an answer against. The AAD binds the seal to the stream
-   * the card is posted to, which on a thread is not the root the key hangs off,
-   * and to an id minted here because the seal needs it before the row exists.
+   * Title, body and option labels travel sealed, leaving the server only ids and tones.
+   * The AAD binds the card's stream (not the key's root, on a thread) and a locally
+   * minted id, since the seal precedes the row.
    */
   private async sealedDecisionQuestion(
     streamId: string,
@@ -3269,11 +2914,7 @@ export class RemoteSession {
     }
   }
 
-  /**
-   * The note the human attached, opened when it is sealed. A note that will not
-   * open settles the decision without one: the answer itself is readable either
-   * way, and losing the note beats stranding the turn on it.
-   */
+  /** A sealed note that will not open yields null, so the readable answer still settles the decision. */
   private async decisionNote(decision: DecisionRequest, sealing: SealingState | undefined): Promise<string | null> {
     const resolution = decision.resolution
     if (!resolution?.noteCiphertext || !resolution.noteEnvelope) return resolution?.note ?? null
@@ -3353,11 +2994,7 @@ export class RemoteSession {
     }
   }
 
-  /**
-   * (Re)arm the decision backstop, replacing any pending tick. The socket-up
-   * cadence is bounded by half the turn's idle timeout because this poll is
-   * also what keeps a turn blocked on an open card alive.
-   */
+  /** Replaces any pending tick. Capped at half the idle timeout, since this poll also keeps a card-blocked turn alive. */
   private scheduleDecisionPoll(delayMs?: number): void {
     if (this.decisionPollTimer) clearTimeout(this.decisionPollTimer)
     this.decisionPollTimer = undefined
@@ -3388,8 +3025,6 @@ export class RemoteSession {
         const decision = await this.client.getDecision(decisionId)
         if (decision.status !== "open") await this.settleDecision(decision)
       } catch (error) {
-        // A decision the requester can no longer read is never coming back;
-        // everything else is transient and retried on the next tick.
         if (error instanceof ThreaApiError && error.status === 404) {
           this.failDecision(decisionId, error)
           continue
@@ -3400,7 +3035,6 @@ export class RemoteSession {
     this.scheduleDecisionPoll()
   }
 
-  /** Teardown: nobody is left to answer, so no connector may keep awaiting one. */
   /** Reject the matching awaiters and withdraw their cards, so no answerable card outlives its asker. */
   private async abandonPendingDecisions(matches: (decision: DecisionRequest) => boolean = () => true): Promise<void> {
     const abandoned = [...this.pendingDecisions.values()].map((pending) => pending.decision).filter(matches)
@@ -3434,12 +3068,7 @@ export class RemoteSession {
     this.inflight.delete(invocationId)
   }
 
-  /**
-   * A `bot:session_archived` push. Scoped to this session AND this root: a
-   * runtime that re-registered under a new session id, or a cold start that
-   * replaced an archived scratchpad with a fresh one, must not die to a stale
-   * event for the retired root.
-   */
+  /** Acts only when both session and root match, so a stale event for a retired root cannot kill a re-registered runtime. */
   private async handleSessionArchived(payload: unknown): Promise<void> {
     const data = (payload ?? {}) as { runtimeSessionId?: unknown; rootStreamId?: unknown }
     if (typeof data.runtimeSessionId === "string" && data.runtimeSessionId !== this.config.runtimeSessionId) return
@@ -3449,28 +3078,18 @@ export class RemoteSession {
     await this.archive.archived(rootStreamId)
   }
 
-  /** A `bot:session_restored` push: the server revived this session's link. */
   private async handleSessionRestored(payload: unknown): Promise<void> {
     const data = (payload ?? {}) as { runtimeSessionId?: unknown }
     if (typeof data.runtimeSessionId === "string" && data.runtimeSessionId !== this.config.runtimeSessionId) return
     await this.archive.restored()
   }
 
-  /**
-   * `bot:session_archived` is a one-shot push with no replay: a socket that was
-   * down when the archive landed never learns of it, and the runtime then holds
-   * a link to a dead scratchpad forever — taking its tmux window and worktree
-   * with it. Re-derive from the server on every poll tick and socket bootstrap.
-   */
+  /** `bot:session_archived` has no replay, so every poll tick and socket bootstrap re-derives archive state from the server. */
   private async probeArchiveBackstop(): Promise<void> {
     await this.archive.probe(this.link?.rootStreamId)
   }
 
-  /**
-   * Detach effects. No more work can arrive, so fail any in-flight turn (its
-   * reply could no longer land), drop the link, and go offline — but the
-   * worktree survives until the grace expires.
-   */
+  /** Fails in-flight turns, drops the link and goes offline; the worktree survives until the grace expires. */
   private async detachForArchive(rootStreamId: string): Promise<void> {
     const inflight = this.revokeAllRoutes()
     this.activeTurnStream = undefined
@@ -3478,9 +3097,6 @@ export class RemoteSession {
     this.linkGeneration += 1
     this.resetReconnectHandoff()
     await this.reconnectFallbackTask
-    // Pull the next poll tick onto the probe cadence NOW — the pending tick was
-    // scheduled with the slow socket-backstop delay (15 min), which would land
-    // zero probes inside the grace window if the restore push is then missed.
     this.reschedulePoll(this.archive.probeDelayMs)
     await this.waitForClaimDrain()
     const offline = this.enqueueOfflinePresence(
@@ -3495,8 +3111,6 @@ export class RemoteSession {
     await this.shutdown()
     await this.delegate.onArchived?.({ rootStreamId })
   }
-
-  // --- Timers ---------------------------------------------------------------
 
   private startPoll(): void {
     this.reschedulePoll(this.config.pollMs)
@@ -3517,28 +3131,19 @@ export class RemoteSession {
 
   private async pollTick(): Promise<void> {
     if (this.stopped) return
-    // Always first: while detached this is the reattach attempt (ensureLink
-    // refuses to relink during the grace), and while linked it is the
-    // missed-push backstop.
     await this.probeArchiveBackstop()
     if (!this.link) await this.ensureLink()
     if (!this.transport.socketConnected) await this.transport.connect()
     const claimed = await this.claimDrain()
-    // shutdown() can land during the awaits above; re-arming then would leave
-    // a live timer past teardown.
     if (!this.stopped) this.reschedulePoll(this.nextPollDelay(claimed))
   }
 
   /**
-   * Socket up → slow backstop (pushes deliver work). Socket down → start at the
-   * configured fast cadence and double per empty tick up to the cap, so an
-   * active HTTP-only conversation stays snappy while an idle socketless session
-   * can't burn the edge-request quota. Claimed work resets the backoff.
+   * Socket up: the slow backstop. Socket down: the configured fast cadence, doubling per
+   * empty tick up to the cap so an idle session cannot burn the edge-request quota.
+   * Claimed work resets the backoff.
    */
   private nextPollDelay(claimed: boolean): number {
-    // Detached-pending-restore: probe at a fixed cadence so a missed
-    // bot:session_restored push still reattaches within the grace window. The
-    // window bounds the total probes, so this cannot become a quota burn.
     if (this.archive.detached) return this.archive.probeDelayMs
     if (this.transport.socketConnected) {
       this.emptyNoSocketPolls = 0
@@ -3552,8 +3157,6 @@ export class RemoteSession {
     this.emptyNoSocketPolls = Math.min(this.emptyNoSocketPolls + 1, 30)
     return delay
   }
-
-  // --- Helpers --------------------------------------------------------------
 
   private resetReconnectHandoff(): void {
     if (this.reconnectResetTimer) clearTimeout(this.reconnectResetTimer)
@@ -3585,34 +3188,19 @@ export class RemoteSession {
     this.reconnectFallbackTask = task
   }
 
-  /**
-   * Hold a key for each sealed scratchpad this bot was granted, then advertise
-   * the keyring. Under the default policy the one key already covers them and
-   * this changes nothing; under the per-stream policy the key is minted here,
-   * and until presence carries it the owner has nothing to re-wrap to.
-   */
+  /** Under the per-stream policy, mints each granted stream's key and advertises it so the owner can wrap to it; otherwise a no-op. */
   private async keyGrantedStreams(streamIds: string[]): Promise<void> {
     for (const streamId of streamIds) await this.bik.ensureForStream(streamId)
     await this.advertiseKeyring()
   }
 
-  /**
-   * Give up the key held for a scratchpad this bot was revoked from, then
-   * re-advertise. The server has already deleted the wraps only that key could
-   * open, so holding it buys nothing — under the default policy there is no
-   * such key and the shared one stays, which is the point of one key per host.
-   */
+  /** Drops a per-stream key the server's wrap deletion made useless, then re-advertises; the shared host key always stays. */
   private async keyRevokedStream(streamId: string): Promise<void> {
     await this.bik.dropStream(streamId)
     await this.advertiseKeyring()
   }
 
-  /**
-   * Push presence when the held keyring is no longer what the server was last
-   * told, and update the hello body so a reconnect re-announces the same set.
-   * A key the server has not registered is one no wrap can be addressed to, so
-   * this runs before the wraps that name it.
-   */
+  /** Publishes a changed keyring and updates the hello body for reconnects. Must run before any wrap naming a new key. */
   private async advertiseKeyring(): Promise<void> {
     const advertised = this.bik.identities.map((identity) => identity.publicKeyId).join(",")
     if (advertised === this.advertisedKeyIds) return
@@ -3679,16 +3267,11 @@ export class RemoteSession {
       displayName: this.config.displayName,
       status,
       acceptingInvocations: status === "available",
-      // Full capabilities on EVERY presence update: the server replaces stored
-      // capabilities on a presence:update (it doesn't merge), so omitting the
-      // session-control keys here would wipe what bot:hello advertised.
       capabilities: runtimeCapabilitiesFor(this.config.runtimeSessionId, this.delegate.sessionControl, {
         reactions: this.reactionsEnabled,
       }),
       manifest: effectiveRuntimeManifest(this.runtime.manifest, this.delegate.sessionControl),
       ...(statusText ? { statusText } : {}),
-      // The keyring must ride every presence write too — an advertised set
-      // replaces the stored one, so omitting it here clears what hello registered.
       ...this.bik.presenceFields(),
     }
   }

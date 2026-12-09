@@ -8,9 +8,6 @@ const upsertSchema = z.object({
   kind: z.literal("upsert"),
   workspaceId: z.string().min(1),
   workosUserId: z.string().min(1),
-  // Role slugs are not constrained: WorkOS dashboard can introduce a new role
-  // ahead of a code release, and `expandRoleSlugs` is intentionally tolerant
-  // (skips unknown slugs). Validation happens at expansion time.
   roleSlugs: z.array(z.string().min(1)),
   status: z.enum(WORKOS_MEMBERSHIP_STATUSES),
   lastEventAt: z.string().datetime(),
@@ -31,7 +28,6 @@ interface Dependencies {
 
 export function createWorkspaceAuthzHandlers({ workspaceAuthzService }: Dependencies) {
   return {
-    /** CP fan-out endpoint for membership changes within this region. */
     async syncMembership(req: Request, res: Response, next: NextFunction) {
       const result = bodySchema.safeParse(req.body)
       if (!result.success) {

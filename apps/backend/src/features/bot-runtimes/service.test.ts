@@ -1,3 +1,4 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { BotRuntimeService } from "./service"
 import {
@@ -12,7 +13,7 @@ import {
 } from "./repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { MessageRepository, type InvocationSourceState } from "../messaging"
-import { AgentSessionRepository, SessionStatuses } from "../agents"
+import { AgentSessionRepository } from "../agents"
 import { StreamEventRepository } from "../streams"
 import * as routeResolver from "./invocation-route-resolver"
 import type { CanonicalInvocationRoute } from "./invocation-route-resolver"
@@ -116,16 +117,9 @@ describe("BotRuntimeService outbox emission", () => {
     mock.restore()
   })
 
-  // Stub `withTransaction` so the service runs its callback against our fake
-  // querier without needing a real Postgres pool. The repo methods get spied
-  // independently below to capture the calls.
   function patchWithTransaction() {
     spyOn(streamsModule, "assertStreamWritable").mockResolvedValue({} as never)
     return spyOn(db, "withTransaction").mockImplementation(async (_pool, fn) => fn(fakeQuerier as never))
-  }
-
-  function patchWithClient() {
-    return spyOn(db, "withClient").mockImplementation(async (_pool, fn) => fn(fakeQuerier as never))
   }
 
   describe("createInvocation", () => {
@@ -258,7 +252,7 @@ describe("BotRuntimeService outbox emission", () => {
       ])
       const updateStatus = spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue({
         id: "inv_1",
-        status: SessionStatuses.SUPERSEDED,
+        status: AgentSessionStatuses.SUPERSEDED,
       } as never)
       const insertEvent = spyOn(StreamEventRepository, "insert")
       const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
@@ -272,8 +266,8 @@ describe("BotRuntimeService outbox emission", () => {
         fakeQuerier,
         "ws_1",
         "inv_1",
-        SessionStatuses.SUPERSEDED,
-        expect.objectContaining({ onlyIfStatusIn: [SessionStatuses.RUNNING] })
+        AgentSessionStatuses.SUPERSEDED,
+        expect.objectContaining({ onlyIfStatusIn: [AgentSessionStatuses.RUNNING] })
       )
       expect(insertEvent).not.toHaveBeenCalled()
       expect(insertOutbox).toHaveBeenCalledWith(
@@ -334,7 +328,7 @@ describe("BotRuntimeService outbox emission", () => {
 
   describe("getBootstrapForRuntime", () => {
     it("returns activeActorByStream and activeSessionLinks alongside invocations", async () => {
-      patchWithClient()
+      patchWithTransaction()
       const actor: StreamActiveActor = {
         id: "saa_1",
         workspaceId: "ws_1",
@@ -381,9 +375,6 @@ describe("BotRuntimeService outbox emission", () => {
       expect(result.available).toHaveLength(1)
       expect(result.activeActorByStream).toEqual([actor])
       expect(result.activeSessionLinks).toEqual([link])
-      // Bootstrap must apply the same attempt ceiling as the claim path, or it
-      // would re-advertise exhausted invocations even though claimOne refuses
-      // them. Pin the plumbing here so a dropped arg fails at the service layer.
       expect(findSpy.mock.calls[0]?.[1]).toMatchObject({ maxAttempts: BOT_CLAIM_MAX_ATTEMPTS })
     })
   })

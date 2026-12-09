@@ -1,7 +1,6 @@
 import { join } from "node:path"
 
 const UNSAFE_SEGMENT_CHARS = /[\\/:*?"<>|]/g
-/** ext4/APFS cap a path component at 255 BYTES, not characters — a 180-char CJK name is 540. */
 const MAX_SEGMENT_BYTES = 180
 const MAX_EXTENSION_BYTES = 16
 const encoder = new TextEncoder()
@@ -31,12 +30,7 @@ function safeSegment(value: string, fallback: string): string {
   return truncateToBytes(clean(value), MAX_SEGMENT_BYTES) || fallback
 }
 
-/**
- * One downloaded attachment's filename, stripped of path separators and
- * Windows-hostile characters. An over-long name loses stem, never extension:
- * the agent (and a `THREA_ATTACH:` re-upload) picks the mime type off the
- * suffix, so a truncated `.png` would land as `application/octet-stream`.
- */
+/** Strips path separators and Windows-hostile characters; an over-long name loses stem, never extension, since the mime type is read off the suffix. */
 export function safeAttachmentFilename(filename: string): string {
   const cleaned = clean(filename)
   const dot = cleaned.lastIndexOf(".")
@@ -48,13 +42,7 @@ export function safeAttachmentFilename(filename: string): string {
   return `${stem}${extension}`
 }
 
-/**
- * A downloaded attachment lands in a per-attachment-id subdirectory: filenames
- * are not unique (the same `image.png` pasted into two messages, or one file
- * carried by both the source and a context message), so a flat directory
- * silently clobbers the earlier download. The leaf keeps the original filename
- * so a re-upload round-trips the name and extension unchanged.
- */
+/** `<dir>/<attachmentId>/<safe filename>`: filenames are not unique, and the leaf keeps the original name so a re-upload round-trips it. */
 export function attachmentLocalPath(dir: string, attachmentId: string, filename: string): string {
   return join(dir, safeSegment(attachmentId, "attachment"), safeAttachmentFilename(filename))
 }

@@ -1,9 +1,3 @@
-/**
- * Workspace A holds 205 users, more than a list capped at 200 returns. Workspace B holds a user with
- * A's slug and name and one only B has, joined inside the cursor page, so a read that drops its
- * `workspace_id` pin surfaces them.
- */
-
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import { sql } from "../../src/db"

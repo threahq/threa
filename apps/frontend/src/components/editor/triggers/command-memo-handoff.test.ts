@@ -64,23 +64,16 @@ describe("/memos slash-menu discovery handoff", () => {
     const { editor, getSlashCommand, memoStarts } = makeEditor()
     editor.commands.focus()
 
-    // Typing `/memos` opens the slash menu (memo item present); it must NOT yet
-    // activate the memo-search trigger (that needs a trailing space).
     typeText(editor, "/memos")
     expect((MemoSearchPluginKey.getState(editor.state) as { active: boolean }).active).toBe(false)
 
-    // The suggestion plugin's render `onStart`/`onUpdate` fire on a microtask
-    // (after its internal `await items()`), so wait a tick before reading the
-    // captured slash command.
     await new Promise((r) => setTimeout(r, 0))
 
-    // Pick the "memos" entry from the slash menu.
     const command = getSlashCommand()
     expect(command, "slash command never captured").toBeTruthy()
     command!(MEMO_ITEM)
     await new Promise((r) => setTimeout(r, 0))
 
-    // The chip was NOT inserted; instead the text handed off to the memo trigger.
     expect(editor.getText()).toBe("/memos ")
     const memoState = MemoSearchPluginKey.getState(editor.state) as { active: boolean; query: string | null }
     expect(memoState.active).toBe(true)

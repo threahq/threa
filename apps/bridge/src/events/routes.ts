@@ -1,10 +1,9 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
-import { HttpError, logger } from "@threahq/backend-common"
+import { HttpError, logger, rawBodySchema, validateRequest } from "@threahq/backend-common"
 import type { SlackEventIntake } from "./intake"
 import { checkSlackSignature } from "./signature"
 
-/** /apis/events-api/using-http-request-urls: Slack verifies the request URL with this challenge. */
 const urlVerificationSchema = z.looseObject({ type: z.literal("url_verification"), challenge: z.string() })
 
 function parseBody(rawBody: Buffer): unknown {
@@ -15,15 +14,10 @@ function parseBody(rawBody: Buffer): unknown {
   }
 }
 
-/**
- * `POST /slack/events`, mounted behind `express.raw` so the signature covers the exact bytes. Each delivery is stored
- * and enqueued by the intake before the 2xx, so Slack's three-second budget only ever pays for two writes; the work
- * happens off the request.
- */
 export function createSlackEventHandlers(deps: { signingSecret: string; intake: SlackEventIntake }) {
   return {
     receive: async (req: Request, res: Response) => {
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      const rawBody = validateRequest(rawBodySchema, req.body)
       const retryNum = req.get("x-slack-retry-num") ?? null
       const check = checkSlackSignature({
         signingSecret: deps.signingSecret,

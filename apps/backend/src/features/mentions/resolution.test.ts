@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import type { JSONContent, MentionActorType } from "@threahq/types"
-import { applyMentionResolution, type MentionResolutionMaps } from "./index"
+import type { Querier } from "../../db"
+import { applyMentionResolution, resolveMentionContent, type MentionResolutionMaps } from "./index"
 
 const mention = (id: string, slug: string, mentionType: string): JSONContent => ({
   type: "mention",
@@ -42,9 +43,6 @@ describe("applyMentionResolution", () => {
   })
 
   it("applies user>persona>bot precedence as encoded in the prebuilt map", () => {
-    // buildMentionResolutionMaps writes the first match by precedence; the pure
-    // step trusts whatever the map says. A "support" slug that resolved to a user
-    // must rewrite to the user id, not a bot id, even though a bot also exists.
     const result = applyMentionResolution(
       doc(mention("support", "support", "bot")),
       maps({ mention: [["support", { id: "usr_support_lead", actorType: "user" }]] })
@@ -133,6 +131,28 @@ describe("applyMentionResolution inside an agent block", () => {
     expect(result).toEqual({
       changed: true,
       contentJson: block({ type: "mention", attrs: { id: "usr_01ALICE", slug: "alice", mentionType: "user" } }),
+    })
+  })
+})
+
+describe("resolveMentionContent", () => {
+  it("should normalize @here to its sentinel id without a lookup when the content has no other mentions", async () => {
+    const querier = {
+      query: async () => {
+        throw new Error("no slug needs a lookup")
+      },
+    } as unknown as Querier
+
+    const result = await resolveMentionContent(querier, "ws_1", doc(mention("here", "here", "user")), {
+      kind: "workspace",
+    })
+
+    expect(result).toEqual({
+      changed: true,
+      contentJson: doc({
+        type: "mention",
+        attrs: { id: "broadcast:here", slug: "here", mentionType: "broadcast" },
+      }),
     })
   })
 })

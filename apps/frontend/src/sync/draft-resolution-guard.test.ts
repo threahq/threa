@@ -16,9 +16,9 @@ beforeEach(() => {
 
 describe("scope resolve sequence (local stale-save race)", () => {
   it("models the stale-save check: a save started before a resolve sees an advanced seq", () => {
-    const observed = getScopeResolveSeq("ws_1", scope) // captured when the save began
-    recordScopeResolved("ws_1", scope) // a send resolved the scope mid-save
-    expect(getScopeResolveSeq("ws_1", scope) > observed).toBe(true) // → stale, drop the create
+    const observed = getScopeResolveSeq("ws_1", scope)
+    recordScopeResolved("ws_1", scope)
+    expect(getScopeResolveSeq("ws_1", scope) > observed).toBe(true)
   })
 })
 

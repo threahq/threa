@@ -47,7 +47,6 @@ const EDITED = {
   markdown: "Synthetic hello from the general channel, edited",
   version: 1765000300000000,
 }
-/** A snapshot's version is the bridge clock at the read; normalize.test.ts pins it under a frozen clock. */
 const container = (externalId: string, fields: { kind: string; visibility: string; name: string | null }) => ({
   op: "container.upsert",
   externalId,
@@ -103,7 +102,6 @@ describe("slack.event delivery", () => {
     fakeIngest.reset()
   })
 
-  /** Untyped, so expectations can hold asymmetric matchers for the clock-versioned fields. */
   const sent = (): unknown[][] => fakeIngest.batches
 
   async function post(name: string, eventChanges: Record<string, unknown> = {}, eventId?: string): Promise<string> {
@@ -140,7 +138,6 @@ describe("slack.event delivery", () => {
     return result.rows[0]
   }
 
-  /** Waits for the job's `failures`th failure, then makes it due now instead of after its backoff. */
   async function retryNow(eventId: string, failures: number, failedCount = failures): Promise<void> {
     await waitFor(
       () => job(eventId),
@@ -245,7 +242,6 @@ describe("slack.event delivery", () => {
     await settled(await post("member_left_channel"))
     workspace.members.set("C0SYNTH03", ["U0SYNTHB1"])
     const left = await settled(await post("member_left_channel", { type: "group_left" }, "Ev0SYNTH0012"))
-    // Bo is back in the channel, but the join event was lost: their first message brings a fresh snapshot.
     workspace.members.set("C0SYNTH03", ["U0SYNTHA2", "U0SYNTHB1"])
     const posted = await settled(
       await post("message", { channel: "C0SYNTH03", user: "U0SYNTHA2", channel_type: "group" }, "Ev0SYNTH0013")
@@ -337,7 +333,6 @@ describe("slack.event delivery with a channel allowlist", () => {
     )
   }
 
-  /** Stores and enqueues an envelope as the route did before the allowlist left its conversation out. */
   async function storeAsBeforeTheList(envelope: typeof messageEvent): Promise<void> {
     const { token: _verificationToken, ...payload } = envelope
     const stored = await SlackEventRepository.insertIfAbsent(app.db.pool, {

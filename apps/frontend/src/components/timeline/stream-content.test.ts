@@ -12,10 +12,12 @@ import {
   shouldRunEdgePagination,
   resolveDateJumpAnchor,
   resolveStreamLanding,
+  type StreamLanding,
   isChromeStripCollapsed,
   isTypingChromeHidden,
   isThreadConfirmedEmpty,
   holdsOnlyThreadHiddenEvents,
+  shouldAutoMarkRead,
 } from "./stream-content"
 import { localStartOfDayMs } from "@/lib/dates"
 
@@ -23,10 +25,6 @@ const DEADLINE = 4000
 
 describe("classifyDeepLinkScrollTick", () => {
   it("keeps the loop active while the target is unchanged, unhandled, and within the deadline", () => {
-    // This is the regression guard: the old one-shot driver gave up after a
-    // single frame. The convergent driver must report "active" every tick
-    // until scrollToMessage engages, so an early frame where the scroller is
-    // not attached yet does NOT permanently abandon the deep-link.
     for (const elapsedMs of [0, 16, 250, 1000, 3999]) {
       expect(
         classifyDeepLinkScrollTick({
@@ -111,10 +109,6 @@ describe("classifyDeepLinkScrollTick", () => {
 
 describe("shouldStartHighlightClear", () => {
   it("holds the param while a slow (cold push-notification) jump is still loading", () => {
-    // This is the regression guard: the old timer fired 3s from mount, so a
-    // cold boot whose jump window loads after that window cleared `?m=` before
-    // <Virtuoso> mounted, dropping the anchor and dumping the user at the top.
-    // The countdown must NOT start until the target is in the loaded window.
     expect(
       shouldStartHighlightClear({
         highlightMessageId: "msg_1",
@@ -151,10 +145,6 @@ describe("shouldHoldForDeepLink", () => {
   })
 
   it("releases when the hold expires so a slow jump shows the cached window instead of a skeleton", () => {
-    // The regression guard for the bound: a cold push-open whose events-around
-    // fetch is slow must not sit on a skeleton indefinitely — past
-    // DEEP_LINK_HOLD_MAX_MS the cached timeline paints and the jump snaps to
-    // the target when it lands.
     expect(shouldHoldForDeepLink({ ...base, holdExpired: true })).toBe(false)
   })
 
@@ -207,25 +197,16 @@ describe("canActOnDeepLinkNavigation", () => {
   })
 
   it("defers while the window is still empty (regression: out-of-window target stuck behind holdForDeepLink)", () => {
-    // On a cold deep-link `isLoading` can read false before the IDB live-query
-    // resolves. Claiming the navigation then — with no window to scroll within
-    // or jump from — stamped the once-per-key guard and blocked the retry once
-    // events arrived, leaving an out-of-window target blank forever. The effect
-    // must stay re-armed until there is a window to act on.
     expect(canActOnDeepLinkNavigation({ ...base, hasEvents: false })).toBe(false)
   })
 })
 
 describe("computeScrollEdges", () => {
-  // Model a scroller: 5000px of content in an 800px viewport, lead 1500px.
   const SCROLL_HEIGHT = 5000
   const CLIENT_HEIGHT = 800
   const PREFETCH = 1500
 
   it("leads the older fetch by prefetchPx — fires before the top is reached", () => {
-    // Regression guard for the "loading older messages" thrash: the older page
-    // must start loading while ~1500px still remain above the viewport, not only
-    // when scrollTop hits 0.
     expect(
       computeScrollEdges({
         scrollTop: PREFETCH,
@@ -237,8 +218,6 @@ describe("computeScrollEdges", () => {
   })
 
   it("leads the newer fetch by prefetchPx near the bottom of the loaded window", () => {
-    // distanceFromBottom = 5000 - scrollTop - 800. At scrollTop 2700 that's
-    // 1500 == lead, so the newer fetch fires.
     expect(
       computeScrollEdges({
         scrollTop: 2700,
@@ -254,16 +233,10 @@ describe("shouldPrefetchOlderHistory", () => {
   const base = { followingLiveTail: false, scrollerScrollable: true, hasOlderEvents: true, isFetchingOlder: false }
 
   it("does not prefetch while parked at the live tail of a scrollable viewport", () => {
-    // Regression guard: on load the viewport sits at the tail and the whole
-    // loaded window can fit inside the overscan, so reachedStart fires with no
-    // user scroll. Prefetching there prepends history above a scrolled anchor
-    // and jumps the scroll on load — the cascade this gate exists to prevent.
     expect(shouldPrefetchOlderHistory({ ...base, followingLiveTail: true, scrollerScrollable: true })).toBe(false)
   })
 
   it("still pages in history at the tail when the window fits the viewport (not scrollable)", () => {
-    // The user can't scroll off the tail to unlock pagination, and a non-
-    // scrollable prepend is bottom-pinned and jump-free — so it must load.
     expect(shouldPrefetchOlderHistory({ ...base, followingLiveTail: true, scrollerScrollable: false })).toBe(true)
   })
 
@@ -283,10 +256,7 @@ describe("shouldRunEdgePagination", () => {
 })
 
 describe("resolveDateJumpAnchor", () => {
-  // Build a message event whose local day is `daysFromTarget` away from a fixed
-  // reference day, using mid-day timestamps so timezone never straddles a day
-  // boundary. The target day is the reference day itself.
-  const REF = new Date(2026, 0, 15, 12, 0, 0) // Jan 15 2026, noon local
+  const REF = new Date(2026, 0, 15, 12, 0, 0)
   const targetDayMs = localStartOfDayMs(REF)
   const dayMs = 24 * 60 * 60 * 1000
   const msg = (id: string, daysFromTarget: number) => ({
@@ -296,22 +266,16 @@ describe("resolveDateJumpAnchor", () => {
   })
 
   it("scrolls directly when a loaded message sits strictly before the target day", () => {
-    // Window straddles the day: Jan 14 is before, Jan 15/16 are on-or-after, so
-    // the first on-or-after match is the genuine anchor.
     const events = [msg("m_before", -1), msg("m_anchor", 0), msg("m_after", 1)]
     expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBe("m_anchor")
   })
 
   it("fetches when every loaded message is newer than the target and older history exists", () => {
-    // The regression: parked at the live tail (all messages on/after the target),
-    // a find-first match would return the oldest loaded row. Must fetch instead.
     const events = [msg("m_oldest_loaded", 5), msg("m_mid", 6), msg("m_newest", 7)]
     expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBeNull()
   })
 
   it("lands on the latest message when the target day is past the live tail", () => {
-    // Picking today when the last message was days ago: the newest loaded
-    // message is the closest one to the target.
     const events = [msg("m_a", -10), msg("m_latest", -3)]
     expect(resolveDateJumpAnchor({ events, targetDayMs, hasOlderEvents: true, hasNewerEvents: false })).toBe("m_latest")
   })
@@ -319,12 +283,8 @@ describe("resolveDateJumpAnchor", () => {
 
 describe("isChromeStripCollapsed", () => {
   it("collapses when the strip above the composer drops under the minimum", () => {
-    // Mobile keyboard open + tall draft: 360px scroller minus a 230px composer
-    // leaves ~2 rows — pills would cover most of it.
     expect(isChromeStripCollapsed(360, 230)).toBe(true)
-    // One-line composer with the keyboard open keeps the chrome.
     expect(isChromeStripCollapsed(400, 90)).toBe(false)
-    // Desktop never collapses.
     expect(isChromeStripCollapsed(900, 144)).toBe(false)
   })
 })
@@ -337,78 +297,113 @@ describe("isTypingChromeHidden", () => {
   })
 })
 
+type LandingArgs = Parameters<typeof resolveStreamLanding>[0]
+type LandingCase<Expected> = { name: string; args: Partial<LandingArgs>; expected: Expected }
+type NonEmpty<T> = readonly [T, ...T[]]
+type LandingDecisionTable = {
+  [K in StreamLanding["kind"]]: NonEmpty<LandingCase<Extract<StreamLanding, { kind: K }>>>
+} & {
+  wait: NonEmpty<LandingCase<"wait">>
+}
+
+const LANDING_BASE: LandingArgs = {
+  hasDeepLink: false,
+  isJumpMode: false,
+  userInteractedAt: 0,
+  isLoading: false,
+  hasItems: true,
+  isPushNavigation: false,
+  anchor: { targetId: "msg_9", offsetPx: -12 },
+  anchorInWindow: true,
+  unreadOpenPosition: "marker",
+  readStateResolved: true,
+  dividerEventId: "event_5",
+}
+
+const RESTORE_LANDING = { kind: "restore", targetId: "msg_9", offsetPx: -12 } as const
+const MARKER_LANDING = { kind: "marker", dividerEventId: "event_5" } as const
+
+const LANDING_CASES = {
+  "deep-link": [
+    { name: "a deep link owns the landing outright", args: { hasDeepLink: true }, expected: { kind: "deep-link" } },
+    { name: "jump mode owns the landing outright", args: { isJumpMode: true }, expected: { kind: "deep-link" } },
+    {
+      name: "a deep link owns the landing even mid-load",
+      args: { hasDeepLink: true, isLoading: true, hasItems: false },
+      expected: { kind: "deep-link" },
+    },
+  ],
+  owned: [
+    {
+      name: "a user gesture owns the landing, so nothing moves a position the user chose",
+      args: { userInteractedAt: 42 },
+      expected: { kind: "owned" },
+    },
+  ],
+  restore: [
+    {
+      name: "restore outranks marker: a continuation open with a live anchor lands on the anchor even with unreads waiting",
+      args: {},
+      expected: RESTORE_LANDING,
+    },
+    {
+      name: "an unhydrated unread preference still resolves a restore",
+      args: { unreadOpenPosition: null },
+      expected: RESTORE_LANDING,
+    },
+  ],
+  marker: [
+    {
+      name: "PUSH navigation skips restore and falls to the marker, since choosing a stream is a fresh open",
+      args: { isPushNavigation: true },
+      expected: MARKER_LANDING,
+    },
+    {
+      name: "a stale anchor (row not in the window) falls through to the marker instead of racing it",
+      args: { anchorInWindow: false },
+      expected: MARKER_LANDING,
+    },
+    { name: "no anchor with unreads lands on the marker", args: { anchor: null }, expected: MARKER_LANDING },
+  ],
+  tail: [
+    {
+      name: "a stale anchor with the latest preference falls through to the tail",
+      args: { anchorInWindow: false, unreadOpenPosition: "latest" },
+      expected: { kind: "tail" },
+    },
+    {
+      name: "no anchor with the latest preference lands on the tail",
+      args: { anchor: null, unreadOpenPosition: "latest" },
+      expected: { kind: "tail" },
+    },
+  ],
+  wait: [
+    {
+      name: "waits without consuming the decision while the window loads",
+      args: { isLoading: true },
+      expected: "wait",
+    },
+    {
+      name: "waits through the cold-boot IDB grace window, where loading is done but the window is empty (#1873)",
+      args: { hasItems: false, anchorInWindow: false },
+      expected: "wait",
+    },
+    {
+      name: "waits for the unread preference when no restore is in play",
+      args: { anchor: null, unreadOpenPosition: null },
+      expected: "wait",
+    },
+    {
+      name: "waits on an unresolved read frontier under the marker preference, which would otherwise open at the tail for good",
+      args: { anchor: null, readStateResolved: false },
+      expected: "wait",
+    },
+  ],
+} as const satisfies LandingDecisionTable
+
 describe("resolveStreamLanding", () => {
-  const anchor = { targetId: "msg_9", offsetPx: -12 }
-  const base = {
-    hasDeepLink: false,
-    isJumpMode: false,
-    userInteractedAt: 0,
-    isLoading: false,
-    hasItems: true,
-    isPushNavigation: false,
-    anchor,
-    anchorInWindow: true,
-    unreadOpenPosition: "marker" as const,
-    readStateResolved: true,
-    dividerEventId: "event_5" as string | undefined,
-  }
-
-  it("restore outranks marker: a continuation open with a live anchor lands on the anchor even with unreads waiting", () => {
-    expect(resolveStreamLanding(base)).toEqual({ kind: "restore", targetId: "msg_9", offsetPx: -12 })
-  })
-
-  it("PUSH navigation skips restore and falls to the marker — choosing a stream is a fresh open", () => {
-    expect(resolveStreamLanding({ ...base, isPushNavigation: true })).toEqual({
-      kind: "marker",
-      dividerEventId: "event_5",
-    })
-  })
-
-  it("a stale anchor (row not in the window) falls through to the marker instead of racing it", () => {
-    expect(resolveStreamLanding({ ...base, anchorInWindow: false })).toEqual({
-      kind: "marker",
-      dividerEventId: "event_5",
-    })
-    expect(resolveStreamLanding({ ...base, anchorInWindow: false, unreadOpenPosition: "latest" })).toEqual({
-      kind: "tail",
-    })
-  })
-
-  it("no anchor at all: marker if unreads, else tail", () => {
-    expect(resolveStreamLanding({ ...base, anchor: null })).toEqual({ kind: "marker", dividerEventId: "event_5" })
-    expect(resolveStreamLanding({ ...base, anchor: null, unreadOpenPosition: "latest" })).toEqual({ kind: "tail" })
-  })
-
-  it("deep links and jump mode own the landing outright, even mid-load", () => {
-    expect(resolveStreamLanding({ ...base, hasDeepLink: true })).toEqual({ kind: "deep-link" })
-    expect(resolveStreamLanding({ ...base, isJumpMode: true })).toEqual({ kind: "deep-link" })
-    expect(resolveStreamLanding({ ...base, hasDeepLink: true, isLoading: true, hasItems: false })).toEqual({
-      kind: "deep-link",
-    })
-  })
-
-  it("a user gesture owns the landing — nothing may move a position the user chose", () => {
-    expect(resolveStreamLanding({ ...base, userInteractedAt: 42 })).toEqual({ kind: "owned" })
-  })
-
-  it("waits (without consuming the decision) while the window loads or is unpopulated — the cold-boot grace window must not consume a landing", () => {
-    expect(resolveStreamLanding({ ...base, isLoading: true })).toBe("wait")
-    // isLoading false + empty window = the IDB grace window (#1873's bug class).
-    expect(resolveStreamLanding({ ...base, hasItems: false, anchorInWindow: false })).toBe("wait")
-  })
-
-  it("waits on marker inputs only when the marker branch is reachable", () => {
-    // Pref unhydrated: a restore still resolves without it…
-    expect(resolveStreamLanding({ ...base, unreadOpenPosition: null })).toEqual({
-      kind: "restore",
-      targetId: "msg_9",
-      offsetPx: -12,
-    })
-    // …but with no restore in play the decision must wait for the pref.
-    expect(resolveStreamLanding({ ...base, anchor: null, unreadOpenPosition: null })).toBe("wait")
-    // Marker pref with an unresolved read frontier: consuming would open at
-    // the tail forever — wait.
-    expect(resolveStreamLanding({ ...base, anchor: null, readStateResolved: false })).toBe("wait")
+  it.each(Object.values(LANDING_CASES).flat())("$name", ({ args, expected }) => {
+    expect(resolveStreamLanding({ ...LANDING_BASE, ...args })).toEqual(expected)
   })
 })
 
@@ -426,5 +421,24 @@ describe("isThreadConfirmedEmpty", () => {
   ])("%s", (_name, isConfirmedEmpty, isResolved, bootstrapEvents, expected) => {
     const serverWindowHiddenOnly = bootstrapEvents && holdsOnlyThreadHiddenEvents(bootstrapEvents)
     expect(isThreadConfirmedEmpty({ isConfirmedEmpty, isResolved, serverWindowHiddenOnly })).toBe(expected)
+  })
+})
+
+describe("shouldAutoMarkRead", () => {
+  const open = {
+    isDraft: false,
+    isLoading: false,
+    isJumpMode: false,
+    settledAtBottom: true,
+    paneCovered: false,
+    revealed: true,
+  }
+
+  it("should not auto-mark read when the pane is covered or the virtualized settle is still running", () => {
+    expect({
+      open: shouldAutoMarkRead(open),
+      covered: shouldAutoMarkRead({ ...open, paneCovered: true }),
+      settling: shouldAutoMarkRead({ ...open, settledAtBottom: false }),
+    }).toEqual({ open: true, covered: false, settling: false })
   })
 })

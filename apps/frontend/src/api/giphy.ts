@@ -1,11 +1,6 @@
 import { api } from "./client"
 import type { GiphyConfigResponse, GiphySearchResponse } from "@threahq/types"
 
-/**
- * Giphy picker API. Search/trending/config proxy through the backend so the API
- * key stays server-side; the chosen GIF is then embedded by its CDN URL (no byte
- * download/upload).
- */
 export const giphyApi = {
   getConfig(workspaceId: string, options?: { signal?: AbortSignal }): Promise<GiphyConfigResponse> {
     return api.get<GiphyConfigResponse>(`/api/workspaces/${workspaceId}/giphy/config`, options)

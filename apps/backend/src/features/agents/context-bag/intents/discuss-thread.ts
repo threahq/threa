@@ -1,25 +1,6 @@
 import { ContextIntents, ContextRefKinds } from "@threahq/types"
 import type { IntentConfig } from "../types"
 
-/**
- * Legacy "Discuss with Ariadne" bags. The entry points are gone (an aside is
- * the live path), but bags written before that still resolve through here —
- * unregistering the intent would throw on every turn in those scratchpads.
- * Start a private scratchpad side-conversation with a
- * thread loaded as context. Intent config drives the system-prompt preamble
- * and the inline-vs-summary threshold.
- *
- * Summarisation is disabled here (`inlineCharThreshold: Infinity`) — the
- * resolver windows the source stream to ~50 messages before this point, so
- * we'd rather inline the windowed slice verbatim than summarise it. Keeping
- * the threshold knob (instead of removing the summariser code path) leaves
- * the door open for a later "summarise the surrounding history" mode without
- * resurrecting plumbing we deleted.
- *
- * The preamble explicitly tells the model that the volatile "Since last turn"
- * section overrides the main body — small prompt cost, but required to make
- * the append-only stable region safe when source messages are edited.
- */
 export const DiscussThreadIntent: IntentConfig = {
   intent: ContextIntents.DISCUSS_THREAD,
   inlineCharThreshold: Number.POSITIVE_INFINITY,

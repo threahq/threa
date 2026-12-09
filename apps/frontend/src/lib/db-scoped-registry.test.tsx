@@ -6,7 +6,7 @@ import { ThreaDatabase, accountDbName, getActiveDb, setActiveDb } from "@/db/dat
 import { useBoardCardMessages, __clearBoardRailRegistry } from "@/hooks/use-board-card-messages"
 import type { BoardViewPost } from "@/hooks/use-stable-board-view"
 import { __clearConversationGraphRegistry } from "@/hooks/use-conversation-graph"
-import { __clearBoardDraftsRegistry } from "@/hooks/use-scope-draft-preview"
+import { __clearBoardDraftsRegistry, useBoardDraftsReady, useScopeDraftPreview } from "@/hooks/use-scope-draft-preview"
 import { resetWorkspaceTableRegistry } from "@/stores/workspace-table-registry"
 import {
   hasSeededWorkspaceCache,
@@ -15,12 +15,6 @@ import {
   getCachedWorkspaceTables,
 } from "@/stores/workspace-store"
 
-/**
- * Two accounts, one workspace, one stream. Everything below is the same key
- * under both accounts — which is the point: the shared Dexie registries are
- * keyed by stream/workspace id, so only the account database they read from
- * tells them apart.
- */
 const WS = "ws_shared"
 const STREAM = "stream_shared"
 
@@ -108,7 +102,6 @@ function userRow() {
   } as never
 }
 
-/** What an account switch does to this layer: repoint the shared `db` handle. */
 function switchTo(database: ThreaDatabase): void {
   setActiveDb(database)
 }
@@ -142,16 +135,12 @@ describe("shared Dexie registries across an account switch", () => {
   it("does not hand the next account the previous account's card messages, thread rails included", async () => {
     await dbA.events.bulkPut([event("m1", "A's opening"), event("r1", "A's thread reply", "stream_thread_a")])
     await dbA.streams.put(thread("stream_thread_a", "m1"))
-    // Same message id, same stream, different account — the sharpest form of
-    // the shared key: only the database distinguishes the two rows.
     await dbB.events.put(event("m1", "B's opening"))
 
     const post = makePost(["m1", "r1"], "m1")
     const a = renderHook(() => useBoardCardMessages(post))
     await waitFor(() => expect(a.result.current.openingMessage?.contentMarkdown).toBe("A's opening"))
     await waitFor(() => expect(a.result.current.replies.map((m) => m.id)).toEqual(["r1"]))
-    // The rail's 5s teardown grace outlives the switch, so A's entries are still
-    // in memory when B mounts — the exact window the id-only key leaked through.
     a.unmount()
 
     switchTo(dbB)
@@ -160,6 +149,34 @@ describe("shared Dexie registries across an account switch", () => {
     expect(b.result.current.replies.map((m) => m.id)).toEqual([])
     b.unmount()
   })
+
+  it("should not hand the next account the previous account's drafts when both are mounted across the switch", async () => {
+    const scope = "board:reply:conv_1"
+    await dbA.drafts.add({
+      id: "draft_a",
+      workspaceId: WS,
+      scope,
+      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A's unsent" }] }] },
+      attachments: [],
+      clientUpdatedAt: 1000,
+    })
+
+    const a = renderHook(() => useScopeDraftPreview(WS, scope))
+    await waitFor(() => expect(a.result.current?.preview).toBe("A's unsent"))
+
+    switchTo(dbB)
+    const seenByB: (string | null)[] = []
+    const b = renderHook(() => {
+      const preview = useScopeDraftPreview(WS, scope)
+      seenByB.push(preview?.preview ?? null)
+      return useBoardDraftsReady(WS)
+    })
+    await waitFor(() => expect(b.result.current).toBe(true))
+    a.unmount()
+    b.unmount()
+
+    expect(seenByB.filter((preview) => preview !== null)).toEqual([])
+  })
 })
 
 describe("seedCacheFromIdb ownership", () => {
@@ -167,9 +184,6 @@ describe("seedCacheFromIdb ownership", () => {
     await dbA.workspaces.put(workspaceRow())
     await dbA.workspaceUsers.put(userRow())
 
-    // The switch lands while the IDB reads are in flight. `cacheVersion` is
-    // cleared per account, so it reads 0 before and after (ABA) — only the
-    // captured database tells the seed its account moved on.
     const pending = seedCacheFromIdb(WS)
     switchTo(dbB)
     resetWorkspaceStoreCache()

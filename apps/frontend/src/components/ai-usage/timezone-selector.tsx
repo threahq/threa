@@ -6,7 +6,6 @@ interface UsageTimezoneSelectorProps {
   mode: UsageTimezoneMode
   onModeChange: (mode: UsageTimezoneMode) => void
   deviceTimezone: string
-  /** null until the workspace's setting has loaded. */
   workspaceTimezone: string | null
 }
 
@@ -14,11 +13,6 @@ function zoneHint(timezone: string): string {
   return `${timezone.replace(/_/g, " ")} · ${getUtcOffset(timezone)}`
 }
 
-/**
- * Reporting-timezone switch for the AI usage dashboard. Spend is stored as UTC
- * timestamps; the day and month boundaries are drawn at read time, so a viewer
- * can read the same month in their own zone or in the workspace's shared one.
- */
 export function UsageTimezoneSelector({
   mode,
   onModeChange,

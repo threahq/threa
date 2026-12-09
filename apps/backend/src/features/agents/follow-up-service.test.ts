@@ -6,7 +6,6 @@ import { AgentFollowUpRepository, type AgentFollowUp } from "./follow-up-reposit
 import { QueueRepository } from "@threahq/backend-common"
 import { JobQueues } from "../../lib/queue"
 import { OutboxRepository } from "../../lib/outbox"
-import { logger } from "../../lib/logger"
 import { StreamEventRepository, StreamRepository } from "../streams"
 import * as streamsModule from "../streams"
 import { MessageRepository } from "../messaging"
@@ -16,18 +15,12 @@ import * as dbModule from "../../db"
 import { DEFAULT_MAX_PENDING_FOLLOW_UPS } from "./config"
 import { HttpError } from "../../lib/errors"
 
-/**
- * Stub the timeline-event append the service performs inside its transactions
- * (roadmap 1.3). Returns the spies so a test can assert the broadcast row and
- * its outbox row were written (INV-23: presence + content, not counts).
- */
 function stubEventAppend() {
   const insertEvent = spyOn(StreamEventRepository, "insert").mockResolvedValue({} as never)
   const insertOutbox = spyOn(OutboxRepository, "insert").mockResolvedValue({} as never)
   return { insertEvent, insertOutbox }
 }
 
-/** Stub the stream lookup + "In this stream" projection write the schedule path performs. */
 function stubContextIndex(stream: Record<string, unknown> | null = { id: "stream_1", rootStreamId: null }) {
   spyOn(StreamRepository, "findById").mockResolvedValue(stream as never)
   return spyOn(StreamContextRepository, "insertMany").mockResolvedValue(0)
@@ -206,7 +199,6 @@ describe("AgentFollowUpService.update", () => {
 
   it("reschedules: tombstones the CAS-fresh fire job and enqueues a fresh one at the new time", async () => {
     spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
-    // The cancel target comes from the CAS result (updatePending), not a pre-read.
     spyOn(AgentFollowUpRepository, "updatePending").mockResolvedValue(
       fakeFollowUp({ note: "new note", scheduledFor: NEW_TIME, queueMessageId: "agfuq_old" })
     )

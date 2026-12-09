@@ -2,7 +2,6 @@ import type { Querier } from "../../db"
 import type { AccessKind, AccessLogOperation, AccessOutcome, ActorType } from "./operations"
 import type { AuditSubjectRef } from "./subjects"
 
-/** A row ready to persist. `occurredAt` defaults to the DB `now()` when omitted. */
 export interface AccessLogInsert {
   id: string
   workspaceId: string | null
@@ -61,24 +60,11 @@ export interface ReconstructDeliveredParams {
   streamId: string
   from: Date
   to: Date
-  /**
-   * Interval edges are widened by this uncertainty window because subscribe/
-   * unsubscribe rows are app-clock stamped while `stream_events.created_at` is
-   * DB-clocked — unpadded edges could trim deliveries near join/leave (the
-   * under-count the design forbids). Padding over-approximates, the safe
-   * direction. Default 5s; pass 0 only to assert exact interval semantics.
-   */
   clockSkewToleranceMs?: number
 }
 
 const DEFAULT_CLOCK_SKEW_TOLERANCE_MS = 5_000
 
-/**
- * One `stream_events` row (metadata only — never payload) that a subscriber
- * received while an interval was open. `actorId`/`actorType` identify the
- * subscriber (from the `subscribe` row); `eventActorId`/`eventActorType` are the
- * event's own actor (who caused it).
- */
 export interface DeliveredEvent {
   actorId: string
   actorType: string
@@ -166,7 +152,6 @@ function rowValues(row: AccessLogInsert): unknown[] {
   ]
 }
 
-// occurred_at is column position 3; NULL there falls back to the table default.
 const COLUMN_CASTS = [
   "$#",
   "$#",
@@ -247,32 +232,6 @@ export const AccessLogRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Reconstructs the delivered event set for a stream over `[from, to]` from the
-   * socket subscription intervals (design §3): one stream-room `subscribe` row
-   * opens an interval, the next matching stream-room `unsubscribe` (same
-   * `auth_ref` sconn) closes it, and an interval with no `unsubscribe` is treated
-   * open-ended (the safe over-approximation for breach scoping). Each interval
-   * is intersected with the live `stream_events` for the stream, reading only
-   * metadata columns — never `payload`. Set-based (correlated `MIN` for the
-   * closing row + one join), not a per-row app loop (INV-56).
-   *
-   * The pairing is scoped to stream/workspace-room rows, not merely rows
-   * containing the stream subject: an agent-session-room subscription carries
-   * both an `agent_session` and the `stream` subject (`socket.ts` join site),
-   * so its unsubscribe would satisfy plain `@> [{stream}]` containment and
-   * close the stream-room interval early — dropping events the user actually
-   * received (the under-approximation §3 forbids). Excluding rows containing
-   * any `agent_session` ref isolates them while keeping the GIN-indexed `@>`
-   * prefilter, and — unlike the original single-subject check — also accepts
-   * the coalesced batch rows (one subscribe row carrying the whole bulk-joined
-   * sidebar, one disconnect row closing it), whose subjects arrays are
-   * multi-element by design. v1 per-room rows still match: they never carry an
-   * agent_session ref. The final `DISTINCT ON (auth_ref, event)` dedupes
-   * re-subscribes of the SAME connection but keeps one row per connection —
-   * "from where" matters: a user's phone and a hijacked browser session both
-   * receiving an event are two deliveries, not one.
-   */
   async reconstructDeliveredEvents(querier: Querier, params: ReconstructDeliveredParams): Promise<DeliveredEvent[]> {
     const subject = JSON.stringify([{ type: "stream", id: params.streamId }])
     const skewMs = params.clockSkewToleranceMs ?? DEFAULT_CLOCK_SKEW_TOLERANCE_MS

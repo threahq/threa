@@ -30,7 +30,6 @@ function pushNumber(out: number[], value: number): void {
   }
 }
 
-// 0x00 bytes become 0x00 0xFF so the 0x00 0x01 terminator sorts below every continuation.
 function pushEscapedBytes(out: number[], bytes: ArrayLike<number>): void {
   for (let i = 0; i < bytes.length; i++) {
     out.push(bytes[i])
@@ -132,7 +131,6 @@ function readKey(reader: Reader): IDBValidKey {
   }
 }
 
-/** The key `encodeKey` encoded, as IndexedDB returns it: binary keys come back as ArrayBuffer. */
 export function decodeKey(bytes: Uint8Array): IDBValidKey {
   return readKey({ bytes, pos: 0 })
 }

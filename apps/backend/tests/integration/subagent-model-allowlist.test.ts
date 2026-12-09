@@ -1,15 +1,3 @@
-/**
- * Which models a persona may actually delegate to, decided where the model
- * crosses the boundary rather than where the tool was described.
- *
- * Three gates in one order (INV-33, `resolveSubagentModels`): the offer rule
- * says what the workspace can run, its `subagentModels` says what it pays for, and the
- * invoking user's own list narrows that. All three are re-resolved at
- * execution, so an allowlist that moved mid-turn cannot be used to delegate
- * off-policy — and a refusal carries the current set, so the model's next
- * attempt is a choice rather than another guess.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { createModelRegistry, type ModelRegistry } from "@threahq/agent-runtime"
@@ -50,10 +38,8 @@ afterAll(async () => {
   await cleanup()
 })
 
-/** Whether the workspace under test keeps AI on regionally-runnable models. */
 let residencyPinned = false
 
-/** The offer rule as `server.ts` wires it, on a deployment that has every provider's key. */
 function loadOffer() {
   return loadModelOffer(
     { modelRegistry, aiResidency: { isPinned: async () => residencyPinned }, canRunModel: () => true },
@@ -61,7 +47,6 @@ function loadOffer() {
   )
 }
 
-/** The `start_subagent` tool as `server.ts` binds it, for one stream and one invoking user. */
 async function toolForStream(parentStreamId: string, createdBy: string = ctx.owner) {
   const allowedModels = resolveSubagentModels({
     workspaceSettings: await workspaceSettingsService.getSettings(ctx.workspaceId),
@@ -89,7 +74,6 @@ function parse(output: string) {
 
 const input = { title: "Second opinion", brief: "Here is everything you need to answer." }
 
-/** Rows the `active` unique index would see for this conversation surface. */
 async function activeRunCount(scopeStreamId: string): Promise<number> {
   const { rows } = await pool.query<{ count: string }>(
     `SELECT COUNT(*)::text AS count FROM subagent_runs WHERE scope_stream_id = $1 AND status = 'active'`,
@@ -171,7 +155,6 @@ describe("workspace override", () => {
 })
 
 describe("user subset", () => {
-  /** Reset the user to "no personal narrowing" — an empty list is the default, so no row survives. */
   async function clearUserSubset(userId: string) {
     await userPreferencesService.updatePreferences(ctx.workspaceId, userId, { subagentModels: [] })
   }
@@ -196,7 +179,6 @@ describe("user subset", () => {
 
   test("a subset set after the turn was built still binds at execution", async () => {
     const channel = await ctx.createChannel({ slug: "subset-midturn" })
-    // Built while the user allowed everything the workspace does.
     const tool = await toolForStream(channel.id, ctx.member)
 
     await userPreferencesService.updatePreferences(ctx.workspaceId, ctx.member, {

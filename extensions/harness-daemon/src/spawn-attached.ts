@@ -24,15 +24,6 @@ export interface AttachedSpawnDeps {
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-/**
- * The brief that stands in for a missing `/spawn` prompt. Its reply is the
- * thread's first message, so the card opens on the agent introducing itself
- * rather than on a notice written about it.
- *
- * It says where the greeting goes because "say hello" alone reads as an
- * instruction to the terminal: a session briefed with the earlier wording
- * answered in its own pane and left the spawn request open until it timed out.
- */
 function greetingBrief(options: SpawnOptions, result: SpawnResult): string {
   return [
     `You were just started as \`${options.name}\` and nobody has asked you for anything yet.`,
@@ -42,28 +33,16 @@ function greetingBrief(options: SpawnOptions, result: SpawnResult): string {
   ].join("\n\n")
 }
 
-/**
- * Spawns an attached agent and hands it a brief through the Threa brief endpoint:
- * the caller's prompt when `--brief-file` carried one, a greeting otherwise.
- *
- * The `/spawn` command that asked for it is still open, and `--claim-file` hands
- * it to this process: provisioning and briefing are reported into it and it
- * closes completed or failed — no message is posted about the launch.
- */
 export async function runAttachedSpawn(options: SpawnOptions, deps: AttachedSpawnDeps): Promise<SpawnResult> {
   if (!options.attach) die("runAttachedSpawn requires options.attach")
   const claim = options.claimFile ? deps.readClaim(options.claimFile) : undefined
   const reporter = claim ? deps.commandReporter(claim) : consoleCommandReporter("spawn")
 
-  // Claimed before the read, not after it: the file is this process's to remove
-  // whichever way the spawn ends. Leaving it would strand the user's prompt in
-  // tmpdir forever — the launcher unref'd and cannot clean up.
   let briefPath: string | undefined
   try {
     let content: string | undefined
     let result: SpawnResult
     try {
-      // Read before spawning: an unreadable or blank brief must create nothing (INV-11).
       if (options.briefFile) {
         briefPath = options.briefFile
         content = deps.readBrief(briefPath)
@@ -75,9 +54,6 @@ export async function runAttachedSpawn(options: SpawnOptions, deps: AttachedSpaw
       throw new Error(`spawn of \`${options.name}\` failed: ${reason(error)}`, { cause: error })
     }
 
-    // The brief is what writes the thread's first message, and a thread with no
-    // messages renders no card in the timeline. A prompt-less spawn gets a
-    // greeting brief so the card opens on the agent's own words.
     const brief = content ?? (result.activeStreamId ? greetingBrief(options, result) : undefined)
     if (brief !== undefined) {
       try {
@@ -104,7 +80,6 @@ export async function runAttachedSpawn(options: SpawnOptions, deps: AttachedSpaw
       try {
         deps.unlinkBrief(briefPath)
       } catch (error) {
-        // A leftover file on disk is a cleanup nit, never the failure worth reporting.
         deps.log(`harnessd: could not remove brief file ${briefPath}: ${reason(error)}`)
       }
     }

@@ -28,9 +28,6 @@ const ReposSchema = z
       .describe("Branches per page (max 100). Used by list_branches."),
     page: z.number().int().min(1).optional().default(1).describe("1-indexed page number. Used by list_branches."),
   })
-  // owner/repo are optional at the schema level because list_repos needs neither;
-  // require them here for the one mode that does so the model gets a clear error
-  // instead of a malformed request.
   .superRefine((value, ctx) => {
     if (value.mode === "list_branches") {
       if (!value.owner) {
@@ -54,7 +51,7 @@ async function listRepos(deps: GitHubToolDeps): Promise<AgentToolResult> {
       repos.push(...items)
       if (items.length < 100) break
       page += 1
-      if (page > 5) break // hard cap: 500 repos per tool call
+      if (page > 5) break
     }
     return repos.map((r) => ({
       fullName: r.full_name,

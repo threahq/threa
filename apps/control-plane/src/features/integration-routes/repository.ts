@@ -10,11 +10,6 @@ export interface IntegrationRouteRow {
 }
 
 export const IntegrationRouteRepository = {
-  /**
-   * Race-safe registration (INV-20). A re-install or backfill re-run hits the
-   * (provider, external_id, workspace_id) unique key and refreshes region
-   * rather than inserting a duplicate.
-   */
   async upsert(
     db: Querier,
     route: { id: string; provider: string; externalId: string; region: string; workspaceId: string }
@@ -39,7 +34,6 @@ export const IntegrationRouteRepository = {
     return result.rowCount ?? 0
   },
 
-  /** Distinct regions hosting a subscribed workspace for this installation. */
   async listRegions(db: Querier, provider: string, externalId: string): Promise<string[]> {
     const result = await db.query<{ region: string }>(
       `SELECT DISTINCT region FROM integration_routes

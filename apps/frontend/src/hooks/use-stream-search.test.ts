@@ -25,9 +25,7 @@ function event(overrides: Partial<CachedEvent> & { id: string; _sequenceNum: num
 
 describe("collectLocalMatches", () => {
   it("matches DECRYPTED bodies for sealed rows (the E2E path)", async () => {
-    // Sealed rows carry only a zero-width placeholder on the wire; the resolver
-    // returns the decrypted body, which is what search must match against.
-    const plain = "​" // E2E placeholder
+    const plain = "​"
     const events = [
       event({
         id: "e1",
@@ -52,25 +50,18 @@ describe("collectLocalMatches", () => {
         payload: { messageId: "m1", contentMarkdown: placeholder, ciphertext: "ct", envelope: { v: 2 } },
       }),
     ]
-    // Locked/undecryptable rows resolve to null and are skipped entirely.
     const lockedResolver: SearchContentResolver = () => Promise.resolve(null)
 
-    // Even searching for the placeholder character yields nothing — we never
-    // match server-side ciphertext/placeholder, only decrypted content.
     expect(await collectLocalMatches(events, placeholder, lockedResolver)).toEqual([])
     expect(await collectLocalMatches(events, "anything", lockedResolver)).toEqual([])
   })
 })
 
-// Integration: exercise the real hook wiring (session → resolver →
-// requestDecryption → search orchestration → e2e server-phase skip), mocking
-// only the boundaries (IDB, decrypt cache, session, server search).
 describe("useStreamSearch hook integration", () => {
   let fakeEvents: CachedEvent[]
   let searchMessagesSpy: ReturnType<typeof vi.spyOn>
 
   function mockEventsTable(events: CachedEvent[]) {
-    // db.events.where(...).equals(...).filter(pred).toArray()
     const chain = {
       equals: () => chain,
       filter: (pred: (e: CachedEvent) => boolean) => ({ toArray: async () => events.filter(pred) }),
@@ -86,8 +77,6 @@ describe("useStreamSearch hook integration", () => {
       privateKey: {} as CryptoKey,
       keyId: "e2ek_self",
     } as never)
-    // The decrypt gate holds until the stream row hydrates (root known); the open
-    // stream being searched is always present, so stub a top-level row.
     vi.spyOn(streamStore, "useStreamFromStore").mockReturnValue({ rootStreamId: null } as never)
     searchMessagesSpy = vi.spyOn(api, "searchMessages").mockResolvedValue({ results: [] } as never)
   })
@@ -128,10 +117,8 @@ describe("useStreamSearch hook integration", () => {
       await result.current.search()
     })
 
-    // Matched the DECRYPTED body of the sealed row…
     expect(result.current.results.map((r) => r.id)).toEqual(["m1"])
     expect(result.current.results[0].content).toContain("VELVET-OTTER")
-    // …and never hit the server ILIKE phase (it can only match the placeholder).
     expect(searchMessagesSpy).not.toHaveBeenCalled()
   })
 

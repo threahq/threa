@@ -21,7 +21,6 @@ beforeEach(() => {
   vi.spyOn(hooksModule, "useInputMode").mockReturnValue("mouse")
 })
 
-/** Healed thread stats (chunk-2) ride alongside the created payload on the card event. */
 type CardPayload = DelegationCreatedEventPayload & {
   threadId?: string
   replyCount?: number

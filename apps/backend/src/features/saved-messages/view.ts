@@ -1,24 +1,9 @@
 import type { SavedMessageView, SavedMessageSnapshot } from "@threahq/types"
 import { type Querier } from "../../db"
-// Streams must import before messaging — see service.ts for why.
 import { StreamRepository, listAccessibleStreamIds, type Stream } from "../streams"
 import { MessageRepository, type Message } from "../messaging"
 import type { SavedMessage } from "./repository"
 
-/**
- * Resolve a batch of saved rows into the wire shape the frontend consumes.
- *
- * Live message fetch (never denormalize content into saved_messages — INV-58
- * keeps contentJson canonical on the message itself). If a message is soft-
- * deleted or the owner has lost stream access, the snapshot is omitted and
- * `unavailableReason` is set so the UI can render a "deleted" or "access lost"
- * pill without duplicating content.
- *
- * Accepts a `Querier` so callers inside an enclosing `withTransaction` can
- * pass the tx client — the outbox payload must see the same committed
- * snapshot as the row writes (INV-4/7). Pool also satisfies Querier for the
- * standalone read path.
- */
 export async function resolveSavedView(
   db: Querier,
   workspaceId: string,
@@ -27,13 +12,9 @@ export async function resolveSavedView(
 ): Promise<SavedMessageView[]> {
   if (rows.length === 0) return []
 
-  // Standalone (message-less) rows need no message fetch or access check —
-  // they're owned by the user outright.
   const messageIds = Array.from(new Set(rows.flatMap((r) => (r.messageId ? [r.messageId] : []))))
   const streamIds = Array.from(new Set(rows.flatMap((r) => (r.streamId ? [r.streamId] : []))))
 
-  // Batch fetch messages, streams and access (INV-56). Access follows a thread
-  // to its root (INV-62).
   const [messages, streams, accessibleStreamIds] = await Promise.all([
     MessageRepository.findByIds(db, workspaceId, messageIds),
     StreamRepository.findByIds(db, workspaceId, streamIds),
@@ -61,7 +42,6 @@ function toView(
   let unavailableReason: SavedMessageView["unavailableReason"] = null
 
   if (row.messageId === null) {
-    // Standalone to-do: no snapshot and nothing unavailable.
   } else if (!message || message.deletedAt !== null) {
     unavailableReason = "deleted"
   } else if (!hasAccess) {

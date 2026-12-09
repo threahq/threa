@@ -1,8 +1,9 @@
 import { useCallback } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryStatus } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSocket, useStreamService } from "@/contexts"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
-import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
+import { getQueryLoadState, isTerminalBootstrapError, type QueryLoadState } from "@/lib/query-load-state"
 import { STREAM_BOOTSTRAP_QUERY_OPTIONS } from "@/lib/stream-bootstrap-query"
 import { db } from "@/db"
 import { joinRoomBestEffort } from "@/lib/socket-room"
@@ -23,6 +24,15 @@ import type { CreateStreamInput, UpdateStreamInput } from "@/api"
 import { workspaceKeys } from "./use-workspaces"
 import { useOptionalSyncEngine, useSyncEngine } from "@/sync/sync-engine"
 import { mergeStreamByRevision, persistStreamByRevision } from "@/lib/title-merge"
+import type { CacheReadableStreamBootstrap, StreamBootstrapSelect } from "@/sync/bootstrap-contract"
+
+interface StreamBootstrapObserver<T> {
+  data: T | undefined
+  error: Error | null
+  status: QueryStatus
+  isLoading: boolean
+  loadState: QueryLoadState
+}
 
 export const streamKeys = {
   all: ["streams"] as const,
@@ -38,7 +48,6 @@ export const streamKeys = {
   archived: (workspaceId: string) => [...streamKeys.all, workspaceId, "archived"] as const,
 }
 
-/** The viewer's archived streams, which the workspace cache does not hold; fetched only while `enabled`. */
 export function useArchivedStreams(workspaceId: string, { enabled }: { enabled: boolean }) {
   const streamService = useStreamService()
   return useQuery({
@@ -49,51 +58,26 @@ export function useArchivedStreams(workspaceId: string, { enabled }: { enabled: 
   })
 }
 
-export function useStreams(workspaceId: string, filters?: { type?: StreamType }) {
-  const streamService = useStreamService()
-
-  return useQuery({
-    queryKey: streamKeys.list(workspaceId, filters),
-    queryFn: async () => {
-      const streams = await streamService.list(workspaceId, filters)
-
-      return Promise.all(streams.map(persistStreamByRevision))
-    },
-    enabled: !!workspaceId,
-  })
-}
-
-export function useStream(workspaceId: string, streamId: string) {
-  const streamService = useStreamService()
-
-  return useQuery({
-    queryKey: streamKeys.detail(workspaceId, streamId),
-    queryFn: async () => {
-      const stream = await streamService.get(workspaceId, streamId)
-
-      return persistStreamByRevision(stream)
-    },
-    enabled: !!workspaceId && !!streamId,
-  })
-}
-
-/**
- * Returns only the fields readers use: the cache entry is rewritten on every
- * message, and handing back the whole query result would subscribe each reader
- * to all of it. `select` narrows `data` further.
- */
-export function useStreamBootstrap<T = CachedStreamBootstrap>(
+export function useStreamBootstrap(
   workspaceId: string,
   streamId: string,
-  options?: { enabled?: boolean; select?: (bootstrap: CachedStreamBootstrap) => T }
-) {
+  options?: { enabled?: boolean }
+): StreamBootstrapObserver<CacheReadableStreamBootstrap>
+export function useStreamBootstrap<T>(
+  workspaceId: string,
+  streamId: string,
+  options: { enabled?: boolean; select: StreamBootstrapSelect<T> }
+): StreamBootstrapObserver<T>
+export function useStreamBootstrap<T>(
+  workspaceId: string,
+  streamId: string,
+  options?: { enabled?: boolean; select?: StreamBootstrapSelect<T> }
+): StreamBootstrapObserver<T> {
   const socket = useSocket()
   const streamService = useStreamService()
   const queryClient = useQueryClient()
   const syncEngine = useOptionalSyncEngine()
 
-  // Check if this query has already errored - don't re-enable if so
-  // This prevents continuous refetching when a stream doesn't exist
   const existingQueryState = queryClient.getQueryState(streamKeys.bootstrap(workspaceId, streamId))
   const hasTerminalError = existingQueryState?.status === "error" && isTerminalBootstrapError(existingQueryState.error)
 
@@ -108,8 +92,6 @@ export function useStreamBootstrap<T = CachedStreamBootstrap>(
       }
       await joinRoomBestEffort(socket, `ws:${workspaceId}:stream:${streamId}`, "StreamBootstrap")
 
-      // A first connect applies this window with the workspace sweep; fetching
-      // here too would paint it a second time on its own.
       const swept = await (syncEngine?.claimStreamBootstrap(streamId) ?? null)
       if (swept) return swept
 
@@ -121,11 +103,6 @@ export function useStreamBootstrap<T = CachedStreamBootstrap>(
         eventCount: bootstrap.events.length,
       })
 
-      // Write events and stream metadata to IndexedDB.
-      // The sync module handles optimistic event cleanup. `fetchStartedAt`
-      // guards the standalone frontier: a read-state row touched while this
-      // request was in flight (socket echo / local mutation) is preserved
-      // over the stale snapshot.
       await applyStreamBootstrap(workspaceId, streamId, bootstrap, { fetchStartedAt, queryClient })
 
       return toCachedStreamBootstrap(
@@ -134,8 +111,6 @@ export function useStreamBootstrap<T = CachedStreamBootstrap>(
         { incrementWindowVersionOnReplace: bootstrap.syncMode === "replace" }
       )
     },
-    // Terminal 403/404 disables the query to prevent loops; recoverable errors
-    // self-heal via STREAM_BOOTSTRAP_QUERY_OPTIONS.retry.
     enabled: (options?.enabled ?? true) && !!workspaceId && !!streamId && !!socket && !hasTerminalError,
     ...STREAM_BOOTSTRAP_QUERY_OPTIONS,
   })
@@ -163,9 +138,9 @@ export function useCreateStream(workspaceId: string) {
   const queryClient = useQueryClient()
   const syncEngine = useSyncEngine()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: CreateStreamInput) => streamService.create(workspaceId, data),
-    onSuccess: async (newStream) => {
+    showResult: async (newStream) => {
       const { ownMembers } = streamCapabilities(newStream)
       const membership: StreamMember = {
         streamId: newStream.id,
@@ -174,12 +149,8 @@ export function useCreateStream(workspaceId: string) {
         joinedAt: newStream.createdAt,
       }
 
-      // Register the new stream with the sync engine immediately so the
-      // creator gets stream-level realtime before the workspace socket echo
-      // or next bootstrap catches up.
       if (ownMembers) void syncEngine.subscribeStream(newStream.id)
 
-      // Update workspace bootstrap cache so sidebar shows the new stream immediately
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
         if (!old) return old
         if (old.streams.some((s) => s.id === newStream.id)) return old
@@ -216,14 +187,13 @@ export function useUpdateStream(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: UpdateStreamInput) => streamService.update(workspaceId, streamId, data),
-    onSuccess: async (updatedStream) => {
+    showResult: async (updatedStream) => {
       queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
         old ? mergeStreamByRevision(old, updatedStream) : updatedStream
       )
 
-      // Update stream-specific bootstrap cache (preserving events, members, etc.)
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { stream?: Stream }
@@ -233,7 +203,6 @@ export function useUpdateStream(workspaceId: string, streamId: string) {
         }
       })
 
-      // Update workspace bootstrap cache (sidebar uses this)
       queryClient.setQueryData(workspaceKeys.bootstrap(workspaceId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { streams?: Stream[] }
@@ -244,7 +213,6 @@ export function useUpdateStream(workspaceId: string, streamId: string) {
         }
       })
 
-      // Invalidate lists as fallback
       queryClient.invalidateQueries({ queryKey: streamKeys.lists() })
 
       await persistStreamByRevision(updatedStream)
@@ -256,10 +224,10 @@ export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { companionMode: CompanionMode; companionPersonaId?: string | null }) =>
       streamService.updateCompanionMode(workspaceId, streamId, input),
-    onSuccess: async (updatedStream) => {
+    showResult: async (updatedStream) => {
       queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
         old ? mergeStreamByRevision(old, updatedStream) : updatedStream
       )
@@ -290,20 +258,14 @@ export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   })
 }
 
-/**
- * Set or clear a scratchpad's tool-privacy policy. The value lives on the
- * stream bootstrap envelope (`allowedToolCategories`), not on the `Stream` row,
- * so the success path patches only that cache — there is nothing to update in
- * the workspace sidebar or IDB stream rows.
- */
 export function useUpdateToolPolicy(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (allowedCategories: ToolPrivacyPolicy) =>
       streamService.updateToolPolicy(workspaceId, streamId, allowedCategories),
-    onSuccess: (allowedToolCategories) => {
+    showResult: (allowedToolCategories) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         return { ...old, allowedToolCategories }
@@ -316,13 +278,12 @@ export function useArchiveStream(workspaceId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => streamService.archive(workspaceId, streamId),
-    onSuccess: (_, streamId) => {
+    showResult: (_, streamId) => {
       queryClient.removeQueries({ queryKey: streamKeys.detail(workspaceId, streamId) })
       queryClient.removeQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId) })
 
-      // Remove from workspace bootstrap cache (sidebar)
       queryClient.setQueryData(workspaceKeys.bootstrap(workspaceId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { streams?: Stream[] }
@@ -333,25 +294,19 @@ export function useArchiveStream(workspaceId: string) {
         }
       })
 
-      // Invalidate lists as fallback
       queryClient.invalidateQueries({ queryKey: streamKeys.lists() })
 
       db.streams.delete([workspaceId, streamId])
-      // Evict the archived stream's slots; a later reopen rehydrates them from
-      // the bootstrap (Amendment A4).
       void deleteStreamSlots(db, workspaceId, streamId)
     },
   })
 }
 
-// Backwards compatibility alias
-export const useDeleteStream = useArchiveStream
-
 export function useUnarchiveStream(workspaceId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ streamId, archivedAt }: { streamId: string; archivedAt: string }) => {
       const bootstrapArchivedAt = queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))
         ?.stream.archivedAt
@@ -359,7 +314,7 @@ export function useUnarchiveStream(workspaceId: string) {
         .unarchive(workspaceId, streamId)
         .then(() => ({ bootstrapArchivedAt, cachedArchivedAt: archivedAt }))
     },
-    onSuccess: async (observed, { streamId }) => {
+    showResult: async (observed, { streamId }) => {
       const key = streamKeys.bootstrap(workspaceId, streamId)
       queryClient.setQueryData<StreamBootstrap>(key, (old) =>
         old && old.stream.archivedAt === observed.bootstrapArchivedAt
@@ -368,7 +323,6 @@ export function useUnarchiveStream(workspaceId: string) {
       )
       await db.transaction("rw", db.streams, async () => {
         const current = await db.streams.get([workspaceId, streamId])
-        // An archive delivered while the request was in flight owns the newer local state.
         if (current && current.archivedAt === observed.cachedArchivedAt) {
           await db.streams.update([workspaceId, streamId], { archivedAt: null })
         }
@@ -383,10 +337,10 @@ export function useSetNotificationLevel(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (notificationLevel: NotificationLevel | null) =>
       streamService.setNotificationLevel(workspaceId, streamId, notificationLevel),
-    onSuccess: (membership) => {
+    showResult: (membership) => {
       queryClient.setQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId), (old) => {
         if (!old) return old
         return { ...old, membership }
@@ -409,9 +363,9 @@ export function useAddStreamMember(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memberId: string) => streamService.addMember(workspaceId, streamId, memberId),
-    onSuccess: (membership) => {
+    showResult: (membership) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { members?: StreamMember[] }
@@ -424,7 +378,6 @@ export function useAddStreamMember(workspaceId: string, streamId: string) {
   })
 }
 
-/** Lands the viewer's new membership; the sidebar and write checks read memberships from IDB, so the row lands there. */
 export function useLandJoinedMembership(workspaceId: string) {
   const queryClient = useQueryClient()
   const syncEngine = useOptionalSyncEngine()
@@ -447,14 +400,13 @@ export function useLandJoinedMembership(workspaceId: string) {
   )
 }
 
-/** Joins a public stream as the viewer. */
 export function useJoinStream(workspaceId: string) {
   const streamService = useStreamService()
   const landJoinedMembership = useLandJoinedMembership(workspaceId)
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => streamService.join(workspaceId, streamId),
-    onSuccess: landJoinedMembership,
+    showResult: landJoinedMembership,
   })
 }
 
@@ -462,9 +414,9 @@ export function useRemoveStreamMember(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memberId: string) => streamService.removeMember(workspaceId, streamId, memberId),
-    onSuccess: (_, memberId) => {
+    showResult: (_, memberId) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { members?: StreamMember[] }

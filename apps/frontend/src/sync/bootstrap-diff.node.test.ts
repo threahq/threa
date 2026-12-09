@@ -12,9 +12,6 @@ describe("bootstrap diff", () => {
   })
 
   it("a nullable field omitted by the wire shape equals the cached null and never ping-pongs", () => {
-    // The socket mirror writes the row without the key; the bootstrap apply
-    // writes it with `parentAnchorId: null`. Either order must read as
-    // unchanged, or the two writers rewrite each other's row once per load.
     const socketShaped = { id: "stream_1", name: "General" }
     const bootstrapShaped = { id: "stream_1", name: "General", parentAnchorId: null }
     expect(semanticEqual(socketShaped, bootstrapShaped)).toBe(true)

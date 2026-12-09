@@ -6,12 +6,6 @@ export interface VoiceSessionSweeper {
   stop(): void
 }
 
-/**
- * Safety net for sessions left `active` past `expires_at`: the gateway's
- * in-process max-duration timer finalizes the common case, but a crash/restart
- * (or an HTTP-created session whose socket never connected) can strand rows that
- * would otherwise never reach a terminal status.
- */
 export function createVoiceSessionSweeper(
   voiceTranscriptionService: VoiceTranscriptionService,
   options: { intervalMs?: number } = {}
@@ -32,7 +26,6 @@ export function createVoiceSessionSweeper(
     start() {
       if (timer) return
       timer = setInterval(sweep, intervalMs)
-      // Run once on boot to catch sessions stranded by the previous process.
       void sweep()
     },
 

@@ -17,12 +17,10 @@ const ReleasesSchema = z.object({
     ),
   owner: z.string().min(1).describe("Repository owner"),
   repo: z.string().min(1).describe("Repository name"),
-  // get param
   tag: z
     .string()
     .optional()
     .describe("get: tag name. If omitted, returns the latest non-draft, non-prerelease release"),
-  // list pagination
   perPage: z.number().int().min(1).max(100).optional().default(20).describe("list: releases per page (max 100)"),
   page: z.number().int().min(1).optional().default(1).describe("list: 1-indexed page number"),
 })

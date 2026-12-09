@@ -66,19 +66,12 @@ function page(rows: StreamContextFeedRow[], limit: number): { items: StreamConte
   }
 }
 
-/**
- * Read side of the "in this stream" index. Access is resolved once per request
- * through {@link checkStreamAccess} and the query then runs against the root it
- * resolved (INV-62) — never against `stream_members`, so a thread the caller is
- * not a member of still shows up under its readable root.
- */
 export function createStreamContextService({ pool }: Dependencies) {
   async function resolveScope(params: { workspaceId: string; userId: string; streamId: string }) {
     const notFound = new HttpError("Stream not found", { status: 404, code: "STREAM_NOT_FOUND" })
     const stream = await checkStreamAccess(pool, params.streamId, params.workspaceId, params.userId)
     if (!stream) throw notFound
     const rootStreamId = stream.rootStreamId ?? stream.id
-    // A share grant reads the doc, not its root's index.
     if (
       stream.type === StreamTypes.DOC &&
       !(await userReadsDocWithoutGrant(pool, stream, params.workspaceId, params.userId))
@@ -94,8 +87,6 @@ export function createStreamContextService({ pool }: Dependencies) {
       const { rootStreamId, sealed } = await resolveScope(params)
       const cursor = decodeKeysetCursor(params.cursor)
 
-      // A sealed stream holds only ciphertext, so the index is empty by
-      // construction — the panel derives locally instead of paging nothing.
       if (sealed) {
         return { items: [], counts: ZERO_COUNTS(), nextCursor: null, mode: "client" }
       }
@@ -115,8 +106,6 @@ export function createStreamContextService({ pool }: Dependencies) {
       }
 
       const rows = await StreamContextReadRepository.listFeed(pool, { ...filters, cursor, limit: params.limit + 1 })
-      // Counts are per-chip totals for the whole scope, so the category
-      // selector must not narrow them — every other chip would read 0.
       const counts = cursor
         ? null
         : await StreamContextReadRepository.countsByCategory(pool, {

@@ -5,7 +5,6 @@ import { MEDIA_COVER } from "@/lib/covers"
 import { useLatest } from "@/hooks/use-latest"
 
 interface MediaGalleryContextValue {
-  /** Attachment ID from the ?media= search param, or null */
   mediaAttachmentId: string | null
   openMedia: (attachmentId: string) => void
   closeMedia: () => void
@@ -25,16 +24,11 @@ export function MediaGalleryProvider({ children }: MediaGalleryProviderProps) {
   }, [searchParams])
 
   const close = useCoverClose(MEDIA_COVER)
-  // The callbacks read the route when called, so the value changes only with
-  // the open item: every rendered message holds an attachment provider on it.
   const latest = useLatest({ searchParams, setSearchParams, close })
 
   const openMedia = useCallback(
     (attachmentId: string) => {
       const { searchParams, setSearchParams } = latest()
-      // Opening the gallery deepens history (push) so the OS back button
-      // closes it; navigating between items replaces so the back stack
-      // doesn't fill with every viewed image.
       const isNavigatingItems = searchParams.get("media") !== null
       setSearchParams(
         (prev) => {

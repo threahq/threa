@@ -102,7 +102,6 @@ describe("block id attribute coverage", () => {
   const BLOCK_ID = `blk_${"0".repeat(26)}`
   const body = [paragraph(text("x"))]
   const reference = { messageId: "msg_1", streamId: "stream_1" }
-  // The persistence schema has no table node, so only the editor schema covers it.
   const minimalNodes: Record<string, JSONContent> = {
     paragraph: paragraph(text("x")),
     heading: { type: "heading", attrs: { level: 1 }, content: [text("x")] },

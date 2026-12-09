@@ -22,7 +22,6 @@ function stubBootstrap(activeCall: StreamActiveCall | null) {
   })) as unknown as typeof hooksModule.useStreamBootstrap)
 }
 
-/** Mark call_1 live in the active-calls store — the liveness source the bar reads. */
 function seedStoreLive() {
   seedActiveCalls("ws_1", [
     { callId: "call_1", streamId: "stream_1", rootStreamId: "stream_1", mode: "video", participantCount: 1 },
@@ -67,8 +66,6 @@ describe("RejoinBar", () => {
     seedStoreLive()
     renderBar()
     await userEvent.click(screen.getByRole("button", { name: "Take over" }))
-    // The bar only shows while a live endpoint the viewer isn't on exists — this
-    // tab's own lapsed lease (a rebind) or another device (a takeover).
     expect(launch).toHaveBeenCalledWith({
       workspaceId: "ws_1",
       streamId: "stream_1",
@@ -90,6 +87,12 @@ describe("RejoinBar", () => {
   it("stays hidden when the viewer is NOT a live participant", () => {
     stubBootstrap({ ...LIVE, selfLiveParticipant: false })
     seedStoreLive()
+    renderBar()
+    expect(screen.queryByText(/still in this call/i)).toBeNull()
+  })
+
+  it("should stay hidden when the bootstrap says live but the store no longer tracks the call", () => {
+    stubBootstrap(LIVE)
     renderBar()
     expect(screen.queryByText(/still in this call/i)).toBeNull()
   })

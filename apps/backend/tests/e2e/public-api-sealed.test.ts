@@ -1,20 +1,3 @@
-/**
- * The public API against an end-to-end-encrypted stream, in both directions: a
- * `streams:read` key recovers the stream key from
- * `GET /streams/{id}/e2e/key-wraps` and opens the bodies that
- * `GET /streams/{id}/messages` returns under `sealed`, and a `messages:write`
- * key posts a body it sealed itself.
- *
- * This is what the CLI and any non-invocation client need — before it, the
- * public API was blind to sealed streams in both directions: reads returned the
- * placeholder with the ciphertext dropped, writes were refused outright, and
- * the only wrap endpoint was the harness-only POST that provisions generation 0.
- *
- * The crypto is the real SDK module (`@threahq/bot-runtime-client`, imported by
- * path like the other sealed tests), so this covers the exact bytes a client
- * runs.
- */
-
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { BotTraits, E2E_PLACEHOLDER_CONTENT_MARKDOWN, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { botApiGet, createBot, createBotKey, createWorkspace, getBaseUrl, loginAs, TestClient } from "../client"
@@ -59,7 +42,6 @@ interface WireMessage {
   sealed?: { ciphertext: string; envelope: StreamEnvelope }
 }
 
-/** The first-party stream wire, which carries the ciphertext on the event payload. */
 interface OwnerWireEvent {
   eventType: string
   payload: {
@@ -70,19 +52,11 @@ interface OwnerWireEvent {
   }
 }
 
-/**
- * A sealed scratchpad with generation-0 wraps for the owner and one bot
- * identity key — the state every sealed public-API call starts from. Built
- * through the real doors (bot-runtime presence + session + wrap provisioning),
- * so what the tests exercise is what a runtime actually produces.
- */
 async function setupSealedScratchpad(label: string) {
   const runId = `${label}-${testRunId}`
   const client = new TestClient()
   await loginAs(client, `pub-${runId}@test.com`, "Sealed Reader")
   const workspace = await createWorkspace(client, `Sealed WS ${runId}`)
-  // `loginAs` hands back the WorkOS identity; the wraps response names the
-  // workspace-scoped user (INV-50), which bootstrap is the source for.
   const bootstrap = await client.get<{ data: { users: Array<{ id: string }> } }>(
     `/api/workspaces/${workspace.id}/bootstrap`
   )
@@ -182,8 +156,6 @@ describe("public API sealed reads", () => {
   test("a streams:read key recovers the stream key and opens the sealed bodies it lists", async () => {
     const { client, workspace, ownerUserId, bot, ownerKeyPair, ownerKeyId, bik, rootStreamId } =
       await setupSealedScratchpad("read")
-    // The reader key holds only the two read scopes a CLI needs — no runtime,
-    // no invocation, no write.
     const readKey = await createBotKey(
       client,
       workspace.id,
@@ -192,7 +164,6 @@ describe("public API sealed reads", () => {
       "sealed-reader"
     )
 
-    // The owner seals a message in, through the first-party send path.
     const ownerWrapsRes = await client.get<{ wraps: Array<Record<string, string | number>> }>(
       `/api/workspaces/${workspace.id}/streams/${rootStreamId}/e2e/key-wraps`
     )
@@ -220,10 +191,6 @@ describe("public API sealed reads", () => {
     expect(sent.status).toBe(201)
     const sentMessageId = sent.data.message.id
 
-    // A message sealed under the pre-stream-key scheme (per-message key fanned
-    // out to a recipient list). The web client still reads these; the public
-    // wire has no shape for one, so it must ship as the placeholder alone
-    // rather than as a `sealed` body no schema describes.
     const fanout = await client.post<{ message: { id: string } }>(`/api/workspaces/${workspace.id}/messages`, {
       streamId: rootStreamId,
       ciphertext: bytesToBase64(sealedBody.ciphertext),
@@ -239,17 +206,13 @@ describe("public API sealed reads", () => {
     expect(fanout.status).toBe(201)
     const fanoutMessageId = fanout.data.message.id
 
-    // What a CLI actually does, with nothing but the read key: take the wraps,
-    // open the one addressed to a key it holds, then decrypt the listed bodies.
     const wrapsRes = await botApiGet<{ data: WireWraps }>(
       client,
       workspace.id,
       `/streams/${rootStreamId}/e2e/key-wraps`,
       readKey
     )
-    expect(wrapsRes.status).toBe(200)
-    expect(wrapsRes.data.data.currentKeyGeneration).toBe(0)
-    expect(wrapsRes.data.data.ownerUserId).toBe(ownerUserId)
+    expect(wrapsRes).toMatchObject({ status: 200, data: { data: { currentKeyGeneration: 0, ownerUserId } } })
     const botWrap = wrapsRes.data.data.wraps.find((w) => w.recipientKeyId === bik.publicKeyId)
     expect(botWrap).toMatchObject({ keyGeneration: 0, recipientKind: "bot" })
 
@@ -269,7 +232,6 @@ describe("public API sealed reads", () => {
     expect(listed.status).toBe(200)
     const row = listed.data.data.find((m) => m.id === sentMessageId)
     expect(row).toBeDefined()
-    // The plaintext field still carries only the placeholder the server stores.
     expect(row!.content).toBe(E2E_PLACEHOLDER_CONTENT_MARKDOWN)
     expect(row!.sealed?.envelope).toMatchObject({ v: STREAM_ENVELOPE_VERSION, keyGeneration: 0 })
 
@@ -332,8 +294,6 @@ describe("public API sealed sends", () => {
       { Authorization: `Bearer ${writeKey}` }
     )
     expect(sent.status).toBe(201)
-    // The echo carries the placeholder as `content` and the bytes back under
-    // `sealed` — the sender never has to re-fetch to reconcile.
     expect(sent.data.data.content).toBe(E2E_PLACEHOLDER_CONTENT_MARKDOWN)
     expect(sent.data.data.sealed?.envelope).toMatchObject({ v: STREAM_ENVELOPE_VERSION, keyGeneration: 0 })
 
@@ -378,8 +338,6 @@ describe("SealedStreamClient over the public API", () => {
   test("opens what the owner sealed and seals a reply the owner opens", async () => {
     const { client, workspace, ownerUserId, bot, ownerKeyPair, ownerKeyId, bik, rootStreamId } =
       await setupSealedScratchpad("sdk")
-    // The scopes a sealed CLI or granted bot holds: read the stream, read its
-    // messages, write one back. No runtime, no invocation scope.
     const apiKey = await createBotKey(
       client,
       workspace.id,
@@ -418,8 +376,6 @@ describe("SealedStreamClient over the public API", () => {
     })
     expect(ownerSend.status).toBe(201)
 
-    // Everything below is the SDK surface a bot author gets: no wrap fetch, no
-    // unwrap, no AAD — a key source and two calls.
     const sealedClient = new SealedStreamClient({
       baseUrl: getBaseUrl(),
       apiKey,
@@ -434,8 +390,6 @@ describe("SealedStreamClient over the public API", () => {
     const fromBot = `sdk-bot-${testRunId}`
     const reply = await sealedClient.sendMessage(rootStreamId, fromBot)
 
-    // The owner reads it back through the first-party wire and opens it with
-    // the key it already had — the round trip the two ends actually need.
     const ownerView = await client.get<{ events: OwnerWireEvent[] }>(
       `/api/workspaces/${workspace.id}/streams/${rootStreamId}/events`
     )
@@ -451,20 +405,12 @@ describe("SealedStreamClient over the public API", () => {
       envelope: event!.payload.envelope!,
     })
     expect(parseSealedPayload(opened).contentMarkdown).toBe(fromBot)
-    // The AAD names the bot the API key belongs to and the id the client
-    // minted, so the stored body cannot be replayed under another author or id.
     expect(base64ToBytes(event!.payload.envelope!.aad)).toEqual(
       buildMessageAad({ streamId: rootStreamId, messageId: reply.clientMessageId, senderId: bot.id })
     )
   })
 })
 
-/**
- * The door a CLI comes through on a machine that has never run the web app:
- * an API key the user minted themselves fetches their own key, private half
- * included. The bundle is sealed under the user's passphrase, which the server
- * has never held, so what crosses the wire is useless on its own.
- */
 describe("public API my encryption key", () => {
   test("hands a user key its own sealed bundle and refuses a bot key", async () => {
     const runId = `mykey-${testRunId}`
@@ -472,9 +418,6 @@ describe("public API my encryption key", () => {
     const workosUser = await loginAs(client, `${runId}@test.com`, "Key Owner")
     const workspace = await createWorkspace(client, `MyKey WS ${runId}`)
 
-    // User-key auth clamps scopes against the owner's live workspace
-    // permissions, and the e2e harness runs without a control-plane to mirror
-    // them — without this row every user-key request 401s OWNER_INACTIVE.
     const pool = createTestServerPool()
     try {
       await pool.query(
@@ -493,7 +436,6 @@ describe("public API my encryption key", () => {
     expect(userKeyRes.status).toBe(201)
     const userKey = userKeyRes.data.value
 
-    // Before setup the route says so, rather than inventing a key.
     const missing = await botApiGet<{ code?: string }>(client, workspace.id, "/me/e2e-key", userKey)
     expect(missing.status).toBe(404)
     expect(missing.data.code).toBe("E2E_KEY_NOT_FOUND")

@@ -1,8 +1,10 @@
 import { useMemo } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { botsApi } from "@/api/bots"
-import { StreamTypes } from "@threahq/types"
+import { StreamTypes, type StreamType } from "@threahq/types"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   SettingAddButton,
@@ -14,6 +16,7 @@ import {
   SETTING_ITEM_DIVIDERS,
 } from "@/components/settings/setting-primitives"
 import { VISIBILITY_LABELS } from "@/lib/stream-visuals"
+import { getStreamName, streamBareName } from "@/lib/streams"
 import { Hash } from "lucide-react"
 
 interface BotChannelsSectionProps {
@@ -31,15 +34,17 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
     queryFn: () => botsApi.listStreamGrants(workspaceId, botId),
   })
 
-  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId, workspaceHydrationFallback(["streams"]))
 
-  const grantStreamMutation = useMutation({
+  const grantStreamMutation = useActionMutation({
     mutationFn: (streamId: string) => botsApi.grantStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream grants",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: grantsQueryKey }),
   })
 
-  const revokeStreamMutation = useMutation({
+  const revokeStreamMutation = useActionMutation({
     mutationFn: (streamId: string) => botsApi.revokeStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream grants",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: grantsQueryKey }),
   })
 
@@ -49,7 +54,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
     if (!wsBootstrap?.streams) return []
     return wsBootstrap.streams
       .filter((s) => s.type === StreamTypes.CHANNEL && !s.archivedAt && !grantedStreamIds.has(s.id))
-      .sort((a, b) => (a.slug ?? a.displayName ?? "").localeCompare(b.slug ?? b.displayName ?? ""))
+      .sort((a, b) => (streamBareName(a) ?? "").localeCompare(streamBareName(b) ?? ""))
   }, [wsBootstrap, grantedStreamIds])
 
   const grantedStreams = useMemo(() => {
@@ -57,20 +62,25 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
     const enriched = streamGrants
       .map((g) => {
         const stream = wsBootstrap.streams.find((s) => s.id === g.streamId)
-        return stream ? { ...g, slug: stream.slug, displayName: stream.displayName } : null
+        return stream ? { ...g, type: stream.type, slug: stream.slug, displayName: stream.displayName } : null
       })
       .filter(Boolean) as Array<{
       streamId: string
       grantedBy: string
       grantedAt: string
+      type: StreamType
       slug: string | null
       displayName: string | null
     }>
-    return enriched.sort((a, b) => (a.slug ?? a.displayName ?? "").localeCompare(b.slug ?? b.displayName ?? ""))
+    return enriched.sort((a, b) => (streamBareName(a) ?? "").localeCompare(streamBareName(b) ?? ""))
   }, [streamGrants, wsBootstrap])
 
-  const channelName = (grant: { slug: string | null; displayName: string | null; streamId: string }) =>
-    grant.slug ?? grant.displayName ?? grant.streamId
+  const channelName = (grant: {
+    type: StreamType
+    slug: string | null
+    displayName: string | null
+    streamId: string
+  }) => streamBareName(grant) ?? grant.streamId
 
   return (
     <SettingRow
@@ -95,7 +105,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
             renderItem={(stream) => (
               <>
                 <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate text-sm">{stream.slug ?? stream.displayName}</span>
+                <span className="truncate text-sm">{streamBareName(stream)}</span>
                 <SettingBadge className="ml-auto">{VISIBILITY_LABELS[stream.visibility]}</SettingBadge>
               </>
             )}
@@ -113,7 +123,7 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
               </span>
               {!isArchived && (
                 <SettingRemoveButton
-                  label={`Remove access to ${grant.slug ? `#${grant.slug}` : (grant.displayName ?? "this channel")}`}
+                  label={`Remove access to ${getStreamName(grant) ?? "this channel"}`}
                   onClick={() => revokeStreamMutation.mutate(grant.streamId)}
                   disabled={revokeStreamMutation.isPending}
                 />

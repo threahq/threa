@@ -28,7 +28,7 @@ describe("json-inspect", () => {
     it("samples long arrays and reports how many were dropped", () => {
       const value = Array.from({ length: 1043 }, (_, i) => ({ id: i }))
       const preview = structuralPreview(value) as unknown[]
-      expect(preview.length).toBe(4) // 3 samples + summary marker
+      expect(preview.length).toBe(4)
       expect(preview[3]).toBe("…(1040 more items)")
       expect(preview[0]).toEqual({ id: 0 })
     })

@@ -1,19 +1,3 @@
-/**
- * A sandbox token reads what the agent could read in its turn, and only while
- * the invoking user still can:
- *
- * - a non-member thread inside a member channel is readable (INV-62)
- * - a captured stream the user cannot read stays unreadable (capture never widens)
- * - a stream the user can read but the turn did not capture stays unreadable
- * - losing access mid-run removes the stream on the next call
- * - a captured archived channel and the thread sealed under it stay readable
- * - E2EE-rooted streams and their threads are never readable
- * - revoked and expired tokens stop validating
- * - reads are recorded on the token and on its stream's sandbox, and a revoked token or one without a sandbox records none
- * - the token's record survives a replace that resets the box, and revoking returns it
- * - expired rows are kept a day, then deleted
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"

@@ -11,7 +11,6 @@ interface ChannelListProps {
   clientRect: (() => DOMRect | null) | null
   command: (item: ChannelItem) => void
   placement?: Placement
-  /** Show the rows but arm none, so Enter still reaches the editor. */
   deferSelection?: boolean
 }
 
@@ -31,10 +30,6 @@ function ChannelItemContent({ item }: { item: ChannelItem }) {
   )
 }
 
-/**
- * Autocomplete list for #stream links.
- * Shows available channels and scratchpads with keyboard navigation.
- */
 export const ChannelList = forwardRef<ChannelListRef, ChannelListProps>(function ChannelList(
   { items, clientRect, command, placement, deferSelection },
   ref

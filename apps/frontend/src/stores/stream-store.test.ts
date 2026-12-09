@@ -157,9 +157,6 @@ describe("loadStreamEvents", () => {
   })
 
   it("places optimistic events with Date.now() placeholder seqs after real events in a new channel", async () => {
-    // Mirrors the bug scenario: empty channel after refresh, user fires off
-    // 5 messages in rapid succession. All 5 are optimistic with placeholder
-    // sequences in send order.
     const streamId = "stream_new"
     const t0 = 1714428000000
     await db.events.bulkPut([
@@ -176,14 +173,9 @@ describe("loadStreamEvents", () => {
   })
 
   it("preserves order across the optimistic→real swap (newly-created channel)", async () => {
-    // Bug repro: send 5 messages in a fresh channel. As each acks, the
-    // optimistic event is replaced with a real one (server-assigned low seq).
-    // The visible array must stay ASC by send order at every step — the just-
-    // acked message must not "move up to the top".
     const streamId = "stream_new"
     const t0 = 1714428000000
 
-    // All 5 sent (still pending)
     await db.events.bulkPut([
       makeOptimisticEvent(streamId, "temp_1", String(t0 + 1)),
       makeOptimisticEvent(streamId, "temp_2", String(t0 + 2)),
@@ -195,7 +187,6 @@ describe("loadStreamEvents", () => {
     let events = await loadStreamEvents(WORKSPACE_ID, streamId, null)
     expect(events.map((e) => e.id)).toEqual(["temp_1", "temp_2", "temp_3", "temp_4", "temp_5"])
 
-    // Ack message 1: real evt_…_1 takes its place with server seq=1
     await db.transaction("rw", db.events, async () => {
       await db.events.put(makeRealEvent(streamId, "1"))
       await db.events.delete([WORKSPACE_ID, "temp_1"])
@@ -203,7 +194,6 @@ describe("loadStreamEvents", () => {
     events = await loadStreamEvents(WORKSPACE_ID, streamId, null)
     expect(events.map((e) => e.sequence)).toEqual(["1", String(t0 + 2), String(t0 + 3), String(t0 + 4), String(t0 + 5)])
 
-    // Ack messages 2, 3, 4, 5 in order
     for (const seq of ["2", "3", "4", "5"]) {
       await db.transaction("rw", db.events, async () => {
         await db.events.put(makeRealEvent(streamId, seq))
@@ -216,9 +206,6 @@ describe("loadStreamEvents", () => {
   })
 
   it("should show a send once when a reload cut its echo swap short and both rows survive", async () => {
-    // The echo transaction puts the real row, then deletes the optimistic row and
-    // its pending row. A reload inside it commits the put alone, so IDB holds
-    // both rows until the next bootstrap swaps them.
     const streamId = "stream_cut_swap"
     const pending = makeOptimisticEvent(streamId, "temp_cut", String(Date.now()))
     const echo = {
@@ -238,8 +225,6 @@ describe("loadStreamEvents", () => {
   })
 
   it("preserves order with a mixed pending+real window (channel with history)", async () => {
-    // Channel already has messages 1–3 from a prior session (bootstrap floor=1).
-    // User sends a new message — optimistic with placeholder seq lands at end.
     const streamId = "stream_with_history"
     const t0 = 1714428000000
 
@@ -359,15 +344,11 @@ describe("loadStreamEvents", () => {
   })
 
   it("excludes pending events below the floor when one is provided", async () => {
-    // Floor-bounded reads must not pull in unsent events with
-    // `_sequenceNum < fromSequenceNum`, or the window contract breaks.
     const streamId = "stream_floored"
     await db.events.bulkPut([
       makeRealEvent(streamId, "100"),
       makeRealEvent(streamId, "101"),
-      // Pending event below the floor — must be filtered out.
       makeOptimisticEvent(streamId, "temp_below", "50"),
-      // Pending event above the floor — must be kept.
       makeOptimisticEvent(streamId, "temp_above", "999999"),
     ])
 
@@ -384,7 +365,6 @@ describe("useStreamFromStore", () => {
     return makeCachedStream(workspaceId, id, overrides)
   }
 
-  /** Bring up the shared registry entry the fast path reads, and wait for its first emission. */
   async function primeRegistry(workspaceId: string): Promise<() => void> {
     const unsubscribe = subscribeWorkspaceTable(workspaceId, "streams", () => {})
     await waitFor(() => expect(getWorkspaceTableSnapshot(workspaceId, "streams")).toBeDefined())
@@ -413,8 +393,6 @@ describe("useStreamFromStore", () => {
     const { result } = renderHook(() => useStreamFromStore(REGISTRY_WORKSPACE, "stream_thread"))
     expect(result.current).toBeUndefined()
 
-    // A socket write landing after the workspace bootstrapped, for a stream no
-    // sidebar row holds.
     await db.streams.put(
       makeStream("stream_thread", REGISTRY_WORKSPACE, {
         type: "thread",
@@ -479,13 +457,11 @@ describe("bounded timeline read — tail and prefix", () => {
     return { ...makeRealEvent(streamId, sequence), broadcastSequence } as CachedEvent
   }
 
-  /** Seed `count` persisted events at sequences 1..count, inserted reversed. */
   async function seed(count: number, streamId = STREAM): Promise<void> {
     const seqs = Array.from({ length: count }, (_, i) => i + 1)
     await db.events.bulkPut([...seqs].reverse().map((n) => makeRealEvent(streamId, String(n))))
   }
 
-  /** The production union of both ranges, at a given anchor. */
   async function readUnion(streamId: string, floor: number | null, tailFloor: number | null): Promise<CachedEvent[]> {
     const prefix = await loadStreamPrefix(WORKSPACE_ID, streamId, floor, tailFloor)
     const tail = await loadStreamTail(WORKSPACE_ID, streamId, tailFloor, tailFloor === null ? floor : null)
@@ -497,11 +473,6 @@ describe("bounded timeline read — tail and prefix", () => {
   })
 
   it("the two ranges are disjoint — a boundary row appears once and the union never duplicates an id", async () => {
-    // The union is a bare concat with no dedupe: safety rests on the prefix's
-    // exclusive upper bound `[floor, tailFloor)` never overlapping the tail's
-    // inclusive `[tailFloor, max]`. This pins it — a future write path that
-    // re-stamps `_sequenceNum` (or a bounds change to inclusive/inclusive)
-    // would surface here as a duplicate React key, not in production.
     await seed(30)
     const tailFloor = 15
     const union = await readUnion(STREAM, 1, tailFloor)
@@ -515,7 +486,6 @@ describe("bounded timeline read — tail and prefix", () => {
   })
 
   it("the union of tail and prefix equals today's single floored read", async () => {
-    // The acceptance test: same fixture, both arms, deep-equal.
     await seed(TIMELINE_TAIL_EVENTS + 300)
     await db.events.bulkPut([
       makeOptimisticEvent(STREAM, "temp_pending", String(Date.now())),
@@ -539,9 +509,6 @@ describe("bounded timeline read — tail and prefix", () => {
     expect(union.filter((e) => e.id === "temp_new")).toHaveLength(1)
     expect(union[union.length - 1].id).toBe("temp_new")
 
-    // And on the pre-anchor emission, where the tail is capped at the newest N:
-    // a legacy low-placeholder unsent row sits outside that window and is only
-    // in the result because the unanchored tail merges the `_status` index.
     await seed(TIMELINE_TAIL_EVENTS + 50)
     await db.events.put(makeOptimisticEvent(STREAM, "temp_low", "5"))
     const unanchoredTail = await loadStreamTail(WORKSPACE_ID, STREAM, null, 1)
@@ -554,9 +521,6 @@ describe("bounded timeline read — tail and prefix", () => {
     )
     const tailFloor = 15
 
-    // The prefix range is `[floor, tailFloor)`, so nothing arriving above the
-    // floor can change it: holding the prefix's resolution is indistinguishable
-    // from letting it re-run, which is why emission skew cannot uncover a range.
     const stalePrefix = await loadStreamPrefix(WORKSPACE_ID, STREAM, 1, tailFloor)
     await db.events.bulkPut(
       Array.from({ length: 3 }, (_, i) => makeBroadcastEvent(STREAM, String(i + 21), String(i + 21)))
@@ -580,7 +544,6 @@ describe("bounded timeline read — tail and prefix", () => {
     const widenedPrefix = await loadStreamPrefix(WORKSPACE_ID, STREAM, 150, tailFloor)
     const tail = await loadStreamTail(WORKSPACE_ID, STREAM, tailFloor, null)
 
-    // Both interleavings of the two arms' emissions, and the fully-settled state.
     const steps = [
       unionStreamRanges(await loadStreamPrefix(WORKSPACE_ID, STREAM, 200, tailFloor), tail),
       unionStreamRanges(widenedPrefix, tail),
@@ -591,9 +554,6 @@ describe("bounded timeline read — tail and prefix", () => {
     }
     expect(steps[1].map((e) => e._sequenceNum)).toEqual(Array.from({ length: 151 }, (_, i) => i + 150))
 
-    // Neutralisation: the refuted design raised the tail floor on an older page.
-    // With the floor raised, the old prefix no longer reaches the new tail and
-    // rows the user was looking at disappear — this test fails against it.
     const raisedTail = await loadStreamTail(WORKSPACE_ID, STREAM, 261, null)
     const raisedIds = new Set(
       unionStreamRanges(await loadStreamPrefix(WORKSPACE_ID, STREAM, 200, tailFloor), raisedTail).map((e) => e.id)
@@ -601,10 +561,20 @@ describe("bounded timeline read — tail and prefix", () => {
     expect(renderedIds.filter((id) => !raisedIds.has(id)).length).toBeGreaterThan(0)
   })
 
+  it("should keep each read stamp when two reads share one result array", () => {
+    const shared = [makeBroadcastEvent(STREAM, "1", "1"), makeBroadcastEvent(STREAM, "2", "2")]
+
+    const prefix = stampStreamEvents(shared, WORKSPACE_ID, STREAM, null)
+    const tail = stampStreamEvents(shared, WORKSPACE_ID, STREAM, 2)
+
+    expect({ prefixFloor: prefix.__tailFloor, tailFloor: tail.__tailFloor, distinct: prefix !== tail }).toEqual({
+      prefixFloor: null,
+      tailFloor: 2,
+      distinct: true,
+    })
+  })
+
   it("a message arriving mid-latch never composes a window with a hole in it", async () => {
-    // The pre-latch tail is the UNANCHORED capped read, whose lower bound moves
-    // with every arriving message. Pairing it with an anchored prefix drops the
-    // sequence at the tail floor, so the composition gates on both stamps.
     await db.events.bulkPut(
       Array.from({ length: 260 }, (_, i) => makeBroadcastEvent(STREAM, String(i + 1), String(i + 1)))
     )
@@ -614,23 +584,17 @@ describe("bounded timeline read — tail and prefix", () => {
       return window ?? null
     }
 
-    // 1. Pre-latch: unstamped prefix (today's whole floored read) + unanchored tail.
     const prefixPre = stampStreamEvents(await loadStreamEvents(WORKSPACE_ID, STREAM, 1), WORKSPACE_ID, STREAM, null)
     const tailPre = stampStreamEvents(await loadStreamTail(WORKSPACE_ID, STREAM, null, 1), WORKSPACE_ID, STREAM, null)
     const windowPre = track(composeStreamWindow(prefixPre, tailPre, null))
 
-    // 2. The tail floor latches at the oldest persisted row of that emission.
     const tailFloor = tailPre[0]._sequenceNum
     expect(tailFloor).toBe(61)
 
-    // 3. A message arrives before the anchored reads resolve, so the still-live
-    //    unanchored query re-emits shifted up by one: `[62..261]`, not `[61..261]`.
     await db.events.put(makeBroadcastEvent(STREAM, "261", "261"))
     const tailStale = stampStreamEvents(await loadStreamTail(WORKSPACE_ID, STREAM, null, 1), WORKSPACE_ID, STREAM, null)
     expect(tailStale[0]._sequenceNum).toBe(62)
 
-    // 4. The anchored prefix resolves first — the exact interleave. Composing it
-    //    with the stale tail would omit sequence 61.
     const prefixAnchored = stampStreamEvents(
       await loadStreamPrefix(WORKSPACE_ID, STREAM, 1, tailFloor),
       WORKSPACE_ID,
@@ -640,7 +604,6 @@ describe("bounded timeline read — tail and prefix", () => {
     const windowSkewed = track(composeStreamWindow(prefixAnchored, tailStale, windowPre))
     expect(windowSkewed).toBe(windowPre)
 
-    // 5. The anchored tail resolves; both stamps agree and the window settles.
     const tailAnchored = stampStreamEvents(
       await loadStreamTail(WORKSPACE_ID, STREAM, tailFloor, null),
       WORKSPACE_ID,
@@ -652,8 +615,6 @@ describe("bounded timeline read — tail and prefix", () => {
     expect(windowFinal?.map((e) => e._sequenceNum)).toEqual(Array.from({ length: 261 }, (_, i) => i + 1))
     expect(holesAt).toEqual([[], [], []])
 
-    // Neutralisation: without the tail's own stamp the gate can only compare the
-    // prefix, so the skewed step composes and sequence 61 goes missing.
     const ungated = unionStreamRanges(prefixAnchored, tailStale)
     expect(ungated.map((e) => e._sequenceNum)).not.toContain(61)
     expect(computeTimelineHoles(ungated)).toEqual([
@@ -662,8 +623,6 @@ describe("bounded timeline read — tail and prefix", () => {
   })
 
   it("a hole in the broadcast chain is still detected across the tail/prefix boundary", async () => {
-    // Broadcast slot 15 never arrived; the gap straddles a tail floor of 16, so
-    // the row before the hole is in the prefix and the row after it is in the tail.
     await db.events.bulkPut([
       ...Array.from({ length: 14 }, (_, i) => makeBroadcastEvent(STREAM, String(i + 1), String(i + 1))),
       ...Array.from({ length: 5 }, (_, i) => makeBroadcastEvent(STREAM, String(i + 16), String(i + 16))),
@@ -699,8 +658,6 @@ describe("useStreamEvents across a draft promotion", () => {
 
     const { result } = renderHook(() => useStreamEvents(WORKSPACE_ID, realId, null))
 
-    // Spread off the window's `__workspaceId`/`__streamId`/`__tailFloor` stamps so the rows
-    // themselves are what gets compared.
     expect(result.current?.map((event) => ({ ...event }))).toEqual([moved])
     await waitFor(() => expect(getDraftPromotionEvents(WORKSPACE_ID, realId)).toBeNull())
     expect(result.current?.map((event) => ({ ...event }))).toEqual([moved])
@@ -770,9 +727,6 @@ describe("useStreamEvents with the bounded read armed", () => {
     await waitFor(() => expect(result.current?.map((event) => event.sequence)).toEqual(["1", "2"]))
   })
 
-  // Bites the stale-stream guard as a whole; the tail half of that guard is
-  // defensive only, since the anchor can only latch from a tail already stamped
-  // for the current stream.
   it("never returns a window mixing two streams while a switch is in flight", async () => {
     await seed(STREAM, 40)
     await seed(OTHER, 40)

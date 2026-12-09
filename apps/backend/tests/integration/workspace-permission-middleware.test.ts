@@ -52,9 +52,6 @@ describe("requireWorkspacePermission", () => {
   })
 
   test("session path: explicit empty claim denies without falling back to role", async () => {
-    // An empty `permissions` array is a meaningful signal from WorkOS that the
-    // user has been granted nothing. Falling back to role here would silently
-    // re-grant access to a just-demoted admin (plan decision 3).
     const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
     const req = {
       authUser: { permissions: [] },

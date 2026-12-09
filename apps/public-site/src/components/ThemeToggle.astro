@@ -1,11 +1,4 @@
 ---
-/*
- * Light/dark toggle. The head bootstrap (BaseHead.astro) resolves the initial
- * theme (stored choice, else system); clicking here stores an explicit choice
- * and flips `data-theme` on <html>. Both icons ship in the markup and CSS
- * shows the one for the mode a click switches TO (moon in light, sun in dark),
- * so there's no icon swap script and no layout shift.
- */
 ---
 
 <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle light and dark mode">

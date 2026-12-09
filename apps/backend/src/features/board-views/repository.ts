@@ -18,9 +18,6 @@ interface BoardViewRow {
 const SELECT =
   "id, name, base_lens, scope_stream_ids, scope_stream_types, scope_label_ids, exclude_stream_ids, exclude_stream_types, exclude_label_ids, sort_order"
 
-/** A row written under a since-retired lens degrades to the widest lens here, at
- *  the single read boundary, so every consumer of a saved view (href,
- *  active-match, summary) sees a live lens. Mirrors `parseLensParam`. */
 function normalizeLens(value: string): BoardLens {
   return degradeBoardLens(value)
 }
@@ -65,11 +62,6 @@ export interface UpdateBoardViewParams {
   sortOrder?: number
 }
 
-/**
- * User-saved board lenses. Single-query paths,
- * so callers pass `pool` (INV-30); writes are ownership-scoped by
- * `workspace_id + user_id` (INV-8) so a cross-user id can't be read or mutated.
- */
 export const BoardViewRepository = {
   async listForUser(db: Querier, workspaceId: string, userId: string): Promise<BoardView[]> {
     const result = await db.query<BoardViewRow>(sql`
@@ -81,8 +73,6 @@ export const BoardViewRepository = {
   },
 
   async create(db: Querier, params: CreateBoardViewParams): Promise<BoardView> {
-    // Append to the end: sort_order = max + 1, computed in the one statement so
-    // concurrent saves from a user's devices don't collide (INV-20).
     const result = await db.query<BoardViewRow>(sql`
       INSERT INTO board_views
         (id, workspace_id, user_id, name, base_lens, scope_stream_ids, scope_stream_types,
@@ -102,12 +92,6 @@ export const BoardViewRepository = {
     return mapRow(result.rows[0]!)
   },
 
-  /**
-   * Update one field-set of a saved view. `COALESCE(null, existing)` keeps a field
-   * the caller omitted (undefined → null), while an empty array clears the scope —
-   * so `scopeStreamIds: []` really removes the stream scope. Race-safe single
-   * UPDATE (INV-20); returns null when the id isn't the caller's.
-   */
   async update(
     db: Querier,
     workspaceId: string,

@@ -7,11 +7,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # Every job installing cold from the npm registry at once gets rate-limited
-    # ("registry asked to wait 60s before retrying"), and the install then stalls
-    # until the job times out. Jobs install different package sets, so each keeps
-    # its own cache; the prefix fallbacks keep a lockfile change to downloading
-    # only what changed.
     - uses: actions/cache@v4
       with:
         path: ~/.bun/install/cache

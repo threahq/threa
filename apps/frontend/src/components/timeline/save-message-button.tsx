@@ -11,18 +11,9 @@ import { ReminderPopoverContent } from "./reminder-popover-content"
 interface SaveMessageButtonProps {
   workspaceId: string
   messageId: string
-  /** Set on conversation surfaces (board card / panel) so the saved row — and any
-   * reminder created from the popover — deep-links back into the conversation
-   * panel. Omitted in the stream timeline, where a message has no conversation. */
   conversationId?: string
 }
 
-/**
- * Hover-revealed bookmark button. Click toggles saved/unsaved immediately;
- * hovering opens a popover with reminder controls and status transitions
- * (matches the spec: "pressing the bookmark saves, hovering shows the
- * popover").
- */
 export const SaveMessageButton = memo(function SaveMessageButton({
   workspaceId,
   messageId,
@@ -54,7 +45,6 @@ export const SaveMessageButton = memo(function SaveMessageButton({
       return
     }
     if (saved.status !== "saved") {
-      // Re-saving a done/archived item brings it back to the Saved tab per spec.
       saveMutation.mutate(
         { messageId, conversationId },
         {

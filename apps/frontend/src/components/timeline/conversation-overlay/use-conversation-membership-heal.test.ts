@@ -13,14 +13,11 @@ describe("useConversationMembershipHeal", () => {
     }
     const { rerender } = renderHook((p) => useConversationMembershipHeal(p), { initialProps: props })
 
-    // Unmapped → one heal refetch.
     expect(refetch).toHaveBeenCalledTimes(1)
 
-    // Still unmapped, same message id, re-render → ref guard prevents a second.
     rerender({ ...props, conversationIdByMessageId: new Map<string, string>() })
     expect(refetch).toHaveBeenCalledTimes(1)
 
-    // Message becomes mapped → no further refetch.
     rerender({ ...props, conversationIdByMessageId: new Map([["msg_1", "conv_a"]]) })
     expect(refetch).toHaveBeenCalledTimes(1)
   })
@@ -35,10 +32,8 @@ describe("useConversationMembershipHeal", () => {
         refetch,
       },
     })
-    // msg_1 already mapped → no refetch.
     expect(refetch).toHaveBeenCalledTimes(0)
 
-    // A newer own message arrives unmapped → one refetch for it.
     rerender({
       enabled: true,
       latestOwnMessageId: "msg_2",

@@ -6,7 +6,6 @@ export function getGithubErrorStatus(error: unknown): number | null {
   return typeof status === "number" ? status : null
 }
 
-/** What a failed `GitHubClient` request means to its caller. */
 export function classifyGithubError(error: unknown): GitHubErrorCode {
   const status = getGithubErrorStatus(error)
   if (status === 404) return "GITHUB_NOT_FOUND"

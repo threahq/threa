@@ -5,7 +5,6 @@ export function fireIdleTimeout(session: RemoteSession, invocationId: string): P
 }
 
 export function captureIdleTimeout(session: RemoteSession, invocationId: string): () => Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const internals = session as any
   const route = internals.inflight.get(invocationId)
   const generation = route.deadlineGeneration

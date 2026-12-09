@@ -6,8 +6,6 @@ import { isAccountMismatchError, isPermanentApiError, type ApiError } from "./cl
 import { workspacesApi } from "./workspaces"
 
 function mockResponse(status: number, body: unknown): Response {
-  // `requestMultipart` reads the response's railway correlation header, so the
-  // stub needs a real Headers.
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -21,11 +19,6 @@ function headerOf(call: number): Record<string, string> {
   return (init.headers ?? {}) as Record<string, string>
 }
 
-/**
- * The two credentialed multipart uploads used to post raw, so an attachment or
- * avatar transfer formed under one account and sent after a switch executed as
- * whoever the cookie named by then.
- */
 describe("credentialed uploads state their account", () => {
   const originalFetch = globalThis.fetch
   const file = () => new File(["bytes"], "shot.png", { type: "image/png" })
@@ -46,6 +39,24 @@ describe("credentialed uploads state their account", () => {
     await expect(attachmentsApi.upload("ws_1", file())).resolves.toEqual({ id: "attach_1" })
 
     expect(headerOf(0)[ACCOUNT_ASSERTION_HEADER]).toBe("workos_a")
+  })
+
+  it("should leave the content-type to the browser when uploading a multipart body", async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(mockResponse(200, { attachment: { id: "attach_1" } }))
+      .mockResolvedValueOnce(mockResponse(200, { user: { id: "usr_1" } }))
+
+    await attachmentsApi.upload("ws_1", file())
+    await workspacesApi.uploadAvatar("ws_1", file())
+
+    const sent = vi.mocked(globalThis.fetch).mock.calls.map(([, init]) => ({
+      contentType: new Headers(init?.headers).get("content-type"),
+      formData: init?.body instanceof FormData,
+    }))
+    expect(sent).toEqual([
+      { contentType: null, formData: true },
+      { contentType: null, formData: true },
+    ])
   })
 
   it("pauses a refused upload for its own account instead of discarding it", async () => {
@@ -69,8 +80,6 @@ describe("credentialed uploads state their account", () => {
     expect({
       attachmentMismatch: isAccountMismatchError(attachmentError),
       avatarMismatch: isAccountMismatchError(avatarError),
-      // A moved account is not a verdict on the bytes: the upload manager must
-      // not reconcile the transfer away as a permanent rejection.
       attachmentPermanent: isPermanentApiError(attachmentError),
       avatarPermanent: isPermanentApiError(avatarError),
       reported,

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createHash, randomBytes } from "node:crypto"
 import { createTestStorage } from "./setup"
-import type { StorageProvider } from "../../src/lib/storage/s3-client"
+import { isMissingObjectError, type StorageProvider } from "../../src/lib/storage/s3-client"
 import { READ_WINDOW_BYTES } from "../../src/lib/storage/windowed-read"
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -82,5 +82,17 @@ describe("S3 object content", () => {
     } finally {
       await storage.delete(replacedKey)
     }
+  })
+
+  test("should reject a missing key with an error that reads as missing", async () => {
+    const failure = await storage.getObjectStream(`${key}-missing`).then(
+      () => null,
+      (error: unknown) => error
+    )
+
+    expect({ rejected: failure !== null, missing: isMissingObjectError(failure) }).toEqual({
+      rejected: true,
+      missing: true,
+    })
   })
 })

@@ -41,10 +41,6 @@ function makeMembership(overrides: Partial<StreamMember> = {}): StreamMember {
   }
 }
 
-/**
- * Create a mock db that returns pre-configured results for sequential query calls.
- * Call 1 = getAncestorIds CTE, Call 2 = getAncestorMemberships batch.
- */
 function makeDb(responses: { rows: Record<string, unknown>[] }[]): Querier {
   const queryFn = mock(() => Promise.resolve({ rows: [] as Record<string, unknown>[], rowCount: 0 }))
   for (const response of responses) {
@@ -87,7 +83,6 @@ describe("resolveNotificationLevelsForStream", () => {
       { memberId: "member_1", effectiveLevel: "mentions", source: "default" },
       { memberId: "member_2", effectiveLevel: "mentions", source: "default" },
     ])
-    // parentStreamId is null → getAncestorIds short-circuits, no queries
     expect(db.query).not.toHaveBeenCalled()
   })
 
@@ -101,9 +96,7 @@ describe("resolveNotificationLevelsForStream", () => {
     ]
 
     const db = makeDb([
-      // getAncestorIds: returns parent channel
       { rows: [{ id: "stream_channel" }] },
-      // getAncestorMemberships: member_1 has "everything" on parent, member_3 has no level
       { rows: [{ stream_id: "stream_channel", member_id: "member_1", notification_level: "everything" }] },
     ])
 
@@ -119,11 +112,8 @@ describe("resolveNotificationLevelsForStream", () => {
 
     const byMember = new Map(results.map((r) => [r.memberId, r]))
 
-    // member_2: explicit muted (never hits DB)
     expect(byMember.get("member_2")).toMatchObject({ effectiveLevel: "muted", source: "explicit" })
-    // member_1: inherits everything → activity
     expect(byMember.get("member_1")).toMatchObject({ effectiveLevel: "activity", source: "inherited" })
-    // member_3: no parent level, falls to default
     expect(byMember.get("member_3")).toMatchObject({ effectiveLevel: "activity", source: "default" })
   })
 })

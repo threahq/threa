@@ -40,8 +40,6 @@ describe("replaceSavedPage", () => {
 
   it("deletes cached rows that are missing from the server response", async () => {
     const fetchStartedAt = Date.now()
-    // Seed a row that was cached before the fetch started (i.e. the server's
-    // view of it should win).
     await db.savedMessages.put({
       id: "saved_stale",
       workspaceId: WORKSPACE_ID,
@@ -72,7 +70,6 @@ describe("replaceSavedPage", () => {
 
   it("preserves rows written after fetchStartedAt (concurrent socket writes)", async () => {
     const fetchStartedAt = Date.now()
-    // Simulate a socket write that lands while the list fetch is in flight.
     await db.savedMessages.put({
       id: "saved_concurrent",
       workspaceId: WORKSPACE_ID,
@@ -103,8 +100,6 @@ describe("replaceSavedPage", () => {
 
   it("skips deletion entirely when the server has more pages (hasMore=true)", async () => {
     const fetchStartedAt = Date.now()
-    // A row already cached from a previous page-2 fetch — must survive even
-    // though it's absent from the page-1 response.
     await db.savedMessages.put({
       id: "saved_page2",
       workspaceId: WORKSPACE_ID,

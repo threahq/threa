@@ -25,7 +25,7 @@ export interface DelegationRunnerOptions {
   persistIdempotencyKey?: (delegationId: string, key: string) => void | Promise<void>
   pollMs?: number
   heartbeatMs?: number
-  /** Maximum controlled-stop wait. Primarily useful to bound host reconnects. */
+  /** Milliseconds before a controlled stop rejects as timed out. */
   shutdownWaitMs?: number
   log?: (message: string) => void
 }

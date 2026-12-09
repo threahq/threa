@@ -60,17 +60,6 @@ import { takeWakeBrief, type WakeBrief } from "./wake-brief"
 const RUNTIME_KIND = "claude-code-channel"
 export const CHANNEL_SOURCE = "threa-channel"
 
-// The session-control slash commands this channel can actuate via tmux. Only
-// advertised when running inside tmux. `run` types an arbitrary slash command
-// (e.g. /remote-control); `compact` is sugar for `run /compact`; `reload` maps
-// to Claude Code's `/reload-skills` (pick up skills + custom commands added on
-// disk this session — `/reload-plugins` is reachable via `run` for the plugin
-// case); Threa's canonical `thinking` maps to Claude Code's `/effort`;
-// `kick` asks harnessd to press Enter in this session's pane; `status` reads
-// connection/activity state and captures the visible pane without sending keys;
-// `clear` asks harnessd to restart this session with a fresh conversation;
-// `spawn` asks harnessd to start a named agent in a thread under this
-// scratchpad; `done` winds this thread's own session down through harnessd.
 const SESSION_CONTROL_COMMANDS = [
   "stop",
   "kick",
@@ -86,33 +75,19 @@ const SESSION_CONTROL_COMMANDS = [
   "spawn",
   "done",
 ] as const
-// Model options for the composer's arg picker: built-in /model aliases plus
-// whatever the local client's own picker cache discovers (see model-catalogs).
-// Resolved once at startup — new models arrive with the next spawned session.
 const MODEL_SUGGESTIONS = claudeModelSuggestions()
 
-/** What a `/spawn` naming no runtime launches: this desk's own. */
 const SPAWN_DEFAULT_RUNTIME = "claude"
 
-// Unlike MODEL_SUGGESTIONS this is not resolved at import: it shells out to
-// harnessd, so only the first spawn-related call pays for it.
 const defaultSpawnRuntimes = spawnRuntimesResolver((error) =>
   console.error(`harnessd runtimes: ${error}; /spawn disabled`)
 )
 
-// Delegation-queue backstop poll. The /bot socket pushes delegation:available,
-// so like WS_BACKSTOP_POLL_MS in the SDK this is only insurance against a
-// dropped push — every tick is a billed edge request.
 const DELEGATION_BACKSTOP_POLL_MS = 15 * 60 * 1000
 
-/** The backend's ceiling on a decision's lifetime; a longer idle timeout clamps to it. */
 const DECISION_MAX_EXPIRES_MS = 24 * 60 * 60 * 1000
 
-/**
- * The delegation brief as delivered into the Claude session. The event carries
- * its own send/reply protocol note because the server's static instructions
- * were written at connect time, before any delegation existed.
- */
+/** The delegation brief, carrying its own send/reply protocol note since the static instructions predate it. */
 export function formatDelegationContent(task: ClaimedDelegation): string {
   const refs = task.contextRefs.length > 0 ? ["", "Context references:", ...task.contextRefs.map((r) => `- ${r}`)] : []
   return [
@@ -172,10 +147,7 @@ const REACT_INPUT_SCHEMA = {
   required: ["message_id", "emoji"],
 }
 
-/**
- * Schemas help validating clients; runtime validation remains authoritative.
- * In hook mode Claude's own stop closes the request, so `reply` only posts.
- */
+/** In hook mode Claude's own stop closes the request, so `reply` only posts. */
 export function channelTools(hookMode: boolean) {
   return [
     {
@@ -202,11 +174,7 @@ export function channelTools(hookMode: boolean) {
 
 const PERMISSION_PREVIEW_MAX_CHARS = 1500
 
-/**
- * Claude Code sends the tool input as one line of JSON. A shell command reads
- * best as the command itself; anything else is shown as formatted JSON, and a
- * preview that is not JSON at all goes into a plain fenced block.
- */
+/** A shell command renders as the command itself, other JSON as formatted JSON, non-JSON as a plain fenced block. */
 export function permissionPreviewBlock(inputPreview: string): string {
   let lang = ""
   let text = inputPreview
@@ -219,9 +187,7 @@ export function permissionPreviewBlock(inputPreview: string): string {
       lang = "json"
       text = JSON.stringify(parsed, null, 2)
     }
-  } catch {
-    // not JSON: shown verbatim
-  }
+  } catch {}
   if (text.length > PERMISSION_PREVIEW_MAX_CHARS) text = `${text.slice(0, PERMISSION_PREVIEW_MAX_CHARS)}…`
   const fence = text.includes("```") ? "````" : "```"
   return `${fence}${lang}\n${text}\n${fence}`
@@ -285,11 +251,6 @@ export function buildInstructions({
   return lines.join("\n")
 }
 
-/**
- * Execute an advertised session-control command by typing its Claude Code
- * slash-command equivalent into the tmux pane. `stop` never reaches this — the
- * SDK actuates it itself via `interrupt`.
- */
 type ReconnectTarget = Pick<RemoteSessionStatusSnapshot, "stopped" | "linkGeneration" | "linkState" | "rootStreamId">
 
 export async function runClaudeCommand(
@@ -426,26 +387,14 @@ export async function runClaudeCommand(
       if (invocationContext?.rootStreamId !== root) {
         throw new Error("Spawn request no longer matches the linked scratchpad.")
       }
-      // The command list hides `/spawn` outside the desk, but dispatch reaches
-      // every command by name: a thread session would otherwise spawn siblings
-      // of itself under an anchor its own desk never posted.
       if (activeStreamId?.() !== root) {
         throw new Error("Spawn is only available at the scratchpad itself, not inside a thread session.")
       }
-      // The thread hangs off the `/spawn` the user typed, so the agent's first
-      // message is a reply to it rather than to a separate "Starting…" post.
       const anchorId = invocationContext.sourceMessageId
-      // harnessd drives the command from here: provisioning, briefing and a
-      // failed launch land on the user's own `/spawn` entry. Nothing is posted
-      // in the scratchpad — the thread appearing under it is the reply. This
-      // session keeps running, so the handoff must not park it busy.
       return {
         ok: true,
         handoffKeepsSessionRunning: true,
         handoff: async (claim) => {
-          // Written on the handoff, not while the outcome is built: a handoff
-          // the session abandons must leave nothing behind. harnessd dies on a
-          // blank brief, so an empty prompt gets no file at all.
           const briefFile = parsed.prompt ? writeSpawnBrief(parsed.prompt) : undefined
           const claimFile = writeCommandClaim({ runtime: "claude", ...claim })
           try {
@@ -478,16 +427,12 @@ export async function runClaudeCommand(
       const root = target?.rootStreamId ?? rootStreamId?.()
       const active = activeStreamId?.()
       if (!root || !active || active === root) throw new Error("Done is only available inside a thread session.")
-      // The same guard `spawn` applies: a stale invocation must not wind down
-      // whichever scratchpad this session is linked to now.
       if (invocationContext?.rootStreamId !== root) {
         throw new Error("Done request no longer matches the linked scratchpad.")
       }
       if (args !== "--force" && reconnectBusy?.()) {
         return { ok: false, message: "Claude is busy; retry when idle or use `/done --force`." }
       }
-      // harnessd drives the command from here: its steps, and completion or
-      // failure, come from the wind-down itself, not from a message posted first.
       const force = args === "--force"
       return {
         ok: true,
@@ -535,9 +480,6 @@ export async function runClaudeCommand(
       }
     }
     case "thinking": {
-      // Threa's canonical `/thinking <level>` actuated as Claude Code's `/effort`.
-      // Levels are validated against the advertised set so a typo gets usage help
-      // instead of an Enter submitted into the TUI's effort slider.
       const level = args.trim().toLowerCase()
       if (!(THINKING_LEVELS as readonly string[]).includes(level)) {
         return { ok: false, message: `Usage: \`/thinking <level>\` — one of ${THINKING_LEVELS.join(", ")}.` }
@@ -549,9 +491,6 @@ export async function runClaudeCommand(
     case "compact":
       return runSlash(args.trim() ? `/compact ${args.trim()}` : "/compact")
     case "reload":
-      // Claude Code has no single "reload everything"; /reload-skills picks up
-      // skills + custom commands added on disk mid-session (newly `claude mcp
-      // add`'d MCP servers still need a restart). /reload-plugins via `run`.
       return runSlash("/reload-skills")
     case "run": {
       const raw = args.trim()
@@ -570,9 +509,8 @@ async function runSlash(slash: string): Promise<{ ok: boolean; summary?: string;
 }
 
 /**
- * The tmux actuator, present only when we can actually drive the TUI
- * (fail-safe: no control → no commands offered). `carryOn` is late-bound: the
- * controller needs the constructed session, which needs this actuator first.
+ * The tmux actuator; undefined when the TUI cannot be driven, so no commands are offered. `carryOn` is
+ * late-bound because the controller needs the session this actuator is built into.
  */
 export function createClaudeSessionControl(
   carryOn: () => CarryOnController | undefined = () => undefined,
@@ -596,9 +534,6 @@ export function createClaudeSessionControl(
         ? SESSION_CONTROL_COMMANDS.filter((command) => {
             if (command === "reconnect" || command === "clear")
               return Boolean(rootStreamId?.() && harnessReconnectAvailable())
-            // `kick` runs through the same harnessd entrypoint as `reconnect`,
-            // so an uninstalled daemon makes it unrunnable too. tmux is already
-            // covered by the tmuxAvailable() gate above.
             if (command === "kick") return harnessReconnectAvailable()
             if (command === "key") return Boolean(rootStreamId?.() && process.env.TMUX_PANE?.trim())
             if (command === "spawn" || command === "done") {
@@ -621,16 +556,9 @@ export function createClaudeSessionControl(
     },
     spawnDefaultRuntime: SPAWN_DEFAULT_RUNTIME,
     interrupt: () => {
-      // A /stop is about to close the held turn — drop the hold before the
-      // interrupt lands.
       carryOn()?.onInterrupt()
       return interrupt()
     },
-    // The prefix tells the model mid-turn text came from the scratchpad, so it
-    // folds it into the open invocation's work rather than treating it as a
-    // side conversation at the terminal. A held session sits at a quota-dead
-    // prompt, so the message waits for the next turn. No `steerRefused` means
-    // the session cannot steer at all: messages wait and edits restart the turn.
     ...(refused && {
       steer: (text: string) =>
         refused()
@@ -661,16 +589,12 @@ export function createClaudeSessionControl(
 }
 
 function log(message: string): void {
-  // stdout is the MCP transport — everything diagnostic goes to stderr.
   process.stderr.write(`[threa-channel] ${message}\n`)
 }
 
 /**
- * The Claude Code connector: an MCP server bridging a Claude Code session to a
- * Threa scratchpad. All session mechanics (linking, claiming, steer/stop,
- * presence, idle timeouts) live in `RemoteSession`; this class owns only what
- * is Claude-specific — the stdio MCP surface (`send`/`reply` tools + channel
- * notifications), the tmux actuator, and the permission-prompt relay.
+ * MCP server bridging a Claude Code session to a Threa scratchpad. Session mechanics live in `RemoteSession`;
+ * this owns the stdio MCP surface, the tmux actuator and the permission-prompt relay.
  */
 export class ChannelServer {
   private readonly mcp: Server
@@ -732,8 +656,6 @@ export class ChannelServer {
         }),
       }
     )
-    // The runner races other connectors for workspace-wide tasks, so only an
-    // explicitly opted-in channel runs one; the queue is claim-CAS-safe either way.
     if (config.delegations && channelActive) {
       this.delegations = new DelegationRunner({
         client: delegationClient ?? new DelegationClient(config),
@@ -748,9 +670,6 @@ export class ChannelServer {
       client,
       transport,
       onDelegationAvailable: (payload) => this.delegations?.notifyAvailable(payload),
-      // Harnessd keeps publishing this while the session is suspended, so a
-      // user never has to wake an agent to reach its commands. Offline is the
-      // session saying it ended on purpose — nothing to hold.
       onPresence: (presence) => {
         if (presence.status === "offline") {
           clearSessionPresence(presence.runtimeSessionId)
@@ -800,15 +719,10 @@ export class ChannelServer {
           () => !this.shuttingDown,
           () => this.session?.statusSnapshot.activeStreamId,
           undefined,
-          // Without the Stop hook, `reply` closes the turn, so a steer Claude takes
-          // after it lands in a turn with no invocation. An open permission dialog
-          // or menu would take the paste and its Enter as the answer.
           this.hookMode
             ? () => this.stopsInFlight > 0 || this.session.statusSnapshot.pendingDecisionCount > 0
             : undefined
         ),
-        // Record what this window owns so harnessd can reap it later: an archive
-        // that lands while this process is dead has nothing else to go on.
         onLinked: (link) =>
           recordHarnessLink({
             runtimeKind: RUNTIME_KIND,
@@ -820,8 +734,6 @@ export class ChannelServer {
         onArchived: () => this.windDownForArchive(),
       },
     })
-    // Quota carry-on needs the tmux pane to type the resume into — without it
-    // a detected quota hit changes nothing (the turn idles out as before).
     this.carryOn = tmuxAvailable()
       ? new CarryOnController({
           isInflight: (invocationId) => this.session.isInflight(invocationId),
@@ -838,8 +750,6 @@ export class ChannelServer {
           log,
         })
       : undefined
-    // Steps ship only while the SDK holds the turn in flight — recordSteps
-    // returns false once the invocation closes, which stops the tail.
     this.tracer = new TranscriptTracer({
       mode: config.traceMode,
       emit: (invocationId, frames, statusText) => this.session.recordSteps(invocationId, frames, statusText),
@@ -897,7 +807,6 @@ export class ChannelServer {
     if (this.started && !this.shuttingDown) this.delegations?.start()
   }
 
-  /** Connect the stdio transport so Claude Code can talk to the server and discover tools. */
   async connectStdio(): Promise<void> {
     await this.mcp.connect(new StdioServerTransport())
   }
@@ -914,49 +823,26 @@ export class ChannelServer {
     this.carryOn?.stop()
     await this.stopHooks?.close()
     await this.delegations?.stop()
-    // A never-started session has nothing linked — skipping its shutdown keeps
-    // plain-MCP teardown from writing an offline-presence row for an instance
-    // that never existed on the Threa side.
     if (this.started) await this.session.shutdown(options)
   }
 
   /**
-   * The scratchpad was archived (SDK is already offline, and the session has
-   * marked its harness link for harnessd). Take the whole tmux window down —
-   * Claude Code, this channel, and the shell die together, which leaves
-   * harnessd an unoccupied worktree it can preserve and remove without having
-   * to identify whoever is sitting in the pane. Recovery is `git fetch` + the
-   * pushed branch, never a local revival. Outside tmux there is nothing to
-   * kill but ourselves.
+   * Kills the whole tmux window (Claude Code, this channel, the shell) so harnessd gets an unoccupied worktree
+   * to preserve and remove. Outside tmux only this process exits.
    */
   private windDownForArchive(): void {
     log("scratchpad archived — handing the worktree to harnessd and shutting down")
-    // Marked, not cleared: harnessd preserves the branch and removes the
-    // worktree under `resume-active.lock`, and it can only find this worktree
-    // while the record is still there. Clearing it would strand the worktree
-    // exactly as an ordinary shutdown-then-archive does — the other case the
-    // reaper exists for.
     markHarnessLinkWoundDown(this.config.runtimeSessionId)
     if (!killOwnWindow()) process.exit(0)
   }
 
-  // --- Delegations ------------------------------------------------------------
-
-  /**
-   * The deliver-to-Claude actuator for the SDK's DelegationRunner: push the
-   * brief into the live session as a channel event and resolve with whatever
-   * Claude passes to `reply`. All delegation lifecycle (claim, heartbeat,
-   * complete/fail) lives in the runner — this method only bridges brief → Claude
-   * → result text.
-   */
+  /** Push the brief into the live session as a channel event and resolve with whatever Claude passes to `reply`. */
   private async runDelegationThroughClaude(
     task: ClaimedDelegation,
     ctx: DelegationExecutorContext
   ): Promise<{ resultMarkdown: string }> {
     try {
       const resultMarkdown = await new Promise<string>((resolve, reject) => {
-        // Same wedged-turn safety net as scratchpad turns: reap only after
-        // idleTimeoutMs of SILENCE — every send (progress note) re-arms it.
         let deadline: ReturnType<typeof setTimeout> | undefined
         const arm = () => {
           clearTimeout(deadline)
@@ -995,20 +881,12 @@ export class ChannelServer {
     }
   }
 
-  // --- Turn delivery ----------------------------------------------------------
-
   private async deliverToClaude(turn: DeliveredTurn): Promise<void> {
     this.currentRuntimeInvocationId = turn.invocationId
     this.currentTurnSealed = turn.sealed
     this.postedSinceStop = undefined
-    // Window the transcript tail BEFORE the content is pushed, so the tracer's
-    // start offset precedes the prompt echo it binds on.
-    // A sealed turn's steps are ciphertext to the server, so the tracer may
-    // run full-detail. Turning that off falls back to the configured base mode.
     this.tracer.beginTurn(turn.invocationId, turn.sealed && this.config.sealedFullTrace ? "full" : undefined)
     this.carryOn?.onTurnStarted(turn.invocationId, turn.streamId)
-    // The brief is spent on whichever turn arrives first, revival-triggered or
-    // not: a second turn is no longer the one that woke the session.
     const wake = this.wakeBrief
     this.wakeBrief = undefined
     if (wake) await this.session.recordSteps(turn.invocationId, [wake.step])
@@ -1021,8 +899,6 @@ export class ChannelServer {
       },
     })
   }
-
-  // --- MCP tool surface --------------------------------------------------------
 
   private registerHandlers(): void {
     this.mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -1102,9 +978,6 @@ export class ChannelServer {
       log(`stop hook: ${signal.event} ended a turn that never saw ${invocationId}; leaving it open`)
       return
     }
-    // Each Claude turn's final text is an answer: a turn that ends with input
-    // still queued posts it now, or the turn that closes the invocation would
-    // replace it.
     const finalText = signal.event === "Stop" ? signal.lastAssistantMessage : undefined
     const unposted = this.postedSinceStop === invocationId ? undefined : finalText
     this.postedSinceStop = undefined
@@ -1139,18 +1012,11 @@ export class ChannelServer {
     }
   }
 
-  // --- Permission relay -----------------------------------------------------
-
   /**
-   * A Claude Code tool approval, put to the user as a decision card on the
-   * scratchpad. The turn stays alive while the card is open (the SDK keeps it
-   * alive), and the answer comes back as the verdict Claude Code is waiting
-   * for. A sealed stream has no card yet, and a card that cannot be opened
-   * leaves the approval in the terminal — both say so on the stream (INV-11).
+   * Puts a Claude Code tool approval to the user as a decision card and answers with the verdict. A sealed
+   * stream, or a card that cannot open, leaves the approval in the terminal and says so on the stream (INV-11).
    */
   private async handlePermissionRequest(params: z.infer<typeof PermissionRequestSchema>["params"]): Promise<void> {
-    // Only name the turn while it is still in flight: a completed invocation is
-    // refused as the requester and the card would never open.
     const invocationId = this.inflightRuntimeInvocationId()
     const rootStreamId = this.session.rootStreamId
     if (!invocationId && !rootStreamId) return
@@ -1171,13 +1037,10 @@ export class ChannelServer {
         ],
         allowNote: true,
         externalRef: params.request_id,
-        // The card expires when the relay's own per-request cleanup would have.
         expiresInMs: Math.min(this.config.idleTimeoutMs, DECISION_MAX_EXPIRES_MS),
         ...(invocationId ? { invocationId } : {}),
       })
     } catch (error) {
-      // Teardown: Claude Code is going away with us, so there is nobody to
-      // answer and nothing to post.
       if (error instanceof DecisionAbandonedError) return
       log(`permission ${params.request_id} card failed: ${error instanceof Error ? error.message : String(error)}`)
       await this.postTerminalApprovalNotice(params, "The decision card could not be opened.")
@@ -1196,10 +1059,8 @@ export class ChannelServer {
   }
 
   /**
-   * The approval cannot become a card: tell the stream where it is instead of
-   * leaving the user waiting. A sealed turn keeps posting through its
-   * invocation even after `reply` closed it (the closed route still seals as a
-   * follow-up); a plaintext stream post would be refused on an E2EE stream.
+   * Tells the stream the approval is waiting in the terminal. A sealed turn posts through its invocation even
+   * after `reply` closed it, since a plaintext post would be refused on an E2EE stream.
    */
   private async postTerminalApprovalNotice(
     params: z.infer<typeof PermissionRequestSchema>["params"],

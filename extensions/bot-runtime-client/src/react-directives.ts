@@ -4,7 +4,6 @@ export interface ReactDirective {
   remove?: boolean
 }
 
-/** Lines `THREA_REACT: msg_id <emoji>` and `THREA_UNREACT: msg_id <emoji>` ask the runtime to react to (or un-react from) a message. A line without a message id is not a directive and stays in the text. */
 const REACT_DIRECTIVE_RE = /^ {0,3}THREA_(UN)?REACT:\s*(.*?)\s*$/
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
@@ -13,7 +12,6 @@ interface Fence {
   length: number
 }
 
-/** The fence a line opens or closes, if it is one; a backtick fence's info string cannot hold a backtick. */
 function fenceOf(line: string): (Fence & { info: string }) | null {
   const match = line.match(FENCE_RE)
   if (!match) return null

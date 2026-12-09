@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest"
 import { db, type CachedWorkspace, type CachedWorkspaceUser } from "@/db"
+import { ThreaDatabase, getActiveDb, setActiveDb } from "@/db/database"
 import {
   getCachedWorkspaceTables,
   resetWorkspaceStoreCache,
@@ -71,8 +72,6 @@ describe("seedWorkspaceCache publication gating", () => {
   })
 
   it("seedWorkspaceCache with publish:false still advances the write-ordering version", async () => {
-    // IDB holds the stale row; the cache is about to receive the fresh one from
-    // a non-publishing seed while seedCacheFromIdb is mid-flight.
     await db.workspaces.put(makeWorkspace())
     await db.workspaceUsers.put(makeUser("Stale"))
 
@@ -81,5 +80,27 @@ describe("seedWorkspaceCache publication gating", () => {
     await idbSeed
 
     expect(getCachedWorkspaceTables(WS).users?.map((u) => u.name)).toEqual(["Fresh"])
+  })
+
+  it("should not publish the outgoing account rows when the account switches during seedCacheFromIdb", async () => {
+    const previous = getActiveDb()
+    const outgoing = new ThreaDatabase("workspace_store_outgoing")
+    const incoming = new ThreaDatabase("workspace_store_incoming")
+    try {
+      await outgoing.workspaces.put(makeWorkspace())
+      await outgoing.workspaceUsers.put(makeUser("Outgoing viewer"))
+      setActiveDb(outgoing)
+
+      const seeding = seedCacheFromIdb(WS)
+      setActiveDb(incoming)
+      resetWorkspaceStoreCache()
+      const seeded = await seeding
+
+      expect({ seeded, users: getCachedWorkspaceTables(WS).users }).toEqual({ seeded: false, users: undefined })
+    } finally {
+      setActiveDb(previous)
+      await outgoing.delete()
+      await incoming.delete()
+    }
   })
 })

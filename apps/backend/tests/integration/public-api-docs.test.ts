@@ -1,10 +1,3 @@
-/**
- * Docs on the public API through the real handlers: a user key acts as its
- * owner and a bot key as the bot, each reaching exactly the docs its principal
- * can read, writing under the host's write rules, and seeing the service's
- * refusals as HTTP errors.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"

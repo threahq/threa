@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { setupTestDatabase } from "./setup"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
+import { SyncLogRepository, appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
 import { permissionGroup } from "../../src/lib/outbox"
 
 const MEMBERS_WRITE_GROUP = permissionGroup(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
@@ -38,7 +38,6 @@ describe("SyncLogRepository catch-up reads", () => {
     )
   }
 
-  /** Inserts a thread stream whose visibility inherits from `rootStreamId`. */
   async function addThread(workspaceId: string, threadId: string, rootStreamId: string, parentStreamId: string) {
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, visibility, parent_stream_id, root_stream_id, created_by)
@@ -47,7 +46,6 @@ describe("SyncLogRepository catch-up reads", () => {
     )
   }
 
-  /** Inserts a top-level (root) channel stream with the given visibility. */
   async function addRootStream(workspaceId: string, streamId: string, visibility: "public" | "private") {
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, visibility, root_stream_id, created_by)
@@ -56,10 +54,9 @@ describe("SyncLogRepository catch-up reads", () => {
     )
   }
 
-  /** Appends one entry and returns its sync id. */
   async function appendEntry(workspaceId: string, entry: Omit<SyncLogEntryInput, "outboxEventId">): Promise<bigint> {
     const [outboxEventId] = await reserveOutboxIds(1)
-    const assigned = await SyncLogRepository.appendForWorkspace(pool, workspaceId, [{ ...entry, outboxEventId }])
+    const assigned = await appendToSyncLog(pool, workspaceId, [{ ...entry, outboxEventId }])
     return assigned.get(outboxEventId)!.syncId
   }
 
@@ -115,8 +112,6 @@ describe("SyncLogRepository catch-up reads", () => {
       payload: { workspaceId, invitationId: uniqueId("inv"), email: "invitee@example.com" },
     })
 
-    // The admin holds members:write (passes its permission group); the member
-    // does not, so the invitation entry never reaches them.
     const adminEntries = await listFor(workspaceId, admin, 0n, 100, [MEMBERS_WRITE_GROUP])
     expect(adminEntries.map((e) => e.syncId)).toEqual([invite])
 
@@ -129,7 +124,6 @@ describe("SyncLogRepository catch-up reads", () => {
     const joiner = uniqueId("usr")
     const streamId = uniqueId("stream")
 
-    // Pre-join history: appended before the join, must never surface.
     await appendEntry(workspaceId, {
       eventType: "message:created",
       groups: [`stream:${streamId}`],
@@ -148,14 +142,9 @@ describe("SyncLogRepository catch-up reads", () => {
     })
 
     const entries = await listFor(workspaceId, joiner)
-    // Exactly the join entry (via the user group) and post-join content —
-    // the exact-array compare proves the pre-join entry stays hidden
-    // (windowed snapshots cover that history instead).
     expect(entries.map((e) => e.syncId)).toEqual([joinEntry, postJoin])
   })
 
-  // INV-62: threads inherit access from their root stream; a membership-only
-  // filter would silently drop thread content for root-stream members.
   test("thread entries are visible to root-stream members who never joined the thread", async () => {
     const workspaceId = uniqueId("ws")
     const me = uniqueId("usr")
@@ -172,19 +161,12 @@ describe("SyncLogRepository catch-up reads", () => {
       payload: { workspaceId, kind: "pierres-thread-reply" },
     })
 
-    // Member of the root channel: sees the thread's content without being a
-    // thread member (access inherits from the root, mirroring checkStreamAccess).
     const mine = await listFor(workspaceId, me)
     expect(mine.map((e) => e.syncId)).toEqual([threadMessage])
 
-    // Not a member of the root: sees nothing.
     expect(await listFor(workspaceId, outsider)).toEqual([])
   })
 
-  // INV-62: a public root channel grants read access to every workspace member
-  // without a `stream_members` row, so catch-up must replay its events (and its
-  // threads') for non-members — the recurring footgun a membership-only filter
-  // hits. This mirrors streamAccessPredicateSql's public-root leg.
   test("public channel events reach a non-member; private channel events do not", async () => {
     const workspaceId = uniqueId("ws")
     const outsider = uniqueId("usr")
@@ -205,16 +187,12 @@ describe("SyncLogRepository catch-up reads", () => {
       groups: [`stream:${publicThread}`],
       payload: { workspaceId, kind: "public-thread" },
     })
-    // Private channel content must stay hidden from a non-member even though a
-    // `streams` row exists — the public leg must not over-match private roots.
     await appendEntry(workspaceId, {
       eventType: "message:created",
       groups: [`stream:${privateChannel}`],
       payload: { workspaceId, kind: "private-channel" },
     })
 
-    // The outsider joined nothing yet sees the public channel and its thread
-    // (full history, no join bound), but never the private channel.
     const entries = await listFor(workspaceId, outsider)
     expect(entries.map((e) => e.syncId)).toEqual([publicMessage, publicThreadMessage])
   })
@@ -242,10 +220,10 @@ describe("SyncLogRepository catch-up reads", () => {
   test("a thread whose root stream row is missing is denied; adding the root restores inheritance", async () => {
     const workspaceId = uniqueId("ws")
     const me = uniqueId("usr")
-    const root = uniqueId("stream") // deliberately left out of `streams` at first
+    const root = uniqueId("stream")
     const thread = uniqueId("stream")
     await addThread(workspaceId, thread, root, root)
-    await addMembership(workspaceId, root, me) // member of the still-missing root
+    await addMembership(workspaceId, root, me)
 
     const threadMessage = await appendEntry(workspaceId, {
       eventType: "message:created",
@@ -253,12 +231,8 @@ describe("SyncLogRepository catch-up reads", () => {
       payload: { workspaceId, kind: "dangling-root-thread" },
     })
 
-    // Root row absent → no inherited access, and the direct-membership leg only
-    // covers the root id (which carries no entries of its own), never the thread.
     expect(await listFor(workspaceId, me)).toEqual([])
 
-    // The sole change: the root `streams` row now exists. Inheritance resolves
-    // through it (private root + membership) and the thread message is delivered.
     await addRootStream(workspaceId, root, "private")
     expect((await listFor(workspaceId, me)).map((e) => e.syncId)).toEqual([threadMessage])
   })
@@ -271,7 +245,6 @@ describe("SyncLogRepository catch-up reads", () => {
     await addRootStream(workspaceId, channel, "private")
     await addThread(workspaceId, thread, channel, channel)
 
-    // Thread content from before the channel join, must never surface.
     await appendEntry(workspaceId, {
       eventType: "message:created",
       groups: [`stream:${thread}`],
@@ -303,7 +276,6 @@ describe("SyncLogRepository catch-up reads", () => {
       groups: [`stream:${streamId}`, `user:${userId}`],
       payload: { workspaceId, streamId, memberId: userId },
     })
-    // Posted while the user was gone — hidden behind the rejoin bound.
     await appendEntry(workspaceId, {
       eventType: "message:created",
       groups: [`stream:${streamId}`],
@@ -321,13 +293,7 @@ describe("SyncLogRepository catch-up reads", () => {
       payload: { workspaceId, kind: "after-rejoin" },
     })
 
-    // Both member_added entries reach the user via their user group (which
-    // the join bound never gates); the while-gone stream entry stays hidden.
     const syncIds = (await listFor(workspaceId, userId)).map((e) => e.syncId)
     expect(syncIds).toEqual([firstJoin, rejoin, afterRejoin])
   })
-
-  // The prune window is global (its LIMIT spans all workspaces), so expired rows
-  // accumulated in a long-lived local threa_test DB crowd a fresh workspace out
-  // of the batch and the exact-assertion tests below see an empty prune result.
 })

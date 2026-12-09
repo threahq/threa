@@ -22,20 +22,6 @@ import {
 import { Button } from "./button"
 import { cn } from "@/lib/utils"
 
-// ── Mode context ────────────────────────────────────────────────────────
-//
-// Every subcomponent needs to know whether it should render the drawer or
-// the alert-dialog variant. If each one reads useIsMobile() independently
-// they can desync across a single concurrent render pass — the parent ends
-// up rendered as <Drawer> while a child still thinks it's in <AlertDialog>
-// (or vice versa), and vaul's internal @radix-ui/react-dialog throws
-// "DialogPortal must be used within Dialog" because it's a different
-// module instance than the one Radix AlertDialog uses.
-//
-// Fix: read useIsMobile() once at the Root, put the value in a context,
-// and have every subcomponent read from the context. One source of truth
-// per render pass.
-
 const ResponsiveModeContext = React.createContext<boolean | null>(null)
 
 function useResponsiveMode(): boolean {
@@ -45,8 +31,6 @@ function useResponsiveMode(): boolean {
   }
   return mode
 }
-
-// ── Root ────────────────────────────────────────────────────────────────
 
 interface ResponsiveAlertDialogProps {
   children?: React.ReactNode
@@ -63,8 +47,6 @@ function ResponsiveAlertDialog({ children, ...props }: ResponsiveAlertDialogProp
     </ResponsiveModeContext.Provider>
   )
 }
-
-// ── Content ─────────────────────────────────────────────────────────────
 
 const ResponsiveAlertDialogContent = React.forwardRef<
   HTMLDivElement,
@@ -92,8 +74,6 @@ const ResponsiveAlertDialogContent = React.forwardRef<
 })
 ResponsiveAlertDialogContent.displayName = "ResponsiveAlertDialogContent"
 
-// ── Header ──────────────────────────────────────────────────────────────
-
 function ResponsiveAlertDialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const isMobile = useResponsiveMode()
 
@@ -105,8 +85,6 @@ function ResponsiveAlertDialogHeader({ className, ...props }: React.HTMLAttribut
 }
 ResponsiveAlertDialogHeader.displayName = "ResponsiveAlertDialogHeader"
 
-// ── Footer ──────────────────────────────────────────────────────────────
-
 function ResponsiveAlertDialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const isMobile = useResponsiveMode()
 
@@ -117,8 +95,6 @@ function ResponsiveAlertDialogFooter({ className, ...props }: React.HTMLAttribut
   return <AlertDialogFooter className={className} {...props} />
 }
 ResponsiveAlertDialogFooter.displayName = "ResponsiveAlertDialogFooter"
-
-// ── Title ───────────────────────────────────────────────────────────────
 
 const ResponsiveAlertDialogTitle = React.forwardRef<
   HTMLHeadingElement,
@@ -134,8 +110,6 @@ const ResponsiveAlertDialogTitle = React.forwardRef<
 })
 ResponsiveAlertDialogTitle.displayName = "ResponsiveAlertDialogTitle"
 
-// ── Description ─────────────────────────────────────────────────────────
-
 const ResponsiveAlertDialogDescription = React.forwardRef<
   HTMLParagraphElement,
   React.ComponentPropsWithoutRef<typeof AlertDialogDescription>
@@ -149,8 +123,6 @@ const ResponsiveAlertDialogDescription = React.forwardRef<
   return <AlertDialogDescription ref={ref} className={className} {...props} />
 })
 ResponsiveAlertDialogDescription.displayName = "ResponsiveAlertDialogDescription"
-
-// ── Action (confirm button) ─────────────────────────────────────────────
 
 const ResponsiveAlertDialogAction = React.forwardRef<
   HTMLButtonElement,
@@ -181,8 +153,6 @@ const ResponsiveAlertDialogAction = React.forwardRef<
 })
 ResponsiveAlertDialogAction.displayName = "ResponsiveAlertDialogAction"
 
-// ── Cancel (dismiss button) ─────────────────────────────────────────────
-
 const ResponsiveAlertDialogCancel = React.forwardRef<
   HTMLButtonElement,
   React.ComponentPropsWithoutRef<typeof AlertDialogCancel>
@@ -200,8 +170,6 @@ const ResponsiveAlertDialogCancel = React.forwardRef<
   return <AlertDialogCancel ref={ref} className={className} {...props} />
 })
 ResponsiveAlertDialogCancel.displayName = "ResponsiveAlertDialogCancel"
-
-// ── Exports ─────────────────────────────────────────────────────────────
 
 export {
   ResponsiveAlertDialog,

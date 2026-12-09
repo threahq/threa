@@ -8,8 +8,6 @@ describe("normalizeSidebarConfig section sanitization", () => {
       basePreset: "smart",
       sections: [
         { id: "important", spec: { kind: "smart", bucket: "important" } },
-        // Stale row from an older client — bucket no longer exists. Rendering it
-        // would crash the whole sidebar via the presentation lookup.
         { id: "legacy", spec: { kind: "smart", bucket: "urgent" } } as unknown as SidebarSection,
         { id: "recent", spec: { kind: "smart", bucket: "recent" } },
       ],
@@ -44,9 +42,7 @@ describe("normalizeSidebarConfig section sanitization", () => {
       version: SIDEBAR_CONFIG_VERSION,
       basePreset: "smart",
       sections: [
-        // Non-string ids and an in-section duplicate are stripped.
         { id: "custom:a", spec: { kind: "custom", sectionId: "a", name: "A", streamIds: ["s1", "s1", 7, "s2"] } },
-        // s2 already lives in A, so the first listing wins and B keeps only s3.
         { id: "custom:b", spec: { kind: "custom", sectionId: "b", name: "B", streamIds: ["s2", "s3"] } },
       ],
       quickLinks: [],
@@ -65,7 +61,6 @@ describe("normalizeSidebarConfig section sanitization", () => {
       basePreset: "smart",
       sections: [
         { id: "custom:work", spec: { kind: "custom", sectionId: "work", name: "Work", streamIds: ["s1"] } },
-        // A drifted id that still points at the same sectionId — must not survive.
         { id: "foo", spec: { kind: "custom", sectionId: "work", name: "Work dup", streamIds: ["s2"] } },
       ],
       quickLinks: [],
@@ -74,7 +69,6 @@ describe("normalizeSidebarConfig section sanitization", () => {
     const result = normalizeSidebarConfig(config)
     const customs = result.sections.filter((s) => s.spec.kind === "custom")
 
-    // First listing wins; the drifted-id duplicate is dropped entirely.
     expect(customs).toEqual([
       { id: "custom:work", spec: { kind: "custom", sectionId: "work", name: "Work", streamIds: ["s1"] } },
     ])

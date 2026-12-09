@@ -44,7 +44,6 @@ describe("useCoordinatedStreamQueries", () => {
       typeof contextsModule.useSocket
     >)
 
-    // Stub db.streams and db.events table methods used by the hook
     vi.spyOn(dbModule.db.streams, "put").mockResolvedValue(undefined as never)
     vi.spyOn(dbModule.db.events, "bulkPut").mockResolvedValue(undefined as never)
 

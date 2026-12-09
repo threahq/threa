@@ -2,47 +2,30 @@ import type { IngestOp, IngestOpResult, IngestRejectionCode } from "@threahq/typ
 import type { VouchRequest } from "../../src/target/target"
 
 export const FAKE_INTEGRATION_KEY = "mem_ik_synthetic-integration-key"
-/** The public origin the fake's vouch answers name in `finishUrl`, unless a test scripts another answer. */
 export const FAKE_MEMORY_PUBLIC_URL = "https://memory.synthetic.example"
 export const FAKE_FINISH_URL = `${FAKE_MEMORY_PUBLIC_URL}/connect/finish?nonce=synthetic-finish-nonce`
 
 interface Rejection {
   match: (op: IngestOp) => boolean
-  /** null answers `stale`. */
   code: IngestRejectionCode | null
   remaining: number
 }
 
 export interface FakeIngest {
   baseUrl: string
-  /** Every batch that reached the ingest route with the right key, in arrival order, answered or not. */
   batches: IngestOp[][]
-  /** Every vouch that reached the vouch route with the right key, with how many batches had arrived before it. */
   vouches: Array<{ request: VouchRequest; batchesBefore: number }>
-  /** Answers the next batch with `status` and `body`, ahead of the normal answer; first in, first out. */
   answerNext: (status: number, body?: unknown) => void
-  /** Answers the next vouch with `status` and `body`, ahead of the normal `{ finishUrl: FAKE_FINISH_URL }`. */
   answerNextVouch: (status: number, body?: unknown) => void
-  /** Answers `rejected` with `code` for ops matching `match`, `times` times (every time when omitted). */
   reject: (match: (op: IngestOp) => boolean, code: IngestRejectionCode, times?: number) => void
-  /** Answers `stale` for ops matching `match`, `times` times (every time when omitted). */
   stale: (match: (op: IngestOp) => boolean, times?: number) => void
-  /** Records memory no longer has, as after a purge: ops naming them are applied to no record. */
   forget: (externalIds: string[]) => void
-  /** The off list's answer from now on; empty until set. */
   setOffList: (externalIds: string[]) => void
-  /** Answers the next off-list request with `status` and no list. */
   failNextOffList: (status: number) => void
-  /** Forgets recorded batches and vouches, scripted answers, rejection rules and the off list. */
   reset: () => void
   stop: () => Promise<void>
 }
 
-/**
- * A real HTTP server on an ephemeral port standing in for the memory service's ingest routes. It applies nothing: each
- * op is `applied` unless a rejection rule matches it, to a synthetic record unless its external id was forgotten, and
- * each vouch succeeds unless an answer is scripted.
- */
 export function startFakeIngest(): FakeIngest {
   const batches: IngestOp[][] = []
   const vouches: FakeIngest["vouches"] = []

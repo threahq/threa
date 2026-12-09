@@ -39,7 +39,6 @@ describe("UserPreferencesService.updatePreferences defaultCompanionPersonaId", (
 
     await service.updatePreferences(WORKSPACE_ID, USER_ID, { defaultCompanionPersonaId: null })
 
-    // null equals the default, so it is a delete, not a store — and no lookup runs.
     expect(findById).not.toHaveBeenCalled()
     expect(bulkDelete).toHaveBeenCalledWith({}, WORKSPACE_ID, USER_ID, ["defaultCompanionPersonaId"])
     expect(bulkSet).not.toHaveBeenCalled()

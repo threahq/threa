@@ -13,23 +13,11 @@ export const CONTEXT_VIEWPORT_GONE = "CONTEXT_VIEWPORT_GONE"
 
 export interface ViewportWindow {
   stream: Stream
-  /** The visible messages that still exist in the host stream, chronological. */
   visible: Message[]
-  /** The padded sibling window around the visible span, chronological, capped. */
   window: Message[]
-  /** The thread anchor when the host is a thread and it isn't already in `window`. */
   root: Message | null
 }
 
-/**
- * Expand a viewport ref to its window: the visible ids that still resolve in
- * the host stream, padded with `VIEWPORT_WINDOW_PAD` siblings on each side and
- * capped at `VIEWPORT_WINDOW_TOTAL`, plus the thread anchor for thread hosts.
- * Visible ids that no longer resolve (deleted, foreign, mistyped) are dropped;
- * returns null when none survive — there is no snapshot to show, and callers
- * must say so rather than substitute something else (INV-11). Shared by the
- * resolver and the chip so both report the same item count.
- */
 export async function resolveViewportWindow(
   db: Querier,
   stream: Stream,
@@ -39,8 +27,6 @@ export async function resolveViewportWindow(
   const inHost = [...byId.values()]
     .filter((m) => m.streamId === ref.streamId && m.deletedAt === null)
     .sort((a, b) => Number(a.sequence - b.sequence))
-  // A thread host renders its anchor message above the replies; it lives in
-  // the parent stream, so it is the one visible id that is never "in host".
   const anchor = await findThreadAnchorContext(db, stream)
   const anchorVisible = anchor !== null && ref.visibleMessageIds.includes(anchor.id)
   if (inHost.length === 0 && !anchorVisible) return null
@@ -52,18 +38,6 @@ export async function resolveViewportWindow(
   return { stream, visible, window, root }
 }
 
-/**
- * Viewport resolver: materializes "what the user had on screen" into the
- * inputs manifest + renderable messages. The client only reports the visible
- * message ids; the expansion happens in `resolveViewportWindow`. A viewport
- * whose messages are all gone throws `CONTEXT_VIEWPORT_GONE` — the bag
- * resolver omits the ref and logs it, it never presents anything else as the
- * snapshot.
- *
- * Access check: the user must be able to read the host stream — `checkStreamAccess`
- * resolves a thread through its root (INV-62), so a viewport of a thread inside a
- * channel the user belongs to resolves without thread membership.
- */
 export const ViewportResolver: Resolver<ViewportContextRef> = {
   kind: ContextRefKinds.VIEWPORT,
 
@@ -113,16 +87,6 @@ export const ViewportResolver: Resolver<ViewportContextRef> = {
   },
 }
 
-/**
- * One round-trip: fetch from the first visible message forward far enough to
- * cover the span and its trailing pad, then cut after the last visible message
- * + pad. When the span itself exceeds the cap the trailing pad goes first, then
- * the span's own tail — the top of what the user saw is the lead-in they were
- * reading from. The trailing pad stops at the capture: messages that arrived
- * after the aside was opened are not part of what was seen, and leaving them
- * out keeps the snapshot stable across turns (the visible span is never cut,
- * whatever a client clock says).
- */
 async function fetchPaddedWindow(
   db: Querier,
   workspaceId: string,

@@ -3,11 +3,6 @@ import type { RequestHandler } from "express"
 
 export const PROXY_SECRET_HEADER = "x-proxy-secret"
 
-/**
- * Constant-time comparison of the `X-Proxy-Secret` header against the
- * configured secret. Returns 401 on missing/wrong secret without leaking
- * timing information about which characters matched.
- */
 export function createSecretAuthMiddleware(expectedSecret: string): RequestHandler {
   const expected = Buffer.from(expectedSecret, "utf8")
   return function secretAuthMiddleware(req, res, next) {

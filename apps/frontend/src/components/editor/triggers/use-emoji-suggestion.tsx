@@ -23,7 +23,6 @@ interface EmojiSuggestionState {
 
 export interface UseEmojiSuggestionConfig {
   emojis: EmojiEntry[]
-  /** Per-emoji weights driving personalized "recently used" sorting */
   emojiWeights: Record<string, number>
 }
 
@@ -42,16 +41,6 @@ export interface UseEmojiSuggestionResult {
   close: () => void
 }
 
-/**
- * Hook for managing emoji suggestion state with a two-section layout.
- *
- * The grid is split into:
- * 1. Recently used — weighted emojis (weight > 0), capped at 2 rows.
- * 2. Emojis — all emojis in default order (group → in-group order).
- *
- * Both sections are filtered by the search query; the same emoji can appear
- * in both when it matches.
- */
 export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSuggestionResult {
   const { emojis, emojiWeights } = config
   const [state, setState] = useState<EmojiSuggestionState | null>(null)
@@ -63,10 +52,6 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     if (storage) storage.popupVisible = visible
   }, [])
 
-  // The plugin's own flag is the authority on whether a suggestion is running.
-  // Its view update is async (it awaits `items()`), so an update queued before
-  // the pick resolves *after* the pick's onExit — a popup nothing will close
-  // again, still swallowing Enter.
   const suggestionEnded = useCallback((editor: Editor) => {
     if (editor.isDestroyed) return true
     const pluginState = EmojiPluginKey.getState(editor.state) as { active?: boolean } | undefined
@@ -79,14 +64,11 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     [emojis, emojiWeights]
   )
 
-  // Stable refs so TipTap callbacks (captured at extension creation time) see current data.
   const allSortedRef = useRef(allSorted)
   allSortedRef.current = allSorted
   const recentBaseRef = useRef(recentBase)
   recentBaseRef.current = recentBase
 
-  // TipTap's items(query) drives popupVisible. Return the "all" section filtered
-  // by the query so the popup hides only when nothing matches anywhere.
   const getSuggestionItems = useCallback(
     ({ query }: { query: string }) => filterForColonTrigger(allSortedRef.current, query),
     []
@@ -144,9 +126,6 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     setState(null)
   }, [setPopupVisible])
 
-  // Outside-pointerdown dismiss, mirroring useSuggestion — see the comment
-  // there. Without it a `:` popup survives a tap-outside collapse on mobile
-  // and sits over the collapsed composer bar.
   const isActive = state !== null
   useEffect(() => {
     if (!isActive) return
@@ -161,8 +140,6 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     return () => document.removeEventListener("pointerdown", onPointerDown, true)
   }, [isActive, close])
 
-  // Second half of the same authority rule: a popup whose suggestion has ended
-  // goes on the next transaction, even if its onExit never arrived.
   useEffect(() => {
     if (!isActive) return
     const editor = editorRef.current

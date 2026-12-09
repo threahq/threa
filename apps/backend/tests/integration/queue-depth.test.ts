@@ -48,24 +48,18 @@ describe("QueueRepository.depthByQueue", () => {
     const now = Date.now()
     oldestPendingAt = new Date(now - 600_000)
 
-    // BUSY: three claimable rows (due now, due long ago, claim expired) plus
-    // every shape that must NOT count as pending.
     await seed({ queue: BUSY, processAfter: new Date(now - 60_000) })
     await seed({ queue: BUSY, processAfter: oldestPendingAt })
     await seed({ queue: BUSY, processAfter: new Date(now - 30_000), claimedUntil: new Date(now - 5_000) })
     await seed({ queue: BUSY, processAfter: new Date(now + 3_600_000) })
     await seed({ queue: BUSY, processAfter: new Date(now - 60_000), claimedUntil: new Date(now + 600_000) })
-    // Terminal rows are due in the past on purpose: drop any terminal guard and
-    // they become claimable, so each guard is load-bearing in the assertion.
     await seed({ queue: BUSY, processAfter: new Date(now - 120_000), completed: true })
     await seed({ queue: BUSY, processAfter: new Date(now - 120_000), cancelled: true })
     await seed({ queue: BUSY, processAfter: new Date(now - 120_000), dlq: true })
     await seed({ queue: BUSY, processAfter: new Date(now - 120_000), dlq: true })
 
-    // DRAINED: only completed rows, so the queue drops out of the result entirely.
     await seed({ queue: DRAINED, processAfter: new Date(now - 120_000), completed: true })
 
-    // DLQ_ONLY: no active rows, but the DLQ aggregate must still report it.
     await seed({ queue: DLQ_ONLY, processAfter: new Date(now - 120_000), dlq: true })
     await seed({ queue: DLQ_ONLY, processAfter: new Date(now - 120_000), dlq: true })
     await seed({ queue: DLQ_ONLY, processAfter: new Date(now - 120_000), dlq: true })

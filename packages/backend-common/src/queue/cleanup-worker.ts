@@ -4,19 +4,15 @@ import { CronRepository } from "./cron-repository"
 import { logger } from "../logger"
 
 export interface CleanupWorkerConfig {
-  intervalMs: number // How often to run cleanup (default: 300000 = 5 minutes)
-  expiredThresholdMs: number // How old expired ticks must be before deletion (default: 300000 = 5 minutes)
+  intervalMs: number
+  expiredThresholdMs: number
 }
 
 const DEFAULT_CONFIG: CleanupWorkerConfig = {
-  intervalMs: 300000, // 5 minutes
-  expiredThresholdMs: 300000, // 5 minutes
+  intervalMs: 300000,
+  expiredThresholdMs: 300000,
 }
 
-/**
- * Periodically deletes expired and orphaned cron ticks so the cron_ticks table
- * doesn't grow unbounded on failures.
- */
 export class CleanupWorker {
   private readonly ticker: Ticker
   private readonly config: CleanupWorkerConfig

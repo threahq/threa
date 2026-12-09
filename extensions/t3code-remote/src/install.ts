@@ -30,7 +30,6 @@ export function runInstall(options: InstallOptions): void {
     {
       serviceName: install.serviceName,
       path: install.unitPath,
-      // Pinned so a shared env file cannot rename the unit this connector hibernates.
       content: renderUserUnit({
         ...common,
         description: "Threa T3 Code connector",

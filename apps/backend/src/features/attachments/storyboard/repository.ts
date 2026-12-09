@@ -70,7 +70,6 @@ export const VideoStoryboardRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** True only for the caller whose insert created the row. */
   async insertPending(querier: Querier, workspaceId: string, attachmentId: string): Promise<boolean> {
     const result = await querier.query(sql`
       INSERT INTO video_storyboards (workspace_id, attachment_id)

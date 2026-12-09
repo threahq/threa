@@ -16,9 +16,6 @@ export async function startServer(): Promise<ProxyInstance> {
   const config = loadConfig()
   const pool = createDatabasePool(config.databaseUrl, { max: 5 })
 
-  // Fail fast on a bad connection string / DNS / role rather than surfacing as
-  // 503 on the first /query request. Close the pool on failure so we don't
-  // leak the idle connections it already opened.
   try {
     await pool.query("SELECT 1")
   } catch (err) {

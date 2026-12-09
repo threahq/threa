@@ -30,7 +30,6 @@ describe("a session attempt that fails on a model provider", () => {
     await pool.end()
   })
 
-  /** One queue job's attempts of the same session: same trigger, stream and persona each time. */
   function sessionAttempts() {
     const ids = { triggerMessageId: messageId(), streamId: streamId(), personaId: personaId() }
     return (attempt: number, run: (session: AgentSession, reportTurnModel: (model: string) => void) => never) => {

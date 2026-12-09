@@ -59,9 +59,6 @@ describe("useConversationUnreadMarker", () => {
   })
 
   it("holds the latched marker after the rows become read", () => {
-    // The R6 shape at hook level: auto-read clears the live unread the moment
-    // the panel paints; a marker that moved or vanished then would leave the
-    // divider drawn somewhere the user was never taken to.
     const rows = [makeRow("msg_1", "usr_other"), makeRow("msg_2", "usr_other")]
     const { result, rerender } = mountMarker({ rows, byId: { msg_1: "unread", msg_2: "unread" } })
     expect(result.current.markerMessageId).toBe("msg_1")
@@ -105,8 +102,6 @@ describe("useConversationUnreadMarker", () => {
   })
 
   it("never latches a marker on a message with no rendered row", () => {
-    // A message inside a depth-collapsed spanning subtree has no row: a divider
-    // there draws nothing and the open-at-marker scroll has no target.
     const rows = [makeRow("msg_hidden", "usr_other"), makeRow("msg_2", "usr_other")]
     const rendered = new Set(["msg_2"])
     const mount = (byId: Record<string, RowReadState>) =>
@@ -121,9 +116,7 @@ describe("useConversationUnreadMarker", () => {
           renderedMessageIds: rendered,
         })
       )
-    // The unrendered row is skipped; the marker moves to the next drawn row.
     expect(mount({ msg_hidden: "unread", msg_2: "unread" }).result.current.markerMessageId).toBe("msg_2")
-    // Only the unrendered row is unread → nothing latches at all.
     expect(mount({ msg_hidden: "unread", msg_2: "read" }).result.current.markerMessageId).toBeNull()
   })
 

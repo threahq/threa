@@ -16,7 +16,6 @@ describe("isBinaryFile", () => {
 describe("normalizeEncoding", () => {
   test("should handle UTF-16 LE with BOM", () => {
     const bom = Buffer.from([0xff, 0xfe])
-    // "Hi" in UTF-16 LE
     const content = Buffer.concat([bom, Buffer.from([0x48, 0x00, 0x69, 0x00])])
     const result = normalizeEncoding(content)
     expect(result.text).toBe("Hi")

@@ -44,7 +44,7 @@ import { BotInvocationRepository, BotRuntimeService } from "../../src/features/b
 import { createPublicApiHandlers, type PublicApiDeps } from "../../src/features/public-api/handlers"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { DelegationService } from "../../src/features/delegations"
-import { createDelegationPublicApiHandlers } from "../../src/features/public-api"
+import { createDelegationCompletionService, createDelegationPublicApiHandlers } from "../../src/features/public-api"
 import { createEnclaveSessionHandlers } from "../../src/features/enclave-runtimes/session-handlers"
 import { EnclaveInvocationsRepository } from "../../src/features/enclave-runtimes"
 
@@ -823,11 +823,18 @@ describe("deferred generated output authority", () => {
         return typeof value === "function" ? value.bind(targetService) : value
       },
     })
+    const eventService = new EventService(pool)
     const handlers = createDelegationPublicApiHandlers({
       pool,
       delegationService,
-      eventService: new EventService(pool),
+      eventService,
       streamService: pausedStreamService,
+      delegationCompletionService: createDelegationCompletionService({
+        pool,
+        delegationService,
+        eventService,
+        streamService: pausedStreamService,
+      }),
       botChannelService: new BotChannelService({ pool }),
       botAccessRequestService: {} as never,
     })
@@ -1010,7 +1017,6 @@ describe("deferred generated output authority", () => {
        WHERE id=$1`,
       [invocationId]
     )
-    // Model lease expiry + exact reclaim without sleeping through the TTL.
     await pool.query(
       `UPDATE enclave_invocations
        SET claimed_by_key_id='eik_new', claim_token='token_new',

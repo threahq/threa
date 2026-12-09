@@ -31,7 +31,6 @@ afterEach(() => {
   editor = null
 })
 
-/** Types the way the browser does: each character is offered to the input rules before it lands. */
 function type(text: string) {
   for (const char of text) {
     const { from, to } = editor!.state.selection
@@ -87,6 +86,26 @@ describe("emoticon conversion", () => {
     editor!.commands.focus("end")
     type(" ")
     expect(paragraphs()).toEqual(["thanks :) "])
+  })
+
+  it.each([
+    [
+      "the editor inserts it after a paste event",
+      () => {
+        editor!.view.dom.dispatchEvent(new Event("paste", { bubbles: true }))
+        editor!.commands.insertContent(":)")
+      },
+    ],
+    [
+      "the transaction carries the paste mark",
+      () => editor!.view.dispatch(editor!.state.tr.insertText(":)").setMeta("paste", true)),
+    ],
+  ])("should leave a pasted :) as text when a space follows the paste and %s", (_case, paste) => {
+    mount()
+    type("look ")
+    paste()
+    type(" ")
+    expect(paragraphs()).toEqual(["look :) "])
   })
 })
 

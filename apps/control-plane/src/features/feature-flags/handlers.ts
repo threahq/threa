@@ -6,10 +6,8 @@ import type { ControlPlaneFeatureFlagService } from "./service"
 
 const setFlagSchema = z.object({
   subjectType: z.enum(FEATURE_FLAG_SCOPES),
-  /** Workspace id for workspace scope, workos_user_id for user scope. */
   subjectId: z.string().min(1),
   flagKey: z.string().min(1),
-  /** Must be one of the flag's declared values; the flag's explicit default clears the override. */
   value: z.string().min(1),
 })
 
@@ -19,11 +17,6 @@ interface Dependencies {
 
 export function createFeatureFlagHandlers({ featureFlagService }: Dependencies) {
   return {
-    /**
-     * Registry (key + declared values + each flag's explicit default + declared
-     * scopes) plus the stored overrides. The backoffice renders the workspace
-     * row and the member × flag grid from these two lists.
-     */
     async listWorkspaceFlags(req: Request, res: Response) {
       const id = req.params.id
       if (!id) {

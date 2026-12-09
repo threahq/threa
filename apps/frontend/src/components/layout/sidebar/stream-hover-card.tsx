@@ -36,10 +36,6 @@ const CLOSE_DELAY_MS = 150
 const DOC_SECTION_LIMIT = 12
 type Reactions = Record<string, string[]>
 
-/**
- * Pointer hover intent for a sidebar row: opens after a dwell, and stays open while
- * the pointer crosses from the row into the card. Touch pointers never open it.
- */
 export function useSidebarHoverIntent(enabled: boolean) {
   const [open, setOpen] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -90,13 +86,10 @@ interface StreamHoverCardProps {
   hover: SidebarHoverIntent
   workspaceId: string
   stream: StreamWithPreview
-  /** Resolved name when the caller already holds one (DMs carry no `displayName`). */
   title?: string
   unreadCount: number
-  /** Clear this stream from the Inbox; set only on Inbox rows. */
   onClearFromInbox?: () => void
   side?: "right" | "bottom"
-  /** The row element the card anchors beside. */
   children: ReactNode
 }
 
@@ -211,16 +204,11 @@ function HoverCardHeader({
   )
 }
 
-/**
- * A doc has no messages: the card shows its opening sections instead. Mounts once the
- * doc's sections load, so the card opens with them in place.
- */
 function DocHoverCardContent({ hover, side, workspaceId, stream, title, onClearFromInbox }: HoverCardContentProps) {
   const { data: sections, isPending } = useQuery({
     queryKey: docKeys.state(workspaceId, stream.id),
     queryFn: () => docsApi.get(workspaceId, stream.id),
     select: (doc) => doc.sections.filter((section) => section.markdown.trim()).slice(0, DOC_SECTION_LIMIT),
-    // Offline, fail into the error card instead of pausing with no card at all.
     networkMode: "always",
     refetchOnReconnect: true,
   })
@@ -259,7 +247,6 @@ function DocHoverCardContent({ hover, side, workspaceId, stream, title, onClearF
   )
 }
 
-/** Mounts the popover once the local read resolves (a few ms), so the card opens with its messages in place. */
 function MessagesHoverCardContent({ hover, side, ...props }: HoverCardContentProps) {
   const messages = useHoverCardMessages(props.workspaceId, props.stream.id)
   if (messages === undefined) return null
@@ -303,8 +290,6 @@ function HoverCardBody({
     const scroller = scrollerRef.current
     if (!scroller) return
     scroller.scrollTop = scroller.scrollHeight
-    // The card's height follows the space Radix measures beside the row, which can
-    // shrink a frame after the content grows; stay on the newest message through it.
     const observer = new ResizeObserver(() => {
       if (pinnedToLatest.current) scroller.scrollTop = scroller.scrollHeight
     })
@@ -366,7 +351,6 @@ export interface HoverMessageGroup {
   messages: HoverCardMessage[]
 }
 
-/** Same-author runs by the timeline's rule; the first unread message always heads its own run. */
 export function groupHoverMessages(messages: HoverCardMessage[], firstUnreadIndex: number): HoverMessageGroup[] {
   const groups: HoverMessageGroup[] = []
   messages.forEach((message, index) => {
@@ -438,7 +422,6 @@ interface HoverCardMessageRowProps {
   workspaceId: string
   message: HoverCardMessage
   authorName: string
-  /** First message of a same-author run: carries the avatar and name line. */
   head: boolean
   href: string
   onNavigate: () => void
@@ -546,7 +529,6 @@ interface HoverCardReactionsProps {
   currentUserId: string | null
 }
 
-/** Pills update when the reaction's socket echo patches the message row, as in the timeline. */
 function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }: HoverCardReactionsProps) {
   const { toShortcode } = useWorkspaceEmoji(workspaceId)
   const { toggleReaction, toggleReactionKey } = useMessageReactions(workspaceId, messageId)
@@ -564,7 +546,6 @@ function HoverCardReactions({ workspaceId, messageId, reactions, currentUserId }
   )
 
   const pillsRef = useRef<HTMLDivElement>(null)
-  // The live read re-renders on any row write, so wait for the echo of this toggle itself.
   const pendingReveal = useRef<{ key: string; reacted: boolean } | null>(null)
   useLayoutEffect(() => {
     const pending = pendingReveal.current

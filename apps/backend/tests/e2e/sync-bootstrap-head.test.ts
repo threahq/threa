@@ -9,12 +9,6 @@ import {
   getSyncCatchUp,
 } from "../client"
 
-/**
- * The workspace bootstrap carries the sync-log head it was read against so the
- * client can seed its catch-up cursor on first connect (and avoid a redundant
- * second bootstrap). This verifies the field is present and stays consistent
- * with the value the catch-up endpoint reports.
- */
 describe("Workspace bootstrap sync head", () => {
   let client: TestClient
   let workspaceId: string
@@ -32,8 +26,6 @@ describe("Workspace bootstrap sync head", () => {
   test("bootstrap returns a syncHead consistent with the catch-up endpoint", async () => {
     await sendMessage(client, workspaceId, streamId, "drives a sync-log entry")
 
-    // The sync-log entry is written by the outbox dispatcher after the message
-    // commits, so poll until the head reflects it.
     let bootstrapHead = "0"
     const deadline = Date.now() + 5000
     while (Date.now() < deadline) {
@@ -45,8 +37,6 @@ describe("Workspace bootstrap sync head", () => {
 
     const catchUp = await getSyncCatchUp(client, workspaceId, "0")
 
-    // The bootstrap head is read before the snapshot, so it is a lower bound of
-    // the catch-up head read moments later — never ahead of it.
     expect(BigInt(bootstrapHead)).toBeLessThanOrEqual(BigInt(catchUp.head))
   })
 })

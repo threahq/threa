@@ -4,9 +4,10 @@ import { randomBytes } from "node:crypto"
 import type { Pool } from "pg"
 import { ActivityTypes, PrefNotificationLevels, type PrefNotificationLevel } from "@threahq/types"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
-import { PushService } from "./service"
+import { PushService, streamPushTopic } from "./service"
 import { PushTelemetry } from "./telemetry"
 import { PushSubscriptionRepository } from "./repository"
+import { UserSessionRepository } from "./session-repository"
 import type { ActivityCreatedOutboxPayload } from "../../lib/outbox"
 
 function makeActivityPayload(): ActivityCreatedOutboxPayload {
@@ -28,7 +29,6 @@ function makeActivityPayload(): ActivityCreatedOutboxPayload {
   }
 }
 
-/** A browser-shaped registration: p256dh is an uncompressed P-256 point, auth 16 random bytes. */
 function registrationKeys(): { p256dh: string; auth: string } {
   return { p256dh: webpush.generateVAPIDKeys().publicKey, auth: randomBytes(16).toString("base64url") }
 }
@@ -101,6 +101,18 @@ describe("PushService do-not-disturb gating", () => {
       inviter: { id: "usr_2", name: "Ada" },
       mode: "video",
       expiresAt: "2026-07-19T12:00:45.000Z",
+      ringedAt: "2026-07-19T12:00:00.000Z",
+    })
+    expect(findByUserId).not.toHaveBeenCalled()
+  })
+
+  it("should send no ring cancel push when the ring was suppressed by do-not-disturb", async () => {
+    await makeService(true).deliverCallRingCancel({
+      workspaceId: "ws_1",
+      targetUserId: "usr_1",
+      attemptId: "callinv_01ABCDEF",
+      callId: "call_1",
+      outcome: "expired",
       ringedAt: "2026-07-19T12:00:00.000Z",
     })
     expect(findByUserId).not.toHaveBeenCalled()
@@ -186,7 +198,7 @@ describe("PushService delivery options", () => {
     generation: 1,
     receiptVersion: null,
     createdAt: new Date(),
-    updatedAt: new Date(), // fresh re-registration → passes the session-expiry check
+    updatedAt: new Date(),
   }
 
   let findByUserId: ReturnType<typeof spyOn>
@@ -225,6 +237,46 @@ describe("PushService delivery options", () => {
     expect(options).toEqual({ timeout: 10_000, TTL: 45, urgency: "high", topic: "01ABCDEFc" })
   })
 
+  it("should ring every device of the invitee when one device is currently focused", async () => {
+    const now = new Date()
+    const phone = { ...subscription, id: "push_sub_2", endpoint: "https://push.example.com/phone", deviceKey: "phone" }
+    findByUserId.mockResolvedValue([subscription, phone])
+    const getActiveSessions = spyOn(UserSessionRepository, "getActiveSessions").mockResolvedValue([
+      {
+        id: "session_1",
+        workspaceId: "ws_1",
+        userId: "usr_1",
+        deviceKey: subscription.deviceKey,
+        lastActiveAt: now,
+        lastFocusedAt: now,
+        lastInteractionAt: now,
+        createdAt: now,
+      },
+    ])
+    const getRecentDeviceKeys = spyOn(UserSessionRepository, "getRecentDeviceKeys").mockResolvedValue(
+      new Set([subscription.deviceKey, phone.deviceKey])
+    )
+
+    await makeService(false).deliverCallRing({
+      workspaceId: "ws_1",
+      targetUserId: "usr_1",
+      attemptId: "callinv_01ABCDEF",
+      callId: "call_1",
+      streamId: "stream_dm",
+      inviter: { id: "usr_2", name: "Ada" },
+      mode: "video",
+      expiresAt: "2026-07-19T12:00:45.000Z",
+      ringedAt: "2026-07-19T12:00:00.000Z",
+    })
+    getActiveSessions.mockRestore()
+    getRecentDeviceKeys.mockRestore()
+
+    const endpoints = sendNotification.mock.calls.map((call: unknown[]) => (call[0] as { endpoint: string }).endpoint)
+    expect({ endpoints: endpoints.toSorted() }).toEqual({
+      endpoints: [phone.endpoint, subscription.endpoint].toSorted(),
+    })
+  })
+
   it("records a stored registration whose keys cannot be encrypted to as invalid, without sending", async () => {
     findByUserId.mockResolvedValue([{ ...subscription, p256dh: "not-a-p256-point", auth: "short" }])
 
@@ -236,6 +288,19 @@ describe("PushService delivery options", () => {
       accepted: 0,
       failed: 1,
       devices: [{ subscriptionId: subscription.id, outcome: "invalid_registration", statusCode: null }],
+    })
+  })
+})
+
+describe("streamPushTopic", () => {
+  it("should give different topics within 32 chars when the same stream id is in two workspaces", () => {
+    const streamId = "stream_01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    const first = streamPushTopic("ws_01ARZ3NDEKTSV4RRFFQ69G5FAA", streamId, "m")
+    const second = streamPushTopic("ws_01ARZ3NDEKTSV4RRFFQ69G5FAB", streamId, "m")
+
+    expect({ distinct: first !== second, lengths: [first.length, second.length] }).toEqual({
+      distinct: true,
+      lengths: [32, 32],
     })
   })
 })

@@ -1,13 +1,3 @@
-/**
- * `memos:captured` placement for an AGENT-authored memo (`save_memo`).
- *
- * The board card and the conversation panel place a capture row by
- * `payload.conversationId` — a payload without it can never be placed, so a memo
- * the agent saves mid-conversation is invisible on both surfaces. Verified
- * against the real schema (INV-68): seed rows, run the real service, assert on
- * the event that comes back out of the table.
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -21,8 +11,6 @@ import { createThreaMemoryHost } from "../../src/features/memos"
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
-/** Distinct per call: two identical vectors would trip the near-duplicate gate
- *  and the second save would return the FIRST memo instead of writing its own. */
 let embedCalls = 0
 function nextEmbedding(): number[] {
   const axis = embedCalls++

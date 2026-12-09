@@ -25,6 +25,7 @@ import type { StreamSettingsTab } from "@/contexts/settings-context"
 import { useInheritedNotificationLevel } from "@/components/stream-settings/use-inherited-notification-level"
 import { resolvePushDeviceState, type PushDeviceState } from "@/hooks/push-device-state"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useOverriddenFeatureFlags } from "@/hooks/use-feature-flags"
@@ -68,11 +69,8 @@ import { NOT_SET_UP_ON_SERVER } from "./setting-primitives"
 import { subagentModelsState } from "./subagent-models-settings"
 
 export interface SettingsSummaries {
-  /** A setting's or shortcut's current value as it reads, beside search results and changed rows. */
   values: Partial<Record<AnySettingId | `${typeof SHORTCUT_ANCHOR_PREFIX}${string}`, string>>
-  /** A page's key current values, for the overview and the phone index. */
   pages: Partial<Record<SettingsTab, string>>
-  /** The same for the stream in view's pages. */
   streamPages: Partial<Record<StreamSettingsTab, string>>
 }
 
@@ -80,25 +78,15 @@ export interface SettingsSummaryInput {
   preferences: UserPreferences | null | undefined
   pause: ActiveNotificationPause | null
   pushDevice: PushDeviceState
-  /** Whether this browser shows buttons on a push. */
   pushButtonsSupported: boolean
-  /** Whether this installation collects analytics; undefined until the workspace bootstrap is cached. */
   analyticsConfigured: boolean | undefined
-  /** Your name and active status text. */
   profile: { name: string; status: string | null } | null
   workspaceName: string | undefined
-  /**
-   * Active GitHub accounts and Linear workspaces, and whether this installation
-   * offers each; undefined until known, or for a viewer who can't see them.
-   */
   integrations: Record<"github" | "linear", { connected: number; available: boolean }> | undefined
-  /** Your unrevoked API keys; undefined until known. */
   apiKeys: number | undefined
   personalBots: number
   sharedBots: number
-  /** Features turned on for you early. */
   earlyFeatures: number
-  /** The stream in view's members; undefined until its bootstrap is cached. */
   streamMembers: number | undefined
   encryption: E2eSessionStatus
   callPrefs: CallPrefs
@@ -107,20 +95,15 @@ export interface SettingsSummaryInput {
   defaultAgent: string | undefined
   workspaceDefaultAgent: string | undefined
   memberCount: number
-  /** Models the workspace lets agents start helpers on. */
   workspaceSubagentModels: readonly string[]
-  /** The stream in view's own level; undefined when the viewer isn't a member of one. */
   stream:
     | { level: Parameters<typeof streamNotifyLabel>[0]; type: StreamType; inheritedLevel: NotificationLevel }
     | undefined
-  /** The stream in view's name, as its settings show it. */
   streamName: string | undefined
-  /** Whether the agent replies in the stream in view, and which agent; the name once the roster is known. */
   streamAgent: { mode: CompanionMode; name: string | undefined } | undefined
   now: Date
 }
 
-/** "Europe/Stockholm" → "Stockholm". */
 function timezoneCity(timezone: string): string {
   return (timezone.split("/").pop() ?? timezone).replace(/_/g, " ")
 }
@@ -177,11 +160,6 @@ const ENCRYPTION_PAGE_VALUES: Partial<Record<E2eSessionStatus, string>> = {
   unlocked: "Encryption unlocked",
 }
 
-/**
- * The one owner of how current values read before a page is opened: the
- * overview's page lines, values beside search results and the palette, and
- * the changed-from-default rows.
- */
 export function summarizeSettings(input: SettingsSummaryInput): SettingsSummaries {
   const values: SettingsSummaries["values"] = {}
   const pages: SettingsSummaries["pages"] = {}
@@ -223,7 +201,6 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
       p.quietOutsideWorkingHours && "quiet outside working hours",
       lowerFirst(values["push-device"]),
     ].filter(Boolean)
-    // With push not set up on the server the level promises nothing, so the line says only that.
     pages.notifications =
       input.pushDevice === "server-off"
         ? "Push isn't set up on this server"
@@ -376,11 +353,6 @@ const pickSummaryRow = (row: StreamSummaryRow): StreamSummaryRow => ({
   parentStreamId: row.parentStreamId,
 })
 
-/**
- * Current values worth seeing before opening a page; `stream` adds the
- * stream's own. `overview` also fetches the counts only the overview shows,
- * such as API keys and connected services.
- */
 export function useSettingsSummaries(
   workspaceId: string,
   stream: { streamId: string; type: StreamType; name?: string } | null = null,
@@ -396,9 +368,8 @@ export function useSettingsSummaries(
   const membership = streamId ? memberships.find((row) => row.streamId === streamId) : undefined
   const streamLevel = membership ? (membership.notificationLevel ?? "default") : undefined
   const streamName = stream?.name
-  const streamBootstrap = useCachedStreamBootstrap(workspaceId, streamId)
+  const streamBootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
   const streamMembers = streamBootstrap?.members.length
-  // Archived streams aren't in the store; their own bootstrap holds the row.
   const streamRow = useStreamFromStore(workspaceId, streamId, pickSummaryRow) ?? streamBootstrap?.stream
   const inheritedLevel = useInheritedNotificationLevel(workspaceId, {
     id: streamId,
@@ -407,7 +378,6 @@ export function useSettingsSummaries(
   }).level
   const roster = useCompanionRoster(workspaceId)
   const streamAgentMode = streamRow?.companionMode
-  // Until the roster hydrates the agent is unknown; encrypted streams always run Ariadne.
   const streamAgentName =
     streamRow && (streamRow.e2eEnabled || roster.length > 0)
       ? resolveCompanionSelection(roster, streamRow.companionPersonaId).companionName
@@ -482,8 +452,6 @@ export function useSettingsSummaries(
     streamAgent: streamAgentMode ? { mode: streamAgentMode, name: streamAgentName } : undefined,
     now: new Date(),
   })
-  // Summarizing is cheap, so it runs every render; memoized callers (the quick
-  // switcher's rows) key on `values`, so the same text keeps the same objects.
   const stable = useRef(summaries)
   if (!sameSummaries(stable.current, summaries)) stable.current = summaries
   return stable.current

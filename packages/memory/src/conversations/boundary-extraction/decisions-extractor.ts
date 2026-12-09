@@ -37,7 +37,6 @@ import {
   SUMMARY_STALE_INSTRUCTIONS,
 } from "./config"
 
-/** Question-key prefixes. `::` cannot appear in a prefixed ULID, so a key splits unambiguously. */
 const KEY = {
   placement: "placement",
   secondary: (id: string) => `secondary::${id}`,
@@ -47,25 +46,9 @@ const KEY = {
   move: (id: string) => `move::${id}`,
 }
 
-/** The completeness ladder answers on its own index range; the domain scale is 1-7. */
 const COMPLETENESS_MIN = 1
 const COMPLETENESS_MAX = 7
 
-/**
- * Boundary extraction as typed decisions instead of a prompt.
- *
- * The classification itself — where the message goes, how settled each
- * conversation is, which earlier messages were misplaced — is a set of
- * questions a decision model answers in parallel against one shared state. It
- * cannot write prose, so the words a placement needs are a second call to the
- * prose model, made only when an answer says they are needed: a new
- * conversation always needs a name, and an existing one needs a refreshed
- * "covers:" line only when the model judges the stored one has gone stale.
- *
- * Reached only by workspaces that have not pinned their AI residency
- * (`WorkspaceAIResidencyPolicy`), since the decision model runs in one region
- * only. `ResidencyRoutedBoundaryExtractor` owns that choice.
- */
 export class DecisionsBoundaryExtractor {
   constructor(
     private ai: AI,
@@ -78,8 +61,6 @@ export class DecisionsBoundaryExtractor {
 
     const candidates = context.activeConversations
 
-    // Nothing to choose between: the message opens the stream's first
-    // conversation. Skip the decision call and go straight for its name.
     if (candidates.length === 0) {
       return this.openNewConversation(context, [], 1.0)
     }
@@ -108,9 +89,6 @@ export class DecisionsBoundaryExtractor {
       )
     }
     const primaryId = known.has(placement.choice) ? placement.choice : null
-    // An unoffered choice is an answer we cannot read. Opening a conversation
-    // for the new message is recoverable; dragging older messages into it on
-    // the same unreadable answer is not.
     const reassignments = unoffered ? [] : this.readReassignments(result, context, candidates, primaryId)
     const completeness = this.readCompleteness(result, candidates, primaryId)
 
@@ -185,12 +163,6 @@ export class DecisionsBoundaryExtractor {
     return updates
   }
 
-  /**
-   * An earlier message the model says shares a topic with the new one, but that
-   * sits in a different conversation today, moves to where the new message
-   * landed. `toConversationId: null` means the conversation being opened this
-   * turn, which is why the primary is resolved before this runs.
-   */
   private readReassignments(
     result: DecisionsResult,
     context: ExtractionContext,
@@ -205,8 +177,6 @@ export class DecisionsBoundaryExtractor {
       moves.push({
         messageId,
         toConversationId: primaryId,
-        // Diagnostic provenance only: the field rides the reassignment outbox
-        // event and is never rendered.
         reason: `Same topic as the new message (belief ${belief.toFixed(2)})`,
         confidence: belief,
       })
@@ -214,7 +184,6 @@ export class DecisionsBoundaryExtractor {
     return moves
   }
 
-  /** Recent messages that already sit in one of the candidate conversations, and which one. */
   private placedMessages(context: ExtractionContext, candidates: ConversationSummary[]): Map<string, string> {
     const placed = new Map<string, string>()
     for (const c of candidates) {
@@ -233,12 +202,6 @@ export class DecisionsBoundaryExtractor {
     ]
   }
 
-  /**
-   * The one prose call, for a placement the decisions call already settled: a
-   * summary always, and a title too when the message opens a conversation. Runs
-   * on the boundary component's own model and prompt config, so the two paths
-   * share one knob.
-   */
   private async writeProse(
     context: ExtractionContext,
     messages: Message[],
@@ -286,10 +249,6 @@ export class DecisionsBoundaryExtractor {
       .join("\n")
   }
 
-  /**
-   * The facts every question is asked against. Keys are addressed by the
-   * instructions in `config.ts`, so renaming one is a prompt change.
-   */
   private buildState(context: ExtractionContext, candidates: ConversationSummary[]) {
     const now = context.newMessage.createdAt
     const placed = this.placedMessages(context, candidates)
@@ -373,7 +332,6 @@ export class DecisionsBoundaryExtractor {
     return questions
   }
 
-  /** Scopes a per-conversation question to its subject; each question is answered in isolation. */
   private about(conversation: ConversationSummary, instructions: string): string {
     return `${instructions}\n\nThe conversation is the entry in \`conversations\` with id "${conversation.id}".`
   }

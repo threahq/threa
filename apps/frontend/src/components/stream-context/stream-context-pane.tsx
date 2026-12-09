@@ -18,23 +18,16 @@ import { useStreamGallery } from "./use-stream-gallery"
 interface StreamContextPaneProps {
   workspaceId: string
   streamId: string
-  /** The category filter its id carries, or null for all. */
   filter: string | null
   className?: string
 }
 
-/**
- * A stream's "In this stream" overview as a pane of its own
- * (`context:<streamId>[:<filter>]`), beside the stream it lists.
- */
 export function StreamContextPane({ workspaceId, streamId, filter, className }: StreamContextPaneProps) {
   const { panelId, openPanel, openAtMessage } = usePanel()
   const navigate = useNavigate()
   const inDrawer = useInPaneDrawer()
   const gallery = useStreamGallery()
   const current = useCurrentPane()
-  // The gallery opens from the overview worked in, else the first on show, so a reload keeps it open.
-  // Only one drawer shows at a time, so it always owns it.
   const overviewsOnShow = useDisplayedPanelLayout()
     .columns.flat()
     .map((section) => section.active)
@@ -46,9 +39,6 @@ export function StreamContextPane({ workspaceId, streamId, filter, className }: 
   const changeFilter = (value: Filter) =>
     openPanel(createContextPanelId(streamId, value === "all" ? null : value), { replace: true })
 
-  // One navigation shows the message in its stream's pane (a thread the overview
-  // found it in opens beside). A drawer covers that pane, so it closes in the
-  // same step and Back brings it back.
   const jumpToMessage = (messageId: string, inStreamId = streamId) => openAtMessage(inStreamId, messageId, inDrawer)
 
   return (
@@ -77,7 +67,6 @@ export function StreamContextPane({ workspaceId, streamId, filter, className }: 
         onOpenMemo={(memoId) => navigate(memoDeepLink(workspaceId, memoId))}
         onOpenGallery={gallery.openGallery}
       />
-      {/* Only the pane worked in opens `?smedia=`, so two overviews never open it twice. */}
       {ownsGallery && (
         <StreamContextGallery
           workspaceId={workspaceId}

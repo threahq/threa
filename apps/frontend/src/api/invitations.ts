@@ -31,8 +31,6 @@ export function isInvitationErrorCode(code: string): code is InvitationErrorCode
 
 export const invitationKeys = {
   all: ["invitations"] as const,
-  /** The pending-invitations list for one workspace — the invalidation target
-   *  when an `invitation:*` event lands (workspace-sync). */
   list: (workspaceId: string) => [...invitationKeys.all, workspaceId] as const,
 }
 
@@ -69,12 +67,10 @@ export const invitationsApi = {
     return res.invitation
   },
 
-  /** Public/unauthenticated: look up a /join token's workspace metadata. */
   async lookupLink(token: string): Promise<InvitationLinkLookupResponse> {
     return api.get<InvitationLinkLookupResponse>(`/api/invitations/lookup?token=${encodeURIComponent(token)}`)
   },
 
-  /** Public/unauthenticated: submit an email to claim a /join link. */
   async claimLink(data: ClaimInvitationLinkInput): Promise<ClaimInvitationLinkResponse> {
     return api.post<ClaimInvitationLinkResponse>(`/api/invitations/claim`, data)
   },

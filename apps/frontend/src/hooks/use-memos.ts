@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   archiveMemo,
   deleteMemo,
@@ -14,8 +15,6 @@ import {
 
 export const memoKeys = {
   all: ["memos"] as const,
-  /** Prefix for every search query in one workspace — the invalidation target
-   *  when a `memo:created` event lands (workspace-sync). */
   searches: (workspaceId: string) => [...memoKeys.all, "search", workspaceId] as const,
   search: (workspaceId: string, request: MemoSearchRequest) => [...memoKeys.searches(workspaceId), request] as const,
   detail: (workspaceId: string, memoId: string) => [...memoKeys.all, "detail", workspaceId, memoId] as const,
@@ -38,12 +37,6 @@ export function useMemoDetail(workspaceId: string, memoId: string | null) {
   })
 }
 
-/**
- * Seed the memo's detail cache with the mutation's response and invalidate the
- * search lists so the row reflects the edit/archive/restore (a search list
- * scoped to `status: ['active']` drops an archived memo; an `archived` list
- * gains it). Shared by all three memo mutations.
- */
 function useMemoMutationSettled(workspaceId: string) {
   const queryClient = useQueryClient()
   return (response: MemoDetailResponse) => {
@@ -53,44 +46,36 @@ function useMemoMutationSettled(workspaceId: string) {
 }
 
 export function useUpdateMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: ({ memoId, update }: { memoId: string; update: MemoUpdateRequest }) =>
       updateMemo(workspaceId, memoId, update),
-    onSuccess,
+    showResult,
   })
 }
 
 export function useArchiveMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: (memoId: string) => archiveMemo(workspaceId, memoId),
-    onSuccess,
+    showResult,
   })
 }
 
 export function useUnarchiveMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: (memoId: string) => unarchiveMemo(workspaceId, memoId),
-    onSuccess,
+    showResult,
   })
 }
 
-/**
- * Hard-delete a user-scoped memo (roadmap 6.4). Unlike the other mutations there
- * is no detail response to seed — the row is gone — so drop its detail cache and
- * invalidate the search lists to remove it from view.
- */
 export function useDeleteMemo(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memoId: string) => deleteMemo(workspaceId, memoId),
-    onSuccess: (_result, memoId) => {
+    showResult: (_result, memoId) => {
       queryClient.removeQueries({ queryKey: memoKeys.detail(workspaceId, memoId) })
-      // Drop the deleted memo from cached search lists synchronously so the
-      // explorer never re-selects a now-gone id off a stale list (a 404 refetch +
-      // skeleton flash) before the invalidated search refetch lands.
       queryClient.setQueriesData<MemoSearchResponse>({ queryKey: memoKeys.searches(workspaceId) }, (old) =>
         old ? { ...old, results: old.results.filter((r) => r.memo.id !== memoId) } : old
       )

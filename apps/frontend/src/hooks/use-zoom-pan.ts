@@ -4,17 +4,12 @@ export const ZOOM_MIN = 1
 export const ZOOM_MAX = 8
 export const ZOOM_STEP = 1.5
 export const DOUBLE_ZOOM = 2
-/** Two taps within this window (and 30px) are a double-tap zoom. Consumers that
- *  act on single taps (the gallery chrome toggle) defer past this window so the
- *  first tap of a double-tap never fires their action. */
 export const DOUBLE_TAP_MS = 300
 
 interface UseZoomPanOptions {
   containerRef: RefObject<HTMLElement | null>
   contentRef: RefObject<HTMLElement | null>
   onZoomChange?: (zoomed: boolean) => void
-  /** Called synchronously inside `commit` whenever scale changes.
-   *  Avoids a React-state cascade through the parent during pinch (60fps). */
   onScaleChange?: (scale: number) => void
 }
 
@@ -26,8 +21,6 @@ interface ZoomPanState {
 
 const IDENTITY: ZoomPanState = { scale: 1, tx: 0, ty: 0 }
 
-// Zoom toward an element-local point (measured from the container center).
-// Holds the image-local point under the cursor invariant across the scale change.
 export function zoomToPoint(state: ZoomPanState, newScale: number, px: number, py: number): ZoomPanState {
   const k = newScale / state.scale
   return {
@@ -37,8 +30,6 @@ export function zoomToPoint(state: ZoomPanState, newScale: number, px: number, p
   }
 }
 
-// Clamp translate so the bitmap stays within the container at the given scale.
-// baseW/baseH are the rendered dimensions at scale 1 (post-object-contain fit).
 export function clampTranslate(
   state: ZoomPanState,
   containerW: number,
@@ -57,7 +48,6 @@ export function clampTranslate(
   }
 }
 
-// Derive the object-contain rendered dimensions of an image inside a container.
 export function fitContain(
   naturalW: number,
   naturalH: number,
@@ -113,7 +103,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
         baseSizeRef.current.w,
         baseSizeRef.current.h
       )
-      // At scale 1, translate collapses to 0 — prevents stuck offsets after zoom-out.
       if (clamped.scale <= ZOOM_MIN + 1e-6) {
         clamped.scale = ZOOM_MIN
         clamped.tx = 0
@@ -128,16 +117,11 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
         setIsZoomed(zoomed)
         onZoomChangeRef.current?.(zoomed)
       }
-      // Synchronous fanout — subscribers (e.g. ZoomControls) update without
-      // pulling the gallery through a React-state cascade at 60fps.
       if (clamped.scale !== prevScale) onScaleChangeRef.current?.(clamped.scale)
     },
     [applyTransform]
   )
 
-  // A zoomed viewport can unmount without zooming out (gallery closed while
-  // zoomed). Report the zoom-out so a consumer that outlives it isn't left
-  // believing it is still zoomed.
   useEffect(
     () => () => {
       if (isZoomedRef.current) onZoomChangeRef.current?.(false)
@@ -158,12 +142,9 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     containerSizeRef.current = { w: container.clientWidth, h: container.clientHeight }
     const { w: nw, h: nh } = naturalSizeRef.current
     baseSizeRef.current = fitContain(nw, nh, containerSizeRef.current.w, containerSizeRef.current.h)
-    // Re-clamp against new bounds.
     commit(stateRef.current)
   }, [containerRef, commit])
 
-  // Measure natural dimensions when the content element (an <img>) becomes available
-  // or its src changes.
   useEffect(() => {
     const el = contentRef.current
     if (!el) return
@@ -185,7 +166,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     }
   }, [contentRef, recomputeBase])
 
-  // Track container resize (orientation change, window resize, panel toggle).
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -194,7 +174,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     return () => ro.disconnect()
   }, [containerRef, recomputeBase])
 
-  // Imperative zoom by factor toward a container-local point (defaults to center).
   const zoomBy = useCallback(
     (factor: number, localX?: number, localY?: number) => {
       const cw = containerSizeRef.current.w
@@ -214,15 +193,11 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
   const zoomIn = useCallback(() => zoomBy(ZOOM_STEP), [zoomBy])
   const zoomOut = useCallback(() => zoomBy(1 / ZOOM_STEP), [zoomBy])
 
-  // ── Desktop: wheel (ctrl/meta = zoom, plain = pan when zoomed) ────────────
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
 
     function onWheel(e: WheelEvent) {
-      // Normalise to pixels so line-mode and page-mode mice don't make a single
-      // scroll notch jump from 1× straight to ZOOM_MAX (or pan only 1–3 px).
-      // Line height ≈ 16px, page ≈ a viewport.
       let pxPerUnit = 1
       if (e.deltaMode === 1) pxPerUnit = 16
       else if (e.deltaMode === 2) pxPerUnit = container!.clientHeight
@@ -247,14 +222,12 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
         const current = stateRef.current
         commit({ scale: current.scale, tx: current.tx - dxPx, ty: current.ty - dyPx })
       }
-      // Not zoomed + no modifier: let the browser do nothing (dialog has nothing to scroll).
     }
 
     container.addEventListener("wheel", onWheel, { passive: false })
     return () => container.removeEventListener("wheel", onWheel)
   }, [containerRef, commit])
 
-  // ── Desktop: pointer-drag pan (plain drag when zoomed, or meta/ctrl+drag) ─
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -267,7 +240,7 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     let pointerId = -1
 
     function onPointerDown(e: PointerEvent) {
-      if (e.pointerType === "touch") return // touch goes through the touch handler
+      if (e.pointerType === "touch") return
       if (e.button !== 0) return
       const modifierHeld = e.metaKey || e.ctrlKey
       if (!isZoomedRef.current && !modifierHeld) return
@@ -294,9 +267,7 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
       dragging = false
       try {
         container!.releasePointerCapture(pointerId)
-      } catch {
-        // Pointer may already be released (e.g. after pointercancel).
-      }
+      } catch {}
       container!.style.cursor = ""
       pointerId = -1
     }
@@ -313,7 +284,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     }
   }, [containerRef, commit])
 
-  // ── Mobile: two-finger pinch + one-finger pan when zoomed ─────────────────
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -360,7 +330,7 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
         panStartY = e.touches[0].clientY
         panStartTx = stateRef.current.tx
         panStartTy = stateRef.current.ty
-        e.stopPropagation() // keep carousel swipe handler from treating this as nav
+        e.stopPropagation()
       }
     }
 
@@ -374,8 +344,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
         const cy = ch / 2
         const rawScale = startState.scale * (m.d / startDist)
         const target = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, rawScale))
-        // Zoom anchored at the *initial* midpoint (Figma-like: point under your fingers stays put),
-        // plus pan by the midpoint delta so two-finger drag-during-pinch feels natural.
         const zoomed = zoomToPoint(startState, target, startMidLocalX - cx, startMidLocalY - cy)
         const panDx = m.x - startMidLocalX
         const panDy = m.y - startMidLocalY
@@ -393,7 +361,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     function onTouchEnd(e: TouchEvent) {
       if (pinching && e.touches.length < 2) {
         pinching = false
-        // Snap back any overshoot / settle elastic bounds.
         commit(stateRef.current, { transition: true })
       }
       if (panning && e.touches.length === 0) {
@@ -413,7 +380,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
     }
   }, [containerRef, commit])
 
-  // ── Double-click / double-tap: toggle zoom ────────────────────────────────
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -432,7 +398,6 @@ export function useZoomPan({ containerRef, contentRef, onZoomChange, onScaleChan
       }
     }
 
-    // Touch double-tap (manual detection — no dblclick on iOS with touch-action: none).
     let lastTap = 0
     let lastTapX = 0
     let lastTapY = 0

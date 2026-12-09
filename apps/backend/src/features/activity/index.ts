@@ -1,5 +1,5 @@
 export { ActivityRepository } from "./repository"
-export type { Activity, InsertActivityParams } from "./repository"
+export type { Activity } from "./repository"
 
 export { ActivityService } from "./service"
 export type { ActivityPushResolution, ActivityPushInvalidReason } from "./service"

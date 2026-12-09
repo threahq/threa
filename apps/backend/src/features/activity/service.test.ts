@@ -80,11 +80,8 @@ function fakeActivity(context: Record<string, unknown>): Activity[] {
 
 function setupService() {
   spyOn(dbModule, "withClient").mockImplementation(async (_pool: any, fn: any) => fn({} as any))
-  // Born-read lookups default to "no resolvable message event / nobody caught
-  // up", so recipients insert unread as before; born-read tests override these.
   spyOn(StreamEventRepository, "findByMessageId").mockResolvedValue(null)
   spyOn(streamsBarrel, "usersReadThroughEffective").mockResolvedValue(new Set())
-  // Every candidate holds browse, so public streams read without membership.
   spyOn(workspacesBarrel, "findUserIdsWithoutBrowse").mockResolvedValue(new Set())
 
   return new ActivityService({ pool: {} as any })
@@ -102,7 +99,6 @@ describe("ActivityService author name resolution", () => {
     spyOn(StreamRepository, "findById").mockResolvedValue(stream)
     spyOn(StreamMemberRepository, "list").mockResolvedValue([{ memberId: TARGET_USER_ID }] as any)
     spyOn(resolveNotificationLevelsForStream as any, "call" as any)
-    // Mock resolveNotificationLevelsForStream — it's a standalone function, so mock the module import
     const resolveModule = await import("../streams")
     spyOn(resolveModule, "resolveNotificationLevelsForStream").mockResolvedValue([
       { memberId: TARGET_USER_ID, effectiveLevel: NotificationLevels.ACTIVITY },
@@ -236,11 +232,7 @@ describe("ActivityService born-read for already-read recipients", () => {
       { memberId: BEHIND_USER_ID, effectiveLevel: NotificationLevels.ACTIVITY },
     ] as any)
     spyOn(UserRepository, "findById").mockResolvedValue({ id: USER_ID, name: "Alice" } as any)
-
-    // The message resolves to sequence 50; TARGET has read through it, BEHIND hasn't.
     ;(StreamEventRepository.findByMessageId as any).mockResolvedValue({ id: "evt_msg", sequence: 50n })
-    // Born-read reads the EFFECTIVE frontier (read cutover): read-state row
-    // first, membership fallback for absent rows — same candidate universe.
     ;(streamsBarrel.usersReadThroughEffective as any).mockResolvedValue(new Set([TARGET_USER_ID]))
 
     let captured: { userIds?: string[]; readUserIds?: ReadonlySet<string> } = {}
@@ -397,7 +389,6 @@ describe("ActivityService.processReactionAdded", () => {
       actorType: AuthorTypes.USER,
     })
 
-    // MUTED → no author notification. Self-row still created.
     expect(calls).toHaveLength(1)
     expect(calls[0].isSelf).toBe(true)
   })
@@ -431,10 +422,8 @@ describe("ActivityService mention extraction", () => {
 
   it("creates mention activities from resolved user ids on mention nodes, deduped (INV-64)", async () => {
     const service = setupService()
-    // Public stream → filterByAccess passes all candidates without a member lookup.
     spyOn(StreamRepository, "findById").mockResolvedValue(fakeStream({ visibility: Visibilities.PUBLIC }))
     const findBySlugs = spyOn(UserRepository, "findBySlugs").mockResolvedValue([] as any)
-    // The mention id is validated against the workspace before it can notify (INV-8).
     spyOn(UserRepository, "findByIds").mockResolvedValue([{ id: TARGET_USER_ID }] as any)
     spyOn(UserRepository, "findById").mockResolvedValue({ id: USER_ID, name: "Alice" } as any)
     const insertBatch = spyOn(ActivityRepository, "insertBatch").mockImplementation(async (_db: any, params: any) =>
@@ -448,12 +437,10 @@ describe("ActivityService mention extraction", () => {
       actorId: USER_ID,
       actorType: AuthorTypes.USER,
       contentMarkdown: "hey @target and @target",
-      // Same id mentioned twice → deduped to a single activity row.
       contentJson: mentionDoc(TARGET_USER_ID, TARGET_USER_ID),
     })
 
     expect(activities).toHaveLength(1)
-    // No slug lookup — the mention node's id is the authoritative reference.
     expect(findBySlugs).not.toHaveBeenCalled()
     expect(insertBatch.mock.calls[0][1]).toMatchObject({
       workspaceId: WORKSPACE_ID,
@@ -526,7 +513,6 @@ describe("ActivityService mention extraction", () => {
       },
     })
 
-    // The actor is excluded; the remaining direct member gets the mention row.
     expect(insertBatch.mock.calls[0][1]).toMatchObject({
       userIds: [TARGET_USER_ID],
       activityType: ActivityTypes.MENTION,

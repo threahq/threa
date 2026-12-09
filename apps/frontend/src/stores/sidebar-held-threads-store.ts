@@ -1,11 +1,5 @@
 import { useSyncExternalStore } from "react"
 
-// Threads the sidebar has shown in an automatic section this page load, per
-// workspace. A held thread keeps its row after it's read, so reading one never
-// pulls it out from under the viewer; it leaves when released (the row's Clear)
-// or on reload. Page-scoped on purpose: the sidebar unmounts on mobile, and the
-// hold must outlive that.
-
 const EMPTY: ReadonlySet<string> = new Set()
 const held = new Map<string, ReadonlySet<string>>()
 const listeners = new Set<() => void>()
@@ -14,7 +8,6 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-/** Hold these threads; notifies only when one is new. */
 export function holdSidebarThreads(workspaceId: string, threadIds: Iterable<string>): void {
   const current = held.get(workspaceId) ?? EMPTY
   let next: Set<string> | null = null

@@ -52,7 +52,7 @@ function isSpawnRuntimeOption(value: unknown): value is SpawnRuntimeOption {
   return true
 }
 
-/** Ask harnessd which runtimes it knows and which of them this machine has. No harness = nothing spawnable. */
+/** Asks harnessd which runtimes this machine has. Without harnessd, nothing is spawnable. */
 export function listSpawnRuntimes(options: ListSpawnRuntimesOptions = {}): ListSpawnRuntimesResult {
   const entrypoint = options.entrypoint ?? harnessDaemonEntrypoint()
   if (!(options.exists ?? existsSync)(entrypoint)) return { ok: true, runtimes: [] }
@@ -83,11 +83,7 @@ export function listSpawnRuntimes(options: ListSpawnRuntimesOptions = {}): ListS
   }
 }
 
-/**
- * Resolved once per process, like model suggestions: a runtime installed later
- * shows up with the next session. A failed lookup is reported once and stays
- * empty rather than re-running harnessd on every capability build.
- */
+/** Resolves once per process; a failed lookup is reported once and stays empty. */
 export function spawnRuntimesResolver(
   onError: (error: string) => void,
   options: ListSpawnRuntimesOptions = {}

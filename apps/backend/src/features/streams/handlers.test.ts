@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test"
 import type { LinkPreviewSummary } from "@threahq/types"
 import type { Request, Response } from "express"
 import type { StreamEvent } from "./event-repository"
@@ -8,6 +8,7 @@ import type { StreamService } from "./service"
 import * as agentsBarrel from "../agents"
 import { StreamPreviewHistoryService } from "./preview-history-service"
 import { readAuditSubjects } from "../access-log"
+import { UserE2eKeysRepository } from "../user-e2e-keys"
 
 function createMessageEvent(messageId: string): StreamEvent {
   return {
@@ -70,8 +71,6 @@ describe("createStreamHandlers.previewHistory", () => {
         { body: { streamIds: results.map((r) => r.streamId) }, workspaceId: "ws_1", user: { id: "usr_1" } } as Request,
         res
       )
-      // A refused id must never read as a subject of the successful read: the
-      // delivered-but-empty stream stays a subject, the refusals are denials.
       expect(readAuditSubjects(res)).toEqual([
         { type: "stream", id: "stream_ok", fromSeq: 2, toSeq: 10 },
         { type: "stream", id: "stream_empty" },
@@ -227,20 +226,14 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
   let assertSpy: ReturnType<typeof spyOn<typeof agentsBarrel, "assertAssignablePersona">>
 
   beforeEach(() => {
-    // A persona-less scratchpad create resolves the default and pins it. The
-    // spies are shared across tests (bun returns the same instance) — clear them.
     resolveSpy = spyOn(agentsBarrel, "resolveDefaultPersona")
     resolveSpy.mockClear()
     resolveSpy.mockResolvedValue({ id: "persona_system_ariadne", status: "active" } as never)
-    // An explicit client-supplied pin is validated against the caller before
-    // create; default-allow so the non-personal-persona paths keep passing.
     assertSpy = spyOn(agentsBarrel, "assertAssignablePersona")
     assertSpy.mockClear()
     assertSpy.mockResolvedValue(undefined)
   })
 
-  // The barrel spies replace live `../agents` bindings that sibling suites
-  // (service.test.ts) call for real — restore them so the mock never leaks.
   afterEach(() => {
     resolveSpy.mockRestore()
     assertSpy.mockRestore()
@@ -257,6 +250,38 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
     expect(create).not.toHaveBeenCalled()
   })
 
+  it("should reject an e2e scratchpad create and never create when ownerKeyId is another user's or revoked", async () => {
+    const create = mock(async () => ({ id: "stream_sp" }))
+    const getByKeyId = spyOn(UserE2eKeysRepository, "getByKeyId")
+    try {
+      const handlers = makeHandlers({ create: create as unknown as StreamService["create"] })
+      const keys = {
+        foreign: { keyId: "uk_1", userId: "user_other", revokedAt: null },
+        revoked: { keyId: "uk_1", userId: "user_owner", revokedAt: new Date("2026-12-01T00:00:00.000Z") },
+      }
+      const outcomes: Record<string, unknown> = {}
+      for (const [name, key] of Object.entries(keys)) {
+        getByKeyId.mockResolvedValueOnce(key as never)
+        outcomes[name] = await handlers
+          .create(makeCreateReq({ type: "scratchpad", e2eEnabled: true, e2eOwnerKeyId: "uk_1" }), makeRes().res)
+          .then(
+            () => "created",
+            (error: { status?: number; code?: string }) => ({ status: error.status, code: error.code })
+          )
+      }
+
+      expect({ outcomes, created: create.mock.calls.length }).toEqual({
+        outcomes: {
+          foreign: { status: 400, code: "E2E_KEY_INVALID" },
+          revoked: { status: 400, code: "E2E_KEY_INVALID" },
+        },
+        created: 0,
+      })
+    } finally {
+      getByKeyId.mockRestore()
+    }
+  })
+
   it("pins the resolved default persona when a scratchpad is created with no explicit pick", async () => {
     const create = mock(async (_params: { companionPersonaId?: string }) => ({ id: "stream_sp" }))
     resolveSpy.mockResolvedValue({ id: "persona_pinned_default", status: "active" } as never)
@@ -265,8 +290,6 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
 
     await handlers.create(makeCreateReq({ type: "scratchpad" }), res)
 
-    // The default is resolved ONCE at create (creator's pref → workspace → Ariadne)
-    // and the concrete id is pinned — later default changes never touch this stream.
     expect(resolveSpy).toHaveBeenCalledWith({}, "ws_1", "user_owner")
     expect(create.mock.calls[0]![0].companionPersonaId).toBe("persona_pinned_default")
   })
@@ -323,13 +346,6 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
   })
 
   describe("binds the context bag to the aside", () => {
-    const viewport = (streamId: string) => ({
-      kind: "viewport",
-      streamId,
-      visibleMessageIds: ["msg_1"],
-      capturedAt: "2026-08-21T10:00:00.000Z",
-    })
-
     it("rejects an aside whose bag carries a non-aside intent and never creates", async () => {
       const create = mock(async () => ({ id: "stream_aside" }))
       const handlers = makeHandlers({ create: create as unknown as StreamService["create"] })
@@ -406,8 +422,6 @@ describe("createStreamHandlers.markAsRead — access without membership", () => 
 
     await handlers.markAsRead(makeReq(), res)
 
-    // Access (not membership) gates the read: a viewer who inherits thread
-    // access from the root (INV-62) gets an activity-only read, not a 404.
     expect(captured.status).not.toBe(404)
     expect(captured.body).toEqual({
       membership: null,
@@ -442,12 +456,186 @@ describe("createStreamHandlers.markAsRead — access without membership", () => 
       res
     )
 
-    // Access (not membership) gates the unread (INV-62): null membership is a
-    // successful standalone-frontier regress, not a 404.
     expect(captured.status).not.toBe(404)
     expect(captured.body).toEqual({
       membership: null,
       readState: { lastReadEventId: "evt_0", lastReadSequence: "0", lastReadAt: null },
+    })
+  })
+})
+
+describe("createStreamHandlers.list — query filters", () => {
+  async function listWith(query: Record<string, string | string[]>) {
+    const calls: unknown[] = []
+    const handlers = createStreamHandlers({
+      streamService: {
+        list: async (_workspaceId: string, _userId: string, filters: unknown) => {
+          calls.push(filters)
+          return [{ id: "stream_listed" }]
+        },
+      },
+    } as unknown as Parameters<typeof createStreamHandlers>[0])
+    let body: unknown
+    const res = {
+      json(payload: unknown) {
+        body = payload
+        return res
+      },
+    } as unknown as Response
+    await handlers.list({ user: { id: "user_1" }, workspaceId: "ws_1", query } as unknown as Request, res)
+    return { filters: calls[0] ?? "not queried", body }
+  }
+
+  it("hands the repository known stream types and archive statuses, and answers nothing when only unknown types were asked for", async () => {
+    const listed = { streams: [{ id: "stream_listed" }] }
+
+    expect({
+      none: await listWith({}),
+      emptyType: await listWith({ stream_type: "" }),
+      oneType: await listWith({ stream_type: "dm" }),
+      mixedTypes: await listWith({ stream_type: ["channel", "bogus"] }),
+      unknownTypes: await listWith({ stream_type: ["bogus", "nope"] }),
+      mixedStatuses: await listWith({ status: ["archived", "bogus"] }),
+      unknownStatus: await listWith({ status: "bogus" }),
+    }).toEqual({
+      none: { filters: { types: undefined, archiveStatus: undefined }, body: listed },
+      emptyType: { filters: { types: undefined, archiveStatus: undefined }, body: listed },
+      oneType: { filters: { types: ["dm"], archiveStatus: undefined }, body: listed },
+      mixedTypes: { filters: { types: ["channel"], archiveStatus: undefined }, body: listed },
+      unknownTypes: { filters: "not queried", body: { streams: [] } },
+      mixedStatuses: { filters: { types: undefined, archiveStatus: ["archived"] }, body: listed },
+      unknownStatus: { filters: { types: undefined, archiveStatus: [] }, body: listed },
+    })
+  })
+})
+
+describe("createStreamHandlers.bootstrap", () => {
+  const T0 = new Date("2026-12-08T10:00:00.000Z")
+  const T1 = new Date("2026-12-08T10:01:00.000Z")
+
+  type Thread = { threadId: string; replyCount: number }
+
+  function makeBootstrap(
+    stream: { id: string; type: string; parentStreamId: string | null },
+    options: { readsDocWithoutGrant?: boolean; threads?: Map<string, Thread> } = {}
+  ) {
+    const threads = options.threads ?? new Map<string, Thread>()
+    const streamService = {
+      validateStreamAccess: mock(async () => stream),
+      readsDocWithoutGrant: mock(async () => options.readsDocWithoutGrant ?? true),
+      getStreamToolPolicy: mock(async () => null),
+      getMembers: mock(async () => {
+        setSystemTime(T1)
+        return [{ memberId: "usr_member" }]
+      }),
+      getBotMemberIds: mock(async () => ["bot_member"]),
+      getMembership: mock(async () => null),
+      getViewerReadState: mock(async () => null),
+      findArchivedAncestor: mock(async () => ({ streamId: "stream_host", archivedAt: T0 })),
+      getEffectiveUnreadSummary: mock(async () => ({ unreadCount: 0, totalCount: 0 })),
+      getViewerThreads: mock(async (_workspaceId: string, _stream: unknown, _userId: string, scope?: string[]) => ({
+        threadDataMap: new Map([...threads].filter(([anchorId]) => !scope || scope.includes(anchorId))),
+        threadSummaryMap: new Map(),
+      })),
+    }
+    const streamConnectionService = {
+      listConnectedWorkspaces: mock(async () => [{ workspaceId: "ws_partner", name: "Partner" }]),
+    }
+    const handlers = createStreamHandlers({
+      pool: {},
+      streamService,
+      eventService: {
+        getLatestSequence: mock(async () => 9n),
+        listEvents: mock(async () => []),
+        enrichBootstrapEvents: mock(async (events: unknown[]) => events),
+      },
+      linkPreviewService: {},
+      botRuntimeService: {
+        findLatestPresences: mock(async () => new Map()),
+        findActivePiRemoteSessionsForBotsInStream: mock(async () => new Map()),
+      },
+      commandAvailabilityService: { listStreamCommands: mock(async () => []) },
+      workspaceIntegrationService: { getAvailableToolCategories: mock(async () => []) },
+      streamConnectionService,
+    } as unknown as Parameters<typeof createStreamHandlers>[0])
+
+    async function run(query: Record<string, string> = {}): Promise<Record<string, unknown>> {
+      let body = ""
+      const res = {
+        locals: {},
+        type() {
+          return res
+        },
+        send(sent: string) {
+          body = sent
+          return res
+        },
+      }
+      await handlers.bootstrap(
+        {
+          user: { id: "usr_viewer" },
+          workspaceId: "ws_1",
+          params: { streamId: stream.id },
+          query,
+        } as unknown as Request,
+        res as unknown as Response
+      )
+      return (JSON.parse(body) as { data: Record<string, unknown> }).data
+    }
+
+    return { run, streamService, streamConnectionService }
+  }
+
+  beforeEach(() => {
+    spyOn(agentsBarrel, "fetchStreamBag").mockResolvedValue({ bag: null, refs: [] } as never)
+  })
+
+  afterEach(() => {
+    setSystemTime()
+    mock.restore()
+  })
+
+  it("should stamp snapshotAt no later than the first bootstrap query starts", async () => {
+    const { run } = makeBootstrap({ id: "stream_channel", type: "channel", parentStreamId: null })
+    setSystemTime(T0)
+
+    const body = await run()
+
+    expect(body.snapshotAt).toBe(T0.toISOString())
+  })
+
+  it("should hide the host and members from a grant-only reader's stream bootstrap", async () => {
+    const { run, streamService, streamConnectionService } = makeBootstrap(
+      { id: "stream_doc", type: "doc", parentStreamId: "stream_host" },
+      { readsDocWithoutGrant: false }
+    )
+
+    const body = await run()
+
+    expect({
+      members: body.members,
+      botMemberIds: body.botMemberIds,
+      connectedWorkspaces: body.connectedWorkspaces,
+      archivedAncestor: body.archivedAncestor,
+      hostReads:
+        streamService.getMembers.mock.calls.length +
+        streamService.getBotMemberIds.mock.calls.length +
+        streamService.findArchivedAncestor.mock.calls.length +
+        streamConnectionService.listConnectedWorkspaces.mock.calls.length,
+    }).toEqual({ members: [], botMemberIds: [], connectedWorkspaces: [], archivedAncestor: null, hostReads: 0 })
+  })
+
+  it("should return threadStates for a thread whose parent is behind the cursor when syncMode is append", async () => {
+    const { run } = makeBootstrap(
+      { id: "stream_channel", type: "channel", parentStreamId: null },
+      { threads: new Map([["msg_behind_cursor", { threadId: "stream_thread", replyCount: 3 }]]) }
+    )
+
+    const body = await run({ after: "5" })
+
+    expect({ syncMode: body.syncMode, threadStates: body.threadStates }).toEqual({
+      syncMode: "append",
+      threadStates: [{ anchorId: "msg_behind_cursor", threadId: "stream_thread", replyCount: 3, threadSummary: null }],
     })
   })
 })

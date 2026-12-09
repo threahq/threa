@@ -12,7 +12,6 @@ import { createBridgeTestDatabase, SYNTHETIC_SLACK, SYNTHETIC_TENANT_ID } from "
 import { startFakeSlack, type FakeSlack } from "../support/fake-slack"
 import { routeSyntheticWorkspace, syntheticToken, SYNTHETIC_TEAM_URL } from "../support/synthetic-workspace"
 
-/** The user the synthetic workspace's `auth.test` names. */
 const INSTALLER = "U0SYNTHA1"
 
 describe("install:token", () => {

@@ -1,14 +1,3 @@
-/**
- * The `follow_up` arm of the "In this stream" index, against a real schema.
- *
- * The row's status and scheduled time are NOT stored on the projection — they
- * are joined live from `agent_follow_ups` — and its deep link comes from a
- * payload-key join on `stream_events`. A fake Querier cannot tell either join
- * from a column that does not exist (INV-68), and the failure it would hide is
- * the one this whole arm exists to avoid: a cancelled follow-up still reading
- * `pending` in the panel.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"
@@ -28,9 +17,6 @@ describe("follow-up context index against the real schema", () => {
   let contextService: ReturnType<typeof createStreamContextService>
 
   const wsId = workspaceId()
-  // Relative, not a literal: a fixed instant goes stale the day it passes, and
-  // then the firing worker fires this row before the cancel test reaches it —
-  // `cancel` no-ops on a fired follow-up and the suite starts failing on a date.
   const scheduledFor = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
   let ownerId: string
   let channelId: string
@@ -90,7 +76,6 @@ describe("follow-up context index against the real schema", () => {
       contextRefs: [],
     })
 
-    // A third category, so `categories` has something to exclude.
     await StreamContextRepository.insertMany(pool, [
       {
         id: streamContextItemId(),

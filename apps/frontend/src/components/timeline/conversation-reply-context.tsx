@@ -6,21 +6,12 @@ export interface ConversationReplyData {
 }
 
 interface ConversationReplyContextValue {
-  /** Arm the composer with a conversation to file the next send into — called by message actions */
   triggerReplyInConversation: (data: ConversationReplyData) => void
-  /** Register the composer's handler */
   registerHandler: (handler: (data: ConversationReplyData) => void) => () => void
 }
 
 const ConversationReplyCtx = createContext<ConversationReplyContextValue | null>(null)
 
-/**
- * Relays "Reply in conversation" from a message row to the stream composer
- * (mirrors QuoteReplyProvider). Unlike quote reply, nothing is inserted into
- * the body: the composer holds the conversation as a pending send directive
- * (`{ intent: "existing" }`) and shows a dismissible strip, so the next send
- * files into the conversation and its provenance chip renders instantly.
- */
 export function ConversationReplyProvider({ children }: { children: ReactNode }) {
   const handlerRef = useRef<((data: ConversationReplyData) => void) | null>(null)
 

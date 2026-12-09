@@ -28,25 +28,18 @@ import { useSaveMessage, useSavedForMessage } from "@/hooks/use-saved"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { cn } from "@/lib/utils"
 
-/** How long the copied checkmark stands in for the link icon. */
 const COPIED_FEEDBACK_MS = 1500
-/** Window after a long press in which the synthetic click it produces is ignored. */
 const SYNTHETIC_CLICK_SUPPRESS_MS = 700
 
 export interface SearchRowMenuTarget {
   workspaceId: string
-  /** What the row is, for the drawer's heading. */
   title: string
-  /** Where the row itself navigates; also the link Copy link writes. */
   openHref: string
   openLabel: string
   streamId: string
   streamLabel: string
-  /** The message Save for later saves; null on a row that matched on its topic or memos alone. */
   messageId: string | null
-  /** Set on a row inside a conversation: More like this / Drop name it. */
   conversationId: string | null
-  /** Absent while refining is unavailable (no query). */
   onRefine?: (refine: SearchRefinement) => void
 }
 
@@ -56,7 +49,6 @@ interface RowMenuItem {
   icon: LucideIcon
   href?: string
   onSelect?: () => void
-  /** Keeps the menu open so the item can confirm in place (INV-63). */
   keepOpen?: boolean
   separatorBefore?: boolean
   disabled?: boolean
@@ -67,7 +59,6 @@ export interface SearchRowMenuState {
   setMenuOpen: (open: boolean) => void
   drawerOpen: boolean
   setDrawerOpen: (open: boolean) => void
-  /** Spread on the row: right-click for a mouse, long press for a finger. */
   rowHandlers: {
     onContextMenu: (event: React.MouseEvent) => void
     onClickCapture: (event: React.MouseEvent) => void
@@ -78,18 +69,11 @@ export interface SearchRowMenuState {
   }
 }
 
-/**
- * Opening state for one row's actions: the ⋮ dropdown and its right-click twin
- * for a mouse, the long-press drawer for a finger. The row owns the state so the
- * whole row is the gesture target, not just the button.
- */
 export function useSearchRowMenu(): SearchRowMenuState {
   const touchCapable = useTouchCapable()
   const [menuOpen, setMenuOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
-  // A time window, not a latch: a hold that produces no synthetic click (drawer
-  // dismissed, touchcancel, scrolled away) must not swallow the next real tap.
   const suppressClicksUntilRef = useRef(0)
   const openDrawer = useCallback(() => {
     suppressClicksUntilRef.current = Date.now() + SYNTHETIC_CLICK_SUPPRESS_MS
@@ -97,17 +81,12 @@ export function useSearchRowMenu(): SearchRowMenuState {
   }, [])
   const longPress = useLongPress({ onLongPress: openDrawer, enabled: touchCapable })
 
-  // The row is a link, so the hold's synthetic click has to die before it
-  // reaches the anchor — capture, not bubble.
   const onClickCapture = useCallback((event: React.MouseEvent) => {
     if (Date.now() >= suppressClicksUntilRef.current) return
     event.preventDefault()
     event.stopPropagation()
   }, [])
 
-  // Linux and macOS fire contextmenu on mousedown, so a menu mounted right away
-  // sits under the still-held button and its first item takes the release as a
-  // click (Radix selects on pointerup). Open once the button is up instead.
   const openOnMouseUpRef = useRef<(() => void) | null>(null)
   useEffect(
     () => () => {
@@ -157,11 +136,6 @@ export function useSearchRowMenu(): SearchRowMenuState {
   }
 }
 
-/**
- * The actions of one result row, in two presentations over one list of items: a
- * dropdown behind the ⋮ (and the row's right-click) for a mouse, a bottom sheet
- * for a long press. Both carry every item.
- */
 export function SearchRowMenu({
   target,
   state,
@@ -282,10 +256,6 @@ function RowMenuDrawerItems({ target, onClose }: { target: SearchRowMenuTarget; 
   )
 }
 
-/**
- * The row's actions, declared once for both presentations. Only mounted while a
- * menu is open, so the saved lookup and the save mutation cost nothing per row.
- */
 function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
   const { workspaceId, openHref, messageId, conversationId, onRefine } = target
   const [copied, setCopied] = useState(false)
@@ -313,8 +283,6 @@ function useRowMenuItems(target: SearchRowMenuTarget): RowMenuItem[] {
 
   const items: RowMenuItem[] = [{ id: "open", label: target.openLabel, icon: ArrowUpRight, href: openHref }]
 
-  // Open lands on the matched message; this is the stream itself. Identical only
-  // on a row with nothing to anchor to, and then it is not worth an item.
   const streamHref = `/w/${workspaceId}/s/${target.streamId}`
   if (streamHref !== openHref) {
     items.push({ id: "stream", label: `Show in ${target.streamLabel}`, icon: Hash, href: streamHref })

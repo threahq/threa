@@ -1,5 +1,4 @@
 export * from "./types"
-export * from "./suggestion-plugin"
 export * from "./suggestion-list"
 export * from "./mention-extension"
 export * from "./mention-list"

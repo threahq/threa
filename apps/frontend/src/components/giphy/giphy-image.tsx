@@ -4,29 +4,17 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 interface GiphyImageProps {
-  /** Giphy CDN URL of the GIF to render. */
   url: string
   title?: string
   className?: string
-  /** Intrinsic pixel size of the rendition, when known. Used to reserve an
-   *  aspect-ratio box before the GIF decodes so the timeline doesn't reflow. */
   width?: number
   height?: number
 }
 
-// A transient CDN/network blip must not leave a GIF permanently broken until the
-// user reloads the page. On error we refetch a few times with exponential
-// backoff, cache-busting each attempt so the browser issues a fresh request
-// instead of reusing the failed response. After the attempts are exhausted we
-// show a manual retry affordance, and we retry automatically when connectivity
-// returns — both of which start a fresh backoff cycle.
 const MAX_RETRIES = 5
 const RETRY_BASE_MS = 500
-/** Reserved height (px, = Tailwind h-48) for a GIF whose dimensions we don't
- *  know, so its row never collapses to ~0 and pop open on decode. */
 const FALLBACK_HEIGHT_CLASS = "h-48"
 
-/** Append a cache-busting param so a reload forces a fresh CDN fetch. */
 function withReloadParam(url: string, token: number): string {
   if (token === 0) return url
   try {
@@ -38,28 +26,9 @@ function withReloadParam(url: string, token: number): string {
   }
 }
 
-/**
- * Renders a GIF straight from Giphy's CDN with the required GIPHY attribution
- * mark. Shared by the composer node view and the timeline renderer so the embed
- * looks the same wherever it appears. Failed loads are retried with backoff so a
- * transient CDN hiccup doesn't drop the asset until the next page refresh.
- */
 export function GiphyImage({ url, title, className, width, height }: GiphyImageProps) {
-  // Reserve the GIF's box before its bytes decode, so loading it never shifts
-  // the messages below — the "GIF loads in collapsed then opens" report.
-  //   - Dimensions known (picker inserts; new `giphy:` refs carry `?w=&h=`):
-  //     pin width/height + an explicit aspect-ratio (height-capped) so the GIF
-  //     lands at its true size with no reflow.
-  //   - Dimensions unknown (legacy embeds): there is no aspect to reserve, so
-  //     fix the HEIGHT — the same trick the image link-preview uses (`h-32`) —
-  //     and let only the width fill in on decode. The row height is stable from
-  //     first paint; the GIF fills in horizontally instead of expanding down.
   const hasDimensions = typeof width === "number" && typeof height === "number" && width > 0 && height > 0
-  // Monotonic token: drives the <img> key and cache-bust param so every reload
-  // is a genuinely fresh request rather than a reuse of the failed response.
   const [reloadToken, setReloadToken] = useState(0)
-  // Auto-retries used in the current cycle, capped at MAX_RETRIES. Reset to 0
-  // when the user taps retry or connectivity returns, so each is a full cycle.
   const [retries, setRetries] = useState(0)
   const [failed, setFailed] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -71,8 +40,6 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
     }
   }
 
-  // Reset retry state whenever the GIF source changes, and clear any pending
-  // retry on unmount.
   useEffect(() => {
     setReloadToken(0)
     setRetries(0)
@@ -80,7 +47,6 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
     return clearTimer
   }, [url])
 
-  // When connectivity returns, give an exhausted GIF a fresh backoff cycle.
   useEffect(() => {
     if (!failed) return
     const onOnline = () => {

@@ -18,7 +18,6 @@ let currentPrefs: { blockquoteCollapseEnabled?: boolean; blockquoteCollapseThres
   blockquoteCollapseThreshold: DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD,
 }
 
-// JSDOM has no layout, so the rendered-height measurement is supplied here.
 let measure: lineMeasureModule.MeasuredLines = { lineCount: 1, lineHeightPx: 20 }
 
 function buildPreferencesContext() {
@@ -52,7 +51,6 @@ function renderQuoteReply(ui: React.ReactElement, messageId = "msg_container", w
   return queryClient
 }
 
-/** Inline `max-height` clamp the collapsed body carries, if any. */
 function clampStyle(): string | undefined {
   const el = document.querySelector<HTMLElement>('[style*="max-height"]')
   return el?.style.maxHeight || undefined
@@ -162,16 +160,12 @@ describe("QuoteReplyBlock collapse behavior", () => {
       "msg_nested_card"
     )
 
-    // Both quoted bodies and authors survive the nesting.
     expect(screen.getByText("Outer reply text.")).toBeInTheDocument()
     expect(screen.getByText("Inner reply text.")).toBeInTheDocument()
     expect(screen.getByText("Bea")).toBeInTheDocument()
 
-    // Only the outermost card carries the leading Quote glyph; the nested rail
-    // drops it so the heavy card chrome doesn't repeat at every level.
     expect(document.querySelectorAll(".lucide-quote")).toHaveLength(1)
 
-    // The single card fill belongs to the outer block; the nested rail has none.
     expect(document.querySelectorAll(".bg-muted\\/30")).toHaveLength(1)
   })
 })

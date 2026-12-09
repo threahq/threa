@@ -1,12 +1,3 @@
-/**
- * Integration tests for stream persona participation tracking.
- *
- * Tests verify that:
- * 1. Persona participation is recorded when a persona sends a message
- * 2. Participation recording is idempotent (only first message creates record)
- * 3. Search can filter by persona participation
- */
-
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { EventService } from "../../src/features/messaging"
@@ -30,7 +21,6 @@ describe("Stream Persona Participants", () => {
   })
 
   beforeEach(async () => {
-    // Clean up test data between tests
     await pool.query("DELETE FROM stream_persona_participants")
     await pool.query("DELETE FROM messages")
     await pool.query("DELETE FROM stream_events")
@@ -45,14 +35,12 @@ describe("Stream Persona Participants", () => {
       const testWorkspaceId = workspaceId()
       const testPersonaId = personaId()
 
-      // Create a stream first
       await pool.query(
         `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
          VALUES ($1, $2, 'scratchpad', 'private', $3)`,
         [testStreamId, testWorkspaceId, userId()]
       )
 
-      // Send a message as persona
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: testStreamId,
@@ -61,7 +49,6 @@ describe("Stream Persona Participants", () => {
         ...testMessageContent("Hello from persona!"),
       })
 
-      // Verify participation was recorded
       const hasParticipated = await StreamPersonaParticipantRepository.hasParticipated(
         pool,
         testWorkspaceId,
@@ -76,14 +63,12 @@ describe("Stream Persona Participants", () => {
       const testWorkspaceId = workspaceId()
       const testPersonaId = personaId()
 
-      // Create a stream first
       await pool.query(
         `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
          VALUES ($1, $2, 'scratchpad', 'private', $3)`,
         [testStreamId, testWorkspaceId, userId()]
       )
 
-      // Send multiple messages as the same persona
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: testStreamId,
@@ -108,7 +93,6 @@ describe("Stream Persona Participants", () => {
         ...testMessageContent("Third message"),
       })
 
-      // Verify only one participation record exists
       const { rows } = await pool.query(`SELECT persona_id FROM stream_persona_participants WHERE stream_id = $1`, [
         testStreamId,
       ])
@@ -122,7 +106,6 @@ describe("Stream Persona Participants", () => {
       const workosUserId = userId()
       const testPersonaId = personaId()
 
-      // Create 2 streams - user is member of both
       const stream1 = streamId()
       const stream2 = streamId()
       await WorkspaceRepository.insert(pool, {
@@ -146,7 +129,6 @@ describe("Stream Persona Participants", () => {
         ])
       }
 
-      // Persona only participates in stream1
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: stream1,
@@ -155,7 +137,6 @@ describe("Stream Persona Participants", () => {
         ...testMessageContent("Persona in stream 1"),
       })
 
-      // User sends message in both streams (for search content)
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: stream1,
@@ -172,14 +153,12 @@ describe("Stream Persona Participants", () => {
         ...testMessageContent("User in stream 2"),
       })
 
-      // Get accessible streams with persona filter
       const streamsWithPersona = await SearchRepository.getAccessibleStreamsWithMembers(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
         userIds: [testPersonaId],
       })
 
-      // Only stream1 should be returned (where persona participated)
       expect(streamsWithPersona).toHaveLength(1)
       expect(streamsWithPersona).toContain(stream1)
       expect(streamsWithPersona).not.toContain(stream2)

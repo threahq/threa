@@ -4,6 +4,8 @@ import {
   renderLoginPage,
   decodeAndSanitizeRedirectState,
   displayNameFromWorkos,
+  loginPageQuerySchema,
+  validateRequest,
   type SessionCookies,
   type StubAuthService,
 } from "@threahq/backend-common"
@@ -12,6 +14,12 @@ import type { WorkspaceService } from "../features/workspaces"
 import type { StreamService } from "../features/streams"
 import type { InvitationService } from "../features/invitations"
 import { HttpError } from "../lib/errors"
+
+const stubLoginSchema = z.object({
+  email: z.string().optional(),
+  name: z.string().optional(),
+  state: z.string().optional(),
+})
 
 const workspaceJoinSchema = z.object({
   role: z.enum(WORKSPACE_INVITABLE_ROLES).optional(),
@@ -38,16 +46,15 @@ export function createAuthStubHandlers(deps: Dependencies): AuthStubHandlers {
   const { authStubService, sessionCookies, workspaceService, streamService, invitationService } = deps
 
   const getLoginPage: RequestHandler = (req, res) => {
-    const state = (req.query.state as string) || ""
+    const { state } = validateRequest(loginPageQuerySchema, req.query)
     res.send(renderLoginPage(state))
   }
 
   const handleLogin: RequestHandler = async (req, res) => {
-    const { email, name, state } = req.body as { email?: string; name?: string; state?: string }
+    const { email, name, state } = validateRequest(stubLoginSchema, req.body)
 
     const { user, session } = await authStubService.devLogin({ email, name })
 
-    // Auto-accept pending invitations (mirrors real WorkOS callback flow)
     const { accepted: acceptedWorkspaceIds } = await invitationService.acceptPendingForEmail(user.email, {
       workosUserId: user.id,
       email: user.email,
@@ -57,7 +64,6 @@ export function createAuthStubHandlers(deps: Dependencies): AuthStubHandlers {
 
     sessionCookies.set(res, session, { ...sessionCookies.defaultOptions, secure: false })
 
-    // If user was accepted into exactly one workspace, redirect to setup
     if (acceptedWorkspaceIds.length === 1) {
       return res.redirect(`/w/${acceptedWorkspaceIds[0]}/setup`)
     }
@@ -67,7 +73,7 @@ export function createAuthStubHandlers(deps: Dependencies): AuthStubHandlers {
   }
 
   const handleDevLogin: RequestHandler = async (req, res) => {
-    const { email, name } = req.body as { email?: string; name?: string }
+    const { email, name } = validateRequest(stubLoginSchema, req.body)
 
     const { user, session } = await authStubService.devLogin({ email, name })
 

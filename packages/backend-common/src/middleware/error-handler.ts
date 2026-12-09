@@ -4,13 +4,6 @@ import { logger } from "../logger"
 import type { AnalyticsReporter } from "../posthog/reporter"
 import { redactHookSecret } from "./request-log"
 
-/**
- * `/api/streams/stream_01H.../messages` becomes `/api/streams/:id/messages`.
- * Error reports leave the region before anyone has consented to anything, so
- * the path must not carry entity ids. Any segment that is not lowercase-kebab
- * is an id, which fails closed: every prefixed ULID (INV-2) holds `_` and
- * uppercase, and no route here has a free-text segment.
- */
 const ROUTE_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export function sanitizeRoutePath(path: string): string {
@@ -20,7 +13,6 @@ export function sanitizeRoutePath(path: string): string {
     .join("/")
 }
 
-/** The `type`s body-parser 2 and its raw-body reader put on the 4xx errors they throw. */
 const BODY_PARSER_CLIENT_ERROR_TYPES: ReadonlySet<string> = new Set([
   "charset.unsupported",
   "encoding.unsupported",
@@ -33,10 +25,6 @@ const BODY_PARSER_CLIENT_ERROR_TYPES: ReadonlySet<string> = new Set([
   "request.size.invalid",
 ])
 
-/**
- * A body-parser failure: one of its known `type`s with a 4xx `status`. Its message can quote the raw body, so the
- * answer is fixed text and the failure is the client's, never reported.
- */
 function bodyParserFailure(err: Error): HttpError | null {
   const { type, status } = err as { type?: unknown; status?: unknown }
   if (typeof type !== "string" || !BODY_PARSER_CLIENT_ERROR_TYPES.has(type)) return null
@@ -49,16 +37,6 @@ function bodyParserFailure(err: Error): HttpError | null {
   return new HttpError("Request body could not be read", { status, code: "INVALID_PAYLOAD" })
 }
 
-/**
- * Shared error middleware. Always returns JSON so API clients never have to
- * fall back to parsing Express' HTML error pages for unexpected failures.
- * Known `HttpError`s carry their own status/code; everything else is logged,
- * reported, and surfaced as a 500.
- *
- * `isAnonymous` marks requests whose failures must not link to anyone: they
- * are still logged and reported, with the route template, method and error
- * code only, never the caller's identity, the raw error or its message.
- */
 export function createErrorHandler(deps: {
   analyticsReporter: AnalyticsReporter
   isAnonymous?: (req: Request) => boolean
@@ -66,9 +44,10 @@ export function createErrorHandler(deps: {
   return function errorHandler(thrown: Error, req: Request, res: Response, _next: NextFunction): void {
     const err = bodyParserFailure(thrown) ?? thrown
     if (err instanceof HttpError) {
+      // INV-32-allow: the shared error formatter
       res.status(err.status).json({
         error: err.message,
-        ...(err.code && { code: err.code }),
+        code: err.code,
         ...(err.details !== undefined && { details: err.details }),
       })
       return
@@ -88,6 +67,7 @@ export function createErrorHandler(deps: {
       })
       logger.error({ err, path: redactHookSecret(req.path), method: req.method }, "Unhandled error")
     }
+    // INV-32-allow: the shared error formatter
     res.status(500).json({ error: "Internal server error", code: "INTERNAL_ERROR" })
   }
 }

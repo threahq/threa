@@ -1,9 +1,3 @@
-/**
- * The eval suites' throwaway persona row, executed against a real migrated
- * schema. An `ON CONFLICT` target that names no existing index is valid
- * TypeScript and valid-looking SQL; only running it finds that (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
@@ -43,7 +37,6 @@ describe("eval persona insert", () => {
       )
 
     await insert(personaId(), "openrouter:anthropic/claude-sonnet-5")
-    // NULL workspace_id makes rows distinct in this index, so both rows persist.
     await insert(personaId(), "openrouter:openai/gpt-5.6-luna")
 
     const rows = await pool.query(`SELECT model FROM personas WHERE slug = $1 ORDER BY model`, [slug])

@@ -8,13 +8,6 @@ export interface BoardExclusions {
   mutedStreamIds: string[]
 }
 
-/**
- * Per-viewer board exclusions: hide/unhide
- * a conversation card, mute/unmute a stream from the board. Each mutation writes
- * its row and emits a user-scoped outbox event in the same transaction (INV-7) so
- * the viewer's other devices reconcile; there is no stream delivery (these are
- * private board state, not shared events).
- */
 export class BoardExclusionService {
   constructor(private pool: Pool) {}
 
@@ -80,7 +73,6 @@ export class BoardExclusionService {
     })
   }
 
-  /** The viewer's full exclusion set — the board bootstrap read. Single queries, INV-30. */
   async getExclusions(workspaceId: string, userId: string): Promise<BoardExclusions> {
     const [hidden, mutedStreamIds] = await Promise.all([
       BoardExclusionRepository.listHiddenConversations(this.pool, workspaceId, userId),

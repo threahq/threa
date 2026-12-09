@@ -1,28 +1,23 @@
 import { logger } from "./logger"
-import { loadPostHogConfig } from "@threahq/backend-common"
-import type { PostHogConfig, WorkosConfig } from "@threahq/backend-common"
+import {
+  loadPostHogConfig,
+  readNonNegativeInt,
+  readPositiveInt,
+  sessionCookieConfigFromEnv,
+} from "@threahq/backend-common"
+import type { DatabasePoolSizes, PostHogConfig, SessionCookieConfig, WorkosConfig } from "@threahq/backend-common"
 import type { WebSearchEngineKeys } from "@threahq/agent-runtime"
 
 export type { WorkosConfig } from "@threahq/backend-common"
 
 export interface AIConfig {
   openRouterApiKey: string
-  /** Direct Anthropic API for `anthropic:` model ids. Empty string leaves them unconfigured. */
   anthropicApiKey: string
-  /** SubQ API for `subq:` model ids. Empty string leaves them unconfigured. */
   subqApiKey: string
-  /** Keys for the `web_search` engines; each key set runs its engine in parallel with the other. */
   webSearchKeys: WebSearchEngineKeys
-  /** Browserbase key: `read_url` reads pages a plain request cannot in a real browser. Empty string disables it. */
   browserbaseApiKey: string
-  /** ElevenLabs API key for realtime speech-to-text (voice dictation). Empty string disables voice. */
   elevenLabsApiKey: string
-  /** Deepgram API key for realtime speech-to-text. Empty string disables Deepgram as a voice provider. */
   deepgramApiKey: string
-  /** Model for stream auto-naming, in provider:model format (e.g., "openrouter:anthropic/claude-haiku-4.5") */
-  namingModel: string
-  /** Model for conversational boundary extraction, in provider:model format */
-  extractionModel: string
 }
 
 export interface S3Config {
@@ -30,19 +25,16 @@ export interface S3Config {
   region: string
   accessKeyId: string
   secretAccessKey: string
-  /** Optional endpoint for S3-compatible services (MinIO, R2, etc.) */
   endpoint?: string
 }
 
 export interface AttachmentSafetyConfig {
-  /** Whether malware scanning is enabled for uploaded files. */
   malwareScanEnabled: boolean
 }
 
 export interface PushConfig {
   vapidPublicKey: string
   vapidPrivateKey: string
-  /** mailto: URI for VAPID identification */
   vapidSubject: string
   enabled: boolean
 }
@@ -59,32 +51,19 @@ export interface LinearOAuthConfig {
   enabled: boolean
   clientId: string
   clientSecret: string
-  /** Global (workspace-less) callback registered with Linear's OAuth app. */
   redirectUri: string
-  /** Shared with GitHub: HMAC secret for signing install state round-trips. */
   integrationSecret: string
 }
 
 export interface GiphyConfig {
-  /** Whether the `/giphy` picker is available — true when GIPHY_API_KEY is set. */
   enabled: boolean
-  /** Giphy API key. Empty string disables the feature. */
   apiKey: string
 }
 
 export interface CloudflareRealtimeConfig {
-  /** CF Realtime (Calls) app id — the SFU application the media plane runs on. */
   appId: string
-  /** CF Realtime app secret — the media-plane credential, never shipped to clients. */
   appSecret: string
-  /** API base override, for tests/staging. Defaults to CF's production base. */
   apiBase?: string
-  /**
-   * Whether calls media can be served — true only when the app id + secret pair
-   * is present. Absent ⇒ the calls feature responds 503 CALLS_UNAVAILABLE at its
-   * HTTP/socket surfaces (deploying without the pair disables calls, breaks
-   * nothing).
-   */
   enabled: boolean
 }
 
@@ -96,11 +75,8 @@ export interface CloudflareTurnConfig {
 }
 
 export interface MediaConvertConfig {
-  /** IAM role ARN that MediaConvert assumes to access S3 */
   roleArn: string
-  /** MediaConvert API endpoint (discovered via DescribeEndpoints, cached at runtime) */
   endpoint?: string
-  /** Whether video transcoding is enabled (false in dev/test by default) */
   enabled: boolean
 }
 
@@ -108,8 +84,6 @@ export type SandboxRunnerConfig =
   | { kind: "docker" }
   | { kind: "railway"; token: string; environmentId: string; apiUrl: string }
 
-// The broker joins request paths onto this origin, so a path, query or
-// credentials here would change where every sandbox call lands.
 function parseSandboxApiUrl(value: string): string {
   let url: URL
   try {
@@ -134,7 +108,6 @@ function parseSandboxRunner(env: NodeJS.ProcessEnv): SandboxRunnerConfig | null 
   if (kind === "railway") {
     const token = env.SANDBOX_RAILWAY_TOKEN
     const environmentId = env.SANDBOX_RAILWAY_ENVIRONMENT_ID
-    // Boxes are outside Threa's network: their API calls go to the public origin.
     const apiUrl = env.SANDBOX_API_URL
     if (!token || !environmentId || !apiUrl) {
       throw new Error(
@@ -147,13 +120,7 @@ function parseSandboxRunner(env: NodeJS.ProcessEnv): SandboxRunnerConfig | null 
 }
 
 export interface BridgeConfig {
-  /**
-   * Secret regions present to each other about a shared channel. Its own
-   * credential so neither the control-plane key nor the enclave key can read
-   * workspace content across organizations.
-   */
   apiKey: string
-  /** The workspace router's base URL, which lands a call in the region holding the workspace it names. */
   routerUrl: string
 }
 
@@ -172,15 +139,27 @@ function parseBridge(env: NodeJS.ProcessEnv): BridgeConfig | null {
 export interface Config {
   port: number
   databaseUrl: string
-  /** Skip graceful shutdown for immediate termination (dev/test environments) */
+  isProduction: boolean
+  environment: string
+  sessionCookies: SessionCookieConfig
+  databasePools: DatabasePoolSizes & { warmCount: number }
+  queue: {
+    pollIntervalMs: number
+    interactiveTokens: number
+    lightTokens: number
+    heavyTokens: number
+  }
+  accessLog: {
+    subscribeCoalesceMs: number | undefined
+  }
+  calls: { sweepIntervalMs: number | undefined; emptyGraceMs: number | undefined }
+  streamConnectionSweepIntervalSeconds: number | undefined
   fastShutdown: boolean
   workspaceCreationRequiresInvite: boolean
   useStubAuth: boolean
   useStubCompanion: boolean
   useStubBoundaryExtraction: boolean
-  /** Stub all AI features (naming, embedding, memo processing) */
   useStubAI: boolean
-  /** Allowed CORS origins. In production, must be explicitly configured. */
   corsAllowedOrigins: string[]
   rateLimits: {
     globalMax: number
@@ -193,39 +172,29 @@ export interface Config {
   push: PushConfig
   giphy: GiphyConfig
   github: GitHubAppConfig
-  /** GitHub REST API origin (GITHUB_API_URL); unset means api.github.com. Browser tests point it at a stand-in. */
   githubApiBaseUrl?: string
   linear: LinearOAuthConfig
   mediaConvert: MediaConvertConfig
   cloudflareRealtime: CloudflareRealtimeConfig
   cloudflareTurn: CloudflareTurnConfig
-  /** Where `run_command` sandboxes run (SANDBOX_RUNNER). `null` withholds the tool. */
   sandboxRunner: SandboxRunnerConfig | null
-  /** Control-plane URL for inter-service communication (optional — only needed in multi-region) */
   controlPlaneUrl: string | null
-  /** Shared secret for authenticating internal API calls from the control-plane */
   internalApiKey: string | null
-  /**
-   * Dedicated secret for the enclave↔backend channel — enclave registration,
-   * session callbacks, and the backend's assignment calls (Phase 2.4c,
-   * E2EE-22). Deliberately distinct from INTERNAL_API_KEY so a shared-key
-   * holder (e.g. the bot-runtime) cannot register an EIK and become an SSK
-   * wrap recipient. Absent ⇒ the enclave channel is off; required when
-   * CONTROL_PLANE_URL is set (INV-11), same as INTERNAL_API_KEY.
-   */
   enclaveInternalApiKey: string | null
-  /**
-   * How regions reach each other about a shared channel (Threa Connect).
-   * Required when CONTROL_PLANE_URL is set (INV-11).
-   */
   bridge: BridgeConfig | null
-  /** This instance's region name (e.g., "eu-north-1") */
   region: string | null
   posthog: PostHogConfig | null
 }
 
+export function readCorsAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  return env.CORS_ALLOWED_ORIGINS
+    ? env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim())
+    : ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
+}
+
 export function loadConfig(): Config {
-  const isProduction = process.env.NODE_ENV === "production"
+  const env = process.env
+  const isProduction = env.NODE_ENV === "production"
   const useStubAuth = process.env.USE_STUB_AUTH === "true"
 
   if (!process.env.DATABASE_URL) {
@@ -240,8 +209,6 @@ export function loadConfig(): Config {
     throw new Error("CORS_ALLOWED_ORIGINS is required in production")
   }
 
-  // INV-11: the us-east-1 dev fallback must never reach production — a missing
-  // S3_REGION would silently re-home attachments outside the workspace's region.
   if (isProduction && !process.env.S3_REGION) {
     throw new Error("S3_REGION is required in production")
   }
@@ -259,13 +226,35 @@ export function loadConfig(): Config {
   const useStubAI = process.env.USE_STUB_AI === "true"
   const fastShutdown = process.env.FAST_SHUTDOWN === "true"
 
-  const corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS
-    ? process.env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim())
-    : ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
+  const corsAllowedOrigins = readCorsAllowedOrigins(env)
+  const mainPoolMax = readPositiveInt(env, "DATABASE_POOL_MAX", 30)
 
   const config: Config = {
-    port: Number(process.env.PORT) || 3001,
+    port: readPositiveInt(env, "PORT", 3001),
     databaseUrl: process.env.DATABASE_URL,
+    isProduction,
+    environment: env.NODE_ENV || "development",
+    sessionCookies: sessionCookieConfigFromEnv(env),
+    databasePools: {
+      mainMax: mainPoolMax,
+      listenMax: readPositiveInt(env, "DATABASE_LISTEN_POOL_MAX", 12),
+      realtimeMax: readPositiveInt(env, "DATABASE_REALTIME_POOL_MAX", 8),
+      warmCount: Math.min(readNonNegativeInt(env, "DATABASE_WARM_POOL_COUNT", 15), mainPoolMax),
+    },
+    queue: {
+      pollIntervalMs: readPositiveInt(env, "QUEUE_POLL_INTERVAL_MS", 500),
+      interactiveTokens: readPositiveInt(env, "QUEUE_INTERACTIVE_TOKENS", 6),
+      lightTokens: readPositiveInt(env, "QUEUE_LIGHT_TOKENS", 6),
+      heavyTokens: readPositiveInt(env, "QUEUE_HEAVY_TOKENS", 3),
+    },
+    accessLog: {
+      subscribeCoalesceMs: readPositiveInt(env, "ACCESS_LOG_SUBSCRIBE_COALESCE_MS"),
+    },
+    calls: {
+      sweepIntervalMs: readPositiveInt(env, "CALL_SWEEP_INTERVAL_MS"),
+      emptyGraceMs: readPositiveInt(env, "CALL_EMPTY_GRACE_MS"),
+    },
+    streamConnectionSweepIntervalSeconds: readPositiveInt(env, "STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS"),
     fastShutdown,
     workspaceCreationRequiresInvite: process.env.WORKSPACE_CREATION_SKIP_INVITE !== "true",
     useStubAuth,
@@ -275,8 +264,8 @@ export function loadConfig(): Config {
     corsAllowedOrigins,
     sandboxRunner: parseSandboxRunner(process.env),
     rateLimits: {
-      globalMax: Number(process.env.GLOBAL_RATE_LIMIT_MAX) || 300,
-      authMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+      globalMax: readPositiveInt(env, "GLOBAL_RATE_LIMIT_MAX", 300),
+      authMax: readPositiveInt(env, "AUTH_RATE_LIMIT_MAX", 20),
     },
     workos: {
       apiKey: process.env.WORKOS_API_KEY || "",
@@ -295,8 +284,6 @@ export function loadConfig(): Config {
       browserbaseApiKey: process.env.BROWSERBASE_API_KEY || "",
       elevenLabsApiKey: process.env.ELEVENLABS_API_KEY || "",
       deepgramApiKey: process.env.DEEPGRAM_API_KEY || "",
-      namingModel: process.env.AI_NAMING_MODEL || "openrouter:openai/gpt-6-luna",
-      extractionModel: process.env.AI_EXTRACTION_MODEL || "openrouter:openai/gpt-6-luna",
     },
     s3: {
       bucket: process.env.S3_BUCKET || "threa-uploads",
@@ -375,7 +362,6 @@ export function loadConfig(): Config {
     ),
   }
 
-  // Validate co-presence: VAPID vars must all be set or all be absent (INV-11)
   const vapidVars = [process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY, process.env.VAPID_SUBJECT]
   const vapidSetCount = vapidVars.filter(Boolean).length
   if (vapidSetCount > 0 && vapidSetCount < 3) {
@@ -397,8 +383,6 @@ export function loadConfig(): Config {
     )
   }
 
-  // Linear OAuth credentials must be co-present. WORKSPACE_INTEGRATIONS_SECRET is shared with
-  // GitHub and excluded from the per-provider check so either provider can be enabled alone.
   const linearProviderVars = [
     process.env.LINEAR_OAUTH_CLIENT_ID,
     process.env.LINEAR_OAUTH_CLIENT_SECRET,
@@ -414,10 +398,6 @@ export function loadConfig(): Config {
     throw new Error("WORKSPACE_INTEGRATIONS_SECRET is required when Linear OAuth credentials are configured")
   }
 
-  // Validate co-presence: the CF Realtime app id + secret must both be set or
-  // both be absent (INV-11). The secret is the media-plane credential; one
-  // without the other is a misconfiguration that would silently half-enable
-  // calls. Absent pair ⇒ calls surfaces answer 503 CALLS_UNAVAILABLE.
   const cfRealtimeVars = [process.env.CLOUDFLARE_REALTIME_APP_ID, process.env.CLOUDFLARE_REALTIME_APP_SECRET]
   const cfRealtimeSetCount = cfRealtimeVars.filter(Boolean).length
   if (cfRealtimeSetCount > 0 && cfRealtimeSetCount < cfRealtimeVars.length) {
@@ -439,28 +419,18 @@ export function loadConfig(): Config {
     throw new Error("MEDIACONVERT_ENABLED=true is required when MediaConvert role ARN or endpoint is configured")
   }
 
-  // A production GitHub integration emits durable route-sync events whenever a
-  // region is set. Without CP those events would be acknowledged as no-ops and
-  // installations would silently receive no webhooks (INV-11).
   if (isProduction && config.github.enabled && config.region && !config.controlPlaneUrl) {
     throw new Error(
       "CONTROL_PLANE_URL is required for a regional production backend with GitHub enabled — route-sync events need a control-plane destination"
     )
   }
 
-  // Close the NEITHER-set hole: with GitHub enabled but neither REGION nor
-  // CONTROL_PLANE_URL, a production backend boots webhook-less — route-sync events
-  // are never emitted and installations silently receive no live previews, with no
-  // boot signal. Require the pair in production (INV-11). Scoped to the neither-set
-  // case so the CP-set/region-missing case keeps its precise message below.
-  // Non-production keeps working with both or neither set (dev/test).
   if (isProduction && config.github.enabled && !config.region && !config.controlPlaneUrl) {
     throw new Error(
       "REGION and CONTROL_PLANE_URL are required for a production backend with GitHub enabled — GitHub webhook routes register per region, so without them the backend boots silently webhook-less"
     )
   }
 
-  // Validate co-presence: REGION and INTERNAL_API_KEY are required when CONTROL_PLANE_URL is set (INV-11)
   if (config.controlPlaneUrl && !config.region) {
     throw new Error(
       "REGION is required when CONTROL_PLANE_URL is set — shadow sync needs to know this instance's region"
@@ -472,9 +442,6 @@ export function loadConfig(): Config {
     )
   }
 
-  // Phase 2.4c (E2EE-22): a prod-shaped backend must carry the dedicated
-  // enclave credential — silently booting without it would unmount the enclave
-  // routes and break registration/heartbeats without a loud signal (INV-11).
   if (config.controlPlaneUrl && !config.enclaveInternalApiKey) {
     throw new Error(
       "ENCLAVE_INTERNAL_API_KEY is required when CONTROL_PLANE_URL is set — the enclave channel runs on its own credential, distinct from INTERNAL_API_KEY"

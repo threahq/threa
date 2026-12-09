@@ -109,7 +109,6 @@ describe("revokeActorFromStream", () => {
 
     expect(result).toBe("revoked-unrolled")
     expect(rekey).not.toHaveBeenCalled()
-    // The actor row is gone either way — the backend already deleted it.
     expect((await db.streams.get(["ws_1", "stream_1"]))?.e2eActors).toEqual(remaining)
   })
 })

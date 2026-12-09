@@ -1,13 +1,6 @@
-import { sql, type Querier } from "../../db"
+import { advisoryXactLock, sql, type Querier } from "../../db"
 import { ProcessingStatuses, type ProcessingStatus } from "@threahq/types"
 
-/**
- * A persona file whose extraction pipeline gave up: no extraction landed and the
- * attachment reached a terminal state (failed scan/extraction, or an unsupported
- * type skipped). The single predicate behind BOTH the config wire status
- * (`failed`) and the prompt's failure note, so the editor label and the prompt
- * body can never disagree about which files are unrecoverable.
- */
 export function personaAttachmentExtractionFailed(item: {
   hasExtraction: boolean
   processingStatus: ProcessingStatus
@@ -60,16 +53,6 @@ interface PersonaAttachmentListRow {
   summary_chars: number | null
 }
 
-/**
- * One bound attachment joined to its file metadata and extraction readiness, in
- * a single round trip (INV-56). `processingStatus` is the underlying
- * attachment's own pipeline state; `hasExtraction` reports whether the extraction
- * row has landed (so the service can derive the structured `ready`/`processing`/
- * `failed` wire status). `fullTextChars`/`summaryChars` are the extracted content
- * LENGTHS only (never the text — that must not ride the config wire): the config
- * fold feeds them to the same budget planner the prompt uses so each row's
- * `contextMode` is derived by identical logic (INV-29/43).
- */
 export interface PersonaAttachmentListItem {
   attachmentId: string
   filename: string
@@ -108,13 +91,6 @@ interface PersonaAttachmentContentRow {
   has_extraction: boolean
 }
 
-/**
- * A bound attachment with its extraction CONTENT (full text + summary), for the
- * dispatch-time `## Knowledge` prompt block. Distinct from
- * {@link PersonaAttachmentListItem}, which the config payload uses and which
- * carries only extraction PRESENCE — this shape drags the extracted text and so
- * is read only on the prompt path, never over the wire (decision 6/7).
- */
 export interface PersonaAttachmentContentItem {
   attachmentId: string
   filename: string
@@ -131,9 +107,6 @@ function mapContentRow(row: PersonaAttachmentContentRow): PersonaAttachmentConte
     filename: row.filename,
     position: row.position,
     fullText: row.full_text,
-    // The extraction row stores '' for a not-yet-summarized file; normalize the
-    // empty string to null so the block's "has a summary" test is a plain
-    // null-check.
     summary: row.summary && row.summary.length > 0 ? row.summary : null,
     processingStatus: row.processing_status as ProcessingStatus,
     hasExtraction: row.has_extraction,
@@ -141,24 +114,11 @@ function mapContentRow(row: PersonaAttachmentContentRow): PersonaAttachmentConte
 }
 
 export const PersonaAttachmentRepository = {
-  /**
-   * Bind an attachment to a persona at the next position, but only while the
-   * persona is below its attachment cap. Mirrors the follow-up cap pattern
-   * (INV-20): a transaction-scoped advisory lock keyed on (workspace, persona)
-   * serializes concurrent adds so the `count(*) < cap` guard and the
-   * `MAX(position)+1` are computed against an exact, stable snapshot rather than
-   * a lost-update race. `db` MUST be a transaction client — the advisory lock
-   * releases on commit/rollback, so a bare pool would drop it immediately and
-   * defeat the serialization.
-   *
-   * Returns the inserted binding, or `null` when the cap is already met (no row
-   * written — the caller cleans up the just-created attachment).
-   */
   async insertBinding(
     db: Querier,
     params: { attachmentId: string; workspaceId: string; personaId: string; createdBy: string; maxCount: number }
   ): Promise<PersonaAttachmentBinding | null> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtext(${params.workspaceId}), hashtext(${params.personaId}))`)
+    await advisoryXactLock(db, "persona_attachments", params.workspaceId, params.personaId)
     const result = await db.query<PersonaAttachmentBindingRow>(sql`
       INSERT INTO persona_attachments (attachment_id, workspace_id, persona_id, position, created_by)
       SELECT
@@ -179,11 +139,6 @@ export const PersonaAttachmentRepository = {
     return result.rows[0] ? mapBinding(result.rows[0]) : null
   },
 
-  /**
-   * A persona's bound attachments in position order, each joined to its file
-   * metadata and extraction status in one query (INV-56). Workspace-scoped on
-   * the binding and the attachment row (INV-8).
-   */
   async listForPersona(db: Querier, workspaceId: string, personaId: string): Promise<PersonaAttachmentListItem[]> {
     const result = await db.query<PersonaAttachmentListRow>(sql`
       SELECT
@@ -206,14 +161,6 @@ export const PersonaAttachmentRepository = {
     return result.rows.map(mapListRow)
   },
 
-  /**
-   * A persona's bound attachments in position order with their extraction
-   * content (full text + summary) for the dispatch-time `## Knowledge` block, in
-   * one joined query (INV-56). Same workspace + position scoping as
-   * {@link listForPersona}; the extra columns are the extracted text, so this is
-   * the prompt-path read only — the config payload uses the lean
-   * {@link listForPersona} so `full_text` never rides the wire (decision 6/7).
-   */
   async listForPersonaWithContent(
     db: Querier,
     workspaceId: string,
@@ -237,12 +184,6 @@ export const PersonaAttachmentRepository = {
     return result.rows.map(mapContentRow)
   },
 
-  /**
-   * Delete the binding, returning true when a row was removed. Workspace- and
-   * persona-scoped so a foreign or cross-workspace id can never delete another
-   * persona's binding (INV-8). The attachment row + S3 object are deleted
-   * separately by the caller.
-   */
   async deleteBinding(db: Querier, workspaceId: string, personaId: string, attachmentId: string): Promise<boolean> {
     const result = await db.query(sql`
       DELETE FROM persona_attachments

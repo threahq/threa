@@ -6,26 +6,15 @@ import type { AsideDraftRow } from "./use-aside-drafts"
 
 interface AsideDraftStripProps {
   drafts: AsideDraftRow[]
-  /** The draft currently open for writing, if any. */
   openScope: string | null
   onOpen: (scope: string) => void
   onNew: () => void
   onDelete: (scope: string) => void
 }
 
-/**
- * The aside's drafts as a tray of pills — the composer's attachment tray, in
- * the same primitive (`AttachmentPill`) and with the same manners: each one
- * names itself, says how old it is, carries its own ×, and the row WRAPS
- * rather than squeezing every pill into an unreadable stub in a narrow column. New-draft leads the tray rather than trailing it: trailing, it was
- * the first thing pushed past the scroll cap by the drafts it creates.
- */
 export function AsideDraftStrip({ drafts, openScope, onOpen, onNew, onDelete }: AsideDraftStripProps) {
   const now = new Date()
   return (
-    // Two pill rows plus a sliver of the third, then it scrolls — the same
-    // cap the composer's attachment tray uses, for the same reason: the tray
-    // must never eat the surface it sits on top of.
     <div className="flex max-h-[72px] min-w-0 flex-1 flex-wrap items-center gap-1.5 overflow-y-auto">
       <button
         type="button"

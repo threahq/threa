@@ -1,21 +1,18 @@
 import { describe, expect, it } from "bun:test"
 import { classifyApiErrorText, parseResetTime } from "./quota-signal"
 
-// 2026-07-05 12:00:00 UTC — 14:00 in Europe/Stockholm (CEST, UTC+2).
 const NOW = Date.UTC(2026, 6, 5, 12, 0, 0)
 
 describe("classifyApiErrorText", () => {
   it("parses the real session-limit shape into a scheduled reset", () => {
     const signal = classifyApiErrorText("You've hit your session limit · resets 10:20pm (Europe/Stockholm)", NOW)
     expect(signal.kind).toBe("quota-reset")
-    // 22:20 Stockholm on the same day = 20:20 UTC.
     expect(signal.resetAt).toBe(Date.UTC(2026, 6, 5, 20, 20, 0))
   })
 
   it("rolls a reset time already past today over to tomorrow", () => {
     const signal = classifyApiErrorText("You've hit your session limit · resets 9:00am (Europe/Stockholm)", NOW)
     expect(signal.kind).toBe("quota-reset")
-    // 09:00 Stockholm has passed at 14:00 local — next occurrence is tomorrow, 07:00 UTC.
     expect(signal.resetAt).toBe(Date.UTC(2026, 6, 6, 7, 0, 0))
   })
 
@@ -55,11 +52,7 @@ describe("classifyApiErrorText", () => {
 
 describe("parseResetTime", () => {
   it("does not skip the 23h spring-forward day", () => {
-    // Sat 2026-03-28 23:00 CET (22:00 UTC); Stockholm springs forward on Sun 03-29.
-    // A fixed 24h-ms day walk lands past the whole 23h Sunday and resolves a
-    // day (or, weekday-qualified, a week) late.
     const beforeTransition = Date.UTC(2026, 2, 28, 22, 0, 0)
-    // 05:00 CEST on 03-29 = 03:00 UTC.
     const expected = Date.UTC(2026, 2, 29, 3, 0, 0)
     expect(parseResetTime("resets 5:00am (Europe/Stockholm)", beforeTransition)).toBe(expected)
     expect(parseResetTime("resets Sunday 5:00am (Europe/Stockholm)", beforeTransition)).toBe(expected)

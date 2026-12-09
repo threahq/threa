@@ -13,16 +13,6 @@ export const MessageIndexRepository = {
     return new Map(result.rows.map((row) => [row.id, row.embedding_source_hash]))
   },
 
-  /**
-   * Store embeddings, each guarded on the source hash the caller observed before
-   * embedding (`expectedSourceHash`, null for a never-hashed row). A row whose
-   * stored hash moved in the meantime is left alone, so a slow embed of older
-   * text can never overwrite a newer one (INV-20). The hash orders embedding
-   * writes only; an edit moves the text without touching it, so a row that
-   * names the message text it embedded (`observedContent`) is written only
-   * while the message still holds that text. One UNNEST statement per batch
-   * (INV-56). Returns the number of rows written.
-   */
   async updateEmbeddings(
     db: Querier,
     workspaceId: string,
@@ -54,11 +44,6 @@ export const MessageIndexRepository = {
     return result.rowCount ?? 0
   },
 
-  /**
-   * Drop the embedding of a message whose text is no longer embedded. Pinned on
-   * the text the caller read, so a message edited again in the meantime keeps
-   * whatever its newer job writes (INV-20).
-   */
   async clearEmbedding(db: Querier, workspaceId: string, id: string, observedContentMarkdown: string): Promise<void> {
     await db.query(sql`
       UPDATE messages
@@ -70,7 +55,6 @@ export const MessageIndexRepository = {
     `)
   },
 
-  /** Rows whose config was set in the meantime (an edit re-detects) are left alone (INV-20). */
   async fillMissingSearchConfigs(
     db: Querier,
     workspaceId: string,

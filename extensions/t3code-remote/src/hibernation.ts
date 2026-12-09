@@ -17,7 +17,6 @@ export type Systemctl = (args: string[]) => void
 export const systemctlUser: Systemctl = (args) => {
   const result = spawnSync("systemctl", ["--user", ...args], { encoding: "utf8" })
   if (result.error) throw new Error(`systemctl --user ${args.join(" ")} failed: ${result.error.message}`)
-  // A unit stopping itself takes systemctl down with it, once the stop job has been queued.
   if (args[0] === "stop" && result.signal === "SIGTERM") return
   if (result.status !== 0) {
     throw new Error(`systemctl --user ${args.join(" ")} exited with ${result.status}: ${result.stderr?.trim() ?? ""}`)
@@ -53,7 +52,6 @@ export class Hibernation {
       try {
         return this.read(join(this.dir, name)) ?? []
       } catch (error) {
-        // One damaged record must not strand every other hibernating unit.
         this.log(`skipping hibernation record: ${error instanceof Error ? error.message : String(error)}`)
         return []
       }

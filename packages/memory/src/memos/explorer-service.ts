@@ -30,9 +30,7 @@ export interface MemoExplorerFilters {
   before?: Date
   after?: Date
   statuses?: MemoStatus[]
-  /** Positive visibility filter (roadmap 6.4) — `'user'` drives the "About you" view. */
   scope?: MemoScope
-  /** Only action items this user owes. */
   ownerUserId?: string
 }
 
@@ -45,14 +43,7 @@ export interface MemoUpdateFields {
 
 export interface MemoExplorerPermissions {
   accessibleStreamIds: string[]
-  /**
-   * The user browsing (roadmap 6.4). Gates user-scoped memos to their owner —
-   * a `user`-scoped memo is visible/editable/deletable only by this user, even
-   * with source-stream access. Omitted (e.g. a bot API key) ⇒ no user-scoped
-   * memos are visible.
-   */
   userId?: string
-  /** Who will read what this call returns; every audience must be allowed to see a memo for it to surface. */
   audiences: readonly MemoAudience[]
 }
 
@@ -63,11 +54,8 @@ export interface MemoExplorerSearchParams {
   exact?: boolean
   filters?: MemoExplorerFilters
   limit?: number
-  /** Which knob bundle runs; `fast` skips the reranker's model call. Defaults to `balanced`. */
   mode?: MemoSearchMode
-  /** An embedding of `query` the caller already holds; skips the embedding call. */
   embedding?: number[]
-  /** Overrides the semantic leg's distance cutoff; `null` admits every embedded memo. */
   semanticDistanceThreshold?: number | null
 }
 
@@ -97,13 +85,7 @@ export interface MemoExplorerSourceMessage {
 
 export interface MemoExplorerDetail extends MemoExplorerResult {
   sourceMessages: MemoExplorerSourceMessage[]
-  /** For a superseded memo, the id of the active memo that replaced it. */
   successorMemoId: string | null
-  /**
-   * For an agent-authored memo, the display name of the persona whose session
-   * wrote it (resolved via `sourceSessionId`) — null when unresolvable or when
-   * the memo is pipeline-authored.
-   */
   capturedByPersonaName: string | null
 }
 
@@ -211,13 +193,6 @@ export class MemoExplorerService {
     })
   }
 
-  /**
-   * B3: reorder the top window with the fail-open reranker and append the
-   * un-reranked tail unchanged (recall protection). The reranker only sees
-   * rows that already passed the §3.1 access-scoped scan, so it can
-   * reorder but never widen visibility; on any failure it returns identity
-   * order and results are unchanged.
-   */
   private async applyRerank(
     workspaceId: string,
     query: string,
@@ -248,16 +223,6 @@ export class MemoExplorerService {
     return this.buildDetail(workspaceId, resolved.memo, resolved.sourceContext, permissions)
   }
 
-  /**
-   * Correct a memo's text fields. Re-embeds whenever the abstract is part of
-   * the update so the stored embedding always matches the stored abstract — the
-   * embedding is derived from the abstract, and re-embedding on write (rather
-   * than on a diff against a pre-read value) keeps the two consistent even when
-   * a concurrent edit lands between the read and this write (INV-20). Callers
-   * that leave the abstract out (a title/tags-only edit) skip the AI call. The
-   * `embed` runs outside the write transaction (INV-41). Access-gated
-   * identically to `getById`.
-   */
   async update(
     workspaceId: string,
     memoId: string,
@@ -278,11 +243,6 @@ export class MemoExplorerService {
         : null
 
     const updated = await withTransaction(this.pool, async (client) => {
-      // A title-only edit is too short to detect a language from, so the
-      // stemmer is re-detected from the whole memo as it will read after the
-      // edit. The fields this edit leaves out have to come from the row under
-      // lock (INV-20): read outside the transaction, a concurrent edit landing
-      // in between would store this edit's text under the other one's language.
       let editedSearchConfig: string | undefined
       if (editsText) {
         const locked = await MemoRepository.findByIdForUpdate(client, workspaceId, memoId)
@@ -355,21 +315,12 @@ export class MemoExplorerService {
       if (row) await publishSharedMemoChanges(client, [row])
       return row
     })
-    // null when the memo was not archived (e.g. superseded) — nothing to restore.
     if (!restored) {
       return null
     }
     return this.buildDetail(workspaceId, restored, resolved.sourceContext, permissions)
   }
 
-  /**
-   * Hard-delete a memo the caller owns (roadmap 6.4 — "forget what you know about
-   * me"). Restricted to `user`-scoped memos: those are the caller's own private
-   * tier, safe to remove outright. Shared (`stream`/`workspace`) knowledge is
-   * archived, not deleted, so this rejects it — `archive` is the path there.
-   * Returns "not_found" when the memo is missing/inaccessible/not owned,
-   * "forbidden" when it exists but isn't user-scoped, "deleted" on success.
-   */
   async delete(
     workspaceId: string,
     memoId: string,
@@ -387,13 +338,6 @@ export class MemoExplorerService {
     return deleted ? "deleted" : "not_found"
   }
 
-  /**
-   * Load a memo and confirm the caller can access its source stream — the same
-   * gate `getById` applies. Unlike search/retrieval this does NOT filter on
-   * status, so archived and superseded memos resolve (the explorer browses and
-   * un-archives them). Returns null when missing, cross-workspace, or the
-   * source stream is inaccessible.
-   */
   private async resolveAccessibleMemo(
     workspaceId: string,
     memoId: string,
@@ -404,9 +348,6 @@ export class MemoExplorerService {
       return null
     }
 
-    // A user-scoped memo is private to its owner (roadmap 6.4): even a caller with
-    // source-stream access can't view/edit/archive/delete another user's private
-    // memo. No caller identity ⇒ no user-scoped access at all.
     if (memo.scope === MemoScopes.USER && memo.scopeUserId !== permissions.userId) {
       return null
     }
@@ -454,7 +395,6 @@ export class MemoExplorerService {
     }
   }
 
-  /** Agent provenance for the detail surface: `sourceSessionId` → session → persona name. */
   private async resolveCapturedByPersonaName(workspaceId: string, memo: Memo): Promise<string | null> {
     if (memo.authoredByKind !== "agent" || !memo.sourceSessionId) {
       return null
@@ -580,7 +520,6 @@ export class MemoExplorerService {
   }
 }
 
-/** A copy of a memo another workspace shares changes only when its host's does. */
 function assertOwnMemo(memo: Memo, writes: WriteAuthority): void {
   if (memo.originWorkspaceId) throw writes.readOnlyCopyError()
 }

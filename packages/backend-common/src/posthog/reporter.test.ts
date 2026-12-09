@@ -63,15 +63,19 @@ describe("PostHogAnalyticsReporter", () => {
       }>
     }
 
-    expect(body.batch.length).toBe(1)
-    const event = body.batch[0]!
-    expect(event.event).toBe("$exception")
-    expect(event.distinct_id).toBe("user_1")
-    expect(event.properties.service).toBe("backend")
-    expect(event.properties.region).toBe("eu-north-1")
-    expect(event.properties.path).toBe("/x")
-    expect(event.properties.$exception_list?.[0]?.value).toBe("boom")
-    expect(event.properties.$process_person_profile).toBe(false)
+    expect(body.batch).toMatchObject([
+      {
+        event: "$exception",
+        distinct_id: "user_1",
+        properties: {
+          service: "backend",
+          region: "eu-north-1",
+          path: "/x",
+          $exception_list: [{ value: "boom" }],
+          $process_person_profile: false,
+        },
+      },
+    ])
   })
 
   test("should resolve shutdown within the bound when the transport hangs", async () => {

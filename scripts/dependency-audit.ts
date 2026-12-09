@@ -13,9 +13,7 @@ export type AuditResult = Record<string, readonly AuditAdvisory[]>
 export interface AuditReport {
   readonly ok: boolean
   readonly packages: number
-  /** Bun audit rows: the same advisory appears once per vulnerable version range. */
   readonly advisories: number
-  /** Distinct advisories by URL. */
   readonly distinctAdvisories: number
   readonly bySeverity: Record<string, number>
   readonly result: AuditResult

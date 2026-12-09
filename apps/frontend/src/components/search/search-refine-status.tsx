@@ -2,9 +2,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 interface SearchRefineStatusProps {
-  /** The model's one-line account of the refinement; null when it gave none. */
   note: string | null
-  /** The refinement failed twice and the list is unrefined (INV-11). */
   failed: boolean
   onRetry: () => void
   size?: "sm" | "touch"
@@ -20,7 +18,6 @@ const RETRY_SIZE: Record<NonNullable<SearchRefineStatusProps["size"]>, string> =
   touch: "h-8 px-2.5 text-xs",
 }
 
-/** What the refinement did to the list, under the result summary on both search surfaces. */
 export function SearchRefineStatus({ note, failed, onRetry, size = "sm" }: SearchRefineStatusProps) {
   return (
     <>

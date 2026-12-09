@@ -12,30 +12,15 @@ import {
 } from "@/lib/uploads/upload-manager"
 import { useBindPersonaAttachment } from "@/hooks/use-personas"
 
-/**
- * One in-flight persona-knowledge upload — a live job owned by the app-level
- * upload manager, not by this hook. Once a job settles (`uploaded`) it is bound
- * to the persona and drops out (the config-cache row replaces it), so this row
- * only ever renders the transfer or a transport failure.
- */
 export interface KnowledgeUploadRow {
   jobId: string
   filename: string
   sizeBytes: number
-  /** Bytes-on-the-wire fraction, 0..1. */
   progress: number
   status: "uploading" | "error"
   error?: string
 }
 
-/**
- * Drive persona-knowledge uploads through the shared composer upload transport
- * (INV-35/37): `startUpload` reserves + streams the bytes with progress/retry/
- * offline for free, then this hook binds the settled attachment to the persona.
- * The manager is module-level and its jobs outlive this component, so the
- * claim/release diff mirrors `useAttachments` (StrictMode-safe) — re-opening the
- * editor never double-claims or duplicates a row.
- */
 export function usePersonaKnowledgeUploads(workspaceId: string, personaId: string) {
   const [jobIds, setJobIds] = useState<string[]>([])
   const jobIdsRef = useRef<string[]>([])
@@ -47,19 +32,12 @@ export function usePersonaKnowledgeUploads(workspaceId: string, personaId: strin
     })
   }, [])
 
-  // Re-render on any manager change so rows track job progress live.
   useSyncExternalStore(subscribeUploads, getUploadsVersion, getUploadsVersion)
 
   const bind = useBindPersonaAttachment(workspaceId, personaId)
-  // Keep the latest mutate off the settle effect's deps so it fires on manager
-  // version changes only (not on every render). The dedupe set below is the real
-  // guard against a double-bind.
   const bindMutateRef = useRef(bind.mutate)
   bindMutateRef.current = bind.mutate
 
-  // Claim held jobs / release the ones that leave (or all on unmount), per-id
-  // diffed so an unrelated add/remove never releases a survivor. Claims are
-  // idempotent, so StrictMode's cleanup→re-run re-claims the same set safely.
   const claimedRef = useRef<Set<string>>(new Set())
   const heldKey = jobIds.join(",")
   useEffect(() => {
@@ -71,9 +49,6 @@ export function usePersonaKnowledgeUploads(workspaceId: string, personaId: strin
   }, [heldKey])
   useEffect(() => () => releaseUploads([...claimedRef.current]), [])
 
-  // Bind each job once it settles. On success the config-cache row (seeded by the
-  // mutation) replaces this pending row; on failure toast + delete the settled
-  // reservation (the upload sweep never reaps a settled-but-unbound attachment).
   const boundAttemptedRef = useRef<Set<string>>(new Set())
   const version = getUploadsVersion()
   useEffect(() => {
@@ -96,8 +71,6 @@ export function usePersonaKnowledgeUploads(workspaceId: string, personaId: strin
 
   const rows: KnowledgeUploadRow[] = jobIds.flatMap((jobId) => {
     const job = findUploadJob(jobId)
-    // A settled job is bind-in-flight — hide it so it never renders alongside the
-    // config-cache row the bind is about to seed.
     if (!job || job.status === "uploaded") return []
     return [
       {

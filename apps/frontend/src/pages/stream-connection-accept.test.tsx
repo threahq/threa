@@ -132,7 +132,6 @@ describe("StreamConnectionAcceptPage", () => {
     expect(await screen.findByRole("heading", { name: "#design is shared with Beta" })).toBeInTheDocument()
     expect(accept).toHaveBeenCalledWith("ws_beta", { token: "tok_1", visibility: "public" })
     expect(screen.getByRole("link", { name: "Open Beta" })).toHaveAttribute("href", "/w/ws_beta")
-    // Coming back to the link later shows where it went, not the form again.
     await waitFor(() =>
       expect(queryClient.getQueryData(["stream-connection-lookup", "tok_1"])).toMatchObject({
         state: "active",

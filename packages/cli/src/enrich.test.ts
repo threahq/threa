@@ -34,7 +34,6 @@ test("enrichMessages attaches author id/type/name/slug from the cached users lis
   const enriched = (await enrichMessages(rows, resolver)) as Array<Record<string, unknown>>
 
   expect(enriched[0]!.author).toEqual({ id: "usr_p", type: "user", name: "Pierre Boberg", slug: "pierre-boberg" })
-  // Original fields are preserved.
   expect(enriched[0]!.content).toBe("hi")
 })
 
@@ -83,6 +82,5 @@ test("enrichStreamContext attaches stream and rootStream refs for thread rows", 
   expect(enriched[0]!.rootStream).toEqual({ id: "stream_root", name: "engineering", type: "channel" })
   expect(enriched[1]!.stream).toEqual({ id: "stream_root", name: "engineering", type: "channel" })
   expect(enriched[1]!.rootStream).toBeUndefined()
-  // Deduped: stream_thread + stream_root fetched once each.
   expect(fetchSpy.mock.calls.length).toBe(2)
 })

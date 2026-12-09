@@ -6,13 +6,6 @@ export interface AttachmentUploadSweepWorkerDeps {
   attachmentService: AttachmentService
 }
 
-/**
- * Cron-driven safety net for reserved uploads whose client died without
- * reporting failure (tab killed mid-transfer, device offline forever). The
- * client reports terminal failures itself; this sweep only catches the ones
- * nobody could report. Thresholds and the transition rules live in
- * `AttachmentService.sweepStaleUploads`.
- */
 export function createAttachmentUploadSweepWorker(
   deps: AttachmentUploadSweepWorkerDeps
 ): JobHandler<AttachmentUploadSweepJobData> {

@@ -14,10 +14,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<S
   return chunkIds(result.rows.map((row) => row.id)).map((ids) => ({ ids }))
 }
 
-/**
- * Recounts every stream rather than only uncounted ones, so a rerun also heals
- * drift. One short transaction per stream keeps each row lock brief.
- */
 export async function processChunk(
   ctx: BackfillContext,
   workspaceId: string,

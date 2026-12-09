@@ -1,18 +1,5 @@
 import type { AppUpdateController, AppUpdateState } from "@/lib/app-update"
 
-/**
- * Drives `AppUpdateProvider` through its `controller` prop so update surfaces can
- * be exercised in every phase the coordinator produces. `apply()` sets `applying`
- * before it awaits, matching the coordinator's single-flight contract — that is
- * what makes a click busy on the same tick.
- *
- * This is a phase driver, not a lifecycle model: it never touches a service
- * worker, so it proves what the UI renders and requests, never that the
- * coordinator or worker behave that way. The lifecycle itself is proven against
- * a real worker in `tests/app-update/`.
- */
-
-/** The controller surface `AppUpdateProvider` and `useAppUpdate` actually use. */
 type ControllerContract = Pick<
   AppUpdateController,
   "getState" | "subscribe" | "start" | "dispose" | "check" | "apply" | "dismissNotice"
@@ -71,8 +58,6 @@ export class TestAppUpdateController implements ControllerContract {
   }
 }
 
-/** The prop type is a class, so nominal; `ControllerContract` above is what
- * actually holds this fake to the real API — the cast only gets it through. */
 export function asAppUpdateController(controller: TestAppUpdateController): AppUpdateController {
   return controller as unknown as AppUpdateController
 }

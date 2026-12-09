@@ -31,18 +31,11 @@ const DAY_END = 23 * 60 + 59
 const MAX_SHIFTS_PER_DAY = 6
 const STEP_MINUTES = 15
 
-/** Every quarter hour, plus 23:59 so a shift can run to the end of the day. */
 const TIME_SLOTS: number[] = [
   ...Array.from({ length: (24 * 60) / STEP_MINUTES }, (_, index) => index * STEP_MINUTES),
   DAY_END,
 ]
 
-/**
- * Build a valid shift seeded at `startMin`. Start is capped so there's always
- * room for an 8h (or shorter) shift that ends before midnight, guaranteeing
- * end > start — which the backend requires.
- */
-/** Why a day takes no further shift, or null while it can; another shift starts where the last one ends. */
 function addShiftBlockedReason(shifts: ShiftInterval[], lastShiftEnd: number | null): string | null {
   if (shifts.length >= MAX_SHIFTS_PER_DAY) {
     return `A day holds up to ${MAX_SHIFTS_PER_DAY} shifts. Remove one to add another.`
@@ -71,7 +64,6 @@ const WEEKDAY_LABELS: Record<Weekday, string> = {
 
 const WEEKDAY_SHORT: Record<Weekday, string> = { 0: "Sun", 1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat" }
 
-/** The viewer's 12/24-hour choice; the workspace defaults page renders this editor too. */
 function useTimeFormat(): TimeFormat {
   return usePreferencesOptional()?.preferences?.timeFormat ?? "24h"
 }
@@ -93,13 +85,6 @@ interface WorkScheduleEditorProps {
   disabled?: boolean
 }
 
-/**
- * Per-weekday working-hours editor shared by user settings (personal override)
- * and workspace settings (workspace default). A weekday with no shifts is a day
- * off. Times are picked from a list, so every edit is a valid shift: end
- * options start after the shift's start, and moving start past the end carries
- * the end along.
- */
 export function WorkScheduleEditor({ value, onChange, disabled }: WorkScheduleEditorProps) {
   const timeFormat = useTimeFormat()
   const baseId = useId()
@@ -198,7 +183,6 @@ export function WorkScheduleEditor({ value, onChange, disabled }: WorkScheduleEd
 
 interface ShiftRowProps {
   shift: ShiftInterval
-  /** "Monday shift", or "Monday shift 2" when the day has several. */
   name: string
   timeFormat: TimeFormat
   disabled?: boolean
@@ -265,8 +249,6 @@ function TimeSelect({
   label: string
   onChange: (minutes: number) => void
 }) {
-  // A time saved off the quarter-hour grid (typed into the old minute-precise
-  // field, or set by an agent) stays selectable rather than being snapped.
   const options = value === null || slots.includes(value) ? slots : [...slots, value].sort((a, b) => a - b)
   return (
     <Select
@@ -288,10 +270,6 @@ function TimeSelect({
   )
 }
 
-/**
- * The working week on one line, consecutive days with the same hours folded
- * together and days off left out: "Mon–Fri 9:00–17:00 · Sat 10:00–14:00".
- */
 export function formatWorkScheduleLine(schedule: WorkSchedule, timeFormat: TimeFormat): string {
   const runs: { first: Weekday; last: Weekday; hours: string | null }[] = []
   for (const day of WEEKDAYS_MONDAY_FIRST) {
@@ -312,7 +290,6 @@ export function formatWorkScheduleLine(schedule: WorkSchedule, timeFormat: TimeF
     .join(" · ")
 }
 
-/** {@link formatWorkScheduleLine} in the viewer's clock format. */
 export function WorkScheduleLine({ schedule }: { schedule: WorkSchedule }) {
   return <>{formatWorkScheduleLine(schedule, useTimeFormat())}</>
 }

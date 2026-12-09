@@ -15,7 +15,6 @@ import { UserRepository, userAvatarToken, type AvatarService, type CopyProfileUp
 import type { BridgeClient } from "./bridge-client"
 import { StreamConnectionRepository, type ConnectionRef } from "./repository"
 
-/** Pokes that land in one window share a refresh, the same way pulls coalesce. */
 const REFRESH_COALESCE_MS = 1_000
 
 interface Dependencies {
@@ -25,14 +24,6 @@ interface Dependencies {
   avatarService: AvatarService
 }
 
-/**
- * Keeps a workspace's copies of the other end's users named and pictured as
- * they are at home, between the messages that would otherwise carry a rename.
- * A copy's avatar files are copied into this workspace's own avatar keys, the
- * only ones its avatar URLs serve. Bridge and file calls run outside any
- * transaction (INV-41). The write keeps a copy only while its name and avatar
- * are the ones this refresh read, so a refresh that lost a race leaves the copy to the next.
- */
 export class StreamConnectionProfileService {
   private readonly pool: Pool
   private readonly bridgeClient: BridgeClient
@@ -113,11 +104,6 @@ export class StreamConnectionProfileService {
     }
   }
 
-  /**
-   * The avatar key the copy should hold for the remote's current avatar,
-   * copying the files here first. Files the remote no longer has (replaced
-   * again since it answered) keep the copy's current avatar for the next refresh.
-   */
   private async copyAvatar(
     workspaceId: string,
     remoteWorkspaceId: string,
@@ -136,20 +122,12 @@ export class StreamConnectionProfileService {
   }
 }
 
-/**
- * The workspace at the other end of an active host or partner connection, else
- * null. The same predicate as `StreamConnectionRepository.listActiveLinkedConnections`.
- */
 export function linkedRemoteWorkspaceId(connection: StreamConnection | null): string | null {
   if (!connection || (connection.role !== "host" && connection.role !== "partner")) return null
   if (connection.state !== StreamConnectionStates.ACTIVE) return null
   return connection.remoteWorkspaceId
 }
 
-/**
- * Queues a profile refresh of each connection, `delayMs` from now, folded into
- * that window's refresh when one is already queued.
- */
 export async function enqueueProfileRefreshes(db: Querier, connections: ConnectionRef[], delayMs = 0): Promise<void> {
   const now = Date.now()
   const window = Math.floor((now + delayMs) / REFRESH_COALESCE_MS)

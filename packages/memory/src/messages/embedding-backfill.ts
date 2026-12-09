@@ -7,17 +7,10 @@ import { hashEmbeddingText } from "../memos/embedding-write-guard"
 import { loadMessageEmbeddingText } from "./embedding-text"
 import { MessageIndexRepository } from "./repository"
 
-/** The embeddings API caps tokens per request, and a chunk can hold up to 500 messages of up to 8k chars each. */
 const EMBED_SUB_BATCH_SIZE = 100
 
 export type MessageEmbeddingChunk = { ids: string[] }
 
-/**
- * Same eligibility the live path applies (`MessageEmbeddingHandler` + `createMessageEmbeddingWorker`):
- * non-system, non-deleted, non-sealed, at least 10 chars of content. Shared via
- * `composeSql` fragment nesting between `plan` and `processChunk`'s process-time
- * recheck (INV-20) so the two can't drift.
- */
 function eligiblePredicate(streams: StreamGate, workspaceId: string) {
   return composeSql`
   NOT ${streams.sealedStreamSql(workspaceId, "m.stream_id")}
@@ -55,9 +48,6 @@ export async function processChunk(
 
   const byId = await RecordMessageRepository.findByIds(ctx.pool, workspaceId, chunk.ids)
 
-  // Recheck the eligibility predicate at process time, workspace-scoped (INV-8): a
-  // message that lost eligibility since `plan` (deleted, its stream sealed)
-  // is dropped instead of being embedded on a stale assumption.
   const eligible = await ctx.pool.query<{ id: string }>(composeSql`
     SELECT m.id
     FROM messages m

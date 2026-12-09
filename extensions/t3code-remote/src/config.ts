@@ -11,7 +11,6 @@ import {
 
 export const DEFAULT_T3_URL = "http://127.0.0.1:3773"
 
-/** T3's permission ceilings, as its OAuth consent grants them; a launched thread runs at the token's. */
 const T3_ACCESS_MODES = ["approval-required", "auto-accept-edits", "auto", "full-access"] as const
 export type T3Access = (typeof T3_ACCESS_MODES)[number]
 
@@ -81,7 +80,6 @@ export interface T3RawConfig extends RawConfig {
 
 export type LoadT3ConfigResult = { config: T3RemoteConfig } | { error: string }
 
-/** Unset is false; anything but a recognized yes or no is undefined, so a typo can't silently turn a setting off. */
 function bool(value: unknown): boolean | undefined {
   if (value === undefined || typeof value === "boolean") return value ?? false
   const lowered = str(value)?.toLowerCase() ?? ""
@@ -94,7 +92,7 @@ export function str(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
 }
 
-/** A state file this connector wrote: absent is undefined, and a damaged one throws rather than reading as empty. */
+/** Absent is undefined; a damaged file throws rather than reading as empty. */
 export function readJsonFile(path: string): Record<string, unknown> | undefined {
   if (!existsSync(path)) return undefined
   let parsed: unknown

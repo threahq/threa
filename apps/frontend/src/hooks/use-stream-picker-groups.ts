@@ -10,33 +10,15 @@ import { calculateUrgency } from "@/components/layout/sidebar/utils"
 import { canReadThroughRoot, collectSealedStreamIds, isHiddenStreamType } from "@/lib/streams"
 import { scoreStreamMatch, compareStreamEntries, type SortableEntry, type StreamSortMode } from "@/lib/stream-sort"
 
-/** Stable identity for the no-unread-state case so the memo doesn't re-sort every render. */
 const EMPTY_COUNTS: Record<string, number> = Object.freeze({}) as Record<string, number>
 
 export interface StreamPickerGroupsOptions {
-  /** Lowercased or raw search text; empty string means "browsing". */
   search: string
   sortMode: StreamSortMode
-  /**
-   * Extra predicate applied ON TOP of the baseline access filter
-   * (public-or-member, not archived, not a thread/system/aside stream). Lets a caller
-   * narrow to postable channels+DMs while another caller keeps scratchpads.
-   */
   filter?: (stream: CachedStream) => boolean
-  /** Include doc hosts for flows that move docs; ordinary message/share pickers keep excluding them. */
   includeDocHosts?: boolean
 }
 
-/**
- * The shared filter → enrich → group → sort pipeline behind every stream picker
- * (share modal, overlay composer target picker). Reads the workspace caches once
- * and returns accessible streams grouped by type, each group ordered by
- * {@link compareStreamEntries} (recency/urgency when browsing, score when
- * searching). Callers decide which type groups to render and in what order.
- *
- * Extracted so pickers stop re-deriving the access filter + urgency enrichment
- * by hand — the recurring drift point (INV-35/37).
- */
 export function useStreamPickerGroups(
   workspaceId: string,
   { search, sortMode, filter, includeDocHosts = false }: StreamPickerGroupsOptions

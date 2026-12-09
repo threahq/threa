@@ -24,12 +24,10 @@ interface DocTitleProps {
   workspaceId: string
   docId: string
   canWrite: boolean
-  /** Enter in the title hands the caret to the body. */
   onSubmit: () => void
   className?: string
 }
 
-/** The doc's title is its stream's display name, edited in place above the body. */
 export function DocTitle({ workspaceId, docId, canWrite, onSubmit, className }: DocTitleProps) {
   const stream = useStreamFromStore(workspaceId, docId, pickTitle)
   const { rename, isPending } = useRenameStream(workspaceId, docId)

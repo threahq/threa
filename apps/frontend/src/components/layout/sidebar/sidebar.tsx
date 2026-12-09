@@ -42,8 +42,7 @@ import { SidebarShell } from "./sidebar-shell"
 import { SidebarSearchPanel, useSearchPanel } from "@/components/search"
 import { SidebarHeader } from "./sidebar-header"
 import { SidebarQuickLinks } from "./quick-links"
-import { BoardModeBlock } from "./board-mode-block"
-import { BoardLinkRow, ChatsLinkRow } from "./board-link-row"
+import { buildQuickLinksSlot } from "./quick-links-slot"
 import { SidebarStreamList } from "./sidebar-stream-list"
 import { streamOfPane } from "./stream-pick"
 import { HeaderSkeleton, QuickLinksSkeleton, StreamListSkeleton } from "./skeletons"
@@ -100,7 +99,6 @@ import { CLEAR_INBOX_STREAM_ACTION_ID, formatKeyBinding, getEffectiveKeyBinding 
 import { useCanManageChannels } from "@/lib/use-can-manage-channels"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
 
-/** Stable empty set for layouts with no Unread section (avoids a new ref each render). */
 const EMPTY_UNREAD_IDS: ReadonlySet<string> = new Set()
 const EMPTY_INBOX_ARRIVED_AT: Record<string, string> = {}
 const EMPTY_COUNTS: Record<string, number> = {}
@@ -118,10 +116,6 @@ interface SidebarProps {
   workspaceId: string
 }
 
-/**
- * The draft rollup's inputs change on every keystroke's draft save while its
- * outputs almost never do, so it is read here and handed down as primitives.
- */
 export function Sidebar({ workspaceId }: SidebarProps) {
   const { draftCount, isLoading, loadedDraftStreamIdSignature } = useDraftSummary(workspaceId)
   return (
@@ -151,7 +145,6 @@ const SidebarBody = memo(function SidebarBody({
   const openLayoutEditor = useCallback(() => setIsEditorOpen(true), [])
   const { streamId: routeStreamId, "*": splat } = useParams<{ streamId: string; "*": string }>()
   const { panelId, hasTabs } = usePanel()
-  // On the stream page the row lit is the pane worked in.
   const currentPane = useCurrentPane()
   const activeStreamId = hasTabs && currentPane !== null ? (streamOfPane(currentPane) ?? undefined) : routeStreamId
   const agentActiveStreamIds = useAgentActiveStreamIds(workspaceId)
@@ -172,7 +165,6 @@ const SidebarBody = memo(function SidebarBody({
   const workspaceUsers = useWorkspaceUsers(workspaceId)
   const onboardingStreamId = useWorkspaceMetadata(workspaceId)?.onboardingStreamId ?? null
   const allIdbStreams = useWorkspaceStreams(workspaceId)
-  // System-purpose streams (persona test scratchpads) never list in the sidebar.
   const idbStreams = useMemo(() => allIdbStreams.filter((s) => !isUtilityStream(s)), [allIdbStreams])
   const idbStreamMemberships = useWorkspaceStreamMemberships(workspaceId)
   const idbDmPeers = useWorkspaceDmPeers(workspaceId)
@@ -194,10 +186,6 @@ const SidebarBody = memo(function SidebarBody({
   const currentUser = workspaceUsers.find((u) => u.workosUserId === user?.id) ?? null
   const createEncryptedScratchpad = useCreateEncryptedScratchpad(workspaceId, currentUser?.id ?? null)
   const e2eUnlock = useE2eUnlockOptional()
-  // Resolve the sealed-name loading state for the whole list off the single
-  // authority (session + shared name cache, wired once), so each row reads it as
-  // plain data instead of re-wiring the session. The resolver re-binds when a
-  // decrypt settles — including a failure, which leaves the overlaid row unchanged.
   const isSealedNamePending = useSealedNamePendingResolver(workspaceId)
 
   const savedCount = useLiveSavedCount(workspaceId)
@@ -206,7 +194,6 @@ const SidebarBody = memo(function SidebarBody({
   const isSavedPage = splat === "saved" || window.location.pathname.endsWith("/saved")
   const isScheduledPage = splat === "scheduled" || window.location.pathname.includes("/scheduled")
   const isActivityPage = splat === "activity" || window.location.pathname.endsWith("/activity")
-  // Reactive pathname (useLocation), matched by the shared board predicate.
   const isBoardPage = isBoardPath(location.pathname)
   const boardMutedStreamIds = useBoardMutedStreamIds(workspaceId)
   const { mutate: muteStream } = useMuteStream(workspaceId)
@@ -232,12 +219,6 @@ const SidebarBody = memo(function SidebarBody({
 
   const mutedStreamIdSet = useMemo(() => new Set(unreadState?.mutedStreamIds ?? []), [unreadState?.mutedStreamIds])
   const dmPeerByStreamId = useMemo(() => new Map(idbDmPeers.map((peer) => [peer.streamId, peer.userId])), [idbDmPeers])
-  // Archiving a stream marks only that row; everything under it along the
-  // parent chain (threads at any depth, asides) is sealed by inheritance and
-  // must leave the sidebar with it.
-  // Signature-memoized: `idbStreams` re-emits on every db.streams write, and
-  // this set also feeds useBoardSidebarStats, whose aggregation must not
-  // re-run unless sealed membership actually changed.
   const sealedStreamIdSignature = useMemo(() => [...collectSealedStreamIds(idbStreams)].sort().join(","), [idbStreams])
   const sealedStreamIds = useMemo(
     () => new Set<string>(sealedStreamIdSignature ? sealedStreamIdSignature.split(",") : []),
@@ -247,11 +228,6 @@ const SidebarBody = memo(function SidebarBody({
   const hiddenStreamIds = useMemo(() => collectHiddenStreamIds(idbStreams), [idbStreams])
   const streamTypeById = useMemo(() => new Map(idbStreams.map((stream) => [stream.id, stream.type])), [idbStreams])
 
-  // Streams the user stepped away from with an unsent (loaded, non-stashed)
-  // draft, surfaced as a per-row hint. `loadedDraftStreamIdSignature` (from the
-  // lightweight summary) keeps this Set referentially stable across draft edits
-  // that don't change membership, so the heavy `processedStreams` map below
-  // doesn't rebuild on every keystroke.
   const streamsWithLoadedDraft = useMemo(
     () => new Set(loadedDraftStreamIdSignature ? loadedDraftStreamIdSignature.split(",") : []),
     [loadedDraftStreamIdSignature]
@@ -270,9 +246,6 @@ const SidebarBody = memo(function SidebarBody({
         const section = categorizeStream(streamWithPreview, unreadCount, urgency, activityCount)
         const dmPeerUserId = dmPeerByStreamId.get(stream.id) ?? dmPeerByStreamId.get(stream.rootStreamId ?? "")
 
-        // DM names are viewer-specific and can be stale/null in the cached stream
-        // record when socket events overwrite IDB before a bootstrap refetch.
-        // Resolve from workspaceUsers via dmPeers so the sidebar stays correct.
         const resolvedDisplayName =
           stream.type === StreamTypes.DM
             ? (resolveDmDisplayName(stream.id, workspaceUsers, idbDmPeers) ?? streamWithPreview.displayName)
@@ -306,7 +279,6 @@ const SidebarBody = memo(function SidebarBody({
     streamsWithLoadedDraft,
   ])
 
-  // System streams are auto-created infrastructure — don't count toward "has content"
   const hasUserStreamsFromStreams = processedStreams.some((s) => s.type !== StreamTypes.SYSTEM)
 
   const hasWrittenNote = hasWrittenFirstNote(idbStreams, onboardingStreamId)
@@ -326,14 +298,12 @@ const SidebarBody = memo(function SidebarBody({
 
   const hasUserStreams = hasUserStreamsFromStreams || virtualDmStreams.length > 0
 
-  // Active labels by id — resolves the chip header for label sections.
   const labelsById = useMemo(() => {
     const map = new Map<string, CachedLabel>()
     for (const label of labels) if (!label.archivedAt) map.set(label.id, label)
     return map
   }, [labels])
 
-  // labelId → set of stream ids the viewer can see carrying that label.
   const streamIdsByLabel = useMemo(() => {
     const map = new Map<string, Set<string>>()
     for (const assignment of labelAssignments) {
@@ -350,8 +320,6 @@ const SidebarBody = memo(function SidebarBody({
     [sidebarConfig.sections]
   )
 
-  // Inbox membership = isInInbox (unread + held), muted excluded; resolveSections
-  // excludes this set elsewhere.
   const unreadStreamIds = useMemo(() => {
     if (!hasUnreadSection) return EMPTY_UNREAD_IDS
     const ids = new Set<string>()
@@ -361,16 +329,11 @@ const SidebarBody = memo(function SidebarBody({
     return ids
   }, [hasUnreadSection, processedStreams, isInInbox])
 
-  // Unread badge count: plain unread predicate, NOT Inbox membership (held-but-read
-  // streams don't inflate it); workspace-wide — the board view re-applies its own filters.
   const unreadStreamCount = useMemo(
     () => processedStreams.filter((stream) => isUnreadStream(stream, getUnreadCount(stream.id))).length,
     [processedStreams, getUnreadCount]
   )
 
-  // For Unread rows (drawn out of their home), a "· home" hint naming the custom
-  // section or pinned label the stream lives in. Custom filing trumps a label,
-  // matching the resolver's precedence.
   const homeHintById = useMemo(() => {
     const map = new Map<string, string>()
     for (const s of sidebarConfig.sections) {
@@ -417,8 +380,6 @@ const SidebarBody = memo(function SidebarBody({
     ]
   )
 
-  // A thread shown while unread or while an agent works in it is held, so it
-  // keeps its row after it's read instead of vanishing under the viewer.
   useEffect(() => {
     const shown: string[] = []
     for (const { section, items } of resolvedSections) {
@@ -431,11 +392,6 @@ const SidebarBody = memo(function SidebarBody({
     holdSidebarThreads(workspaceId, shown)
   }, [workspaceId, resolvedSections, getUnreadCount, agentActiveStreamIds])
 
-  // The unread-state row is rewritten several times per message and the stream
-  // list on every one, so everything above rebuilds with fresh objects. What the
-  // memoized list receives keeps its identity until its content changes — the
-  // count getters included, since their identity is the list's only signal that
-  // a badge moved.
   const listStreams = useShared(processedStreams, shareById)
   const listSections = useShared(resolvedSections, shareSections)
   const unreadCounts = useShared(unreadState?.unreadCounts ?? EMPTY_COUNTS, replaceEqualDeep)
@@ -449,9 +405,6 @@ const SidebarBody = memo(function SidebarBody({
   )
   useStreamWarmup(hoverCardStreamIds)
 
-  // Board mode re-aims the stream rows: their verb changes from "open timeline"
-  // to "scope the board".
-  // Built once here — the muted set + URL/mute callbacks are shared, not per-row.
   const boardSearch = location.search
   const boardIncludedStreamIds = useMemo(
     () => new Set(parseIdListParam(new URLSearchParams(boardSearch).get(BOARD_SCOPE_PARAM))),
@@ -461,9 +414,6 @@ const SidebarBody = memo(function SidebarBody({
     () => new Set(parseIdListParam(new URLSearchParams(boardSearch).get(BOARD_EXCLUDE_SCOPE_PARAM))),
     [boardSearch]
   )
-  // The single reactive topic-stats pass — one subscription for the whole board
-  // sidebar (rows + Lenses counts), gated on board mode so chats mode subscribes
-  // to nothing (perf contract in the exploration doc).
   const boardSidebarStats = useBoardSidebarStats(workspaceId, isBoardPage, sealedStreamIds)
   const boardMode = useMemo<SidebarBoardMode | null>(() => {
     if (!isBoardPage) return null
@@ -499,25 +449,15 @@ const SidebarBody = memo(function SidebarBody({
     boardSidebarStats,
   ])
 
-  // The Quick Links block renders only when the user keeps it in their layout —
-  // removing the section from the editor takes it out of both the normal list
-  // (resolved as a positioned section) and the empty-streams state.
   const hasQuickLinksSection = sidebarConfig.sections.some((s) => s.spec.kind === "quicklinks")
   const userId = user?.id ?? null
   const lensTotals = boardMode?.lensTotals ?? null
-  // The cross-mode entry row sits at the same spot in both modes — above the
-  // quick links — so it doesn't move as the viewer crosses between them. Board
-  // mode keeps the board block (its filters/views/lenses) available even when the
-  // user drops the quick-links section; chats mode stays hidden without it, as it
-  // always has.
   const quickLinksSlot = useMemo<ReactNode>(() => {
     const quickLinks = hasQuickLinksSection ? (
       <SidebarQuickLinks
         workspaceId={workspaceId}
         quickLinks={sidebarConfig.quickLinks}
         isDraftsPage={isDraftsPage}
-        // No badge until the archived filter can decide — a count published early
-        // is unfiltered, and it contradicts a Drafts page that is still holding.
         draftCount={draftCount}
         isSavedPage={isSavedPage}
         savedCount={savedCount}
@@ -533,22 +473,7 @@ const SidebarBody = memo(function SidebarBody({
         unreadActivityCount={unreadActivityCount}
       />
     ) : null
-    if (isBoardPage) {
-      return (
-        <>
-          <ChatsLinkRow workspaceId={workspaceId} userId={userId} />
-          {quickLinks}
-          <BoardModeBlock workspaceId={workspaceId} lensTotals={lensTotals} unreadStreamCount={unreadStreamCount} />
-        </>
-      )
-    }
-    if (!hasQuickLinksSection) return undefined
-    return (
-      <>
-        <BoardLinkRow workspaceId={workspaceId} userId={userId} />
-        {quickLinks}
-      </>
-    )
+    return buildQuickLinksSlot({ isBoardPage, quickLinks, workspaceId, userId, lensTotals, unreadStreamCount })
   }, [
     hasQuickLinksSection,
     workspaceId,
@@ -583,9 +508,6 @@ const SidebarBody = memo(function SidebarBody({
     }
   })
 
-  // Shared checklist state: the card renders above the footer, and the footer's
-  // account menu offers a "Getting started" re-entry row while it's dismissed
-  // with tasks remaining. Must run before the skeleton/error early returns.
   const gettingStarted = useGettingStarted({
     workspaceId,
     currentUser,
@@ -595,15 +517,11 @@ const SidebarBody = memo(function SidebarBody({
     onCreateScratchpad: handleCreateScratchpad,
   })
 
-  // Bare "e" fails `isSafeShortcutBinding`, so this bypasses
-  // `useKeyboardShortcuts` — see `CLEAR_INBOX_STREAM_ACTION_ID`.
   const hoveredInboxStreamIdRef = useRef<string | null>(null)
   const clearInboxBinding = getEffectiveKeyBinding(
     CLEAR_INBOX_STREAM_ACTION_ID,
     preferencesContext?.preferences?.keyboardShortcuts ?? {}
   )
-  // Row tooltip hint: the effective binding, formatted for display — omitted
-  // (undefined) when the viewer disabled or unbound the shortcut.
   const clearInboxKeyHint = clearInboxBinding ? formatKeyBinding(clearInboxBinding) : undefined
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -632,9 +550,6 @@ const SidebarBody = memo(function SidebarBody({
   })
 
   const openCreatedEncryptedScratchpad = async (withAriadne: boolean) => {
-    // Called both directly and deferred (via the modal's onComplete, fired as
-    // `void`), so it must own its own error feedback — an unhandled rejection
-    // after setup/unlock would otherwise leave the user with no signal.
     try {
       const streamId = await createEncryptedScratchpad(withAriadne)
       collapseOnMobile()
@@ -644,15 +559,7 @@ const SidebarBody = memo(function SidebarBody({
     }
   }
 
-  // Asking for an encrypted scratchpad IS the onboarding trigger: if the user
-  // has no key yet (or is locked), open setup/unlock inline and create the
-  // scratchpad the moment they finish — never dead-end on a "set up encryption
-  // first" message. Falls back to a direct create only outside the unlock
-  // provider (unit harnesses); the provider is always present in the app.
   const handleCreateEncryptedScratchpad = useStableCallback(async (withAriadne: boolean) => {
-    // The create needs a resolved workspace user; without one the onboarding
-    // modals would run for an action that can't succeed. Bail early (briefly,
-    // until the workspace finishes hydrating) rather than route through setup.
     if (!currentUser) return
     const session = getE2eSessionState(workspaceId, currentUser.id)
     if (!e2eUnlock || session.status === "unlocked") {
@@ -707,19 +614,10 @@ const SidebarBody = memo(function SidebarBody({
     if (await createTopLevelDoc()) collapseOnMobile()
   })
 
-  // Drag-and-drop drop: file the stream into the target custom section.
-  // setStreamCustomSection keeps membership exclusive (removed from any other).
   const handleFileStreamToSection = useStableCallback((streamId: string, customSectionId: string) => {
     setSidebarConfig(setStreamCustomSection(sidebarConfig, streamId, customSectionId))
   })
 
-  // Drag-and-drop drop onto a label section: tag the stream with that label.
-  // A labeled stream lives under its label lens (which trumps the smart/type
-  // buckets), so once the label lands we unfile it from any custom section — the
-  // custom-section trump would otherwise hide it from the very lens the drop
-  // targeted. The unfile runs in `onSuccess` (not before `mutate`) so a failed
-  // assignment doesn't strand the stream out of the section it was filed into;
-  // `setStreamCustomSection` is a no-op when the stream isn't filed anywhere.
   const handleAssignStreamLabel = useStableCallback((streamId: string, labelId: string) => {
     assignLabel.mutate(
       { labelId, resourceType: LabelableResourceTypes.STREAM, resourceId: streamId },
@@ -744,9 +642,6 @@ const SidebarBody = memo(function SidebarBody({
     unassignLabel.mutate({ labelId, resourceType: LabelableResourceTypes.STREAM, resourceId: streamId })
   }
 
-  // A stream was dragged out of the label lens it was under. Whether that strips
-  // the old label follows the user's `labelRemoveOnMove` preference: act silently
-  // for "always"/"never", otherwise prompt (and let the prompt persist a choice).
   const handleStreamMovedFromLabel = useStableCallback((streamId: string, sourceLabelId: string) => {
     const label = labelsById.get(sourceLabelId)
     if (!label) return
@@ -764,9 +659,6 @@ const SidebarBody = memo(function SidebarBody({
     if (hovering) {
       hoveredInboxStreamIdRef.current = streamId
     } else if (hoveredInboxStreamIdRef.current === streamId) {
-      // Only clear when this row still owns the ref — a later row's
-      // enter must not be clobbered by a stale unmount/leave from a
-      // row that has since scrolled away or been removed.
       hoveredInboxStreamIdRef.current = null
     }
   }, [])
@@ -795,8 +687,6 @@ const SidebarBody = memo(function SidebarBody({
     )
   }
 
-  // Search mode (desktop): the sidebar body swaps for the search panel —
-  // VS Code-style secondary mode. Mobile uses the full-page /search route.
   if (isSearchOpen && !isMobile) {
     return <SidebarSearchPanel workspaceId={workspaceId} />
   }

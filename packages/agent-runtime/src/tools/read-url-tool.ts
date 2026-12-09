@@ -21,11 +21,6 @@ const ReadUrlSchema = z.object({
 
 export type ReadUrlInput = z.infer<typeof ReadUrlSchema>
 
-/**
- * How a page was read. A site's own markdown (`markdown`, a markdown
- * `alternate` its HTML names, or a copy its `llms.txt` lists) beats converted
- * HTML; `browser` is a real browser, for pages a plain request cannot read.
- */
 export type ReadUrlVia = "markdown" | "alternate" | "llms.txt" | "html" | "text" | "browser"
 
 export interface ReadUrlResult {
@@ -33,21 +28,15 @@ export interface ReadUrlResult {
   title: string
   content: string
   via: ReadUrlVia
-  /** Absolute URLs of images embedded in the page, surfaced for vision-capable
-   * callers to view via a follow-up read_url. Omitted when none/not applicable. */
   images?: string[]
 }
 
 const MAX_CONTENT_LENGTH = 50000
 const FETCH_TIMEOUT_MS = 30000
 const MARKDOWN_COPY_TIMEOUT_MS = 3000
-// A markdown copy or llms.txt index is read no further than this. The model sees
-// MAX_CONTENT_LENGTH of a copy anyway, and an index this long is a full-text dump.
 const MAX_MARKDOWN_COPY_BYTES = 1024 * 1024
 const BROWSER_TIMEOUT_MS = 20000
-// Less text than this after conversion means a script draws the page.
 const THIN_PAGE_CHARS = 300
-// Statuses a site gives a plain request it takes for a bot. A real browser often gets through.
 const REFUSED_STATUSES = new Set([401, 403, 429, 503])
 
 const PAGE_ACCEPT =
@@ -56,25 +45,12 @@ const MARKDOWN_ACCEPT = "text/markdown, text/plain;q=0.9"
 const MARKDOWN_TYPE = /^text\/(x-)?markdown/
 const MAX_LLMS_TXT_CANDIDATES = 3
 
-// Image types Anthropic/OpenAI vision models accept natively.
 const SUPPORTED_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-// A single image is capped near 5MB by the providers; stay under it.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-// Cap the image-URL list so a media-heavy page can't flood the result.
 const MAX_IMAGE_URLS = 20
 
 export interface CreateReadUrlToolParams {
-  /**
-   * Whether the calling model can see images. When true, a URL that resolves to
-   * an image is fetched and returned as a multimodal image block (instead of
-   * being rejected), and HTML pages surface their embedded image URLs so the
-   * model can choose to view one. When false, images are reported as unreadable.
-   */
   supportsVision?: boolean
-  /**
-   * Reads a page that refuses a plain request or has no text without its
-   * scripts. Absent, such a page is reported as it came back.
-   */
   pageBrowser?: PageBrowser
 }
 
@@ -87,7 +63,6 @@ function fetchPage(url: string, signal: AbortSignal, accept: string) {
 export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
   const { supportsVision = false, pageBrowser } = params
 
-  // Vision-only guidance: only advertise image viewing to models that can see.
   const imageDescription = supportsVision
     ? " If the URL points directly at an image (PNG, JPEG, GIF, or WebP), the image itself is returned for you to view. " +
       "When reading an HTML page, any images it embeds are listed under `images` as URLs you can read_url to view."
@@ -115,8 +90,6 @@ When to use read_url:
     inputSchema: ReadUrlSchema,
 
     execute: async (input, { signal }): Promise<AgentToolResult> => {
-      // Compose the per-request timeout with the session Stop signal so a user
-      // abort cuts the fetch immediately instead of waiting out the timeout.
       const { signal: fetchSignal, cleanup } = composeAbortSignal({
         parent: signal,
         timeoutMs: FETCH_TIMEOUT_MS,
@@ -144,7 +117,6 @@ When to use read_url:
           return { output: JSON.stringify({ error: failure, url: input.url }) }
         }
 
-        // Media types are case-insensitive (RFC 9110), so normalize before matching.
         const contentType = (response.headers.get("content-type") || "").toLowerCase()
         const isHtml = contentType.includes("text/html")
         const isPlain = contentType.includes("text/plain")
@@ -152,8 +124,6 @@ When to use read_url:
         const isImage = contentType.startsWith("image/")
         const declaresJson = /\bjson\b/.test(contentType) || contentType.includes("+json")
 
-        // A URL that resolves to an image: read it as a picture for vision-capable
-        // callers, otherwise report it as unreadable rather than dumping bytes.
         if (isImage) {
           return await readImageContent(response, input.url, contentType, supportsVision)
         }
@@ -169,8 +139,6 @@ When to use read_url:
 
         const body = await response.text()
 
-        // JSON handling: declared JSON, an explicit drill-in select, or plain
-        // text that is actually JSON.
         const json = tryParseJson(body, { declaresJson, hasSelect: input.select !== undefined, isPlain })
         if ("error" in json) {
           return {
@@ -193,23 +161,16 @@ When to use read_url:
         }
 
         const page = await readHtmlPage(body, { pageUrl, requestedUrl: input.url, fetchSignal, signal, pageBrowser })
-        // Surface embedded image URLs only to vision-capable callers — they are
-        // useless noise to a model that can't then view them.
         if (supportsVision) {
           const images = extractImageUrls(body, input.url)
           if (images.length > 0) page.images = images
         }
         return pageOutput(page)
       } catch (error) {
-        // A user Stop (the parent session signal) takes precedence: report the
-        // cancellation, not a spurious timeout.
         if (signal?.aborted) {
           logger.info({ url: input.url }, "URL read stopped by user")
           return { output: JSON.stringify({ stopped: true, url: input.url }) }
         }
-        // The composed signal's timeout arm firing aborts the fetch. Key off the
-        // signal — `composeAbortSignal` aborts with a TimeoutError/reason, not an
-        // AbortError-named error — with a name check as a defensive fallback.
         if (
           fetchSignal.aborted ||
           (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
@@ -240,9 +201,7 @@ When to use read_url:
           if (parsed.title && parsed.title !== "Untitled") {
             return JSON.stringify({ url: input.url, title: parsed.title })
           }
-        } catch {
-          /* not valid JSON */
-        }
+        } catch {}
         return JSON.stringify({ url: input.url })
       },
       extractSources: (input, result) => {
@@ -251,16 +210,13 @@ When to use read_url:
           if (parsed.title && parsed.title !== "Untitled") {
             return [{ type: "web" as const, title: parsed.title, url: input.url, domain: new URL(input.url).hostname }]
           }
-        } catch {
-          /* not valid JSON */
-        }
+        } catch {}
         return []
       },
     },
   })
 }
 
-/** Opens pages the way `read_url` reads them, for a tool that reads pages on the model's behalf. */
 export function createWebPageOpener(readUrl: AgentTool): (url: string, signal: AbortSignal) => Promise<string | null> {
   return async (url, signal) => {
     const { output } = await readUrl.config.execute({ url }, { toolCallId: `open:${url}`, signal })
@@ -282,10 +238,6 @@ function pageOutput(page: ReadUrlResult): AgentToolResult {
   return { output: JSON.stringify({ ...page, content }), sources }
 }
 
-/**
- * The site's own markdown for the page when it offers one, the HTML converted
- * otherwise, and a real browser when the HTML holds no text without its scripts.
- */
 async function readHtmlPage(
   html: string,
   opts: {
@@ -331,14 +283,12 @@ async function findMarkdownCopy(
   return listed ? { content: listed, via: "llms.txt" } : null
 }
 
-/** The copy the site's /llms.txt lists for this page, or the index itself for its home page. */
 async function readLlmsTxtCopy(pageUrl: string, signal: AbortSignal): Promise<string | null> {
   const page = new URL(pageUrl)
   const index = await readMarkdownCopy(`${page.origin}/llms.txt`, signal)
   if (!index) return null
   const path = barePath(page.pathname)
   if (!path) return index
-  // A one-segment path like /docs would also end /api/docs, a different page.
   const matchesSuffix = path.lastIndexOf("/") > 0
 
   let tried = 0
@@ -349,7 +299,6 @@ async function readLlmsTxtCopy(pageUrl: string, signal: AbortSignal): Promise<st
     } catch {
       continue
     }
-    // A copy may live under a prefix or on another host, so the page's path only has to end the link's.
     const candidate = barePath(target.pathname)
     if (candidate !== path && !(matchesSuffix && candidate.endsWith(path))) continue
     const copy = await readMarkdownCopy(target.href, signal)
@@ -359,7 +308,6 @@ async function readLlmsTxtCopy(pageUrl: string, signal: AbortSignal): Promise<st
   return null
 }
 
-/** A path without the parts that differ between a page and its markdown copy. */
 function barePath(path: string): string {
   return path
     .replace(/\/index(\.html?|\.md)?$/i, "")
@@ -367,7 +315,6 @@ function barePath(path: string): string {
     .replace(/\/+$/, "")
 }
 
-/** Markdown at `url`, or null when it is missing, HTML, empty, or unsafe to fetch. */
 async function readMarkdownCopy(url: string, parent: AbortSignal): Promise<string | null> {
   const { signal, cleanup } = composeAbortSignal({
     parent,
@@ -440,11 +387,6 @@ function extractTitle(html: string): string {
   return titleMatch?.[1]?.trim() || "Untitled"
 }
 
-/**
- * Fetch a URL whose content type is an image and return it as a multimodal
- * image block for vision-capable callers. Non-vision callers get an explanatory
- * error; oversized or unsupported images are refused before they reach the model.
- */
 async function readImageContent(
   response: Response,
   url: string,
@@ -471,7 +413,6 @@ async function readImageContent(
     }
   }
 
-  // Refuse an oversized image the server declares up front, before downloading it.
   const declaredLength = Number(response.headers.get("content-length"))
   if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_BYTES) {
     return {
@@ -495,7 +436,6 @@ async function readImageContent(
   const dataUrl = `data:${mimeType};base64,${bytes.toString("base64")}`
   logger.debug({ url, mimeType, byteSize: bytes.length }, "Image read for vision analysis")
 
-  // Prefer the filename for the source title; fall back to the full URL.
   const title = new URL(url).pathname.split("/").pop() || url
 
   return {
@@ -505,16 +445,9 @@ async function readImageContent(
   }
 }
 
-/**
- * Extract embedded image URLs from an HTML body, resolved to absolute http(s)
- * URLs, deduped, and capped. Data-URI and non-http sources are skipped — the
- * caller views these via a follow-up read_url, which only fetches over http(s).
- */
 function extractImageUrls(html: string, baseUrl: string): string[] {
   const urls: string[] = []
   const seen = new Set<string>()
-  // Match double- or single-quoted src separately so the delimiters are
-  // enforced and a value may contain the opposite quote (e.g. O'Reilly.png).
   const re = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/gi
   let match: RegExpExecArray | null
   while ((match = re.exec(html)) !== null) {
@@ -527,9 +460,6 @@ function extractImageUrls(html: string, baseUrl: string): string[] {
       continue
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue
-    // Don't surface obviously-internal URLs into model context — a follow-up
-    // read_url would reject them anyway (defense in depth against SSRF probes
-    // embedded in a page's <img> tags).
     if (staticInternalHostReason(parsed.hostname)) continue
     const resolved = parsed.toString()
     if (seen.has(resolved)) continue
@@ -542,12 +472,6 @@ function extractImageUrls(html: string, baseUrl: string): string[] {
 
 type ParseJsonResult = { matched: true; value: unknown } | { matched: false } | { error: string }
 
-/**
- * Decide whether a response body should be handled as JSON, and parse it.
- * JSON is wanted when the content type declares it or the caller passed a
- * `select`; for plain text we only opt in when the body actually looks like
- * (and parses as) JSON, otherwise it falls through to text handling.
- */
 function tryParseJson(
   body: string,
   opts: { declaresJson: boolean; hasSelect: boolean; isPlain: boolean }
@@ -580,7 +504,6 @@ function tryParseJson(
   }
 }
 
-/** Guidance telling the model how to drill into a large JSON value. */
 function buildJsonHint(value: unknown, select: string | undefined): string {
   const prefix = select !== undefined ? `Subtree at '${select}'.` : "This JSON response is large."
   const base = select ?? ""
@@ -605,7 +528,6 @@ function buildJsonHint(value: unknown, select: string | undefined): string {
   return `${prefix} See 'preview' for the value.`
 }
 
-/** Build the tool output for a parsed JSON value, applying `select` and sizing. */
 function buildJsonOutput(url: string, select: string | undefined, parsed: unknown): AgentToolResult {
   let value: unknown = parsed
 
@@ -627,8 +549,6 @@ function buildJsonOutput(url: string, select: string | undefined, parsed: unknow
     }
   }
 
-  // Measure the compact serialization — that is what we actually return to the
-  // model, and it matches how MAX_CONTENT_LENGTH bounds the text/markdown path.
   const serialized = JSON.stringify(value)
   if (serialized.length <= MAX_CONTENT_LENGTH) {
     return {
@@ -636,8 +556,6 @@ function buildJsonOutput(url: string, select: string | undefined, parsed: unknow
     }
   }
 
-  // Too large to return verbatim: hand back structure + a sampled preview so the
-  // model can drill in with a follow-up select instead of receiving a truncated blob.
   const byteSize = new TextEncoder().encode(serialized).length
   logger.debug({ url, byteSize, select }, "Large JSON summarized for read_url")
 

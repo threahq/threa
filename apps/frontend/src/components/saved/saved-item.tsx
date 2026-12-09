@@ -34,24 +34,12 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
   const isStandalone = saved.messageId === null
   const isUnavailable = saved.unavailableReason !== null
   const linkable = !isUnavailable && saved.message !== null
-  // A message saved from a conversation reopens in the conversation panel;
-  // stream-origin saves keep the stream permalink.
   const href = saved.conversationId
     ? buildConversationPanelPath(workspaceId, saved.conversationId, saved.messageId ?? undefined)
     : `/w/${workspaceId}/s/${saved.streamId}?m=${saved.messageId}`
   const previewText = resolveSavedPreview(saved)
-  // The backend snapshot's `streamName` is null for DMs (viewer-specific names
-  // aren't persisted on the stream row), so resolve from the workspace caches.
-  // The persisted snapshot is the last-resort fallback for rows whose stream
-  // is no longer cached (lost access). Standalone rows have no stream — the
-  // hook still runs (unconditional per rules-of-hooks) but the label is unused.
   const streamLabel = useStreamName(workspaceId, saved.streamId ?? "") ?? saved.message?.streamName ?? "Unknown"
 
-  // Row-as-link: the content area navigates to the message when clicked.
-  // Action buttons are siblings (not nested inside the Link) so their clicks
-  // don't bubble into navigation. Standalone to-dos have nowhere to navigate;
-  // their own title is the main line where message rows show the stream
-  // eyebrow + live message preview.
   const Content = (
     <>
       {isStandalone ? (
@@ -136,12 +124,6 @@ interface SavedRowActionsProps {
   onDelete?: () => void
 }
 
-/**
- * Actions are always visible on touch (no hover affordance) and hover-reveal
- * on fine-pointer devices. Reminder changes are routed through the shared
- * `ReminderPopoverContent` so behaviour matches the message-level bookmark
- * button.
- */
 function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore, onDelete }: SavedRowActionsProps) {
   const status = saved.status as SavedStatus
   const isTouch = useInputMode() === "touch"
@@ -151,9 +133,6 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
   return (
     <div className={cn("flex items-center gap-1 shrink-0", "reveal-actions")}>
       {status === "saved" &&
-        // Touch gets the same bottom-sheet picker as the message-level "Set
-        // reminder" flow; fine-pointer keeps the hover/click popover. Either way
-        // the underlying mutation hooks and presets are shared.
         (isTouch ? (
           <>
             <Button
@@ -196,8 +175,6 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
           >
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          {/* Mounted lazily — rows render in lists of 50 and the dialog's
-              mutation hooks need the services context only once opened. */}
           {editOpen && (
             <SavedEditDialog open={editOpen} onOpenChange={setEditOpen} workspaceId={workspaceId} saved={saved} />
           )}
@@ -233,17 +210,8 @@ function SavedRowActions({ workspaceId, saved, onMarkDone, onArchive, onRestore,
   )
 }
 
-/**
- * Single-line plain-text preview of a saved item's source message, including
- * the deleted / access-lost / encrypted fallbacks. Shared with
- * `SavedEditDialog`'s message context block so the two surfaces can't drift.
- */
 export function resolveSavedPreview(saved: SavedMessageView): string {
   if (saved.message) {
-    // E2E messages store a zero-width placeholder on the wire and ship no
-    // ciphertext to the Saved surface, so there's nothing to decrypt here —
-    // render the same "Encrypted message" treatment the sidebar uses (E2EE-16)
-    // rather than a blank/invisible preview.
     if (saved.message.contentMarkdown === E2E_PLACEHOLDER_CONTENT_MARKDOWN) return ENCRYPTED_MESSAGE_PREVIEW_LABEL
     return stripMarkdownToInline(saved.message.contentMarkdown)
   }

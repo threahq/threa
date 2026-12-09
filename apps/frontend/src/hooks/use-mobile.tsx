@@ -4,8 +4,6 @@ export const MOBILE_BREAKPOINT = 640
 
 export const MOBILE_VIEWPORT_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`
 
-// Shared subscription — one matchMedia listener regardless of how many
-// components call useIsMobile (avoids N listeners in long message lists).
 const mql = typeof window !== "undefined" ? window.matchMedia(MOBILE_VIEWPORT_QUERY) : null
 
 function subscribe(onChange: () => void) {
@@ -17,7 +15,6 @@ function getSnapshot() {
   return mql?.matches ?? false
 }
 
-/** Imperative snapshot of the phone-width media query, for non-React callers. */
 export function isMobileViewport() {
   return getSnapshot()
 }
@@ -26,14 +23,6 @@ export function useIsMobile() {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/**
- * Minimum viewport for a side-by-side split (a form/main pane plus a resizable
- * side panel). Derived from the panel-layout floors: MIN_MAIN_WIDTH (400) +
- * MIN_PANEL_WIDTH (300) + a docked sidebar — below this the split crushes both
- * panes, so split surfaces should fall back to their stacked/drawer layout.
- * Phone-landscape (~667-850px) and small tablets land in that band; gating on
- * MOBILE_BREAKPOINT alone would hand them the degenerate split.
- */
 export const SPLIT_VIEW_BREAKPOINT = 1024
 
 const splitCapableQuery = `(min-width: ${SPLIT_VIEW_BREAKPOINT}px)`
@@ -48,7 +37,6 @@ function getSplitSnapshot() {
   return splitMql?.matches ?? false
 }
 
-/** True when the viewport can host a usable editor|panel split. */
 export function useIsSplitCapable() {
   return useSyncExternalStore(subscribeSplit, getSplitSnapshot)
 }

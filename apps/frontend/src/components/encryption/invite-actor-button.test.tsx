@@ -8,9 +8,6 @@ import * as e2eActorsModule from "@/hooks/use-e2e-actors"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 import { InviteActorButton } from "./invite-actor-button"
 
-// The enclave pill is the only surface that can take Ariadne's grant back, so
-// the revoke has to be reachable from it — and gated behind a confirm, because
-// it rolls the stream key and deletes the copies she was given.
 function arrange(actors: Array<{ kind: string; actorId: string; keyId: string | null }>) {
   const invite = vi.fn()
   const revoke = vi.fn().mockResolvedValue(undefined)
@@ -45,8 +42,6 @@ describe("InviteActorButton", () => {
 
   it("confirms before revoking, and revokes the actor id the stream lists", async () => {
     const user = userEvent.setup()
-    // The row is pinned to the enclave sentinel; revoke names it as listed
-    // rather than re-deriving a kind → id mapping in the component.
     const { revoke } = arrange([{ kind: "enclave", actorId: "enclave", keyId: "eek_1" }])
 
     await user.click(screen.getByLabelText("Remove Ariadne from this scratchpad"))

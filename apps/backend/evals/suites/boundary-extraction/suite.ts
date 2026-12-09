@@ -1,31 +1,3 @@
-/**
- * Boundary Extraction Evaluation Suite
- *
- * Tests the boundary extractor's ability to correctly classify messages
- * into existing conversations or identify new conversation topics.
- *
- * ## Usage
- *
- *   # Run all boundary extraction tests
- *   bun run eval -- -s boundary-extraction
- *
- *   # Run specific cases
- *   bun run eval -- -s boundary-extraction -c new-topic-fresh-stream-001
- *
- *   # Compare models
- *   bun run eval -- -s boundary-extraction -m openrouter:openai/gpt-5.4-nano,openrouter:anthropic/claude-haiku-4.5
- *
- *   # Compare the two residency paths (decision model vs inference)
- *   bun run eval -- -s boundary-extraction -m openrouter:typesafe/jev-1.13,openrouter:openai/gpt-5.6-luna
- *
- * ## Key Evaluators
- *
- * - conversation-decision: Correct new vs existing decision?
- * - topic-contains: New topic contains expected keywords?
- * - confidence: Above minimum threshold?
- * - completeness-update: Correct resolution detection?
- */
-
 import { isDecisionsModel, type ComponentConfig, type ConfigResolver } from "@threahq/agent-runtime"
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { boundaryExtractionCases } from "./cases"
@@ -58,18 +30,9 @@ import type { AnyComponentConfig } from "../../../src/lib/ai/config-resolver"
 import type { Message } from "../../../src/features/messaging"
 import { ulid } from "ulid"
 
-/**
- * Default ages when a case doesn't specify them: a live exchange. The two
- * defaults match so a conversation is never rendered staler than its own
- * newest recent message.
- */
 const DEFAULT_RECENT_MESSAGE_MINUTES_AGO = 2
 const DEFAULT_CONVERSATION_LAST_ACTIVITY_MINUTES_AGO = 2
 
-/**
- * Convert eval message to production Message type. `now` anchors the relative
- * ages (`minutesAgo`) that session-gap cases use to model time passing.
- */
 function toMessage(
   evalMsg: EvalMessage,
   streamId: string,
@@ -105,9 +68,6 @@ function toMessage(
   }
 }
 
-/**
- * Build ExtractionContext from eval input.
- */
 function buildExtractionContext(input: BoundaryExtractionInput, workspaceId: string): ExtractionContext {
   const streamId = `stream_${ulid()}`
   const now = new Date()
@@ -135,26 +95,12 @@ function buildExtractionContext(input: BoundaryExtractionInput, workspaceId: str
   }
 }
 
-/**
- * The decision model cannot write prose, so the decision path names new
- * conversations with the inference model — in production and here. `-m` names
- * the DECISION model, and the runner's permutation override would push it onto
- * the naming call too, which the provider rejects outright. Pinning naming to
- * the production model keeps `-m` comparing what it claims to compare, and
- * bills the decision path for the naming call it really makes.
- */
 const NAMING_CONFIG_RESOLVER: ConfigResolver = {
   async resolve<T extends AnyComponentConfig = ComponentConfig>(): Promise<T> {
     return { modelId: BOUNDARY_EXTRACTION_MODEL_ID, temperature: BOUNDARY_EXTRACTION_TEMPERATURE } as T
   },
 }
 
-/**
- * Runs boundary extraction through the production extractors. Which one is the
- * model under test: the decision model routes to `DecisionsBoundaryExtractor`
- * (what an unpinned workspace gets), anything else to `LLMBoundaryExtractor`
- * (what a residency-pinned one gets), so `-m` compares the two real paths.
- */
 async function runBoundaryExtractionTask(
   input: BoundaryExtractionInput,
   ctx: EvalContext
@@ -166,9 +112,6 @@ async function runBoundaryExtractionTask(
 
   try {
     const result = await extractor.extract(extractionContext)
-    // validateResult guarantees exactly one primary; fail loudly (INV-11) if
-    // that contract breaks (zero OR multiple) rather than silently using the
-    // first primary and masking a multi-primary regression.
     const primaries = result.assignments.filter((a) => a.isPrimary)
     if (primaries.length !== 1) {
       throw new Error(`Extractor returned ${primaries.length} primary assignments, expected exactly 1`)
@@ -196,9 +139,6 @@ async function runBoundaryExtractionTask(
   }
 }
 
-/**
- * Boundary Extraction Evaluation Suite
- */
 export const boundaryExtractionSuite: EvalSuite<
   BoundaryExtractionInput,
   BoundaryExtractionOutput,
@@ -222,12 +162,8 @@ export const boundaryExtractionSuite: EvalSuite<
 
   runEvaluators: [accuracyEvaluator, decisionAccuracyEvaluator, averageConfidenceEvaluator],
 
-  // The decision model first: it is what every unpinned workspace runs, which
-  // is every workspace today. The inference model is the residency-pinned path.
   defaultPermutations: [
     { model: DECISIONS_MODEL_ID },
     { model: BOUNDARY_EXTRACTION_MODEL_ID, temperature: BOUNDARY_EXTRACTION_TEMPERATURE },
   ],
 }
-
-export default boundaryExtractionSuite

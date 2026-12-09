@@ -49,7 +49,6 @@ test("env wins over ~/.threa/memory.json per setting, and the file fills what en
 test.each([0o644, 0o640])("a config file readable by group or others (mode %o) is refused", (mode) => {
   const path = join(home, ".threa", "memory.json")
   writeConfig(path, FILE, mode)
-  // Windows stats every file as 0o666 whatever chmod asked for, so the expected mode is read back.
   const stored = statSync(path).mode & 0o777
 
   expect(failureOf({ HOME: home }, "linux")).toEqual({

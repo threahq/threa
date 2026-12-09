@@ -345,7 +345,6 @@ export class P2pMeshTransport implements MediaTransport {
       queue: Promise.resolve(),
     }
     this.peers.set(peer.endpointId, state)
-    // Preallocating on the answerer creates duplicate m-lines when its first remote offer arrives.
     if (!state.polite) this.initializeSenderSlots(state)
     pc.ontrack = (event) => {
       if (!this.isCurrent(state)) return
@@ -671,7 +670,6 @@ export class P2pMeshTransport implements MediaTransport {
           return
         }
         state.negotiationAttempts++
-        // Rollback re-fires negotiationneeded; retry the gathered SDP without restarting negotiation.
         this.send(state, "description", { description: this.localDescription(state.pc) }, negotiationId)
         this.scheduleOfferRetry(state)
       })

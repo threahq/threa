@@ -40,7 +40,6 @@ function renderConversation(conversation: Conversation): string {
   return renderConversationRow({ ...conversation, ...namedStreams(conversation) })
 }
 
-/** The conversation's line, then each message with its author, time and text, and its permalink where it has one. */
 function renderConversationDetail(payload: unknown): string {
   const { data } = payload as { data: ConversationDetail }
   const messages = data.messages.map((message) =>

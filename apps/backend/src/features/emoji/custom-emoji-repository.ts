@@ -1,4 +1,4 @@
-import { sql, type Querier } from "../../db"
+import { advisoryXactLock, sql, type Querier } from "../../db"
 import type { EmojiPackSource } from "./emoji-import-source"
 
 interface CustomEmojiRow {
@@ -19,13 +19,9 @@ export interface CustomEmoji {
   name: string
   createdBy: string
   createdAt: Date
-  /** The id its image is stored under: its own until the image is replaced. */
   imageId: string
-  /** The pack an imported emoji came from; null for one uploaded by hand. */
   packSource: EmojiPackSource | null
-  /** The image's path or URL in the pack. */
   packFile: string | null
-  /** The git blob id the file had when its image was taken; null when it was never read. */
   packSha: string | null
 }
 
@@ -73,9 +69,8 @@ export const CustomEmojiRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Serializes this workspace's creates until the transaction ends, so the cap is checked against a settled count. */
   async lockWorkspace(db: Querier, workspaceId: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtext('custom_emojis'), hashtext(${workspaceId}))`)
+    await advisoryXactLock(db, "custom_emojis", workspaceId)
   },
 
   async count(db: Querier, workspaceId: string): Promise<number> {
@@ -93,7 +88,6 @@ export const CustomEmojiRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** The emoji that still exist, held until the transaction ends. */
   async lockByIds(db: Querier, workspaceId: string, ids: string[]): Promise<CustomEmoji[]> {
     if (ids.length === 0) return []
     const result = await db.query<CustomEmojiRow>(sql`
@@ -124,7 +118,6 @@ export const CustomEmojiRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** One pack's emoji. Rows whose name was free; the rest are skipped, not raised. */
   async insertPack(
     db: Querier,
     workspaceId: string,
@@ -148,7 +141,6 @@ export const CustomEmojiRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Points each emoji at a newly stored image of its pack file. */
   async replaceImages(
     db: Querier,
     workspaceId: string,
@@ -180,7 +172,6 @@ export const CustomEmojiRepository = {
   },
 }
 
-/** The files of a pack somebody chose not to import. `packUrl` is the pack's link as clients see it. */
 export const EmojiPackSkipRepository = {
   async listFiles(db: Querier, workspaceId: string, packUrl: string): Promise<string[]> {
     const result = await db.query<{ pack_file: string }>(sql`

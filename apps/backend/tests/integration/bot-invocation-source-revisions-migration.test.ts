@@ -38,8 +38,6 @@ describe("bot invocation source revisions migration", () => {
 
   afterAll(async () => cleanup?.())
 
-  // messages.revision is already backfilled by 20260821120000_messages_revision.sql
-  // (MAX(version_number) + 1); the seeded revisions reproduce that state.
   test("bumps tombstones, backfills live claims, and cancels deleted-source invocations from the artifact", async () => {
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, visibility, created_by)

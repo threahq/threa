@@ -105,7 +105,6 @@ describe("StatusesTab", () => {
 
     await user.click(screen.getByRole("button", { name: `Remove ${first!.text}` }))
     await user.click(screen.getByRole("button", { name: `Remove ${second!.text}` }))
-    // Answer whatever is in flight newest first, the way a slower first round trip would.
     resolvers
       .splice(0)
       .reverse()

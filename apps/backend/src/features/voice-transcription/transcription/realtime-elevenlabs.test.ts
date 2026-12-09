@@ -62,8 +62,6 @@ afterEach(() => {
 async function openSession() {
   const strategy = new RealtimeElevenLabsStrategy({ apiKey: "secret-key" })
   const openPromise = strategy.open({ model: "elevenlabs:scribe-v2-realtime" })
-  // The socket is constructed synchronously inside open(); flush microtasks so
-  // the listeners are attached, then simulate the upstream accepting the socket.
   await Promise.resolve()
   lastSocket!.simulateOpen()
   return { session: await openPromise, socket: lastSocket! }
@@ -76,6 +74,11 @@ describe("RealtimeElevenLabsStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { "xi-api-key": "secret-key" } })
   })
 
+  test("should connect with commit_strategy=vad when a session opens", async () => {
+    const { socket } = await openSession()
+    expect(new URLSearchParams(socket.url.split("?")[1]).get("commit_strategy")).toBe("vad")
+  })
+
   test("drops keyterms over the 20-char realtime limit instead of truncating them", async () => {
     const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const tooLong = "x".repeat(21)
@@ -84,7 +87,6 @@ describe("RealtimeElevenLabsStrategy connect", () => {
     lastSocket!.simulateOpen()
     await p
     const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    // A truncated word would bias toward a wrong spelling, so it is skipped entirely.
     expect(params.getAll("keyterms")).toEqual(["Threa"])
   })
 

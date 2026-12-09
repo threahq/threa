@@ -5,38 +5,10 @@ import { buildToolSet } from "../companion/tool-set"
 import { createExaEngine } from "@threahq/agent-runtime"
 import { loadGuideArticles } from "@threahq/user-guide"
 
-/**
- * Tool definitions must be byte-identical across requests.
- *
- * They render AHEAD of the system prompt in the prompt-cache prefix, so a
- * per-request value baked into any tool's `description`, `promptBlock`, or
- * schema changes the prefix on every call — taking the hit rate for the ENTIRE
- * toolset to zero, not just that tool's share. This has happened: `web_search`
- * interpolated the live invocation timestamp into its description, which would
- * have made prompt caching look like it simply does not work on this stack.
- *
- * The companion guard (`system-prompt.cache-stability.test.ts`) covers inputs to
- * the system prompt; this covers the region before it. Both are needed — they
- * sit on opposite sides of the same cached span.
- *
- * Scope, stated plainly: this varies the per-request values the tool set is
- * actually constructed with today. A tool that interpolated some *other*
- * per-request value would slip past, because the test cannot vary an input it
- * does not know about. That residual gap is syntactic rather than behavioural —
- * see the note in the PR about where a lint rule earns its place.
- */
-
 const stub: any = new Proxy(() => stub, { get: () => stub, apply: () => stub })
 
-/**
- * `start_subagent` names the workspace's governed set in its description, so
- * it needs a real array rather than the proxy. Per-workspace, not per-request:
- * a workspace's set is stable across calls, which is what the cached prefix
- * requires.
- */
 const subagentDelegation = { allowedModels: ["openrouter:openai/gpt-5.6-terra"], delegateToModel: stub }
 
-/** Serialize a tool set to exactly what the model would see. */
 function definitions(over: { currentTime: string; timezone: string; briefVersion: number }) {
   const tools = buildToolSet({
     enabledTools: null,
@@ -89,11 +61,6 @@ describe("tool definition cache stability", () => {
   }
 })
 
-/**
- * Layer-0 ratchet. A mutating tool with no `trace.effects` still gets an effect
- * — one shapeless `other` descriptor — so the regression is invisible at
- * runtime: the card keeps saying "wrote something" and stops saying what.
- */
 describe("mutating tools declare their own effects", () => {
   const built = new Map(
     buildToolSet({

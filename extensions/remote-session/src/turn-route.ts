@@ -59,13 +59,11 @@ export type RouteState = "open" | "closing" | "closed"
 export class RouteRevokedError extends Error {}
 
 /**
- * One claimed invocation's delivery route. The session's maps and queued posts
- * share this object so reserved ids survive state transitions. Route death has
- * three private signals with distinct meanings — `state` (turn protocol
- * progress), `revoked` (this session stopped speaking for the stream), and
- * `terminal` (the server refused the route for good) — mutated only through
- * the named transitions below; `generation` fences a route created before a
- * session teardown (`isFenced`).
+ * One claimed invocation's delivery route, shared by the session's maps and queued posts
+ * so reserved ids survive state transitions. Three distinct death signals change only
+ * through the named transitions: `state` (turn protocol progress), `revoked` (this
+ * session stopped speaking for the stream) and `terminal` (the server refused the route
+ * for good). `generation` fences a route created before a session teardown.
  */
 export class TurnRoute {
   invocation: RoutedInvocation
@@ -147,7 +145,6 @@ export class TurnRoute {
 
   /** FIFO allocation keeps concurrent posts on distinct ids and orders them against completion. */
   enqueue<T>(task: () => Promise<T>): Promise<T> {
-    // `.then(task, task)` so one rejected post never wedges the queue behind it.
     const run = this.tail.then(task, task)
     this.tail = run.then(
       () => undefined,
@@ -240,7 +237,6 @@ export class TurnRoute {
     this.prepared = prepared
   }
 
-  /** Track the completion on the wire so shutdown can settle it instead of racing it. */
   trackClosing<T>(task: Promise<T>): Promise<T> {
     this.closing = task
     return task.finally(() => {
@@ -253,7 +249,7 @@ export class TurnRoute {
     this.deadline = setTimeout(() => this.onIdleDeadline(this, generation), this.idleTimeoutMs)
   }
 
-  /** Reset the idle timeout after a sign of life. */
+  /** No-op once the route is no longer open or has been revoked. */
   touchIdleTimeout(): void {
     if (this.stateValue !== "open" || this.revokedFlag) return
     this.clearDeadline()

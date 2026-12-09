@@ -1,7 +1,6 @@
 import type { DecisionOutcome, DecisionRequestInput } from "@threahq/remote-session"
 import type { PendingQuestion } from "./t3-client"
 
-// The decision API's limits on a card.
 const MAX_OPTIONS = 8
 const MAX_TITLE_CHARS = 200
 const MAX_BODY_CHARS = 8000
@@ -26,10 +25,8 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * One T3 question as a single-choice card. Each option is a button; "Other" takes the
- * answer from the note unless the question forbids its own answer, and also when it
- * allows several, has no options, or has more than fit, so a listed option past the
- * cap can still be typed. An optional question gets a Skip button when `skippable`.
+ * One button per option. "Other" takes the answer from the note unless the question forbids custom answers, and
+ * also when it allows several, has no options, or has more options than fit. `skippable` adds Skip to an optional question.
  */
 export function questionCard(question: PendingQuestion, { skippable }: { skippable: boolean }): QuestionCard {
   const skip = skippable && question.required === false
@@ -42,12 +39,9 @@ export function questionCard(question: PendingQuestion, { skippable }: { skippab
   const listed = question.options.map((option) =>
     option.description ? `- **${option.label}**: ${option.description}` : `- **${option.label}**`
   )
-  const hint = question.multiSelect
-    ? "Pick one, or choose Other and list several in the note."
-    : other
-      ? "For Other, write your answer in the note."
-      : undefined
-  // The list carries the options past the buttons, so a long question gives way before it does, down to half the body.
+  let hint: string | undefined
+  if (question.multiSelect) hint = "Pick one, or choose Other and list several in the note."
+  else if (other) hint = "For Other, write your answer in the note."
   const tail = [clip(listed.join("\n"), MAX_BODY_CHARS / 2), hint].filter(Boolean).join("\n\n")
   const asked = clip(question.question, MAX_BODY_CHARS - tail.length - 2)
   return {

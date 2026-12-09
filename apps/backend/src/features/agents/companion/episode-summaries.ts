@@ -4,17 +4,6 @@ import { AgentSessionRepository, type RecentEpisodeSummary } from "../session-re
 import { EPISODE_SUMMARY_INJECT_COUNT } from "./config"
 import type { CarriedPromptBlock } from "./turn-digests"
 
-/**
- * Format the "Previous sessions" system-prompt block from a stream's recent
- * completed-session episode summaries (roadmap 3.1). Rows arrive newest-first;
- * the prompt reads oldest-first so the model sees them in chronological order.
- * `text` is null when there are none to inject.
- *
- * A summary condenses its session's turn digests, so it is dropped under the
- * same access rule as `buildTurnDigestPromptBlock`: when any stream a digest
- * cites is outside the current access set, or when the audience does not browse
- * and any digest was written for one that did.
- */
 export function buildEpisodeSummaryPromptBlock(
   rows: RecentEpisodeSummary[],
   accessibleStreamIds: Set<string> | null,
@@ -51,7 +40,6 @@ export function buildEpisodeSummaryPromptBlock(
   }
 }
 
-/** Fetch + filter + format in one call — the context build's single entry point. */
 export async function loadEpisodeSummaryPromptBlock(
   db: Querier,
   params: {

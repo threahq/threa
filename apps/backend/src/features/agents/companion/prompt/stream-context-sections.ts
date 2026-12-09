@@ -121,9 +121,6 @@ export function buildPromptSectionForStreamType(context: StreamContext, workspac
       section = buildScratchpadPrompt(context, workspaceResearchEnabled)
   }
 
-  // Surface the active stream id so the agent can build `shared-message:` /
-  // `quote:` pointer URLs back at messages in this conversation. Per-message
-  // tags carry msg + author ids; stream id is constant across the window.
   section += `\n\nStream id: \`${context.streamInfo.id}\``
 
   return section

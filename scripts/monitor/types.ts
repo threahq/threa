@@ -2,7 +2,6 @@ export type Level = "ok" | "warn" | "fail" | "pending" | "skipped"
 
 export interface Finding {
   level: Level
-  /** Stable id so `watch` can diff findings across snapshots, e.g. `revision.frontend`. */
   id: string
   message: string
 }
@@ -20,11 +19,8 @@ export function exitCodeFor(level: Level): number {
 }
 
 export interface Window {
-  /** ISO timestamp the "since" comparison starts at (usually the deploy). */
   since: string
-  /** ISO timestamp of the equally long window before `since`. */
   priorStart: string
-  /** Now, ISO. */
   now: string
   label: string
 }

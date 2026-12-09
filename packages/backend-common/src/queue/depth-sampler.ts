@@ -60,8 +60,6 @@ export class QueueDepthSampler {
         )
       }
 
-      // A drained queue stops producing a row entirely; without this its last
-      // non-zero sample would sit in the registry forever.
       for (const queue of this.knownQueues) {
         if (seen.has(queue)) continue
         this.metrics.pending.set({ queue }, 0)
@@ -69,9 +67,6 @@ export class QueueDepthSampler {
         this.metrics.oldestPendingAgeSeconds.set({ queue }, 0)
       }
     } catch (err) {
-      // Absence beats staleness: a replica that cannot sample must not keep
-      // serving its last values — max() across replicas would pin the fleet
-      // panel at this replica's stale reading.
       this.metrics.pending.reset()
       this.metrics.dlq.reset()
       this.metrics.oldestPendingAgeSeconds.reset()

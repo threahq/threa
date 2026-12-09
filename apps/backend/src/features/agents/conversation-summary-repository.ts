@@ -16,9 +16,7 @@ interface ConversationSummaryRow {
 }
 
 export interface SealedSummary {
-  /** Base64-encoded ciphertext of the in-enclave rolling summary. */
   ciphertext: string
-  /** Stream envelope (iv/aad/keyGeneration) the enclave needs to re-open it. */
   envelope: unknown
   keyGeneration: number
 }
@@ -28,9 +26,7 @@ export interface AgentConversationSummary {
   workspaceId: string
   streamId: string
   personaId: string
-  /** Plaintext rolling summary (companion path) — null on E2E rows. */
   summary: string | null
-  /** Sealed rolling summary (enclave path) — null on plaintext rows. */
   sealed: SealedSummary | null
   lastSummarizedSequence: bigint
   createdAt: Date
@@ -45,12 +41,6 @@ interface UpsertConversationSummaryBase {
   lastSummarizedSequence: bigint
 }
 
-/**
- * Exactly one representation per upsert — a plaintext summary (companion, the
- * backend can read the source messages) or a sealed one (enclave, computed on
- * decrypted content the backend never sees). The discriminated union is the
- * enforcement the migration delegates to app code (no DB CHECK, INV-3).
- */
 export type UpsertConversationSummaryParams =
   | (UpsertConversationSummaryBase & { summary: string; sealed?: never })
   | (UpsertConversationSummaryBase & { sealed: SealedSummary; summary?: never })
@@ -102,10 +92,6 @@ export const ConversationSummaryRepository = {
   async upsert(db: Querier, params: UpsertConversationSummaryParams): Promise<AgentConversationSummary> {
     const isSealed = "sealed" in params && params.sealed !== undefined
     if (!isSealed && params.summary === undefined) {
-      // The discriminated union enforces "exactly one representation" for typed
-      // callers; this guards the same rule at runtime for an untyped caller (e.g.
-      // an unvalidated request body), since the table carries no DB CHECK (INV-3)
-      // and a silent all-null insert would be the worse failure (INV-11).
       throw new Error(
         "ConversationSummaryRepository.upsert requires exactly one representation: `summary` (plaintext) or `sealed`"
       )
@@ -115,10 +101,6 @@ export const ConversationSummaryRepository = {
     const envelope = isSealed ? JSON.stringify(params.sealed.envelope) : null
     const keyGeneration = isSealed ? params.sealed.keyGeneration : null
 
-    // The monotonic cursor decides whether the incoming summary supersedes the
-    // stored one; every representation column (summary, summary_ciphertext,
-    // summary_envelope, key_generation) moves together with it so a plaintext row
-    // never keeps stale sealed bytes (or vice versa) after a flip.
     const result = await db.query<ConversationSummaryRow>(sql`
       INSERT INTO agent_conversation_summaries (
         id, workspace_id, stream_id, persona_id, summary, summary_ciphertext,

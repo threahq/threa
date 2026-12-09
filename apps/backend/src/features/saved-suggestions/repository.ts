@@ -102,18 +102,8 @@ function mapRow(row: SavedSuggestionRow): SavedSuggestion {
 }
 
 export const SavedSuggestionsRepository = {
-  /**
-   * One suggestion per captured action item for its owner. An owner's row for
-   * a replaced memo, or their unanswered row with this title in this
-   * conversation, moves to the new memo (and its stream and conversation),
-   * keeping its status; otherwise a row is inserted unless the owner already
-   * has one for this memo or this title in this conversation (INV-20).
-   * Returns the rows written.
-   */
   async upsertFromMemos(db: Querier, workspaceId: string, params: MemoSuggestionParams[]): Promise<SavedSuggestion[]> {
     if (params.length === 0) return []
-    // jsonb_to_recordset (not unnest): per-row text[] columns can't be unnested
-    // from a parallel-array form without the 2D-array flattening footgun.
     const rows = params.map((p) => ({
       id: savedSuggestionId(),
       user_id: p.userId,
@@ -126,11 +116,6 @@ export const SavedSuggestionsRepository = {
       due_at: p.dueAt ? p.dueAt.toISOString() : null,
       replaces_memo_ids: p.replacesMemoIds,
     }))
-    // The picks narrow one after another, so a later pick never discards an
-    // earlier one's choice: each new memo takes at most one row (an answered
-    // row first), each row moves to at most one memo, and no two moves land on
-    // one title in one conversation, which would abort the caller's
-    // memo-capture transaction on the unique index.
     const result = await db.query<SavedSuggestionRow>(sql`
       WITH input AS (
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(
@@ -224,11 +209,6 @@ export const SavedSuggestionsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Pending rows on these memos take the memo's current title and abstract.
-   * A title another of the owner's rows in the conversation holds stays as it
-   * was, which the dedup index would refuse. Returns the rows that changed.
-   */
   async syncPendingWithMemos(db: Querier, workspaceId: string, memoIds: string[]): Promise<SavedSuggestion[]> {
     if (memoIds.length === 0) return []
     const result = await db.query<SavedSuggestionRow>(sql`
@@ -279,8 +259,6 @@ export const SavedSuggestionsRepository = {
     const limit = opts.limit ?? 50
     const hasCursor = opts.cursor !== undefined
     const cursor = opts.cursor ?? ""
-    // A pending row whose action item is no longer open is hidden, so a long run
-    // of retired items can never push an open one off the page.
     const result = await db.query<SavedSuggestionRow>(sql`
       SELECT ${sql.raw(PREFIXED_COLUMNS)}
       FROM saved_suggestions s
@@ -299,13 +277,6 @@ export const SavedSuggestionsRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Transition status with a guarded UPDATE (INV-20). The `expectedStatus`
-   * predicate makes accept/dismiss idempotent: a second accept finds no
-   * suggested row and returns null instead of double-creating a saved item.
-   * `savedMessageId` is pinned on accept so the suggestion deep-links to the
-   * item it produced.
-   */
   async updateStatus(
     db: Querier,
     workspaceId: string,

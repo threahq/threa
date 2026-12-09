@@ -50,7 +50,6 @@ function childTypes(editor: Editor): string[] {
   return editor.state.doc.firstChild?.content.content.map((node) => node.type.name) ?? []
 }
 
-/** Mount the tray inside the editor's drag context, the way the composer does. */
 function renderTray(editor: Editor, attachments: PendingAttachment[], onRemove = vi.fn()) {
   return render(
     <ComposerPillDndProvider editor={editor}>
@@ -77,10 +76,8 @@ describe("tray pill drag", () => {
 
     dragChipIntoEditor(screen.getByText("screenshot.png"))
     expect(childTypes(editor).filter((type) => type === "attachmentReference")).toHaveLength(2)
-    // The tray is an inventory, not a queue: the chip survives both drags.
     expect(screen.getByText("screenshot.png")).toBeInTheDocument()
 
-    // Two nodes, one attachment on the wire.
     expect(extractUploadedAttachments(editor.getJSON() as JSONContent)).toEqual([
       { id: "att_1", filename: "screenshot.png", mimeType: "image/png", sizeBytes: 2048 },
     ])
@@ -144,9 +141,6 @@ describe("drag preview", () => {
   it("mounts the preview under body, clear of any transformed composer ancestor", () => {
     const editor = createEditor()
     vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })
-    // A wrapper carrying a transform is what displaced the ghost: `position:
-    // fixed` resolves against it instead of the viewport unless the overlay
-    // escapes to body.
     const { container } = render(
       <div style={{ transform: "translateX(0)" }}>
         <ComposerPillDndProvider editor={editor}>
@@ -206,8 +200,6 @@ describe("tray-dragged image label", () => {
     const inserted = (editor.getJSON() as JSONContent).content?.[0]?.content?.[0]
     expect(inserted?.attrs?.imageIndex).toBe(2)
 
-    // The same attachment pasted as a pill and materialized at send resolves to
-    // the same ordinal — one image, one label.
     const materialized = materializePendingAttachmentReferences(editor.getJSON() as JSONContent, [first, second])
     expect(materialized.content?.[0]?.content?.[0]?.attrs?.imageIndex).toBe(2)
   })
@@ -250,8 +242,6 @@ describe("attachment delete cascade", () => {
     editor.commands.updateAttachmentReference("temp_1", { id: "att_1", status: "uploaded" })
     expect(countAttachmentReferences(editor.getJSON() as JSONContent).get("att_1")).toBe(1)
 
-    // The chip's id flipped with the node's, so the delete the tray issues carries
-    // the server id and still finds the reference it created under a temp one.
     expect(editor.commands.removeAttachmentReferences("att_1")).toBe(true)
     expect(countAttachmentReferences(editor.getJSON() as JSONContent).size).toBe(0)
   })
@@ -263,7 +253,6 @@ describe("referenced chip highlight", () => {
       element.getAttribute("data-id")
     )
 
-  /** Two references to att_1 and one to att_2, dropped in from the tray. */
   function trayWithReferences() {
     const editor = createEditor()
     vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 1, inside: -1 })

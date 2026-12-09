@@ -4,7 +4,6 @@ import { DECISIONS_ENDPOINTS, type DecisionsResult } from "./decisions"
 
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }
 
-/** Captured from a real `/api/alpha/decisions` call (typesafe/jev-1.13, 2026-09-18). */
 const RESPONSE_BODY = {
   model: "typesafe/jev-1.13-20260917",
   answers: {
@@ -60,6 +59,7 @@ describe("generateDecisions", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" } })
       const result = await ai.generateDecisions({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model: "openrouter:typesafe/jev-1.13",
         state: STATE,
@@ -114,6 +114,7 @@ describe("generateDecisions", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" } })
       const call = ai.generateDecisions({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model: "openrouter:typesafe/jev-1.13",
         state: STATE,
@@ -174,6 +175,7 @@ describe("generateDecisions direct from TypeSafe", () => {
         costRecorder: { recordUsage },
       })
       const result = await ai.generateDecisions({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model: JEV,
         state: STATE,
@@ -181,7 +183,6 @@ describe("generateDecisions direct from TypeSafe", () => {
       })
 
       const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
-      // 10,000 input tokens × $0.042 per 1M; TypeSafe bills no output
       const usage = {
         promptTokens: 10_000,
         completionTokens: 500,
@@ -215,7 +216,13 @@ describe("generateDecisions direct from TypeSafe", () => {
     const fetchSpy = stubDecisions(TYPESAFE_BODY)
     try {
       const call = (ai: ReturnType<typeof createAI>, model: string) =>
-        ai.generateDecisions({ context: TEST_COST_CONTEXT, model, state: STATE, questions: QUESTIONS })
+        ai.generateDecisions({
+          telemetry: { functionId: "test" },
+          context: TEST_COST_CONTEXT,
+          model,
+          state: STATE,
+          questions: QUESTIONS,
+        })
       await expect(call(createAI({ typesafe: { apiKey: "typesafe-key" } }), "typesafe:jev-1.13")).rejects.toThrow(
         /No price for typesafe model "jev-1.13"/
       )
@@ -234,7 +241,13 @@ describe("generateDecisions direct from TypeSafe", () => {
     try {
       const ai = createAI({ typesafe: { apiKey: "typesafe-key" } })
       await expect(
-        ai.generateDecisions({ context: TEST_COST_CONTEXT, model: JEV, state: STATE, questions: QUESTIONS })
+        ai.generateDecisions({
+          telemetry: { functionId: "test" },
+          context: TEST_COST_CONTEXT,
+          model: JEV,
+          state: STATE,
+          questions: QUESTIONS,
+        })
       ).rejects.toThrow(/did not return token usage for typesafe:jev-1.13.0/)
     } finally {
       fetchSpy.mockRestore()

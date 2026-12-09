@@ -14,13 +14,10 @@ interface ResultRowProps {
   isActive: boolean
   onResultSelect: (result: SearchResultItem) => void
   actorName: string
-  /** Resolved for the menu's "Show in …" even when the surrounding row names the stream. */
   streamName: string
-  /** False when the surrounding row already names the stream. */
   showStreamLabel: boolean
   isResolving: boolean
   isArchived: boolean
-  /** The conversation this hit belongs to; null on a stray message. */
   conversationId: string | null
   onRefine?: (refine: SearchRefinement) => void
 }

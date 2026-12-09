@@ -3,35 +3,11 @@ import { formatCurrentTime } from "@threahq/backend-common"
 import type { StreamContext } from "../../context-builder"
 import type { TurnPurpose } from "../../turn-purpose"
 
-/**
- * Per-purpose system-prompt sections. Each invocation kind self-describes why
- * the turn is running, mirroring how each tool carries its own `promptBlock`
- * (roadmap 1.5). One switch here is the single place a new kind adds its
- * prose — no scattered `if (trigger === …)` / `if (followUp)` branches.
- *
- * Two insertion points, both dispatched from the same purpose. Both sit in the
- * prompt's volatile half (below its prompt-cache breakpoint): every section
- * here embeds per-turn data — the mentioner's name, the fired follow-up's note
- * and time — so placing either above the breakpoint would change the cached
- * prefix on every mention- or follow-up-triggered turn.
- * - "early" (mention, follow-up) — announces the invocation ahead of the
- *   temporal grounding and the rest of the per-turn tail.
- * - "late" (supersede reconciliation) — appended after everything else so its
- *   final-decision directive is the most salient instruction.
- */
-
 interface EarlyPurposeContext {
   context: StreamContext
   mentionerName?: string
-  /** The note the fired follow-up carried; present only for a follow-up turn. */
   followUp?: { note: string; scheduledFor: Date } | null
-  /**
-   * The title of the hand-off a subagent kickoff turn wakes on; present only
-   * for that kind. The brief body never enters the prompt — it opens the model
-   * history as the first user message.
-   */
   subagentBrief?: { title: string } | null
-  /** Whether `threa_guide` is in this turn's toolset; the tour only points at it when it is. */
   guideAvailable?: boolean
 }
 
@@ -49,9 +25,6 @@ export function buildEarlyPurposeSection(purpose: TurnPurpose, ctx: EarlyPurpose
       return buildOnboardingTourSection(ctx.guideAvailable === true)
     case "catch_up":
     case "supersede_rerun":
-    // A draft-test turn adds no section on purpose: the editor is judging the
-    // candidate persona's real behaviour, so its prompt must run verbatim with
-    // no "this is a test" framing (roadmap 7.1 fidelity rule).
     case "draft_test":
       return ""
   }
@@ -112,7 +85,6 @@ Answer the brief now. Use your tools to find whatever the brief assumes you can 
 When the question is settled, call \`report_back\` once with your closing answer — that posts it and closes the delegation. Until then, keep talking with the user in this thread as normal.`
 }
 
-/** The only history a greeting turn opens on: the user just arrived and has said nothing. */
 export const ONBOARDING_GREETING_OPENER = "(The user has just opened this conversation. Greet them.)"
 
 function buildOnboardingGreetingSection(): string {

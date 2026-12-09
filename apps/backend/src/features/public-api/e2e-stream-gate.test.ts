@@ -11,11 +11,6 @@ import * as streamsModule from "../streams"
 
 const SEALED_ENVELOPE = { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" }
 
-// A plaintext body must never land in an E2E stream: sends take a sealed body
-// instead, and edits/trace steps have no ciphertext path at all, so both are
-// rejected before any insert (mirrors the first-party INV-E1 gate). These tests
-// pin that gate by forcing `isE2eStream` true.
-
 function createResponse(): Response {
   const res = {} as Response
   res.status = mock(() => res) as unknown as Response["status"]
@@ -23,10 +18,6 @@ function createResponse(): Response {
   return res
 }
 
-// Only eventService + streamService are exercised by the E2E-stream gate; the
-// rest of the factory's deps are unused here. Typing the fixture as PublicApiDeps
-// (rather than `as never`) means a real shape change to the factory contract —
-// a renamed or removed dep — fails this test at compile time.
 function createHandlers(overrides: Partial<PublicApiDeps> = {}): ReturnType<typeof createPublicApiHandlers> {
   spyOn(streamsModule, "assertStreamWritable").mockResolvedValue({} as never)
   spyOn(streamsModule, "resolveLockedStreamAuthorities").mockResolvedValue([
@@ -96,7 +87,6 @@ describe("public API E2E-stream plaintext gate", () => {
       code: "E2E_STREAM_REQUIRES_CIPHERTEXT",
     })
     expect(isE2e).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1")
-    // The gate fires before any write.
     expect(createMessage).not.toHaveBeenCalled()
   })
 
@@ -140,7 +130,6 @@ describe("public API E2E-stream plaintext gate", () => {
     spyOn(BotRepository, "findById").mockResolvedValue({ id: "bot_1", archivedAt: null } as never)
     spyOn(AgentSessionRepository, "findById").mockResolvedValue(null as never)
     const createMessageInTransaction = mock(() => Promise.resolve({ id: "msg_new" }))
-    // withTransaction runs the callback against a sentinel client.
     spyOn(dbModule, "withTransaction").mockImplementation(((_pool: unknown, fn: (c: unknown) => unknown) =>
       fn({})) as never)
     const activeClaim = { id: "claim_1", responseStreamId: "stream_1", status: "claimed" }
@@ -172,7 +161,6 @@ describe("public API E2E-stream plaintext gate", () => {
       status: 400,
       code: "E2E_STREAM_PLAINTEXT_UNSUPPORTED",
     })
-    // The gate fires before the bot's plaintext reply is written into the sealed stream.
     expect(createMessageInTransaction).not.toHaveBeenCalled()
   })
 
@@ -241,7 +229,6 @@ describe("public API E2E-stream plaintext gate", () => {
     const params = createMessageInTransaction.mock.calls[0]?.[2] as unknown as Record<string, unknown>
     expect(params).toMatchObject({ id: "msg_ack", streamId: "stream_1", e2eVersion: 2, envelope: SEALED_ENVELOPE })
     expect(Buffer.isBuffer(params.ciphertext)).toBe(true)
-    // No plaintext content — placeholder only, ciphertext carries the ack.
     expect(params.contentMarkdown).toBeDefined()
   })
 
@@ -321,16 +308,10 @@ describe("public API E2E-stream plaintext gate", () => {
       code: "E2E_STREAM_PLAINTEXT_UNSUPPORTED",
     })
     expect(isE2e).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1")
-    // The gate fires before the trace projector / appendStep runs, so no
-    // plaintext step content lands in the E2E stream (BotRepository.findById is
-    // only reached after the gate — never called here).
     expect(findById).not.toHaveBeenCalled()
   })
 })
 
-// E2E uploads are bot-only: a sealed harness turn can bind the row via the
-// sealed-messages/sealed-complete `attachmentIds`, but a user API key has no
-// sealed message-write path, so its E2E upload could never be referenced.
 describe("public API E2E upload gate", () => {
   afterEach(() => {
     mock.restore()
@@ -364,7 +345,6 @@ describe("public API E2E upload gate", () => {
 
     await handlers.uploadAttachment(uploadRequest({ botApiKey: { botId: "bot_1" } } as never), createResponse())
 
-    // buildUploadParams forced the placeholders and the e2e flag through.
     expect(createForUpload.mock.calls[0]?.[0]).toMatchObject({
       e2e: true,
       filename: "encrypted",

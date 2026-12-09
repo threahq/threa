@@ -36,6 +36,7 @@ import { useLogout } from "@/components/account-switcher/logout-scope-dialog"
 import { usePreferences, useSettings, useSidebar } from "@/contexts"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import type { CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
 import { getAdminPortalUrl } from "@/lib/admin-url"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -50,7 +51,6 @@ import {
   StreamTypes,
   type Theme,
   type User,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useStatusAutoExpiry } from "@/hooks/use-status-auto-expiry"
@@ -62,7 +62,7 @@ import { PauseNotificationsDialog } from "@/components/notifications/pause-notif
 import { SidebarActionDrawer, SidebarActionMenu, type SidebarActionItem } from "./sidebar-actions"
 
 const USER_GUIDE_URL = "https://threa.io/guide"
-const selectIsPlatformAdmin = (bootstrap: WorkspaceBootstrap) => bootstrap.viewerIsPlatformAdmin
+const selectIsPlatformAdmin = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.viewerIsPlatformAdmin
 
 const THEME_MODES = [
   { value: "system", label: "System", icon: Monitor },
@@ -70,7 +70,6 @@ const THEME_MODES = [
   { value: "dark", label: "Dark", icon: Moon },
 ] as const satisfies ReadonlyArray<{ value: Theme; label: string; icon: LucideIcon }>
 
-/** Resolved, expiry-masked status glyph + text for the footer's own user. */
 interface FooterStatus {
   glyph: ReactNode
   text: string | null
@@ -81,27 +80,13 @@ interface SidebarFooterProps {
   workspaceId: string
   currentUser: User | null
   onCreateScratchpad: () => void | Promise<void>
-  /** Omitted for viewers who cannot create channels: the "New Channel" action is left out. */
   onCreateChannel?: () => void | Promise<void>
   onCreateDoc?: () => void | Promise<void>
   scratchpadAddMenuActions?: SidebarActionItem[]
-  /**
-   * Opens the sidebar layout editor. Undefined on the surfaces that have nothing
-   * to customize yet (no streams, board page), which hides the menu row.
-   */
   onEditLayout?: () => void
-  /**
-   * Restores the dismissed getting-started checklist. Only provided while the
-   * checklist is dismissed with tasks remaining — undefined hides the menu row.
-   */
   onShowGettingStarted?: () => void
 }
 
-/**
- * Avatar + optional corner status-emoji badge; absolutely positioned (no shift,
- * INV-21). `showBadge` is off on surfaces that already show the status emoji as
- * text alongside (the menu card), so the glyph never appears twice.
- */
 function FooterAvatar({
   avatarSrc,
   currentUser,
@@ -146,8 +131,6 @@ interface SidebarFooterTriggerProps extends Omit<ComponentPropsWithoutRef<"butto
 
 const SidebarFooterTrigger = forwardRef<HTMLButtonElement, SidebarFooterTriggerProps>(
   ({ avatarSrc, currentUser, status, className, type = "button", ...buttonProps }, ref) => {
-    // The emoji rides the avatar badge; the subtitle shows only the text so the
-    // glyph never appears twice. Emoji-only statuses surface via the badge alone.
     return (
       <button
         ref={ref}
@@ -178,12 +161,6 @@ const SidebarFooterTrigger = forwardRef<HTMLButtonElement, SidebarFooterTriggerP
 
 SidebarFooterTrigger.displayName = "SidebarFooterTrigger"
 
-/**
- * The identity card at the top of the account menu. Tapping it opens the status
- * picker — this is the single "set your status" affordance (there's no separate
- * status row). Shows the current status (emoji + text + when it clears) or a
- * "Set a status" hint.
- */
 function SidebarStatusHeader({
   avatarSrc,
   currentUser,
@@ -213,7 +190,6 @@ function SidebarStatusHeader({
             status={status}
             className="h-9 w-9"
             badgeClassName="text-xs"
-            // Status emoji shows in the text line below; one indicator per surface.
             showBadge={false}
           />
           <div className="min-w-0 flex-1">
@@ -253,16 +229,11 @@ export const SidebarFooter = memo(function SidebarFooter({
   const [, setSearchParams] = useSearchParams()
   const { openSettings } = useSettings()
   const { collapseOnMobile } = useSidebar()
-  // Drawer vs. dropdown is a presentation choice — follow the active input so a
-  // mouse on a touchscreen laptop gets the dropdown, a finger gets the sheet.
   const isTouch = useInputMode() === "touch"
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [pauseOpen, setPauseOpen] = useState(false)
-  // The drawer (touch) and dropdown (mouse) are mutually exclusive surfaces;
-  // when the active input flips, close any open one so a stale open-state can't
-  // reopen the wrong surface in the other mode.
   useEffect(() => {
     setDrawerOpen(false)
     setMenuOpen(false)
@@ -273,9 +244,6 @@ export const SidebarFooter = memo(function SidebarFooter({
   const { preferences, updatePreference } = usePreferences()
   const theme = preferences?.theme ?? "system"
 
-  // Synced from the control plane's platform_roles via the regional mirror;
-  // only platform admins get a link into the backoffice. The URL is
-  // hostname-derived and null on unknown hosts, which also hides the entry.
   const isPlatformAdmin = useCachedWorkspaceBootstrap(workspaceId, selectIsPlatformAdmin) ?? false
   const adminPortalUrl = getAdminPortalUrl()
 
@@ -294,9 +262,6 @@ export const SidebarFooter = memo(function SidebarFooter({
     }
   }, [currentUser, workspaceId])
 
-  // The current pause (do-not-disturb), if any, drives the sidebar badge label
-  // and the account-menu pause/resume entry. A manual (or status+manual) pause
-  // can be resumed here; a status-only pause is managed through the status.
   const pause = useMemo(() => (currentUser ? resolveNotificationPause(currentUser) : null), [currentUser])
   const dndLabel = pause ? formatNotificationPauseLabel(pause) : null
   const manualPaused = pause !== null && pause.source !== "status"
@@ -322,12 +287,7 @@ export const SidebarFooter = memo(function SidebarFooter({
     })
   }, [collapseOnMobile, resumeNotifications])
 
-  // The owner's session clears its own status when it lapses, broadcasting the
-  // clear to every viewer (render-time masking only hides it locally).
   useStatusAutoExpiry(workspaceId, currentUser)
-  // Same for a manual timed notification pause, so the do-not-disturb badge
-  // clears for every viewer when the window ends rather than lingering on an
-  // idle page until its next render.
   useNotificationPauseAutoExpiry(workspaceId, currentUser)
 
   const createActions = useMemo<SidebarActionItem[]>(() => {
@@ -381,8 +341,6 @@ export const SidebarFooter = memo(function SidebarFooter({
 
   const handleLogout = useLogout()
 
-  // One split row: the row cycles through the three modes, its chevron picks one
-  // directly. Grouped entries must stay adjacent for `groupVisibleActions`.
   const appearanceActions = useMemo<SidebarActionItem[]>(() => {
     const setTheme = (next: Theme) => () => {
       void updatePreference("theme", next)
@@ -417,8 +375,6 @@ export const SidebarFooter = memo(function SidebarFooter({
   const avatarSrc = currentUser ? getAvatarUrl(workspaceId, currentUser.avatarUrl, 64) : null
   const menuActions = useMemo<SidebarActionItem[]>(
     () => [
-      // Manual do-not-disturb is independent of status; flips to resume while a
-      // manual pause is active.
       manualPaused
         ? {
             id: "resume-notifications",
@@ -436,7 +392,6 @@ export const SidebarFooter = memo(function SidebarFooter({
             onSelect: openPause,
             separatorBefore: true,
           },
-      // Restoring shows the card in the sidebar itself, so no collapseOnMobile here.
       ...(onShowGettingStarted
         ? [
             {
@@ -482,8 +437,6 @@ export const SidebarFooter = memo(function SidebarFooter({
         onSelect: collapseOnMobile,
         separatorBefore: true,
       },
-      // Backoffice entry — platform admins only. Cosmetic gating: the
-      // backoffice re-checks the platform-admin grant server-side.
       ...(isPlatformAdmin && adminPortalUrl
         ? [
             {
@@ -613,8 +566,6 @@ export const SidebarFooter = memo(function SidebarFooter({
   )
 })
 
-// The tinted square reacts to the trigger's `data-state`, which both the Radix
-// desktop trigger and the manual mobile button expose.
 function SidebarCreateButtonFace() {
   return (
     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/20 text-primary transition-colors group-hover/new:bg-primary/30 group-data-[state=open]/new:bg-primary/30">
@@ -623,19 +574,12 @@ function SidebarCreateButtonFace() {
   )
 }
 
-// Constant sizing, nothing shifts (INV-21).
 const CREATE_BUTTON_CLASS = cn(
   "group/new h-9 w-9 shrink-0",
   "hover:bg-muted/50 hover:text-foreground",
   "data-[state=open]:bg-muted/50 data-[state=open]:text-foreground"
 )
 
-/**
- * The always-visible "New" control, sharing the footer's single row with the
- * account button. Opens a menu of every stream flavor: a bottom drawer on
- * touch, a dropdown for mouse input, mirroring the
- * account menu beside it. Top-level per INV-18.
- */
 function SidebarCreateButton({ actions, isTouch }: { actions: SidebarActionItem[]; isTouch: boolean }) {
   const [open, setOpen] = useState(false)
 

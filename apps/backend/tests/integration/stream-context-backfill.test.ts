@@ -1,12 +1,3 @@
-/**
- * The backfill's SQL, against a real schema.
- *
- * Its unit suite drives a fake pool, which cannot catch a column that does not
- * exist — the same gap that let `th.name` reach production in the read path. A
- * chunk that throws goes to the DLQ, and the symptom is an empty panel for all
- * historical content while live writes keep working.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -132,8 +123,6 @@ describe("stream-context backfill against the real schema", () => {
       createdBy: ownerId,
     })
     sealedStreamId = sealed.id
-    // Indexable content FIRST, then the seal: without it the stream would earn
-    // a chunk, so the exclusion is what keeps it out rather than emptiness.
     await eventService.createMessage({
       workspaceId: wsId,
       streamId: sealedStreamId,
@@ -148,11 +137,7 @@ describe("stream-context backfill against the real schema", () => {
       ownerUserKeyId: userEncryptionKeyId(),
     })
 
-    // The rows the live write path just created are what the backfill must
-    // converge on, so clear them and let the backfill rebuild from stored state.
     await pool.query(sql`DELETE FROM stream_context_items WHERE workspace_id = ${wsId}`)
-    // What the pre-`pull_request` derivation wrote for the PR message: the
-    // backfill must replace it, not add a PR row beside it.
     await StreamContextRepository.insertMany(pool, [
       {
         id: streamContextItemId(),

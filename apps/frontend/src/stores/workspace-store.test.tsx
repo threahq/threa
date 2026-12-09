@@ -77,9 +77,6 @@ describe("workspace store cache subscriptions", () => {
       upsertWorkspaceUserInCache("workspace_1", makeUser({ statusEmoji: "dart", statusText: "Focus" }))
     })
 
-    // A fresh mount (the status picker remounts every time it opens) reads the
-    // in-memory cache synchronously before useLiveQuery resolves. Without the
-    // patch it would seed its editor from the stale pre-change snapshot.
     const { result } = renderHook(() => useWorkspaceUsers("workspace_1"))
     expect(result.current.map((u) => ({ emoji: u.statusEmoji, text: u.statusText }))).toEqual([
       { emoji: "dart", text: "Focus" },
@@ -99,7 +96,6 @@ describe("workspace store cache subscriptions", () => {
       _cachedAt: Date.now(),
     }
 
-    // Bootstrap writes IDB and seeds the in-memory cache from the same data.
     await db.labelAssignments.put(assignment)
     act(() => {
       seedWorkspaceCache("workspace_1", {
@@ -124,9 +120,6 @@ describe("workspace store cache subscriptions", () => {
     const { result } = renderHook(() => useWorkspaceLabelAssignments("workspace_1"))
     await waitFor(() => expect(result.current.map((a) => a.id)).toEqual([assignment.id]))
 
-    // A socket unassign deletes the row from IDB but never touches the in-memory
-    // cache. The reader must reflect the emptied IDB, not keep returning the
-    // stale cached row until the next bootstrap.
     await act(async () => {
       await db.labelAssignments.delete(assignment.id)
     })
@@ -135,9 +128,6 @@ describe("workspace store cache subscriptions", () => {
   })
 
   it("an incremental socket delete still empties the hook", async () => {
-    // Same contract as the case above, re-asserted through the shared registry:
-    // an emptied IDB must win over the bootstrap cache, or a socket unassign is
-    // masked until the next bootstrap.
     await db.labelAssignments.clear()
     const assignment: CachedLabelAssignment = {
       id: "workspace_1:stream:stream_9:label_9:user_1",

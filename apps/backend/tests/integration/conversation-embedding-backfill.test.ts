@@ -1,10 +1,3 @@
-/**
- * The conversation embedding pipeline against the real schema: the backfill's
- * eligibility predicate (summary text, primary messages, sealed-stream
- * exclusion), the embedding text it builds, the source-hash skip, and the
- * queue worker writing the same columns (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -208,7 +201,6 @@ describe("conversation-embeddings backfill and worker against the real schema", 
     expect(row.embedding).not.toBeNull()
     expect(row.embedding_source_hash).toBe(hashEmbeddingText(expectedText))
 
-    // Ineligible rows stay untouched
     for (const id of [unsummarizedId, emptyId, sealedId]) {
       expect(await readEmbeddingRow(pool, id)).toEqual({ embedding: null, embedding_source_hash: null })
     }
@@ -226,7 +218,6 @@ describe("conversation-embeddings backfill and worker against the real schema", 
 
     const racing: EmbeddingServiceLike = {
       async embed() {
-        // Another worker finishes first with text that changed after this job's read
         const stored = (await readEmbeddingRow(pool, summarizedId)).embedding_source_hash
         await ConversationRepository.update(pool, wsId, summarizedId, { summary: "Shipping in June." })
         await ConversationRepository.updateEmbeddings(pool, wsId, [
@@ -257,7 +248,6 @@ describe("conversation-embeddings backfill and worker against the real schema", 
     })
     expect(hashEmbeddingText(observed)).not.toBe(hashEmbeddingText(newer))
 
-    // A rerun sees the newer text already stored and does nothing
     const before = embeddingService.singles.length
     await createConversationEmbeddingWorker({ pool, embeddingService, streams: threaStreamGate })(job)
     expect(embeddingService.singles.length).toBe(before)

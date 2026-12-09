@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { botsApi, type CreateBotInput } from "@/api/bots"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -29,7 +30,6 @@ type BotScope = "shared" | "personal"
 
 interface BotsTabProps {
   workspaceId: string
-  /** Workspace bots live on the workspace's Bots page, personal ones on the viewer's API keys & bots page. */
   scope: BotScope
 }
 
@@ -72,7 +72,6 @@ function BotList({
 }: {
   workspaceId: string
   scope: BotScope
-  /** The search string that opens a bot's detail. */
   botSearch: (botId: string) => string
   onSelectBot: (id: string) => void
 }) {
@@ -98,12 +97,12 @@ function BotList({
     refetchOnMount: "always",
   })
 
-  // Personal bots come from the bootstrap-synced IDB cache filtered by type.
   const personalBots = allCachedBots.filter((b) => b.type === "personal" && !b.archivedAt)
 
   const [creating, setCreating] = useState(false)
-  const createMutation = useMutation({
+  const createMutation = useActionMutation({
     mutationFn: (data: CreateBotInput) => botsApi.create(workspaceId, { ...data, type: scope }),
+    resultShownBy: "refetch: onSuccess invalidates the bot list and opens the new bot",
     onSuccess: (bot) => {
       setCreating(false)
       queryClient.invalidateQueries({

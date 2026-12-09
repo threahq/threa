@@ -32,15 +32,10 @@ export interface RefResolverOptions {
   client: ThreaApiClient
   /** Cache lifetime for resolved refs and the users list. Defaults to 5 minutes. */
   ttlMs?: number
-  /** Injectable clock for tests. */
   now?: () => number
 }
 
-/**
- * Resolves identifier arguments that may be a raw id or a sigil-prefixed slug:
- * `#channel-slug` for channels, `@user-slug` for users/bots. Backed by a short
- * TTL cache so repeated resolutions in a session do not re-hit the API.
- */
+/** Resolves a raw id, `#channel-slug` or `@user-slug` (users and bots), caching results for `ttlMs`. */
 export class RefResolver {
   private readonly client: ThreaApiClient
   private readonly ttlMs: number
@@ -91,7 +86,7 @@ export class RefResolver {
     return inFlight
   }
 
-  /** A stream's display info by id, for additive enrichment. Non-fatal: null on any fetch error (cached too). */
+  /** Null on any fetch error, and the null is cached too. */
   async streamInfo(streamId: string): Promise<ResolverStreamInfo | null> {
     const hit = this.streamInfoCache.get(streamId)
     if (hit && hit.expires > this.now()) return hit.value
@@ -100,6 +95,7 @@ export class RefResolver {
       const resp = await this.client.get<{ data: ResolverStreamInfo }>(`/streams/${encodeURIComponent(streamId)}`)
       value = resp.data ?? null
     } catch {
+      // INV-11-allow: stream info only enriches output, a failed lookup caches as unknown
       value = null
     }
     this.streamInfoCache.set(streamId, { value, expires: this.now() + this.ttlMs })

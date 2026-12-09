@@ -70,7 +70,6 @@ function mockPreferences(gettingStartedDismissed: boolean) {
   } as unknown as ReturnType<typeof contextsModule.usePreferencesOptional>)
 }
 
-/** Surfaces the current location so invite-task and navigation clicks can be asserted. */
 function LocationProbe() {
   const location = useLocation()
   return (
@@ -81,10 +80,6 @@ function LocationProbe() {
   )
 }
 
-/**
- * Mounts the hook the way Sidebar does and renders the card from its state,
- * plus a probe for the account-menu restore path (canRestore + restore()).
- */
 function Harness(props: UseGettingStartedOptions) {
   const state = useGettingStarted(props)
   return (
@@ -212,10 +207,18 @@ describe("GettingStarted", () => {
     })
 
     expect(screen.getByText("Getting started · 4/5")).toBeInTheDocument()
-    // The only remaining actionable task is the invite.
     expect(screen.getByRole("button", { name: "Invite your team" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Turn on notifications" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Add a profile photo" })).not.toBeInTheDocument()
+  })
+
+  it("should mount the workspace's push auto-resubscribe when the checklist is dismissed", () => {
+    mockPreferences(true)
+    renderCard()
+
+    expect(vi.mocked(pushModule.usePushNotifications).mock.calls.map(([workspaceId]) => workspaceId)).toContain(
+      "workspace_1"
+    )
   })
 
   it("persists dismissal through user preferences", async () => {

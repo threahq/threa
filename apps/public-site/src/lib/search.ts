@@ -4,11 +4,8 @@ export interface SearchEntry {
   kind: SearchKind
   title: string
   url: string
-  /** Where the hit lives, shown under the title ("Field on Send a message request body"). */
   where: string
-  /** Other names the entry answers to (operationId, "POST /path", a page's h1). */
   aliases?: string[]
-  /** Surrounding names (group, endpoint, parent field). A query token found only here ranks lowest. */
   context?: string[]
   method?: string
   path?: string
@@ -27,11 +24,8 @@ const TIER = {
 const KIND_RANK: Record<SearchKind, number> = { page: 0, heading: 1, operation: 2, field: 3 }
 
 interface Analyzed {
-  /** Lowercased letters and digits only: "createOrder" and "create_order" both become "createorder". */
   compact: string
-  /** Offsets in `compact` where a word begins (camelCase humps, separators). */
   starts: number[]
-  /** Offset in the original text of each `compact` character. */
   origin: number[]
 }
 
@@ -69,8 +63,6 @@ export function splitWords(text: string): string[] {
   return starts.map((s, i) => compact.slice(s, starts[i + 1] ?? compact.length))
 }
 
-/* Where `token` sits in `term`, best first: a whole run of words, the start of
-   a word, anywhere. Returns the tier and the matched span in `compact`. */
 function locate(token: string, term: Analyzed): { tier: number; at: number } | null {
   let prefixAt = -1
   for (const s of term.starts) {
@@ -103,9 +95,6 @@ export function prepareIndex(entries: SearchEntry[]): PreparedEntry[] {
 const bestTier = (token: string, terms: Analyzed[]) =>
   terms.reduce((best, term) => Math.max(best, locate(token, term)?.tier ?? 0), 0)
 
-/* The entry's tier for a query, or 0 when it doesn't match. Every token must
-   match somewhere, and at least one in the entry's own names: a query that
-   only hits the surrounding context would return every field of an endpoint. */
 function scoreEntry(prepared: PreparedEntry, tokens: string[]): number {
   const joined = tokens.join("")
   if (prepared.terms.some((t) => t.compact === joined)) return TIER.exact
@@ -127,7 +116,6 @@ function scoreEntry(prepared: PreparedEntry, tokens: string[]): number {
   }
   if (tier > 0 && ownHit) return tier
 
-  // "creat eorder": tokens that miss one by one can still name the entry once joined.
   return tokens.length > 1 ? bestTier(joined, prepared.terms) : 0
 }
 
@@ -154,7 +142,6 @@ export function search(index: PreparedEntry[], query: string, limit = MAX_RESULT
   return scored.slice(0, limit).map(({ prepared, tier }) => ({ entry: prepared.entry, tier }))
 }
 
-/* Character ranges in `text` to mark for `query`, merged and sorted. */
 export function highlightRanges(text: string, query: string): [number, number][] {
   const tokens = splitWords(query)
   if (tokens.length === 0) return []

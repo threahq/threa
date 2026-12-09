@@ -9,6 +9,7 @@ function resetEnv() {
 
 function setBaseEnv() {
   process.env.DATABASE_URL = "postgres://localhost:5432/threa_test"
+  process.env.SESSION_COOKIE_NAME = "wos_session_test"
   delete process.env.GITHUB_APP_ID
   delete process.env.GITHUB_APP_SLUG
   delete process.env.GITHUB_APP_PRIVATE_KEY
@@ -200,5 +201,34 @@ describe("loadConfig bridge credential", () => {
     process.env.ENCLAVE_INTERNAL_API_KEY = "enclave-key"
 
     expect(() => loadConfig()).toThrow("BRIDGE_API_KEY is required when CONTROL_PLANE_URL is set")
+  })
+})
+
+describe("loadConfig numeric tunables", () => {
+  test("refuses to boot on a malformed or zero tunable instead of running the default", () => {
+    setBaseEnv()
+    process.env.USE_STUB_AUTH = "true"
+    process.env.QUEUE_POLL_INTERVAL_MS = "5OO"
+    expect(() => loadConfig()).toThrow('QUEUE_POLL_INTERVAL_MS must be a positive integer, got "5OO"')
+
+    process.env.QUEUE_POLL_INTERVAL_MS = "0"
+    expect(() => loadConfig()).toThrow('QUEUE_POLL_INTERVAL_MS must be a positive integer, got "0"')
+  })
+
+  test("keeps a deliberate zero warm-up and clamps warm-up to the main pool", () => {
+    setBaseEnv()
+    process.env.USE_STUB_AUTH = "true"
+    process.env.DATABASE_POOL_MAX = "6"
+    process.env.DATABASE_WARM_POOL_COUNT = "0"
+    const disabled = loadConfig().databasePools
+
+    process.env.DATABASE_WARM_POOL_COUNT = "20"
+    const clamped = loadConfig().databasePools
+
+    expect({ disabled: disabled.warmCount, clamped: clamped.warmCount, mainMax: clamped.mainMax }).toEqual({
+      disabled: 0,
+      clamped: 6,
+      mainMax: 6,
+    })
   })
 })

@@ -32,10 +32,10 @@ export const csvParser: TextParser = {
     }
 
     const sections: TextSection[] = []
-    const dataRows = lines.length - 1 // Exclude header
+    const dataRows = lines.length - 1
 
     if (dataRows > ROWS_PER_SECTION) {
-      let rowStart = 1 // Start after header
+      let rowStart = 1
       while (rowStart <= dataRows) {
         const rowEnd = Math.min(rowStart + ROWS_PER_SECTION - 1, dataRows)
         sections.push({
@@ -43,7 +43,7 @@ export const csvParser: TextParser = {
           path: `${rowStart}-${rowEnd}`,
           title: `Rows ${rowStart}-${rowEnd}`,
           startLine: rowStart,
-          endLine: rowEnd + 1, // +1 for exclusive end
+          endLine: rowEnd + 1,
         })
         rowStart = rowEnd + 1
       }
@@ -65,9 +65,6 @@ export const csvParser: TextParser = {
   },
 }
 
-/**
- * Parse a single CSV line, handling quoted fields.
- */
 function parseCsvLine(line: string, delimiter: string): string[] {
   const result: string[] = []
   let current = ""
@@ -79,7 +76,6 @@ function parseCsvLine(line: string, delimiter: string): string[] {
 
     if (char === '"') {
       if (inQuotes && nextChar === '"') {
-        // Escaped quote ("").
         current += '"'
         i++
       } else {

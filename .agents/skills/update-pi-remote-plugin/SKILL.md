@@ -5,72 +5,14 @@ description: Keep the Threa Pi remote-control extension in `extensions/pi-remote
 
 # Update Pi remote plugin
 
-The canonical Threa Pi remote adapter currently lives at:
+The adapter is `extensions/pi-remote/src/threa-remote.ts`; `extensions/pi-remote/README.md` is its contract (commands, config keys, sealed turns, trace detail).
 
-- `extensions/pi-remote/src/threa-remote.ts`
-- tests: `extensions/pi-remote/src/threa-remote.test.ts`
-- package manifest: `extensions/pi-remote/package.json`
+1. Read the current Pi extension docs first: Pi changes independently of Threa. They ship with the installed package at `~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/` (`extensions.md`; `packages.md` when packaging or dependencies change).
+2. Check the Threa surfaces it calls: `apps/backend/src/features/public-api/`, the `/bot-runtime/*` and `/bot-invocations/*` routes, `apps/backend/src/features/bot-runtimes/`, and `packages/bot-runtime-client` (keyring and sealed module).
+3. Edit the repo copy only. Users install `npm:@threahq/pi-remote`; never edit an installed copy.
+4. Keep two design rules the code alone doesn't explain:
+   - Bot API key only. No user-key fallback.
+   - Threa-owned invocation rows are the work trigger, never polling stream messages.
+5. Verify with `bun run --cwd extensions/pi-remote test` (plaintext and sealed suites). If a backend contract changed, run its backend tests too.
 
-Users install the published package with `pi install npm:@threahq/pi-remote`. Do not edit an installed copy. Update the repo copy, verify it, then load the checkout into Pi if requested.
-
-## Required context
-
-1. Read repo guidance before changing code:
-   - `AGENTS.md`
-   - `~/.claude/CLAUDE.md` if present
-2. Read current Pi extension docs/API because Pi changes independently of Threa:
-   - `/Users/kristofferremback/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`
-   - `/Users/kristofferremback/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/packages.md` when changing packaging/dependencies
-   - Focus on extension locations, package manifests, `pi.registerCommand(name, options)`, lifecycle events, `ctx.isIdle()`, `ctx.sessionManager`, and `pi.sendUserMessage()`.
-3. Check the Threa protocol/API surfaces the plugin depends on:
-   - `apps/backend/src/features/public-api/schemas.ts`
-   - `apps/backend/src/features/public-api/handlers.ts`
-   - `apps/backend/src/routes.ts` around `/bot-runtime/*` and `/bot-invocations/*`
-   - `apps/backend/src/features/bot-runtimes/`
-   - `packages/types/src/constants.ts` around bot runtime/invocation constants
-4. Compare against the adapter's own contract:
-   - `extensions/pi-remote/README.md` — sealed turns, trace detail, config keys
-
-## Update checklist
-
-Verify the adapter still:
-
-- Registers `/remote-control` using the current Pi API: `pi.registerCommand("remote-control", { ... })`.
-- Reads config from `~/.pi/agent/threa-remote.json` with required `baseUrl`, `workspaceId`, and `apiKey`.
-- Supports `/remote-control configure` so Kris can paste/edit `baseUrl`, `workspaceId`, `apiKey`, `pollMs`, and `defaultDisplayName` from inside Pi.
-- Uses a bot API key only; do not add user-key fallback behavior.
-- Creates/links sessions through `POST /api/v1/workspaces/:workspaceId/bot-runtime/sessions`.
-- Heartbeats through `POST /api/v1/workspaces/:workspaceId/bot-runtime/presence`.
-- Uses the `/bot` WebSocket transport via `socket.io-client`, with HTTP polling as the safety backstop.
-- Claims through `POST /api/v1/workspaces/:workspaceId/bot-invocations/claim` with current `supportedCapabilities`.
-- Renews long-running claims before expiry.
-- Advertises `busy` presence while Pi is working locally or on a Threa invocation, not just while claims are being processed.
-- Claims messages that arrive while Pi is busy and injects them with Pi steering (`deliverAs: "steer"`) instead of waiting until idle.
-- Records trace steps through `/steps`; `headline` (default) redacts raw tool args and output, while opt-in `commands` includes only a bounded Bash command and still hides write/edit bodies and every tool result.
-- Completes/fails through `/complete` and `/fail` with `instanceId` + `claimToken`.
-- Serves sealed (E2EE) claims via `@threahq/bot-runtime-client`'s sealed module: mints/persists the BIK at `~/.pi/agent/threa-remote-bik.json` and sends `publicKey`/`publicKeyId` on EVERY hello and presence write (the backend upsert clears an omitted key), opens `sealedContext` with the ROOT stream id, seals steps to the `bot:invocation:sealed-steps` WS frame (HTTP `/sealed-steps` fallback) and the reply to `/sealed-complete` with the `X-Threa-Callback-Token` header.
-- Emits FULL tool args/output on sealed turns only (`sealedFullTrace`, default on; plaintext turns never emit full detail), scrubs sealed `/fail` errors to the error class name, and never fetches plaintext stream messages for sealed context (the decrypted claim history is the context). `THREA_ATTACH:` files on sealed turns are encrypted locally (fresh per-file key) and uploaded as ciphertext with `e2e=true`; the `AttachmentRef` seals into the reply payload and the ids bind via `attachmentIds` on `sealed-complete`. Inbound sealed attachments come from the payload refs; they are fetched as ciphertext and decrypted locally into `.threa-attachments/<invocationId>/<attachmentId>/`.
-- Stores enabled/disabled state per Pi session link, not as a global config flag.
-- Stores stream cursors per Pi session link, not as a global cursor map.
-- Stops polling and marks presence offline on final `session_shutdown`; reload shutdown should reconnect automatically.
-- Does not poll arbitrary stream messages as the work trigger. Threa-owned invocation rows are the trigger.
-
-## Verification
-
-Run the focused test:
-
-```bash
-bun test ./extensions/pi-remote/src/threa-remote.test.ts
-```
-
-If you changed backend API contracts, also run the relevant backend tests and/or typecheck. At minimum, inspect the route schemas and explain why the plugin request/response shapes still match.
-
-Optional local smoke check when Pi is available:
-
-```bash
-(cd extensions/pi-remote && bun install)
-pi install "$PWD/extensions/pi-remote"
-# In Pi: /reload, then /remote-control status or /remote-control
-```
-
-Remove any `npm:@threahq/pi-remote` install or old `~/.pi/agent/extensions/threa-remote` copy first so only one copy loads.
+Optional smoke check: remove any `npm:@threahq/pi-remote` install or old `~/.pi/agent/extensions/threa-remote` copy, then `(cd extensions/pi-remote && bun install) && pi install "$PWD/extensions/pi-remote"`, and in Pi run `/reload` then `/remote-control status`.

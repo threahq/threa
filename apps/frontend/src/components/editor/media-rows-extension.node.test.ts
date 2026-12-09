@@ -21,7 +21,6 @@ function reference(id: string, mimeType: string, display: "inline" | "pill" = "i
 
 const space: JSONContent = { type: "text", text: " " }
 
-/** The row width each attachment in the doc gets, keyed by attachment id. */
 function columnsById(content: JSONContent[]): Record<string, number | null> {
   const doc = getThreaSchema().nodeFromJSON({ type: "doc", content })
   const decorations = mediaRowDecorations(doc)
@@ -33,7 +32,6 @@ function columnsById(content: JSONContent[]): Record<string, number | null> {
   return result
 }
 
-/** The sides on which a line break separates each attachment from text, keyed by attachment id. */
 function breaksById(content: JSONContent[]): Record<string, { before: boolean; after: boolean }> {
   const doc = getThreaSchema().nodeFromJSON({ type: "doc", content })
   const breaks = mediaLineBreakDecorations(doc).find()

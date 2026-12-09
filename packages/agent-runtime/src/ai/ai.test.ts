@@ -12,8 +12,6 @@ import {
 } from "./ai"
 import { createModelRegistry } from "./model-registry"
 
-// Import fixture data captured from real OpenRouter API calls (2026-01-06)
-
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }
 
 describe("parseModelId", () => {
@@ -55,6 +53,49 @@ describe("spend admission", () => {
     )
   }
 
+  function callEveryMethod(ai: ReturnType<typeof createAI>) {
+    const context = { workspaceId: "ws_123", userId: "usr_1" }
+    const messages = [{ role: "user" as const, content: "test" }]
+
+    return [
+      ai.generateText({ model: "openrouter:openai/gpt-5.6-luna", messages, context, telemetry: { functionId: "a" } }),
+      ai.generateObject({
+        model: "openrouter:openai/gpt-5.6-luna",
+        schema: z.object({ answer: z.string() }),
+        messages,
+        context,
+        telemetry: { functionId: "b" },
+      }),
+      ai.generateTextWithTools({
+        model: ai.getLanguageModel("openrouter:openai/gpt-5.6-luna"),
+        modelString: "openrouter:openai/gpt-5.6-luna",
+        messages,
+        tools: {},
+        context,
+        telemetry: { functionId: "c" },
+      }),
+      ai.embed({
+        model: "openrouter:openai/text-embedding-3-small",
+        value: "x",
+        context,
+        telemetry: { functionId: "d" },
+      }),
+      ai.embedMany({
+        model: "openrouter:openai/text-embedding-3-small",
+        values: ["x"],
+        context,
+        telemetry: { functionId: "e" },
+      }),
+      ai.generateDecisions({
+        model: "openrouter:typesafe/jev-1.13",
+        state: {},
+        questions: { q: { type: "noul", instructions: "?" } },
+        context,
+        telemetry: { functionId: "f" },
+      }),
+    ]
+  }
+
   it("should deny every method before the provider is called when the gate denies", async () => {
     const fetchSpy = spyOnProvider()
     try {
@@ -63,46 +104,7 @@ describe("spend admission", () => {
         reason: "workspace_limit" as const,
       }))
       const ai = createAI({ openrouter: { apiKey: "test-key" }, spendGate: { admit } })
-      const context = { workspaceId: "ws_123", userId: "usr_1" }
-      const messages = [{ role: "user" as const, content: "test" }]
-
-      const calls = [
-        ai.generateText({ model: "openrouter:openai/gpt-5.6-luna", messages, context, telemetry: { functionId: "a" } }),
-        ai.generateObject({
-          model: "openrouter:openai/gpt-5.6-luna",
-          schema: z.object({ answer: z.string() }),
-          messages,
-          context,
-          telemetry: { functionId: "b" },
-        }),
-        ai.generateTextWithTools({
-          model: ai.getLanguageModel("openrouter:openai/gpt-5.6-luna"),
-          modelString: "openrouter:openai/gpt-5.6-luna",
-          messages,
-          tools: {},
-          context,
-          telemetry: { functionId: "c" },
-        }),
-        ai.embed({
-          model: "openrouter:openai/text-embedding-3-small",
-          value: "x",
-          context,
-          telemetry: { functionId: "d" },
-        }),
-        ai.embedMany({
-          model: "openrouter:openai/text-embedding-3-small",
-          values: ["x"],
-          context,
-          telemetry: { functionId: "e" },
-        }),
-        ai.generateDecisions({
-          model: "openrouter:typesafe/jev-1.13",
-          state: {},
-          questions: { q: { type: "noul", instructions: "?" } },
-          context,
-          telemetry: { functionId: "f" },
-        }),
-      ]
+      const calls = callEveryMethod(ai)
       const results = await Promise.allSettled(calls)
 
       expect(results.map((r) => (r.status === "rejected" ? r.reason : r))).toEqual(
@@ -117,6 +119,29 @@ describe("spend admission", () => {
     }
   })
 
+  it("should refuse every method before the gate and the provider when beforeCall throws", async () => {
+    const fetchSpy = spyOnProvider()
+    try {
+      const admit = mock(async (_request: SpendAdmissionRequest) => ({ allowed: true as const }))
+      const refusal = new Error("held connection")
+      const beforeCall = mock((_functionId: string) => {
+        throw refusal
+      })
+      const ai = createAI({ openrouter: { apiKey: "test-key" }, spendGate: { admit }, beforeCall })
+
+      const results = await Promise.allSettled(callEveryMethod(ai))
+
+      expect(results.map((r) => (r.status === "rejected" ? r.reason : r))).toEqual(
+        ["a", "b", "c", "d", "e", "f"].map(() => refusal)
+      )
+      expect(beforeCall.mock.calls.map(([functionId]) => functionId)).toEqual(["a", "b", "c", "d", "e", "f"])
+      expect(admit).not.toHaveBeenCalled()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
   it("should call the provider when the gate admits", async () => {
     const fetchSpy = spyOnProvider()
     try {
@@ -125,6 +150,7 @@ describe("spend admission", () => {
         spendGate: { admit: async () => ({ allowed: true }) },
       })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: "openrouter:openai/gpt-5.6-luna",
         messages: [{ role: "user", content: "test" }],
         context: { workspaceId: "ws_123" },
@@ -161,6 +187,7 @@ describe("generation reasoning and usage", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: "openrouter:openai/gpt-5.6-luna",
         messages: [{ role: "user", content: "test" }],
         context: { workspaceId: "ws_1" },
@@ -254,11 +281,13 @@ describe("GPT-6 Luna Responses", () => {
         },
       })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: modelString,
         messages: [{ role: "user", content: "hi" }],
         context: { workspaceId: "ws_1" },
       })
       await ai.generateText({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model: "openrouter:openai/gpt-5-mini",
         messages: [{ role: "user", content: "hi" }],
@@ -297,6 +326,7 @@ describe("GPT-6 Luna Responses", () => {
     try {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateObject({
+        telemetry: { functionId: "test" },
         model: modelString,
         messages: [{ role: "user", content: "answer" }],
         schema: z.object({ answer: z.string() }),
@@ -336,6 +366,7 @@ describe("GPT-6 Luna Responses", () => {
       const model = ai.getLanguageModel(modelString)
       await expect(
         ai.generateTextWithTools({
+          telemetry: { functionId: "test" },
           context: TEST_COST_CONTEXT,
           model,
           modelString: "openrouter:openai/gpt-5.6-luna",
@@ -344,6 +375,7 @@ describe("GPT-6 Luna Responses", () => {
       ).rejects.toThrow("require the matching modelString")
       const tools = { lookup: tool({ inputSchema: z.object({ query: z.string() }), execute: async () => "result x" }) }
       const first = await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model,
         modelString,
@@ -351,6 +383,7 @@ describe("GPT-6 Luna Responses", () => {
         tools,
       })
       const second = await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         context: TEST_COST_CONTEXT,
         model,
         modelString,
@@ -403,6 +436,7 @@ describe("GPT-6 Luna Responses", () => {
       const ai = createAI({ openrouter: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       await expect(
         ai.generateTextWithTools({
+          telemetry: { functionId: "test" },
           model: ai.getLanguageModel(modelString),
           modelString,
           messages: [{ role: "user", content: "hi" }],
@@ -449,6 +483,7 @@ describe("direct Anthropic provider", () => {
     const ai = createAI({ anthropic: { apiKey: "test-key" } })
     await expect(
       ai.generateText({
+        telemetry: { functionId: "test" },
         model: HAIKU,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -470,6 +505,7 @@ describe("direct Anthropic provider", () => {
     try {
       const ai = createAI({ anthropic: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: HAIKU,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -477,7 +513,6 @@ describe("direct Anthropic provider", () => {
 
       expect(result.value).toBe("ok")
       expect(urls).toEqual(["https://api.anthropic.com/v1/messages"])
-      // 1000 × $0.10 + 2000 × $0.01 + 3000 × $0.125 + 500 × $0.50, per 1M tokens
       const usage = {
         promptTokens: 6000,
         completionTokens: 500,
@@ -510,6 +545,7 @@ describe("direct Anthropic provider", () => {
     try {
       const ai = createAI({ anthropic: { apiKey: "test-key" } })
       await ai.generateTextWithTools({
+        telemetry: { functionId: "test" },
         model: ai.getLanguageModel(HAIKU),
         modelString: HAIKU,
         system: "You are Ariadne.",
@@ -562,6 +598,7 @@ describe("SubQ provider", () => {
     try {
       const ai = createAI({ subq: { apiKey: "test-key" } })
       const result = await ai.generateText({
+        telemetry: { functionId: "test" },
         model: SAVANT,
         messages: [{ role: "user", content: "hi" }],
         context: TEST_COST_CONTEXT,
@@ -571,7 +608,6 @@ describe("SubQ provider", () => {
       expect(result.value).toBe("ok")
       expect(calls.map((call) => call.url)).toEqual(["https://api.subq.ai/v1/chat/completions"])
       expect(calls[0]!.body.temperature).toBeUndefined()
-      // 1000 × $0.10 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
       expect(result.usage.cost).toBeCloseTo(0.00037, 9)
       expect(result.usage).toMatchObject({ promptTokens: 3000, completionTokens: 500, cachedPromptTokens: 2000 })
     } finally {
@@ -608,10 +644,14 @@ describe("direct OpenAI embeddings", () => {
     const fetchSpy = stubEmbeddings(urls)
     try {
       const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
-      await ai.embed({ model: SMALL, value: "one", context: TEST_COST_CONTEXT })
-      await ai.embedMany({ model: SMALL, values: ["one", "two"], context: TEST_COST_CONTEXT })
+      await ai.embed({ telemetry: { functionId: "test" }, model: SMALL, value: "one", context: TEST_COST_CONTEXT })
+      await ai.embedMany({
+        telemetry: { functionId: "test" },
+        model: SMALL,
+        values: ["one", "two"],
+        context: TEST_COST_CONTEXT,
+      })
 
-      // 25,000 tokens × $0.02 per 1M
       expect({
         urls,
         recorded: recordUsage.mock.calls.map(([call]) => ({
@@ -667,6 +707,7 @@ describe("direct OpenAI language models", () => {
     try {
       const ai = createAI({ openai: { apiKey: "test-key" }, costRecorder: { recordUsage } })
       const result = await ai.generateObject({
+        telemetry: { functionId: "test" },
         model: LUNA_DIRECT,
         schema: z.object({ answer: z.string() }),
         messages: [{ role: "user", content: "answer" }],
@@ -675,7 +716,6 @@ describe("direct OpenAI language models", () => {
       })
 
       const [call] = calls
-      // 1000 × $0.125 + 2000 × $0.01 + 500 × $0.50, per 1M tokens
       expect({
         value: result.value,
         url: call?.url,
@@ -748,12 +788,6 @@ describe("applyCacheBreakpoints", () => {
 
   const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
 
-  /**
-   * Wire blocks Anthropic would count. Only a `tool` message fans a
-   * message-level mark out per part — the provider gives a multi-part `user`
-   * message's mark to its last text part, and accumulates assistant/system into
-   * one wire message.
-   */
   const countCacheBlocks = (messages: unknown[]): number =>
     messages.reduce<number>((n, m) => {
       const msg = m as { role: string; content: unknown; providerOptions?: unknown }
@@ -783,11 +817,6 @@ describe("applyCacheBreakpoints", () => {
     })
   })
 
-  // The provider expands a tool message into one wire message PER RESULT and
-  // copies the message-level cache_control onto every one of them. Four tools
-  // called in one iteration meant 4 blocks + system = 5, and Anthropic rejects
-  // the request at 5 — a hard 400 that killed the turn after the tools had
-  // already run and written their state.
   it("marks one tool result, not the message, when a tool message fans out", () => {
     const toolResults = [
       {
@@ -811,7 +840,6 @@ describe("applyCacheBreakpoints", () => {
       providerOptions?: unknown
       content: Array<{ providerOptions?: unknown }>
     }
-    // Message level would fan out to one block per result.
     expect(tool.providerOptions).toBeUndefined()
     expect(tool.content.map((p) => p.providerOptions)).toEqual([undefined, undefined, undefined, EPHEMERAL])
     expect(countCacheBlocks(result.messages)).toBe(2)
@@ -822,8 +850,6 @@ describe("applyCacheBreakpoints — volatile system tail", () => {
   const ANTHROPIC = "openrouter:anthropic/claude-sonnet-5"
   const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
 
-  // Caching the volatile message would pay a write premium every turn for a span
-  // that can never be reused, since its content changes every turn.
   it("never places the second breakpoint on the volatile message", () => {
     const result = applyCacheBreakpoints({
       system: "You are Ariadne.",
@@ -836,5 +862,18 @@ describe("applyCacheBreakpoints — volatile system tail", () => {
       { role: "system", content: "You are Ariadne.", providerOptions: EPHEMERAL },
       { role: "system", content: "## Current Time\n\n10:00" },
     ])
+  })
+
+  it("should join volatileSystem into system when the provider takes no cache breakpoint", () => {
+    const messages = [{ role: "user" as const, content: "hi" }]
+
+    expect(
+      applyCacheBreakpoints({
+        system: "You are Ariadne.",
+        volatileSystem: "## Current Time\n\n10:00",
+        messages,
+        modelString: "openrouter:openai/gpt-5.5",
+      })
+    ).toEqual({ system: "You are Ariadne.\n\n## Current Time\n\n10:00", messages })
   })
 })

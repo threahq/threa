@@ -11,17 +11,6 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { workspaceId as makeWorkspaceId } from "../../src/lib/id"
 import { WorkspaceIntegrationProviders, WorkspaceIntegrationStatuses } from "@threahq/types"
 
-/**
- * End-to-end happy path for Linear URL unfurling.
- *
- * Seeds a workspace with an admin user, runs the full OAuth callback through
- * `handleLinearCallback` (mocked fetch for token exchange + viewer query),
- * then exercises the preview pipeline by calling `fetchLinearPreview` against
- * a seeded `linear_issue` GraphQL response. Verifies the complete flow from
- * signed install-state round-trip through encrypted credential persistence,
- * organization-slug gating, and preview payload construction.
- */
-
 const LINEAR_CLIENT_ID = "linear_client_123"
 const LINEAR_CLIENT_SECRET = "linear_client_secret_456"
 const LINEAR_REDIRECT_URI = "https://threa.test/api/integrations/linear/callback"
@@ -111,7 +100,6 @@ describe("Linear URL unfurl — integration", () => {
           )
         }
 
-        // Any other GraphQL call is the issue preview query.
         return new Response(
           JSON.stringify({
             data: {
@@ -154,18 +142,18 @@ describe("Linear URL unfurl — integration", () => {
       await service.handleLinearCallback({ state, code: "auth_code_e2e", workosUserId: adminUserWorkosId })
 
       const integration = await service.getLinearIntegration(wsId)
-      expect(integration).not.toBeNull()
-      expect(integration?.status).toBe(WorkspaceIntegrationStatuses.ACTIVE)
-      expect(integration?.organizationUrlKey).toBe("acme")
-      expect(integration?.organizationName).toBe("Acme Threa")
-      expect(integration?.authorizedUser?.name).toBe("Admin")
+      expect(integration).toMatchObject({
+        status: WorkspaceIntegrationStatuses.ACTIVE,
+        organizationUrlKey: "acme",
+        organizationName: "Acme Threa",
+        authorizedUser: { name: "Admin" },
+      })
 
       const record = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(
         pool,
         wsId,
         WorkspaceIntegrationProviders.LINEAR
       )
-      // Credentials MUST be encrypted at rest — no plaintext tokens in the JSONB blob.
       const credsBlob = JSON.stringify(record?.credentials ?? {})
       expect(credsBlob).not.toContain("at_e2e")
       expect(credsBlob).not.toContain("rt_e2e")
@@ -195,7 +183,6 @@ describe("Linear URL unfurl — integration", () => {
         },
       })
 
-      // A URL from a different Linear workspace must not unfurl (organizationUrlKey gate).
       const strangerPreview = await fetchLinearPreview(
         wsId,
         "https://linear.app/not-our-workspace/issue/ENG-42",

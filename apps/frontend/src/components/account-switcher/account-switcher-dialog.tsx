@@ -23,14 +23,6 @@ import { useWorkspaceUsers } from "@/stores/workspace-store"
 
 const ACCOUNT_SWITCHER_COVER = ["account-switcher"] as const
 
-/**
- * One row's display identity. `name` is the account's profile in the workspace
- * being viewed when it has one — a WorkOS name is often a stale sign-up name,
- * and the switcher is the one surface where two of the viewer's own accounts
- * sit side by side, so the workspace-local profile is what makes them
- * distinguishable. The workspace roster is already the active account's own
- * view of it, so no profile it cannot see is revealed.
- */
 interface AccountLabel {
   name: string
   email: string
@@ -150,10 +142,6 @@ export function AccountSwitcherDialog() {
   })
 
   const labelFor = (account: AccountSummary): AccountLabel => {
-    // Matched on `workosUserId` — the only identifier shared by a signed-in
-    // account and a workspace member row. Never on name or email: two accounts
-    // can carry the same person's name, and an email match would silently pick
-    // whichever row happened to share it.
     const profile = workspaceUsers.find((member) => member.workosUserId === account.id)
     return {
       name: profile?.name || account.name,
@@ -177,9 +165,6 @@ export function AccountSwitcherDialog() {
 
   const handleSwitch = async (account: AccountSummary) => {
     try {
-      // The account list is the control plane's answer for *this* browser, so
-      // its identity is authoritative enough to paint with immediately — the
-      // destination never renders under the outgoing account's name.
       await scope.switchAccount(account.id, {
         identity: { id: account.id, email: account.email, name: account.name },
         landing: "account-home",

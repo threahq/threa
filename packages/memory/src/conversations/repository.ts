@@ -28,19 +28,6 @@ export interface ConversationRow {
   secondary_message_ids: string[]
 }
 
-/**
- * Internal backend type with native Date objects. The wire type in @threahq/types
- * uses ISO 8601 strings for JSON serialization.
- *
- * `messageIds` lists the messages whose PRIMARY conversation is this one,
- * preserved in insertion order. `secondaryMessageIds` lists messages that also
- * appear in this conversation but whose primary lives elsewhere (cross-topic
- * references). `participantIds` are the distinct authors of `messageIds`.
- *
- * All three are stored as Postgres TEXT[] arrays on the conversation row; the
- * service is the sole writer and uses row-level locking on the message row to
- * keep concurrent calls from duplicating membership.
- */
 export interface Conversation {
   id: string
   streamId: string
@@ -62,7 +49,6 @@ export interface Conversation {
   updatedAt: Date
 }
 
-/** A conversation in a shared tree, with what its partner's copy needs beyond it. */
 export interface SharedConversation {
   conversation: Conversation
   version: number
@@ -82,22 +68,17 @@ export interface InsertConversationParams {
   confidence?: number
   status?: ConversationStatus
   parentConversationId?: string
-  /** The shared channel this title and summary were written for, read as its partner reads it. */
   sharedRootStreamId?: string | null
-  /** The time of the message the conversation is minted for; omitted, the wall clock. */
   lastActivityAt?: Date
 }
 
 export interface UpdateConversationParams {
   summary?: string
-  /** The shared channel `summary` was written for, read as its partner reads it. */
   sharedRootStreamId?: string | null
   completenessScore?: number
   confidence?: number
   status?: ConversationStatus
   lastActivityAt?: Date
-  /** Set true on a user's explicit resolve/reopen so the extractor stops
-   *  overriding the status (user intent wins over the LLM's ruling). */
   statusLockedByUser?: boolean
 }
 
@@ -140,13 +121,6 @@ export const ConversationRepository = {
     return mapRowToConversation(result.rows[0])
   },
 
-  /**
-   * Workspace-scoped read that locks the row (INV-8 + INV-20). The declared
-   * `existing` assignment path uses this so a concurrent resolve/delete of the
-   * target conversation serializes behind the attach instead of racing it.
-   * Returns null for a missing or cross-workspace id rather than leaking another
-   * tenant's row.
-   */
   async findByIdForUpdate(db: Querier, workspaceId: string, id: string): Promise<Conversation | null> {
     const result = await db.query<ConversationRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)} FROM conversations
@@ -157,7 +131,6 @@ export const ConversationRepository = {
     return mapRowToConversation(result.rows[0])
   },
 
-  /** Locks the rows in id order, so concurrent multi-conversation writers can't deadlock (INV-20). */
   async findByIdsForUpdate(db: Querier, workspaceId: string, ids: string[]): Promise<Conversation[]> {
     if (ids.length === 0) return []
     const result = await db.query<ConversationRow>(sql`
@@ -169,11 +142,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * Batch lookup; returns conversations in arbitrary order. Workspace-scoped
-   * (INV-8) — rows from other workspaces are filtered out at the query level
-   * even if the caller passes IDs from the wrong workspace.
-   */
   async findByIds(db: Querier, workspaceId: string, ids: string[]): Promise<Conversation[]> {
     if (ids.length === 0) return []
     const result = await db.query<ConversationRow>(sql`
@@ -210,11 +178,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * Find conversations in a stream AND in any child threads of that stream.
-   * Child threads are thread streams whose `parent_stream_id` is this stream —
-   * anchor-agnostic, so threads on cards (event-anchored) are included too.
-   */
   async findByStreamIncludingThreads(
     db: Querier,
     workspaceId: string,
@@ -257,13 +220,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * The stream's most recently active NON-EMPTY active conversation, bounded by
-   * `activeSince`. Workspace-scoped (INV-8). Empty shells are excluded so a
-   * provisional attach can't resurrect a conversation whose messages all moved
-   * away, and the time bound keeps a long-dormant conversation from swallowing
-   * an unrelated new message.
-   */
   async findLatestActiveByStream(
     db: Querier,
     workspaceId: string,
@@ -288,11 +244,6 @@ export const ConversationRepository = {
     return this.findByStream(db, workspaceId, streamId, { status: "active", limit })
   },
 
-  /**
-   * Conversations that contain a specific message (primary or secondary).
-   * Workspace-scoped (INV-8). Uses the two GIN indexes on `message_ids` and
-   * `secondary_message_ids`.
-   */
   async findByMessageId(db: Querier, workspaceId: string, messageId: string): Promise<Conversation[]> {
     const result = await db.query<ConversationRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)} FROM conversations
@@ -303,10 +254,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * Find conversations that contain any of the given message IDs (primary or
-   * secondary). Returns unique conversations. Workspace-scoped (INV-8).
-   */
   async findByMessageIds(db: Querier, workspaceId: string, messageIds: string[]): Promise<Conversation[]> {
     if (messageIds.length === 0) return []
     const result = await db.query<ConversationRow>(sql`
@@ -318,11 +265,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * Find the conversation that owns a message as PRIMARY (`message_ids`),
-   * workspace-scoped. There can be at most one — enforced by the service, not
-   * the database — so this returns a single row or null.
-   */
   async findPrimaryByMessageId(db: Querier, workspaceId: string, messageId: string): Promise<Conversation | null> {
     const result = await db.query<ConversationRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)} FROM conversations
@@ -334,13 +276,6 @@ export const ConversationRepository = {
     return mapRowToConversation(result.rows[0])
   },
 
-  /**
-   * Batch variant: returns a Map keyed by message_id of the conversation that
-   * owns that message as primary. Missing keys → no primary. Workspace-scoped.
-   *
-   * The LATERAL unnest pairs each (message_id, conversation) row DB-side so
-   * the Map is built in a single pass — no JS re-scan of message_ids arrays.
-   */
   async findPrimariesByMessageIds(
     db: Querier,
     workspaceId: string,
@@ -387,11 +322,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * One page of the conversations anchored in the given streams that still hold an undeleted message, newest activity
-   * first. The keyset compares `last_activity_at` truncated to milliseconds, the precision a cursor carries through a
-   * JS `Date`.
-   */
   async findPageInStreams(
     db: Querier,
     workspaceId: string,
@@ -448,11 +378,6 @@ export const ConversationRepository = {
     return mapRowToConversation(result.rows[0])
   },
 
-  /**
-   * Workspace-scoped update (INV-8). The UPDATE filters by workspace_id so a
-   * misrouted conversation ID from a different workspace silently no-ops rather
-   * than writing into another tenant's data.
-   */
   async update(
     db: Querier,
     workspaceId: string,
@@ -491,8 +416,6 @@ export const ConversationRepository = {
     }
 
     if (updates.length === 0) {
-      // No-op update still goes through the workspace-scoped read so a
-      // cross-workspace lookup returns null instead of leaking the row.
       const result = await db.query<ConversationRow>(sql`
         SELECT ${sql.raw(SELECT_FIELDS)} FROM conversations
         WHERE workspace_id = ${workspaceId} AND id = ${id}
@@ -531,12 +454,6 @@ export const ConversationRepository = {
     return new Map(result.rows.map((row) => [row.id, row.embedding_source_hash]))
   },
 
-  /**
-   * Store embeddings, each guarded on the source hash the caller observed before
-   * embedding (`expectedSourceHash`, null for a never-embedded row). A row whose
-   * stored hash moved in the meantime is left alone, so a slow embed of older
-   * text can never overwrite a newer one (INV-20). Returns the number of rows written.
-   */
   async updateEmbeddings(
     db: Querier,
     workspaceId: string,
@@ -567,10 +484,6 @@ export const ConversationRepository = {
       conversationId: string
       topicSummary: string
       source: TitleSource
-      /**
-       * The shared channel this title was written for, read as its partner reads
-       * it. Undefined keeps the stamp, for a write that leaves the text as it was.
-       */
       sharedRootStreamId: string | null | undefined
       updatedByUserId?: string | null
       expectedRevision?: number
@@ -596,15 +509,6 @@ export const ConversationRepository = {
     return result.rows[0] ? mapRowToConversation(result.rows[0]) : null
   },
 
-  /**
-   * The boundary-extraction LLM's status/completeness refinement. Unlike a user
-   * edit ({@link update}), the extractor MUST NOT override a status the user set
-   * — user resolution takes precedence over the AI's ruling (Kris, 2026-07-05).
-   * `status` is applied only when the row isn't `status_locked_by_user`; the guard
-   * is in the SET (a `CASE`), so it's atomic against a concurrent user resolve —
-   * no read-then-write race (INV-20). `completeness_score` is always free to
-   * refine. Workspace-scoped (INV-8).
-   */
   async applyExtractionUpdate(
     db: Querier,
     workspaceId: string,
@@ -613,7 +517,6 @@ export const ConversationRepository = {
       completenessScore?: number
       status?: ConversationStatus
       summary?: string
-      /** The shared channel `summary` was written for, read as its partner reads it. */
       sharedRootStreamId: string | null
     }
   ): Promise<void> {
@@ -631,20 +534,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Append a message to `message_ids` (primary membership) and also add the
-   * author to `participant_ids` if not already present. Idempotent: appending
-   * a message_id that's already present is a no-op.
-   *
-   * Also clears the message from `secondary_message_ids` if it was there —
-   * a message can be either primary or secondary in a given conversation, not
-   * both.
-   *
-   * Workspace-scoped (INV-8). Caller is responsible for ensuring any prior
-   * primary membership in another conversation has been removed first
-   * (`removePrimaryMessage`), otherwise the message will appear in two
-   * `message_ids` arrays and the "exactly one primary" invariant breaks.
-   */
   async addPrimaryMessage(
     db: Querier,
     workspaceId: string,
@@ -668,12 +557,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Append a message to `secondary_message_ids` (cross-topic reference). The
-   * message's primary lives in another conversation. Idempotent and a no-op if
-   * the message is already in this conversation's `message_ids` (would be a
-   * downgrade — service must not request it).
-   */
   async addSecondaryMessage(
     db: Querier,
     workspaceId: string,
@@ -692,13 +575,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Remove a message from a conversation's `message_ids` (primary membership).
-   * Used by reassignment to clear the old home before adding to the new one.
-   * Note: `participant_ids` is NOT recomputed — author may still have other
-   * messages in this conversation. Recompute via `recomputeParticipants` if
-   * the caller wants strict bookkeeping.
-   */
   async removePrimaryMessage(
     db: Querier,
     workspaceId: string,
@@ -713,14 +589,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Batch primary-membership move-out (INV-56): drop every id in `messageIds`
-   * from `message_ids` in one order-preserving statement, and SET
-   * `participant_ids` to the caller-recomputed set. Unlike the single-message
-   * {@link removePrimaryMessage} the caller here knows exactly who remains (it
-   * holds the full member→author map), so participants are recomputed rather
-   * than left stale. Workspace-scoped (INV-8).
-   */
   async removePrimaryMessages(
     db: Querier,
     workspaceId: string,
@@ -741,15 +609,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Batch primary-membership move-in (INV-56): append every id in `messageIds`
-   * to `message_ids` (idempotent — a dedup keeps first-occurrence order),
-   * clear them from `secondary_message_ids` (primary wins over secondary, as in
-   * {@link addPrimaryMessage}), and SET `participant_ids` to the caller-recomputed
-   * set. The caller must pass the FULL intended participant list. Workspace-scoped
-   * (INV-8); the target's prior primary in another conversation must already be
-   * removed (`removePrimaryMessages`).
-   */
   async addPrimaryMessages(
     db: Querier,
     workspaceId: string,
@@ -778,13 +637,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Resolve a conversation that no longer owns any primary messages. The
-   * emptiness check runs inside the UPDATE (INV-20): a concurrent extraction
-   * appending to `message_ids` between the caller's read and this write makes
-   * the condition fail under the row lock instead of resolving a conversation
-   * that just gained a message. Workspace-scoped (INV-8).
-   */
   async resolveIfEmpty(db: Querier, workspaceId: string, conversationId: string): Promise<void> {
     await db.query(sql`
       UPDATE conversations
@@ -794,20 +646,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Flip a stalled or resolved conversation back to active. Applied whenever a
-   * message moves into one — gaining a message means it has activity again,
-   * whether it was resolved by a normal workflow, auto-resolved on becoming
-   * empty (which keeps the emptied conversation usable as an undo target), or
-   * faded by the staleness sweep. Conditional in SQL (INV-20), so it no-ops
-   * for active conversations.
-   */
-  /**
-   * Returns true when the conversation was actually reopened (was
-   * resolved/stalled). A user-locked status is never undone here — the user's
-   * "Mark resolved" wins over the fact that a message arrived (same rule as
-   * applyExtractionUpdate's guard); messages still land in the conversation.
-   */
   async reactivateIfInactive(db: Querier, workspaceId: string, conversationId: string): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE conversations
@@ -820,31 +658,12 @@ export const ConversationRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Fade idle conversations: active → stalled after `stalledAfterSeconds` of
-   * silence, active/stalled → resolved after `resolvedAfterSeconds`. The LLM
-   * extractor only sees (and can only close) conversations still inside its
-   * message window, so anything that scrolls out would otherwise stay "active"
-   * forever — this sweep is the out-of-window counterpart.
-   *
-   * A conversation written to within `stalledAfterSeconds` is left alone
-   * whatever its activity says: a backfill places messages that are days old,
-   * and fading their conversations while the channel is still being placed
-   * would show the extractor a "resolved" status nobody gave them.
-   *
-   * Set-based (INV-56) and cross-workspace by design: it is a system
-   * maintenance job like queue internals, and every returned row still carries
-   * its workspace for scoped event emission. `SKIP LOCKED` keeps the sweep
-   * from blocking on rows a live extraction holds; `limit` bounds the
-   * transaction so the first run over a large backlog drains in slices.
-   * Returns the transitioned conversations for outbox emission.
-   */
   async sweepStale(
     db: Querier,
     params: { stalledAfterSeconds: number; resolvedAfterSeconds: number; limit: number }
   ): Promise<Conversation[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the staleness sweep covers every workspace
     const result = await db.query<ConversationRow>(sql`
+      -- threa:cross-workspace conversations -- the staleness sweep covers every workspace
       WITH candidates AS (
         SELECT id, workspace_id,
           CASE
@@ -879,10 +698,6 @@ export const ConversationRepository = {
     return result.rows.map(mapRowToConversation)
   },
 
-  /**
-   * A person acting now: stamps the wall clock on many conversations in one
-   * round-trip. Workspace-scoped (INV-8).
-   */
   async bumpActivityForIds(db: Querier, workspaceId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     await db.query(sql`
@@ -892,12 +707,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /**
-   * Placement is activity at the placed message's own time, not the wall
-   * clock, so a backfill reads as its history did. Each conversation advances
-   * to the newest of the messages it just gained, and never moves backwards.
-   * Workspace-scoped (INV-8).
-   */
   async advanceActivityToPlacedMessages(
     db: Querier,
     workspaceId: string,
@@ -922,7 +731,6 @@ export const ConversationRepository = {
     `)
   },
 
-  /** This workspace's own conversations in `streamIds`, each with its version. */
   async listSharedVersions(
     db: Querier,
     workspaceId: string,
@@ -938,10 +746,6 @@ export const ConversationRepository = {
     return result.rows
   },
 
-  /**
-   * The workspace's own conversations in `streamIds` among `ids`, each with its
-   * version and the shared channel its title and its summary were written for.
-   */
   async findShared(
     db: Querier,
     workspaceId: string,
@@ -971,7 +775,6 @@ export const ConversationRepository = {
     }))
   },
 
-  /** The copies a partner holds of the conversations in `originWorkspaceId`'s shared channel. */
   async listCopyVersions(
     db: Querier,
     workspaceId: string,
@@ -989,12 +792,6 @@ export const ConversationRepository = {
     return result.rows
   },
 
-  /**
-   * Writes a partner's copies of its host's conversations, under the host's
-   * ids. A copy only moves forward: a row already at the host's version, or one
-   * that is not a copy from this host, is left as it is. Returns the copies it
-   * inserted and the ones it updated.
-   */
   async upsertCopies(
     db: Querier,
     workspaceId: string,
@@ -1064,8 +861,6 @@ export const ConversationRepository = {
   },
 }
 
-/** Distinct non-null author ids of `ids`, in first-appearance order — the
- *  recomputed `participant_ids` for a membership move. */
 export function distinctAuthors(ids: string[], messages: Map<string, { authorId: string | null }>): string[] {
   const seen = new Set<string>()
   const authors: string[] = []

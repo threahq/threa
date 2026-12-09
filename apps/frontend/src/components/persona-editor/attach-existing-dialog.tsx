@@ -18,20 +18,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { useAttachPersonaAttachmentFromExisting } from "@/hooks/use-personas"
 
-/**
- * Attachment categories that can cover a persona-eligible file, derived from the
- * mime allowlist so it can't drift: the exact allowed types map to pdf/doc/sheet/
- * code, and every `text/*` subtype fans out to doc (plain), code (markdown/yaml/…)
- * or sheet (csv/tsv). This narrows the server search; it CANNOT express the
- * allowlist exactly (the categories also admit e.g. `.doc`/`.xls`/`.xml`, which
- * are not on the persona allowlist), so the results are additionally filtered
- * client-side by {@link isPersonaAttachmentMimeAllowed}, and the server re-checks
- * eligibility on the actual pick. The narrowing also UNDER-includes: the backend
- * matches categories on exact mime strings, so an uncommon `text/*` subtype the
- * allowlist would accept (e.g. `text/x-log`) never surfaces here — a completeness
- * gap, never a wrong attach. Dropping the category filter would fix it at the
- * cost of noisier results.
- */
 const PERSONA_ELIGIBLE_CATEGORIES: AttachmentCategory[] = Array.from(
   new Set<AttachmentCategory>([...PERSONA_ATTACHMENT_ALLOWED_MIME_TYPES.map(categoryFromMime), "doc", "code", "sheet"])
 )
@@ -45,16 +31,6 @@ interface AttachExistingDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/**
- * Search-and-pick dialog that attaches an existing workspace file to a persona's
- * Knowledge by copy (knowledge-by-reference). Reuses the explorer's list/row
- * rendering via `ExplorerList` + its `onSelectAttachment` prop (INV-35/37) rather
- * than forking it; server search already scopes to message-bound CLEAN files the
- * caller can read, so the results are correct for free. A pick fires the copy
- * mutation and closes on success (single-pick v1); the new Knowledge row is the
- * signal (INV-63 — no success toast). A server-side eligibility rejection surfaces
- * its structured message via `toast.error` (INV-11) and leaves the dialog open.
- */
 export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChange }: AttachExistingDialogProps) {
   const [query, setQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
@@ -65,7 +41,6 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
     return () => clearTimeout(timer)
   }, [query])
 
-  // Reset the search each time the dialog opens so a fresh pick starts clean.
   useEffect(() => {
     if (!open) {
       setQuery("")
@@ -103,8 +78,6 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
   }
 
   return (
-    // disableSnapPoints: this dialog opens with a focused text input, and the
-    // snap-point drawer slides its header off-screen when the keyboard opens.
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} disableSnapPoints>
       <ResponsiveDialogContent
         desktopClassName="overflow-hidden p-0 gap-0 shadow-lg sm:!fixed sm:!top-[12%] sm:!translate-y-0 sm:!flex sm:!flex-col sm:max-w-[560px] sm:rounded-2xl sm:!h-[70vh]"
@@ -130,8 +103,6 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
             />
           </div>
           <div className="relative min-h-0 flex-1 overflow-y-auto">
-            {/* The pick is a server-side copy (S3 CopyObject + insert) — block
-                further picks and say so while it runs, without shifting layout. */}
             {attach.isPending && (
               <div
                 role="status"
@@ -142,10 +113,6 @@ export function AttachExistingDialog({ workspaceId, personaId, open, onOpenChang
                 Attaching…
               </div>
             )}
-            {/* Own empty copy: the explorer's inherited strings ("No files yet…",
-                "widen the search") describe a surface this dialog is not — the
-                picker's scope (files posted in chats you can read, knowledge
-                types only) must be stated or an empty result reads as broken. */}
             {!search.isLoading && !search.isError && items.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                 {debouncedQuery.trim().length > 0 ? (

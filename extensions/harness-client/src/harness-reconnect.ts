@@ -137,9 +137,6 @@ export function prepareHarnessSpawn(spec: HarnessSpawnSpec, options: PrepareHarn
   if (spec.thinking) args.push("--thinking", requireId(spec.thinking, "Thinking level"))
   if (spec.briefFile) args.push("--brief-file", spec.briefFile)
   if (spec.claimFile) args.push("--claim-file", spec.claimFile)
-  // A launch that fails after `spawn` returns reports through the child's async
-  // "error" event, out of reach of the caller's own catch — and harnessd, which
-  // unlinks both files, never ran. Nobody else can clean them up.
   return prepareDetachedHarnessCommand("spawn", args, options, () => {
     discardSpawnBrief(spec.briefFile)
     discardCommandClaim(spec.claimFile)
@@ -161,8 +158,5 @@ export function prepareHarnessDone(
   const entrypoint = requireHarnessEntrypoint(options)
   const args = [entrypoint, "done", session, "--root-stream-id", rootStream]
   if (options.claimFile) args.push("--claim-file", options.claimFile)
-  // Same as the spawn brief: a launch that fails after `spawn` returns is only
-  // reported through the child's async "error" event, and harnessd, which
-  // unlinks the claim, never ran.
   return prepareDetachedHarnessCommand("done", args, options, () => discardCommandClaim(options.claimFile))
 }

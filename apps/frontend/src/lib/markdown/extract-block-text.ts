@@ -12,11 +12,6 @@ function flattenInline(children: ReactNode): string {
   return ""
 }
 
-/**
- * Flatten block children to a stable plain-text string used as the content
- * key for per-message collapse persistence. Fragments are transparently
- * unwrapped so fragment-wrapped inputs and react-markdown arrays both work.
- */
 export function extractBlockText(children: ReactNode): string {
   const parts: string[] = []
   const visit = (node: ReactNode) => {

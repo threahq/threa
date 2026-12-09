@@ -27,7 +27,6 @@ describe("list_follow_ups tool", () => {
       { followUpId: "agfu_01", note: "check the deploy" },
       { followUpId: "agfu_02", note: "revisit pricing" },
     ])
-    // Local time rendered in the injected zone, not raw UTC.
     expect((body.followUps as Array<{ scheduledForLocal: string }>)[0]?.scheduledForLocal).toContain("2026")
   })
 })

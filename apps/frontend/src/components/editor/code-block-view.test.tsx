@@ -45,7 +45,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** `focusEndOnClick` mounts the editor the way the composer and settings hosts do: a click anywhere focuses its end. */
 function mountEditor(markdown: string, { disabled = false, focusEndOnClick = false } = {}) {
   const ref = createRef<RichEditorHandle>()
   let content: JSONContent = parseMarkdown(markdown)
@@ -119,7 +118,6 @@ describe("code block highlighting", () => {
     await waitFor(() => expect(secondBlockDecorations()).not.toBe(DecorationSet.empty))
     const before = secondBlockDecorations()
 
-    // y-prosemirror applies a remote change as one replace of the whole document.
     const { doc, schema } = editor.state
     const edited = doc.child(0).copy(Fragment.from(schema.text("ax: 1")))
     editor.view.dispatch(editor.state.tr.replaceWith(0, doc.content.size, doc.content.replaceChild(0, edited)))

@@ -10,9 +10,6 @@ export interface ResolvedNotification {
   source: "explicit" | "inherited" | "default"
 }
 
-/**
- * Batch-resolve notification levels for all members of a stream.
- */
 export async function resolveNotificationLevelsForStream(
   db: Querier,
   stream: Stream,
@@ -48,7 +45,6 @@ export async function resolveNotificationLevelsForStream(
   return resolved
 }
 
-/** Ordered ancestor stream IDs (nearest first) via one recursive CTE. */
 async function getAncestorIds(
   db: Querier,
   workspaceId: string,
@@ -75,7 +71,6 @@ async function getAncestorIds(
   return result.rows.map((r) => r.id)
 }
 
-/** Returns Map<ancestorId, Map<memberId, notificationLevel>> for the given members. */
 async function getAncestorMemberships(
   db: Querier,
   workspaceId: string,
@@ -83,6 +78,7 @@ async function getAncestorMemberships(
   memberIds: string[]
 ): Promise<Map<string, Map<string, NotificationLevel>>> {
   if (ancestorIds.length === 0) return new Map()
+  // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: notification levels live on membership rows
   const result = await db.query<{ stream_id: string; member_id: string; notification_level: string }>(sql`
     SELECT stream_id, member_id, notification_level
     FROM stream_members
@@ -104,10 +100,6 @@ async function getAncestorMemberships(
   return map
 }
 
-/**
- * One member's effective level on each of `streamIds`, set-based: their own
- * level, else what their levels on the stream's ancestors carry down.
- */
 export async function resolveNotificationLevelsForMember(
   db: Querier,
   workspaceId: string,
@@ -121,6 +113,7 @@ export async function resolveNotificationLevelsForMember(
     type: Stream["type"]
     depth: number
     notification_level: NotificationLevel | null
+    // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: notification levels live on membership rows
   }>(sql`
     WITH RECURSIVE chain AS (
       SELECT s.id AS stream_id, s.type, s.id AS node_id, s.parent_stream_id AS next_id, 0 AS depth

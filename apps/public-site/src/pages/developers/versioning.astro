@@ -4,8 +4,6 @@ import CodeBlock from "../../components/CodeBlock.astro"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-// The current version and the changelog both come from the generated files, so
-// this page can't drift from what the API actually serves.
 const specPath = fileURLToPath(new URL("../../../../../docs/public-api/openapi.json", import.meta.url))
 const spec = JSON.parse(readFileSync(specPath, "utf8"))
 const currentVersion: string = spec.info.version

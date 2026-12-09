@@ -45,8 +45,6 @@ describe("useAsideDraftSurface", () => {
 
     await act(async () => result.current.discardDraft("aside:stream_aside_1:draft_1"))
 
-    // The editor unmounts on the close; if the purge ran first its teardown
-    // would find no loaded pointer and re-create the row it had just deleted.
     expect(order).toEqual(["purged:closed"])
     expect(purge).toHaveBeenCalledWith("aside:stream_aside_1:draft_1")
     expect(asideOpenDraft(ASIDE)).toBeNull()
@@ -60,8 +58,6 @@ describe("useAsideDraftSurface", () => {
 
     await act(async () => result.current.discardDraft(scope))
 
-    // The block was meant for the draft that was just thrown away; it must not
-    // land in whatever is opened next.
     expect(asidePendingAgentBlocksForTest(ASIDE)).toEqual([])
   })
 

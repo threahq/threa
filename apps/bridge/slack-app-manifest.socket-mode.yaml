@@ -1,8 +1,3 @@
-# Slack app manifest for a bridge Slack cannot reach, such as one on a laptop (docs/bridge/runbook.md, "Run locally").
-# Keys per https://docs.slack.dev/reference/app-manifest. The same scopes and user events as slack-app-manifest.yaml;
-# events arrive over Socket Mode, so there is no request URL, and installs are made from the app's settings page and
-# pasted into `install:token`, so there is no redirect URL. The bridge needs an app-level token with
-# connections:write in SLACK_APP_TOKEN.
 _metadata:
   major_version: 2
   minor_version: 1

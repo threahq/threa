@@ -113,6 +113,22 @@ describe("LinkFaviconService.ensureForPage", () => {
     })
   })
 
+  test("should store a PNG, never SVG bytes, when the host serves an SVG icon", async () => {
+    const repo = spyRepo(null)
+    const svg = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><script>alert(1)</script><rect width="16" height="16" fill="red"/></svg>'
+    )
+    spyOn(globalThis, "fetch").mockImplementation(
+      fetchImpl(async (input) => imageResponse(svg, String(input), "image/svg+xml"))
+    )
+
+    await new LinkFaviconService({ pool }).ensureForPage("ws_1", "https://example.com/a", null)
+
+    const stored = repo.storeIcon.mock.calls[0]![1]
+    const { format } = await sharp(stored.bytes).metadata()
+    expect({ contentType: stored.contentType, format }).toEqual({ contentType: "image/png", format: "png" })
+  })
+
   test("should reject the body and record a miss when it exceeds the size cap", async () => {
     const repo = spyRepo(null)
     const big = new Uint8Array(MAX_FAVICON_BYTES + 1)

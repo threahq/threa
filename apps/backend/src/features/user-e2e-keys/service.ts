@@ -1,5 +1,5 @@
 import type { Pool } from "pg"
-import { sql, withTransaction } from "../../db"
+import { advisoryXactLock, withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { userEncryptionKeyId } from "../../lib/id"
 import { UserE2eKeysRepository, type KdfParams, type UserE2eKey } from "./repository"
@@ -25,29 +25,9 @@ export class UserE2eKeysService {
     return UserE2eKeysRepository.getActiveByUser(this.pool, workspaceId, userId)
   }
 
-  /**
-   * Set the user's active E2E key. A payload carrying the same public key is a
-   * passphrase change: the bundle is replaced in place, keeping the keyId that
-   * existing wraps address. A different public key is a real key rotation, so
-   * the old row is revoked in the same transaction and the unique-active index
-   * never sees two live rows (INV-20: race-safe write paths).
-   *
-   * Two concurrent setUserKey calls (e.g. user clicks Setup twice quickly, or
-   * two devices race a passphrase rotation) would otherwise both pass the
-   * `getActiveByUser` check, both try to insert, and one would fail on the
-   * partial unique index. A per-(workspace,user) transaction-scoped advisory
-   * lock serializes them so the loser waits instead of erroring.
-   *
-   * The server never sees the user's passphrase or the unwrapped private key.
-   * It stores only the public half plus the passphrase-wrapped private bundle.
-   */
   async setUserKey(input: SetUserKeyInput): Promise<SetUserKeyResult> {
     return withTransaction(this.pool, async (client) => {
-      await client.query(sql`
-        SELECT pg_advisory_xact_lock(
-          hashtextextended(${input.workspaceId} || ':' || ${input.userId}, 0)
-        )
-      `)
+      await advisoryXactLock(client, "user_e2e_key", input.workspaceId, input.userId)
 
       const existing = await UserE2eKeysRepository.getActiveByUser(client, input.workspaceId, input.userId)
 
@@ -83,11 +63,6 @@ export class UserE2eKeysService {
     })
   }
 
-  /**
-   * Revoke the user's active key. Permanently destroys access to any existing
-   * E2E content encrypted to this key — the caller (handler) must surface a
-   * loud confirmation before invoking this.
-   */
   async revokeActive(workspaceId: string, userId: string): Promise<void> {
     const revoked = await UserE2eKeysRepository.revokeActive(this.pool, workspaceId, userId)
     if (revoked === 0) {

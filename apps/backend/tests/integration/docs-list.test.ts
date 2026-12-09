@@ -1,8 +1,3 @@
-/**
- * The workspace doc list against the real schema (INV-68): readable docs,
- * live or archived, with who edited them, newest edit first.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"

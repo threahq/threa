@@ -96,7 +96,6 @@ describe("DocumentEditorModal", () => {
 
       expect(screen.getByRole("button", { name: "Send" })).not.toBeDisabled()
 
-      // Parent updates initialContent to empty while the modal stays open
       rerender(
         <MemoryRouter initialEntries={["/w/ws_123"]}>
           <Routes>
@@ -105,7 +104,6 @@ describe("DocumentEditorModal", () => {
         </MemoryRouter>
       )
 
-      // Send must still be enabled: the editor was not reset to the new (empty) initialContent
       expect(screen.getByRole("button", { name: "Send" })).not.toBeDisabled()
     })
   })

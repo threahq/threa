@@ -9,17 +9,8 @@ import { StreamRepository } from "./repository"
 import { assertPrincipalMayManageChannel, assertStreamWritable, type StreamWritePrincipal } from "./write-authority"
 import { StreamBriefRepository, type BriefAuthorKind, type StreamBrief } from "./brief-repository"
 
-/**
- * The cap is enforced here (not only in the endpoint's Zod schema) so the agent
- * tool path (roadmap 4.2) hits the same wall. Re-exported so existing importers
- * keep their `./brief-service` source; the value lives in `@threahq/types` (INV-33).
- */
 export { STREAM_BRIEF_MAX_CHARS }
 
-/**
- * Threads carry no brief of their own — a thread reads and writes its root
- * stream's brief, mirroring the access rule (INV-62 thread → root).
- */
 export function resolveBriefStreamId(stream: { id: string; rootStreamId: string | null }): string {
   return stream.rootStreamId ?? stream.id
 }
@@ -28,15 +19,9 @@ export interface UpdateBriefParams {
   workspaceId: string
   streamId: string
   content: string
-  /** The version the caller read; 0 when creating a brief that didn't exist. */
   expectedVersion: number
   updatedByKind: BriefAuthorKind
   updatedById: string
-  /**
-   * Why the brief changed. The persona `update_stream_brief` tool (roadmap 4.2)
-   * supplies this; member edits via the settings editor leave it undefined and
-   * the timeline row carries a null reason.
-   */
   reason?: string
   principal: StreamWritePrincipal
   requestedStreamId: string
@@ -44,11 +29,6 @@ export interface UpdateBriefParams {
 
 export type UpdateBriefResult =
   | { outcome: "updated"; brief: StreamBrief }
-  /**
-   * The caller's expectedVersion lost — a concurrent write moved the brief (or
-   * created/left it in a state the caller didn't read). `current` is the fresh
-   * row so the caller can merge and retry; `null` when no brief exists at all.
-   */
   | { outcome: "version_conflict"; current: StreamBrief | null }
 
 export class StreamBriefService {
@@ -62,11 +42,6 @@ export class StreamBriefService {
     return StreamBriefRepository.findByStreamId(this.pool, params.workspaceId, params.streamId)
   }
 
-  /**
-   * Full-replacement write with optimistic concurrency (INV-20). The brief row
-   * write and its revision row commit together, so the audit trail can never
-   * miss an accepted version.
-   */
   async update(params: UpdateBriefParams): Promise<UpdateBriefResult> {
     return this.updateInTransaction(params, true)
   }
@@ -158,14 +133,6 @@ export class StreamBriefService {
     })
   }
 
-  /**
-   * Append a `brief_updated` timeline broadcast row (+ its outbox row) in the
-   * caller's transaction (INV-4/7), so a brief change is never silent (INV-69
-   * spirit) and every member sees who changed it and why. Same envelope as the
-   * memos/description capture events — the full stream event rides the outbox
-   * payload so clients append it without a fetch. The row lands on the effective
-   * root (`streamId` is already resolved) where the brief lives.
-   */
   private async appendBriefUpdatedEvent(
     client: PoolClient,
     params: {

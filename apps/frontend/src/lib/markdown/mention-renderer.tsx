@@ -16,28 +16,13 @@ import { COMMAND_TOKEN, scanCommandArgs } from "./command-args"
 interface TriggerChipProps {
   type: "mention" | "channel" | "command" | "command-flag"
   text: string
-  /**
-   * The value the command or flag takes, drawn inside the same chip in the
-   * neutral color: `/thinking low` is one block, two colors.
-   */
   value?: string
 }
 
-/**
- * A personal bot the viewer doesn't own: mentionable, never invocable by them
- * (the backend dispatches owner mentions only). Amber + dashed underline so
- * the chip itself signals it; the title explains on hover.
- */
 const mentionOnlyStyle =
   "bg-amber-500/10 text-amber-600 dark:text-amber-400 underline decoration-dashed underline-offset-2"
 const mentionOnlyTitle = "Personal bot: you can mention it, but only its owner can invoke it. It won't respond to you."
 
-/**
- * Navigable wrapper for a `#` chip. The chip carries its own background and
- * padding, so the anchor only routes — `no-underline` keeps it from drawing a
- * second line under the pill, matching how a posted in-app link wraps the same
- * chip ({@link InAppLinkInline}).
- */
 function StreamChipLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Link to={to} className="no-underline">
@@ -46,7 +31,6 @@ function StreamChipLink({ to, children }: { to: string; children: ReactNode }) {
   )
 }
 
-/** Channel chips render as links; mentions and commands render as spans. */
 function TriggerChip({ type, text, value }: TriggerChipProps) {
   const getMentionType = useMentionType()
   const getChannelUrl = useChannelUrl()
@@ -78,7 +62,6 @@ function TriggerChip({ type, text, value }: TriggerChipProps) {
       prefix = "/"
       break
     default:
-      // A slug outside the roster names nobody: it stays the text it was.
       if (!mentionType) return `@${text}`
       style = triggerStyles[mentionType]
       prefix = "@"
@@ -112,15 +95,6 @@ function TriggerChip({ type, text, value }: TriggerChipProps) {
   )
 }
 
-/**
- * Render a pointer-link mention/channel (`[@slug](user:usr_x)` etc.) as a chip.
- * The type comes from the URL scheme (authoritative, INV-64) — not the slug→type
- * map the bare-slug path falls back to — and navigation uses the embedded id, so
- * a renamed slug never mis-colors or breaks the link. A `#` chip draws through
- * {@link StreamChip}, the same chip a pasted stream link renders. `@` chips keep
- * the authored slug — the actor caches they'd resolve through are a separate
- * surface.
- */
 export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointer; slug: string }) {
   const getChannelUrlById = useChannelUrlById()
   const onMentionClick = useMentionClick()
@@ -133,8 +107,6 @@ export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointe
     return url ? <StreamChipLink to={url}>{chip}</StreamChipLink> : chip
   }
 
-  // "me" is viewer-relative; the scheme only knows "user", so upgrade to the
-  // "me" styling when the pointer names the current viewer.
   const displayType = pointer.mentionType === "user" && isCurrentUser(pointer.id) ? "me" : pointer.mentionType
   const style = triggerStyles[displayType]
   const isClickable = onMentionClick && pointer.mentionType === "user"
@@ -151,8 +123,6 @@ export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointe
     )
   }
 
-  // Pointer mentions carry the authoritative id (INV-64) — check by it, so a
-  // renamed slug can't dodge the signal.
   const mentionOnly = pointer.mentionType === "bot" && isMentionOnlyBot(pointer.id)
   return (
     <span
@@ -164,25 +134,12 @@ export function PointerMentionChip({ pointer, slug }: { pointer: ActorHrefPointe
   )
 }
 
-// Groups line up with the shared token: 1 the leading whitespace, 2 the name,
-// 3 the separator, 4 the value.
 const COMMAND_PATTERN = new RegExp(`^(\\s*)${COMMAND_TOKEN}`)
 
 type ToEmoji = (shortcode: string) => string | null
 type IsKnownCommand = (name: string) => boolean
 type CommandArgs = (name: string) => CommandArgNames
 
-/**
- * Parse text and render triggers as styled chips, emojis as images.
- * Returns an array of React nodes.
- *
- * A leading "/word" is only rendered as a command chip when `isKnownCommand`
- * returns true for the name. Defaults to rejecting all, so plain text like
- * "/s" stays as text unless a CommandListProvider is mounted. Once it is a
- * command, the arguments that command declares (`commandArgs`) render as chips
- * too: a flag and the value it takes share one chip (`/thinking low`), gold for
- * the flag, neutral for the value, so the line reads as one dispatch.
- */
 export function renderMentions(
   text: string,
   toEmoji: ToEmoji,
@@ -201,8 +158,6 @@ export function renderMentions(
       result.push(space)
     }
     args = commandArgs(name)
-    // The value joins the command's own chip (`/spawn claude` is one block) only
-    // when the command advertises it; anything else after the command is prose.
     const value = taken && args.values.has(taken.toLowerCase()) ? taken : undefined
     result.push(<TriggerChip key={`cmd-${keyIndex++}`} type="command" text={name} value={value} />)
     processText = processText.slice(value ? whole.length : space.length + 1 + name.length)
@@ -229,7 +184,6 @@ export function renderMentions(
     })
   }
 
-  // Clone the global regexes so concurrent calls don't share lastIndex.
   const mentionPattern = new RegExp(MENTION_PATTERN.source, MENTION_PATTERN.flags)
   let match
   while ((match = mentionPattern.exec(processText)) !== null) {
@@ -297,7 +251,6 @@ export function ProcessedChildren({ children }: { children: ReactNode }): ReactN
   return processChildrenForMentions(children, toEmoji, isKnownCommand, commandArgs)
 }
 
-/** Preserves non-text children (like <strong>, <em>) unchanged. */
 export function processChildrenForMentions(
   children: ReactNode,
   toEmoji: ToEmoji,

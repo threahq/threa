@@ -20,11 +20,9 @@ describe("SyncLogCursor", () => {
     expect(cursor.get()).toBeNull()
     cursor.advance("10")
     expect(cursor.get()).toBe("10")
-    // Lower and equal ids never move the cursor back
     cursor.advance("9")
     cursor.advance("10")
     expect(cursor.get()).toBe("10")
-    // String comparison would put "9" > "10"; BigInt must win
     cursor.advance("100")
     expect(cursor.get()).toBe("100")
     cursor.dispose()

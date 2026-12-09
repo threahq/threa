@@ -19,20 +19,11 @@ import type { EmojiLookup, MentionTypeLookup, ParseMarkdownOptions } from "./edi
 import { matchesKeyBinding } from "@/lib/keyboard-shortcuts"
 
 export interface EditorBehaviorsOptions {
-  /** Ref to current send mode - using ref avoids stale closure in keyboard shortcuts */
   sendModeRef: { current: MessageSendMode }
-  /** Ref to submit callback - using ref avoids stale closure in keyboard shortcuts */
   onSubmitRef: { current: () => void }
-  /** Ref to effective editor formatting bindings (app-format: "mod+b"), with app-level conflicts already excluded */
   keyBindingsRef: { current: Record<string, string> }
 }
 
-// Tiptap's `.configure()` runs options through `mergeDeep`, which recursively
-// clones plain `{ current: ... }` objects. That would detach the caller's
-// React ref from the ref the extension reads inside its ProseMirror plugin,
-// so later mutations to `ref.current` would never propagate. Wrapping the
-// default in a prototype-less object makes `isPlainObject` return false for
-// the target, causing `mergeDeep` to use the caller's ref by reference.
 function createOptionRef<T>(initial: T): { current: T } {
   const ref = Object.create(null) as { current: T }
   ref.current = initial
@@ -65,13 +56,6 @@ export function dedentSelection(editor: Editor): boolean {
   return handleTextTab(editor, true)
 }
 
-/**
- * Check if any suggestion popup is currently visible with items.
- *
- * Uses editor.storage.popupVisible (set by suggestion hooks) instead of raw
- * plugin state, so that dismissed popups (Escape) and zero-result queries
- * (e.g. `:)`) no longer block Enter from sending.
- */
 export function isSuggestionActive(editor: Editor): boolean {
   const s = editor.storage as unknown as Record<string, { popupVisible?: boolean } | undefined>
   return !!(
@@ -91,21 +75,15 @@ interface BeforeInputLookups {
   parseOptions?: ParseMarkdownOptions
 }
 
-/** The `beforeinput` repairs an editor without the composer's link-paste steps needs, in order. */
 export function handleBeforeInput(editor: Editor, event: BeforeInputEventLike, lookups: BeforeInputLookups): boolean {
   const suggestionActive = isSuggestionActive(editor)
   if (handleBeforeInputNewline(editor, event, { allowDuringComposition: suggestionActive })) return true
   if (suggestionActive) return false
 
-  // Android atom deletion: keymap doesn't fire for Backspace, so delete
-  // adjacent inline atoms here before the browser's two-step selection.
   if (handleBeforeInputAtomDelete(editor, event)) return true
 
-  // Firefox Android can delete emoji text by code unit, leaving a
-  // broken half-grapheme. Delete the whole grapheme before native input.
   if (handleBeforeInputGraphemeDelete(editor, event)) return true
 
-  // Gboard / SwiftKey clipboard-bar paste arrives as insertText, not paste.
   return handleBeforeInputKeyboardPaste(editor, event, lookups.getMentionType, lookups.toEmoji, lookups.parseOptions)
 }
 
@@ -523,9 +501,6 @@ export function handleLinkToolbarAction(
   return "opened"
 }
 
-/**
- * Dedent a single line - remove leading tab or up to 2 spaces
- */
 function dedentLine(line: string): string {
   if (line.startsWith("\t")) {
     return line.slice(1)
@@ -537,11 +512,6 @@ function dedentLine(line: string): string {
   return line
 }
 
-/**
- * Handle tab/shift-tab in code blocks with VS Code-like behavior:
- * - No selection: Tab inserts tab, Shift+Tab dedents current line
- * - With selection: Tab/Shift+Tab indents/dedents all affected lines
- */
 function handleCodeBlockTab(editor: Editor, dedent: boolean): boolean {
   const { state } = editor
   const { selection } = state
@@ -632,11 +602,6 @@ function handleCodeBlockTab(editor: Editor, dedent: boolean): boolean {
     .run()
 }
 
-/**
- * Handle tab/shift-tab in regular text (paragraphs, headings, etc.)
- * - No selection: Tab inserts tab, Shift+Tab dedents current line
- * - With selection: Tab/Shift+Tab indents/dedents all affected blocks
- */
 function handleTextTab(editor: Editor, dedent: boolean): boolean {
   const { state } = editor
   const { selection } = state
@@ -722,17 +687,9 @@ function handleTextTab(editor: Editor, dedent: boolean): boolean {
     .run()
 }
 
-/**
- * Keyboard behaviors for the rich text editor:
- * - Formatting shortcuts (Mod-B/I/E/etc) toggle marks
- * - Tab/Shift-Tab indent/dedent (VS Code-like with selection support)
- * - Enter handles list continuation, block exit, and send modes
- * - Shift+Enter has identical text behavior to Enter, but never sends
- */
 export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
   name: "editorBehaviors",
 
-  // High priority ensures our keyboard shortcuts run before list/block extensions
   priority: 1000,
 
   addOptions() {
@@ -904,10 +861,6 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         )
       },
 
-      // Tab: VS Code-style indent (always trapped to prevent focus escape).
-      // Inside a table cell we delegate to prosemirror-tables' Tab command so
-      // the keyboard moves between cells (and adds a row at the last cell)
-      // instead of inserting an indent character.
       Tab: () => {
         if (isSuggestionActive(this.editor)) {
           return false
@@ -924,7 +877,6 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         return true
       },
 
-      // Shift+Tab: VS Code-style dedent (always trapped to prevent focus escape)
       "Shift-Tab": () => {
         if (this.editor.isActive("table")) {
           this.editor.commands.goToPreviousCell()
@@ -934,7 +886,6 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         return true
       },
 
-      // Cmd/Ctrl+A: select all within code block if inside one
       "Mod-a": () => {
         if (this.editor.isActive("codeBlock")) {
           const { selection } = this.editor.state
@@ -952,13 +903,11 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         return false
       },
 
-      // Cmd/Ctrl+Enter: always send
       "Mod-Enter": () => {
         this.options.onSubmitRef.current()
         return true
       },
 
-      // Shift+Enter: same text behavior as Enter, but never sends
       "Shift-Enter": () => {
         if (isSuggestionActive(this.editor)) {
           return false
@@ -966,20 +915,13 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         return handleEnterTextBehavior(this.editor)
       },
 
-      // Enter: in cmdEnter mode, creates newlines (same as Shift+Enter)
-      // Note: "enter" send mode is handled in handleKeyDown (rich-editor.tsx) for fresh refs
       Enter: () => {
         if (isSuggestionActive(this.editor)) {
           return false
         }
-        // cmdEnter mode: Enter creates newlines
         return handleEnterTextBehavior(this.editor)
       },
 
-      // Backspace / Delete: collapse the browser's two-step atom selection on
-      // Firefox Android (and any keydown-based mobile path) into one keystroke.
-      // Returning false lets ProseMirror's default deletion run when the caret
-      // isn't adjacent to an atom.
       Backspace: () => deleteAdjacentInlineAtom(this.editor, "backward"),
       Delete: () => deleteAdjacentInlineAtom(this.editor, "forward"),
     }

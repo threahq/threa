@@ -10,9 +10,6 @@ export interface VideoTranscodeSubmitWorkerDeps {
   jobQueue: ThreaQueueManager
 }
 
-/**
- * Thin worker that submits a video for transcoding, then enqueues the first status check.
- */
 export function createVideoTranscodeSubmitWorker(
   deps: VideoTranscodeSubmitWorkerDeps
 ): JobHandler<VideoTranscodeSubmitJobData> {

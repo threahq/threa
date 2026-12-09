@@ -1,44 +1,17 @@
-// Co-located config (INV-43): production code and evals import from here.
-
 import { z } from "zod"
 import type { ConversationStatus } from "@threahq/types"
 import { CONVERSATION_STATUSES } from "@threahq/types"
 
 export const BOUNDARY_EXTRACTION_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
-/** Low temperature for classification consistency. */
 export const BOUNDARY_EXTRACTION_TEMPERATURE = 0.2
 
-/**
- * Below this pass `confidence`, a DERIVED assignment (the author declared no
- * conversation) is recorded as settling: the placement is provisional and
- * renders as such until a human engages with the message or the extractor's
- * context window moves past it. Derived from the extractor's existing top-level
- * confidence — the response schema does not change.
- */
 export const SETTLING_CONFIDENCE_THRESHOLD = 0.7
 
-/**
- * Backstop for a stream that goes quiet: no further extraction pass will ever
- * move its window past these rows, so the staleness sweep settles anything that
- * has been settling this long.
- */
 export const SETTLING_MAX_AGE_SECONDS = 30 * 60
 
-/**
- * How long a waiting message sleeps before it checks its turn again. The message ahead wakes it on leaving the line,
- * so this only bounds the stall behind a head that dead-lettered and woke nobody. Every waiting message checks once
- * per interval, so 20,000 waiting cost about 33 checks a second at this value; a 30-day history backfill is the case
- * that sets it.
- */
 export const PLACEMENT_WAIT_FALLBACK_MS = 10 * 60_000
 
-/**
- * Per-attachment character budget when rendering extracted text in the prompt.
- * The new message's attachments get a bigger window because they are the
- * payload most likely to change the classification decision; context messages
- * use a smaller window (closer to a summary) to keep the prompt bounded.
- */
 export const NEW_MESSAGE_ATTACHMENT_CHARS = 2000
 export const RECENT_ATTACHMENT_CHARS = 400
 
@@ -128,13 +101,6 @@ Content: {{CONTENT}}
 
 ## Explicit reply
 {{REPLY_CONTEXT}}`
-
-// --- On-demand conversation split (agent-proposed) -------------------------
-// Re-cluster the messages of ONE existing conversation into ≥1 topic group, in
-// a single batch call. Reuses the boundary model/temperature above (the tuned
-// clustering model) but a batch-shaped prompt: the incremental extractor sees
-// one new message against candidates, this sees a whole conversation at once.
-// The result is a PROPOSAL — the user confirms before anything is written.
 
 export const CONVERSATION_SPLIT_SYSTEM_PROMPT = `You are a conversation boundary analyst. You are given the full message history of ONE conversation that may have drifted across several distinct topics, and you regroup its messages into the smaller conversations they should have been. You output ONLY valid JSON matching the required schema. No explanations, no markdown, no prose - just the JSON object.`
 
@@ -248,39 +214,17 @@ export const extractionResponseSchema = z.object({
     )
     .nullable()
     .describe("Updates to completeness/status/summary for affected conversations, or null if none"),
-  // No `reasoning` field here on purpose. Structured output is generated in
-  // schema order, so a rationale declared after the decisions is emitted after
-  // them and cannot inform them — it was pure output cost (21.6% of completion
-  // tokens, measured) and nothing ever read it. The split schema's `reasoning`
-  // IS consumed and surfaces in the user-facing proposal; that one stays.
   confidence: z.number().min(0).max(1).describe("Overall confidence in this classification (0.0 to 1.0)"),
 })
 
 export type ExtractionResponse = z.infer<typeof extractionResponseSchema>
 
-// --- Decision-model path (unpinned workspaces) -----------------------------
-// The same classification, asked as typed questions instead of as a prompt.
-// A decisions model answers each question in parallel against one shared state
-// and cannot write prose, so the judgement that used to live in the system
-// prompt lives in the question instructions below, and the words a placement
-// needs (a new conversation's title and summary, a refreshed "covers:" line)
-// come from a second call to the prose model — only when a question says they
-// are needed.
-
-/** The `placement` option that means "none of these — open a new conversation". */
 export const NEW_CONVERSATION_CHOICE = "new_conversation"
 
-/**
- * Beliefs are read at a threshold rather than as a bare majority: a secondary
- * assignment and a reassignment both edit placements the user can already see,
- * so they need more than a coin-flip, while refreshing a summary is cheap to do
- * and only costs a prose call.
- */
 export const DECISION_SECONDARY_FLOOR = 0.8
 export const DECISION_REASSIGNMENT_FLOOR = 0.75
 export const DECISION_SUMMARY_STALE_FLOOR = 0.6
 
-/** Ordered lowest to highest; the answer indexes into it and is rescaled onto the 1-7 completeness scale. */
 export const COMPLETENESS_LADDER = [
   "Just opened. No substance yet — an opener, a greeting, a question nobody has engaged with.",
   "An exchange is under way and the question or task it is about is still open.",
@@ -329,10 +273,6 @@ This is how misplacements get fixed once later context arrives: an earlier messa
 
 export const SUMMARY_STALE_INSTRUCTIONS = `Would this conversation's stored \`summary\` mislead someone who read it after \`newMessage\` is added — because the conversation has moved on to something it does not mention, or landed somewhere it does not state? False when the summary still describes what the conversation covers, even though the new turn is not spelled out in it.`
 
-// The prose the decisions path cannot produce: a new conversation's name and
-// one-sentence summary, and a refreshed "covers:" line for a conversation whose
-// stored summary the model just called stale. Runs on the prose model, only
-// when the answers above say words are needed.
 export const BOUNDARY_NAMING_SYSTEM_PROMPT = `You name and summarize conversations. You output ONLY valid JSON matching the required schema. No explanations, no markdown, no prose outside the JSON.
 
 You are given a conversation's messages, already grouped — the grouping is settled and is not yours to question. Write the words it is missing.

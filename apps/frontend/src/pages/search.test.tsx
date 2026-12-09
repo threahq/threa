@@ -29,7 +29,6 @@ const search = vi.fn()
 const clear = vi.fn()
 const mockSearchState = {
   results: [] as SearchResultItem[],
-  /** Defaults to one single-message row per result. */
   clusters: null as SearchCluster[] | null,
   memos: [] as MemoExplorerResult[],
   queryLogId: null as string | null,
@@ -191,7 +190,6 @@ describe("SearchPage", () => {
       const recordSearchClick = vi.spyOn(apiModule, "recordSearchClick").mockResolvedValue(undefined)
       const user = userEvent.setup()
 
-      // Each open navigates off the page, so every kind gets its own mount.
       const opens: [() => Promise<HTMLElement>, apiModule.SearchClickTarget][] = [
         [() => screen.findByText(/from the search results/), { kind: "message", id: "msg_1" }],
         [() => screen.findByText("Choosing the launch date"), { kind: "conversation", id: "conv_1" }],
@@ -231,7 +229,6 @@ describe("SearchPage", () => {
       expect(screen.queryByLabelText("Refinement")).not.toBeInTheDocument()
       expect(screen.getByTestId("location")).toHaveTextContent("/w/workspace_1/search?q=hello&refine=only+decisions")
       expect(document.querySelector('[data-search-refine="only decisions"]')).toBeInTheDocument()
-      // The query itself never carried the prose
       await waitFor(() => {
         expect(search.mock.calls.filter((call) => call[3] !== undefined)).toEqual([
           ["hello", expect.any(Object), [], ["only decisions"]],
@@ -272,7 +269,6 @@ describe("SearchPage", () => {
         "data-search-refine-state",
         "failed"
       )
-      // The unrefined list is still the list on screen
       expect(screen.getByText("#general")).toBeInTheDocument()
 
       await waitFor(() => {

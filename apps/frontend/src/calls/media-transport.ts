@@ -2,10 +2,8 @@ import { summarizeSdpMSections } from "@threahq/types"
 import { api } from "@/api/client"
 import type { PublishedTrackKind } from "./config"
 
-/** The per-media-session handle a transport connects with (endpoint + incarnation). */
 export interface SessionDescriptor {
   endpointId: string
-  /** Fenced on every proxy call; a stale incarnation is rejected 409 by the backend. */
   mediaIncarnation: string
   generation?: number
   sessionId?: string | null
@@ -27,7 +25,6 @@ export interface PeerDescriptor {
   }>
 }
 
-/** A remote track surfaced by a `pull`, tagged with the ref it satisfied. */
 export interface RemoteTrackEvent {
   ref: PeerTrackRef
   track: MediaStreamTrack
@@ -47,20 +44,14 @@ export interface PeerTransportStats {
 }
 
 export interface TransportStats {
-  /** Highest selected-pair RTT among active peers, or null when unknown. */
   rttMs: number | null
-  /** Aggregate inbound packet loss for the current sample, or null when unknown. */
   packetLoss: number | null
-  /** The worst `qualityLimitationReason` across outbound video, or null. */
   qualityLimitation: "none" | "cpu" | "bandwidth" | "other" | null
-  /** Highest outbound encode time / frame among active peers in ms, or null. */
   encodeTimeMs: number | null
   candidateType?: RTCIceCandidateType | null
-  /** Bytes sent/received since the previous sample, summed across active peers. */
   bytesSent?: number
   bytesReceived?: number
   peers?: PeerTransportStats[]
-  /** First samples and route changes stay unclassified rather than charging an unobserved path. */
   directBytesSent?: number
   directBytesReceived?: number
   relayBytesSent?: number
@@ -69,17 +60,10 @@ export interface TransportStats {
   unknownBytesReceived?: number
 }
 
-/**
- * Provider-agnostic media transport. Track-oriented: the CallManager speaks in
- * kinds and peer-track refs, never SDP. Renegotiation is an internal concern of
- * the implementation.
- */
 export interface MediaTransport {
   connect(descriptor: SessionDescriptor): Promise<void>
   publish(kind: PublishedTrackKind, track: MediaStreamTrack): Promise<void>
-  /** `reason` marks a failure-cleanup close: the client error rides the wire so the proxy can log it. */
   unpublish(kind: PublishedTrackKind, opts?: { reason?: string }): Promise<void>
-  /** Cap a published track's encoder (watchdog ladder `maxBitrate`); no-op if unpublished. */
   setPublishEncoding(kind: PublishedTrackKind, params: { maxBitrate?: number }): Promise<void>
   setPeerPublishEncoding?(endpointId: string, kind: PublishedTrackKind, params: { maxBitrate?: number }): Promise<void>
   pull(ref: PeerTrackRef): Promise<void>
@@ -91,13 +75,10 @@ export interface MediaTransport {
   getStats(): Promise<TransportStats>
   close(): Promise<void>
   readonly connectionState: TransportConnectionState
-  /** Set by the owner before `connect`; fires once per pulled remote track. */
   onRemoteTrack: ((event: RemoteTrackEvent) => void) | null
   onRemoteTrackEnded: ((ref: PeerTrackRef) => void) | null
   onConnectionStateChange: ((state: TransportConnectionState) => void) | null
 }
-
-// ── CF proxy wire shapes (mirror apps/backend/src/features/calls) ──────────────
 
 interface CfSessionDescription {
   type: "offer" | "answer"
@@ -130,17 +111,11 @@ interface CfRenegotiateResult {
 
 interface CfCloseTracksResult {
   tracks?: CfTrackResult[]
-  /** CF's answer when the close carried an offer (unpublishing a local track); apply it to finish the reneg. */
   sessionDescription?: CfSessionDescription
 }
 
 type PostJson = <T>(path: string, body: unknown) => Promise<T>
 
-/**
- * Bound proxy client for one media session. Every method carries the media
- * incarnation in its body (the backend fences on it), so incarnation lives in
- * exactly one place and no call can forget it.
- */
 export interface CallProxyClient {
   createSession(): Promise<CfCreateSessionResult>
   publishTracks(args: {
@@ -185,18 +160,10 @@ interface CloudflareSfuTransportDeps {
   callId: string
   generation?: number
   sessionId?: string | null
-  /** Injectable for tests; production builds a bound proxy from `api.post`. */
   post?: PostJson
-  /** Injectable for tests; production uses the browser `RTCPeerConnection`. */
   createPeerConnection?: () => RTCPeerConnection
 }
 
-/**
- * Wrap a negotiation failure with the offer/answer m-section topology. The
- * message flows into the capture-error surface and the lifecycle log — the only
- * places a cross-device SDP failure is visible at all, since the REST leg
- * already succeeded by the time the browser rejects the answer.
- */
 function describeNegotiationFailure(
   operation: string,
   err: unknown,
@@ -220,18 +187,6 @@ function pickWorst(reasons: Array<string | undefined>): TransportStats["qualityL
   return null
 }
 
-/**
- * Cloudflare Realtime SFU transport: owns the single `RTCPeerConnection`, the
- * per-session renegotiation queue, transceiver bookkeeping for publish/pull, and
- * `getStats` sampling.
- *
- * The renegotiation queue is load-bearing: CF serializes renegotiations per
- * session, so two overlapping offer/answer exchanges corrupt each other's SDP
- * state. Every operation that mutates the local/remote description runs as a job
- * on a strictly serial promise chain — jobs never interleave. A CF-requested
- * immediate renegotiation is resolved *inside* the same job (not re-enqueued),
- * or it would deadlock behind its own enqueue.
- */
 export class CloudflareSfuTransport implements MediaTransport {
   private readonly workspaceId: string
   private readonly callId: string
@@ -246,7 +201,6 @@ export class CloudflareSfuTransport implements MediaTransport {
 
   private readonly publishTransceivers = new Map<PublishedTrackKind, RTCRtpTransceiver>()
   private readonly publishEncodingSettings = new Map<PublishedTrackKind, { maxBitrate?: number }>()
-  /** mid → ref, so an `ontrack` can be attributed to the pull that requested it. */
   private readonly pullByMid = new Map<string, PeerTrackRef>()
   private readonly pulledRefs = new Map<string, PeerTrackRef>()
   private readonly remoteTracks = new Map<string, MediaStreamTrack>()
@@ -280,10 +234,8 @@ export class CloudflareSfuTransport implements MediaTransport {
     this.onConnectionStateChange?.(state)
   }
 
-  /** Serialize a PC-mutating job behind the renegotiation queue. */
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
     const run = this.queue.then(() => job())
-    // Keep the chain alive even if a job rejects, so later jobs still run.
     this.queue = run.then(
       () => undefined,
       () => undefined
@@ -344,9 +296,6 @@ export class CloudflareSfuTransport implements MediaTransport {
 
     await this.enqueue(async () => {
       const created = await this.proxy!.createSession()
-      // CF *may* return an initial offer on session create (spike-unconfirmed —
-      // CLOUDFLARE_API.md Q2). Apply it defensively when present; otherwise the
-      // first publish's offer bootstraps the connection.
       if (created.sessionDescription?.type === "offer") {
         await pc.setRemoteDescription(created.sessionDescription)
         const answer = await pc.createAnswer()
@@ -374,7 +323,6 @@ export class CloudflareSfuTransport implements MediaTransport {
       if (transceiver) {
         await transceiver.sender.replaceTrack(track)
         await this.applyPublishEncoding(transceiver.sender, this.publishEncodingSettings.get(kind))
-        // A replaceTrack into an existing sendonly transceiver needs no SDP churn.
         return
       }
       transceiver = pc.addTransceiver(track, { direction: "sendonly" })
@@ -393,17 +341,11 @@ export class CloudflareSfuTransport implements MediaTransport {
         answerSdp = result.sessionDescription?.sdp
         await this.applyAnswerAndMaybeRenegotiate(result)
       } catch (err) {
-        // Unwind so the PC returns to stable and a RETRY renegotiates from
-        // scratch: the failed transceiver must leave the map, or the next
-        // publish takes the replaceTrack path into a transceiver CF never
-        // acknowledged — the camera button then "works" while no media flows.
         this.publishTransceivers.delete(kind)
         await this.rollbackToStable(pc)
         try {
           transceiver.stop()
-        } catch {
-          // Already stopping; ignore.
-        }
+        } catch {}
         throw describeNegotiationFailure(`publish ${kind}`, err, offerSdp, answerSdp)
       }
     })
@@ -424,31 +366,21 @@ export class CloudflareSfuTransport implements MediaTransport {
     for (const enc of current.encodings) enc.maxBitrate = perEncoding
     try {
       await sender.setParameters(current)
-    } catch {
-      // Some engines reject mid-stream parameter changes; the SFU still adapts.
-    }
+    } catch {}
   }
 
   async unpublish(kind: PublishedTrackKind, opts?: { reason?: string }): Promise<void> {
     await this.enqueue(async () => {
-      // "Ensure kind is not published" — the registry close goes out even with no
-      // live transceiver: a publish that failed client-side after its REST call
-      // succeeded leaves a registry entry peers pull forever (they hang on a track
-      // whose media never flows), so the close is the phantom's only cleanup.
       const transceiver = this.publishTransceivers.get(kind)
       this.publishTransceivers.delete(kind)
       const mid = transceiver?.mid ?? null
       if (transceiver) {
         try {
           await transceiver.sender.replaceTrack(null)
-        } catch {
-          // Sender already gone; the close below still retires the track.
-        }
+        } catch {}
         try {
           transceiver.stop()
-        } catch {
-          // Some engines throw if the transceiver is already stopping; ignore.
-        }
+        } catch {}
       }
       const pc = this.requirePc()
       let sdp: CfSessionDescription | undefined
@@ -457,9 +389,7 @@ export class CloudflareSfuTransport implements MediaTransport {
           const offer = await pc.createOffer()
           await pc.setLocalDescription(offer)
           sdp = { type: "offer", sdp: offer.sdp ?? "" }
-        } catch {
-          // A wedged PC must not block the server-side close; send it SDP-less.
-        }
+        } catch {}
       }
       let result: CfCloseTracksResult
       try {
@@ -470,15 +400,9 @@ export class CloudflareSfuTransport implements MediaTransport {
           reason: opts?.reason?.slice(0, 2048),
         })
       } catch (err) {
-        // The REST leg itself failed (network, stale-incarnation fence) after we
-        // went have-local-offer — unwind before rethrowing or the PC is wedged.
         if (sdp) await this.rollbackToStable(pc)
         throw err
       }
-      // The close carried an offer (removing our m-line), so CF answers it. Apply
-      // it — leaving the PC in `have-local-offer` corrupts the next negotiation and
-      // the following publish (re-enabling the camera) fails. No answer back
-      // (best-effort CF close failed) or a rejected answer → roll back, same reason.
       if (sdp && result.sessionDescription?.type === "answer") {
         try {
           await pc.setRemoteDescription(result.sessionDescription)
@@ -509,7 +433,6 @@ export class CloudflareSfuTransport implements MediaTransport {
           }
         }
         this.pulledRefs.set(peerTrackRefKey(ref), ref)
-        // A pull answers with an OFFER (CF adds the remote m-line); we answer it.
         if (result.sessionDescription?.type === "offer") {
           await pc.setRemoteDescription(result.sessionDescription)
           const answer = await pc.createAnswer()
@@ -519,9 +442,6 @@ export class CloudflareSfuTransport implements MediaTransport {
           await this.renegotiateFromRemote()
         }
       } catch (err) {
-        // Unwind fully so the caller's retry starts clean: stale mid→ref entries
-        // would attribute a future negotiation's ontrack to this dead pull, and a
-        // half-applied offer leaves the PC unable to negotiate anything else.
         const key = peerTrackRefKey(ref)
         this.pulledRefs.delete(key)
         for (const [mid, r] of this.pullByMid) {
@@ -531,9 +451,7 @@ export class CloudflareSfuTransport implements MediaTransport {
         if (allocatedMids.length > 0) {
           try {
             await this.proxy!.closeTracks({ mids: allocatedMids })
-          } catch {
-            // The original negotiation failure is the actionable error.
-          }
+          } catch {}
         }
         throw describeNegotiationFailure(`pull ${ref.kind}`, err, cfOfferSdp, undefined)
       }
@@ -615,8 +533,6 @@ export class CloudflareSfuTransport implements MediaTransport {
   async close(): Promise<void> {
     this.closed = true
     this.setState("closed")
-    // Best-effort CF track teardown before dropping the PC so media stops
-    // promptly rather than lingering to CF's inactivity timeout.
     const pc = this.pc
     this.pc = null
     if (pc) {
@@ -624,9 +540,7 @@ export class CloudflareSfuTransport implements MediaTransport {
       pc.onconnectionstatechange = null
       try {
         pc.close()
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
     this.publishTransceivers.clear()
     this.pullByMid.clear()
@@ -646,11 +560,6 @@ export class CloudflareSfuTransport implements MediaTransport {
     }
   }
 
-  /**
-   * Resolve a CF-initiated renegotiation inline within the current job. CF hands
-   * us an offer via the renegotiate endpoint's answer path only on explicit
-   * pull; the immediate-renegotiation flag here re-drives an offer/answer we own.
-   */
   private async renegotiateFromRemote(): Promise<void> {
     const pc = this.requirePc()
     const offer = await pc.createOffer()
@@ -661,13 +570,6 @@ export class CloudflareSfuTransport implements MediaTransport {
     }
   }
 
-  /**
-   * Return a PC stuck mid-negotiation to `stable` so the next offer/answer
-   * exchange starts from known state. Rollback direction follows the wedge:
-   * our own unanswered offer rolls back locally, a half-applied remote offer
-   * rolls back remotely. Best-effort — a PC that rejects rollback is closed
-   * soon anyway (watchdog/teardown).
-   */
   private async rollbackToStable(pc: RTCPeerConnection): Promise<void> {
     try {
       if (pc.signalingState === "have-local-offer") {
@@ -675,9 +577,7 @@ export class CloudflareSfuTransport implements MediaTransport {
       } else if (pc.signalingState === "have-remote-offer") {
         await pc.setRemoteDescription({ type: "rollback" })
       }
-    } catch {
-      // Best-effort; see doc.
-    }
+    } catch {}
   }
 
   private requirePc(): RTCPeerConnection {

@@ -42,9 +42,6 @@ export function DictationSettings() {
     void updatePreference("voiceTranscriptionModel", next)
   }
 
-  // Default to "opinionated" so a missing preference (new account, in-flight
-  // bootstrap) still reflects the opt-out stance — the user actively dials
-  // polish down rather than discovers it was silently weak.
   const polishLevel: VoicePolishLevel = preferences?.voicePolishLevel ?? "opinionated"
   const handlePolishLevelChange = (next: VoicePolishLevel) => {
     if (next === polishLevel) return

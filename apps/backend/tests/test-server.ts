@@ -1,15 +1,3 @@
-/**
- * Test server module - starts the backend with test configuration.
- *
- * Sets environment variables for:
- * - Separate test database (threa_test)
- * - Random available port
- * - Stub auth enabled
- * - S3/MinIO configuration
- *
- * Then starts the normal server with those settings.
- */
-
 import { createServer } from "http"
 import { Pool } from "pg"
 import type { Server } from "socket.io"
@@ -23,9 +11,6 @@ export interface TestServer {
   stop: () => Promise<void>
 }
 
-/**
- * Creates the test database if it doesn't exist.
- */
 async function ensureTestDatabaseExists(): Promise<void> {
   const { adminUrl, databaseName } = getTestDatabaseTarget()
   const adminPool = new Pool({ connectionString: adminUrl })
@@ -41,9 +26,6 @@ async function ensureTestDatabaseExists(): Promise<void> {
   }
 }
 
-/**
- * Ensures the MinIO bucket exists for file upload tests.
- */
 async function ensureMinioBucketExists(): Promise<void> {
   const bucket = process.env.S3_BUCKET || "threa-test-uploads"
   const endpoint = process.env.S3_ENDPOINT || "http://localhost:9002"
@@ -73,11 +55,6 @@ async function ensureMinioBucketExists(): Promise<void> {
   }
 }
 
-/**
- * Empties the mutable tables so a run never sees the previous run's rows. Runs
- * before migrations, so only tables that already exist are truncated; a fresh
- * database has nothing to clean.
- */
 const MUTABLE_TABLES = [
   "outbox",
   "outbox_listeners",
@@ -132,9 +109,6 @@ async function cleanupStaleData(): Promise<void> {
   }
 }
 
-/**
- * Finds a random available port.
- */
 async function findAvailablePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer()
@@ -151,17 +125,15 @@ async function findAvailablePort(): Promise<number> {
   })
 }
 
-/**
- * Starts a test server with isolated configuration.
- */
+export const TEST_ENCLAVE_INTERNAL_API_KEY = "test-enclave-key"
+
 export async function startTestServer(): Promise<TestServer> {
   await ensureTestDatabaseExists()
   await cleanupStaleData()
 
   const port = await findAvailablePort()
 
-  // Configure environment for test server
-  process.env.FAST_SHUTDOWN = "true" // Fast shutdown for tests
+  process.env.FAST_SHUTDOWN = "true"
   process.env.DATABASE_URL = getTestDatabaseTarget().connectionUrl
   process.env.PORT = String(port)
   process.env.USE_STUB_AUTH = "true"
@@ -170,45 +142,28 @@ export async function startTestServer(): Promise<TestServer> {
   process.env.USE_STUB_BOUNDARY_EXTRACTION = "true"
   process.env.USE_STUB_AI = "true"
 
-  // Enable internal API endpoints (control-plane → regional backend pattern)
   process.env.INTERNAL_API_KEY = "test-internal-key"
   process.env.BRIDGE_API_KEY = "test-bridge-key"
-  // No router in this harness: the one backend holds every workspace, so a poke goes straight to it.
+  process.env.ENCLAVE_INTERNAL_API_KEY = TEST_ENCLAVE_INTERNAL_API_KEY
   process.env.WORKSPACE_ROUTER_URL = `http://localhost:${port}`
 
-  // Disable rate limits for tests (prevent flaky 429s)
   process.env.GLOBAL_RATE_LIMIT_MAX = "10000"
   process.env.AUTH_RATE_LIMIT_MAX = "10000"
 
-  // Call tests drive every sweep themselves; a 15 s background sweeper would
-  // race their hand-built call states (rollout_safety transfers mid-assert).
   process.env.CALL_SWEEP_INTERVAL_MS = String(60 * 60 * 1000)
 
-  // Stream connection tests assert on the exact pulls a poke queues; the sweep
-  // queues one for every active connection and would land between them. Its
-  // first run still fires at boot, before any test has shared a channel.
   process.env.STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS = String(60 * 60)
 
-  // Access-log tests poll for the coalesced subscribe row; the 2s production
-  // window would be most of each test's runtime.
   process.env.ACCESS_LOG_SUBSCRIBE_COALESCE_MS = "250"
 
-  // CORS: allow test origin
   process.env.CORS_ALLOWED_ORIGINS = `http://localhost:${port},http://127.0.0.1:${port}`
 
-  // Higher throughput for parallel test files
-  process.env.QUEUE_MAX_ACTIVE_TOKENS = "15"
   process.env.QUEUE_POLL_INTERVAL_MS = "100"
   process.env.DATABASE_POOL_MAX = "50"
-  // Starvation guard: a long e2e run fills the DB-backed queue; light/heavy work
-  // (memo.batch-process, etc.) can otherwise delay persona.agent and boundary.extract.
   process.env.QUEUE_INTERACTIVE_TOKENS = "12"
   process.env.QUEUE_LIGHT_TOKENS = "10"
   process.env.QUEUE_HEAVY_TOKENS = "5"
 
-  // S3/MinIO for e2e
-  // - CI (`.github/workflows/ci.yml`) exports MinIO on :9000 — must not override.
-  // - Local tests: Bun loads `.env` with real AWS; force docker-compose.test.yml MinIO (:9002).
   if (process.env.CI) {
     process.env.S3_BUCKET = process.env.S3_BUCKET || "threa-test-uploads"
     process.env.S3_REGION = process.env.S3_REGION || "us-east-1"
@@ -223,10 +178,8 @@ export async function startTestServer(): Promise<TestServer> {
     process.env.S3_ENDPOINT = "http://localhost:9002"
   }
 
-  // Ensure MinIO bucket exists
   await ensureMinioBucketExists()
 
-  // Import and start the server (must be after env vars are set)
   const { startServer } = await import("../src/server")
   const instance = await startServer()
 

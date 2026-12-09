@@ -48,8 +48,8 @@ export const SandboxSessionTokenRepository = {
   },
 
   async findLiveByHash(db: Querier, tokenHash: string): Promise<SandboxSessionTokenRow | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the token hash discovers the workspace; token rows are never copied
     const result = await db.query<Record<string, unknown>>(sql`
+      -- threa:cross-workspace sandbox_session_tokens -- the token hash discovers the workspace; token rows are never copied
       SELECT ${sql.raw(SELECT_FIELDS)}
       FROM sandbox_session_tokens
       WHERE token_hash = ${tokenHash} AND revoked_at IS NULL AND expires_at > NOW()
@@ -57,12 +57,6 @@ export const SandboxSessionTokenRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Records the reads on the token, which outlives a concurrent replace of the
-   * box, and on the token's stream's sandbox, so a file the command writes from
-   * them is known before any byte is served. False once the token is revoked or
-   * expired, or its stream has no sandbox: the caller must not serve the read.
-   */
   async recordReads(db: Querier, workspaceId: string, id: string, streamIds: string[]): Promise<boolean> {
     const result = await db.query(sql`
       WITH token AS (
@@ -80,7 +74,6 @@ export const SandboxSessionTokenRepository = {
     return result.rows.length > 0
   },
 
-  /** The streams the token served; empty when it was already revoked. */
   async revoke(db: Querier, workspaceId: string, id: string): Promise<string[]> {
     const result = await db.query<{ read_stream_ids: string[] }>(sql`
       UPDATE sandbox_session_tokens
@@ -92,8 +85,8 @@ export const SandboxSessionTokenRepository = {
   },
 
   async deleteExpiredBefore(db: Querier, cutoffSec: number): Promise<void> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the expiry sweep covers every workspace
     await db.query(sql`
+      -- threa:cross-workspace sandbox_session_tokens -- the expiry sweep covers every workspace
       DELETE FROM sandbox_session_tokens
       WHERE expires_at < NOW() - make_interval(secs => ${cutoffSec})
     `)

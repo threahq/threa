@@ -10,13 +10,6 @@ import { MessageRepository } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
 import * as dbModule from "../../db"
 
-// Phase 3 sealed bot `/sealed-complete`: the external sibling of the enclave's
-// `/complete` and the sealed variant of the plaintext bot complete. A
-// sealed-capable bot harness delivers its single sealed reply inline; the server
-// persists ciphertext it can't read, flips the claim, and finalizes the session —
-// all in one transaction. Auth is the bot API key + the neutral
-// `X-Threa-Callback-Token` header verified against the session's binding.
-
 const CALLBACK_TOKEN = "tok_1"
 const REPLY_ENVELOPE = { v: 2, keyGeneration: 3, iv: "aXY=", aad: "YWFk" }
 
@@ -60,17 +53,7 @@ function createResponse() {
   return { res, payloads }
 }
 
-function createEmitSpy() {
-  const emitted: { room: string; event: string; payload: unknown }[] = []
-  const io = {
-    to: (room: string) => ({
-      emit: (event: string, payload: unknown) => {
-        emitted.push({ room, event, payload })
-      },
-    }),
-  } as unknown as PublicApiDeps["io"]
-  return { io, emitted }
-}
+const io = { to: () => ({ emit: () => {} }) } as unknown as PublicApiDeps["io"]
 
 function arrange(
   opts: {
@@ -121,7 +104,6 @@ function arrange(
     reconcileStaleCompletionInTransaction,
     completeInvocationInTransaction,
   }
-  const { io, emitted } = createEmitSpy()
   const handlers = createPublicApiHandlers({
     eventService: {
       createMessageForPrincipalInTransaction: createMessageInTransaction,
@@ -141,7 +123,6 @@ function arrange(
   })
   return {
     handlers,
-    emitted,
     createMessageInTransaction,
     completeInvocationInTransaction,
     insertEvent,
@@ -170,14 +151,8 @@ describe("completeBotInvocationSealed", () => {
   afterEach(() => mock.restore())
 
   it("persists the sealed reply, flips the claim, and finalizes the session", async () => {
-    const {
-      handlers,
-      emitted,
-      createMessageInTransaction,
-      completeInvocationInTransaction,
-      insertEvent,
-      insertOutbox,
-    } = arrange()
+    const { handlers, createMessageInTransaction, completeInvocationInTransaction, insertEvent, insertOutbox } =
+      arrange()
     const { res, payloads } = createResponse()
 
     await handlers.completeBotInvocationSealed(
@@ -195,17 +170,14 @@ describe("completeBotInvocationSealed", () => {
       clientMessageId: "bot-invocation:binv_1",
     })
     expect(createParams.ciphertext).toBeInstanceOf(Buffer)
-    // The claim flip omits instanceId — the callback token scopes it (model A).
     const completeParams = completeInvocationInTransaction.mock.calls[0]?.[1] as unknown as Record<string, unknown>
     expect(completeParams).toMatchObject({ invocationId: "binv_1", botId: "bot_1", claimToken: CALLBACK_TOKEN })
     expect(completeParams.instanceId).toBeUndefined()
-    // The completed event/outbox land with the message count it carried.
     expect(insertEvent.mock.calls[0]?.[1]).toMatchObject({
       eventType: "agent_session:completed",
       payload: expect.objectContaining({ sessionId: "binv_1", messageCount: 1 }),
     })
-    expect(insertOutbox).toHaveBeenCalled()
-    expect(emitted.map((e) => e.event)).toContain("agent_session:completed")
+    expect(insertOutbox).toHaveBeenCalledWith(expect.anything(), "agent_session:completed", expect.anything())
     expect((payloads[0] as { data: { messageId: string } }).data.messageId).toBe("msg_reply")
   })
 

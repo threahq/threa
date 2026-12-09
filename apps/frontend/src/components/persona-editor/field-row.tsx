@@ -10,17 +10,10 @@ interface FieldRowProps {
   overridden: boolean
   onReset: () => void
   disabled?: boolean
-  /** Optional control shown left of the Reset button (e.g. "View default"). */
   headerAction?: ReactNode
   children: ReactNode
 }
 
-/**
- * One editor field with its overridden-vs-default indicator and a per-field
- * reset-to-default control. The reset button holds its footprint whether or not
- * the field is overridden (INV-21 — no layout shift) and is disabled when the
- * value already matches the default.
- */
 export function FieldRow({
   label,
   htmlFor,

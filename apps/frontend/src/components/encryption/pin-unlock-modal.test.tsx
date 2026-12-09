@@ -16,8 +16,6 @@ const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 const USER = "usr_pin"
 const PIN = "135790"
 
-// Fresh workspace per test so the device-key IDB row from one case can't bleed
-// into the next — no direct `@/db` access from a component test (INV-15).
 let wsCounter = 0
 const freshWs = () => `ws_pin_${++wsCounter}`
 
@@ -43,13 +41,6 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  // `input-otp` (rendered via PinInput) defers a selection-sync `setState` with
-  // `setTimeout(…, 50)` and never clears it on unmount. If that timer fires after
-  // Vitest tears down the jsdom environment, React reads a `window` that's gone
-  // and throws "window is not defined" as an unhandled error — failing the whole
-  // run even though every assertion passed. Drain it here, while `window` still
-  // exists. 50ms is the library's longest deferral, and its callback only touches
-  // caret-mirror state (not the value/selection deps), so it can't re-arm itself.
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
   })
@@ -57,7 +48,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-/** Set up an account with a device PIN, then simulate a reload → pin-locked. */
 async function arrangePinLocked(ws: string): Promise<void> {
   await setupNewKey(ws, USER, "pp-correct-horse", { params: FAST_PARAMS, pin: PIN })
   resetE2eSessionStoreCache()
@@ -66,7 +56,6 @@ async function arrangePinLocked(ws: string): Promise<void> {
 }
 
 function pinInput(): HTMLInputElement {
-  // The OTP primitive renders a single hidden input that holds the full value.
   const input = document.querySelector<HTMLInputElement>("input[data-input-otp]")
   if (!input) throw new Error("PIN input not found")
   return input

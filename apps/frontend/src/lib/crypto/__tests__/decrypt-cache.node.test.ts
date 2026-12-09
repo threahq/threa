@@ -1,13 +1,14 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { clearDecryptCache, getCachedDecryption, requestDecryption } from "../decrypt-cache"
 import * as messageEnvelope from "../message-envelope"
 
-const STUB_OPTS = {
+const STUB_OPTS = decryptOpts({
   privateKey: {} as CryptoKey,
   recipientKeyId: "e2ek_alice",
   workspaceId: "ws_1",
   streamId: "stream_1",
-}
+})
 
 function stubDecrypt(returnValue: messageEnvelope.DecryptedMessageContent | null) {
   return vi.spyOn(messageEnvelope, "tryDecryptMessagePayload").mockResolvedValue(returnValue)
@@ -42,7 +43,6 @@ describe("decrypt-cache", () => {
   })
 
   it("drops in-flight decrypt results that resolve after clearDecryptCache (no plaintext leak past lock)", async () => {
-    // Hold the decrypt open so we can simulate clear() landing while it's in flight.
     let resolveDecrypt: (value: messageEnvelope.DecryptedMessageContent | null) => void = () => {}
     vi.spyOn(messageEnvelope, "tryDecryptMessagePayload").mockImplementation(
       () =>
@@ -53,27 +53,20 @@ describe("decrypt-cache", () => {
     const pending = requestDecryption("evt_race", { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
     expect(getCachedDecryption("evt_race")?.status).toBe("pending")
 
-    // Session locks (or account switches) while decrypt is still in flight.
     clearDecryptCache()
     expect(getCachedDecryption("evt_race")).toBeUndefined()
 
-    // Decrypt now resolves — its plaintext must NOT be written back to the cache.
     resolveDecrypt({ contentMarkdown: "secret", contentJson: { type: "doc", content: [] } })
     await pending
     expect(getCachedDecryption("evt_race")).toBeUndefined()
   })
 
   it("evicts the least recently used entry when the cache exceeds its cap", async () => {
-    // Sanity-check eviction without filling the production cap (500); we
-    // ensure ordering is least-recently-touched by re-touching an early entry
-    // and checking it survives while a different one drops.
     let counter = 0
     vi.spyOn(messageEnvelope, "tryDecryptMessagePayload").mockImplementation(async () => ({
       contentMarkdown: `m${counter++}`,
       contentJson: { type: "doc", content: [] },
     }))
-    // Fill cache to cap + 1 to trigger one eviction; cap is 500, so write 501
-    // entries with distinct ids and confirm the very first one is gone.
     for (let i = 0; i < 501; i++) {
       await requestDecryption(`evt_${i}`, { contentMarkdown: "ph", envelope: {} }, STUB_OPTS)
     }

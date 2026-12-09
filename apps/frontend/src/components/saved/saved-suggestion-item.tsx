@@ -8,8 +8,6 @@ import { RelativeTime } from "@/components/relative-time"
 import { memoDeepLink } from "@/lib/memo-url"
 import { cn } from "@/lib/utils"
 
-// Each segment carries its own leading dot inside its left padding. The row is pulled left by
-// that padding and clipped, so the first segment of every wrapped line shows no dot.
 function FooterSegment({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <span className={cn("relative whitespace-nowrap pl-5", className)}>
@@ -29,11 +27,6 @@ interface SavedSuggestionItemProps {
   pending?: boolean
 }
 
-/**
- * An action item memory captured for the viewer. Accept turns it into a saved
- * item; Dismiss removes it. The footer links to the source conversation and to
- * the memo, so the suggestion is verifiable, never a black box.
- */
 export function SavedSuggestionItem({
   suggestion,
   workspaceId,

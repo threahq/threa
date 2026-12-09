@@ -147,7 +147,6 @@ describe("memo capture: model context honors memo scope", () => {
     return id
   }
 
-  /** A message memo sourced in `stream`; private to `owner` when given. */
   async function seedMemo(
     ws: Workspace,
     stream: string,
@@ -168,7 +167,6 @@ describe("memo capture: model context honors memo scope", () => {
     })
   }
 
-  /** A two-message conversation in `stream`, queued for capture. */
   async function queueConversation(ws: Workspace, stream: string): Promise<void> {
     const id = conversationId()
     await withTransaction(pool, async (client) => {

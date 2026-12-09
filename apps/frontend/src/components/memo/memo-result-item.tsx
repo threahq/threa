@@ -21,7 +21,6 @@ export function MemoResultItem({
   result: MemoExplorerResult
   isActive: boolean
   href: string
-  /** Drops the tags row and clamps the abstract to one line, for tight spaces (sidebar search panel). */
   compact?: boolean
 }) {
   const [sourcesOpen, setSourcesOpen] = useState(false)
@@ -39,11 +38,6 @@ export function MemoResultItem({
   return (
     <div
       className={cn(
-        // [overflow-wrap:anywhere] is inherited by descendants and collapses the
-        // intrinsic min-content of long unbreakable strings (URLs, hashes) so the
-        // Radix ScrollArea's display:table wrapper can't be forced wider than the
-        // viewport. `break-words` alone is insufficient — per spec it doesn't
-        // affect min-content calculation.
         "group overflow-hidden rounded-lg border-l-[3px] border border-l-transparent bg-card transition-all [overflow-wrap:anywhere]",
         isActive
           ? cn("border-primary/30 shadow-sm", config.accent)

@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest"
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
 import { stashLoadedDraft, restoreStashedDraftToComposer, upsertLoadedDraft } from "./use-draft-message"
 import type { JSONContent } from "@threahq/types"
 import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache } from "@/stores/draft-store"
 import { useStashedDrafts } from "./use-stashed-drafts"
+import * as draftComposerModule from "./use-draft-composer"
 
 const makeDoc = (text: string): JSONContent => ({
   type: "doc",
@@ -30,13 +31,9 @@ describe("stashLoadedDraft (pointer-move stash)", () => {
     const stashedId = await stashLoadedDraft(workspaceId, scope)
 
     expect(stashedId).toBe(loaded.id)
-    // Pointer cleared; the row is preserved (not deleted) so it stays a stash entry
-    // and keeps roaming — no plaintext snapshot into a new row.
     expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
     const row = await db.drafts.get(loaded.id)
     expect(row).toBeDefined()
-    // Durable stash (chunk 4): the marker is set WITHOUT bumping recency, and a
-    // push is enqueued so it roams to every device.
     expect(row?.stashedAt).toEqual(expect.any(Number))
     expect(row?.clientUpdatedAt).toBe(loaded.clientUpdatedAt)
   })
@@ -48,8 +45,6 @@ describe("stashLoadedDraft (pointer-move stash)", () => {
 
     expect(stashedId).toBe(loaded.id)
     expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
-    // No marker: a disarm is "stop replying here", not "put the draft away" —
-    // the board button and auto-restore must keep advertising it everywhere.
     expect((await db.drafts.get(loaded.id))?.stashedAt ?? null).toBeNull()
   })
 
@@ -72,7 +67,6 @@ describe("stashLoadedDraft (pointer-move stash)", () => {
     expect(stashedId).toBe("draft_sealed")
     const row = await db.drafts.get("draft_sealed")
     expect(row?.ciphertext).toBe("ct_sealed")
-    // Still ciphertext-only at rest after stashing.
     expect(row?.contentJson).toEqual(EMPTY_DOC)
     expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
   })
@@ -88,11 +82,8 @@ describe("restoreStashedDraftToComposer (pointer-move restore)", () => {
     await restoreStashedDraftToComposer(workspaceId, scope, first.id)
 
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe(first.id)
-    // Both rows survive (nothing deleted) — `second` is now the stash entry.
     expect(await db.drafts.get(first.id)).toBeDefined()
     expect(await db.drafts.get(second.id)).toBeDefined()
-    // Restoring UN-stashes: the durable marker set by the stash clears and the
-    // clear is pushed (chunk 4).
     expect((await db.drafts.get(first.id))?.stashedAt).toBeNull()
   })
 })
@@ -122,8 +113,6 @@ function seedStream(id: string, overrides: Record<string, unknown> = {}): Promis
   } as never)
 }
 
-/** A cached board post: `messageIds` + the opening id drive `planBoardReply`,
- *  `recentMessages` the recency-biased landing stream. */
 function seedConversation(
   id: string,
   streamId: string,
@@ -146,7 +135,6 @@ function seedConversation(
   } as never)
 }
 
-/** Seed a `message_created` event so a `thread:<anchor>` draft resolves a host stream. */
 function seedThreadAnchor(messageId: string, streamId: string): Promise<unknown> {
   return db.events.put({
     id: `evt_${messageId}`,
@@ -206,9 +194,6 @@ describe("useStashedDrafts — pile membership", () => {
     await db.drafts.bulkAdd([
       draftRow({ id: "draft_a", scope: "thread:msg_a" }),
       draftRow({ id: "draft_b", scope: "thread:msg_b" }),
-      // The control row: top level, so it reaches BOTH threads (R2). Without it
-      // an all-own pile would satisfy the assertion on its very first frame,
-      // before the shared context has resolved anything.
       draftRow({ id: "draft_top", scope: "stream:stream_s" }),
     ])
 
@@ -255,9 +240,6 @@ describe("useStashedDrafts — pile membership", () => {
       draftRow({ id: "draft_stream", scope: "stream:stream_s" }),
       draftRow({ id: "draft_conv", scope: "board:reply:conv_1" }),
     ])
-    // Loaded under the timeline scope — v1 hid this row from every other pile,
-    // which (pointers never detaching on navigation) meant nothing ever shared
-    // without an explicit stash. v2 offers it; a tap takes it over (chunk 2).
     await db.composerLoaded.put({ scope: "stream:stream_s", workspaceId: pileWorkspaceId, draftId: "draft_stream" })
 
     const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "board:reply:conv_1"))
@@ -266,8 +248,6 @@ describe("useStashedDrafts — pile membership", () => {
     expect(result.current.originByDraftId.get("draft_conv")?.checkedOutElsewhere).toBe(false)
     unmount()
 
-    // Control: the host whose OWN composer holds the draft does not see it in
-    // its pile (it is already on screen) — the exclusion that remains.
     const host = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
     await waitFor(() => expect(host.result.current.drafts.map((d) => d.id)).toEqual(["draft_conv"]))
     host.unmount()
@@ -291,8 +271,6 @@ describe("useStashedDrafts — pile membership", () => {
     ])
 
     await expectPile("stream:stream_s", ["draft_stream"])
-    // An archived or sealed host keeps a scope-exact pile — never widened, and
-    // its rows never leak into another host's.
     await expectPile("stream:stream_archived", ["draft_archived"])
     await expectPile("stream:stream_sealed", ["draft_sealed"])
     await expectPile("board:reply:conv_sealed", ["draft_sealed_conv"])
@@ -312,6 +290,47 @@ describe("useStashedDrafts — pile membership", () => {
       await seedConversation("conv_late", "stream_s")
     })
     await waitFor(() => expect(result.current.drafts.map((d) => d.id).sort()).toEqual(["draft_conv", "draft_stream"]))
+  })
+
+  it("should keep the pile scope-exact when the host stream is not cached", async () => {
+    await seedConversation("conv_pad", "stream_pad")
+    await db.drafts.bulkAdd([
+      draftRow({ id: "draft_pad", scope: "stream:stream_pad" }),
+      draftRow({ id: "draft_pad_conv", scope: "board:reply:conv_pad", clientUpdatedAt: 2000 }),
+    ])
+
+    const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_pad"))
+    await waitFor(() => expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_pad"]))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(result.current.drafts.map((d) => d.id)).toEqual(["draft_pad"])
+    unmount()
+  })
+
+  it("should offer an own-scope draft when it carries only context refs", async () => {
+    await seedStream("stream_s")
+    await db.drafts.bulkAdd([
+      draftRow({
+        id: "draft_refs_only",
+        scope: "stream:stream_s",
+        contentJson: EMPTY_DOC,
+        contextRefs: [
+          {
+            refKind: "thread",
+            conversationId: null,
+            streamId: "stream_src",
+            fromMessageId: null,
+            toMessageId: null,
+            status: "ready",
+            fingerprint: null,
+            errorMessage: null,
+          },
+        ],
+      } as Partial<CachedDraft> & { id: string; scope: string }),
+    ])
+
+    await expectPile("stream:stream_s", ["draft_refs_only"])
   })
 
   it("holds membership while the picker is open, even as the home stream moves", async () => {
@@ -345,14 +364,11 @@ describe("restoreStashedDraftToComposer — id validated in the txn (INV-20)", (
     resetDraftResolutionGuard()
     const first = await upsertLoadedDraft(workspaceId, scope, { contentJson: makeDoc("body"), attachments: [] })
     await stashLoadedDraft(workspaceId, scope)
-    // A split ack re-keys the row between the caller's read and the restore txn.
     const live = await db.drafts.get(first.id)
     await migrateLocalDraftId(workspaceId, first.id, { ...live!, id: "draft_rekeyed", baseVersion: 4 })
 
     expect(await restoreStashedDraftToComposer(workspaceId, scope, first.id)).toBe(true)
 
-    // The pointer follows the migration — never the retired id, which would
-    // render an empty composer over an orphaned row.
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe("draft_rekeyed")
     expect(await db.drafts.get(first.id)).toBeUndefined()
   })
@@ -371,6 +387,32 @@ describe("navigate rows (openHref)", () => {
     await db.events.clear()
   })
 
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("should give a conversation row an openHref when its own composer is mounted", async () => {
+    await seedStream("stream_s")
+    await seedConversation("conv_c", "stream_s", { messageIds: ["msg_c"] })
+    await db.drafts.bulkAdd([draftRow({ id: "draft_conv", scope: "board:reply:conv_c" })])
+    vi.spyOn(draftComposerModule, "useMountedComposerScopes").mockReturnValue(new Set(["board:reply:conv_c"]))
+
+    const { result, unmount } = renderHook(() => useStashedDrafts(pileWorkspaceId, "stream:stream_s"))
+    await waitFor(() => expect(result.current.originByDraftId.get("draft_conv")).toBeDefined())
+
+    const origin = result.current.originByDraftId.get("draft_conv")
+    expect({
+      openHref: origin?.openHref,
+      openConversationId: origin?.openConversationId,
+      openCarriesDraft: origin?.openCarriesDraft,
+    }).toEqual({
+      openHref: `/w/${pileWorkspaceId}/s/stream_s?panel=conv:conv_c&stash=draft_conv`,
+      openConversationId: "conv_c",
+      openCarriesDraft: true,
+    })
+    unmount()
+  })
+
   it("gives a branch row a panel deep link to its PARENT conversation, with the stash param", async () => {
     await seedStream("stream_s")
     await seedStream("stream_tb", { type: "thread", rootStreamId: "stream_s", parentAnchorId: "msg_c" })
@@ -378,8 +420,6 @@ describe("navigate rows (openHref)", () => {
     await seedConversation("conv_branch", "stream_tb", { messageIds: ["msg_branch"] })
     await db.drafts.bulkAdd([
       draftRow({ id: "draft_branch", scope: "board:branch-reply:conv_branch" }),
-      // Control: an ordinary conversation row (no mounted composer) navigates
-      // nowhere — it restores in place.
       draftRow({ id: "draft_conv", scope: "board:reply:conv_c" }),
     ])
 

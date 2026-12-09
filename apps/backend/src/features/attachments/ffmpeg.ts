@@ -6,7 +6,6 @@ export interface MediaTools {
   ffprobePath: string
 }
 
-/** The input is readable but is not media ffmpeg can decode; retrying cannot help. */
 export class UndecodableMediaError extends Error {
   constructor(message: string) {
     super(message)
@@ -21,7 +20,6 @@ export function resolveMediaTools(): MediaTools | null {
   return { ffmpegPath, ffprobePath }
 }
 
-/** ffmpeg's fixed messages for input that matches no known format, or one outside the allowed list. */
 const UNDECODABLE_STDERR = /Invalid data found when processing input|Format not on whitelist/
 
 export interface RunResult {
@@ -39,7 +37,6 @@ async function readTail(stream: ReadableStream<Uint8Array>): Promise<string> {
   return tail.toString("utf8").trim()
 }
 
-/** The presigned input URL carries a live signature, so it never reaches error messages. */
 export async function runTool(
   cmd: string[],
   inputUrl: string,

@@ -62,7 +62,6 @@ describe("socket stream joins in one burst", () => {
         missing: denied,
       })
 
-      // The anchor message's own event can still be in the outbox when the rooms are joined.
       const delivered = new Promise<MessageCreated>((resolve) => {
         const onCreated = (event: MessageCreated) => {
           if (event.streamId !== thread.id) return

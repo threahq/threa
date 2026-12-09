@@ -9,18 +9,11 @@ import {
 
 const VIEWPORT = { width: 1024, height: 768 }
 
-// The ring stack as the browser lays it out: 320px wide, anchored 16px from the
-// bottom-right corner. One card is 72px tall, each extra card adds 80px.
 function ringStack(cards = 1, viewport = VIEWPORT): Rect {
   const height = cards * 72 + (cards - 1) * 8
   return { x: viewport.width - 16 - 320, y: viewport.height - 16 - height, width: 320, height }
 }
 
-// The floating square's interactive groups where its CSS puts them, so the unit
-// tests score the same shapes FloatingCallSquare measures at runtime: the whole
-// header band (grip, title and action pair are one drag surface), and (connected)
-// the centred controls row at the bottom or (joining) the PreJoinGate action block
-// centred in the body.
 const HEADER_HEIGHT = 45
 
 function headerBand(rect: Rect): Rect {
@@ -88,7 +81,6 @@ describe("resolveAvoidanceOffset", () => {
   it("stays put with no obstacle, no overlap, or a degenerate rect", () => {
     const ring = ringStack()
     expect(resolveAvoidanceOffset(ring, null, VIEWPORT)).toEqual({ x: 0, y: 0 })
-    // Clear of the ring by more than the gap.
     expect(resolveAvoidanceOffset(ring, connectedSquare({ x: 40, y: 40, width: 340, height: 320 }), VIEWPORT)).toEqual({
       x: 0,
       y: 0,
@@ -133,17 +125,11 @@ describe("resolveAvoidanceOffset", () => {
   })
 
   it("keeps every measured control group clear when nothing fits, over minimizing total overlap", () => {
-    // Reachable desktop layout: 640x500 viewport, expanded square parked in its
-    // clamped bottom-right home, three stacked ring cards. Every escape direction
-    // runs off-screen, so the fallback ranks clamped placements.
     const viewport = { width: 640, height: 500 }
     const square = connectedSquare({ x: 292, y: 172, width: 340, height: 320 })
     const stack = ringStack(3, viewport)
     expect(stack).toEqual({ x: 304, y: 252, width: 320, height: 232 })
 
-    // Clamped "left" (-296, 0) is the only placement that clears both groups:
-    // clamped "above" carries less total overlap but rides onto the header band,
-    // and staying put lies across the controls row.
     const offset = resolveAvoidanceOffset(stack, square, viewport)
     expect(offset).toEqual({ x: -296, y: 0 })
 
@@ -154,7 +140,6 @@ describe("resolveAvoidanceOffset", () => {
 
   it("stays on-screen with the least residual overlap when nothing fits", () => {
     const viewport = { width: 400, height: 400 }
-    // No protected groups, so the second-tier total-overlap ranking decides.
     const square = bare({ x: 40, y: 40, width: 320, height: 320 })
     const ring = { x: 60, y: 300, width: 320, height: 72 }
     const offset = resolveAvoidanceOffset(ring, square, viewport)

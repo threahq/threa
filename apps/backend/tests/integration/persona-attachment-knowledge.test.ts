@@ -16,21 +16,7 @@ import type { Persona } from "../../src/features/agents/persona-repository"
 import type { StreamContext } from "../../src/features/agents/context-builder"
 import { setupTestDatabase, withTestTransaction, withTransaction } from "./setup"
 
-/**
- * The builder returns a prompt split at its prompt-cache boundary; these
- * assertions are about the assembled prompt, so rejoin it.
- */
 const buildPrompt = (inputs: SystemPromptInputs) => joinSystemPrompt(buildSystemPrompt(inputs))
-
-/**
- * End-to-end proof of the persona-context-attachments prompt path against a real
- * database (not the mocked block fixtures in system-prompt.test.ts): seed the
- * three real rows a persona file produces — the `attachments` row, the
- * `persona_attachments` binding (via the real cap-guarded insert), and the
- * `attachment_extractions` row with known text — then read them back through the
- * real join (`listForPersonaWithContent`) and compose the actual system prompt.
- * The `## Knowledge` block must carry the filename and the extracted full text.
- */
 
 const persona: Persona = {
   id: "persona_test",
@@ -80,8 +66,6 @@ describe("persona context attachments → dispatch prompt (integration)", () => 
       const personaRowId = personaId()
       const creator = userId()
 
-      // Two persona files: one with extracted full text, one still pending (no
-      // extraction row) so the block's degrade-to-processing path is exercised.
       const runbookId = attachmentId()
       const pendingId = attachmentId()
       const runbookText = "STEP 1: rotate the key. STEP 2: redeploy. STEP 3: verify the health check."
@@ -101,7 +85,6 @@ describe("persona context attachments → dispatch prompt (integration)", () => 
         `)
       }
 
-      // Bind both through the real cap-guarded insert (advisory lock + position).
       const bindRunbook = await PersonaAttachmentRepository.insertBinding(client, {
         attachmentId: runbookId,
         workspaceId,
@@ -121,13 +104,11 @@ describe("persona context attachments → dispatch prompt (integration)", () => 
       })
       expect(bindPending!.position).toBe(1)
 
-      // Extraction landed only for the runbook.
       await client.query(sql`
         INSERT INTO attachment_extractions (id, attachment_id, workspace_id, content_type, summary, full_text)
         VALUES (${extractionId()}, ${runbookId}, ${workspaceId}, 'document', 'A short runbook.', ${runbookText})
       `)
 
-      // Read back through the REAL join and compose the REAL system prompt.
       const knowledge = await PersonaAttachmentRepository.listForPersonaWithContent(client, workspaceId, personaRowId)
       expect(knowledge.map((k) => k.filename)).toEqual(["runbook.md", "draft-notes.txt"])
       expect(knowledge[0]!.fullText).toBe(runbookText)
@@ -149,24 +130,15 @@ describe("persona context attachments → dispatch prompt (integration)", () => 
       expect(prompt).toContain("## Knowledge")
       expect(prompt).toContain("### runbook.md")
       expect(prompt).toContain(runbookText)
-      // The pending file still renders its heading and a processing note (never
-      // silently dropped, INV-11 spirit).
       expect(prompt).toContain("### draft-notes.txt")
       expect(prompt).toContain("(processing — content not yet available)")
-      // Position order: the runbook precedes the pending file.
       expect(prompt.indexOf("### runbook.md")).toBeLessThan(prompt.indexOf("### draft-notes.txt"))
-      // Sits in the stable prefix — after the base persona prompt, before context.
       expect(prompt.indexOf("Base system prompt")).toBeLessThan(prompt.indexOf("## Knowledge"))
       expect(prompt.indexOf("## Knowledge")).toBeLessThan(prompt.indexOf("## Context"))
     })
   })
 })
 
-/**
- * Behavior proofs for the persona_attachments binding against the REAL database —
- * the SQL-string unit tests can pass while the DB semantics are broken, so these
- * exercise the actual concurrency, workspace scoping, and no-op paths.
- */
 async function insertAttachmentRow(
   db: Parameters<typeof PersonaAttachmentRepository.insertBinding>[0],
   params: { id: string; workspaceId: string; personaId: string; uploadedBy: string; filename?: string }
@@ -184,9 +156,6 @@ async function insertAttachmentRow(
 
 describe("persona_attachments binding invariants (integration)", () => {
   test("concurrency: two adds at the cap boundary → exactly one binds, positions stay unique/dense", async () => {
-    // maxCount 2, one slot already taken → the two concurrent adds contend for the
-    // last slot. Committed data (advisory xact lock spans real transactions), so
-    // clean up explicitly afterwards.
     const workspaceId = newWorkspaceId()
     const personaRowId = personaId()
     const creator = userId()
@@ -226,7 +195,6 @@ describe("persona_attachments binding invariants (integration)", () => {
         ),
       ])
 
-      // Exactly one of the two contenders won the last slot.
       const winners = [a, b].filter((binding) => binding !== null)
       expect(winners).toHaveLength(1)
 
@@ -235,7 +203,6 @@ describe("persona_attachments binding invariants (integration)", () => {
         WHERE workspace_id = ${workspaceId} AND persona_id = ${personaRowId}
         ORDER BY position ASC
       `)
-      // Dense, unique positions: the seed at 0 and the single winner at 1.
       expect(rows.rows.map((row) => row.position)).toEqual([0, 1])
     } finally {
       await pool.query(sql`DELETE FROM persona_attachments WHERE workspace_id = ${workspaceId}`)
@@ -286,18 +253,6 @@ describe("persona_attachments binding invariants (integration)", () => {
   })
 })
 
-/**
- * End-to-end proof for F1 (knowledge-by-reference copy-on-attach) against the
- * real database: seed a CLEAN source attachment WITH an extraction row (and a
- * summary embedding), run the REAL `PersonaConfigService.attachFromExisting`
- * service path (only the S3 StorageProvider is an in-memory fake that records
- * `copyObject`), then compose the REAL system prompt and assert the persona now
- * carries the COPIED content. Proves the copy is independent: deleting the SOURCE
- * row leaves the persona's copy + its extraction (and embedding) intact.
- *
- * Uses committed data (the service opens its own transactions on the pool), so it
- * cleans up explicitly in `finally`.
- */
 describe("PersonaConfigService.attachFromExisting → copy-on-attach (integration)", () => {
   function inMemoryStorage() {
     const copied: Array<{ src: string; dest: string }> = []
@@ -327,8 +282,6 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
     } as never)
     const service = new PersonaConfigService({
       pool,
-      // Unbound source owned by the caller resolves via the uploader-only gate,
-      // so `tryAccess` is never reached (this stub is defensive, not exercised).
       streamService: { tryAccess: async () => null } as never,
       modelRegistry: {} as never,
       attachmentService,
@@ -350,7 +303,6 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
     const { service, attachmentService } = makeService(pool, storage)
 
     try {
-      // A workspace custom persona to attach to (real row via the repo layer).
       const personaRow = await withTransaction(pool, (client) =>
         PersonaRepository.insertWorkspacePersona(client, {
           workspaceId,
@@ -371,8 +323,6 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
         })
       )
 
-      // Seed the SOURCE: a CLEAN, unbound (uploader-readable), caller-owned file
-      // with fake bytes recorded in the DB, plus its extraction + a real embedding.
       await pool.query(sql`
         INSERT INTO attachments (
           id, workspace_id, stream_id, message_id, filename, mime_type, size_bytes,
@@ -398,18 +348,15 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
         sourceId
       )
 
-      // A ready copy with a real context mode (extraction was copied, not kicked).
       expect(item.processingStatus).toBe("ready")
       expect(item.contextMode).toBe("full")
       expect(item.id).not.toBe(sourceId)
       const copyId = item.id
 
-      // The S3 object was server-side copied source → the new key.
       expect(copied).toHaveLength(1)
       expect(copied[0]!.src).toBe(`${workspaceId}/${sourceId}/runbook.md`)
       expect(copied[0]!.dest).toBe(`${workspaceId}/${copyId}/runbook.md`)
 
-      // The copy row: uploader = caller, unbound (stream/message NULL), CLEAN.
       const copyRow = await pool.query<{
         uploaded_by: string
         stream_id: string | null
@@ -423,12 +370,10 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
         safety_status: "clean",
       })
 
-      // The copied extraction carries the content AND the embedding (no re-embed).
       const copyExtraction = await AttachmentExtractionRepository.findByAttachmentId(pool, workspaceId, copyId)
       expect(copyExtraction?.fullText).toBe(sourceText)
       expect(copyExtraction?.hasSummaryEmbedding).toBe(true)
 
-      // The REAL prompt path carries the copied content under the persona.
       const knowledge = await PersonaAttachmentRepository.listForPersonaWithContent(pool, workspaceId, personaRow.id)
       const prompt = buildPrompt({
         persona: { ...persona, id: personaRow.id, workspaceId, systemPrompt: "Base system prompt" },
@@ -447,7 +392,6 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
       expect(prompt).toContain("### runbook.md")
       expect(prompt).toContain(sourceText)
 
-      // INDEPENDENCE: delete the SOURCE row + its extraction; the copy survives.
       const sourceDeleted = await attachmentService.delete(workspaceId, sourceId)
       expect(sourceDeleted).toBe(true)
       const sourceGone = await pool.query(sql`SELECT 1 FROM attachments WHERE id = ${sourceId}`)

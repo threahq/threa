@@ -3,11 +3,6 @@ import * as SwitchPrimitives from "@radix-ui/react-switch"
 
 import { cn } from "@/lib/utils"
 
-/**
- * The on track is the functional control gold (3:1 or more against cards).
- * The off track is a mid grey (about 3.5:1 against cards in both themes) so an
- * off switch reads as a control, not an empty slot.
- */
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>

@@ -31,62 +31,22 @@ interface EventItemProps {
   event: StreamEvent
   workspaceId: string
   streamId: string
-  /** This message is the thread parent shown at the top of the thread panel */
   isThreadParent?: boolean
-  /** ID of message to highlight and scroll to */
   highlightMessageId?: string | null
-  /**
-   * True in views that suppress session cards (channels), where a message row
-   * carries the inline activity indicator instead.
-   */
   hideSessionCards?: boolean
-  /** Whether this event just arrived via socket (brief visual indicator) */
   isNew?: boolean
-  /** followUpIds cancelled within the loaded window — drives the scheduled card's cancelled state. */
   cancelledFollowUpIds?: Set<string>
-  /** Latest status patch per delegationId within the loaded window — drives the delegation card's state. */
   delegationStatusPatches?: Map<string, DelegationStatusChangedEventPayload>
-  /** Latest status-change EVENT per subagentId within the loaded window — drives the subagent card's state. */
   subagentStatusPatches?: Map<string, StreamEvent>
-  /**
-   * The authoritative run, for a surface whose window cannot hold that patch —
-   * the card pinned atop its own thread, opened by deep link. Used only when no
-   * patch is present.
-   */
   subagentRunFallback?: SubagentSummary
-  /**
-   * Set only when THIS stream is a subagent's thread: the run the thread was
-   * created for. Persona messages inside its window carry the model badge, so
-   * the reader can see which brain is talking.
-   */
   subagentThreadRun?: SubagentThreadRun | null
-  /** Latest status patch per bot-access requestId within the loaded window — drives the request card's state. */
   botAccessStatusPatches?: Map<string, BotAccessStatusChangedEventPayload>
-  /** Latest `decision:resolved` payload per decisionId within the loaded window — drives the decision card's state. */
   decisionStatusPatches?: Map<string, DecisionResolvedEventPayload>
-  /** Latest `call_ended` payload per callId within the loaded window — drives the call card's ended state. */
   callEndedPatches?: Map<string, CallEndedEventPayload>
-  /** True when the viewer is a stream member — gates the request card's Approve/Deny buttons. */
   viewerIsMember?: boolean
-  /** Defer non-critical per-message hydration until coordinated reveal completes */
   deferSecondaryHydration?: boolean
-  /**
-   * True when this event is a continuation of a same-author run (messages 2..N
-   * within 5 min). Message renderer collapses the header row and shows only a
-   * gutter time stamp. Runtime state (pending/failed/editing) may still force
-   * a full header in MessageEvent regardless.
-   */
   groupContinuation?: boolean
-  /**
-   * True when this event renders the first message in the stream. Drives the
-   * `<MessageContextBadge>` attachment-style chip on bag-attached scratchpads
-   * — only the opening message gets the breadcrumb.
-   */
   isFirstMessage?: boolean
-  /**
-   * Topic-revival annotation for the on-message provenance chip, when this
-   * message reopens a scattered conversation (channel/DM timelines only).
-   */
   revival?: ConversationRevival
   batch?: BatchTimelineState
 }
@@ -116,8 +76,6 @@ export function EventItem({
 }: EventItemProps) {
   const messageId = (event.payload as { messageId?: string })?.messageId
   const isHighlighted = highlightMessageId != null && messageId === highlightMessageId
-  // Cards deep-link by their event id (`?m=event_…`); they get the same flash the
-  // message path applies, on the wrapper since card renderers own no ring slot.
   const cardHighlightClass =
     highlightMessageId != null && event.id === highlightMessageId ? "animate-highlight-flash" : undefined
 
@@ -190,12 +148,6 @@ export function EventItem({
       )
 
     case "messages:moved": {
-      // Destination-side rows render no inline tombstone — the destination
-      // already shows the moved messages themselves, plus a per-message
-      // origin badge + "Show move details" context-menu entry. Short-
-      // circuiting here (rather than inside `MessagesMovedEvent`) avoids
-      // mounting the component at all on destination rows, so the
-      // tombstone's `useActors` subscription only runs where it's used.
       const movedPayload = event.payload as { destinationStreamId?: string }
       if (movedPayload.destinationStreamId === streamId) return null
       return (
@@ -246,8 +198,6 @@ export function EventItem({
     }
 
     case "delegation:status_changed":
-      // Patch, not a row: it advances the matching delegation card via
-      // delegationStatusPatches (collected in event-list) — renders nothing.
       return null
 
     case "subagent:created": {
@@ -267,8 +217,6 @@ export function EventItem({
     }
 
     case "subagent:status_changed":
-      // Patch, not a row: it advances the matching subagent card via
-      // subagentStatusPatches (collected in event-list) — renders nothing.
       return null
 
     case "bot_access:requested": {
@@ -303,13 +251,9 @@ export function EventItem({
     }
 
     case "decision:resolved":
-      // Patch, not a row: it resolves the matching decision card via
-      // decisionStatusPatches (collected in event-list) — renders nothing.
       return null
 
     case "bot_access:status_changed":
-      // Patch, not a row: it resolves the matching request card via
-      // botAccessStatusPatches (collected in event-list) — renders nothing.
       return null
 
     case "call_started": {
@@ -329,8 +273,6 @@ export function EventItem({
     }
 
     case "call_ended":
-      // Patch, not a row: it carries the end summary onto the matching call card
-      // via callEndedPatches (collected in event-list) — renders nothing itself.
       return null
 
     case "aside:anchored":
@@ -355,25 +297,19 @@ export function EventItem({
       )
 
     case "doc:edited":
-      // Lives in the doc stream's own log; no row.
       return null
 
     case "agent:follow_up_cancelled":
-      // Patch, not a row: it flips the matching scheduled card to "Cancelled"
-      // via cancelledFollowUpIds (collected in event-list), so it renders nothing
-      // itself — avoids a redundant second row for the same cancellation.
       return null
 
     case "reaction_added":
     case "reaction_removed":
-      // Reactions update the parent message in place, not rendered as separate items
       return null
 
     case "command_dispatched":
     case "command_progress":
     case "command_completed":
     case "command_failed":
-      // Command events are grouped and rendered in EventList, not here
       return null
 
     case "agent_session:started":
@@ -381,15 +317,12 @@ export function EventItem({
     case "agent_session:failed":
     case "agent_session:interrupted":
     case "agent_session:deleted":
-      // Agent session events are grouped and rendered in EventList, not here
       return null
 
     case "doc:activity":
-      // Doc activity rows are merged and rendered in EventList, not here
       return null
 
     default:
-      // Unknown event type - render as system event
       return (
         <div data-event-id={event.id}>
           <SystemEvent event={event} />

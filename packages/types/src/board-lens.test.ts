@@ -29,8 +29,6 @@ describe("matchesBoardLens", () => {
   it("mine accepts only the viewer's own posts (server-precomputed isMine)", () => {
     expect(matchesBoardLens(post({ isMine: true }), "mine")).toBe(true)
     expect(matchesBoardLens(post({ isMine: false }), "mine")).toBe(false)
-    // Mine narrows; it must not leak into the default home — `all` still takes an
-    // isMine:false post.
     expect(matchesBoardLens(post({ isMine: false }), "all")).toBe(true)
   })
 

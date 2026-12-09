@@ -1,12 +1,12 @@
 import { useState } from "react"
-import type { WorkspaceBootstrap } from "@threahq/types"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { usePreferences } from "@/contexts"
 import { useWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { ApiError } from "@/api/client"
+import type { CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
 
-function selectHasAnalytics(bootstrap: WorkspaceBootstrap): boolean {
+function selectHasAnalytics(bootstrap: CacheReadableWorkspaceBootstrap): boolean {
   return !!bootstrap.analytics
 }
 

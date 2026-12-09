@@ -7,14 +7,11 @@ import type { useStreamSearch } from "@/hooks/use-stream-search"
 
 interface StreamSearchBarProps {
   search: ReturnType<typeof useStreamSearch>
-  /** True while an out-of-window navigation is loading its event window */
   isNavigating: boolean
   onClose: () => void
-  /** Called when the active result changes (navigate to that message) */
   onNavigate: (messageId: string) => void
 }
 
-/** Debounce delay in milliseconds for auto-search on typing */
 const DEBOUNCE_MS = 300
 
 export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: StreamSearchBarProps) {
@@ -114,7 +111,6 @@ export function StreamSearchBar({ search, isNavigating, onClose, onNavigate }: S
         {hasQuery && !search.isSearching && search.hasSearched && search.matchCount === 0 && <span>No results</span>}
       </div>
 
-      {/* Navigation arrows: Up = older (prev), Down = newer (next) */}
       <div className="flex items-center gap-0.5 shrink-0">
         <Button
           variant="ghost"

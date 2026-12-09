@@ -1,14 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
 import { deleteAllStreams, setupTestDatabase } from "./setup"
-import {
-  AgentSessionRepository,
-  SessionStatuses,
-  failSessionWithLifecycle,
-  withCompanionSession,
-} from "../../src/features/agents"
+import { AgentSessionRepository, failSessionWithLifecycle, withCompanionSession } from "../../src/features/agents"
 import { streamId, workspaceId, personaId, messageId, sessionId, stepId, userId } from "../../src/lib/id"
-import { AgentStepTypes, type AgentToolEffect } from "@threahq/types"
+import { AgentStepTypes, type AgentToolEffect, AgentSessionStatuses } from "@threahq/types"
 
 const MEMO_EFFECT: AgentToolEffect = { kind: "memo", label: "Deploy runbook", target: "memo_01" }
 const SETTINGS_EFFECT: AgentToolEffect = {
@@ -103,13 +98,6 @@ describe("session lifecycle payloads carry the turn's effects", () => {
   })
 })
 
-/**
- * The crash path. A turn's steps commit as it runs, but if the process dies
- * before the completion phase, the in-process emitter never fires and the
- * orphan sweeper writes the terminal event instead. A settings write has no
- * bespoke timeline card to fall back on, so effects missing here means the
- * write is permanently invisible in the conversation.
- */
 describe("an orphaned session's terminal event carries its effects", () => {
   let pool: Pool
 
@@ -147,7 +135,7 @@ describe("an orphaned session's terminal event carries its effects", () => {
       streamId: testStreamId,
       personaId: testPersonaId,
       triggerMessageId: testTriggerMessageId,
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
 
     const writtenStepId = stepId()

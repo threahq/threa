@@ -39,11 +39,8 @@ export interface ComposeBridgeDeps {
   slack: SlackAppConfig
   channelAllowlist: ChannelAllowlist
   target: IngestTarget
-  /** This service's public origin: the OAuth redirect and the cookie scheme follow it. */
   publicUrl: string
-  /** Memory's public origin, which a `memory connect` finish page must have; null turns `/slack/connect` off. */
   memoryPublicUrl: string | null
-  /** Slack's API origin; only tests set it, to a fake. */
   slackBaseUrl?: string
 }
 
@@ -51,10 +48,6 @@ export interface ComposedBridge {
   app: Express
   queue: QueueManager<BridgeJobDataMap>
   reconciler: Reconciler
-  /**
-   * Migrates, takes the conversations off the allowlist out of memory, then starts the queue, the reconcile cron, queue
-   * retention and, with an app-level token, the Socket Mode connection.
-   */
   start: () => Promise<void>
   stop: () => Promise<void>
 }
@@ -63,9 +56,6 @@ export function composeBridge(deps: ComposeBridgeDeps): ComposedBridge {
   const { pool, slack, target, channelAllowlist } = deps
   const tenantId = slack.tenantId
 
-  // Events on up to four tokens, history work on one. A token still runs the jobs it claimed side by side, so two
-  // history walks can overlap; their cursor writes are compare-and-set.
-  // 5 s doubling to the 5-minute cap: twelve event retries span about 35 minutes, longer than a memory redeploy.
   const queue = new QueueManager<BridgeJobDataMap>({
     pool,
     queueRepository: QueueRepository,

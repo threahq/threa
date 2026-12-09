@@ -1,32 +1,12 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
-/**
- * The result of a compaction probe: the greatest message_created event above a
- * member's watermark such that EVERY message from just-above-watermark up to and
- * including it is in the overlay. `null` when the first message above the
- * watermark isn't covered (nothing to absorb).
- */
 export interface CompactionTarget {
   eventId: string
   sequence: bigint
 }
 
-/**
- * Data access for the sparse read overlay (`stream_member_message_reads`) —
- * individually-read messages above a (stream, member) watermark. Every method
- * is a composable primitive (INV-27); the ordering/transaction guarantees live
- * in the sparse-read application core, not here.
- */
 export const SparseReadRepository = {
-  /**
-   * Bulk-insert overlay rows for `messageIds`, resolving each message's
-   * `event_id`/`sequence` from its `message_created` event in `streamId` via the
-   * unnest-join on `payload->>'messageId'` (the move flow's house pattern). Ids
-   * with no message_created event in the stream are silently dropped (the join
-   * yields no row). `ON CONFLICT DO NOTHING` (INV-20/56) — concurrent double
-   * apply is idempotent.
-   */
   async insertReads(
     db: Querier,
     params: { workspaceId: string; streamId: string; memberId: string; messageIds: string[] }
@@ -45,7 +25,6 @@ export const SparseReadRepository = {
     `)
   },
 
-  /** Remove specific overlay rows by (stream, member, messageIds). */
   async deleteReads(
     db: Querier,
     workspaceId: string,
@@ -61,7 +40,6 @@ export const SparseReadRepository = {
     `)
   },
 
-  /** The overlay message ids for one (stream, member), ascending by sequence. */
   async listOverlayIds(db: Querier, workspaceId: string, streamId: string, memberId: string): Promise<string[]> {
     const result = await db.query<{ message_id: string }>(sql`
       SELECT message_id FROM stream_member_message_reads
@@ -71,11 +49,6 @@ export const SparseReadRepository = {
     return result.rows.map((r) => r.message_id)
   },
 
-  /**
-   * Overlay message ids for one member across many streams — the bootstrap
-   * `readMessageIds` map in a single batch. Streams with no overlay row are
-   * absent from the map (the caller omits empty streams anyway).
-   */
   async listOverlayIdsForMember(
     db: Querier,
     workspaceId: string,
@@ -97,7 +70,6 @@ export const SparseReadRepository = {
     return map
   },
 
-  /** Prune overlay rows at or below `sequence` — the watermark-advance invariant. */
   async pruneAtOrBelow(
     db: Querier,
     workspaceId: string,
@@ -112,11 +84,6 @@ export const SparseReadRepository = {
     `)
   },
 
-  /**
-   * Delete overlay rows at or above `sequence` — mark-unread's inverse. Regressing
-   * to before message M means M and everything after it is unread, so overlay rows
-   * for messages at/after M contradict the intent and are dropped.
-   */
   async deleteAtOrAbove(
     db: Querier,
     workspaceId: string,
@@ -131,7 +98,6 @@ export const SparseReadRepository = {
     `)
   },
 
-  /** Wipe all overlay rows for a member across the given streams (mark-all-as-read). */
   async deleteAllForStreams(db: Querier, workspaceId: string, memberId: string, streamIds: string[]): Promise<void> {
     if (streamIds.length === 0) return
     await db.query(sql`
@@ -140,14 +106,6 @@ export const SparseReadRepository = {
     `)
   },
 
-  /**
-   * The compaction target for (stream, member, watermarkSeq): the greatest
-   * message_created event W such that every message with `watermarkSeq < sequence
-   * <= W` is in the overlay. A window `bool_and(covered)` over ascending sequence
-   * flips false at the first uncovered message and stays false, so the last row
-   * still `true` is exactly W. `null` when the first message above the watermark
-   * isn't covered (no absorbable run).
-   */
   async findCompactionTarget(
     db: Querier,
     workspaceId: string,
@@ -199,14 +157,6 @@ export const SparseReadRepository = {
     return row ? { eventId: row.event_id, sequence: BigInt(row.sequence) } : null
   },
 
-  /**
-   * The end of the contiguous run of soft-deleted messages immediately above
-   * `afterSeq`, or null when the first message above it is alive (or none
-   * exists). The compaction window is bounded by the overlay's max sequence, so
-   * a deleted run ABOVE the last overlay row escapes it — this probe lets the
-   * watermark absorb that trailing dead water too. A missing `messages` row
-   * counts as alive (conservative: stops the run).
-   */
   async findTrailingDeletedRunEnd(
     db: Querier,
     workspaceId: string,
@@ -238,7 +188,6 @@ export const SparseReadRepository = {
     return row ? { eventId: row.event_id, sequence: BigInt(row.sequence) } : null
   },
 
-  /** Overlay row count for one (stream, member). */
   async countOverlay(db: Querier, workspaceId: string, streamId: string, memberId: string): Promise<number> {
     const result = await db.query<{ count: string }>(sql`
       SELECT COUNT(*)::text AS count FROM stream_member_message_reads
@@ -247,13 +196,6 @@ export const SparseReadRepository = {
     return parseInt(result.rows[0].count, 10)
   },
 
-  /**
-   * Rehome overlay rows for moved messages: refresh `stream_id`, `event_id`, and
-   * `sequence` to the destination values. Runs AFTER the move relocated the
-   * `message_created` rows, so the destination stream_events already carry the new
-   * sequence; the join reads it back. Every member's overlay row for a moved
-   * message follows the message.
-   */
   async rehomeReads(
     db: Querier,
     params: { workspaceId: string; sourceStreamId: string; destinationStreamId: string; messageIds: string[] }

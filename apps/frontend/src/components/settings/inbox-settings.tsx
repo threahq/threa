@@ -83,18 +83,10 @@ const BOARD_MASS_BADGE_CHOICES: Record<BoardMassBadge, string> = {
   off: "None",
 }
 
-/**
- * Board home: the lens or saved view the bare `/board` lands on. Selecting a lens
- * clears any saved-view home (so the landing actually lands there); selecting a
- * view leaves the lens as the fallback for a stale/deleted view. Mirrors the pins
- * in the board's own lens menu.
- */
 function BoardHomeSetting({ workspaceId }: { workspaceId: string }) {
   const { preferences, updatePreferences } = usePreferences()
   const { data: views } = useBoardViews(workspaceId)
   const boardDefaultLens = parseLensParam(preferences?.boardDefaultLens ?? null)
-  // The resolved home view's id, or null when the home is a lens (or the stored id
-  // no longer resolves) — land on the lens then.
   const activeViewId = useBoardHome(workspaceId).view?.id ?? null
   const value = activeViewId ? `view:${activeViewId}` : `lens:${boardDefaultLens}`
 
@@ -198,7 +190,6 @@ export function BoardSettings() {
         min={BOARD_CARD_COLLAPSE_AT_HEIGHT_MIN}
         max={BOARD_CARD_COLLAPSE_AT_HEIGHT_MAX}
         unit="px"
-        // A collapsed card can't be taller than the height that collapses it.
         onCommit={(atHeight) =>
           void updatePreferences({
             boardCardCollapseEnabled: true,

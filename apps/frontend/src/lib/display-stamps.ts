@@ -1,10 +1,6 @@
 import { serializeToMarkdown } from "@threahq/prosemirror"
 import type { JSONContent } from "@threahq/types"
 
-/**
- * Attrs a node view writes back once its display data resolves. They never
- * change what the content says or points at, so asks and consent ignore them.
- */
 export const DISPLAY_STAMP_ATTRS = {
   sharedMessage: ["authorName", "authorId", "actorType"],
   inAppLink: ["name"],
@@ -23,7 +19,6 @@ function stampedAttrsOf(type: unknown): readonly string[] | undefined {
     : undefined
 }
 
-/** Equal for two contents that differ only in display stamps. */
 export function contentSignature(content: JSONContent): string {
   return JSON.stringify(content, function (this: JSONContent, key: string, value: unknown) {
     const stamped = key === "attrs" ? stampedAttrsOf(this.type) : undefined
@@ -32,7 +27,6 @@ export function contentSignature(content: JSONContent): string {
   })
 }
 
-/** Markdown for deciding whether an edit changed a message: stamps and trailing blank lines don't count. */
 export function unstampedMarkdown(content: JSONContent): string {
   return serializeToMarkdown(JSON.parse(contentSignature(content)) as JSONContent).trim()
 }

@@ -1,7 +1,6 @@
 import type { SavedSuggestionView } from "@threahq/types"
 import type { SavedSuggestion } from "./repository"
 
-/** Map a persisted suggestion to its wire shape (ISO timestamps). */
 export function toSuggestionView(row: SavedSuggestion): SavedSuggestionView {
   return {
     id: row.id,

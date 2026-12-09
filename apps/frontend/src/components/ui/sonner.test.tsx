@@ -34,8 +34,6 @@ describe("Toaster", () => {
 
     vi.spyOn(useMobileModule, "useIsMobile").mockImplementation(() => mockState.isMobile)
 
-    // Replace the Toaster from sonner with a mock that renders a structured
-    // DOM we can interact with, using the current mockState.toasts snapshot.
     const MockSonner = React.forwardRef<HTMLElement, { id?: string; position?: string; className?: string }>(
       function MockSonner(props, ref) {
         const defaultPosition = props.position ?? "bottom-right"
@@ -85,8 +83,6 @@ describe("Toaster", () => {
       toasts: mockState.toasts,
     })) as unknown as typeof sonnerModule.useSonner)
 
-    // `toast` is a callable with methods — we only need dismiss() for these tests.
-    // Replace the getter with an object shaped like the minimum sonner API we use.
     const mockToast = {
       dismiss: mockState.dismissToast,
     } as unknown as typeof sonnerModule.toast

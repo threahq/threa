@@ -274,7 +274,7 @@ describe("InvocationControlManager", () => {
     const cancelled = mock(() => {})
     let updateSignal: AbortSignal | undefined
     const { manager, requests } = setup(async () => active(3, "three"))
-    const handle = manager.observe(
+    manager.observe(
       params(async (_update, signal) => {
         updateSignal = signal
         await gate.promise

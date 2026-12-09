@@ -44,7 +44,6 @@ async function rowIds(streamId: string): Promise<string[]> {
   return (await streamRows(streamId)).map((row) => row.id)
 }
 
-/** Counts readwrite IndexedDB transactions opened — a nested Dexie transaction reuses its parent's. */
 function countReadwriteTransactions(): () => number {
   const spy = vi.spyOn(getActiveDb().core, "transaction")
   return () => spy.mock.calls.filter((call) => call[1] === "readwrite").length
@@ -52,7 +51,6 @@ function countReadwriteTransactions(): () => number {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Mirrors the gate's live path: handlers run without the emitter awaiting them. */
 function createSource() {
   const handlers = new Map<string, Set<(payload: unknown) => unknown>>()
   return {

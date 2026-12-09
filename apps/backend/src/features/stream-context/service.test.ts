@@ -187,7 +187,6 @@ describe("StreamContextService.list", () => {
       id: "sctx_2",
     })
     expect(second.items.map((item) => item.key)).toEqual(["c"])
-    // Counts are whole-scope and first-page only — later pages omit them.
     expect(second.counts).toBeNull()
     expect(counts).not.toHaveBeenCalled()
   })

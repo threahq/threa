@@ -11,10 +11,6 @@ export interface SealedJson extends Record<string, unknown> {
   ciphertext: string
 }
 
-/**
- * `keyLabel` separates the keys derived from one secret; `aad` binds a ciphertext to its owner, so a payload copied to
- * another row does not open.
- */
 export interface SealContext {
   secret: string
   keyLabel: string

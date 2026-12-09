@@ -68,7 +68,6 @@ test("ready build B applies in one reload", async ({ page }) => {
   await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), button.click()])
   await expect.poll(() => fixtureVersion(page), { timeout: SW_SETTLE_TIMEOUT }).toBe("B")
   expect(reloads).toHaveLength(1)
-  // A hard-reset fallback also lands on B, but it deletes every cache.
   expect(await hasCustomCache(page, "threa-test-domain")).toBe(true)
 })
 
@@ -119,10 +118,6 @@ for (const failure of ["interrupted", "corrupted"] as const) {
     await controlApi.setLatest("B")
     await requestUpdate(page)
 
-    // A failed install ends `redundant`; how long the browser then keeps
-    // pointing `installing` at that dead worker is its own business, and
-    // Firefox takes longer than Chromium. What must hold is that B never
-    // reaches `waiting` and the install stops being live.
     await expect
       .poll(
         () =>

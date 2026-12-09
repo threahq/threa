@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { JSONContent } from "@threahq/types"
-import { contextRowsForMessage } from "./extract"
+import { contextRowsForMessage, contextSnippet } from "./extract"
 
 const OCCURRED_AT = new Date("2026-07-20T10:00:00.000Z")
 
@@ -27,6 +27,12 @@ function run(overrides: Partial<Parameters<typeof contextRowsForMessage>[0]> = {
     ...overrides,
   })
 }
+
+describe("contextSnippet", () => {
+  it("should cut the snippet on a code point when an emoji straddles the length limit", () => {
+    expect(contextSnippet(`${"a".repeat(119)}😀tail`)).toBe(`${"a".repeat(119)}😀…`)
+  })
+})
 
 describe("contextRowsForMessage", () => {
   it("takes links from contentJson, not from the markdown", () => {

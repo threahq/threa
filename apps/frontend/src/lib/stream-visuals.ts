@@ -9,15 +9,8 @@ export const VISIBILITY_LABELS: Record<Visibility, string> = {
   private: "Private",
 }
 
-/**
- * The leading visual for a stream type — glyph + tile tint. The single source of
- * truth shared by the sidebar row (`StreamItem`) and the board card so the two
- * can't drift: a DM shows the peer avatar over this tile, everything else shows
- * the glyph. Colors mirror the sidebar's original per-type mapping.
- */
 export interface StreamTypeVisual {
   Icon: LucideIcon
-  /** Tailwind classes for the icon tile: background tint + icon color. */
   tileClassName: string
 }
 

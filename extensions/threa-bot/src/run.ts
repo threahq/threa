@@ -19,14 +19,9 @@ const MENTION_RUNTIME_KIND = "custom"
 const MENTION_POLL_MS = 30_000
 const MENTION_PRESENCE_MS = 20_000
 const CLAIM_TTL_SECONDS = 120
-// Stop work this long before the lease's server-side expiry (one renew
-// interval), so a claim never runs past the point another runtime could take it.
 const LEASE_SAFETY_MS = Math.floor((CLAIM_TTL_SECONDS * 1000) / 3)
 const STEP_FLUSH_MS = 1_000
 const MAX_STEPS_PER_FLUSH = 50
-// Trace is best effort: with the socket down every frame is an HTTP request,
-// so the queue is bounded (oldest lines drop) and the end-of-turn flush gets a
-// deadline rather than holding the reply.
 const MAX_PENDING_STEPS = 500
 const FINAL_FLUSH_DEADLINE_MS = 5_000
 
@@ -36,19 +31,13 @@ export interface RunDeps {
   log: (line: string) => void
 }
 
-/**
- * Credentials come from, in order: the environment, `--config`, and the file
- * `threa-bot connect` wrote. A missing key points at `connect` rather than at
- * env vars, since that is the one-command path.
- */
+/** Credential precedence: environment, then `--config`, then the file `threa-bot connect` wrote. A missing key error points at `connect`. */
 export function resolveConfig(args: RunArgs, deps: RunDeps): RemoteSessionConfig {
   const storedPath = defaultConfigPath(deps.env)
   let file: ReturnType<typeof readStoredConfig> | ReturnType<typeof parseConfigFile> | undefined
   if (args.config) {
     file = parseConfigFile(readFileSync(args.config, "utf8"))
   } else if (!(deps.env.THREA_API_KEY && deps.env.THREA_WORKSPACE_ID)) {
-    // Only consulted when the environment does not carry credentials, and a
-    // damaged file is reported rather than fatal: `connect` rewrites it.
     try {
       file = readStoredConfig(storedPath)
     } catch (error) {
@@ -56,9 +45,6 @@ export function resolveConfig(args: RunArgs, deps: RunDeps): RemoteSessionConfig
     }
   }
   const prefix = args.name ?? basename(args.command[0] ?? "bot")
-  // `--session` widens the identity seed so several sessions share a directory,
-  // each with its own scratchpad; the same name resumes the same one. These are
-  // file-level defaults, so THREA_INSTANCE_ID etc. still win.
   const sessionOverrides = args.session
     ? {
         instanceId: deriveStableId("bot", `${hostname()}:${deps.cwd}:${args.session}`),
@@ -76,19 +62,11 @@ export function resolveConfig(args: RunArgs, deps: RunDeps): RemoteSessionConfig
   return loaded.config
 }
 
-/**
- * Batches a command's stderr lines into trace steps: one frame per line, at
- * most one flush a second, so a chatty agent does not fire a socket frame per
- * line while a quiet one still shows up promptly.
- */
+/** Batches stderr lines into trace steps, one step per line, flushed at most once a second. */
 export class StepBatcher {
   private readonly pending = new Map<string, StepFrame[]>()
   private readonly senders = new Map<string, (frames: StepFrame[]) => Promise<unknown>>()
   private timer: ReturnType<typeof setTimeout> | undefined
-  // One drain for the whole process: with the socket down each frame is an
-  // HTTP request, so a turn that leaves a send stuck must not let the next
-  // turn start another. Pushes only add to `pending`; `finish` drops a turn's
-  // leftovers at its deadline and closes it to further lines.
   private draining: Promise<void> | undefined
 
   constructor(
@@ -141,10 +119,8 @@ export class StepBatcher {
   }
 
   /**
-   * The end of a turn: wait for its lines to go out, up to the deadline; what
-   * has not gone by then is dropped and reported, and the turn takes no more.
-   * A send still in flight (this turn's or an earlier one's) finishes on its
-   * own; nothing new starts for this turn.
+   * Waits for the turn's lines to go out, up to the deadline; the rest is dropped and reported, and the
+   * turn accepts no more. A send already in flight still finishes.
    */
   async finish(invocationId: string, deadlineMs = FINAL_FLUSH_DEADLINE_MS): Promise<void> {
     const queue = this.pending.get(invocationId)
@@ -168,7 +144,6 @@ export class StepBatcher {
   }
 }
 
-/** The agent runs with the operator's environment minus the bot key: its stderr becomes visible trace. */
 function agentEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([key]) => key !== "THREA_API_KEY"))
 }
@@ -200,7 +175,6 @@ export async function runScratchpad(args: RunArgs, deps: RunDeps): Promise<void>
     },
     delegate: {
       deliverTurn: async (turn) => {
-        // Resolve on hand-off; the reply lands when the command exits.
         void execute(turn.invocationId, turn.content, {
           THREA_INVOCATION_ID: turn.invocationId,
           THREA_STREAM_ID: turn.streamId,
@@ -232,8 +206,6 @@ export async function runScratchpad(args: RunArgs, deps: RunDeps): Promise<void>
     if (!result.ok) deps.log(`reply failed: ${result.message}`)
   }
 
-  // Kill the agent command before the session closes its turns: the child is
-  // in its own process group, so the signal that stops threa-bot never reaches it.
   wireLifecycle(
     {
       shutdown: async () => {
@@ -261,8 +233,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
   let draining = false
   let stopped = false
   let activeDrain: Promise<void> | undefined
-  // Which claim owns the running command: a renewal that resolves late, after
-  // its own turn ended, must not interrupt the next one.
   let turnGeneration = 0
   const steps = new StepBatcher({
     onError: (invocationId, error) =>
@@ -313,7 +283,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
         })
         if (!invocation) return
         if (stopped) {
-          // Claimed while shutting down: hand it back rather than start work nobody will finish.
           await client
             .fail(invocation.id, {
               instanceId,
@@ -324,12 +293,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
           return
         }
         const turn = ++turnGeneration
-        // A claim the server no longer knows has nowhere to reply; stop the work.
-        // The same goes for a lease the server has not confirmed recently: the
-        // watchdog trips one renew interval before the lease can expire,
-        // measured from the server's own expiry (the claim response, then each
-        // renewal's start time), because after expiry another runtime may
-        // already be running the same invocation.
         let claimLost = false
         let leaseDeadline = new Date(invocation.claimExpiresAt).getTime() - LEASE_SAFETY_MS
         const loseClaim = (why: string) => {
@@ -352,9 +315,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
                 CLAIM_TTL_SECONDS
               ))
             } catch (error) {
-              // The transport contains its own failures; this is the boundary
-              // that keeps a surprise from becoming an unhandled rejection. An
-              // unconfirmed lease is what the watchdog is for.
               deps.log(`renew ${invocation.id} failed: ${error instanceof Error ? error.message : error}`)
             }
             if (turn !== turnGeneration) return
@@ -391,7 +351,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
           await steps.finish(invocation.id)
           if (claimLost) continue
           if (stopped && !outcome.ok && outcome.reason === "interrupted") {
-            // Shutdown cut the command; the mention is not answered, say so.
             await client.fail(invocation.id, {
               instanceId,
               claimToken: invocation.claimToken,
@@ -427,8 +386,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
     }
   }
 
-  // Declared before the lifecycle wiring: a signal during start-up must find
-  // them, even if still unset.
   let backstop: ReturnType<typeof setInterval> | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   const shutdown = async (): Promise<void> => {
@@ -436,7 +393,6 @@ export async function runMentions(args: RunArgs, deps: RunDeps): Promise<void> {
     clearInterval(backstop)
     clearInterval(heartbeat)
     await runtime.shutdown()
-    // Let the drain report the interrupted claim before the transport goes.
     if (activeDrain) {
       await Promise.race([activeDrain, new Promise((resolve) => setTimeout(resolve, FINAL_FLUSH_DEADLINE_MS))])
     }

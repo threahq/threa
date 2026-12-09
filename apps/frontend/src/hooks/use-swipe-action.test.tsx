@@ -107,16 +107,12 @@ describe("useSwipeAction", () => {
       result.current.handlers.onTouchMove(touchEvent(target, 110, 100))
     })
 
-    // Mid-swipe the message is shifted left.
     expect(target.style.getPropertyValue("--swipe-x")).toBe("-90px")
 
     act(() => {
-      // The browser/OS takes over the gesture and fires touchcancel
-      // instead of touchend.
       result.current.handlers.onTouchCancel()
     })
 
-    // Offset must reset so the message does not stay stuck shifted left.
     expect(target.style.getPropertyValue("--swipe-x")).toBe("")
     expect(result.current.isSwiping).toBe(false)
     expect(result.current.isLocked).toBe(false)

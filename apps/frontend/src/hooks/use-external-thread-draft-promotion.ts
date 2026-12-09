@@ -13,11 +13,6 @@ interface ExternalThreadDraftPromotionOptions {
   onPromoted: (threadId: string) => void
 }
 
-/**
- * Preserve a live draft when another actor materializes its thread first.
- * The loaded row keeps its identity while its scope and pointer move; stash
- * siblings then follow through the same lineage-safe scope update.
- */
 export function useExternalThreadDraftPromotion({
   workspaceId,
   isDraft,
@@ -29,8 +24,6 @@ export function useExternalThreadDraftPromotion({
 }: ExternalThreadDraftPromotionOptions): void {
   const syncEngine = useOptionalSyncEngine()
   const promotionRef = useRef<string | null>(null)
-  // The relocation below outlives a panel the user closes mid-flight; its
-  // navigation must not reopen what they just closed.
   const unmountedRef = useRef(false)
   useEffect(() => {
     unmountedRef.current = false
@@ -46,7 +39,6 @@ export function useExternalThreadDraftPromotion({
 
     void (async () => {
       try {
-        // Flush also cancels the composer's armed debounce before relocation.
         await flushDraft({ keepEmpty: true })
         const fromScope = draftThreadScope(anchorId)
         const toScope = draftStreamScope(externalThreadId)

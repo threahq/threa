@@ -25,10 +25,6 @@ export function BudgetControlsPanel({
   workspaceId: string
   budget: AIBudgetConfig | null
   nextReset: string
-  /**
-   * The zone the dashboard's month window is drawn in. Keys the budget mutation
-   * to the same cached response the page reads, and names the reset date.
-   */
   reportingTimezone: string
   metrics: BudgetMetrics
   localBudget: string
@@ -78,9 +74,7 @@ export function BudgetControlsPanel({
   }
 
   const resetDate = new Date(nextReset)
-  // The reset lands on the reporting zone's month boundary, so it is named in
-  // that zone — device-local would contradict the cycle the hero just drew.
-  // Identical in the default mode, where the reporting zone is the device's.
+  // eslint-disable-next-line threa/dates-via-lib-dates -- frozen: forced en-US in the reporting timezone; lib/dates would change the text (deferred)
   const resetDateStr = resetDate.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",

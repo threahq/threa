@@ -14,7 +14,6 @@ export const jsonParser: TextParser = {
     try {
       parsed = JSON.parse(content)
     } catch {
-      // Invalid JSON - treat as plain text
       return {
         format: "json",
         sections: [],
@@ -43,7 +42,7 @@ export const jsonParser: TextParser = {
             type: "rows",
             path: `${i}-${end - 1}`,
             title: `Items ${i}-${end - 1}`,
-            startLine: 0, // JSON arrays don't map cleanly to lines
+            startLine: 0,
             endLine: totalLines,
           })
         }

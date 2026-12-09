@@ -7,7 +7,6 @@ import { formatDisplayDate, formatTime, formatRelativeTime, formatFullDateTime }
 import * as hooksModule from "@/hooks"
 
 describe("RelativeTime", () => {
-  // Fixed to Sunday, June 15, 2025 at 12:00:00 UTC
   const fixedNow = new Date("2025-06-15T12:00:00Z")
 
   beforeEach(() => {
@@ -27,22 +26,18 @@ describe("RelativeTime", () => {
   })
 
   it("should show just time for same day", () => {
-    // 30 minutes ago, same day
     const sameDay = new Date("2025-06-15T11:30:00Z")
     render(<RelativeTime date={sameDay} />)
-    // Time format depends on locale, just check it contains digits
     expect(screen.getByText(/\d{1,2}:\d{2}/)).toBeInTheDocument()
   })
 
   it("should show 'yesterday' with time for yesterday", () => {
-    // Yesterday at 15:20
     const yesterday = new Date("2025-06-14T15:20:00Z")
     render(<RelativeTime date={yesterday} />)
     expect(screen.getByText(/yesterday/i)).toBeInTheDocument()
   })
 
   it("should show day name with time for dates within the last week", () => {
-    // Thursday (3 days ago from Sunday)
     const thursday = new Date("2025-06-12T10:30:00Z")
     render(<RelativeTime date={thursday} />)
     expect(screen.getByText(/Thursday/i)).toBeInTheDocument()
@@ -75,7 +70,6 @@ describe("RelativeTime tooltip", () => {
       formatRelative: (date: Date, now?: Date) => formatRelativeTime(date, now),
       formatFull,
     } as unknown as ReturnType<typeof hooksModule.useFormattedDate>)
-    // jsdom never matches `:hover`; stand in for the browser hit-testing the pointer.
     vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
       return selector === ":hover" || nativeMatches.call(this, selector)
     })

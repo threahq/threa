@@ -41,6 +41,12 @@ describe("findInternalSyntax", () => {
 That shouldn't have been sent.`
     expect(findInternalSyntax(content)).toBeNull()
   })
+
+  test("should reject tool-call markup when a stray backtick run precedes it on the same line", () => {
+    expect(
+      findInternalSyntax('Run `bun test then <invoke name="workspace_research"> and check `notes` after')
+    ).toContain("tool-call markup")
+  })
 })
 
 describe("findInternalSyntax code-quoting forms", () => {
@@ -64,10 +70,6 @@ describe("composeOutputValidator", () => {
 })
 
 describe("stripEchoedPointerTag", () => {
-  // Reported 2026-07-27: the THINKING step opened with the conversation-history
-  // annotation the model had been fed, so the trace read as if Ariadne were
-  // re-processing an older message. The committed reply was already clean —
-  // `findInternalSyntax` covers that surface and this one had no guard at all.
   test("drops a leading pointer tag the model echoed back", () => {
     expect(
       stripEchoedPointerTag("[msg:msg_01ABC author:member_9]'s theme is already dark, so no change was made.")

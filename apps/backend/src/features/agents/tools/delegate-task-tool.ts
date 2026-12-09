@@ -33,8 +33,6 @@ const DelegateTaskSchema = z.object({
     ),
 })
 
-export type DelegateTaskInput = z.infer<typeof DelegateTaskSchema>
-
 const PROMPT_BLOCK = `## Delegating tasks
 
 Use \`delegate_task\` when the user describes work that is long-horizon, code-heavy, or local-filesystem-shaped — implementing a feature, fixing a bug in their repo, running a migration, batch-editing files. Do NOT attempt such work in this session: sessions are minutes-bounded; anything longer is a delegation to the user's own local agent (which has their repo, their tools, and their credentials).
@@ -45,13 +43,6 @@ Use \`delegate_task\` when the user describes work that is long-horizon, code-he
 - Set expectations honestly: the card does not run by itself. Tell the user it waits for someone with a local coding agent (or a Threa API key) to pick it up, and that they can mark it done from the card if the work happens outside the API.
 - Offer delegation when it fits; don't delegate trivia the user just wants answered in chat.`
 
-/**
- * Compile a hand-off into a durable, lifecycle-tracked delegation (roadmap
- * 5.1). This is the half of the job where Threa has the better context — the
- * turn assembles the brief from workspace knowledge; the user's local agent
- * executes it. Identity, the source-conversation anchor, and the invoking
- * user's access reach are bound by the caller; the tool supplies only content.
- */
 export function createDelegateTaskTool(deps: DelegateTaskToolDeps) {
   return defineAgentTool({
     name: AgentToolNames.DELEGATE_TASK,

@@ -70,7 +70,7 @@ function stubSidebarContexts() {
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
 }
 
-function renderList(streams: StreamItemData[], search: string) {
+function renderList(streams: StreamItemData[], search: string, quickLinksSlot?: React.ReactNode) {
   const section: ResolvedSection = {
     section: {
       id: "custom:sec_1",
@@ -101,6 +101,7 @@ function renderList(streams: StreamItemData[], search: string) {
         homeHintFor={() => null}
         boardMode={makeBoardMode()}
         onClearInbox={vi.fn()}
+        quickLinksSlot={quickLinksSlot}
       />
     </MemoryRouter>
   )
@@ -122,6 +123,21 @@ describe("SidebarStreamList — Scope all over the cap", () => {
       "href",
       `/w/workspace_1/board?in=${capped.join(",")}`
     )
+  })
+})
+
+describe("SidebarStreamList — board block without a quick-links section", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    stubSidebarContexts()
+  })
+
+  it("should render the board block first when the layout has no quick-links section", () => {
+    renderList([makeStream("stream_1")], "", <nav aria-label="Board block" />)
+
+    const boardBlock = screen.getByRole("navigation", { name: "Board block" })
+    const firstSection = screen.getByText("Reading list")
+    expect(boardBlock.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 
@@ -190,7 +206,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
     )
   }
 
-  /** Hold the modifier past the reveal delay, then read the numbered rows in order. */
   function numberedStreamIds(): string[] {
     fireEvent.keyDown(document, { key: "Control", ctrlKey: true })
     act(() => {
@@ -209,7 +224,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
     const streams = ["stream_a", "stream_b", "stream_c"].map(makeStream)
     renderSections([customSection("sec_1", streams)], { unread: (id) => (id === "stream_c" ? 2 : 0) })
 
-    // sectionVisibleItems never reorders — an unread stream mid-list stays put.
     expect(numberedStreamIds()).toEqual(["stream_a", "stream_b", "stream_c"])
   })
 
@@ -353,7 +367,6 @@ describe("SidebarStreamList — section view options", () => {
     )
   }
 
-  // Radix opens a dropdown on pointerdown, not click.
   function openViewMenu(name: string) {
     fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0 })
   }

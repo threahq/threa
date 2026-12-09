@@ -3,7 +3,6 @@ import { sql } from "../../../db"
 import { type ShareFlavor } from "@threahq/types"
 import { listAccessibleStreamIds, listRoomReadableStreamIds } from "../../streams"
 
-// Internal row type (snake_case, not exported)
 interface SharedMessageRow {
   id: string
   workspace_id: string
@@ -16,7 +15,6 @@ interface SharedMessageRow {
   created_at: Date
 }
 
-// Domain type (camelCase, exported)
 export interface SharedMessage {
   id: string
   workspaceId: string
@@ -75,12 +73,6 @@ export const SharedMessageRepository = {
     return mapRow(result.rows[0])
   },
 
-  /**
-   * Returns every share-row whose source is one of the given message ids,
-   * scoped to `workspaceId` (INV-8). Used by the outbox handler to find
-   * target streams to invalidate when a source message is edited or deleted,
-   * and by hydration to resolve per-viewer access grants on pointer renders.
-   */
   async listBySourceMessageIds(db: Querier, workspaceId: string, sourceMessageIds: string[]): Promise<SharedMessage[]> {
     if (sourceMessageIds.length === 0) return []
     const result = await db.query<SharedMessageRow>(sql`
@@ -92,13 +84,6 @@ export const SharedMessageRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Remove every share-row created by a given share-message. Used on edit
-   * to make share-recording idempotent: the service deletes existing rows
-   * for a `share_message_id` and re-inserts from the new content, so the
-   * row set always reflects the current message body. Returns the source
-   * message ids the deleted rows pointed at.
-   */
   async deleteByShareMessageId(db: Querier, workspaceId: string, shareMessageId: string): Promise<Set<string>> {
     const result = await db.query<{ source_message_id: string }>(sql`
       DELETE FROM shared_messages
@@ -109,16 +94,6 @@ export const SharedMessageRepository = {
     return new Set(result.rows.map((row) => row.source_message_id))
   },
 
-  /**
-   * Returns the subset of `sourceMessageIds` for which the viewer has been
-   * granted read access via at least one share whose `target_stream_id` the
-   * viewer can access. Composes with {@link listAccessibleStreamIds} so the
-   * "can the viewer read this stream?" rule lives in one place.
-   *
-   * Used by recursive pointer hydration to decide per-viewer access at each
-   * level of a re-share chain: a viewer who isn't a member of the source
-   * stream still sees the source content if any share grant reaches them.
-   */
   async listSourcesGrantedToViewer(
     db: Querier,
     workspaceId: string,
@@ -141,14 +116,6 @@ export const SharedMessageRepository = {
     )
   },
 
-  /**
-   * Returns the subset of `sourceMessageIds` granted via at least one share
-   * whose `target_stream_id` is in the caller-supplied `accessibleStreamIds`
-   * set. The set-based analog of {@link listSourcesGrantedToViewer} for
-   * callers that already resolved their readable streams once (the public API
-   * key principal): one grant query, in-memory set intersection, no per-viewer
-   * membership round-trip (INV-56).
-   */
   async listSourcesGrantedToAnyStream(
     db: Querier,
     workspaceId: string,
@@ -272,7 +239,6 @@ function mapUnsharedReference(row: UnsharedReferenceRow): UnsharedReference {
 }
 
 export const SharedDocRepository = {
-  /** Returns the doc ids the deleted rows granted. */
   async deleteByShareMessageId(db: Querier, workspaceId: string, shareMessageId: string): Promise<Set<string>> {
     const result = await db.query<{ doc_id: string }>(sql`
       DELETE FROM shared_docs

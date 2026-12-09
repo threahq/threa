@@ -18,14 +18,12 @@ import { userId, workspaceId, streamId } from "../../src/lib/id"
 
 const EMBEDDING_DIMS = 1536
 
-/** Unit basis vector: 1.0 at index i, 0 elsewhere. */
 function unit(index: number): number[] {
   const vector = new Array(EMBEDDING_DIMS).fill(0)
   vector[index] = 1
   return vector
 }
 
-/** Fake embedding service returning a fixed vector for every text, batched or single. */
 function fakeEmbeddingService(vector: number[]): EmbeddingServiceLike {
   return {
     embed: async () => vector,
@@ -33,12 +31,10 @@ function fakeEmbeddingService(vector: number[]): EmbeddingServiceLike {
   }
 }
 
-/** Fake expander that always proposes one fixed variant, regardless of the query. */
 function fakeExpander(variant: string) {
   return { expand: async () => [variant] }
 }
 
-/** Recording scorer that ranks the candidates in reverse (proves the scores drive the order). */
 function makeReversingScorer() {
   const calls: { query: string; candidates: RerankCandidate[]; context: RerankContext }[] = []
   return {
@@ -62,11 +58,6 @@ describe("Message deep search retrieval", () => {
     await cleanup()
   })
 
-  /**
-   * Seeds a workspace with one member and one private scratchpad the member
-   * belongs to. Returns everything needed to build production-shaped
-   * permissions and post messages.
-   */
   async function seedWorkspaceWithStream(): Promise<{
     workspaceId: string
     userId: string
@@ -114,7 +105,6 @@ describe("Message deep search retrieval", () => {
     return { accessibleStreamIds, userId: uid }
   }
 
-  /** Seeds A (deploy), B (build pipeline, only reachable via the variant), and C (unrelated). */
   async function seedMessages(wsId: string, sid: string, uid: string) {
     const a = await postMessage({
       workspaceId: wsId,
@@ -168,7 +158,6 @@ describe("Message deep search retrieval", () => {
     const abstractByMessageId: Record<string, string> = { [a.id]: a.contentMarkdown, [b.id]: b.contentMarkdown }
     expect(candidates.map((cand) => cand.abstract).sort()).toEqual(Object.values(abstractByMessageId).sort())
 
-    // The scores descend with the candidate index, so the final order is the order scored.
     const contentToId = new Map(Object.entries(abstractByMessageId).map(([id, content]) => [content, id]))
     expect(results.map((r) => r.id)).toEqual(candidates.map((cand) => contentToId.get(cand.abstract)))
   })

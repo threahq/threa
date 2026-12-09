@@ -199,7 +199,6 @@ describe("DocPaneBody", () => {
     }
   }
 
-  /** Mounts and waits until the editor shows the loaded doc. */
   async function mountLoaded(...args: Parameters<typeof mount>) {
     const view = mount(...args)
     await waitFor(() => expect(proseMirror().textContent).toBe("Rotation tracker"))
@@ -315,7 +314,6 @@ describe("DocPaneBody", () => {
       loads: vi.mocked(docsApi.get).mock.calls.length,
     }).toEqual({
       toasts: ["Your last edit couldn't be saved"],
-      // The first open, the refused session's own reload, and the fresh session that replaces it.
       loads: 3,
     })
   })
@@ -451,6 +449,71 @@ describe("DocPaneBody", () => {
       posts: 0,
       listening: expect.arrayContaining(["doc:updated"]),
     })
+  })
+
+  it.each([
+    {
+      name: "the page is unloaded",
+      hide: () => window.dispatchEvent(new Event("pagehide")),
+    },
+    {
+      name: "a backgrounded tab is hidden",
+      hide: () => {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+    },
+  ])("should queue unsent edits while the pane stays mounted when $name", async ({ hide }) => {
+    const enqueue = vi.spyOn(operationQueueModule, "enqueueDocUpdate").mockResolvedValue()
+    await mountLoaded()
+    act(() => {
+      proseMirror().editor.chain().focus("end").insertContent(" draft").run()
+    })
+
+    act(hide)
+
+    await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1))
+    const queued = new Y.Doc()
+    Y.applyUpdate(queued, Y.encodeStateAsUpdate(serverDoc))
+    Y.applyUpdate(queued, base64ToBytes(enqueue.mock.calls[0]![2]))
+    expect(yDocToProsemirrorJSON(queued, DOC_FRAGMENT)).toEqual(paragraphs("Rotation tracker draft"))
+  })
+
+  it("should not leave the doc room when the pane closes, since other subscribers share it", async () => {
+    const view = await mountLoaded()
+    await waitFor(() => expect(joinRoom).toHaveBeenCalledTimes(1))
+
+    view.unmount()
+
+    expect(socket.emit.mock.calls.filter(([event]) => event === "leave")).toEqual([])
+  })
+
+  it("should drop an in-flight upload placeholder from the edits it hands off when the pane closes", async () => {
+    const enqueue = vi.spyOn(operationQueueModule, "enqueueDocUpdate").mockResolvedValue()
+    const uploadFile = vi.fn(() => new Promise<never>(() => {}))
+    vi.spyOn(attachmentsModule, "useAttachments").mockReturnValue({
+      uploadFile,
+      imageCount: 0,
+    } as unknown as ReturnType<typeof attachmentsModule.useAttachments>)
+    const view = await mountLoaded()
+    act(() => {
+      proseMirror().editor.commands.focus("end")
+    })
+    const file = new File(["png"], "shot.png", { type: "image/png" })
+    fireEvent.paste(proseMirror(), { clipboardData: { files: [file], types: ["Files"], getData: () => "" } })
+    await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(1))
+
+    view.unmount()
+
+    await waitFor(() => expect(kickOperationQueue).toHaveBeenCalled())
+    const saved = new Y.Doc()
+    Y.applyUpdate(saved, Y.encodeStateAsUpdate(serverDoc))
+    for (const [, , update] of vi.mocked(docsApi.postUpdate).mock.calls) Y.applyUpdate(saved, base64ToBytes(update))
+    for (const [, , update] of enqueue.mock.calls) Y.applyUpdate(saved, base64ToBytes(update))
+    expect({
+      handedOff: enqueue.mock.calls.length > 0,
+      placeholder: JSON.stringify(yDocToProsemirrorJSON(saved, DOC_FRAGMENT)).includes("attachmentReference"),
+    }).toEqual({ handedOff: true, placeholder: false })
   })
 
   it("removes a placeholder whose upload failed instead of leaving an error chip in the shared doc", async () => {

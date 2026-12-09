@@ -7,7 +7,6 @@ export interface LinkPreviewContext {
   siteName: string | null
 }
 
-/** Render the textual fields visible on a preview card; image URLs add no semantic context. */
 export function renderLinkPreviewContext(previews: LinkPreviewContext[]): string {
   return previews
     .filter((preview) => preview.title || preview.description || preview.siteName)

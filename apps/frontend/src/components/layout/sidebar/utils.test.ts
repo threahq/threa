@@ -14,6 +14,7 @@ import {
   calculateUrgency,
   categorizeStream,
   isSidebarStreamVisible,
+  isUnreadStream,
   sortStreamsStatic,
   truncateContent,
 } from "./utils"
@@ -62,9 +63,6 @@ describe("calculateUrgency", () => {
   })
 
   it("surfaces activity when a notification landed but unread was missed", () => {
-    // activity:created bumped activityCount via the user room, but the per-stream
-    // stream:activity that drives unreadCount never arrived — the sidebar should
-    // still light up to match the Activity feed.
     expect(calculateUrgency(streamWith("user"), 0, 0, false, 2)).toBe("activity")
   })
 
@@ -92,54 +90,47 @@ describe("categorizeStream", () => {
   })
 
   it("keeps unread streams in 'recent' even when the cached preview is older than 7 days", () => {
-    // Regression: an active DM should not sink into "Everything else" while
-    // the user still has unread messages, even if the sidebar's cached
-    // lastMessagePreview is momentarily stale.
     const stream = makeStream({
       lastMessagePreview: {
         authorId: "user_2",
         authorType: "user",
         content: "hello",
-        createdAt: "2026-03-01T12:00:00Z", // >7 days ago
+        createdAt: "2026-03-01T12:00:00Z",
       },
     })
     expect(categorizeStream(stream, 3, "activity")).toBe("recent")
   })
 
   it("promotes activity-only streams to 'recent' even when the cached preview is stale", () => {
-    // A notification arrived via the always-joined user room before the per-stream
-    // stream:activity bumped the unread count (activityCount > 0, unreadCount 0).
-    // The row glows — now in its actor's color ("ai" for a persona, no longer a
-    // literal "activity") — so it must not sink into "other" just because its last
-    // cached message is older than 7 days. Section placement reads activityCount,
-    // not the color.
     const stream = makeStream({
       lastMessagePreview: {
         authorId: "persona_1",
         authorType: AuthorTypes.PERSONA,
         content: "hello",
-        createdAt: "2026-03-01T12:00:00Z", // >7 days ago
+        createdAt: "2026-03-01T12:00:00Z",
       },
     })
     expect(categorizeStream(stream, 0, "ai", 2)).toBe("recent")
   })
 
   it("does not promote muted streams with unreads into 'recent'", () => {
-    // Regression: muting is an explicit deprioritization signal. A muted
-    // stream with unread messages must not bubble back up to Recent just
-    // because it has outstanding unread content — that defeats the purpose
-    // of muting. It falls through to the standard recency check and, if the
-    // preview is older than 7 days (or missing), lands in "other".
     const stream = makeStream({ lastMessagePreview: null })
     expect(categorizeStream(stream, 5, "quiet")).toBe("other")
+  })
+})
+
+describe("isUnreadStream", () => {
+  it("should not count a stream as unread when it is muted with unread messages", () => {
+    expect({
+      muted: isUnreadStream({ urgency: "quiet" }, 5),
+      active: isUnreadStream({ urgency: "activity" }, 5),
+    }).toEqual({ muted: false, active: true })
   })
 })
 
 describe("isSidebarStreamVisible", () => {
   const memberStreamIds = new Set(["stream_member"])
   const archivedStreamIds = new Set(["stream_archived_root", "stream_sealed_thread"])
-  // Derived the way the sidebar derives it, so the root-in-aside rule is what
-  // the case below proves, not a hand-built set.
   const hiddenStreamIds = collectHiddenStreamIds([
     makeStream({ id: "stream_aside", type: StreamTypes.ASIDE }),
     makeStream({ id: "stream_aside_thread", type: StreamTypes.THREAD, rootStreamId: "stream_aside" }),
@@ -239,7 +230,6 @@ describe("sortStreamsStatic", () => {
   it("orders channels alphabetically by display name, ignoring joinedAt", () => {
     const beta = makeItem({ id: "ch_beta", type: StreamTypes.CHANNEL, slug: "beta" })
     const alpha = makeItem({ id: "ch_alpha", type: StreamTypes.CHANNEL, slug: "alpha" })
-    // joinedAt says beta joined first — irrelevant for channels, which are alphabetical.
     const joinedAtByStreamId = new Map([
       ["ch_beta", "2026-01-01T00:00:00Z"],
       ["ch_alpha", "2026-02-01T00:00:00Z"],

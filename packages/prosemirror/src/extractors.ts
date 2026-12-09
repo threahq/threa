@@ -1,9 +1,3 @@
-/**
- * Pure helpers that walk a ProseMirror JSON tree and pull out structural
- * references (attachment IDs, share pointers, etc.) for downstream access
- * checks and projection writes.
- */
-
 import {
   type JSONContent,
   actorTypeFromMentionId,
@@ -11,15 +5,8 @@ import {
   isResolvedMentionId,
   linkFaviconHost,
 } from "@threahq/types"
+import { buildGiphyHref, giphyPointerLabel, memoPointerLabel, parseGiphyHref } from "./pointer-urls"
 
-/**
- * Resolved actor references for CONSUMERS (notifications, agent/bot dispatch).
- * `actorType` is derived from the id prefix, which is authoritative (INV-64) —
- * the node's `mentionType`/`slug` are display labels and never drive a decision.
- * Broadcast sentinels map to `{ actorType: "broadcast", actorId: sentinel }`.
- * Mention nodes whose id is still a bare slug (unresolved) are skipped — they
- * only appear before the ingestion resolver runs. Deduped by `actorId`.
- */
 export function collectMentionSlugs(content: JSONContent): string[] {
   const slugs: string[] = []
   const walk = (node: JSONContent): void => {
@@ -60,10 +47,6 @@ export function collectMentionActorRefs(
   return refs
 }
 
-/**
- * Resolved stream ids from `channelLink` nodes (id has the `stream_` prefix).
- * Unresolved (bare-slug) channel links are skipped. Deduped, first-seen order.
- */
 export function collectChannelStreamIds(content: JSONContent): string[] {
   const seen = new Set<string>()
   const ordered: string[] = []
@@ -87,12 +70,6 @@ export function collectChannelStreamIds(content: JSONContent): string[] {
   return ordered
 }
 
-/**
- * Slugs of mention nodes whose id is unresolved (a bare slug, no prefix) — the
- * input the ingestion resolver needs to look up. Excludes broadcast slugs
- * (`here`/`channel`), which resolve to a sentinel without a DB lookup.
- * Lowercased (slug lookups are case-insensitive) and deduped.
- */
 export function collectUnresolvedMentionSlugs(content: JSONContent): string[] {
   const seen = new Set<string>()
   const ordered: string[] = []
@@ -120,10 +97,6 @@ export function collectUnresolvedMentionSlugs(content: JSONContent): string[] {
   return ordered
 }
 
-/**
- * Slugs of `channelLink` nodes whose id is unresolved — the resolver input for
- * channels. Lowercased and deduped.
- */
 export function collectUnresolvedChannelLinkSlugs(content: JSONContent): string[] {
   const seen = new Set<string>()
   const ordered: string[] = []
@@ -151,12 +124,6 @@ export function collectUnresolvedChannelLinkSlugs(content: JSONContent): string[
   return ordered
 }
 
-/**
- * Pure transformer: returns a NEW tree with `mention`/`channelLink` attrs
- * rewritten by `fn`. `fn` receives the node and returns replacement attrs, or
- * `undefined` to leave the node unchanged. Non-target nodes are copied
- * structurally (only `content` is recursed); all other fields are preserved.
- */
 export function mapMentionAndChannelNodes(
   content: JSONContent,
   fn: (node: JSONContent) => Record<string, unknown> | undefined
@@ -178,12 +145,6 @@ export function mapMentionAndChannelNodes(
   return map(content)
 }
 
-/**
- * Message IDs this document explicitly quote-replies to, read from the
- * `quoteReply` node attrs (so it works for any language/script — no markdown
- * pattern matching, INV-54). Dedupes preserving first-seen order. Private
- * quotes are skipped: the author couldn't read their source when sending.
- */
 export function collectQuoteReplyMessageIds(content: JSONContent): string[] {
   const seen = new Set<string>()
   const ordered: string[] = []
@@ -207,10 +168,6 @@ export function collectQuoteReplyMessageIds(content: JSONContent): string[] {
   return ordered
 }
 
-/**
- * Agent ids credited by `agentBlock` nodes anywhere in the tree, in document
- * order, deduped. The id is authoritative (INV-64); `authorName` is display.
- */
 export function collectAgentBlockAuthorIds(content: JSONContent): string[] {
   const seen = new Set<string>()
   const ordered: string[] = []
@@ -249,10 +206,6 @@ function trimPlaintextUrl(url: string): string {
   }
 }
 
-/**
- * An inline Giphy embed lifted from the node tree. Mirrors the `giphyEmbed`
- * node attrs; `title` falls back to `""` when the node carried none.
- */
 export interface GiphyEmbedRef {
   giphyUrl: string
   title: string
@@ -260,11 +213,6 @@ export interface GiphyEmbedRef {
   height?: number
 }
 
-/**
- * Inline Giphy GIFs (`giphyEmbed` nodes), de-duplicated by `giphyUrl` with the
- * first occurrence's title winning. Reads the node attrs directly rather than
- * re-parsing the `[title](giphy:…)` markdown serialization.
- */
 export function collectGiphyEmbeds(content: JSONContent): GiphyEmbedRef[] {
   const refs: GiphyEmbedRef[] = []
   const seen = new Set<string>()
@@ -296,16 +244,20 @@ export function collectGiphyEmbeds(content: JSONContent): GiphyEmbedRef[] {
   return refs
 }
 
-/**
- * Memo ids from inline `memoEmbed` nodes, de-duplicated in first-seen order.
- *
- * Reads the node attrs, not the `[title](memo:…)` markdown: `contentJson` is
- * canonical (INV-58), and it carries the nodes whatever the author was — the
- * markdown parser builds a `memoEmbed` for a raw `memo:` link too, so an
- * API-authored reference is visible here exactly like a picker-inserted one.
- */
-export function collectMemoEmbedIds(content: JSONContent): string[] {
-  const ids: string[] = []
+export function extractGiphyRefs(content: JSONContent): GiphyEmbedRef[] {
+  return collectGiphyEmbeds(content).flatMap((embed) => {
+    const pointer = parseGiphyHref(buildGiphyHref(embed))
+    return pointer ? [{ ...pointer, title: giphyPointerLabel(embed.title) }] : []
+  })
+}
+
+export interface MemoEmbedRef {
+  memoId: string
+  title: string
+}
+
+export function extractMemoRefs(content: JSONContent): MemoEmbedRef[] {
+  const refs: MemoEmbedRef[] = []
   const seen = new Set<string>()
 
   const walk = (node: JSONContent): void => {
@@ -313,38 +265,20 @@ export function collectMemoEmbedIds(content: JSONContent): string[] {
       const memoId = node.attrs?.memoId
       if (typeof memoId === "string" && memoId.length > 0 && !seen.has(memoId)) {
         seen.add(memoId)
-        ids.push(memoId)
+        refs.push({ memoId, title: memoPointerLabel(node.attrs?.title) })
       }
     }
-    if (node.content) {
-      for (const child of node.content) {
-        walk(child)
-      }
-    }
+    for (const child of node.content ?? []) walk(child)
   }
 
   walk(content)
-  return ids
+  return refs
 }
 
-/**
- * External (http/https) URLs the document points at, in document order,
- * INCLUDING duplicates — callers dedup and ref-count.
- *
- * Reads from the node tree, never serialized markdown: a `link` mark's `href`
- * is the authoritative target — returned verbatim — and is immune to the
- * emphasis markers that contaminate a regex over markdown (a bold URL
- * serializes to `**https://x**`, whose trailing `**` leaks into the captured
- * string). Link marks are read off EVERY node type, not just text: stored
- * documents exist where a parser quirk turned `[#1358](https://…)` into a
- * `channelLink` node carrying the href as a mark, and contentJson at rest is
- * immutable — the href must still surface. Text nodes that are NOT inside a
- * link mark are scanned for plain-text URLs (pasted without an autolink);
- * those pick up trailing sentence punctuation from the prose around them, so
- * it's trimmed — a thing we must never do to an authoritative href, whose
- * final `!`/`.`/etc. may be significant. Custom-protocol links
- * (`giphy:`/`memo:`/`attachment:`/`quote:`) are excluded by the `https?:` gate.
- */
+export function collectMemoEmbedIds(content: JSONContent): string[] {
+  return extractMemoRefs(content).map((ref) => ref.memoId)
+}
+
 export function collectLinkUrls(content: JSONContent): string[] {
   const urls: string[] = []
 
@@ -369,10 +303,6 @@ export function collectLinkUrls(content: JSONContent): string[] {
   return urls
 }
 
-/**
- * Skips `uploading`/`error` nodes to mirror the markdown serializer's omission
- * rule (markdown.ts), and dedupes preserving first-seen order.
- */
 export function collectAttachmentReferenceIds(content: JSONContent): string[] {
   return collectSettledAttachmentIds(content, () => true)
 }
@@ -407,11 +337,6 @@ function collectSettledAttachmentIds(content: JSONContent, include: (node: JSONC
   return ordered
 }
 
-/**
- * Turns every `mention`/`channelLink` whose id is still a bare slug back into
- * the literal `@slug`/`#slug` text it was parsed from. Run after resolution, so
- * a token that names nothing is stored as prose, not as a reference to nobody.
- */
 export function unresolvedTriggersToText(content: JSONContent): { contentJson: JSONContent; changed: boolean } {
   let changed = false
 
@@ -438,11 +363,9 @@ function unresolvedTriggerSigil(node: JSONContent): "@" | "#" | null {
 
 export interface DocEmbedRef {
   docId: string
-  /** The title the chip was sent with; empty when the doc was untitled. */
   title: string
 }
 
-/** Inline `docEmbed` nodes, de-duplicated by doc id in first-seen order, first title wins. */
 export function collectDocEmbeds(content: JSONContent): DocEmbedRef[] {
   const refs: DocEmbedRef[] = []
   const seen = new Set<string>()
@@ -466,12 +389,10 @@ export function collectDocEmbeds(content: JSONContent): DocEmbedRef[] {
   return refs
 }
 
-/** Doc ids from inline `docEmbed` nodes, de-duplicated in first-seen order. */
 export function collectDocEmbedIds(content: JSONContent): string[] {
   return collectDocEmbeds(content).map((ref) => ref.docId)
 }
 
-/** Origins of http(s) `link` mark hrefs, de-duplicated in first-seen order. */
 export function collectExternalLinkOrigins(content: JSONContent): string[] {
   const origins = new Set<string>()
 

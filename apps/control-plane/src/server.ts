@@ -5,7 +5,6 @@ import {
   WorkosAuthService,
   StubAuthService,
   SessionCookies,
-  sessionCookieConfigFromEnv,
   WorkosOrgServiceImpl,
   StubWorkosOrgService,
   OutboxDispatcher,
@@ -117,11 +116,11 @@ export async function startServer(): Promise<ControlPlaneInstance> {
         config: config.posthog,
         service: "control-plane",
         region: null,
-        environment: process.env.NODE_ENV || "development",
+        environment: config.environment,
       })
     : null
 
-  const sessionCookies = new SessionCookies(sessionCookieConfigFromEnv())
+  const sessionCookies = new SessionCookies(config.sessionCookies)
   const pool = createDatabasePool(config.databaseUrl, { max: 10 })
   const listenPool = createDatabasePool(config.databaseUrl, { max: 2, idleTimeoutMillis: 60_000 })
   await runMigrations(pool, [MIGRATIONS_DIR])
@@ -173,12 +172,8 @@ export async function startServer(): Promise<ControlPlaneInstance> {
   const workosAuthzAdminService = new WorkosAuthzAdminService({ pool, workosOrgService })
   const authLogService = new AuthLogService({ pool })
   await seedPlatformAdmins(pool, config.platformAdminWorkosUserIds)
-  // Re-emitting the fan-out for every seeded admin on each boot is the
-  // self-heal path: idempotent snapshots, tiny N, and it converges regions
-  // that missed a membership-time emit or were unreachable during one.
   await platformAdminSync.enqueueMany(pool, config.platformAdminWorkosUserIds)
 
-  // Outbox — single handler for all control-plane events (no sharding needed)
   const cursorLock = new CursorLock({
     pool,
     listenerId: LISTENER_ID,
@@ -220,8 +215,6 @@ export async function startServer(): Promise<ControlPlaneInstance> {
           logger.error({ err, eventId: event.id, eventType: event.eventType }, "Outbox event processing failed")
         }
       }
-      // Signal error to CursorLock so it applies backoff + DLQ for poison events,
-      // while still saving partial progress for successfully processed events.
       if (lastError) {
         return { status: "error", error: lastError, processedIds: seen } as ProcessResult
       }
@@ -238,15 +231,8 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     handle: () => debouncer.trigger(),
   }
 
-  const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: config.outboxFallbackPollMs })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool })
 
-  // WorkOS authz mirror — passive polling, no fan-out yet (Phase 1).
-  // Multi-instance safe via the time-based lease in WorkosEventPollerLock,
-  // mirroring the pattern used for the outbox CursorLock above.
-  // Everything from here through `server.listen()` is wrapped so any failure
-  // (listener bootstrap, dispatcher start, lock row creation, first-boot
-  // backfill, port bind) tears down the workers and pools we already spun up
-  // — otherwise a crashed boot leaks intervals and connections.
   let authzPoller: WorkosAuthzPoller | undefined
   let authLogPoller: AuthLogPoller | undefined
   let authLogRetention: AuthLogRetentionWorker | undefined
@@ -281,12 +267,10 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       workosOrgService,
       authzService,
       lock: workosEventLock,
-      pollIntervalMs: config.workosAuthzPollIntervalMs,
+      pollIntervalMs: 5_000,
       batchSize: 100,
     })
 
-    // First-boot backfill: only run when we've never backfilled before. Re-runs
-    // happen via the bun script so an operator decides when to refresh.
     const lastBackfillRow = await pool.query<{ last_backfill_at: Date | null }>(
       "SELECT last_backfill_at FROM workos_event_poller_state WHERE name = $1",
       [WORKOS_EVENT_POLLER_NAME]
@@ -295,15 +279,11 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       try {
         await authzBackfill.run()
       } catch (err) {
-        // Non-fatal: poller still starts; operator can run the backfill script later.
         logger.error({ err }, "Initial WorkOS authz backfill failed; poller will still start")
       }
     }
     authzPoller.start()
 
-    // Second WorkOS-event cursor consumer: auth_log ingestion. Own lease row
-    // ('auth-log-events') on the shared workos_event_poller_state table, so it
-    // advances independently of the authz mirror.
     const authLogLock = new WorkosEventPollerLock({
       pool,
       name: AUTH_LOG_EVENT_POLLER_NAME,
@@ -317,7 +297,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       workosOrgService,
       authLogService,
       lock: authLogLock,
-      pollIntervalMs: config.authLogPollIntervalMs,
+      pollIntervalMs: 5_000,
       batchSize: 100,
     })
     authLogPoller.start()
@@ -325,8 +305,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     authLogRetention = new AuthLogRetentionWorker(pool)
     authLogRetention.start()
 
-    const isProduction = process.env.NODE_ENV === "production"
-    const app = createApp({ corsAllowedOrigins: config.corsAllowedOrigins })
+    const app = createApp({ corsAllowedOrigins: config.corsAllowedOrigins, isProduction: config.isProduction })
 
     registerRoutes(app, {
       pool,
@@ -343,7 +322,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       streamConnectionService,
       authLogService,
       internalApiKey: config.internalApiKey,
-      allowDevAuthRoutes: config.useStubAuth && !isProduction,
+      allowDevAuthRoutes: config.useStubAuth && !config.isProduction,
       frontendUrl: config.frontendUrl,
       regions: config.regions,
       workosDedicatedRedirectHosts: config.workosDedicatedRedirectHosts,
@@ -375,8 +354,6 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     throw err
   }
 
-  // The try/catch above either returned with all four set or rethrew, so we
-  // can narrow safely here without runtime checks.
   const startedServer = server
   const startedPoller = authzPoller
   const startedAuthLogPoller = authLogPoller
@@ -418,7 +395,6 @@ export async function startServer(): Promise<ControlPlaneInstance> {
   return { server: startedServer, pool, port: config.port, fastShutdown: config.fastShutdown, analyticsReporter, stop }
 }
 
-/** Dispatch a single outbox event to the appropriate service method (INV-34) */
 async function dispatchEvent(
   event: OutboxEvent,
   deps: {

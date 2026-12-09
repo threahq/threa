@@ -1,20 +1,3 @@
-/**
- * The E2E keyring a bot runtime holds: the X25519 identity keys an owner wraps
- * a sealed stream's key to, and where they live on the operator's machine.
- *
- * A runtime used to hold exactly one key per install. It now advertises a
- * keyring, so several runtimes on one box can share a single key (the default —
- * one key per host) and a key can be pinned to one stream. The server stores
- * the advertised set as the instance's complete keyring and wraps every sealed
- * stream key to each eligible member.
- *
- * Keys are secrets, so where they are kept is the operator's explicit choice:
- * the OS keychain (driven through its command-line tool, which survives a
- * runtime being rebuilt and reinstalled) or a `0600` file. There is no silent
- * fallback between the two — an unavailable keychain is an error naming both
- * options, not a quiet downgrade to disk.
- */
-
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -39,23 +22,14 @@ export interface HeldE2eKey extends E2eKeyRecord {
   streamId?: string
 }
 
-/**
- * A place a key record is kept. `createExclusive` never overwrites: when
- * another process wrote the account first its record is returned instead, so
- * two runtimes racing to mint a shared key converge on one.
- */
+/** `createExclusive` never overwrites: when another process wrote the account first, its record is returned instead. */
 export interface E2eKeyStore {
   readonly kind: E2eKeyStoreKind
   /** Where the keys live, for the boot log — a path or the keychain service. */
   readonly describe: string
   read(account: string): E2eKeyRecord | undefined
   createExclusive(account: string, record: E2eKeyRecord): E2eKeyRecord
-  /**
-   * Replace whatever is filed under `account`. For a person acting on their own
-   * key — unlocking it on this machine, or replacing it after a rotation. A
-   * runtime converging with its peers on a shared key wants `createExclusive`,
-   * which never clobbers the winner of that race.
-   */
+  /** Overwrites the account, for a person's own key; runtimes converging on a shared key use `createExclusive`. */
   write(account: string, record: E2eKeyRecord): void
   /** Forget the account. Silent when nothing is filed there. */
   remove(account: string): void
@@ -66,13 +40,8 @@ function hash16(value: string): string {
 }
 
 /**
- * The account a scope's default key is filed under, or `null` under `stream`,
- * where there is no default: each key is minted for one sealed stream on its
- * grant and filed under {@link e2eStreamKeyAccount}.
- *
- * `host` hashes the hostname because `~/.threa` can be a home directory shared
- * across machines, and a key that followed the home directory would put every
- * box on one identity without the operator ever choosing that.
+ * `null` under `stream`, which has no default key (see {@link e2eStreamKeyAccount}). `host` hashes the hostname, so a
+ * home directory shared across machines does not share one identity.
  */
 export function e2eKeyAccount(params: {
   scope: E2eKeyScope
@@ -93,17 +62,11 @@ export function e2eKeyAccount(params: {
   }
 }
 
-/** The account one stream's key is filed under. */
 export function e2eStreamKeyAccount(streamId: string): string {
   return `stream-${hash16(streamId)}`
 }
 
-/**
- * The account a person's own identity key is filed under, once they unlock it
- * on this machine. Separate from the bot scopes above: this is the key the web
- * app minted from their passphrase, and a CLI holding it reads their streams as
- * them, not as a runtime.
- */
+/** A person's own identity key once unlocked on this machine; holding it reads their streams as them, not as a runtime. */
 export function e2eUserKeyAccount(workspaceId: string, userId: string): string {
   return `user-${hash16(`${workspaceId}:${userId}`)}`
 }
@@ -118,9 +81,7 @@ function decodeRecord(raw: string): E2eKeyRecord | undefined {
     ) {
       return { keyId: parsed.keyId, publicKey: parsed.publicKey, privateKey: parsed.privateKey }
     }
-  } catch {
-    // Reported by the caller, which knows which account was unreadable.
-  }
+  } catch {}
   return undefined
 }
 
@@ -144,11 +105,7 @@ export class FileKeyStore implements E2eKeyStore {
     return decodeRecord(readFileSync(path, "utf8"))
   }
 
-  /**
-   * Whether this directory already serves any key. The per-stream policy has no
-   * single account to probe for — its keys are named after streams it has not
-   * been granted yet — so store selection asks this instead.
-   */
+  /** For store selection under the per-stream policy, which has no single account to probe. */
   hasAny(): boolean {
     if (!existsSync(this.dir)) return false
     return readdirSync(this.dir).some((entry) => entry.endsWith(".json"))
@@ -183,13 +140,9 @@ interface CommandResult {
   status: number
   stdout: string
   stderr: string
-  /** The command could not be run at all (binary missing). */
   unavailable: boolean
 }
 
-// A locked keyring answers a lookup or store by raising a password prompt and
-// waiting on it. On a headless box nobody sees the prompt, and spawnSync holds
-// the event loop the whole time, so the host's MCP handshake starves with it.
 export const KEYCHAIN_COMMAND_TIMEOUT_MS = 5_000
 
 export function runKeychainCommand(
@@ -215,7 +168,6 @@ export function runKeychainCommand(
 
 export type CommandRunner = (command: string, args: string[], input?: string) => CommandResult
 
-/** Keychain access is base64 so the record survives tools that split on whitespace or quotes. */
 function encodeSecret(record: E2eKeyRecord): string {
   return Buffer.from(JSON.stringify(record), "utf8").toString("base64")
 }
@@ -228,13 +180,6 @@ function decodeSecret(raw: string): E2eKeyRecord | undefined {
 
 const KEYCHAIN_SERVICE = "threa-e2e"
 
-/**
- * The macOS keychain, driven through `/usr/bin/security`. The command-line tool
- * rather than an in-process keychain API on purpose: a keychain item is bound
- * to the signature of the process that created it, so a runtime that is rebuilt
- * and reinstalled loses access to its own key — `security` is a stable system
- * binary and keeps it.
- */
 const sameRecord = (a: E2eKeyRecord, b: E2eKeyRecord): boolean =>
   a.keyId === b.keyId && a.publicKey === b.publicKey && a.privateKey === b.privateKey
 
@@ -262,8 +207,6 @@ export class MacKeychainStore implements E2eKeyStore {
   }
 
   createExclusive(account: string, record: E2eKeyRecord): E2eKeyRecord {
-    // The secret rides stdin (`security -i` reads commands there) so it never
-    // appears in this process's argv, where any local `ps` would read it.
     const result = this.exec(
       "/usr/bin/security",
       ["-i"],
@@ -276,8 +219,6 @@ export class MacKeychainStore implements E2eKeyStore {
   }
 
   write(account: string, record: E2eKeyRecord): void {
-    // `-U` updates in place; without it `add-generic-password` fails on an
-    // account that already exists. Secret on stdin, as above.
     const result = this.exec(
       "/usr/bin/security",
       ["-i"],
@@ -296,16 +237,11 @@ export class MacKeychainStore implements E2eKeyStore {
   remove(account: string): void {
     const result = this.exec("/usr/bin/security", ["delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account])
     if (result.unavailable) throw new Error(`macOS keychain unavailable: ${result.stderr}`)
-    // A non-zero status here is "no such item", which is the state asked for.
     if (this.read(account)) throw new Error(`macOS keychain kept the key for ${account}: ${result.stderr}`)
   }
 }
 
-/**
- * The freedesktop Secret Service, driven through `secret-tool`. `store`
- * overwrites, so exclusivity is a read before the write and a read after it:
- * the value that comes back is the one every process on this box will use.
- */
+/** freedesktop Secret Service via `secret-tool`; `createExclusive` reads back after writing and the value read wins. */
 export class SecretServiceStore implements E2eKeyStore {
   readonly kind = "keychain" as const
   readonly describe = `Secret Service keyring (service ${KEYCHAIN_SERVICE})`
@@ -370,11 +306,7 @@ export interface ResolveKeyStoreInput {
   exec?: CommandRunner
 }
 
-/**
- * Pick the store for this machine. An explicit `keychain` that cannot run is an
- * error rather than a quiet move to disk (INV-11), and with nothing explicit a
- * box without a working keychain is asked to choose instead of being given one.
- */
+/** @throws when the keychain cannot run, unless `file` is requested or a file key already exists. */
 export function resolveKeyStore(input: ResolveKeyStoreInput): E2eKeyStore {
   const keychain = (): E2eKeyStore =>
     input.platform === "darwin"
@@ -403,29 +335,18 @@ export function resolveKeyStore(input: ResolveKeyStoreInput): E2eKeyStore {
 
 export interface E2eKeyringOptions {
   store: E2eKeyStore
-  /**
-   * The account the unscoped default key is filed under; see
-   * {@link e2eKeyAccount}. `null` selects the per-stream policy: no default
-   * key, one minted per sealed stream the bot is granted.
-   */
+  /** From {@link e2eKeyAccount}; `null` selects the per-stream policy. */
   account: string | null
   /** Mints a fresh record when the account is empty. */
   mint: () => Promise<E2eKeyRecord>
-  /**
-   * A single-key file from before the keyring. When the account holds nothing
-   * and this does, the old key is adopted under the new account: its id is the
-   * address of every wrap an owner already made, so minting a fresh one instead
-   * would strand every sealed stream the runtime serves.
-   */
+  /** A pre-keyring single-key file, adopted when the account is empty so existing wraps stay addressed to it. */
   legacy?: () => E2eKeyRecord | undefined
   log?: (message: string) => void
 }
 
 /**
- * This runtime's keyring. `ensure()` loads or mints the default key once;
- * `ensureForStream()` adds a stream-pinned key under the per-stream policy. The
- * result is what rides `bot:hello` and every presence write, where the server
- * reads it as the instance's complete set.
+ * `ensure()` loads or mints the default key once; `ensureForStream()` adds a stream-pinned key under the per-stream
+ * policy. The server reads the held keys as the instance's complete set.
  */
 export class E2eKeyring {
   private readonly opts: E2eKeyringOptions
@@ -448,7 +369,6 @@ export class E2eKeyring {
     if (this.loaded) return this.held
     const account = this.opts.account
     if (account === null) {
-      // Per-stream: nothing to hold until the first grant arrives.
       this.loaded = true
       return this.held
     }
@@ -457,23 +377,13 @@ export class E2eKeyring {
     return this.held
   }
 
-  /**
-   * The key this runtime reads `streamId` with. Under the default policy that
-   * is the unscoped key, which already covers every stream, so this is a no-op.
-   * Under the per-stream policy it mints one key for this stream — the owner's
-   * next re-wrap addresses the stream key to it.
-   */
+  /** No-op under the default policy; under the per-stream policy mints one key for this stream. */
   async ensureForStream(streamId: string): Promise<HeldE2eKey[]> {
     if (this.opts.account !== null) return this.ensure()
     return this.loadAccount(e2eStreamKeyAccount(streamId), streamId)
   }
 
-  /**
-   * Forget this stream's key: drop it from the held set and from the store.
-   * Under the default policy the key covers every stream this runtime serves,
-   * so a revoke on one of them must leave it alone — only a key minted FOR the
-   * revoked stream is dead, and only once its wraps are gone server-side.
-   */
+  /** Removes only a key pinned to this stream, from the held set and the store; the default key is never dropped. */
   dropStream(streamId: string): E2eKeyRecord[] {
     const held = this.held.find((key) => key.streamId === streamId)
     if (!held) return this.held
@@ -483,25 +393,13 @@ export class E2eKeyring {
     return this.held
   }
 
-  /**
-   * The key a wrap for `streamId` must be addressed to, once `ensureForStream`
-   * has resolved. Under the default policy that is the unscoped key whatever
-   * the stream; under the per-stream policy picking the first held key would
-   * address another stream's.
-   */
+  /** The key a wrap for `streamId` must be addressed to, once `ensureForStream` has resolved. */
   forStream(streamId: string): HeldE2eKey | undefined {
     if (this.opts.account !== null) return this.held.find((key) => !key.streamId)
     return this.held.find((key) => key.streamId === streamId)
   }
 
-  /**
-   * The keyring as it rides presence. `publicKey`/`publicKeyId` carry the
-   * default key as well: a server from before the registry reads only those,
-   * and both name the same key, so a mixed-version rollout addresses one key
-   * either way. Under the per-stream policy there is no default key, so those
-   * two are omitted rather than naming a stream key an old server would
-   * register as covering everything.
-   */
+  /** `publicKey`/`publicKeyId` also name the default key for older servers, and are omitted under the per-stream policy. */
   presenceFields():
     | { e2eKeys: { keyId: string; publicKey: string; streamId?: string }[]; publicKey?: string; publicKeyId?: string }
     | Record<string, never> {
@@ -515,13 +413,7 @@ export class E2eKeyring {
     return unscoped ? { e2eKeys, publicKey: unscoped.publicKey, publicKeyId: unscoped.keyId } : { e2eKeys }
   }
 
-  /**
-   * Load or mint one account's key and fold it into the held set. Concurrent
-   * callers for the same account share one attempt: boot presence and
-   * `bot:hello` both ensure, and a grant can arrive while either is in flight,
-   * so without this they would each mint past the cache check and race the
-   * store.
-   */
+  /** Concurrent callers for the same account share one attempt, so they never race to mint. */
   private async loadAccount(account: string, streamId: string | undefined): Promise<HeldE2eKey[]> {
     const existing = this.held.find((key) => key.account === account)
     if (existing) return this.held
@@ -542,9 +434,6 @@ export class E2eKeyring {
   }
 
   private async createRecord(account: string): Promise<E2eKeyRecord> {
-    // Only the default key adopts the pre-keyring file. Filing that one record
-    // under a second account too would advertise one key id twice, which the
-    // server rejects as a duplicate keyring entry.
     const legacy = account === this.opts.account ? this.opts.legacy?.() : undefined
     if (legacy) {
       const adopted = this.opts.store.createExclusive(account, legacy)
@@ -559,11 +448,7 @@ export class E2eKeyring {
   }
 }
 
-/**
- * Read the single-key BIK file a runtime used before keyrings. Its `publicKeyId`
- * is the address of every wrap the owner already made for this install, so the
- * record is adopted under the configured scope rather than replaced.
- */
+/** The pre-keyring BIK file, to adopt rather than replace: its `publicKeyId` addresses every existing wrap. */
 export function readLegacyBikFile(path: string): E2eKeyRecord | undefined {
   if (!existsSync(path)) return undefined
   try {
@@ -575,8 +460,6 @@ export function readLegacyBikFile(path: string): E2eKeyRecord | undefined {
     ) {
       return { keyId: parsed.publicKeyId, publicKey: parsed.publicKey, privateKey: parsed.privateKey }
     }
-  } catch {
-    // An unreadable legacy file is not fatal: a fresh key is minted instead.
-  }
+  } catch {}
   return undefined
 }

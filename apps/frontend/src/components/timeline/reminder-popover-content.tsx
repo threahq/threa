@@ -11,13 +11,11 @@ import { REMINDER_PRESETS, computeRemindAt } from "@/lib/reminder-presets"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { CustomDurationPicker } from "@/components/scheduling/custom-duration-picker"
 import { DateTimeField } from "@/components/forms/date-time-field"
-import { parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
 
 interface ReminderPopoverContentProps {
   workspaceId: string
-  /** Null for standalone saved items — those always carry a `saved` row, so the save-new path never runs. */
   messageId: string | null
-  /** Conversation origin for the save-new path; omitted on stream/label surfaces. */
   conversationId?: string
   saved: SavedMessageView | null
   onReminderSet?: () => void
@@ -32,10 +30,7 @@ export function ReminderPopoverContent({
   onReminderSet,
   menu = false,
 }: ReminderPopoverContentProps) {
-  // Browser-local everywhere in the UI — never use `preferences.timezone`
-  // here. Native pickers operate in device-local; any drift would silently
-  // shift saved reminders by the device-vs-preference offset.
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
   const workSchedule = useEffectiveWorkSchedule(workspaceId)
   const saveMutation = useSaveMessage(workspaceId)
   const updateMutation = useUpdateSaved(workspaceId)
@@ -52,8 +47,6 @@ export function ReminderPopoverContent({
       return
     }
     setDurationOpen(false)
-    // Seed with the existing reminder when present, otherwise now + 15 minutes
-    // — matches the mobile sheet so both entry points feel identical.
     const baseline = saved?.remindAt ? new Date(saved.remindAt) : new Date(Date.now() + 15 * 60_000)
     setCustomDate(toDateInputValue(baseline))
     setCustomTime(toTimeInputValue(baseline))

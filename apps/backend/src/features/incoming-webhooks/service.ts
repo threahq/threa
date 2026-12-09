@@ -13,12 +13,10 @@ import { checkStreamAccess } from "../streams"
 import { IncomingWebhookRepository, type IncomingWebhookRow } from "./repository"
 
 const SECRET_BYTE_LENGTH = 32
-/** The public API's message limit. */
 export const MAX_WEBHOOK_MARKDOWN_LENGTH = 50_000
 const MAX_ACTIVE_HOOKS_PER_BOT = 25
 const HOOK_TARGET_STREAM_TYPES: ReadonlySet<string> = new Set([StreamTypes.CHANNEL, StreamTypes.SCRATCHPAD])
 
-/** Satisfied by `StreamService` (INV-12). */
 export interface BotStreamJoiner {
   addBotToStreamOn(
     client: Querier,
@@ -63,8 +61,6 @@ export class IncomingWebhookService {
     const secretHash = hashSecret(secret)
 
     const row = await withTransaction(this.pool, async (client) => {
-      // Holds the bot row FOR UPDATE for the rest of the transaction, which serializes the
-      // cap check below against a concurrent create.
       await this.claimTarget(client, {
         workspaceId: params.workspaceId,
         botId: params.botId,
@@ -95,7 +91,6 @@ export class IncomingWebhookService {
     return { row, secret }
   }
 
-  /** Validates a hook's target stream and grants the bot access to it. */
   private async claimTarget(
     client: Querier,
     params: { workspaceId: string; botId: string; streamId: string; actorId: string; personalOwnerId?: string }
@@ -150,7 +145,6 @@ export class IncomingWebhookService {
         throw new HttpError("Webhook already revoked", { status: 400, code: "ALREADY_REVOKED" })
       }
 
-      // After the update, so a rejected target rolls the move back with it.
       if (params.streamId) {
         await this.claimTarget(client, {
           workspaceId: params.workspaceId,
@@ -179,7 +173,6 @@ export class IncomingWebhookService {
     }
   }
 
-  /** Null for an unknown, revoked or mismatched hook, or an archived bot. */
   async authenticate(workspaceId: string, id: string, secret: string): Promise<{ hook: IncomingWebhookRow } | null> {
     const hook = await IncomingWebhookRepository.findLive(this.pool, workspaceId, id)
     if (!hook) return null
@@ -187,7 +180,6 @@ export class IncomingWebhookService {
     return { hook }
   }
 
-  /** Posts as the hook's bot on the hook's stream, over the same path a bot API key takes. */
   async post(hook: IncomingWebhookRow, markdown: string): Promise<{ messageId: string }> {
     const principal = { kind: "bot", botId: hook.botId } as const
     await this.eventService.assertStreamWritableForPrincipal(principal, hook.workspaceId, hook.streamId)
@@ -199,8 +191,6 @@ export class IncomingWebhookService {
     }
 
     const contentMarkdown = normalizeMessage(markdown)
-    // No attachment linking: a hook cannot upload, so an `attachment:` id in its markdown is
-    // never its own.
     const contentJson = parseMarkdown(contentMarkdown, undefined, toEmoji)
 
     const { message } = await this.eventService.createMessageForPrincipalReturningConversation(principal, {
@@ -213,7 +203,6 @@ export class IncomingWebhookService {
       sentVia: sentViaWebhook(hook.id),
     })
 
-    // Only a delivered post counts as use, so a hook that authenticates but can no longer write reads as stale.
     void IncomingWebhookRepository.touchLastUsed(this.pool, hook.workspaceId, hook.id).catch((err) => {
       logger.warn({ err, hookId: hook.id }, "Failed to touch incoming webhook last_used_at")
     })

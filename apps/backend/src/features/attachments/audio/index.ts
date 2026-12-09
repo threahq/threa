@@ -1,5 +1,5 @@
 export { AudioProcessingService } from "./service"
-export type { AudioProcessingServiceDeps, AudioProcessingServiceLike } from "./service"
+
 export { StubAudioProcessingService } from "./service.stub"
 export { createAudioProcessWorker } from "./worker"
 export { createAudioProcessOnDLQ } from "./on-dlq"

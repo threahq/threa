@@ -13,14 +13,6 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { useProposeSplit, useApplySplit } from "@/hooks/use-conversations"
 
-/**
- * "Split with AI": ask the clustering model how a conversation should be broken
- * into smaller topics, show the proposed groups, and apply them on confirmation.
- * Read-only until the user confirms — {@link useProposeSplit} writes nothing; the
- * confirm calls {@link useApplySplit}, which keeps the first (largest) group in
- * this conversation and mints the rest. Success is silent (INV-63): the overlay
- * and board recolor from the mutation's cache write, so the dialog just closes.
- */
 export function ConversationSplitDialog({
   workspaceId,
   streamId,
@@ -39,8 +31,6 @@ export function ConversationSplitDialog({
   const { mutate: mutatePropose, reset: resetPropose } = propose
   const { reset: resetApply } = apply
 
-  // Fetch a fresh proposal each time the dialog opens for a conversation; clear
-  // both mutations when it closes so a reopen never flashes the prior result.
   useEffect(() => {
     if (open && conversationId) {
       mutatePropose(conversationId)
@@ -53,10 +43,6 @@ export function ConversationSplitDialog({
   const proposal = propose.data
   const canSplit = !!proposal && proposal.groups.length >= 2
 
-  // Don't let Escape / backdrop / the close button dismiss the dialog while the
-  // split is being written — success is silent (INV-63), so a mid-apply dismissal
-  // would leave the user with no correlation between their action and the board
-  // rearranging. The confirm's own onSuccess closes it directly once settled.
   const handleOpenChange = (next: boolean) => {
     if (!next && apply.isPending) return
     onOpenChange(next)

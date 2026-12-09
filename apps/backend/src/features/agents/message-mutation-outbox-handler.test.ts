@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { AuthorTypes } from "@threahq/types"
+import { AuthorTypes, AgentSessionStatuses } from "@threahq/types"
 import * as dbModule from "../../db"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
 import { OutboxRepository } from "../../lib/outbox"
@@ -9,7 +9,7 @@ import { MessageVersionRepository } from "../messaging"
 import { StreamEventRepository, StreamRepository } from "../streams"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { AgentMessageMutationHandler } from "./message-mutation-outbox-handler"
-import { AgentSessionRepository, SessionStatuses } from "./session-repository"
+import { AgentSessionRepository } from "./session-repository"
 
 function createHandler(botInvocationOwned: boolean | ((sessionId: string) => boolean) = false) {
   const completed = mockCursorLock()
@@ -72,7 +72,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: 2,
       supersedesSessionId: null,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -101,7 +101,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: 2,
       supersedesSessionId: null,
-      status: SessionStatuses.SUPERSEDED,
+      status: AgentSessionStatuses.SUPERSEDED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -132,7 +132,7 @@ describe("AgentMessageMutationHandler", () => {
       {},
       "ws_1",
       "session_old",
-      SessionStatuses.SUPERSEDED,
+      AgentSessionStatuses.SUPERSEDED,
       expect.objectContaining({ error: "Superseded by invoking message edit" })
     )
     expect(eventService.deleteMessageInternal).not.toHaveBeenCalled()
@@ -188,7 +188,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: 2,
       supersedesSessionId: null,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -220,10 +220,10 @@ describe("AgentMessageMutationHandler", () => {
       {},
       "ws_1",
       "session_old",
-      SessionStatuses.SUPERSEDED,
+      AgentSessionStatuses.SUPERSEDED,
       expect.objectContaining({
         error: "Superseded by invoking message edit",
-        onlyIfStatusIn: [SessionStatuses.COMPLETED, SessionStatuses.FAILED],
+        onlyIfStatusIn: [AgentSessionStatuses.COMPLETED, AgentSessionStatuses.FAILED],
       })
     )
     expect(eventService.deleteMessageInternal).not.toHaveBeenCalled()
@@ -261,7 +261,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: 2,
       supersedesSessionId: null,
-      status: SessionStatuses.SUPERSEDED,
+      status: AgentSessionStatuses.SUPERSEDED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -330,7 +330,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: 2,
       supersedesSessionId: null,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -394,7 +394,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_latest",
       triggerMessageRevision: 4,
       supersedesSessionId: null,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -423,7 +423,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_latest",
       triggerMessageRevision: 4,
       supersedesSessionId: null,
-      status: SessionStatuses.SUPERSEDED,
+      status: AgentSessionStatuses.SUPERSEDED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -454,7 +454,7 @@ describe("AgentMessageMutationHandler", () => {
       {},
       "ws_1",
       "session_latest",
-      SessionStatuses.SUPERSEDED,
+      AgentSessionStatuses.SUPERSEDED,
       expect.objectContaining({ error: "Superseded by referenced message edit" })
     )
     expect(eventService.deleteMessageInternal).not.toHaveBeenCalled()
@@ -510,7 +510,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_latest",
       triggerMessageRevision: 4,
       supersedesSessionId: null,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -637,7 +637,7 @@ describe("AgentMessageMutationHandler", () => {
         triggerMessageId: "msg_invoke_1",
         triggerMessageRevision: 3,
         supersedesSessionId: null,
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         currentStep: 1,
         currentStepType: "thinking",
         serverId: "server_1",
@@ -665,7 +665,7 @@ describe("AgentMessageMutationHandler", () => {
         triggerMessageId: "msg_invoke_1",
         triggerMessageRevision: 2,
         supersedesSessionId: null,
-        status: SessionStatuses.DELETED,
+        status: AgentSessionStatuses.DELETED,
         currentStep: 2,
         currentStepType: null,
         serverId: null,
@@ -695,7 +695,7 @@ describe("AgentMessageMutationHandler", () => {
       triggerMessageId: "msg_invoke_1",
       triggerMessageRevision: null,
       supersedesSessionId: null,
-      status: SessionStatuses.DELETED,
+      status: AgentSessionStatuses.DELETED,
       currentStep: 0,
       currentStepType: null,
       serverId: null,
@@ -746,7 +746,7 @@ describe("AgentMessageMutationHandler", () => {
       expect.anything(),
       "ws_1",
       "session_1",
-      SessionStatuses.DELETED,
+      AgentSessionStatuses.DELETED,
       expect.objectContaining({
         error: "Invoking message deleted",
       })

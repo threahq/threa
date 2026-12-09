@@ -31,7 +31,6 @@ import { InvokeError, runEnclaveTurn } from "./run-turn"
 const STREAM_ID = "stream_journal"
 const GEN = 0
 
-/** Collects the replies and sealed trace steps/substeps the loop streams back. */
 function collector(): {
   onMessage: (r: SealedReply) => Promise<void>
   onStepStarted: (s: SealedStepStart) => Promise<void>
@@ -77,7 +76,6 @@ async function sealUnder(ssk: Uint8Array, text: string, messageId: string, sende
   return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
 }
 
-/** Seal a prior rolling summary under the real summary slot (`buildSummaryAad`), as the enclave does. */
 async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = GEN) {
   const sealed = await sealMessage({
     key: ssk,
@@ -88,7 +86,6 @@ async function sealSummaryUnder(ssk: Uint8Array, text: string, keyGeneration = G
   return { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope }
 }
 
-/** Returns queued responses in order (falling back to the last), recording what it saw. */
 function stubChat(responses: RawChatResult | RawChatResult[]): { fn: RawChatFn; seen: RawChatRequest[] } {
   const queue = Array.isArray(responses) ? [...responses] : [responses]
   const seen: RawChatRequest[] = []
@@ -149,12 +146,6 @@ function baseRequest(over: Partial<EnclaveSessionAssignment>): EnclaveSessionAss
   }
 }
 
-/**
- * The system prompt as the model receives it. The stable half now rides content
- * parts so it can carry a cache breakpoint, and the per-turn half follows as a
- * second system message — so reconstruct across every leading system message
- * rather than reading `messages[0].content` as a string.
- */
 function systemText(req: { messages: { role: string; content: unknown }[] } | undefined): string {
   const out: string[] = []
   for (const m of req?.messages ?? []) {
@@ -170,7 +161,6 @@ function systemText(req: { messages: { role: string; content: unknown }[] } | un
   return out.join("\n\n")
 }
 
-/** Messages after the leading system block(s). */
 function nonSystemMessages(req: { messages: { role: string }[] } | undefined) {
   return (req?.messages ?? []).filter((m) => m.role !== "system")
 }
@@ -189,17 +179,12 @@ describe("runEnclaveTurn", () => {
       baseRequest({ wraps: [wrap], prompt })
     )
 
-    // The model saw the system prompt then the decrypted user turn — never ciphertext —
-    // and was offered the send_message tool. The shipped prompt leads; the
-    // wired tools' prose (read_url + general_research here) is appended in-enclave.
     expect(chat.seen[0]?.messages[0]?.role).toBe("system")
     expect(systemText(chat.seen[0])).toMatch(/^You are Ariadne\./)
     expect(systemText(chat.seen[0])).toContain("## Reading URLs")
     expect(nonSystemMessages(chat.seen[0])).toEqual([{ role: "user", content: "What's the capital of France?" }])
     expect(chat.seen[0]?.tools?.some((t) => t.function.name === "send_message")).toBe(true)
 
-    // Exactly one reply, streamed via onMessage, sealed under the same SSK and
-    // bound to the id the enclave minted (also returned in messageIds).
     expect(sent).toHaveLength(1)
     const reply = sent[0]!
     expect(reply.messageId).toMatch(/^msg_/)
@@ -212,12 +197,8 @@ describe("runEnclaveTurn", () => {
     expect(replyText).toBe("Paris.")
     expect(reply.envelope.keyGeneration).toBe(GEN)
     expect(result.model).toBe("anthropic/claude-sonnet-4.6")
-    // Token counts and OpenRouter's billed cost are summed across the turn and
-    // returned for the backend to record (#9).
     expect(result.usage).toEqual({ promptTokens: 11, completionTokens: 7, cost: 0.002 })
 
-    // The reply is also traced as a sealed message_sent step the same SSK opens,
-    // linked to the reply id (its content is ciphertext on the wire).
     const messageStep = steps.find((s) => s.stepType === "message_sent")
     expect(messageStep).toBeDefined()
     expect(messageStep!.stepId).toMatch(/^step_/)
@@ -236,8 +217,6 @@ describe("runEnclaveTurn", () => {
     const wrap = await wrapSskToEnclave(keyPair, ssk)
     const prompt = await sealUnder(ssk, "Plan a weekend in France.", "msg_user", "usr_owner")
 
-    // A follow-up the owner sends mid-turn, sealed under the same SSK — the
-    // enclave opens it with the wrap it already holds, no new key machinery.
     const followUp = await sealUnder(ssk, "Actually, also cover Lyon.", "msg_followup", "usr_owner")
     const midTurn: EnclaveMidTurnMessage = {
       messageId: "msg_followup",
@@ -250,8 +229,6 @@ describe("runEnclaveTurn", () => {
       envelope: followUp.envelope,
     }
 
-    // First poll hands back the follow-up; subsequent polls are empty. Record the
-    // `after` cursor so we can prove it advances past the injected sequence.
     const pollAfter: bigint[] = []
     let polls = 0
     const pollNewMessages = async (afterSequence: bigint): Promise<EnclaveMidTurnMessage[]> => {
@@ -259,7 +236,6 @@ describe("runEnclaveTurn", () => {
       return polls++ === 0 ? [midTurn] : []
     }
 
-    // Draft, then revise after the interjection lands.
     const chat = stubChat([sendMessageReply("A two-day Paris plan."), sendMessageReply("A Paris + Lyon plan.")])
     const { onMessage, onStepStarted, onStep, onSubstep, sent } = collector()
 
@@ -268,8 +244,6 @@ describe("runEnclaveTurn", () => {
       baseRequest({ wraps: [wrap], prompt })
     )
 
-    // The loop saw the decrypted follow-up injected as user context before it
-    // committed — never ciphertext — so the revised reply is what ships.
     const reconsiderTurn = chat.seen.at(-1)
     const injected = reconsiderTurn?.messages.some(
       (m) => m.role === "user" && String(m.content).includes("Actually, also cover Lyon.")
@@ -284,12 +258,8 @@ describe("runEnclaveTurn", () => {
     })
     expect(replyText).toBe("A Paris + Lyon plan.")
 
-    // The boundary seeds at 0 (the backend clamps the floor to the trigger), then
-    // advances past the injected message so the second poll asks for newer rows.
     expect(pollAfter[0]).toBe(0n)
     expect(pollAfter.at(-1)).toBe(42n)
-    // The advanced boundary is reported so the backend's catch-up skips the
-    // follow-up the reply already addressed.
     expect(result.lastProcessedSequence).toBe("42")
   })
 
@@ -301,7 +271,6 @@ describe("runEnclaveTurn", () => {
     const h2 = await sealUnder(ssk, "Old message two, also content.", "msg_2", "usr_owner")
     const h3 = await sealUnder(ssk, "Newest history kept verbatim.", "msg_3", "usr_owner")
     const prompt = await sealUnder(ssk, "Now answer.", "msg_user", "usr_owner")
-    // First chat = the turn's reply; second = the rolling-summary fold call.
     const chat = stubChat([textReply("Answered."), textReply("Rolling memory of the older turns.")])
     const { onMessage, onStepStarted, onStep, onSubstep } = collector()
 
@@ -323,8 +292,6 @@ describe("runEnclaveTurn", () => {
       baseRequest({
         wraps: [wrap],
         prompt,
-        // Tiny budget: only the trigger + newest history stay verbatim; the two
-        // older messages overflow and fold into the summary.
         maxChars: 1,
         history: [
           { ...h1, role: "user", sequence: "1" },
@@ -335,8 +302,6 @@ describe("runEnclaveTurn", () => {
     )
 
     expect(sealedSummary).not.toBeNull()
-    // The cursor advances to the highest folded sequence; the newest (msg_3) was
-    // kept verbatim, so the overflow folded is msg_1 and msg_2.
     expect(sealedSummary!.lastSummarizedSequence).toBe("2")
     expect(sealedSummary!.envelope.keyGeneration).toBe(GEN)
     const opened = await openMessageAsString({
@@ -351,10 +316,6 @@ describe("runEnclaveTurn", () => {
     const keyPair = await createEnclaveKeyPair()
     const ssk = generateStreamKey()
     const wrap = await wrapSskToEnclave(keyPair, ssk)
-    // A prior summary sealed under a generation this enclave holds NO wrap for
-    // (the key rolled and the wrap hasn't been revived yet): it ships, but the
-    // enclave can't open it. Folding a replacement would advance the cursor past
-    // the already-summarized messages 1..K and erase them, so the fold must skip.
     const priorSummary = await sealSummaryUnder(generateStreamKey(), "Earlier memory the enclave can't open.", 99)
     const h1 = await sealUnder(ssk, "Old one, plenty of content.", "msg_1", "usr_owner")
     const h2 = await sealUnder(ssk, "Old two, also content.", "msg_2", "usr_owner")
@@ -378,7 +339,7 @@ describe("runEnclaveTurn", () => {
         prompt,
         priorSummary,
         summaryCursor: "1",
-        maxChars: 1, // forces overflow that would otherwise fold
+        maxChars: 1,
         history: [
           { ...h1, role: "user", sequence: "2" },
           { ...h2, role: "user", sequence: "3" },
@@ -386,7 +347,6 @@ describe("runEnclaveTurn", () => {
       })
     )
 
-    // The unreadable prior summary is preserved by NOT writing a replacement.
     expect(summarized).toBe(false)
   })
 
@@ -395,8 +355,6 @@ describe("runEnclaveTurn", () => {
     const ssk = generateStreamKey()
     const wrap = await wrapSskToEnclave(keyPair, ssk)
     const prompt = await sealUnder(ssk, "Read that page for me.", "msg_user", "usr_owner")
-    // Turn 1: the model calls read_url (SSRF guard blocks localhost before any
-    // real network egress — keeps the test hermetic). Turn 2: it answers.
     const chat = stubChat([
       toolCallReply("read_url", { url: "http://localhost/secret" }),
       textReply("Couldn't read it."),
@@ -416,11 +374,9 @@ describe("runEnclaveTurn", () => {
       baseRequest({ wraps: [wrap], prompt })
     )
 
-    // The model was offered the enclave web tools alongside send_message.
     const offered = chat.seen[0]?.tools?.map((t) => t.function.name) ?? []
     expect(offered).toEqual(expect.arrayContaining(["web_search", "read_url", "general_research", "send_message"]))
 
-    // The completed tool call was sealed as a trace step the owner's SSK opens.
     const toolStep = steps.find((s) => s.stepType === "visit_page")
     expect(toolStep).toBeDefined()
     expect(toolStep!.stepId).toMatch(/^step_/)
@@ -429,10 +385,8 @@ describe("runEnclaveTurn", () => {
       envelope: toolStep!.envelope,
       ciphertext: Buffer.from(toolStep!.ciphertext, "base64"),
     })
-    // read_url's trace content is a JSON blob carrying the requested url.
     expect(opened).toContain("localhost")
 
-    // The turn still produced its reply, streamed and reported under the same id.
     expect(result.messageIds[0]).toMatch(/^msg_/)
     expect(sent.find((m) => m.messageId === result.messageIds[0])).toBeDefined()
   })
@@ -443,8 +397,6 @@ describe("runEnclaveTurn", () => {
     const wrap = await wrapSskToEnclave(keyPair, ssk)
     const prompt = await sealUnder(ssk, "What causes the tides?", "msg_user", "usr_owner")
 
-    // Hermetic Exa: web_search's fetch returns one titled result, so the
-    // tool reports a SourceItem the loop accumulates into the commit payload.
     const originalFetch = globalThis.fetch
     globalThis.fetch = (async () =>
       new Response(
@@ -471,9 +423,6 @@ describe("runEnclaveTurn", () => {
         baseRequest({ wraps: [wrap], prompt })
       )
 
-      // The reply's sealed payload carries the sources INSIDE the ciphertext —
-      // the wire (`SealedReply`) stays ciphertext + envelope only, so the
-      // backend never learns what was researched.
       expect(sent).toHaveLength(1)
       const raw = await openMessageAsString({
         key: ssk,
@@ -493,8 +442,6 @@ describe("runEnclaveTurn", () => {
     const ssk = generateStreamKey()
     const wrap = await wrapSskToEnclave(keyPair, ssk)
 
-    // Encrypt two files exactly as the browser does: a fresh per-file key, the
-    // single-key attachment envelope (gen 0, the domain-separation AAD).
     const encryptFile = async (bytes: Uint8Array, mimeType: string, filename: string, attachmentId: string) => {
       const fileKey = generateStreamKey()
       const sealed = await sealMessage({
@@ -517,8 +464,6 @@ describe("runEnclaveTurn", () => {
     const img = await encryptFile(utf8Encode("fake-png-bytes"), "image/png", "shot.png", "attach_img")
     const pdf = await encryptFile(utf8Encode("fake-pdf-bytes"), "application/pdf", "contract.pdf", "attach_pdf")
 
-    // The prompt seals the versioned wrapper carrying both refs (the per-file keys
-    // ride here, inside the SSK ciphertext — never on the wire).
     const prompt = await sealUnder(
       ssk,
       serializeSealedPayload("review these", { attachmentRefs: [img.ref, pdf.ref] }),
@@ -533,7 +478,6 @@ describe("runEnclaveTurn", () => {
       baseRequest({
         wraps: [wrap],
         prompt,
-        // The backend shipped the opaque ciphertext inline (the enclave can't reach S3).
         attachmentCiphertexts: [
           { attachmentId: "attach_img", ciphertext: img.ciphertext },
           { attachmentId: "attach_pdf", ciphertext: pdf.ciphertext },
@@ -541,9 +485,6 @@ describe("runEnclaveTurn", () => {
       })
     )
 
-    // The model received the clean markdown (not the JSON wrapper) plus the
-    // decrypted image as an image_url data URL and the PDF as a file part —
-    // exactly what OpenRouter forwards to a vision/PDF-capable model.
     const userMsg = chat.seen[0]?.messages.find((m) => m.role === "user")
     expect(userMsg?.content).toEqual([
       { type: "text", text: "review these" },

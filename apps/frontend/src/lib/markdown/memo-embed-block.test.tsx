@@ -26,8 +26,6 @@ describe("MarkdownContent — inline memo chip", () => {
     const link = chip?.closest("a")
     expect(link?.getAttribute("href")).toBe("/w/ws_1/memory?memo=memo_abc123")
     expect(screen.getByText("Auth rewrite plan")).toBeInTheDocument()
-    // The body renders the chip only; the hydrated preview card is a separate
-    // surface (MemoPreviewList), not part of the markdown body.
     expect(document.querySelector('[data-type="memo-embed"]')).toBeNull()
   })
 })

@@ -8,10 +8,6 @@ const Drawer = ({
   repositionInputs = false,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  // repositionInputs=false disables Vaul's built-in visualViewport keyboard
-  // handling which sets inline style.height on the drawer content. This conflicts
-  // with our dvh units that already account for the virtual keyboard, causing
-  // drawers to shrink to strange sizes after focus/blur cycles on mobile.
   <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} repositionInputs={repositionInputs} {...props} />
 )
 Drawer.displayName = "Drawer"

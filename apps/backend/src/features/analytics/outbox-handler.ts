@@ -30,15 +30,8 @@ function streamRefKey(ref: { workspaceId: string; streamId: string }): string {
   return JSON.stringify([ref.workspaceId, ref.streamId])
 }
 
-/** Random constant; only its fixedness matters (RFC 4122 §4.3). */
 const EVENT_UUID_NAMESPACE = Buffer.from("6f1c4f2a9b6a4e1d8f3b2c7d5e0a1b4c", "hex")
 
-/**
- * Outbox delivery is at-least-once, so a crash between capture and cursor
- * advance replays the batch. PostHog drops an event whose uuid it has already
- * ingested, so derive one from the row that produced it: same row, same uuid,
- * one event. Workspace-scoped because outbox ids are only unique per region.
- */
 function eventUuid(workspaceId: string, outboxEventId: bigint): string {
   const hash = createHash("sha1").update(EVENT_UUID_NAMESPACE).update(`${workspaceId}:${outboxEventId}`).digest()
   hash[6] = (hash[6]! & 0x0f) | 0x50
@@ -87,7 +80,6 @@ function toCandidate(event: OutboxEvent): Candidate | null {
       }
     }
     case "stream:created": {
-      // payload.streamId routes threads to the PARENT's room; the created stream is payload.stream.
       const payload = event.payload as StreamCreatedOutboxPayload
       if (!payload.stream?.createdBy) {
         return null
@@ -150,7 +142,6 @@ export class AnalyticsOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> 
           candidates.map(({ workspaceId, streamId }) => ({ workspaceId, streamId }))
         )
       )
-      // A copy mirrors activity the host reports; the bridge, not its named creator, made the copy.
       const copyKeys = new Set(
         (await StreamRepository.findSharedCopyRefs(this.db, candidates)).map((ref) => streamRefKey(ref))
       )

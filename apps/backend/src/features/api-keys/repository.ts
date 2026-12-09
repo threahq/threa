@@ -39,11 +39,6 @@ export const BotChannelAccessRepository = {
     return result.rows.map((r) => r.stream_id)
   },
 
-  /**
-   * Idempotent grant. Returns true when a new row was inserted, false when the
-   * grant already existed. Callers rely on this to decide whether to emit
-   * state-transition events without a separate pre-check (INV-20).
-   */
   async grantAccess(
     db: Querier,
     params: { id: string; workspaceId: string; botId: string; streamId: string; grantedBy: string }
@@ -57,10 +52,6 @@ export const BotChannelAccessRepository = {
     return result.rowCount === 1
   },
 
-  /**
-   * Returns true when a row was deleted, false when no grant existed. Callers
-   * use this to skip emitting state-transition events on no-op revokes.
-   */
   async revokeAccess(db: Querier, workspaceId: string, botId: string, streamId: string): Promise<boolean> {
     const result = await db.query(sql`
       DELETE FROM bot_channel_access
@@ -80,18 +71,6 @@ export const BotChannelAccessRepository = {
     `)
   },
 
-  /**
-   * The owner a personal bot reads through when its `reads_as_owner` setting
-   * is on — null for shared bots, archived bots, or setting off. Queried here
-   * rather than via BotRepository so the bot-access predicate doesn't import
-   * public-api (which imports this feature back).
-   *
-   * The `users` join is the offboarding kill switch: `removeUser` deletes the
-   * user row but deliberately orphans `stream_members`, so without it a
-   * departed owner's memberships would keep granting the bot reads forever —
-   * the same "credential must not outlive its delegating user" rule the
-   * user-key OWNER_INACTIVE check enforces.
-   */
   async getReadAsOwnerDelegate(db: Querier, workspaceId: string, botId: string): Promise<string | null> {
     const result = await db.query<{ owner_user_id: string }>(sql`
       SELECT b.owner_user_id

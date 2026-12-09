@@ -16,19 +16,8 @@ export type AnalyticsClient = Pick<
   | "stopSessionRecording"
 >
 
-/**
- * posthog-js attaches the raw browser URL to every event, to the person
- * properties it sends as `$set_once`, and to session-entry copies of both, so a
- * crash report from `/w/ws_x/s/stream_y` would carry a stream id the backend
- * deliberately never sends (E2E streams are excluded server-side, and there is
- * no client-side equivalent). Any segment that is not lowercase-kebab becomes
- * `:id`, which fails closed: every prefixed ULID (INV-2) holds `_` and uppercase.
- */
 const ROUTE_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-// Matched against the key with its leading `$` dropped, so posthog's prefixed
-// copies ($initial_current_url, $session_entry_pathname, …) are covered as the
-// SDK adds them. A fixed key list fails open on every upgrade.
 const URL_KEY = /(?:^|_)(?:url|referrer)$/
 const PATH_KEY = /(?:^|_)pathname$/
 
@@ -44,7 +33,6 @@ function sanitizeUrl(value: string): string {
     const url = new URL(value)
     return `${url.origin}${sanitizePath(url.pathname)}`
   } catch {
-    // posthog writes the sentinel "$direct" into $referrer when there is none.
     return value.includes("/") ? "" : value
   }
 }
@@ -70,10 +58,6 @@ export function sanitizeUrlProperties(event: CaptureResult | null): CaptureResul
   }
 }
 
-// Chrome and Firefox word it differently ("completed with undelivered
-// notifications" / "limit exceeded"); both mean a ResizeObserver callback
-// resized something it observes, and the browser deferred that observation to
-// the next frame. Nothing is lost, and it drowned out every real crash.
 const BENIGN_EXCEPTION = /^ResizeObserver loop/
 
 export function dropBenignExceptions(event: CaptureResult | null): CaptureResult | null {
@@ -85,11 +69,6 @@ export function dropBenignExceptions(event: CaptureResult | null): CaptureResult
   return benign ? null : event
 }
 
-/**
- * Push diagnostics stay first-party. The SDK also calls this with page URLs
- * and preserves blank-URL timing for dropped initial entries. Other URLs use
- * the event URL policy; the four known payload/header fields are removed too.
- */
 function maskNetworkRequest(request: CapturedNetworkRequest): CapturedNetworkRequest | null {
   if (typeof request.name !== "string") return null
   let url: URL
@@ -120,46 +99,24 @@ interface ActiveAnalytics extends StartAnalyticsParams {
 
 let active: ActiveAnalytics | null = null
 
-/**
- * index.html reads this to report an entry-load failure before any bundle code
- * exists. It holds exactly what in-app capture was consented to, so the beacon
- * lands in the same project under the same person, and it is gone whenever
- * capture is off.
- */
 export const ANALYTICS_SCOPE_STORAGE_KEY = "threa-analytics"
 
 function persistScope(scope: Pick<StartAnalyticsParams, "token" | "host" | "distinctId"> | null): void {
   try {
     if (scope) localStorage.setItem(ANALYTICS_SCOPE_STORAGE_KEY, JSON.stringify(scope))
     else localStorage.removeItem(ANALYTICS_SCOPE_STORAGE_KEY)
-  } catch {
-    // Storage denied: in-app capture still works, the shell beacon stays off.
-  }
+  } catch {}
 }
 
-// Counts consent decisions, so a start that is still fetching the SDK can tell
-// that consent was withdrawn underneath it and drop itself instead of arming
-// capture afterwards.
 let consentGeneration = 0
 
 let sdk: Promise<AnalyticsRoot> | null = null
 
-/**
- * The SDK is imported here rather than at module scope for two reasons: nothing
- * may load it before consent is granted, and a static import pulls it into the
- * entry chunk.
- */
 function loadSdk(): Promise<AnalyticsRoot> {
   sdk ??= import("posthog-js").then((module) => module.default)
   return sdk
 }
 
-/**
- * Every call into posthog-js goes through here. These run inside render-path
- * effects, and a browser that blocks storage or an extension that patches fetch
- * can make the SDK throw — reporting a crash must never cause one. The backend
- * reporter guards its own SDK the same way.
- */
 function guard(what: string, action: () => void): void {
   try {
     action()
@@ -186,10 +143,6 @@ export async function startAnalytics(
   if (started !== consentGeneration) return
 
   guard("start", () => {
-    // One instance per project token. posthog-js ignores a second `init` on an
-    // instance it has already loaded, so a user who moves from an EU workspace to
-    // a US one in the same tab would otherwise keep writing US activity into the
-    // EU project. `api_host` is fixed at init, and travels with the token.
     const client = sdkRoot.init(
       params.token,
       {
@@ -197,21 +150,11 @@ export async function startAnalytics(
         autocapture: false,
         capture_pageview: false,
         capture_pageleave: false,
-        // Replay is a second, narrower consent, so no recording starts at init.
-        // `startSessionRecording` flips this flag at runtime; a second `init`
-        // would not, because posthog-js ignores it on a loaded instance.
         disable_session_recording: true,
         session_recording: {
           maskAllInputs: true,
-          // Every text node, not just inputs: a replay of Threa is a replay of
-          // other people's messages, and they never consented to anything here.
           maskTextSelector: "*",
-          // Attachments, avatars and rendered canvases are recorded by `src`,
-          // which masking does not touch.
           blockSelector: "img, video, canvas",
-          // Pinned off whatever the project's remote config says: a custom
-          // network mask replaces posthog's keyword scrub of bodies, and a
-          // response body is other people's messages anyway.
           recordBody: false,
           recordHeaders: false,
           maskCapturedNetworkRequestFn: maskNetworkRequest,
@@ -246,17 +189,10 @@ function deactivate(): void {
 
 export function stopAnalytics(): void {
   consentGeneration++
-  // Unconditional: a fresh page load has nothing active but may still hold the
-  // scope a previous session persisted.
   persistScope(null)
   deactivate()
 }
 
-/**
- * Applied on every gate run rather than at init: replay consent can be revoked
- * while the same instance stays up, and `startSessionRecording` is the only
- * thing that clears `disable_session_recording` on a loaded instance.
- */
 export function setSessionReplay(enabled: boolean): void {
   const current = active
   if (!current) return

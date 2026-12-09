@@ -2,31 +2,6 @@ import { useState, type DragEvent, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { STREAM_DRAG_TYPE, readStreamDrag, setMissedDropGuard, writeStreamDrag } from "@/lib/stream-drag"
 
-/**
- * Drag-and-drop wiring for sidebar stream rows. A row is the drag source; a
- * custom section or a pinned label section is the drop target. Dropping onto a
- * custom section files the stream there; dropping onto a label section applies
- * that label (and unfiles it from any custom section).
- *
- * Native HTML5 drag, not dnd-kit: a row carries its permalink on `text/uri-list`
- * so the same gesture also drops a link into the composer or another window,
- * which is the whole point of dragging a stream. The two can't share the row —
- * dnd-kit's pointer sensor arms a window-level `dragstart` → `preventDefault`
- * from pointerdown onward, killing the native drag before its distance
- * constraint is even evaluated.
- *
- * Desktop-only — mobile files streams through the action drawer's section picker
- * instead, so `enabled` is false there to leave touch scrolling and long-press
- * untouched.
- */
-
-/**
- * Wraps a sidebar stream row to make it draggable. Rendered only where dragging
- * is enabled (desktop) — the caller renders the row bare otherwise. The row's
- * `<Link>` is natively draggable already and pre-fills the clipboard from its
- * own `href`, which in board mode is a board-scoped URL; every flavour is
- * overwritten with the canonical permalink so that one never escapes.
- */
 export function DraggableStreamRow({
   workspaceId,
   streamId,
@@ -44,9 +19,6 @@ export function DraggableStreamRow({
     writeStreamDrag(event.dataTransfer, workspaceId, streamId, label)
     event.dataTransfer.effectAllowed = "all"
     setMissedDropGuard(true)
-    // The browser snapshots the drag image right after this handler, and React
-    // flushes a discrete event's state synchronously — dimming now would dim the
-    // ghost the user drags around.
     setTimeout(() => setIsDragging(true), 0)
   }
 
@@ -62,11 +34,8 @@ export function DraggableStreamRow({
   )
 }
 
-/** Highlight-while-hovered drop handlers for a section that accepts a stream. */
 function useStreamDropZone(enabled: boolean, workspaceId: string, onDropStream: (streamId: string) => void) {
   const [isOver, setIsOver] = useState(false)
-  // Only `types` is readable during `dragover`, so the workspace check has to
-  // wait for the drop, where the payload itself is readable.
   const accepts = (event: DragEvent<HTMLDivElement>) => enabled && event.dataTransfer.types.includes(STREAM_DRAG_TYPE)
 
   return {
@@ -74,14 +43,11 @@ function useStreamDropZone(enabled: boolean, workspaceId: string, onDropStream: 
     dropProps: {
       onDragOver: (event: DragEvent<HTMLDivElement>) => {
         if (!accepts(event)) return
-        // Without preventDefault the browser refuses the drop outright.
         event.preventDefault()
         event.dataTransfer.dropEffect = "move"
         setIsOver(true)
       },
       onDragLeave: (event: DragEvent<HTMLDivElement>) => {
-        // Crossing between children re-fires leave; only the zone's own boundary
-        // ends the hover.
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
         setIsOver(false)
       },
@@ -96,10 +62,6 @@ function useStreamDropZone(enabled: boolean, workspaceId: string, onDropStream: 
   }
 }
 
-/**
- * A section that accepts a dropped stream row. What the drop means — filing into
- * a custom section, applying a pinned label — is the caller's `onDropStream`.
- */
 export function StreamDropZone({
   enabled,
   workspaceId,

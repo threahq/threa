@@ -1,7 +1,4 @@
--- tenant_id is the Slack tenant (enterprise id, else team id) and plays workspace_id's role: every query filters on it.
 
--- version: the install generation, new on every install. Drawn from a sequence so a user who is retired and installs
--- again never gets a version an older job still holds.
 CREATE SEQUENCE slack_user_token_versions AS INTEGER;
 
 CREATE TABLE slack_user_tokens (
@@ -22,7 +19,6 @@ CREATE TABLE slack_installation (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- status: received | delivered | skipped | dead
 CREATE TABLE slack_events (
   id           TEXT PRIMARY KEY,
   tenant_id    TEXT NOT NULL,
@@ -53,7 +49,6 @@ CREATE TABLE slack_users (
   PRIMARY KEY (tenant_id, slack_user_id)
 );
 
--- kind: channel | dm | group_dm
 CREATE TABLE slack_channels (
   tenant_id     TEXT NOT NULL,
   channel_id    TEXT NOT NULL,
@@ -65,9 +60,6 @@ CREATE TABLE slack_channels (
   PRIMARY KEY (tenant_id, channel_id)
 );
 
--- history_ts: every top-level message up to it was acknowledged by memory in a finished walk.
--- walk_*: the walk in progress, newest page first: its exclusive lower bound, the oldest ts acknowledged so far (the
--- next page's exclusive upper bound) and the newest ts it read, which becomes history_ts when it finishes.
 CREATE TABLE slack_conversation_cursors (
   tenant_id        TEXT NOT NULL,
   channel_id       TEXT NOT NULL,

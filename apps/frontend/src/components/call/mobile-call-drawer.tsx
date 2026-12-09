@@ -26,12 +26,6 @@ import { DRAWER_MIN_HEIGHT, nearestMode } from "./mobile-call-drawer-snap"
 const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
-/**
- * Per-mode frame classes. `min`/`compact` are floating dark "island" capsules
- * (pairing with the Dynamic Island); `standard`/`full` are full-width panels on
- * the app background. bg/shadow live here (not the base) so each mode owns its
- * surface.
- */
 const FRAME_CLASS: Record<CallSurfaceMode, string> = {
   min: cn("mt-1.5 w-fit rounded-full", ISLAND_SURFACE),
   compact: cn("mt-1.5 w-fit rounded-[26px]", ISLAND_SURFACE),
@@ -39,11 +33,6 @@ const FRAME_CLASS: Record<CallSurfaceMode, string> = {
   full: "w-full bg-background text-foreground",
 }
 
-/**
- * Resting CSS height per mode. `min` is the intrinsic pill; `compact` is fixed so
- * the drag detents stay stable (see mobile-call-drawer-snap); `full` fills below
- * the status bar.
- */
 const RESTING_HEIGHT: Record<CallSurfaceMode, string> = {
   min: "auto",
   compact: "72px",
@@ -126,9 +115,6 @@ function TabView({
 }
 
 function BarView({ connectedAt }: ViewProps) {
-  // Ghost buttons live on the dark island: they inherit the island's white text,
-  // so this overrides only the (light) ghost hover — NOT the base color, which
-  // would clobber MuteButton's `text-destructive` muted tint. Leave keeps its red.
   const darkBtn = "hover:bg-white/10 hover:text-white"
   return (
     <div className="flex items-center gap-1 px-2">
@@ -173,7 +159,6 @@ function TinyGalleryView({ workspaceId, connectedAt, currentUserId, roster, spea
 
 function FullscreenView({ workspaceId, connectedAt, currentUserId, roster, title }: ViewProps) {
   const { layout } = useCallPrefs()
-  // View-only pin (not the store): overrides the default speaker until the call ends.
   const [pinnedUserId, setPinnedUserId] = useState<string | null>(null)
 
   return (
@@ -213,13 +198,6 @@ function FullscreenView({ workspaceId, connectedAt, currentUserId, roster, title
   )
 }
 
-/**
- * The mobile in-call surface: a global top drawer that snaps through four modes
- * (Tab → Bar → Tiny gallery → Fullscreen) driven by `surfaceMode`. Rendered by
- * {@link CallDock} only on a mobile viewport for the connected phase; it reads the
- * call store, not the route, so the Tab stays visible across stream navigation.
- * Desktop keeps the existing dock (chunk 6 replaces it).
- */
 export function MobileCallDrawer({ workspaceId, streamId }: { workspaceId: string | null; streamId: string | null }) {
   const surfaceMode = useCallSurfaceMode()
   const roster = useCallRoster()
@@ -279,7 +257,6 @@ export function MobileCallDrawer({ workspaceId, streamId }: { workspaceId: strin
     setDragging(false)
     setDragHeight(null)
     if (d) {
-      // A pause before release means the drag stopped — don't flick on stale velocity.
       const vel = performance.now() - d.lastT > 120 ? 0 : d.velocity
       setCallSurfaceMode(nearestMode(d.height, vel))
     }
@@ -301,9 +278,6 @@ export function MobileCallDrawer({ workspaceId, streamId }: { workspaceId: strin
         style={{ height: dragging && dragHeight != null ? `${dragHeight}px` : RESTING_HEIGHT[contentMode] }}
       >
         {contentMode !== "min" && captureError && <CaptureErrorBanner error={captureError} className="mx-3 mt-2" />}
-        {/* Not `min`/`compact`: both are fixed-height dark pills (72px for compact,
-            all of it spoken for by the control row) that would clip the row and
-            paint a light banner on a dark surface. */}
         {(contentMode === "standard" || contentMode === "full") && <IosLockNotice className="mx-3 mt-2" />}
         <div className="min-h-0 flex-1 overflow-hidden">
           {contentMode === "min" && <TabView connectedAt={connectedAt} captureError={captureError} />}
@@ -311,11 +285,6 @@ export function MobileCallDrawer({ workspaceId, streamId }: { workspaceId: strin
           {contentMode === "standard" && <TinyGalleryView {...viewProps} />}
           {contentMode === "full" && <FullscreenView {...viewProps} />}
         </div>
-        {/* The handle is the drag affordance AND the "this pill is interactive /
-            expandable" cue on the collapsed island; shown on every mode but `full`.
-            Kept mounted while dragging even once content crosses into `full`: it
-            holds the pointer capture + the pointerup/cancel settle, so unmounting it
-            mid-drag would strand `dragging` true and wedge the drawer. */}
         {(dragging || contentMode !== "full") && (
           <GrabHandle
             onDark={contentMode === "min" || contentMode === "compact"}

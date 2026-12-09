@@ -367,9 +367,6 @@ describe("briefRuntimeSession", () => {
         displayName: "Sub work",
         traits: ["active-scratchpad"],
       })
-      // Encrypted after the attach: attach refuses an E2E root outright, so this
-      // is the sequence that actually reaches the brief with one — a scratchpad
-      // the owner turned on encryption for while its thread session was running.
       await E2eStreamsRepository.markStreamE2e(e2ePool, {
         streamId: e2eRoot,
         workspaceId: e2eWorkspace,

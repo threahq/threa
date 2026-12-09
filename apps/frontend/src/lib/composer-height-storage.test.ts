@@ -10,10 +10,6 @@ import {
 const DESKTOP_KEY = "threa:composer-height:desktop"
 const MOBILE_KEY = "threa:composer-height:mobile"
 
-// Match the exact query `isDesktopViewport` issues. A loose `includes("min-width")`
-// match would let a regressed breakpoint value (or query shape) still flip
-// desktop detection and pass — this fails instead (INV-23). Built from the
-// shared constant so a deliberate breakpoint change doesn't false-fail.
 const DESKTOP_MEDIA_QUERY = `(min-width: ${MOBILE_BREAKPOINT}px)`
 
 function stubViewport(isDesktop: boolean) {
@@ -33,9 +29,6 @@ function rootComposerHeight(): string {
   return document.documentElement.style.getPropertyValue("--composer-height")
 }
 
-// Node 25 ships a file-backed `localStorage` global that shadows jsdom's and
-// throws on mutation without `--localstorage-file`. Back the module's storage
-// with a plain Map so the test exercises real read/write behaviour.
 function stubStorage() {
   const store = new Map<string, string>()
   vi.stubGlobal("localStorage", {

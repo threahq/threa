@@ -28,7 +28,6 @@ describe("StreamTitlePreview", () => {
     )
 
     const title = screen.getByRole("heading", { name: LONG_NAME })
-    // Only the truncated title before the hold.
     expect(screen.getAllByText(LONG_NAME)).toHaveLength(1)
 
     touchStart(title)
@@ -36,7 +35,6 @@ describe("StreamTitlePreview", () => {
       vi.advanceTimersByTime(500)
     })
 
-    // Title + the revealed full-name preview.
     expect(screen.getAllByText(LONG_NAME)).toHaveLength(2)
 
     act(() => {

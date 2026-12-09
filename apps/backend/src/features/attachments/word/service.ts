@@ -172,7 +172,6 @@ export class WordProcessingService implements WordProcessingServiceLike {
 
     for (const image of images) {
       try {
-        // Skip non-standard image formats that models may not handle well
         if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(image.mimeType)) {
           captions.push(`Embedded ${image.mimeType.split("/")[1]} image`)
           continue
@@ -191,7 +190,7 @@ export class WordProcessingService implements WordProcessingServiceLike {
                 {
                   type: "image",
                   image: image.data,
-                  mimeType: image.mimeType as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
+                  mimeType: image.mimeType,
                 },
               ],
             },

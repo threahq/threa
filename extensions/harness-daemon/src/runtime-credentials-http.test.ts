@@ -252,9 +252,6 @@ describe("runtime-scoped production HTTP wiring", () => {
           }))
         )
       )
-      // The claim names whose credentials it was made under, and the ambient
-      // THREA_API_KEY in this child is deliberately the OTHER runtime's: a
-      // launch report that fell back to it would authenticate as the wrong bot.
       expect(
         requests.filter(({ path }) => path.includes("/bot-invocations/")).sort((a, b) => a.path.localeCompare(b.path))
       ).toEqual(

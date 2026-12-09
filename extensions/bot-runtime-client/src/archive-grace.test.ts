@@ -81,8 +81,6 @@ describe("ArchiveGraceController", () => {
     release()
     await restoring
 
-    // The wind-down is terminal: the late success must not re-attach a session
-    // whose worktree is already gone.
     expect({ reattached: recorded.reattached, isDetached: controller.detached }).toEqual({
       reattached: [],
       isDetached: false,

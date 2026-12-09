@@ -217,7 +217,6 @@ export const StreamMemberRepository = {
   },
 
   async countByStreamForUpdate(db: Querier, workspaceId: string, streamId: string): Promise<number> {
-    // Lock rows first, then count — FOR UPDATE can't be used with aggregates
     const result = await db.query<{ count: string }>(sql`
       SELECT COUNT(*) FROM (
         SELECT 1 FROM stream_members WHERE workspace_id = ${workspaceId} AND stream_id = ${streamId} FOR UPDATE

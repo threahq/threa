@@ -5,8 +5,6 @@ import { decodeKey, encodeKey, encodeRange } from "./key-codec"
 import { MirrorStore, type MirrorMutation, type MirrorQuery, type MirrorStoreSchema } from "./mirror-store"
 import { decodeValue, encodeValue } from "./value-codec"
 
-// IndexedDB (fake-indexeddb) is the oracle: every read must come back exactly as it answers.
-
 const STORE = "items"
 const INDEXES = [
   { name: "byGroup", keyPath: "group", multiEntry: false },
@@ -41,7 +39,6 @@ function makeRow(id: IDBValidKey): Record<string, unknown> {
   return row
 }
 
-// fake-indexeddb clones typed arrays through another realm's constructor; a browser hands back its own.
 function sameRealm(value: unknown): unknown {
   if (ArrayBuffer.isView(value))
     return new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
@@ -91,7 +88,6 @@ beforeAll(async () => {
       entries: rows.map((row) => ({ key: encodeKey(row.id as IDBValidKey), value: encodeValue(row) })),
     },
   ])
-  // Overwrites and deletes after the first load, so stale index rows would show.
   const changed = rows.filter(() => rand() < 0.2).map((row) => makeRow(row.id as IDBValidKey))
   const deleted = rows.filter(() => rand() < 0.1).map((row) => row.id as IDBValidKey)
   const tx2 = idb.transaction(STORE, "readwrite")
@@ -153,7 +149,6 @@ function makeCase(): Case {
   } else {
     let [lower, upper] = [rand() < 0.2 ? undefined : pick(keyPool), rand() < 0.2 ? undefined : pick(keyPool)]
     if (lower !== undefined && upper !== undefined && indexedDB.cmp(lower, upper) > 0) [lower, upper] = [upper, lower]
-    // IndexedDB rejects an open bound on a single-key range.
     const point = lower !== undefined && upper !== undefined && indexedDB.cmp(lower, upper) === 0
     range = { type: 2, lower, upper, lowerOpen: !point && rand() < 0.5, upperOpen: !point && rand() < 0.5 }
   }

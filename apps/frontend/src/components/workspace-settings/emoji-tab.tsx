@@ -132,12 +132,10 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
   const [searchParams] = useSearchParams()
   const { linkHistory } = useSettings()
   const [adding, setAdding] = useState(false)
-  // What the viewer has open here: the upload form, or whatever the link names.
   const view = `${adding}?${searchParams}`
   const currentView = useLatest(view)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState("")
-  // Held here, by pack link: a filter that matches nothing in a group unmounts it.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [confirm, setConfirm] = useState<RemovalConfirm | null>(null)
   const filterId = useId()
@@ -199,17 +197,14 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
     confirmRemoval = () => removePack(url, label, button)
   }
 
-  // Reading a pack's link again is an import of it: the review then holds only what differs from what is here.
   const checkPack = (pack: EmojiPack) =>
     createImport.mutate(pack.url, {
-      // The review opens where the check was asked for; a viewer who has opened something else since keeps it.
       onSuccess: (created) => {
         if (currentView() !== view) return
         navigate(emojiImportSearch(searchParams, created.id), { state: linkHistory.state })
       },
       onError: (failure) => toast.error(emojiImportErrorText(failure, "Couldn't check this pack. Try again.")),
     })
-  // One check at a time: its review takes the screen, and a second `mutate` would drop the first's answer.
   const checkingUrl = createImport.isPending ? createImport.variables : null
 
   const item = (emoji: EmojiEntry) => (
@@ -378,12 +373,10 @@ export function EmojiTab({ workspaceId }: { workspaceId: string }) {
 }
 
 interface PackGroup {
-  /** Null for emoji uploaded by hand. */
   pack: EmojiPack | null
   emojis: EmojiEntry[]
 }
 
-/** Emoji uploaded by hand first, then each pack by its link; emoji keep their order. */
 function groupByPack(emojis: EmojiEntry[]): PackGroup[] {
   const groups = new Map<string, PackGroup>()
   for (const emoji of emojis) {
@@ -408,11 +401,8 @@ function EmojiGroup({
 }: {
   pack: EmojiPack | null
   count: number
-  /** Reads the pack's link again; absent for a viewer who can't add emoji. */
   onCheck?: (pack: EmojiPack) => void
-  /** The link of the pack being read again, this one or another; no pack can be checked meanwhile. */
   checkingUrl: string | null
-  /** Absent unless the viewer may remove every emoji of the pack. */
   onRemove?: (pack: EmojiPack, button: HTMLElement) => void
   removing: boolean
   open: boolean
@@ -699,10 +689,6 @@ function AddEmojiForm({
   )
 }
 
-/**
- * The one way to pick files: the whole dialog body before any are chosen, then
- * the list's last row, its tile in the previews' column.
- */
 function ChooseImagesButton({
   tail,
   dragging,

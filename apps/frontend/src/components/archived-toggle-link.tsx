@@ -3,7 +3,6 @@ import { Archive } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
-/** A list page's Archived view toggle: a link to the same page with the archived view flipped (INV-40, INV-59). */
 export function ArchivedToggleLink({ to, archived }: { to: string; archived: boolean }) {
   return (
     <Link

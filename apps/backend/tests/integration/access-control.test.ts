@@ -1,14 +1,3 @@
-/**
- * Access Control Integration Tests
- *
- * Tests verify:
- * 1. Workspace membership gates workspace access
- * 2. Stream visibility controls discoverability
- * 3. Private streams require membership
- * 4. Creator-only operations (archive)
- * 5. Member-only operations (companion mode, pin, mute)
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember } from "./setup"
@@ -75,7 +64,6 @@ describe("Access Control", () => {
         await addTestMember(client, wsId, workspaceUserId)
       })
 
-      // Create a private channel (not adding workspaceUserId as stream member)
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `private-channel-${Date.now()}`,
@@ -84,7 +72,6 @@ describe("Access Control", () => {
         visibility: Visibilities.PRIVATE,
       })
 
-      // Member should NOT be able to access the private stream
       await expect(streamService.validateStreamAccess(channel.id, wsId, workspaceUserId)).rejects.toThrow(
         StreamNotFoundError
       )
@@ -106,7 +93,6 @@ describe("Access Control", () => {
         streamMemberWorkspaceId = (await addTestMember(client, wsId, streamMemberId)).id
       })
 
-      // Create a private channel
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `private-member-channel-${Date.now()}`,
@@ -115,10 +101,8 @@ describe("Access Control", () => {
         visibility: Visibilities.PRIVATE,
       })
 
-      // Add user as stream member
       await streamService.addMember(channel.id, streamMemberWorkspaceId, wsId, ownerId)
 
-      // Now they can access
       const stream = await streamService.validateStreamAccess(channel.id, wsId, streamMemberWorkspaceId)
       expect(stream.id).toBe(channel.id)
     })
@@ -140,7 +124,6 @@ describe("Access Control", () => {
         await addTestMember(client, wsId, user2Id)
       })
 
-      // User 1 creates a public channel
       const publicChannel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `list-public-${Date.now()}`,
@@ -149,26 +132,22 @@ describe("Access Control", () => {
         visibility: Visibilities.PUBLIC,
       })
 
-      // User 1 creates a private scratchpad
       const user1Scratchpad = await streamService.createScratchpad({
         workspaceId: wsId,
         createdBy: user1Id,
       })
 
-      // User 2 creates a private scratchpad
       const user2Scratchpad = await streamService.createScratchpad({
         workspaceId: wsId,
         createdBy: user2Id,
       })
 
-      // User 1's list should include: public channel + their scratchpad
       const user1Streams = await streamService.list(wsId, user1Id)
       const user1StreamIds = user1Streams.map((s) => s.id)
       expect(user1StreamIds).toContain(publicChannel.id)
       expect(user1StreamIds).toContain(user1Scratchpad.id)
       expect(user1StreamIds).not.toContain(user2Scratchpad.id)
 
-      // User 2's list should include: public channel + their scratchpad
       const user2Streams = await streamService.list(wsId, user2Id)
       const user2StreamIds = user2Streams.map((s) => s.id)
       expect(user2StreamIds).toContain(publicChannel.id)
@@ -194,7 +173,6 @@ describe("Access Control", () => {
         removedMemberWorkspaceId = (await addTestMember(client, wsId, removedMemberId)).id
       })
 
-      // Create private channel with member
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `rm-member-channel-${Date.now()}`,
@@ -204,14 +182,11 @@ describe("Access Control", () => {
       })
       await streamService.addMember(channel.id, removedMemberWorkspaceId, wsId, ownerId)
 
-      // Verify access
       const accessBefore = await streamService.validateStreamAccess(channel.id, wsId, removedMemberWorkspaceId)
       expect(accessBefore.id).toBe(channel.id)
 
-      // Remove member
       await streamService.removeMember(channel.id, removedMemberWorkspaceId, wsId, ownerId)
 
-      // Access revoked
       await expect(streamService.validateStreamAccess(channel.id, wsId, removedMemberWorkspaceId)).rejects.toThrow(
         StreamNotFoundError
       )
@@ -240,7 +215,6 @@ describe("Access Control", () => {
         })
       })
 
-      // Create stream in workspace 1
       const ws1Stream = await streamService.createChannel({
         workspaceId: ws1Id,
         slug: `ws1-channel-${Date.now()}`,
@@ -249,11 +223,9 @@ describe("Access Control", () => {
         visibility: Visibilities.PUBLIC,
       })
 
-      // User 1 can access stream in their workspace
       const access = await streamService.validateStreamAccess(ws1Stream.id, ws1Id, user1Id)
       expect(access.id).toBe(ws1Stream.id)
 
-      // Trying to access with wrong workspace ID fails
       await expect(streamService.validateStreamAccess(ws1Stream.id, ws2Id, user2Id)).rejects.toThrow(
         StreamNotFoundError
       )
@@ -276,7 +248,6 @@ describe("Access Control", () => {
         await addTestMember(client, wsId, workspaceUserId)
       })
 
-      // Create a public channel
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `thread-vis-channel-${Date.now()}`,
@@ -285,7 +256,6 @@ describe("Access Control", () => {
         visibility: Visibilities.PUBLIC,
       })
 
-      // Create a message in the channel
       const parentMessage = await eventService.createMessage({
         workspaceId: wsId,
         streamId: channel.id,
@@ -294,7 +264,6 @@ describe("Access Control", () => {
         ...testMessageContent("Parent message for thread visibility test"),
       })
 
-      // Create a thread from the channel
       const thread = await streamService.createThread({
         workspaceId: wsId,
         parentStreamId: channel.id,
@@ -303,19 +272,16 @@ describe("Access Control", () => {
         principal: { kind: "user", userId: ownerId },
       })
 
-      // Threads inherit visibility from the root stream.
       expect(thread.visibility).toBe(Visibilities.PUBLIC)
       expect(thread.rootStreamId).toBe(channel.id)
 
-      // Member of workspace (who can see public channel) should be able to access thread
-      // via root stream membership check
       const access = await streamService.validateStreamAccess(thread.id, wsId, workspaceUserId)
       expect(access.id).toBe(thread.id)
     })
 
     test("INV-62: a thread anchored on an EVENT in a public channel is accessible via the root (access is anchor-agnostic)", async () => {
       const ownerId = userId()
-      const workspaceUserId = userId() // workspace member, NOT a stream member of the thread
+      const workspaceUserId = userId()
       const wsId = workspaceId()
 
       await withTransaction(pool, async (client) => {
@@ -335,7 +301,6 @@ describe("Access Control", () => {
         visibility: Visibilities.PUBLIC,
       })
 
-      // A threadable card (delegation:created) in the public channel — no message anchor.
       const event = await StreamEventRepository.insert(pool, {
         id: eventId(),
         workspaceId: wsId,
@@ -357,8 +322,6 @@ describe("Access Control", () => {
       expect(thread.parentAnchorId).toBe(event.id)
       expect(thread.visibility).toBe(Visibilities.PUBLIC)
 
-      // The workspace member (never a member of the event-anchored thread) resolves
-      // access through the public root — exactly as for a message-anchored thread.
       const access = await streamService.validateStreamAccess(thread.id, wsId, workspaceUserId)
       expect(access.id).toBe(thread.id)
     })
@@ -379,7 +342,6 @@ describe("Access Control", () => {
         nonMemberWorkspaceId = (await addTestMember(client, wsId, nonMemberId)).id
       })
 
-      // Create a private channel
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `priv-thread-channel-${Date.now()}`,
@@ -388,7 +350,6 @@ describe("Access Control", () => {
         visibility: Visibilities.PRIVATE,
       })
 
-      // Create a message in the channel
       const parentMessage = await eventService.createMessage({
         workspaceId: wsId,
         streamId: channel.id,
@@ -397,7 +358,6 @@ describe("Access Control", () => {
         ...testMessageContent("Private channel message for thread"),
       })
 
-      // Create a thread
       const thread = await streamService.createThread({
         workspaceId: wsId,
         parentStreamId: channel.id,
@@ -406,15 +366,12 @@ describe("Access Control", () => {
         principal: { kind: "user", userId: ownerId },
       })
 
-      // Non-member of channel cannot access thread (even though in workspace)
       await expect(streamService.validateStreamAccess(thread.id, wsId, nonMemberWorkspaceId)).rejects.toThrow(
         StreamNotFoundError
       )
 
-      // Add them to channel
       await streamService.addMember(channel.id, nonMemberWorkspaceId, wsId, ownerId)
 
-      // Now they can access thread
       const access = await streamService.validateStreamAccess(thread.id, wsId, nonMemberWorkspaceId)
       expect(access.id).toBe(thread.id)
     })
@@ -435,7 +392,6 @@ describe("Access Control", () => {
         newMemberWorkspaceId = (await addTestMember(client, wsId, newMemberId)).id
       })
 
-      // Create a private channel and thread
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `thread-add-member-channel-${Date.now()}`,
@@ -444,7 +400,6 @@ describe("Access Control", () => {
         visibility: Visibilities.PRIVATE,
       })
 
-      // Create a message in the channel
       const parentMessage = await eventService.createMessage({
         workspaceId: wsId,
         streamId: channel.id,
@@ -461,16 +416,13 @@ describe("Access Control", () => {
         principal: { kind: "user", userId: ownerId },
       })
 
-      // Initially not a member of either
-      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(false)
-      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(false)
+      expect(await streamService.participatesViaRoot(wsId, channel.id, newMemberWorkspaceId)).toBe(false)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, newMemberWorkspaceId)).toBe(false)
 
-      // Add them to the thread
       await streamService.addMember(thread.id, newMemberWorkspaceId, wsId, ownerId)
 
-      // Should now be member of both thread AND root channel
-      expect(await streamService.isMember(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
-      expect(await streamService.isMember(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, thread.id, newMemberWorkspaceId)).toBe(true)
+      expect(await streamService.participatesViaRoot(wsId, channel.id, newMemberWorkspaceId)).toBe(true)
     })
   })
 
@@ -491,7 +443,6 @@ describe("Access Control", () => {
         userBMemberId = (await addTestMember(client, wsId, userBId)).id
       })
 
-      // Create a public channel with both users as members
       const channel = await streamService.createChannel({
         workspaceId: wsId,
         slug: `cmd-vis-channel-${Date.now()}`,
@@ -501,7 +452,6 @@ describe("Access Control", () => {
       })
       await streamService.addMember(channel.id, userBMemberId, wsId, userAId)
 
-      // Create a regular message (visible to both)
       await eventService.createMessage({
         workspaceId: wsId,
         streamId: channel.id,
@@ -510,7 +460,6 @@ describe("Access Control", () => {
         ...testMessageContent("Regular message visible to all"),
       })
 
-      // Create command events as User A (directly via repository for test control)
       const cmdId = commandId()
       await withTransaction(pool, async (client) => {
         await StreamEventRepository.insert(client, {
@@ -542,14 +491,12 @@ describe("Access Control", () => {
         })
       })
 
-      // User A should see all events including command events
       const userAEvents = await eventService.listEvents(wsId, channel.id, { viewerId: userAId })
       const userAEventTypes = userAEvents.map((e) => e.eventType)
       expect(userAEventTypes).toContain("message_created")
       expect(userAEventTypes).toContain("command_dispatched")
       expect(userAEventTypes).toContain("command_completed")
 
-      // User B should only see message events, NOT command events
       const userBEvents = await eventService.listEvents(wsId, channel.id, { viewerId: userBId })
       const userBEventTypes = userBEvents.map((e) => e.eventType)
       expect(userBEventTypes).toContain("message_created")
@@ -558,29 +505,7 @@ describe("Access Control", () => {
     })
   })
 
-  /**
-   * INV-62: stream access is inherited via thread → root, and membership ≠
-   * access. These cases pin the SQL-side predicate
-   * (`streamAccessPredicateSql`, now the single definition shared by
-   * `listAccessibleStreamIds`, the search repo, and the attachment explorer
-   * search) against the three scenarios the inlined copies used to get
-   * wrong, on each cross-cutting surface:
-   *   (a) a thread inside a channel the viewer is a member of (but not a
-   *       member of the thread itself) IS visible;
-   *   (b) a public channel the viewer is NOT a member of IS visible;
-   *   (c) a private channel the viewer is NOT a member of is NOT visible.
-   */
   describe("Thread → root SQL access predicate (INV-62)", () => {
-    /**
-     * Builds one workspace containing, for a viewer who is ONLY a member of
-     * `memberPrivateChannel`:
-     *   - memberThread: a thread inside that private channel (viewer is NOT a
-     *     thread member) → must be visible via root inheritance
-     *   - publicChannel: a public channel the viewer is not a member of →
-     *     visible
-     *   - otherPrivateChannel: a private channel the viewer is not a member of
-     *     → not visible
-     */
     async function buildFixture() {
       const ownerId = userId()
       const wsId = workspaceId()
@@ -605,7 +530,6 @@ describe("Access Control", () => {
       })
       await streamService.addMember(memberPrivateChannel.id, viewerId, wsId, ownerId)
 
-      // Thread inside the member channel; viewer is NOT added to the thread.
       const parentMessage = await eventService.createMessage({
         workspaceId: wsId,
         streamId: memberPrivateChannel.id,
@@ -694,15 +618,10 @@ describe("Access Control", () => {
       const { wsId, viewerId, memberThread, publicChannel, otherPrivateChannel } = await buildFixture()
       const ownerId = userId()
 
-      // One clean, message-linked attachment per stream. They share a common
-      // filename token so a single name-substring search would surface every
-      // accessible one; gating, not text matching, is what's under test.
       const nameToken = `inv62token${Date.now()}`
       const seedAttachment = async (streamIdValue: string, tag: string): Promise<string> => {
         const attId = attachmentId()
         await withTransaction(pool, async (client) => {
-          // The explorer search requires message_id IS NOT NULL; create a
-          // message in the stream and point the attachment at it.
           const { message } = await eventService.createMessageInTransaction(client, {
             workspaceId: wsId,
             streamId: streamIdValue,

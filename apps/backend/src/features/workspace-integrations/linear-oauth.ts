@@ -1,21 +1,9 @@
-/**
- * Linear OAuth 2.0 helpers.
- *
- * `authorization_code` with `actor=app`: a workspace admin authorizes once and
- * the tokens represent the app across all public teams. 24 h tokens with refresh.
- *
- * Docs: https://linear.app/developers/oauth-2-0-authentication
- */
+import { responseTextOrEmpty } from "@threahq/backend-common"
 
 const AUTHORIZE_URL = "https://linear.app/oauth/authorize"
 const TOKEN_URL = "https://api.linear.app/oauth/token"
 const REVOKE_URL = "https://api.linear.app/oauth/revoke"
 
-/**
- * `app:assignable` / `app:mentionable` are requested up front to avoid a
- * re-consent flow when agent surfaces ship. `admin` is omitted because it
- * conflicts with `actor=app`.
- */
 export const LINEAR_OAUTH_SCOPES = ["read", "app:assignable", "app:mentionable"] as const
 export const LINEAR_OAUTH_SCOPE_STRING = LINEAR_OAUTH_SCOPES.join(",")
 
@@ -94,9 +82,8 @@ export async function revokeLinearToken(params: RevokeTokenParams): Promise<void
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
   })
-  // Linear returns 400 for "already revoked" which is fine for our disconnect flow.
   if (response.status !== 200 && response.status !== 400) {
-    const text = await response.text().catch(() => "")
+    const text = await responseTextOrEmpty(response)
     throw new Error(`Linear token revocation failed with status ${response.status}: ${text}`)
   }
 }
@@ -113,7 +100,7 @@ async function postOAuthToken(
   })
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "")
+    const text = await responseTextOrEmpty(response)
     throw new Error(`Linear OAuth request failed with status ${response.status}: ${text}`)
   }
 

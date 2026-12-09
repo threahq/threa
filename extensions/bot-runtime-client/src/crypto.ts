@@ -1,45 +1,9 @@
-/**
- * Vendored subset of `@threahq/crypto` (the repo's `packages/crypto`).
- *
- * The bot-runtime extensions ship standalone — they are copied to the user's
- * machine (e.g. `~/.pi/agent/extensions/`) and installed there, where the
- * private, unpublished `@threahq/crypto` workspace package cannot resolve. So the
- * slice the sealed (E2EE) bot path needs is copied here verbatim and depends
- * only on the published `@hpke/*` packages plus WebCrypto. Both harnesses
- * (pi-remote, claude-code-remote via remote-session) consume this one copy.
- *
- * Source of truth: `packages/crypto/src/{encoding,hpke,stream-key,envelope,sealed-payload,attachment}.ts`.
- * `crypto.parity.test.ts` imports BOTH this module and the canonical package and
- * asserts byte-for-byte agreement on the AAD builders, envelope/payload versions,
- * and cross seal/open + wrap/unwrap round-trips — so a drift here fails loudly.
- * Keep the two in sync; if the canonical AAD layout or envelope version changes,
- * the owner's client can no longer open this harness's sealed replies.
- *
- * Only the recipient/seal half lives here: the harness unwraps the stream key
- * with its identity private key, opens history/prompt, and seals replies/steps
- * under the stream key. It never wraps a key to another recipient, so the HPKE
- * `seal`/`wrapStreamKey` direction is deliberately omitted.
- */
-
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
-// Pure-JS (noble) X25519 KEM, NOT `@hpke/core`'s native one. The harnesses run
-// in whatever runtime hosts them; Bun's WebCrypto lacks X25519 `deriveBits`, so
-// the native KEM throws `EncapError/DecapError: The algorithm is not supported`
-// there. The noble KEM works in any JS runtime and is the identical RFC 9180
-// DHKEM(X25519, HKDF-SHA256) — wire-compatible with the canonical native KEM the
-// owner's browser/enclave wraps with (`@hpke` supports mixing the two; keys
-// serialize to the same 32 raw bytes).
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
 
-// WebCrypto key types derived from the `crypto` global in scope rather than
-// named: the bare `CryptoKey` type exists under DOM and Bun typings but not
-// under @types/node, so a Node consumer of the published declarations would
-// not resolve it. This alias is emitted verbatim and resolves in every setup.
 type CryptoKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>
 type CryptoKeyPair = { publicKey: CryptoKey; privateKey: CryptoKey }
 export type { CryptoKey as WebCryptoKey }
-
-// ── encoding ────────────────────────────────────────────────────────────────
 
 export function bytesToBase64(bytes: Uint8Array | ArrayBuffer): string {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -74,8 +38,6 @@ export function concatBytes(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   }
   return out
 }
-
-// ── HPKE (RFC 9180: DHKEM(X25519, HKDF-SHA256) + HKDF-SHA256 + AES-256-GCM) ────
 
 let suite: CipherSuite | null = null
 
@@ -112,10 +74,6 @@ export async function importRecipientPublicKey(raw: Uint8Array | ArrayBuffer): P
   return getSuite().kem.deserializePublicKey(buf)
 }
 
-/**
- * Decrypt an HPKE-sealed payload. Throws if `aad` does not match what the
- * sender used (the GCM tag fails verification).
- */
 async function hpkeOpen(params: {
   recipientPrivateKey: CryptoKey
   enc: Uint8Array
@@ -130,7 +88,6 @@ async function hpkeOpen(params: {
   return new Uint8Array(buf)
 }
 
-/** HPKE-seal a payload to a recipient public key (the wrap direction of `hpkeOpen`). */
 async function hpkeSeal(params: {
   recipientPublicKey: CryptoKey
   payload: Uint8Array
@@ -140,18 +97,11 @@ async function hpkeSeal(params: {
   return { enc: new Uint8Array(sealed.enc), ct: new Uint8Array(sealed.ct) }
 }
 
-// ── per-stream symmetric key (SSK) ───────────────────────────────────────────
-
 /** Stream-envelope version; a reader switches on `envelope.v`. */
 export const STREAM_ENVELOPE_VERSION = 2
-const SSK_LENGTH = 32 // AES-256
+const SSK_LENGTH = 32
 const IV_LENGTH = 12
 
-/**
- * Reject empty AAD at the boundary. Slot-binding is a security invariant of the
- * SSK design, so an empty `aad` is always a caller bug rather than a valid
- * "unbound" mode — fail loud instead of producing ciphertext that binds to nothing.
- */
 function assertBoundAad(fn: string, aad: Uint8Array): void {
   if (aad.length === 0) {
     throw new Error(`${fn}: aad must be non-empty (see buildMessageAad/buildWrapAad)`)
@@ -184,7 +134,6 @@ export interface SealMessageResult {
   ciphertext: Uint8Array<ArrayBuffer>
 }
 
-/** AEAD-seal a message payload under the stream's SSK for `keyGeneration`. */
 export async function sealMessage(input: SealMessageInput): Promise<SealMessageResult> {
   if (input.key.length !== SSK_LENGTH) {
     throw new Error(`sealMessage: SSK must be ${SSK_LENGTH} bytes, got ${input.key.length}`)
@@ -269,13 +218,7 @@ export interface WrapStreamKeyInput {
   aad: Uint8Array
 }
 
-/**
- * HPKE-wrap an SSK to a recipient — used when a harness PROVISIONS a fresh
- * stream key for its own E2E scratchpad (wrapping to the owner's UIK and its
- * own BIK). Wire-identical to `@threahq/crypto`'s `wrapStreamKey`; the parity
- * test asserts a vendored wrap opens with the vendored unwrap under the same
- * AAD binding.
- */
+/** Wire-identical to `@threahq/crypto`'s `wrapStreamKey`. */
 export async function wrapStreamKey(input: WrapStreamKeyInput): Promise<{ enc: Uint8Array; ct: Uint8Array }> {
   assertBoundAad("wrapStreamKey", input.aad)
   if (input.key.length !== SSK_LENGTH) {
@@ -306,11 +249,7 @@ export async function unwrapStreamKey(input: UnwrapStreamKeyInput): Promise<Uint
   return key
 }
 
-/**
- * Canonical AAD for an SSK wrap. Binds a wrap to its `(streamId, keyGeneration,
- * recipientKeyId)` slot so a malicious server can't relocate a wrap row. Keep
- * stable — changing the layout breaks unwrapping of every existing wrap.
- */
+/** Binds a wrap to its `(streamId, keyGeneration, recipientKeyId)` slot. Wire format: changing it breaks every existing wrap. */
 export function buildWrapAad(parts: {
   streamId: string
   keyGeneration: number
@@ -334,11 +273,7 @@ export function buildWrapAad(parts: {
   )
 }
 
-/**
- * Canonical AAD for an SSK-sealed message (and trace step — the `step_…` id
- * rides the `messageId` slot). Binds the ciphertext to `streamId|messageId|senderId`
- * so the server can't shuffle it onto another row. Keep stable.
- */
+/** Binds a sealed message, or trace step (`step_…` id as `messageId`), to `streamId|messageId|senderId`. Wire format. */
 export function buildMessageAad(parts: {
   streamId: string
   messageId: string
@@ -353,12 +288,7 @@ export function buildMessageAad(parts: {
   )
 }
 
-/**
- * Canonical AAD for a sealed decision card and for the note a member attaches
- * to their answer. Mirrors `buildDecisionAad` / `buildDecisionNoteAad` in
- * `@threahq/crypto`; the label keeps the two apart, and both apart from a
- * sealed message body. Keep stable.
- */
+/** AAD for a sealed decision card or its answer note; mirrors `buildDecisionAad` / `buildDecisionNoteAad` in `@threahq/crypto`. Wire format. */
 export function buildDecisionAad(parts: {
   streamId: string
   decisionId: string
@@ -387,12 +317,6 @@ function decisionAad(label: string, streamId: string, decisionId: string, actorI
   )
 }
 
-// ── E2E attachment bytes (per-file single-use key) ────────────────────────────
-
-// Domain-separation label bound as GCM AAD. The per-attachment key is random
-// and used exactly once, so relocation/confusion attacks gain nothing and the
-// AAD's only job is to satisfy the AEAD interface and pin the ciphertext to
-// this scheme. It carries no secret and is reconstructed verbatim on decrypt.
 export const ATTACHMENT_AAD = utf8Encode("threa-attachment-v1")
 /** Single-key scheme: attachment keys are per-file, never rotated. */
 export const ATTACHMENT_KEY_GENERATION = 0
@@ -405,12 +329,7 @@ export interface EncryptedAttachment {
   iv: string
 }
 
-/**
- * Encrypt a file's bytes under a fresh single-use key for upload to an E2E
- * stream. Returns the ciphertext plus the key/iv the message payload must carry
- * so a recipient can decrypt it later. Reuses the message seal primitive
- * (AES-256-GCM) rather than a parallel raw-bytes path (INV-35).
- */
+/** Encrypts under a fresh single-use key; the returned key/iv must ride in the message's `attachmentRefs`. */
 export async function encryptAttachmentBytes(plaintext: Uint8Array): Promise<EncryptedAttachment> {
   const key = generateStreamKey()
   const { envelope, ciphertext } = await sealMessage({
@@ -422,12 +341,7 @@ export async function encryptAttachmentBytes(plaintext: Uint8Array): Promise<Enc
   return { ciphertext, key: bytesToBase64(key), iv: envelope.iv }
 }
 
-/**
- * Decrypt the opaque S3 ciphertext of an E2E attachment back to its bytes, using
- * the `key`/`iv` carried in the message's `attachmentRef`. Reconstructs the
- * single-key envelope (gen 0, the domain-separation AAD) and opens it. Throws if
- * the key/iv don't match or the bytes were tampered (AES-GCM tag check).
- */
+/** Throws if the `attachmentRef`'s `key`/`iv` don't match or the bytes were tampered. */
 export async function decryptAttachmentBytes(input: {
   ciphertext: Uint8Array
   key: string
@@ -444,8 +358,6 @@ export async function decryptAttachmentBytes(input: {
     ciphertext: input.ciphertext,
   })
 }
-
-// ── sealed payload wrapper ────────────────────────────────────────────────────
 
 export const E2E_PAYLOAD_VERSION = 1
 
@@ -536,11 +448,7 @@ function isDocLike(value: unknown): boolean {
   return v.type === "doc" && Array.isArray(v.content)
 }
 
-/**
- * Inverse of `serializeSealedPayload`. A decrypted string is either the bare
- * markdown body or the versioned wrapper; anything that doesn't parse as our
- * wrapper is treated as raw markdown so older messages keep opening unchanged.
- */
+/** Inverse of `serializeSealedPayload`; anything that doesn't parse as the versioned wrapper is bare markdown. */
 export function parseSealedPayload(raw: string): ParsedSealedPayload {
   if (raw.startsWith("{")) {
     try {
@@ -551,9 +459,7 @@ export function parseSealedPayload(raw: string): ParsedSealedPayload {
         const draftContentJson = isDocLike(parsed.draftContentJson) ? parsed.draftContentJson : null
         return { contentMarkdown: parsed.contentMarkdown, attachmentRefs, sources, draftContentJson }
       }
-    } catch {
-      // Not our wrapper — fall through and treat the whole string as markdown.
-    }
+    } catch {}
   }
   return { contentMarkdown: raw, attachmentRefs: [], sources: [], draftContentJson: null }
 }

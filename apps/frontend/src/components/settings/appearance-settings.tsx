@@ -31,11 +31,6 @@ const PREVIEW_MESSAGES = [
   { initials: null, name: "Maya Okafor", minutes: 9 * 60 + 41, text: "The pricing table still needs a final look." },
 ] as const
 
-/**
- * A few message rows built from the timeline's own classes and row rhythm, so the
- * settings applied to the page (theme, density, text size and font) show here as
- * they change. Decorative: the controls carry the state.
- */
 function MessagePreview() {
   const { formatTime } = useFormattedDate()
   return (
@@ -78,9 +73,6 @@ function MessagePreview() {
 
 export function AppearanceSettings() {
   const { preferences, updatePreference, updateAccessibility } = usePreferences()
-  // Spread over the defaults rather than replacing them: preferences come from
-  // the IDB cache, so a blob written before a field existed carries an
-  // `accessibility` object missing it, and the control would render unset.
   const accessibility = { ...DEFAULT_ACCESSIBILITY, ...preferences?.accessibility }
 
   return (

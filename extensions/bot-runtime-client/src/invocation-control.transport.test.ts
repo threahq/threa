@@ -437,7 +437,6 @@ describe("BotRuntimeTransport observed claims", () => {
 
     expect({ grants, bootstraps }).toEqual({
       grants: [{ workspaceId: "ws_1", botId: "bot_1", streamId: "stream_live" }],
-      // A non-string id is dropped rather than minted a key for.
       bootstraps: [["stream_offline"]],
     })
     transport.disconnect()

@@ -1,15 +1,12 @@
 import { readCommandClaim, readHarnessLinks, type SpawnRuntimeOption } from "@threahq/harness-client"
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import threaRemote, { __testing } from "./threa-remote"
 import { invocation, type TestInvocation } from "./threa-remote.test-helpers"
 
 process.env.THREA_HARNESS_LINKS_DIR = mkdtempSync(join(tmpdir(), "harness-links-test-"))
-// A harness-supervised shell exports this, and verifySupervisedRevival then
-// blocks every fake session as "points at a different scratchpad" — the suite
-// must behave the same inside a supervised pane as in CI.
 delete process.env.THREA_EXPECTED_ROOT_STREAM_ID
 
 const SPAWN_RUNTIMES: SpawnRuntimeOption[] = [
@@ -161,10 +158,6 @@ describe("Pi remote trace safety", () => {
   })
 
   test("uses only the last assistant message as the reply, not the concatenated narration", () => {
-    // During an agentic turn the model emits one assistant message per step
-    // ("I'll rebase…", "Running the suite…", …). Only the final summary is the
-    // user-facing answer; the intermediate narration must stay in the trace,
-    // not get joined into the posted reply.
     expect(
       __testing.resolveFinalText(
         {},
@@ -180,11 +173,6 @@ describe("Pi remote trace safety", () => {
     ).toBe("Done.\n- Rebased onto b328a444\n- CI is green")
   })
 
-  // The 2026-07-03 Pi-Orchestrator failure: opencode's gateway 502'd every
-  // call, the client THREW (so `after_provider_response` never fired and
-  // providerError stayed unset), and each errored assistant message had empty
-  // content plus `stopReason: "error"`. The turn fell through every branch and
-  // closed clean — the user asked "Did I mess up?" and got no sign of it.
   test("surfaces a model error carried on an errored assistant message", () => {
     const messages = [
       { role: "user", content: "Hi" },
@@ -199,6 +187,17 @@ describe("Pi remote trace safety", () => {
     ]
     expect(__testing.resolveFinalText({ messages }, { assistantTexts: [], otherTexts: [] })).toBe(
       "⚠️ Model call failed (opencode-go/deepseek-v4-flash): 502 status code (no body). Try /model to switch models."
+    )
+  })
+
+  test("should post the final text, not the error, when an errored assistant message is followed by a successful one", () => {
+    const messages = [
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: [], stopReason: "error", errorMessage: "502 status code (no body)" },
+      { role: "assistant", content: [{ type: "text", text: "Recovered answer." }], stopReason: "stop" },
+    ]
+    expect(__testing.resolveFinalText({ messages }, { assistantTexts: ["Recovered answer."], otherTexts: [] })).toBe(
+      "Recovered answer."
     )
   })
 
@@ -261,9 +260,6 @@ describe("instanceIdForRemoteCreate", () => {
 
 describe("migrateInstanceId", () => {
   test("rewrites a dotted macOS-hostname id without losing the random suffix", () => {
-    // Realistic shape of a macOS-derived id (`hostname()` returns `*.lan`).
-    // The server `bot:hello` schema (`^[A-Za-z0-9_-]+$`) rejects the dot, so
-    // the migration must preserve the suffix while normalising the host.
     expect(__testing.migrateInstanceId("pi-kristoffers-mbp.lan-249fae79")).toBe("pi-kristoffers-mbp-lan-249fae79")
   })
 })
@@ -297,11 +293,6 @@ describe("formatShellResult", () => {
 
 describe("execShellCommand", () => {
   test("escalates SIGTERM to SIGKILL when the child traps and ignores SIGTERM", async () => {
-    // A bare `trap '' TERM` sh-builtin ignores SIGTERM. Without escalation
-    // the watchdog would sit forever. We've previously regressed this by
-    // gating the SIGKILL on `child.killed`, which flips to `true` the moment
-    // `kill()` is called and so blocked the escalation — pinned via the
-    // `settled` flag now. 150ms timeout + 250ms grace keeps the test fast.
     const result = await __testing.execShellCommand("trap '' TERM; sleep 5", process.cwd(), {
       timeoutMs: 150,
       sigkillGraceMs: 250,
@@ -334,14 +325,13 @@ describe("buildPersistedConfig", () => {
         pollMs: 5000,
       } as never
     )
-    // In-memory required fields present
-    expect(result.baseUrl).toBe("https://app.threa.io")
-    expect(result.workspaceId).toBe("ws_123")
-    // Hand-edited fields from on-disk absent from the in-memory config survive
-    expect(result.defaultLabel).toBe("coding")
-    expect(result.pollMs).toBe(5000)
-    // linkedSessions from in-memory still present
-    expect(result.linkedSessions).toMatchObject({ session_a: { linkId: "a" } })
+    expect(result).toMatchObject({
+      baseUrl: "https://app.threa.io",
+      workspaceId: "ws_123",
+      defaultLabel: "coding",
+      pollMs: 5000,
+      linkedSessions: { session_a: { linkId: "a" } },
+    })
   })
 })
 
@@ -452,9 +442,6 @@ describe("Pi reload session control", () => {
       expect(reloads).toBe(1)
       expect(__testing.reloadPending()).toBe(false)
 
-      // A handoff Pi never dispatches (observed live 2026-08-10: the text was
-      // injected as a MODEL prompt instead) must not latch claims off forever —
-      // the watchdog releases the latch and says so.
       await __testing.runReloadCommand(
         pi as never,
         {
@@ -1392,11 +1379,6 @@ describe("reload claim continuity", () => {
   })
 
   test("a Threa-triggered /reload leaves the claim loop able to claim the next message", async () => {
-    // The 2026-08-10 second wedge: a /reload arriving AS a Threa invocation
-    // (complete → handoff followUp → ctx.reload) left the reloaded session
-    // unable to claim the message that arrived mid-reload, while a pane-native
-    // reload recovered fine. This drives the full command → handoff → shutdown
-    // → start sequence and requires the next claim to happen.
     const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
     const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
     const deliveries: Array<{ text: string; options?: unknown }> = []
@@ -1497,12 +1479,9 @@ describe("reload claim continuity", () => {
         ctx as never
       )
       expect(__testing.reloadPending()).toBe(true)
-      // Pi delivers the handoff followUp; its handler runs ctx.reload.
       await commands.get("threa-remote-reload")!.handler("", ctx)
 
       offer = true
-      // Quiet-poll backoff accumulated across the suite stretches the cadence,
-      // so wait on the claim rather than a fixed tick.
       for (let i = 0; i < 100 && claimedAfterReload === 0; i++) await Bun.sleep(50)
 
       expect(reloadRuns).toBe(1)
@@ -1579,7 +1558,6 @@ describe("recovered completion retry", () => {
 describe("nextQuietPollMs (no-socket idle backoff)", () => {
   test("doubles empty idle ticks to the cap and resets cleanly", () => {
     __testing.resetQuietPollsForTesting()
-    // No transport, no pending turn, default 3s pollMs.
     expect(__testing.nextQuietPollMs()).toBe(3000)
     expect(__testing.nextQuietPollMs()).toBe(6000)
     expect(__testing.nextQuietPollMs()).toBe(12000)
@@ -1636,10 +1614,28 @@ describe("archived-scratchpad wind-down", () => {
       await __testing.probeArchiveState(ctx)
 
       expect(__testing.archivePendingRootStreamId()).toBe("stream_root")
-      // Detached: no claims against an archived scratchpad, and the poll drops
-      // onto the reattach probe cadence instead of the 15-min backstop.
       expect(await __testing.claimIfIdle({} as never, ctx)).toBe(false)
       expect(__testing.nextQuietPollMs()).toBe(45_000)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  test("should ignore an archive push for a retired root when a different root is linked", async () => {
+    linkConfig()
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ data: {} }), { status: 200, headers: { "content-type": "application/json" } })
+    )
+    try {
+      __testing.handleArchivePush(ctx, { runtimeSessionId: "runtime", rootStreamId: "stream_retired" })
+      const afterRetired = __testing.archivePendingRootStreamId()
+      __testing.handleArchivePush(ctx, { runtimeSessionId: "runtime", rootStreamId: "stream_root" })
+
+      expect({ afterRetired, afterLinked: __testing.archivePendingRootStreamId() }).toEqual({
+        afterRetired: undefined,
+        afterLinked: "stream_root",
+      })
     } finally {
       fetchSpy.mockRestore()
     }
@@ -1650,11 +1646,12 @@ describe("archived-scratchpad wind-down", () => {
     let archived = true
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input)
-      const body = url.endsWith("/streams/stream_root")
-        ? { data: { archivedAt: archived ? "2026-07-20T10:00:00.000Z" : null } }
-        : url.endsWith("/bot-runtime/sessions")
-          ? { data: { rootStreamId: "stream_root", runtimeSessionId: "runtime" } }
-          : { data: {} }
+      let body: { data: Record<string, unknown> } = { data: {} }
+      if (url.endsWith("/streams/stream_root")) {
+        body = { data: { archivedAt: archived ? "2026-07-20T10:00:00.000Z" : null } }
+      } else if (url.endsWith("/bot-runtime/sessions")) {
+        body = { data: { rootStreamId: "stream_root", runtimeSessionId: "runtime" } }
+      }
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
     })
     try {
@@ -1695,8 +1692,6 @@ describe("archived-scratchpad wind-down", () => {
 
       await Bun.sleep(120)
 
-      // The record must survive, carrying the mark: harnessd does the pushing
-      // and the removal, and it can only find this worktree through the record.
       expect({
         windowsKilled,
         pending: __testing.archivePendingRootStreamId(),
@@ -2093,6 +2088,298 @@ describe("Pi threa_react tool", () => {
       ])
     } finally {
       spy.mockRestore()
+    }
+  })
+})
+
+describe("E2E key location", () => {
+  test("should keep keys in the host-wide ~/.threa/e2e-keys when running outside the test runner", () => {
+    expect(__testing.e2eKeyDirFor("/usr/local/bin/pi")).toBe(join(homedir(), ".threa", "e2e-keys"))
+  })
+})
+
+describe("buildPersistedConfig linked sessions", () => {
+  test("should keep another instance's linkedSessions entry when disk and memory both carry links", () => {
+    const link = (rootStreamId: string) => ({ enabled: true, instanceId: `pi-${rootStreamId}`, rootStreamId })
+    const result = __testing.buildPersistedConfig(
+      {
+        baseUrl: "https://example.test",
+        workspaceId: "ws_123",
+        apiKey: "threa_bk_test",
+        linkedSessions: { mine: link("stream_mine") },
+      } as never,
+      { linkedSessions: { theirs: link("stream_theirs") } } as never
+    )
+    expect(result.linkedSessions).toEqual({ theirs: link("stream_theirs"), mine: link("stream_mine") })
+  })
+})
+
+describe("request timeout", () => {
+  test("should reject request() when the body stalls past the fetch timeout", async () => {
+    __testing.setConfigForTesting({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+    __testing.setRequestTimeoutMsForTesting(25)
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      _input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const signal = init?.signal as AbortSignal | undefined
+      const stalled = new ReadableStream({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")))
+        },
+      })
+      return new Response(stalled, { status: 200, headers: { "content-type": "application/json" } })
+    }) as typeof fetch)
+    try {
+      const outcome = await Promise.race([
+        __testing.request("/api/v1/stalled").then(
+          () => "resolved",
+          () => "rejected"
+        ),
+        Bun.sleep(1_000).then(() => "still stalled"),
+      ])
+      expect(outcome).toBe("rejected")
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("presence carries the E2E keyring", () => {
+  test("should include e2eKeys in the first presence heartbeat when the keyring was never ensured", async () => {
+    const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: () => {},
+      on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
+      sendUserMessage: () => {},
+    } as never)
+    const runtimeSessionId = "runtime_first_presence"
+    __testing.setConfigForTesting({
+      baseUrl: "https://example.test",
+      workspaceId: "ws_123",
+      apiKey: "threa_bk_test",
+      linkedSessions: {
+        [runtimeSessionId]: {
+          enabled: true,
+          instanceId: "pi-first-presence",
+          runtimeSessionId,
+          rootStreamId: "stream_1",
+        },
+      },
+    })
+    const presences: Array<Record<string, unknown>> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      if (url.endsWith("/bot-runtime/presence")) presences.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify(url.includes("/api/workspaces/") ? {} : { data: null }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    try {
+      await handlers.get("session_start")!(
+        { reason: "startup" },
+        {
+          sessionManager: { getSessionId: () => runtimeSessionId, getBranch: () => [] },
+          isIdle: () => true,
+          cwd: "/tmp",
+          modelRegistry: { getAvailable: () => [] },
+          ui: { setStatus: () => {}, notify: () => {}, theme: { fg: (_tone: string, text: string) => text } },
+        }
+      )
+      expect(presences[0]?.e2eKeys).toEqual([{ keyId: expect.any(String), publicKey: expect.any(String) }])
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("a stalled socket dial never blocks the poll loop", () => {
+  const runtimeSessionId = "runtime_stalled_dial"
+  const linkedConfig = {
+    baseUrl: "https://example.test",
+    workspaceId: "ws_123",
+    apiKey: "threa_bk_test",
+    pollMs: 10,
+    linkedSessions: {
+      [runtimeSessionId]: {
+        enabled: true,
+        instanceId: "pi-stalled-dial",
+        runtimeSessionId,
+        rootStreamId: "stream_1",
+        activeStreamId: "stream_1",
+        streamUrlPath: "/s/stream_1",
+      },
+    },
+  }
+
+  function register() {
+    const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
+    const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
+        commands.set(name, options),
+      on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
+      sendUserMessage: () => {},
+    } as never)
+    return { handlers, commands }
+  }
+
+  const ctx = {
+    sessionManager: { getSessionId: () => runtimeSessionId, getBranch: () => [] },
+    isIdle: () => true,
+    cwd: "/tmp",
+    modelRegistry: { getAvailable: () => [] },
+    ui: { setStatus: () => {}, notify: () => {}, theme: { fg: (_tone: string, text: string) => text } },
+  }
+
+  function stallTheDial() {
+    const claims: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      if (url.endsWith(`/api/workspaces/${linkedConfig.workspaceId}/config`)) {
+        return new Promise<Response>((_resolve, reject) =>
+          (init?.signal as AbortSignal | undefined)?.addEventListener("abort", () => reject(new Error("aborted")))
+        )
+      }
+      if (url.endsWith("/bot-invocations/claim")) claims.push(url)
+      return new Response(JSON.stringify({ data: url.endsWith("/bot-invocations/claim") ? null : {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    return { claims, fetchSpy }
+  }
+
+  async function waitForClaim(claims: string[]) {
+    const deadline = Date.now() + 2_000
+    while (claims.length === 0 && Date.now() < deadline) await Bun.sleep(5)
+    return claims.length > 0
+  }
+
+  test("should claim when transport connect() never resolves on session_start", async () => {
+    const { handlers } = register()
+    __testing.setConfigForTesting(structuredClone(linkedConfig))
+    const { claims, fetchSpy } = stallTheDial()
+    try {
+      void handlers.get("session_start")!({ reason: "startup" }, ctx)
+      expect(await waitForClaim(claims)).toBe(true)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  test("should claim when transport connect() never resolves on /remote-control on", async () => {
+    const { commands } = register()
+    writeFileSync(__testing.storagePaths().configPath, JSON.stringify(linkedConfig))
+    const { claims, fetchSpy } = stallTheDial()
+    try {
+      void commands.get("remote-control")!.handler("on", ctx)
+      expect(await waitForClaim(claims)).toBe(true)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("bare /remote-control on a linked session", () => {
+  test("should report status and not POST /sessions when bare /remote-control runs on a linked session", async () => {
+    const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
+        commands.set(name, options),
+      on: () => {},
+      sendUserMessage: () => {},
+    } as never)
+    const runtimeSessionId = "runtime_bare_linked"
+    writeFileSync(
+      __testing.storagePaths().configPath,
+      JSON.stringify({
+        baseUrl: "https://example.test",
+        workspaceId: "ws_123",
+        apiKey: "threa_bk_test",
+        linkedSessions: {
+          [runtimeSessionId]: {
+            enabled: true,
+            instanceId: "pi-bare-linked",
+            runtimeSessionId,
+            rootStreamId: "stream_1",
+            activeStreamId: "stream_1",
+            streamUrlPath: "/s/stream_1",
+          },
+        },
+      })
+    )
+    const requests: string[] = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
+      requests.push(String(input))
+      return new Response(JSON.stringify({ data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    const notices: Array<{ text: string; tone: string }> = []
+    try {
+      await commands.get("remote-control")!.handler("", {
+        sessionManager: { getSessionId: () => runtimeSessionId },
+        isIdle: () => true,
+        cwd: "/tmp",
+        ui: { setStatus: () => {}, notify: (text: string, tone: string) => void notices.push({ text, tone }) },
+      })
+      expect({
+        sessionCreates: requests.filter((url) => url.endsWith("/bot-runtime/sessions")),
+        tone: notices.at(-1)?.tone,
+        alreadyLinked: notices.at(-1)?.text.startsWith("Threa remote already linked"),
+      }).toEqual({ sessionCreates: [], tone: "info", alreadyLinked: true })
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+})
+
+describe("session-control settle heartbeat", () => {
+  test("should heartbeat available when a no-turn control command fails without throwing", async () => {
+    __testing.setConfigForTesting({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+    const presences: Array<Record<string, unknown>> = []
+    __testing.setTransportForTesting({
+      observeClaim: () => ({ sync: async () => {}, unregister: () => {} }),
+      recordSteps: async () => {},
+      updatePresence: async (body: Record<string, unknown>) => void presences.push(body),
+      disconnect: () => {},
+    })
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      (async () =>
+        new Response(JSON.stringify({ data: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch
+    )
+    const ctx = {
+      sessionManager: { getSessionId: () => "runtime_settle" },
+      isIdle: () => true,
+      cwd: "/tmp",
+      modelRegistry: { getAvailable: () => [] },
+      ui: { setStatus: () => {}, notify: () => {} },
+    } as never
+    const control = invocation("binv_key", 1, "/key", { requiredCapability: "session-control" })
+    try {
+      expect(await __testing.observeInvocation({} as never, ctx, control as never, "running")).toBe(true)
+      await __testing.handleSessionControlInvocation({} as never, ctx, control as never)
+      expect(presences.map((body) => ({ status: body.status, accepting: body.acceptingInvocations }))).toEqual([
+        { status: "busy", accepting: false },
+        { status: "available", accepting: true },
+      ])
+    } finally {
+      fetchSpy.mockRestore()
     }
   })
 })

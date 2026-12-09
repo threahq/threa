@@ -1,16 +1,13 @@
 import { PANEL_PARAM, parsePanelLayout, primaryPanelOf } from "./panel-tabs"
 
-/** Mirrors the backend `parseInAppLink` path shapes (`url-utils.ts`). */
 const STREAM_PATH = /^\/w\/[^/]+\/s\/([^/]+)$/
 const MEMO_PATH = /^\/w\/[^/]+\/memos\/([^/]+)$/
 const DELEGATION_PATH = /^\/w\/[^/]+\/delegations\/([^/]+)$/
 const BOARD_PATH = /^\/w\/[^/]+\/board$/
 const WORKSPACE_PATH = /^\/w\/([^/]+)\//
 
-/** Panel-id prefix a conversation deep-link carries in `?panel=` (mirrors `CONVERSATION_PANEL_PREFIX`). */
 const CONVERSATION_PANEL_PREFIX = "conv:"
 
-/** A draft link classified as an in-app target, carrying its parsed ids, or a plain web link. */
 export type DraftLinkRef =
   | { kind: "web"; url: string; host: string }
   | { kind: "stream"; url: string; workspaceId: string; streamId: string }
@@ -23,12 +20,6 @@ function currentOrigin(): string | null {
   return typeof window === "undefined" ? null : window.location.origin
 }
 
-/**
- * Classify a draft URL into an in-app target (stream / message / memo /
- * conversation / delegation at this app's origin) or a plain web link. In-app path shapes mirror the backend
- * `parseInAppLink`; a same-origin URL that isn't a recognized resource (e.g.
- * `/settings`) falls through to a web link. Returns null for non-http(s) URLs.
- */
 export function classifyDraftLink(url: string, origin: string | null = currentOrigin()): DraftLinkRef | null {
   let parsed: URL
   try {

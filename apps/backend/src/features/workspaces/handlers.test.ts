@@ -8,24 +8,15 @@ import { ActorCopyRepository } from "./actor-copy-repository"
 import { CustomEmojiRepository } from "../emoji"
 import { StreamConnectionRepository } from "../stream-connections"
 
-// Bootstrap pulls from ~17 injected services plus three module-static repos.
-// Following INV-48 the statics are stubbed via `spyOn` against the namespace
-// import; the injected services are minimal benign stubs. The point of this
-// test is the new `archivedStreams` field: the handler must call
-// `streamService.listArchivedStreams` and surface the result in `data`.
-
 function makeStreamService(archivedStreams: unknown[]) {
   return {
     listWithPreviews: async () => [],
     listDmPeers: async () => [],
-    // Mirrors the real resolver's contract: DM rows get a viewer-dependent
-    // displayName baked on; everything else passes through.
     resolveDmDisplayNames: async (
       _workspaceId: string,
       streams: Array<{ type?: string; displayName?: string | null }>
     ) => streams.map((s) => (s.type === "dm" ? { ...s, displayName: "Peer Name" } : s)),
     getMembershipsBatch: async () => [],
-    // Default: no read-state rows — every stream resolves as never-read.
     getEffectiveReadState: async (_workspaceId: string, _userId: string, streamIds: string[]) =>
       new Map(streamIds.map((streamId) => [streamId, { streamId, lastReadEventId: null, lastReadAt: null }])),
     getUnreadCounts: async () => new Map(),
@@ -68,7 +59,6 @@ function makeDeps(
     workosOrgService: {},
     pool: {} as import("pg").Pool,
     analytics,
-    // activityService intentionally omitted — bootstrap treats it as optional.
   } as unknown as Parameters<typeof createWorkspaceHandlers>[0]
 }
 
@@ -94,9 +84,7 @@ function makeReqRes() {
 }
 
 describe("workspace bootstrap handler", () => {
-  afterEach(() => {
-    // Bun restores spies at file teardown; nothing per-test to reset here.
-  })
+  afterEach(() => {})
 
   it("includes archived roots from the service in the bootstrap payload", async () => {
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({
@@ -111,8 +99,6 @@ describe("workspace bootstrap handler", () => {
 
     const archivedAt = new Date()
     const archivedChannel = { id: "stream_arch", workspaceId: "ws_1", type: "channel", archivedAt }
-    // Archived DMs are absent from dmPeers, so the handler must bake the
-    // viewer-dependent name onto the row itself.
     const archivedDm = { id: "stream_dm", workspaceId: "ws_1", type: "dm", displayName: null, archivedAt }
     const handlers = createWorkspaceHandlers(makeDeps([archivedChannel, archivedDm]))
     const { req, res, getJson } = makeReqRes()
@@ -123,7 +109,6 @@ describe("workspace bootstrap handler", () => {
       { ...archivedChannel, archivedAt: archivedAt.toISOString() },
       { ...archivedDm, archivedAt: archivedAt.toISOString(), displayName: "Peer Name" },
     ])
-    // Active streams list stays a separate contract (empty here).
     expect(getJson().data.streams).toEqual([])
   })
 
@@ -159,8 +144,6 @@ describe("workspace bootstrap handler", () => {
     ]
     streamService.listWithPreviews = async () => memberships.map((m: any) => ({ id: m.streamId, type: "channel" }))
     streamService.getMembershipsBatch = async () => memberships
-    // stream_read_state is the sole source: stream_a has an explicit NULL
-    // watermark (unread-to-zero), stream_b and stream_c have real frontiers.
     streamService.getEffectiveReadState = async () =>
       new Map([
         ["stream_a", { streamId: "stream_a", lastReadEventId: null, lastReadAt: new Date("2026-02-01T00:00:00.000Z") }],
@@ -188,7 +171,6 @@ describe("workspace bootstrap handler", () => {
     const { req, res, getJson } = makeReqRes()
     await handlers.bootstrap(req, res)
 
-    // Unread counts source from the effective frontier, not raw membership.
     expect(unreadArgs[0]).toEqual([
       "ws_1",
       [
@@ -199,8 +181,6 @@ describe("workspace bootstrap handler", () => {
     ])
     expect(sequenceWorkspaceIds).toEqual(["ws_1"])
 
-    // Every member stream gets an entry; a present NULL is an authoritative
-    // explicit frontier (not "no data").
     expect(getJson().data.streamReadState).toEqual({
       stream_a: { lastReadEventId: null, lastReadSequence: null, lastReadAt: "2026-02-01T00:00:00.000Z" },
       stream_b: {
@@ -215,7 +195,6 @@ describe("workspace bootstrap handler", () => {
       },
     })
 
-    // Memberships carry participation only — no watermark fields.
     const serialized = getJson().data.streamMemberships
     expect(serialized.find((m: any) => m.streamId === "stream_b")).toEqual({
       streamId: "stream_b",
@@ -223,6 +202,54 @@ describe("workspace bootstrap handler", () => {
       notificationLevel: null,
       joinedAt: "2026-01-01T00:00:00.000Z",
     })
+  })
+
+  it("should read the sync head before any snapshot query when bootstrapping", async () => {
+    let snapshotReads = 0
+    let snapshotReadsWhenHeadResolved = -1
+    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockImplementation(async () => {
+      await Promise.resolve()
+      snapshotReadsWhenHeadResolved = snapshotReads
+      return { head: 0n, retainedFrom: 0n }
+    })
+    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
+    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
+    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+
+    const deps = makeDeps([])
+    ;(deps as any).workspaceService.getWorkspaceById = async () => {
+      snapshotReads += 1
+      return { id: "ws_1", name: "WS" }
+    }
+    const handlers = createWorkspaceHandlers(deps)
+    const { req, res } = makeReqRes()
+
+    await handlers.bootstrap(req, res)
+
+    expect(snapshotReadsWhenHeadResolved).toBe(0)
+  })
+
+  it("should emit empty viewerPermissions and no invitations when the JWT permission claim is an empty array", async () => {
+    spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
+    spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
+    spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
+    spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
+    spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+
+    const handlers = createWorkspaceHandlers(makeDeps([]))
+    const { req, res, getJson } = makeReqRes()
+    ;(req as any).user.role = "owner"
+    ;(req as any).authUser.permissions = []
+
+    await handlers.bootstrap(req, res)
+
+    expect({
+      viewerPermissions: getJson().data.viewerPermissions,
+      invitations: getJson().data.invitations,
+    }).toEqual({ viewerPermissions: [], invitations: undefined })
   })
 
   it("emits the viewer's feature-flag layers, not a resolved map", async () => {
@@ -234,7 +261,6 @@ describe("workspace bootstrap handler", () => {
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
 
     const deps = makeDeps([])
-    // Override the default empty-layers mock so the assertion has something to bite on.
     ;(deps as any).featureFlagService.getFlagLayers = async () => ({
       workspace: { calls: "off" },
       user: { newComposer: "on" },

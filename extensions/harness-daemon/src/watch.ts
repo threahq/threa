@@ -37,13 +37,6 @@ export function unavailableBackoffMs(intervalMs: number, failures: number, rando
   return backoffMs(intervalMs, failures, UNAVAILABLE_BACKOFF_CAP_MS, random)
 }
 
-/**
- * A verdict (403/404, or archived) is a settled answer: a revoked grant, a deleted
- * stream, a session that ended. All of those outlive a pass, so the cap is hours
- * rather than minutes. Backoff and not pruning: a re-granted or unarchived stream
- * still heals itself, and an unarchive arrives as a restore event that skips the
- * backoff outright.
- */
 export function probeVerdictBackoffMs(intervalMs: number, failures: number, random = Math.random): number {
   return backoffMs(intervalMs, failures, PROBE_VERDICT_BACKOFF_CAP_MS, random)
 }

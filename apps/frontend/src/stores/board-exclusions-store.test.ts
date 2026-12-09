@@ -29,7 +29,6 @@ describe("board-exclusions-store", () => {
       Date.parse("2026-07-05T00:00:00.000Z")
     )
     expect(await db.boardMutedStreams.get(["ws_1", "stream_1"])).toBeDefined()
-    // Rows the server no longer returns are gone.
     expect(await db.boardHiddenConversations.get(["ws_1", "conv_stale"])).toBeUndefined()
     expect(await db.boardMutedStreams.get(["ws_1", "stream_stale"])).toBeUndefined()
   })

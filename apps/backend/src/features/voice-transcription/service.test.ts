@@ -58,8 +58,6 @@ function makeService(overrides: Partial<VoiceTranscriptionServiceDeps> = {}) {
 }
 
 afterEach(() => {
-  // Bun restores spies created with spyOn at the end of each test file scope,
-  // but restore explicitly so cross-test leakage can't happen.
   ;(VoiceSessionRepository.insert as ReturnType<typeof spyOn>)?.mockRestore?.()
   ;(VoiceSessionRepository.findOwned as ReturnType<typeof spyOn>)?.mockRestore?.()
   ;(VoiceSessionRepository.finalizeOwned as ReturnType<typeof spyOn>)?.mockRestore?.()
@@ -107,10 +105,7 @@ describe("VoiceTranscriptionService.createSession", () => {
 
     await service.createSession({ workspaceId: "ws_1", userId: "user_1", model: "deepgram:nova-3", language: "en" })
 
-    const arg = insert.mock.calls[0][1]
-    expect(arg.model).toBe("deepgram:nova-3")
-    expect(arg.provider).toBe("deepgram")
-    expect(arg.language).toBe("en")
+    expect(insert.mock.calls[0][1]).toMatchObject({ model: "deepgram:nova-3", provider: "deepgram", language: "en" })
     expect(getPrefs).not.toHaveBeenCalled()
   })
 })
@@ -181,6 +176,15 @@ describe("VoiceTranscriptionService finalize paths", () => {
     spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("already_final")
     const service = makeService()
     await expect(service.finishSession(params)).resolves.toBeUndefined()
+  })
+
+  test("should not record cost when finalize returns already_final", async () => {
+    spyOn(VoiceSessionRepository, "finalizeOwned").mockResolvedValue("already_final")
+    spyOn(VoiceSessionRepository, "findOwned").mockResolvedValue(makeRow({ status: "finished" }))
+    const recordUsageInTransaction = mock(async () => {})
+    const service = makeService({ costService: { recordUsageInTransaction } })
+    await service.finishSession(params)
+    expect(recordUsageInTransaction).not.toHaveBeenCalled()
   })
 })
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { AgentStepTypes } from "@threahq/types"
-import { AgentSessionRepository, SessionStatuses, type SessionStatus } from "../../src/features/agents"
+import { AgentStepTypes, AgentSessionStatuses, type AgentSessionStatus } from "@threahq/types"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { loadEpisodeSummaryPromptBlock } from "../../src/features/agents/companion/episode-summaries"
 import { messageId, personaId, sessionId, stepId, streamId, workspaceId } from "../../src/lib/id"
 import { setupTestDatabase } from "./setup"
@@ -17,10 +17,6 @@ describe("episode summaries: source stream access", () => {
     await pool.end()
   })
 
-  /**
-   * A stream with three summarized sessions: one cited a shared channel, one a private one, one researched
-   * nothing. Decoys that must never be injected: another stream's, another persona's, a running session's.
-   */
   async function seedSessions() {
     const ids = {
       workspaceId: workspaceId(),
@@ -34,7 +30,7 @@ describe("episode summaries: source stream access", () => {
     await seedSession(ids, "Answered without research.", [])
     await seedSession({ ...ids, streamId: streamId() }, "Another stream's session.", [])
     await seedSession({ ...ids, personaId: personaId() }, "Another persona's session.", [])
-    await seedSession(ids, "A session still running.", [], SessionStatuses.RUNNING)
+    await seedSession(ids, "A session still running.", [], AgentSessionStatuses.RUNNING)
     return ids
   }
 
@@ -42,7 +38,7 @@ describe("episode summaries: source stream access", () => {
     ids: { workspaceId: string; streamId: string; personaId: string },
     summary: string,
     digestSourceStreamIds: string[][],
-    status: SessionStatus = SessionStatuses.COMPLETED
+    status: AgentSessionStatus = AgentSessionStatuses.COMPLETED
   ) {
     const id = sessionId()
     await AgentSessionRepository.insert(pool, {

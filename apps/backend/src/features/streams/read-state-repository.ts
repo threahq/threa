@@ -20,7 +20,6 @@ export interface StreamReadState {
   lastReadAt: Date | null
   updatedAt: Date
   inboxHeld: boolean
-  /** The read frontier just before the current hold began; null when unheld or held from the start. */
   inboxFloorEventId: string | null
 }
 
@@ -40,48 +39,7 @@ function mapRowToReadState(row: StreamReadStateRow): StreamReadState {
 const SELECT_FIELDS =
   "workspace_id, stream_id, user_id, last_read_event_id, last_read_at, updated_at, inbox_held, inbox_floor_event_id"
 
-/**
- * The per-user read watermark — the sole read truth (membership ≠ access ≠ read
- * state). Keyed by (workspace, stream, user); a row exists only after the user's first
- * read-state write for that stream — absence means "never read" (frontier before
- * the first message).
- *
- * Writes are upserts and always safe (INV-20): reading never touches a membership
- * surface, so upserting here can't manufacture a member. `workspace_id` is derived
- * from `streams` on insert (INV-8).
- */
 export const ReadStateRepository = {
-  /**
-   * Monotonic advance: insert when no row exists; on conflict, move the
-   * watermark only when the new event's sequence is strictly greater than the
-   * current watermark's sequence (both resolved via `stream_events`). A NULL or
-   * unresolvable current watermark counts as sequence 0 (before the first
-   * message), so any real event advances past it. Race-safe under concurrent
-   * readers (INV-20). Returns the post-write row so same-tx callers can source
-   * `stream:read` payloads from the effective frontier (which sits above the
-   * requested event after a rejected stale advance).
-   *
-   * `opts.holdInInbox`: when true and the write is accepted (insert, or the
-   * monotonic guard passes), sets `inbox_held = true` if the advance crosses at
-   * least one `message_created` event authored by someone other than this user
-   * — i.e. the read caught up on someone else's message, so the stream stays
-   * pinned in the Inbox until explicitly cleared. Otherwise `inbox_held` is
-   * left as-is (never cleared here — only `clearInboxHeld` clears it).
-   *
-   * `held` (the return flag) is `accepted && hold` — this call's own hold
-   * rule. Re-emitting `held: true` on an already-held row is harmless.
-   *
-   * A hold-enabled advance first locks the row ({@link ensureForUpdate}), so
-   * the hold rule reads the watermark as committed by any concurrent clear or
-   * read instead of a stale statement snapshot. The lock lasts only as long as
-   * the caller's transaction: pass a transaction client, never the pool.
-   *
-   * `inbox_floor_event_id` tracks the read frontier just before the current
-   * hold began (for bootstrap arrival lookups): already held → keep it;
-   * newly held by this call → the pre-update `last_read_event_id`; otherwise
-   * → NULL. Read from `stream_read_state.*` (the locked pre-update row), not
-   * `EXCLUDED`.
-   */
   async advance(
     db: Querier,
     workspaceId: string,
@@ -152,9 +110,6 @@ export const ReadStateRepository = {
       `,
       [workspaceId, streamId, userId, eventId, opts.holdInInbox]
     )
-    // The monotonic guard rejected a stale advance — RETURNING is empty, so
-    // read back the row as it stands (same tx). This call didn't write, so it
-    // can't have held anything.
     if (!result.rows[0]) {
       return { state: await ReadStateRepository.get(db, workspaceId, streamId, userId), held: false }
     }
@@ -162,11 +117,6 @@ export const ReadStateRepository = {
     return { state: mapRowToReadState(row), held: row.hold }
   },
 
-  /**
-   * Unconditional set (the regress path — mark-unread). `eventId` may be null to
-   * park the watermark before the first message. No sequence comparison: this
-   * deliberately moves the pointer backward.
-   */
   async set(
     db: Querier,
     workspaceId: string,
@@ -191,22 +141,6 @@ export const ReadStateRepository = {
     return result.rows[0] ? mapRowToReadState(result.rows[0]) : null
   },
 
-  /**
-   * Batch monotonic advance for one user across many streams (mark-all,
-   * clear-inbox catch-up). Same per-row sequence rule as {@link advance};
-   * streams whose new event doesn't out-sequence the current watermark are
-   * left untouched. `states` is the authoritative post-write row for EVERY
-   * attempted stream — including rows where the monotonic guard rejected the
-   * attempted lower/equal frontier (a concurrent read already advanced past
-   * it), which a bare RETURNING would omit. The re-read rides the caller's
-   * transaction, so the snapshot is taken at the same point as the upsert: one
-   * frontier per attempted valid stream, no gaps, no duplicates, empty map
-   * safe.
-   *
-   * Never touches `inbox_held` or `inbox_floor_event_id` (no caller of this
-   * batch path ever holds — mark-all and clear both catch a stream up
-   * without pinning it in the Inbox); a fresh row keeps their defaults.
-   */
   async batchAdvance(
     db: Querier,
     workspaceId: string,
@@ -247,20 +181,10 @@ export const ReadStateRepository = {
       `,
       [workspaceId, streamIds, eventIds, userId]
     )
-    // Authoritative same-tx re-read of every attempted (stream, user) row: the
-    // upsert has no RETURNING (rejected rows never appear in one), so this is
-    // the only source for the full attempted set — one frontier per stream,
-    // no gaps.
     const states = await ReadStateRepository.getBatch(db, workspaceId, userId, streamIds)
     return { states }
   },
 
-  /**
-   * Batch {@link ensureForUpdate} for one user: seeds missing rows with a NULL
-   * watermark and locks every row in stream-id order, so concurrent batch
-   * lockers can't deadlock each other and a concurrent hold-enabled
-   * {@link advance} waits until the caller commits.
-   */
   async ensureBatchForUpdate(db: Querier, workspaceId: string, userId: string, streamIds: string[]): Promise<void> {
     if (streamIds.length === 0) return
     await db.query(sql`
@@ -280,11 +204,6 @@ export const ReadStateRepository = {
     `)
   },
 
-  /**
-   * Explicit "Clear" in the Inbox: unpins the held streams the user
-   * acknowledged. Returns only the stream ids that were actually held (a
-   * stream already unheld is a no-op, not reported as cleared).
-   */
   async clearInboxHeld(db: Querier, workspaceId: string, userId: string, streamIds: string[]): Promise<string[]> {
     if (streamIds.length === 0) return []
     const result = await db.query<{ stream_id: string }>(sql`
@@ -296,7 +215,6 @@ export const ReadStateRepository = {
     return result.rows.map((r) => r.stream_id)
   },
 
-  /** Every stream currently held in this user's Inbox (bootstrap seed). */
   async listInboxHeldStreamIds(db: Querier, workspaceId: string, userId: string): Promise<string[]> {
     const result = await db.query<{ stream_id: string }>(sql`
       SELECT stream_id
@@ -306,13 +224,6 @@ export const ReadStateRepository = {
     return result.rows.map((r) => r.stream_id)
   },
 
-  /**
-   * Inbox arrival per candidate stream: `created_at` of the first non-deleted
-   * other-author message above the floor. Held streams measure from the frozen
-   * `inbox_floor_event_id` so reading without clearing doesn't move arrival;
-   * unheld streams from `last_read_event_id`. Absent from the result = not in
-   * the Inbox.
-   */
   async listInboxArrivals(
     db: Querier,
     workspaceId: string,
@@ -362,7 +273,6 @@ export const ReadStateRepository = {
     return arrivals
   },
 
-  /** Batch unconditional set for many users on one stream (channel-creation born-read). */
   async setForUsers(
     db: Querier,
     workspaceId: string,
@@ -387,20 +297,6 @@ export const ReadStateRepository = {
     )
   },
 
-  /**
-   * A3 fix mirror (sparse-read design): after a move relocates events out of a
-   * source stream, any read-state row whose `last_read_event_id` (or held
-   * `inbox_floor_event_id`) is one of those
-   * moved events now counts unread against a foreign thread-space sequence.
-   * Repoint each to the nearest surviving prior event in the source stream
-   * (greatest sequence strictly below the moved event's original source
-   * sequence), or null when nothing prior survives. Set-based (INV-56); MUST run
-   * AFTER the move so the moved rows are already gone from the source and can't
-   * be chosen as their own predecessor. `last_read_at` is deliberately left
-   * untouched: this is an automated correction, not a read, and the timestamp
-   * feeds the conversation card's time fallback — bumping it would falsely mark
-   * every older sequenceless/non-member-thread row as read.
-   */
   async repointForMovedEvents(
     db: Querier,
     workspaceId: string,
@@ -454,16 +350,6 @@ export const ReadStateRepository = {
     )
   },
 
-  /**
-   * Ensure a row exists for this (stream, user) and return it locked FOR UPDATE —
-   * the serialization point for concurrent conversation reads on the same
-   * (stream, user) (INV-20), for members and non-members alike. Conversations
-   * processes streams in sorted order, so the single-row lock introduces no new
-   * lock-order hazard. A seeded row carries a NULL watermark (never read =
-   * position before the first message). Two statements: ON CONFLICT DO NOTHING
-   * returns nothing for an existing row, and FOR UPDATE can't ride the insert.
-   * Returns null when the stream does not exist in `workspaceId`.
-   */
   async ensureForUpdate(
     db: Querier,
     workspaceId: string,
@@ -511,7 +397,6 @@ export const ReadStateRepository = {
     return result.rows.map(mapRowToReadState)
   },
 
-  /** Every read position for one user in one workspace (bootstrap assembly). */
   async listForUser(db: Querier, workspaceId: string, userId: string): Promise<StreamReadState[]> {
     const result = await db.query<StreamReadStateRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)}

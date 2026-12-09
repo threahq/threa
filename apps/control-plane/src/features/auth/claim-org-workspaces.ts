@@ -1,7 +1,6 @@
 import { logger } from "@threahq/backend-common"
 import type { ControlPlaneWorkspaceService } from "../workspaces"
 
-/** Never fails the sign-in: every later sign-in retries the WorkOS sync. */
 export async function claimOrgWorkspacesOnSignIn(
   workspaceService: ControlPlaneWorkspaceService,
   user: { id: string; email: string; emailVerified: boolean; name: string }

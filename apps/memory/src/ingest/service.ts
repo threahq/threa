@@ -71,11 +71,6 @@ export class IngestService {
     this.pool = deps.pool
   }
 
-  /**
-   * Applies a batch in one transaction under the source's lock: ops run by phase (authors, containers, hidden flags,
-   * members, messages, deletes, purges, key revocations), never in array order. An op that cannot apply is `rejected` without failing
-   * the rest; a database error fails the whole batch with nothing applied.
-   */
   async applyBatch(principal: IntegrationPrincipal, ops: IngestOp[]): Promise<IngestBatchResponse> {
     const contents = new Map<number, ParsedMessageContent>()
     ops.forEach((op, index) => {
@@ -139,7 +134,6 @@ class IngestBatch {
     await IngestRepository.refreshReplyCounts(this.tx, this.workspaceId, [...this.touchedStreamIds])
     await this.applyRevocations(opsOf(this.ops, "user.revoke_keys"), opsOf(this.ops, "source.revoke_keys"))
     await RecordOutboxRepository.insertMany(this.tx, this.outbox)
-    // After the insert, so the create event of a message created and deleted in this batch is emptied too.
     await IngestRepository.scrubDeletedMessageEvents(this.tx, this.workspaceId, this.deletedMessageIds)
     return [...this.results.values()].sort((a, b) => a.index - b.index)
   }
@@ -225,7 +219,6 @@ class IngestBatch {
     this.usersByExternalId.set(externalUserId, userIds)
   }
 
-  /** Ops name users without their team; an id linked in more than one team resolves to nobody. */
   private resolveUser(externalUserId: string): string | null {
     const userIds = this.usersByExternalId.get(externalUserId)
     return userIds?.size === 1 ? [...userIds][0]! : null
@@ -251,7 +244,6 @@ class IngestBatch {
     this.results.set(index, { index, status: "rejected", code })
   }
 
-  /** The highest version per key goes on to be decided; every other op for that key is stale. */
   private latest<T extends { version: number }>(entries: Indexed<T>[], keyOf: (op: T) => string): Indexed<T>[] {
     const winners = new Map<string, Indexed<T>>()
     for (const entry of entries) {
@@ -372,7 +364,6 @@ class IngestBatch {
     await this.writeRefs(refWrites)
   }
 
-  /** An unknown container has nothing to hide; the source repeats the flag once the container exists. */
   private async applyHidden(entries: Indexed<OpOf<"container.hidden.set">>[]): Promise<void> {
     const writes: Array<{ externalId: string; hidden: boolean; version: number }> = []
     for (const { index, op } of this.latest(entries, (op) => op.externalId)) {
@@ -393,7 +384,6 @@ class IngestBatch {
     await IngestRepository.setHidden(this.tx, this.workspaceId, this.source, writes)
   }
 
-  /** A purge is terminal and repeatable: a container already gone, or never seen, is applied with nothing removed. */
   private async applyPurges(entries: Indexed<OpOf<"container.purge">>[]): Promise<void> {
     const containerIds = new Set<string>()
     for (const { index, op } of entries) {
@@ -412,7 +402,6 @@ class IngestBatch {
     for (const streamId of purged) this.touchedStreamIds.delete(streamId)
   }
 
-  /** The containers memory reads. A container is never a thread, so its own mode governs it and its threads. */
   private async containersOn(containerIds: string[]): Promise<Set<string>> {
     const modes = await IngestRepository.lockMemoryModes(this.tx, this.workspaceId, [...new Set(containerIds)])
     return new Set([...modes].filter(([, memoryMode]) => isMemoryAutomationOn({ memoryMode })).map(([id]) => id))
@@ -565,10 +554,6 @@ class IngestBatch {
     await this.writeRefs(refWrites)
   }
 
-  /**
-   * `orderKey` becomes `sequence`, which orders a stream and must not repeat in it. A new message whose position is
-   * already held, in the database or earlier in this batch, is rejected rather than given a tied position.
-   */
   private async withoutOrderKeyConflicts(candidates: MessageCandidate[]): Promise<MessageCandidate[]> {
     const existingStreamOf = ({ op, containerId }: MessageCandidate) =>
       op.threadParentExternalId
@@ -598,10 +583,6 @@ class IngestBatch {
     return candidates.filter(({ index }) => !conflicting.has(index))
   }
 
-  /**
-   * A reply's thread hangs off its parent message, which may not have arrived: the parent's ref is then minted as a
-   * `reference` with no message row, and the parent's own upsert later lands under the same id.
-   */
   private ensureThread(
     parentExternalId: string,
     containerId: string,
@@ -652,10 +633,6 @@ class IngestBatch {
     return threadId
   }
 
-  /**
-   * A delete is terminal and wipes the message's text: it applies whatever its version, once; a message already
-   * deleted answers stale.
-   */
   private async applyDeletes(entries: Indexed<OpOf<"message.delete">>[]): Promise<void> {
     const deletions: Array<{ id: string; deletedAt: string }> = []
     const refWrites: IngestRefWrite[] = []

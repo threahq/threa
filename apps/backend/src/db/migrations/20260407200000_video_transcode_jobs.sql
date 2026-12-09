@@ -1,6 +1,3 @@
--- Video transcode jobs tracking table (INV-57).
--- Stores transient workflow state for AWS MediaConvert video transcoding.
--- Processed video and thumbnail S3 paths are stored here, not on the core attachments table.
 
 CREATE TABLE video_transcode_jobs (
     id TEXT PRIMARY KEY,

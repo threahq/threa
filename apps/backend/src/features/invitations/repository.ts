@@ -1,5 +1,5 @@
 import type { Querier } from "../../db"
-import { sql } from "../../db"
+import { advisoryXactLock, sql } from "../../db"
 import type { InvitationStatus, WorkspaceInvitableRole, WorkspaceInvitationKind } from "@threahq/types"
 
 interface InvitationRow {
@@ -110,7 +110,6 @@ const SELECT_FIELDS = `
   wi.accepted_workos_user_id, wi.acceptance_consumes_capacity, wi.revision,
   ${USE_COUNT_EXPR("wi")} AS use_count`
 
-/** Parents without remaining capacity are not pending, matching the CP shadow filter. */
 const PARENT_HAS_CAPACITY = `(parent.id IS NULL OR parent.max_uses IS NULL OR ${USE_COUNT_EXPR("parent")} < parent.max_uses)`
 
 async function findById(db: Querier, workspaceId: string, id: string, forUpdate = false): Promise<Invitation | null> {
@@ -210,8 +209,8 @@ export const InvitationRepository = {
 
   async findRootByTokenHashForUpdate(db: Querier, tokenHash: string): Promise<Invitation | null> {
     const result = await db.query<{ id: string; workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- pre-auth: the token hash discovers the workspace
       sql`
+        -- threa:cross-workspace workspace_invitations -- pre-auth: the token hash discovers the workspace
         SELECT id, workspace_id FROM workspace_invitations
         WHERE token_hash = ${tokenHash} AND kind = 'link' AND parent_link_id IS NULL
         FOR UPDATE
@@ -222,8 +221,9 @@ export const InvitationRepository = {
 
   async findWorkspaceIdByInvitationId(db: Querier, id: string): Promise<string | null> {
     const result = await db.query<{ workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the invitation id discovers the workspace; the control plane sends no workspace id
-      sql`SELECT workspace_id FROM workspace_invitations WHERE id = ${id}`
+      sql`
+        -- threa:cross-workspace workspace_invitations -- the invitation id discovers the workspace; the control plane sends no workspace id
+        SELECT workspace_id FROM workspace_invitations WHERE id = ${id}`
     )
     return result.rows[0]?.workspace_id ?? null
   },
@@ -237,7 +237,7 @@ export const InvitationRepository = {
   },
 
   async lockMembershipIdentity(db: Querier, workspaceId: string, workosUserId: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${workspaceId}:${workosUserId}`}, 0))`)
+    await advisoryXactLock(db, "workspace_membership_identity", workspaceId, workosUserId)
   },
 
   async listByWorkspace(
@@ -261,8 +261,8 @@ export const InvitationRepository = {
 
   async findPendingByEmail(db: Querier, email: string): Promise<Invitation[]> {
     const result = await db.query<InvitationRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- pre-auth login lookup: the email discovers every workspace that invited it
       sql`
+        -- threa:cross-workspace wi -- pre-auth login lookup: the email discovers every workspace that invited it
         SELECT ${sql.raw(SELECT_FIELDS)} FROM workspace_invitations wi
         LEFT JOIN workspace_invitations parent
           ON parent.id = wi.parent_link_id AND parent.workspace_id = wi.workspace_id

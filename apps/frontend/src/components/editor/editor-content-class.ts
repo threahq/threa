@@ -1,4 +1,3 @@
-/** Block styling shared by every rich editor surface; each caller adds its own sizing and font size. */
 export const EDITOR_CONTENT_CLASS = [
   "[&_p]:my-0 [&_p]:min-h-[1.5em]",
   "[&_ul]:my-1 [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:pl-5",

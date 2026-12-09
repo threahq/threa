@@ -6,9 +6,7 @@ file that owns it. If a section drifts from the code, the code wins — fix this
 doc and the offending consumer.
 
 This document walks the **real** feature tree: provider stack → shell →
-sidebar → timeline → composer → trace → cross-cutting systems. It is _not_ a
-clone of `docs/design-system.md`; that doc captures intent and aspirations,
-this one captures the system as built.
+sidebar → timeline → composer → trace → cross-cutting systems.
 
 ---
 
@@ -705,7 +703,7 @@ Radix popper z-index — `body > [data-radix-popper-content-wrapper] { z-index: 
 - Floating positioning: **@floating-ui/react** (under `ui/`).
 - Markdown: **react-markdown** in `ui/markdown-content.tsx` plus the `MentionableMarkdownWrapper` + `AttachmentProvider` + `LinkPreviewProvider` context bridges. Code blocks highlight via **shiki** with `themes: { light: "github-light", dark: "github-dark" }` and inline CSS custom properties (`--shiki-light` / `--shiki-dark`) switched by `.dark`.
 - Theme: **next-themes**, light/dark only (no system separate from those two on the dark token side).
-- Query: **@tanstack/react-query v5**, cache-only observer pattern (`enabled: false` + `queryFn` reading `queryClient.getQueryData`).
+- Query: **@tanstack/react-query v5**, cache-only observers go through `useCacheOnlyQuery(queryKey, select)` (`apps/frontend/src/hooks/use-cache-only-query.ts`).
 - Router: **react-router-dom**, route-level code splitting.
 
 ---
@@ -747,7 +745,7 @@ Lucide icons used in canonical roles. New surfaces should reuse these; introduci
 
 ## 16. Invariants that shape the UI
 
-Cross-reference; full text in `AGENTS.md`.
+Cross-reference; full text in `docs/invariants.md`.
 
 - **INV-14** — Shadcn primitives only for foundation components.
 - **INV-15** — Components are UI-focused; business logic and persistence live elsewhere.
@@ -766,5 +764,4 @@ Cross-reference; full text in `AGENTS.md`.
 ## 17. Maintenance
 
 - **Source of truth is the code.** When adding a new step type, sidebar urgency level, actor type, badge variant, etc., update the config file in code first (`step-config.ts`, `sidebar/config.ts`, `ACTOR_ROW_THEME`, etc.). Then update this doc to match.
-- **`docs/design-system.md` describes intent.** Some of its claims drift from the code. Use it for vocabulary and motivation, not for implementation details.
 - **An HTML companion (`docs/DESIGN.html`) is intentionally absent.** A future companion should be _generated_ from the real config (`URGENCY_COLORS`, `STEP_DISPLAY_CONFIG`, `ACTOR_ROW_THEME`, `BADGE_CONFIG`, `SMART_SECTIONS`) rather than hand-authored, so it can't drift.

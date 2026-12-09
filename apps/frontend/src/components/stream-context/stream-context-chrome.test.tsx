@@ -5,14 +5,6 @@ import { subYears } from "date-fns"
 import { chipsFromCounts, ContextTimeline, filterCategories, filterCount, parseFilter } from "./stream-context-chrome"
 import type { ContextItem } from "@/lib/stream-context/types"
 
-/**
- * The windowing itself only works in a real browser (jsdom has zero-height
- * layout and a no-op ResizeObserver), so what these pin is the WIRING: given a
- * scroller the timeline must hand its rows to the virtualization seam, and
- * without one it must still render them. A regression here silently un-windows
- * the panel — hundreds of rows mounting at once — with every other test green,
- * because they all swap the seam for a passthrough.
- */
 function item(key: string, occurredAt: string): ContextItem {
   return {
     key,

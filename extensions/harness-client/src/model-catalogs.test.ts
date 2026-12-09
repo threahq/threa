@@ -45,7 +45,6 @@ describe("claudeModelSuggestions", () => {
     const suggestions = claudeModelSuggestions(path)
     const values = suggestions.map((suggestion) => suggestion.value)
     expect(values).toEqual(["default", "opus", "sonnet", "haiku", "claude-fable-5[1m]"])
-    // Every entry carries display copy for the composer's arg picker.
     expect(suggestions.every((suggestion) => suggestion.label && suggestion.description)).toBe(true)
   })
 })

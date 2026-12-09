@@ -1,3 +1,4 @@
+import { logger } from "../../lib/logger"
 import type { PolishOutcome } from "./polish"
 
 export interface PolishSnapshot {
@@ -6,6 +7,13 @@ export interface PolishSnapshot {
 }
 
 type ResultHandler = (snapshot: PolishSnapshot, outcome: PolishOutcome) => void
+
+function runToOutcome(snapshot: PolishSnapshot, controller: AbortController): Promise<PolishOutcome> {
+  return snapshot.run(controller.signal).catch((err): PolishOutcome => {
+    if (!controller.signal.aborted) logger.warn({ err, revision: snapshot.revision }, "Voice polish run failed")
+    return { status: "provider_error" }
+  })
+}
 
 export class PolishScheduler {
   private generation = 0
@@ -26,7 +34,7 @@ export class PolishScheduler {
     this.cancel()
     const generation = this.generation
     const controller = new AbortController()
-    const outcomePromise = snapshot.run(controller.signal).catch(() => ({ status: "provider_error" }) as PolishOutcome)
+    const outcomePromise = runToOutcome(snapshot, controller)
     const promise = outcomePromise.then(() => {})
     this.active = { controller, promise }
     const canceled = new Promise<PolishOutcome>((resolve) => {
@@ -57,9 +65,7 @@ export class PolishScheduler {
 
   private start(snapshot: PolishSnapshot, generation: number): void {
     const controller = new AbortController()
-    const promise = snapshot
-      .run(controller.signal)
-      .catch(() => ({ status: "provider_error" }) as PolishOutcome)
+    const promise = runToOutcome(snapshot, controller)
       .then((outcome) => {
         if (generation === this.generation && !controller.signal.aborted) this.onResult(snapshot, outcome)
       })

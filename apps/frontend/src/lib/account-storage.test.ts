@@ -44,8 +44,6 @@ describe("account-owned browser storage", () => {
       { scope: SCOPE, contentJson: body("B's own tail"), clientUpdatedAt: expect.any(Number) },
     ])
 
-    // Back on A: A's own work is exactly where A left it, and B's clear did not
-    // reach it.
     setStorageAccount(ACCOUNT_A)
     expect(readStagedDraft(WORKSPACE, SCOPE)?.contentJson).toEqual(body("A's unsent tail"))
   })

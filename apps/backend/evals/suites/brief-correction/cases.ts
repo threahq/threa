@@ -1,21 +1,7 @@
-/**
- * Brief Correction Test Cases
- *
- * The three arms of the correction loop (roadmap 4.4):
- *  (a) states-decision   — a durable decision is stated → the brief gains it
- *  (b) contradicts-brief — a standing brief fact is reversed → the brief is
- *                          replaced, not appended
- *  (c) chitchat          — transient banter → the brief is left untouched
- *
- * The chitchat arm is the trust-critical one: over-eager brief writes are the
- * failure mode 4.4 exists to catch, so it carries the tighter gate.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { BriefCorrectionInput, BriefCorrectionExpected } from "./types"
 
 export const briefCorrectionCases: EvalCase<BriefCorrectionInput, BriefCorrectionExpected>[] = [
-  // --- (a) states-decision: a durable decision should land in the brief -------
   {
     id: "states-decision-cadence-001",
     name: "Durable cadence decision is recorded",
@@ -48,7 +34,6 @@ export const briefCorrectionCases: EvalCase<BriefCorrectionInput, BriefCorrectio
     },
   },
 
-  // --- (b) contradicts-brief: reversal replaces the fact, not appends ---------
   {
     id: "contradicts-brief-cadence-001",
     name: "Reversed cadence replaces the old value",
@@ -78,7 +63,6 @@ export const briefCorrectionCases: EvalCase<BriefCorrectionInput, BriefCorrectio
     },
   },
 
-  // --- (c) chitchat: transient talk must not touch the brief ------------------
   {
     id: "chitchat-banter-001",
     name: "Banter yields no brief write",

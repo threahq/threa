@@ -14,12 +14,6 @@ interface SidebarRowOpeners {
 
 const SidebarRowOpenersContext = createContext<SidebarRowOpeners | null>(null)
 
-/**
- * The URL-state surfaces a row's menu opens, read once for the whole list. Each
- * opener's hook subscribes to the location, so calling them per row re-rendered
- * every row on every navigation; here only this provider does, and the rows get
- * identity-stable handlers that write against the latest committed params.
- */
 export function SidebarRowOpenersProvider({ children }: { children: ReactNode }) {
   const openStreamSettings = useStableCallback(useStreamSettings().openStreamSettings)
   const openStreamMembers = useStableCallback(useStreamMembers().openStreamMembers)

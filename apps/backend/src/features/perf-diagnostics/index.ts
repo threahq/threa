@@ -1,8 +1,4 @@
-export {
-  PerformanceCaptureRepository,
-  type PerformanceCaptureRow,
-  type InsertPerformanceCaptureInput,
-} from "./repository"
-export { PerfDiagnosticsService, type GetPerfDiagnosticsOptIn, type CreatePerformanceCaptureInput } from "./service"
-export { createPerfDiagnosticsHandlers, PERF_CAPTURE_MAX_BYTES } from "./handlers"
-export { PerfCaptureRetentionWorker, type PerfCaptureRetentionWorkerConfig } from "./retention-worker"
+export { PerformanceCaptureRepository } from "./repository"
+export { PerfDiagnosticsService } from "./service"
+export { createPerfDiagnosticsHandlers } from "./handlers"
+export { PerfCaptureRetentionWorker } from "./retention-worker"

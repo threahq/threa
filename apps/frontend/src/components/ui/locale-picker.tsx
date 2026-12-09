@@ -48,16 +48,12 @@ const COMMON_LOCALES = [
 
 function getLocaleLabel(locale: string): string {
   try {
-    // Display the locale name in its own language (e.g., "Svenska (Sverige)" for sv-SE)
     const displayNames = new Intl.DisplayNames([locale], { type: "language" })
     const nativeName = displayNames.of(locale)
     if (nativeName) {
-      // Capitalize first letter
       return nativeName.charAt(0).toUpperCase() + nativeName.slice(1)
     }
-  } catch {
-    // Fallback
-  }
+  } catch {}
   return locale
 }
 

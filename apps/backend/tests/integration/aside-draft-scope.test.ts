@@ -1,10 +1,3 @@
-/**
- * Aside draft scopes (PR6) against the real schema (INV-68): the scope is
- * opaque to the server, so `aside:{asideId}:{draftId}` stores, lists and
- * CAS-updates exactly like any other draft (INV-66) — the privacy of an aside's
- * drafts is a client-side rule, not a second server path.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase } from "./setup"
@@ -85,7 +78,6 @@ describe("aside draft scopes", () => {
       body: "second pass",
     })
 
-    // A device that never saw version 2 pushes against version 1.
     const stale = await service.upsert(
       upsertParams(id, {
         expectedVersion: created.draft.version,
@@ -100,10 +92,6 @@ describe("aside draft scopes", () => {
     expect(original?.contentMarkdown).toBe("second pass")
   })
 
-  /**
-   * The aside agent reads its own aside's drafts by scope prefix every turn
-   * (`renderAsideDrafts`), so this is the query that decides what it may see.
-   */
   describe("listByScopePrefix — what the aside's agent reads", () => {
     test("returns this aside's live drafts newest-first, and no one else's", async () => {
       const asideId = "stream_01LISTASIDE"
@@ -134,8 +122,6 @@ describe("aside draft scopes", () => {
         upsertParams(deleted, { scope: `aside:${asideId}:${deleted}`, contentMarkdown: "discarded body" })
       )
       await DraftsRepository.softDelete(pool, testWorkspaceId, testUserId, deleted)
-      // A second aside of the same owner, and another member's draft in THIS
-      // aside's scope — neither may reach the agent.
       const neighbour = draftId()
       await service.upsert(
         upsertParams(neighbour, { scope: `aside:${otherAsideId}:${neighbour}`, contentMarkdown: "other aside" })
@@ -160,9 +146,6 @@ describe("aside draft scopes", () => {
     })
 
     test("matches the prefix literally — an id's underscore is not a wildcard", async () => {
-      // `starts_with`, not LIKE: prefixed ids (INV-2) carry `_`, which LIKE
-      // reads as "any single character", so `aside:stream_01A:` would also
-      // match another aside's `aside:streamX01A:`.
       const decoy = draftId()
       await service.upsert(
         upsertParams(decoy, { scope: "aside:streamX01WILDCARD:" + decoy, contentMarkdown: "decoy body" })

@@ -20,17 +20,14 @@ describe("temporal utilities", () => {
         start: new Date("2026-07-01T00:00:00.000Z"),
         end: new Date("2026-08-01T00:00:00.000Z"),
       })
-      // CEST is UTC+2 in July: local July starts at June 30 22:00 UTC
       expect(monthRangeInTimezone("Europe/Stockholm", NOW)).toEqual({
         start: new Date("2026-06-30T22:00:00.000Z"),
         end: new Date("2026-07-31T22:00:00.000Z"),
       })
-      // JST is UTC+9 year-round
       expect(monthRangeInTimezone("Asia/Tokyo", NOW)).toEqual({
         start: new Date("2026-06-30T15:00:00.000Z"),
         end: new Date("2026-07-31T15:00:00.000Z"),
       })
-      // PDT is UTC-7 in July
       expect(monthRangeInTimezone("America/Los_Angeles", NOW)).toEqual({
         start: new Date("2026-07-01T07:00:00.000Z"),
         end: new Date("2026-08-01T07:00:00.000Z"),
@@ -38,13 +35,10 @@ describe("temporal utilities", () => {
     })
 
     it("crosses a year boundary and a DST change inside the month", () => {
-      // Dec 14 in Stockholm (CET, UTC+1); local instant near UTC midnight
-      // still resolves to the local month
       expect(monthRangeInTimezone("Europe/Stockholm", new Date("2026-12-14T12:00:00.000Z"))).toEqual({
         start: new Date("2026-11-30T23:00:00.000Z"),
         end: new Date("2026-12-31T23:00:00.000Z"),
       })
-      // October 2026 in Stockholm spans the CEST→CET fallback: start is +2, end is +1
       expect(monthRangeInTimezone("Europe/Stockholm", new Date("2026-10-10T12:00:00.000Z"))).toEqual({
         start: new Date("2026-09-30T22:00:00.000Z"),
         end: new Date("2026-10-31T23:00:00.000Z"),
@@ -52,7 +46,6 @@ describe("temporal utilities", () => {
     })
 
     it("resolves 'today' by the zone's wall clock, not UTC", () => {
-      // 2026-07-31T23:30Z is already August 1 in Tokyo
       const { start } = monthRangeInTimezone("Asia/Tokyo", new Date("2026-07-31T23:30:00.000Z"))
       expect(start).toEqual(new Date("2026-07-31T15:00:00.000Z"))
     })
@@ -77,7 +70,6 @@ describe("temporal utilities", () => {
     it("should handle positive offsets", () => {
       const date = new Date("2026-01-06T12:00:00Z")
       const offset = getUtcOffset("Europe/Stockholm", date)
-      // Stockholm is UTC+1 in winter
       expect(offset).toBe("UTC+1")
     })
   })
@@ -100,14 +92,12 @@ describe("temporal utilities", () => {
     it("should respect timezone", () => {
       const date = new Date("2026-01-06T14:30:00Z")
       const time = formatTime(date, "America/New_York", "24h")
-      // New York is UTC-5 in winter, so 14:30 UTC = 09:30 EST
       expect(time).toBe("09:30")
     })
   })
 
   describe("formatDate", () => {
     it("should respect timezone for date boundaries", () => {
-      // 2026-01-07T01:00:00Z is still Jan 6 in New York (UTC-5)
       const date = new Date("2026-01-07T01:00:00Z")
       expect(formatDate(date, "America/New_York", "YYYY-MM-DD")).toBe("2026-01-06")
       expect(formatDate(date, "UTC", "YYYY-MM-DD")).toBe("2026-01-07")

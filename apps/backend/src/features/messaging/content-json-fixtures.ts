@@ -4,8 +4,6 @@ export const text = (value: string, marks?: JSONContent["marks"]): JSONContent =
 export const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content })
 export const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content })
 
-// Uses every node and mark of the editor schema; content-json-schema.test.ts
-// fails when the schema grows past it.
 export const everyNodeDoc = doc(
   { type: "heading", attrs: { level: 2 }, content: [text("Title")] },
   paragraph(

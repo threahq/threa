@@ -41,8 +41,6 @@ const ListProjectsSchema = z.object({
   first: z.number().int().min(1).max(50).optional().default(20).describe("Number of Linear projects to return"),
 })
 
-export type LinearListProjectsInput = z.infer<typeof ListProjectsSchema>
-
 export function createLinearListProjectsTool(deps: LinearToolDeps) {
   return defineAgentTool({
     name: "linear_list_projects",
@@ -126,8 +124,6 @@ const GetProjectSchema = z.object({
   id: z.string().min(1).describe("Linear project UUID, slug, or trailing short ID from a Linear project URL"),
 })
 
-export type LinearGetProjectInput = z.infer<typeof GetProjectSchema>
-
 export function createLinearGetProjectTool(deps: LinearToolDeps) {
   return defineAgentTool({
     name: "linear_get_project",
@@ -189,9 +185,6 @@ async function fetchProject(
       const response = await client.request<{ project: LinearProjectNode | null }>(GET_PROJECT_QUERY, { id: candidate })
       if (response.project) return toProjectDetail(response.project)
     } catch (error) {
-      // Some URL slug forms are rejected before returning null; try the short-id
-      // fallback when available, but preserve the final error so auth/rate-limit
-      // failures are not mislabeled as "not found".
       if (index === candidates.length - 1) throw error
     }
   }

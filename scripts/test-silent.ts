@@ -13,9 +13,6 @@ interface ModeConfig {
   cwd: string
   baseOptions: string[]
   defaultPatterns: string[]
-  /** Left out of the default run only, so naming one still runs it. */
-  defaultIgnores?: string[]
-  /** Files spread over worker processes, each on its own clone of the migrated test database. */
   workerDatabases?: true
 }
 
@@ -48,16 +45,10 @@ const modeConfigs: Record<Mode, ModeConfig> = {
     cwd: path.join(rootDir, "apps/backend"),
     baseOptions: [],
     defaultPatterns: ["src/", "evals/"],
-    // ESLint ratchets: each lints whole trees for ~10s, so `bun run lint` runs them.
-    defaultIgnores: ["src/db/ratchets/"],
   },
   "backend-integration": {
     runner: "bun",
     cwd: path.join(rootDir, "apps/backend"),
-    // Every integration fixture creates an isolated database and runs the full
-    // migration list in a `beforeAll`, which outruns Bun's 5s default hook
-    // timeout on a loaded CI runner. One default here beats 30 files each
-    // remembering to pass it.
     baseOptions: ["--preload", "./tests/setup.ts", "--max-concurrency", "1", "--timeout", "30000"],
     defaultPatterns: ["tests/integration/"],
     workerDatabases: true,
@@ -673,13 +664,6 @@ const rerunBlockedByRunner: Record<Runner, Set<string>> = {
   playwright: new Set(["--reporter"]),
 }
 
-function defaultRun(config: ModeConfig): string[] {
-  return [
-    ...config.defaultPatterns,
-    ...(config.defaultIgnores ?? []).map((pattern) => `--path-ignore-patterns=${pattern}`),
-  ]
-}
-
 export function takeWorkersOption(args: string[]): { workers: number; args: string[] } {
   const rest: string[] = []
   let workers = DEFAULT_WORKERS
@@ -698,7 +682,6 @@ export function takeWorkersOption(args: string[]): { workers: number; args: stri
 
 const BUN_TEST_FILE = /[._](test|spec)\.[cm]?[jt]sx?$/
 
-/** Test files under existing file or directory paths; undefined when a pattern is a name filter, which only `bun test` itself can resolve. */
 export function listTestFiles(cwd: string, patterns: string[]): string[] | undefined {
   const files = new Set<string>()
   for (const pattern of patterns) {
@@ -717,7 +700,6 @@ export function listTestFiles(cwd: string, patterns: string[]): string[] | undef
   return [...files].sort()
 }
 
-/** Longest-first onto the lightest worker; file size stands in for duration. */
 export function partitionFiles(files: string[], workers: number, weigh: (file: string) => number): string[][] {
   const buckets = Array.from({ length: Math.min(workers, files.length) }, () => ({ load: 0, files: [] as string[] }))
   const weighed = files.map((file) => ({ file, weight: weigh(file) })).sort((a, b) => b.weight - a.weight)
@@ -757,7 +739,6 @@ async function runBunWorkers(
   verbose: boolean
 ): Promise<number> {
   const workerEnv = { ...process.env }
-  // Quiets the template migration's per-file logs; the workers keep their own level.
   process.env.LOG_LEVEL ??= "warn"
   const { createWorkerDatabases } = await import("../apps/backend/tests/test-database")
   const startedAt = Date.now()
@@ -766,7 +747,6 @@ async function runBunWorkers(
 
   const children: Bun.Subprocess[] = []
   let interrupted = false
-  // The databases live on a shared server: an interrupt, even mid-setup, still drops them.
   const forward = (signal: NodeJS.Signals) => {
     interrupted = true
     for (const child of children) child.kill(signal)
@@ -871,7 +851,6 @@ async function reportWorkers(
   summarize(merged)
   for (const failure of merged.failures) console.log(`(fail) ${failure.file} > ${failure.name}`)
 
-  // A worker that exits non-zero with no failing test lost a file to a load or hook error.
   const crashed = results.filter((result) => (result.exitCode !== 0 || !result.parsed) && !result.parsed?.failed)
   for (const result of crashed) {
     console.error(
@@ -965,7 +944,7 @@ async function main(): Promise<number> {
 
   if (forceVerbose) {
     const split = splitArgs(filteredArgs, config.runner)
-    const patterns = split.patternArgs.length > 0 ? split.patternArgs : defaultRun(config)
+    const patterns = split.patternArgs.length > 0 ? split.patternArgs : config.defaultPatterns
 
     let command: string[]
     if (config.runner === "bun") {
@@ -990,7 +969,7 @@ async function main(): Promise<number> {
 
   const firstPassOptions = stripOptions(split.optionArgs, config.runner, firstPassBlockedByRunner[config.runner])
   const rerunOptions = stripOptions(split.optionArgs, config.runner, rerunBlockedByRunner[config.runner])
-  const patterns = split.patternArgs.length > 0 ? split.patternArgs : defaultRun(config)
+  const patterns = split.patternArgs.length > 0 ? split.patternArgs : config.defaultPatterns
 
   const tempDir = mkdtempSync(path.join(tmpdir(), "threa-test-silent-"))
   const stdoutPath = path.join(tempDir, "first-pass.stdout")
@@ -1103,9 +1082,7 @@ async function main(): Promise<number> {
         console.error("\n--- Captured stdout ---")
         console.error(capturedOut)
       }
-    } catch {
-      // Ignore reading errors during fallback printing.
-    }
+    } catch {}
     printFailureArtifacts(tempDir, shouldCaptureBackendLogs ? backendLogPath : undefined)
     return 1
   }

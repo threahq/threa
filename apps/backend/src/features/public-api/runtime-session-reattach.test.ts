@@ -112,8 +112,6 @@ describe("createBotRuntimeSession reattach after unarchive", () => {
       activeStreamId: "stream_old",
       runtimeSessionId: "sess_1",
     }
-    // First read misses (link still 'archived'); by the time the insert runs the
-    // unarchive consumer has flipped it 'active' → identity unique violation.
     const findActive = mock()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(revivedLink as never)
@@ -133,8 +131,6 @@ describe("createBotRuntimeSession reattach after unarchive", () => {
     expect(cap.body()).toMatchObject({
       data: { linkId: "brsl_1", rootStreamId: "stream_old", runtimeSessionId: "sess_1" },
     })
-    // The recovery path repairs runtime traits like the other resume paths, so
-    // the revived session can still receive active-scratchpad dispatches.
     expect(repairBotTraitsInTransaction).toHaveBeenCalled()
   })
 

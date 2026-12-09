@@ -2,11 +2,6 @@ import type { MemoExplorerResult } from "../memos/explorer-service"
 import type { SearchClusterMatch } from "@threahq/types"
 import type { ConversationForMessage, ConversationSearchResult, SearchResult } from "./repository"
 
-/**
- * One row of the search list: a conversation with the messages that matched
- * inside it, or a lone message with no conversation. Memo hits attach to the
- * row their source messages belong to.
- */
 export interface SearchCluster {
   conversation: ConversationForMessage | null
   streamId: string
@@ -17,28 +12,14 @@ export interface SearchCluster {
 }
 
 export interface BuildSearchClustersInput {
-  /** Message hits in ranked order. */
   results: SearchResult[]
-  /** Conversations whose topic matched, nearest first. */
   conversations: ConversationSearchResult[]
-  /** Memo hits in ranked order. */
   memos: MemoExplorerResult[]
-  /** Primary conversation for every id in `results` and every memo source id, where one exists. */
   conversationByMessageId: Map<string, ConversationForMessage>
-  /** Memo source messages that are not in `results`, in posting order. */
   sourceMessages: SearchResult[]
-  /** Reciprocal-rank constant: score = Σ 1/(k + position) over every list a row appears in. */
   k: number
 }
 
-/**
- * Folds the three ranked lists into one list of rows. A row's score is the
- * reciprocal-rank sum of everything that landed on it, so a conversation
- * with several matching messages outranks a single stray hit at the top.
- * A memo lands on the row its first anchored source message belongs to; a
- * memo with no anchored source becomes its own row, carrying its source
- * messages so the user can reach them without going through the explorer.
- */
 export function buildSearchClusters(input: BuildSearchClustersInput): SearchCluster[] {
   const { results, conversations, memos, conversationByMessageId, sourceMessages, k } = input
   const clusters = new Map<string, SearchCluster>()
@@ -105,7 +86,6 @@ export function buildSearchClusters(input: BuildSearchClustersInput): SearchClus
   return [...clusters.values()].sort((a, b) => b.score - a.score || latestAt(b) - latestAt(a))
 }
 
-/** Newest activity in a row (hit or conversation), 0 when nothing carries a date. */
 export function latestAt(cluster: SearchCluster): number {
   const fromHits = cluster.hits.reduce((max, hit) => Math.max(max, hit.createdAt.getTime()), 0)
   return Math.max(fromHits, cluster.conversation?.lastMessageAt?.getTime() ?? 0)

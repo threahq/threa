@@ -14,13 +14,7 @@ import { BotConnectRepository, type BotConnectRequestRow } from "./repository"
 
 export const BOT_CONNECT_REQUEST_TTL_MS = 15 * 60 * 1000
 export const BOT_CONNECT_POLL_INTERVAL_SECONDS = 3
-// Expired rows are also purged on every authorization; the sweeper covers a
-// quiet deployment where the last approved-but-unclaimed row would otherwise
-// keep its key until the next device shows up.
 export const BOT_CONNECT_SWEEP_INTERVAL_MS = 5 * 60 * 1000
-// After issuing the token the same device code can fetch it again for this
-// long: a response lost between the control plane and the device would
-// otherwise consume a key that was never stored anywhere.
 export const BOT_CONNECT_TOKEN_REPLAY_WINDOW_MS = 60 * 1000
 
 interface MembershipLookup {
@@ -30,15 +24,9 @@ interface MembershipLookup {
 interface Dependencies {
   pool: Pool
   membership: MembershipLookup
-  /**
-   * Where the user approves (`${frontendUrl}/connect?code=…`) and what the
-   * device talks to afterwards: the app origin serves `/api/*` through the
-   * edge router, so one URL covers both.
-   */
   frontendUrl: string
 }
 
-/** RFC 8628 §3.2 device authorization response. */
 export interface DeviceAuthorization {
   device_code: string
   user_code: string
@@ -48,12 +36,6 @@ export interface DeviceAuthorization {
   interval: number
 }
 
-/**
- * RFC 8628 §3.5 token response, or one of its error codes. The access token
- * is the minted `threa_bk_` bot key: long-lived and revocable from the bot's
- * keys page, so no refresh token. The extra members tell the device where and
- * who it is; RFC 6749 §5.1 allows them.
- */
 export type DeviceTokenResult =
   | { error: "authorization_pending" | "access_denied" | "expired_token" | "invalid_grant" }
   | {
@@ -128,9 +110,6 @@ export class BotConnectService {
 
   async token(deviceCode: string, clientId: string): Promise<DeviceTokenResult> {
     const row = await BotConnectRepository.findByDeviceCodeHash(this.deps.pool, hashDeviceCode(deviceCode))
-    // An unknown code, an already-redeemed one, and a grant redeemed by a
-    // different client than the one that asked all read the same to the
-    // caller: the grant is not valid (RFC 8628 §3.4 binds the grant to the client).
     if (!row || row.client_id !== clientId) return { error: "invalid_grant" }
     if (row.status === "claimed") {
       const replayable =
@@ -148,7 +127,6 @@ export class BotConnectService {
     }
     if (row.status === "pending") return { error: "authorization_pending" }
     const claimed = await BotConnectRepository.claim(this.deps.pool, row.id)
-    // Lost the race with a concurrent poll (it will replay), or expired between the reads.
     if (!claimed) return { error: "invalid_grant" }
     return this.issue(claimed)
   }
@@ -200,9 +178,6 @@ export class BotConnectService {
     try {
       row = await this.pendingByUserCode(input.rawCode)
     } catch (error) {
-      // A retry after a lost response: the same provisioning already
-      // approved this code, so answer as it did the first time instead of
-      // making the browser revoke a key the device may already hold.
       const code = normalizeUserCode(input.rawCode)
       const latest =
         code.length === USER_CODE_LENGTH ? await BotConnectRepository.findLatestByUserCode(this.deps.pool, code) : null

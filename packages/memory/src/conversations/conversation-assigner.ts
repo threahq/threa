@@ -20,41 +20,8 @@ import type { MemoryHost } from "../host"
 
 type AssignerHost = Pick<MemoryHost, "access" | "streams" | "context">
 
-/**
- * How far back a root-stream send looks for a conversation to provisionally
- * join. Past it the stream has gone quiet and the new message is likelier to
- * open a topic than continue one — no attach, and the extractor decides.
- */
 export const PROVISIONAL_ATTACH_WINDOW_MINUTES = 30
 
-/**
- * Assigns a message that DECLARED its conversation at send time, synchronously,
- * in the send's transaction (so the board reflects it the instant the send
- * returns and the async extractor leaves it locked — the message row carries
- * `conversation_intent`). Injected into the messaging `EventService` so messaging
- * stays decoupled from conversation internals.
- *
- *  - `new`: mint a fresh conversation in the message's stream, seeded with it.
- *    An authored post is a new topic boundary even inside a scratchpad, so this
- *    always creates rather than joining the stream's existing conversation.
- *  - `existing`: attach the message to the named conversation. A conversation is
- *    confined to ONE root stream, so the target must share
- *    the message's effective root — a reply may join it from the root or any of
- *    its threads, never across roots. A stale/foreign/cross-root id is rejected
- *    (400) rather than silently mis-assigned.
- *  - `threadFromMessage`: a board reply to a lone post that just became a thread.
- *    Keep ONE conversation — attach the reply (now in the thread stream) to the
- *    SAME source conversation as a cross-stream member (root opener + thread
- *    reply, one root). Stable conversation id, no card swap. Falls back to a
- *    fresh mint only when the source can't be verified, so the reply is never
- *    orphaned.
- *  - `newSubtopic`: the declared branch gesture from the board — a fresh thread
- *    was opened under a member message and this is its first reply. Mint a child
- *    conversation anchored to the message's (thread) stream, or attach to the one
- *    already anchored there when two users branch the same message concurrently
- *    (INV-20). The branch relationship is derivable from the graph (the thread's
- *    parentMessageId ∈ the parent conversation), so no parent id is written.
- */
 export const createConversationAssigner = (host: AssignerHost) => ({
   async assignInTransaction(
     client: PoolClient,
@@ -90,10 +57,6 @@ export const createConversationAssigner = (host: AssignerHost) => ({
     }
 
     if (directive.intent === ConversationIntents.NEW) {
-      // Honor a client-minted id when the sender supplied one (a board post that
-      // slotted its card optimistically keyed by this id — INV-20 idempotency
-      // rides the upstream `clientMessageId` dedup, which skips this assigner on a
-      // retry, so the id inserts exactly once). Omitted → mint server-side.
       return mintConversationForMessage(
         host,
         client,
@@ -105,17 +68,10 @@ export const createConversationAssigner = (host: AssignerHost) => ({
       )
     }
 
-    // `existing`. Workspace-scoped + row-locked (INV-8, INV-20): a stale/foreign
-    // id resolves to null (rejected below) and a concurrent resolve/delete
-    // serializes behind this attach instead of racing it.
     const target = await ConversationRepository.findByIdForUpdate(client, workspaceId, directive.conversationId)
     if (!target) {
       throw new HttpError("Conversation not found", { status: 400, code: "CONVERSATION_NOT_FOUND" })
     }
-    // One-root invariant: the target conversation's effective root must equal the
-    // message's. Same stream (the common case) trivially passes; a cross-stream
-    // attach from the root or one of its threads passes; a cross-root attach is
-    // rejected.
     if (target.streamId !== message.streamId) {
       const [targetRoot, messageRoot] = await Promise.all([
         effectiveRootId(client, workspaceId, target.streamId),
@@ -129,7 +85,6 @@ export const createConversationAssigner = (host: AssignerHost) => ({
       }
     }
     await ConversationRepository.addPrimaryMessage(client, workspaceId, target.id, message.id, message.authorId)
-    // Attaching a message to a stalled/resolved conversation revives it — it has activity again.
     await ConversationRepository.reactivateIfInactive(client, workspaceId, target.id)
     await ConversationRepository.bumpActivityForIds(client, workspaceId, [target.id])
     await emitAssignmentEvents(client, {
@@ -162,7 +117,6 @@ export const createConversationAssigner = (host: AssignerHost) => ({
     if (!stream) return null
     const placement = await undeclaredSendPlacement(client, host.streams, { workspaceId, stream, authorType })
     if (placement === "thread") {
-      // The reply's row was inserted in this transaction, so no one else can hold it ahead of these locks.
       await lockThreadPlacement(client, workspaceId, stream)
       return (await assignThreadReply(client, { workspaceId, message, thread: stream, context: host.context })).id
     }
@@ -171,14 +125,10 @@ export const createConversationAssigner = (host: AssignerHost) => ({
     const candidate = await findProvisionalCandidate(client, workspaceId, stream, now)
     if (!candidate) return null
 
-    // Same lock order as the declared `existing` path (INV-20): the candidate
-    // row is locked before any membership write.
     const target = await ConversationRepository.findByIdForUpdate(client, workspaceId, candidate.id)
     if (!target || target.status !== ConversationStatuses.ACTIVE) return null
 
     await ConversationRepository.addPrimaryMessage(client, workspaceId, target.id, message.id, message.authorId)
-    // Before the events: the payload's `settlingMessageIds` is read back from
-    // this row.
     await MessageConversationStateRepository.insertSettling(client, {
       messageId: message.id,
       workspaceId,
@@ -198,12 +148,6 @@ export const createConversationAssigner = (host: AssignerHost) => ({
   },
 })
 
-/**
- * The guess a send can make without an LLM: a root message continues the
- * stream's most recent conversation, but only while that conversation is still
- * warm. A card-anchored thread gets no guess. Never mints — no candidate means
- * the extractor assigns later.
- */
 async function findProvisionalCandidate(
   client: PoolClient,
   workspaceId: string,
@@ -215,9 +159,6 @@ async function findProvisionalCandidate(
   return ConversationRepository.findLatestActiveByStream(client, workspaceId, stream.id, activeSince)
 }
 
-/** Mint a fresh conversation in the message's stream, seeded with the message.
- *  Returns the id — the client-minted `preferredId` when supplied (a board post
- *  that already slotted its optimistic card by it), else a fresh server id. */
 async function mintConversationForMessage(
   host: AssignerHost,
   client: PoolClient,
@@ -228,9 +169,6 @@ async function mintConversationForMessage(
   initiatingUserId?: string
 ): Promise<string> {
   const newId = preferredId ?? conversationId()
-  // A mint inside a card-anchored thread (a subagent's) records the conversation
-  // it branches from — the graph cannot derive that one. The send already holds
-  // the stream; only a caller that passed none pays for the PK read.
   const stream =
     sendStream !== undefined ? sendStream : await RecordStreamRepository.findById(client, workspaceId, message.streamId)
   await ConversationRepository.insert(client, {
@@ -254,15 +192,6 @@ async function mintConversationForMessage(
   return newId
 }
 
-/**
- * `newSubtopic` (board branch gesture): mint a child conversation anchored to the
- * message's thread stream, or attach to the one already anchored there. Lock the
- * thread stream row first (mirrors the agent-reply mint's stream lock, INV-20) so
- * two users branching the same parent message — both landing in the one thread
- * `insertThreadOrFind` returned — don't both mint: the loser waits on the lock and
- * then sees the winner's conversation via `findActiveByStream`. No reactivate: a
- * resolved conversation on the thread is left as-is and a fresh active one minted.
- */
 async function mintOrAttachSubtopicConversation(
   host: AssignerHost,
   client: PoolClient,
@@ -291,20 +220,6 @@ async function mintOrAttachSubtopicConversation(
   return active.id
 }
 
-/**
- * Convert-to-thread, corrected: attach the board reply
- * (now in the thread stream) to its SOURCE conversation as a cross-stream member
- * rather than minting a new conversation and retiring the source. Keeps one
- * conversation spanning the root + thread (one root), so the board card renders
- * in place with no swap.
- *
- * The reply's stream must be a thread whose parent message belongs to the source
- * conversation, the source must be anchored at that parent stream (the root), and
- * the actor must be able to reach it (INV-62). Any mismatch
- * (foreign/non-member/no-access/race) returns null so the caller mints a fresh
- * conversation instead — the reply is never left without a primary. On success
- * returns the source conversation's id.
- */
 async function attachThreadReplyToSource(
   host: AssignerHost,
   client: PoolClient,
@@ -340,13 +255,6 @@ async function attachThreadReplyToSource(
   return source.id
 }
 
-/**
- * The stream's effective access root: a top-level stream is its own root, a
- * thread defers to `root_stream_id` (INV-62). Falls back
- * to the stream's own id when the row is missing (FK-less schema, INV-1).
- * Shared with the reassign path (`ConversationService.reassignMessage`), whose
- * one-root rule must match the assigner's `existing` directive exactly.
- */
 export async function effectiveRootId(client: PoolClient, workspaceId: string, streamId: string): Promise<string> {
   const stream = await RecordStreamRepository.findById(client, workspaceId, streamId)
   return stream?.rootStreamId ?? streamId

@@ -5,46 +5,31 @@ import { SETTINGS_COVER } from "@/lib/covers"
 import { LEGACY_SETTINGS_TABS, SETTINGS_TABS, type SettingsTab } from "@threahq/types"
 
 export const SETTINGS_PARAM = "settings"
-/** The setting a link lands on: scrolled to and highlighted on its page. */
 const SETTING_PARAM = "setting"
-/** Selects a bot on the bots page, so a link can open its detail. */
 export const SETTINGS_BOT_PARAM = "bot"
-/** The workspace settings dialog's param, before the one settings window. */
 const LEGACY_WORKSPACE_SETTINGS_PARAM = "ws-settings"
-/** Rode on the integration install callback's `?ws-settings=` redirect; nothing reads it. */
 const LEGACY_PROVIDER_PARAM = "provider"
-/** A stream's page in the settings window; empty for the window's index. */
 export const STREAM_SETTINGS_PARAM = "stream-settings"
-/** The stream whose pages the window shows beside yours and the workspace's. */
 export const STREAM_SETTINGS_SID_PARAM = "sid"
-/** Marks the sidebar's settings link: where focus goes when the window closes and its opener is gone. */
 export const SETTINGS_ENTRY_ATTRIBUTE = "data-settings-entry"
 
-/** The overview's scope: phones show one scope at a time, desktop scrolls to it. */
 export type SettingsScope = "stream" | "you" | "workspace"
 
 export const STREAM_SETTINGS_TABS = ["general", "companion", "members", "connect"] as const
 export type StreamSettingsTab = (typeof STREAM_SETTINGS_TABS)[number]
 
-/** Every param the window owns; closing takes them all off. */
 const SETTINGS_WINDOW_COVER = [...SETTINGS_COVER, STREAM_SETTINGS_PARAM, STREAM_SETTINGS_SID_PARAM] as const
 
-/**
- * The URL's params without the settings window's, so a restored location
- * opens the page, never the window over it.
- */
 export function withoutSettingsWindow(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)
   for (const param of [...SETTINGS_WINDOW_COVER, LEGACY_WORKSPACE_SETTINGS_PARAM]) next.delete(param)
   return next
 }
 
-/** The history state a link in the settings window pushes. */
 export interface SettingsLinkHistory {
   state?: SettingsDepthState
 }
 
-/** History state of an entry the window pushed over its own: how many of its entries lie beneath. */
 interface SettingsDepthState {
   settingsDepth: number
 }
@@ -56,33 +41,17 @@ function settingsDepthOf(state: unknown): number {
 
 interface SettingsContextValue {
   isOpen: boolean
-  /** The open page, or null for the overview. */
   activeTab: SettingsTab | null
-  /** The open stream page; null on any other page. */
   activeStreamTab: StreamSettingsTab | null
-  /** `?stream-settings=` with no page: phones show the index, desktop the stream's first page. */
   streamIndex: boolean
-  /** The stream a link opened the window on; its pages join the window's nav. */
   streamId: string | null
-  /** The setting to land on, when a link named one. */
   activeSetting: string | null
-  /** New on every navigation, so following a link to the setting already named is a new request to land on it. */
   landingKey: string
-  /** Opens a page, the overview without one; `setting` lands on one row. */
   openSettings: (tab?: SettingsTab, setting?: string) => void
   closeSettings: () => void
   getSettingsUrl: (tab?: SettingsTab, setting?: string) => string
-  /**
-   * How links move: every place in the window is its own history entry, so
-   * Back walks the places visited and close unwinds them all.
-   */
   linkHistory: SettingsLinkHistory
-  /** Back as the browser's: pops an entry the window pushed, or replaces with `fallback` on the window's first. */
   back: (fallback: string) => void
-  /**
-   * A stream's page in this window, its first page without one; `setting`
-   * lands on one row. Without a stream the window asks which one.
-   */
   getStreamSettingsUrl: (streamId: string | null, tab?: StreamSettingsTab, setting?: string) => string
 }
 
@@ -96,7 +65,6 @@ function isStreamSettingsTab(value: string | null): value is StreamSettingsTab {
   return value !== null && (STREAM_SETTINGS_TABS as readonly string[]).includes(value)
 }
 
-/** Whether a URL's params open the settings window. */
 function settingsWindowOpen(params: URLSearchParams): boolean {
   return (
     params.get(SETTINGS_PARAM) !== null ||
@@ -105,7 +73,6 @@ function settingsWindowOpen(params: URLSearchParams): boolean {
   )
 }
 
-/** Keeps `sid`, so the stream's pages stay in the nav while yours are shown. */
 function withSettings(params: URLSearchParams, tab?: SettingsTab | null, setting?: string): URLSearchParams {
   const next = new URLSearchParams(params)
   next.set(SETTINGS_PARAM, tab ?? "")
@@ -152,8 +119,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const activeSetting = searchParams.get(SETTING_PARAM)
   const stillOpen = settingsWindowOpen(searchParams)
   const depth = stillOpen ? settingsDepthOf(location.state) : 0
-  // Closing pops back to the entry that opened the window first, then closes
-  // from there; the window reads as closed from the first step.
   const [closing, setClosing] = useState(false)
   const isOpen = stillOpen && !closing
   const linkHistory = useMemo<SettingsLinkHistory>(
@@ -161,9 +126,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     [stillOpen, depth]
   )
 
-  // Bookmarks and restored launches from before the one settings window still
-  // carry `?ws-settings=<tab>` or a retired `?settings=<tab>`; land them on the
-  // page that tab became.
   const legacyWorkspaceTab = searchParams.get(LEGACY_WORKSPACE_SETTINGS_PARAM)
   const legacyPersonalTab =
     settingsParam !== null && Object.hasOwn(LEGACY_SETTINGS_TABS.settings, settingsParam) ? settingsParam : null
@@ -258,11 +220,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }
 
-/**
- * The settings context when there is one, `null` otherwise. For surfaces that
- * render both inside and outside the workspace shell (the timeline/board effect
- * lines) and degrade to a non-link rather than failing to render.
- */
 export function useOptionalSettings(): SettingsContextValue | null {
   return useContext(SettingsContext)
 }

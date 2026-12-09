@@ -6,13 +6,6 @@ interface AgentOutcomesExplorerProps {
   workspaceId: string
 }
 
-/**
- * The outcomes view over whatever the viewer was looking at, opened from a
- * stream menu or the command palette — the same surface `/outcomes` renders
- * full-page. Mounted once per workspace route (beside `AttachmentExplorer`) and
- * driven entirely by the URL marker, so every entry point is a link-shaped
- * `open()` rather than its own copy of the dialog.
- */
 export function AgentOutcomesExplorer({ workspaceId }: AgentOutcomesExplorerProps) {
   const { isOpen, close } = useOutcomesUrlState()
 

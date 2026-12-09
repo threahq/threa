@@ -12,6 +12,7 @@ import { SyncEngine, SyncEngineContext } from "@/sync/sync-engine"
 import { resetApplyWindow } from "@/stores/apply-window"
 import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { resetWorkspaceStoreCache } from "@/stores/workspace-store"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { useWorkspaceBootstrap, workspaceKeys } from "./use-workspaces"
 
 afterEach(() => {
@@ -131,7 +132,9 @@ it("should take the SyncEngine's first-connect snapshot instead of fetching a se
     )
   }
   try {
-    const hook = renderHook(() => useWorkspaceBootstrap("ws_1"), { wrapper: Wrapper })
+    const hook = renderHook(() => useWorkspaceBootstrap("ws_1", workspaceHydrationFallback(["workspace"])), {
+      wrapper: Wrapper,
+    })
     await act(async () => {
       await engine.onConnect(asSocket(new MockSocket()))
     })

@@ -1,10 +1,5 @@
 import { matchesKeyBinding } from "@/lib/keyboard-shortcuts"
 
-/**
- * Guard for the bespoke Inbox-clear "E" listener (bypasses `useKeyboardShortcuts`,
- * see `CLEAR_INBOX_STREAM_ACTION_ID`): repeats, already-handled/IME keystrokes,
- * editable targets, and open dialogs/menus never trigger a clear.
- */
 export function isClearInboxShortcutEvent(event: KeyboardEvent, binding: string | null | undefined): boolean {
   if (!binding) return false
   if (event.repeat || event.defaultPrevented || event.isComposing) return false
@@ -19,7 +14,6 @@ export function isClearInboxShortcutEvent(event: KeyboardEvent, binding: string 
   return matchesKeyBinding(event, binding)
 }
 
-/** The hovered Inbox row, else the open stream if it's itself in the Inbox. */
 export function resolveClearInboxTargetStreamId(params: {
   hoveredStreamId: string | null
   activeStreamId: string | null | undefined

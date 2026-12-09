@@ -52,8 +52,6 @@ describe("MessageVersionRepository and messaging backfill workspace scope (INV-8
   let streamA: string
   let streamB: string
 
-  // The preloaded server's workers call the same repository for other files' messages mid-test, so only
-  // lookups naming this file's quote sources count, in whichever workspace they ran.
   const scopedLookups = (calls: Parameters<typeof MessageRepository.findByIds>[]) =>
     calls
       .filter(([, , ids]) => ids.some((id) => id === source || id === bOnlySource))
@@ -189,8 +187,6 @@ describe("MessageVersionRepository and messaging backfill workspace scope (INV-8
     bOnlySource = await addMessage(wsB, streamB)
     bHost = await addMessage(wsB, streamB)
 
-    // Decoys under A's message id: B version rows with a higher number, and one a dropped pin would use as a
-    // revision to pin a quote to.
     await addVersion(wsB, source, 3, {
       content: docOf("gamma secret decoy"),
       markdown: "gamma secret decoy",

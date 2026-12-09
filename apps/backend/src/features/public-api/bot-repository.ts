@@ -2,8 +2,6 @@ import { BOT_TRAITS, BOT_TYPES, BotTypes, type Bot as SerializedBot, type BotTra
 import type { QueryConfig } from "pg"
 import type { Querier } from "../../db"
 import { sql, composeSql } from "../../db"
-// Module cycle with streams/service (which deep-imports this file) is benign:
-// both sides only reference the other inside function bodies, never at init.
 import { streamAccessPredicateSql } from "../streams"
 
 interface BotRow {
@@ -39,12 +37,6 @@ interface BotBase {
   updatedAt: Date
 }
 
-/**
- * Discriminated on `type`. The shape invariant
- * `(type='personal') ⇔ (ownerUserId !== null)` is enforced at every read
- * (`mapRowToBot`) and write (`create`), so callers can narrow on `type`
- * and rely on `ownerUserId` being non-null in the personal arm.
- */
 export type Bot =
   | (BotBase & { type: "shared"; ownerUserId: null; readsAsOwner: false })
   | (BotBase & { type: "personal"; ownerUserId: string; readsAsOwner: boolean })
@@ -78,8 +70,6 @@ function mapRowToBot(row: BotRow): Bot {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
-  // Shape invariant (INV-11): personal bots have an owner; shared bots do not.
-  // A row violating this means a writer bypassed the repo contract — fail loudly.
   if (row.type === BotTypes.PERSONAL) {
     if (row.owner_user_id === null) {
       throw new Error(`Bot ${row.id} is personal but has no owner_user_id`)
@@ -95,7 +85,6 @@ function mapRowToBot(row: BotRow): Bot {
   return { ...base, type: "shared", ownerUserId: null, readsAsOwner: false }
 }
 
-/** Wire shape (`@threahq/types` Bot): ISO-string dates, no apiKeyId. */
 export function serializeBot(bot: Bot): SerializedBot {
   const common = {
     id: bot.id,
@@ -116,14 +105,6 @@ export function serializeBot(bot: Bot): SerializedBot {
   return { ...common, type: "shared", ownerUserId: null, readsAsOwner: false }
 }
 
-/**
- * A bot is visible to a viewer when it is shared, owned by the viewer, or
- * participating (via a `bot_channel_access` grant) in a stream the viewer can
- * read — participation implies visibility, so the roster, mention dispatch,
- * and actor rendering all resolve a bot that acts in a stream the viewer
- * shares with it. Readability of the granted stream routes through the
- * canonical INV-62 predicate.
- */
 function visibleBotPredicateSql(workspaceId: string, userId: string): QueryConfig {
   return composeSql`(
     type = ${BotTypes.SHARED}
@@ -191,11 +172,6 @@ export const BotRepository = {
     return result.rows.map(mapRowToBot)
   },
 
-  /**
-   * Bots the given user can see in their bootstrap: all shared bots, the
-   * user's own personal bots, and personal bots granted to a stream the user
-   * can read (see {@link visibleBotPredicateSql}).
-   */
   async listVisibleTo(db: Querier, workspaceId: string, userId: string): Promise<Bot[]> {
     const result = await db.query<BotRow>(composeSql`
       ${sql`
@@ -230,14 +206,6 @@ export const BotRepository = {
     return result.rows.map(mapRowToBot)
   },
 
-  /**
-   * The bots the given user may INVOKE, filtered from a candidate id set.
-   * Deliberately narrower than visibility: anyone who can read a stream sees
-   * and may mention a granted personal bot, but a personal bot executes on
-   * its owner's machine (often with elevated access), so only the owner's
-   * mentions dispatch a turn — a non-owner's mention renders and notifies but
-   * hard-stops here. Shared bots are invocable by everyone.
-   */
   async findInvocableByIds(db: Querier, workspaceId: string, invokerUserId: string, ids: string[]): Promise<Bot[]> {
     if (ids.length === 0) return []
 
@@ -252,11 +220,6 @@ export const BotRepository = {
     return result.rows.map(mapRowToBot)
   },
 
-  /**
-   * `readsAsOwner` (default false) is personal-only — the read delegation has
-   * no owner to delegate from on a shared bot, so `shared` + `true` throws
-   * before the INSERT, like the type/owner shape invariant below.
-   */
   async create(
     db: Querier,
     params: {
@@ -272,15 +235,9 @@ export const BotRepository = {
       avatarEmoji?: string | null
     }
   ): Promise<Bot> {
-    // Validate against the canonical type/trait vocabularies up front so an
-    // unknown value never reaches the INSERT (and never round-trips back via
-    // RETURNING with a row mapRowToBot would later reject).
     if (!KNOWN_BOT_TYPES.has(params.type)) {
       throw new Error(`Bot create: unknown type "${params.type}"`)
     }
-    // Enforce the type/owner shape invariant at the write boundary so the
-    // database never holds an inconsistent row (INV-20 — race-safe writes
-    // start with a correct contract).
     const isPersonal = params.type === "personal"
     if (isPersonal !== (params.ownerUserId !== null)) {
       throw new Error(`Bot create: type=${params.type} requires ownerUserId=${isPersonal ? "non-null" : "null"}`)
@@ -332,12 +289,6 @@ export const BotRepository = {
     return result.rows.map(mapRowToBot)
   },
 
-  /**
-   * Partial update; returns the updated bot, or null when no live row matched.
-   * `readsAsOwner: true` matches personal rows only (see the WHERE guard), so
-   * enabling it on a shared bot returns null rather than writing an invalid
-   * row; the HTTP handler rejects that case up front with 400.
-   */
   async update(
     db: Querier,
     id: string,
@@ -376,8 +327,6 @@ export const BotRepository = {
       }
     }
 
-    // Dynamic SET with parameterized values. Column names are hardcoded constants;
-    // only user-provided values go through parameter binding ($N).
     const setParts: string[] = []
     const values: unknown[] = []
     let idx = 1
@@ -410,10 +359,6 @@ export const BotRepository = {
     const wsIdx = idx
     values.push(id, workspaceId)
 
-    // Enabling reads-as-owner matches personal rows only, so the shared+TRUE
-    // combination can never be written — not even transiently before the
-    // RETURNING row would fail mapRowToBot (a bare-pool caller has no
-    // transaction to roll that back).
     const personalOnly = fields.readsAsOwner ? ` AND type = '${BotTypes.PERSONAL}'` : ""
 
     const result = await db.query<BotRow>({

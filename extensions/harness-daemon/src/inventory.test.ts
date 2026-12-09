@@ -45,7 +45,6 @@ function agent(overrides: Partial<ManagedAgent> = {}): ManagedAgent {
   }
 }
 
-/** The identity each worktree resolves to, standing in for the stores the real resolver reads. */
 function resolverFor(byWorktree: Record<string, string>): AgentIdentityResolver {
   return (managed) => (managed.worktree ? byWorktree[managed.worktree] : undefined)
 }
@@ -65,8 +64,6 @@ test("two rows sharing a name but resolving to different identities are both rev
 })
 
 test("two rows for one identity collapse to the newest, whatever their names", () => {
-  // A rename changes the agent's name, not its directory, so the rows this is
-  // meant to merge share a worktree.
   const renamed = agent({
     id: "claude-2",
     name: "renamed",
@@ -79,10 +76,6 @@ test("two rows for one identity collapse to the newest, whatever their names", (
 })
 
 test("one identity recorded for two different worktrees does not silently drop one", () => {
-  // The live inventory still carries a pair like this, left by the
-  // identity-inheritance bug fixed in 647a99978: a spawn inherited the caller's
-  // id instead of deriving from its own worktree. Collapsing them means one of
-  // two real directories is never revived, and nothing reports it.
   const other = agent({ id: "claude-2", name: "other", worktree: "/repo/threa.other" })
 
   const candidates = latestAgentsByIdentity(
@@ -140,9 +133,6 @@ test("opening an inventory created before tombstoned_at adds the column in place
 })
 
 test("a pending fresh start round-trips, and dropping it writes NULL rather than keeping the old value", () => {
-  // The marker is what makes a failed clear complete on the next revival instead
-  // of resurrecting the conversation; a value that cannot be unset would make
-  // every later revival start fresh.
   upsertAgent(agent({ clearPendingAt: "2026-08-10T12:00:00.000Z" }))
   expect(readInventory()).toEqual([agent({ clearPendingAt: "2026-08-10T12:00:00.000Z" })])
 
@@ -152,10 +142,6 @@ test("a pending fresh start round-trips, and dropping it writes NULL rather than
 })
 
 test("a ref names a row by the identity a store attests, not only the one it recorded", () => {
-  // The rung that distinguishes identity-based selection from a recorded-id plus
-  // path lookup: a row the backfill has not reached records nothing, but the
-  // minted or link store attests its worktree, so `stop`/`kick`/`resolve` on
-  // that id still find it.
   const unrecorded = agent({ runtimeSessionId: undefined })
 
   const found = findAgentOrUndefined(
@@ -168,8 +154,6 @@ test("a ref names a row by the identity a store attests, not only the one it rec
 })
 
 test("a ref whose identity names two worktrees is refused, not resolved to the newest", () => {
-  // stopAgent kills the pane the ref resolves to. Picking the newest here points
-  // it at a directory the operator never named.
   const other = agent({ id: "claude-2", name: "other", worktree: "/repo/threa.other" })
   const resolver = resolverFor({ "/repo/threa.feature": "ccs-one", "/repo/threa.other": "ccs-one" })
 

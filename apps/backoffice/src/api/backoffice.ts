@@ -1,11 +1,11 @@
-import type { FeatureFlagScope, WorkspaceInvitableRole, WorkspaceRoleSlug, WorkspaceTier } from "@threahq/types"
+import type {
+  FeatureFlagScope,
+  InvitationStatus,
+  WorkspaceInvitableRole,
+  WorkspaceRoleSlug,
+  WorkspaceTier,
+} from "@threahq/types"
 import { api } from "./client"
-
-/**
- * Typed fetchers + query keys for the `/api/backoffice/*` surface. Keeping all
- * of them in one place lets pages import a single module and lets query keys
- * stay colocated with the fetchers that produce them.
- */
 
 export interface WorkspaceSummary {
   id: string
@@ -28,7 +28,6 @@ export interface WorkspaceOwnerSummary {
 }
 
 export interface WorkspaceDetail extends WorkspaceSummary {
-  /** Null for an org workspace nobody has claimed yet. */
   owner: WorkspaceOwnerSummary | null
 }
 
@@ -41,7 +40,7 @@ export interface WorkspaceRef {
 export interface WorkspaceOwnerInvitation {
   id: string
   email: string
-  state: "pending" | "accepted" | "revoked" | "expired"
+  state: InvitationStatus
   acceptedAt: string | null
   revokedAt: string | null
   expiresAt: string
@@ -51,9 +50,7 @@ export interface WorkspaceOwnerInvitation {
 }
 
 export interface BackofficeConfig {
-  /** Base URL of the user-facing app, e.g. `https://app.threa.io`. Empty when unset. */
   workspaceAppBaseUrl: string
-  /** WorkOS dashboard environment id, e.g. `environment_01KA3BVA…`. Null when unset. */
   workosEnvironmentId: string | null
 }
 
@@ -70,11 +67,6 @@ export interface WorkspaceMember {
 export interface ResyncWorkspaceMembersResult {
   membershipsUpserted: number
   membershipsRemoved: number
-  /**
-   * Decimal-encoded outbox event ids emitted by the re-sync. Empty when the
-   * mirror was already up to date. Poll {@link getOutboxEventsStatus} with
-   * these to surface fan-out progress.
-   */
   outboxEventIds: string[]
 }
 
@@ -116,13 +108,11 @@ export interface WaitlistStats {
 export interface WaitlistOverview {
   entries: WaitlistEntry[]
   stats: WaitlistStats
-  /** True when there are more signups than `entries` contains (list is capped). */
   truncated: boolean
 }
 
 export interface WorkspaceFeatureFlagOverride {
   subjectType: FeatureFlagScope
-  /** Workspace id for workspace scope, workos_user_id for user scope. */
   subjectId: string
   flagKey: string
   value: string
@@ -131,22 +121,16 @@ export interface WorkspaceFeatureFlagOverride {
 
 export interface WorkspaceFeatureFlagDefinition {
   key: string
-  /** Declared values for the flag. */
   values: string[]
-  /** The flag's explicit default, resolved when no override applies. */
   default: string
-  /** Subjects that may carry an override for this flag. */
   scopes: FeatureFlagScope[]
 }
 
 export interface WorkspaceFeatureFlags {
-  /** Flags currently in the code registry (@threahq/types FEATURE_FLAGS). */
   flags: WorkspaceFeatureFlagDefinition[]
-  /** Stored overrides; absence of an override for a subject means the default value. */
   overrides: WorkspaceFeatureFlagOverride[]
 }
 
-/** Operator-only AI limits; workspace admins cannot change these. */
 export interface WorkspaceAISpendControls {
   operatorCeilingUsd: number
   operatorAiDisabled: boolean
@@ -249,7 +233,6 @@ export function getWorkspaceFeatureFlags(workspaceId: string): Promise<Workspace
   return api.get<WorkspaceFeatureFlags>(`/api/backoffice/workspaces/${encodeURIComponent(workspaceId)}/feature-flags`)
 }
 
-/** Setting a flag to its explicit default value clears the override. */
 export function setWorkspaceFeatureFlag(
   workspaceId: string,
   params: { subjectType: FeatureFlagScope; subjectId: string; flagKey: string; value: string }

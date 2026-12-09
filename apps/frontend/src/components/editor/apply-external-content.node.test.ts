@@ -4,11 +4,6 @@ import { applyExternalEditorContent, type ExternalContentEditor } from "./apply-
 
 const DOC: JSONContent = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "hi" }] }] }
 
-/**
- * A structural editor fake. `setContentImpl` runs inside the mocked `setContent`
- * and receives the editor, so a case can throw or simulate the contenteditable
- * replace dropping focus (`editor.isFocused = false`).
- */
 function makeEditor(opts: { isFocused?: boolean; setContentImpl?: (editor: ExternalContentEditor) => void } = {}): {
   editor: ExternalContentEditor
   setContent: ReturnType<typeof vi.fn>
@@ -45,9 +40,6 @@ describe("applyExternalEditorContent", () => {
   })
 
   it("never strands the internal-update guard when setContent throws", () => {
-    // The load-bearing guarantee: a throw must not leave `isInternalUpdate` true,
-    // which would freeze the editor and swallow every later onUpdate (the composer
-    // going dead until a remount — the draft-restore failure this hardens).
     const { editor } = makeEditor({
       setContentImpl: () => {
         throw new Error("unparseable doc")
@@ -62,8 +54,6 @@ describe("applyExternalEditorContent", () => {
   })
 
   it("restores focus after a successful replace if focus was dropped", () => {
-    // contenteditable replace can drop focus; the helper re-focuses to keep the
-    // mobile keyboard open.
     const { editor, focus } = makeEditor({
       isFocused: true,
       setContentImpl: (e) => {
@@ -79,8 +69,6 @@ describe("applyExternalEditorContent", () => {
   })
 
   it("moves the caret to the end when the doc is replaced while focused", () => {
-    // Focus follows the content: setContent leaves the selection at the doc
-    // start, which strands the caret before a just-restored draft body.
     const { editor, focus } = makeEditor({ isFocused: true })
     const isInternalUpdate = { current: false }
 

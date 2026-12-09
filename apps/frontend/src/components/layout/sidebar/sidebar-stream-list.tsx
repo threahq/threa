@@ -31,21 +31,16 @@ import { browseStreamsAction, type SidebarActionItem } from "./sidebar-actions"
 import { boardScopeStreamId, type SidebarBoardMode } from "./board-sidebar-mode"
 import type { StreamItemData } from "./types"
 
-/** Default state of the "more" expander: collapsed so quiet tails stay hidden. */
 const MORE_DEFAULT: CollapseState = "collapsed"
 
-/** Key for the inline "more" expander of a parent section. */
 function moreKey(parent: string): string {
   return `${parent}:more`
 }
 
-/** The board's axis is filtered to exactly this one value — what makes a section
- *  header's filter read as active (and its click un-toggle). */
 function isSoleValue<T>(selected: readonly T[], value: T): boolean {
   return selected.length === 1 && selected[0] === value
 }
 
-/** The board's `?in=` scope is exactly this section's streams, order-insensitive. */
 function sameMembers(selected: readonly string[], ids: readonly string[]): boolean {
   const wanted = new Set(ids)
   if (selected.length !== wanted.size || wanted.size === 0) return false
@@ -60,8 +55,6 @@ interface AddWiring {
 
 type PropSlots = Map<string, { key: unknown; value: unknown }>
 
-/** The slot's value, rebuilt only when `key` changes. The key must cover every
- *  input `create` reads beyond the slots map's own dependencies. */
 function slotted<V>(slots: PropSlots, slot: string, key: unknown, create: () => V): V {
   const held = slots.get(slot)
   if (held && held.key === key) return held.value as V
@@ -77,10 +70,6 @@ const SECTION_SETTINGS: Partial<Record<SidebarSectionSpec["kind"], SectionSettin
 
 const ALL_CAUGHT_UP = <span className="text-[11px] italic text-muted-foreground/50">All caught up</span>
 
-/** Inbox section header: the Inbox icon + label, matching the section header's
- *  uppercase styling. Top-level per INV-18. When `quiet` (no rows held or
- *  unread) both the icon and label drop to a muted tone so the caught-up
- *  header recedes instead of advertising itself. */
 function UnreadSectionTitle({ label, quiet = false }: { label: string; quiet?: boolean }) {
   return (
     <span
@@ -95,9 +84,6 @@ function UnreadSectionTitle({ label, quiet = false }: { label: string; quiet?: b
   )
 }
 
-/** Inbox header actions: clear-read (held rows only) and clear-all. Unlike the
- *  row-level Settle button, these are always visible when shown — a static
- *  status control alongside "All caught up", not a hover reveal. */
 function InboxHeaderActions({
   heldCount,
   totalCount,
@@ -160,70 +146,26 @@ interface SidebarStreamListProps {
   hasError: boolean
   hasUserStreams: boolean
   activeStreamId?: string
-  /** All real streams — passed to each item for thread/preview lookups. */
   processedStreams: StreamItemData[]
-  /** Ordered sections with their resolved, sorted, capped stream lists. */
   resolvedSections: ResolvedSection[]
-  /** Labels visible to the viewer, by id — resolves the header chip for `label` sections. */
   labelsById: Map<string, CachedLabel>
   getUnreadCount: (streamId: string) => number
   getMentionCount: (streamId: string) => number
   getSectionState: (section: string, defaultState?: CollapseState) => CollapseState
   toggleSectionState: (section: string, defaultState?: CollapseState) => void
   onCreateScratchpad: () => void | Promise<void>
-  /** Omitted for viewers who cannot create channels: no creator renders. */
   onCreateChannel?: () => void | Promise<void>
-  /** Omitted for viewers who cannot create top-level docs: no creator renders. */
   onCreateDoc?: () => void | Promise<void>
-  /**
-   * Dropdown actions for the Scratchpads "+" button. When provided, the button
-   * opens this menu (Scratchpad / Quick Note / Encrypted Scratchpad) instead of
-   * invoking `onCreateScratchpad` directly.
-   */
   scratchpadAddMenuActions?: SidebarActionItem[]
-  /**
-   * The Quick Links block, rendered at the position of the `quicklinks` section
-   * in the config. Passed in (rather than built here) because it needs the live
-   * counts/route signals the sidebar owns; `null` when the user removed the block.
-   */
   quickLinksSlot?: ReactNode
-  /**
-   * File a stream into the custom section with this id (drag-and-drop drop). The
-   * parent owns the sidebar config, so the membership write lives there.
-   */
   onFileStreamToSection: (streamId: string, customSectionId: string) => void
-  /**
-   * Apply a label to a stream dragged onto its label section (drag-and-drop
-   * drop). The parent owns the label mutation and the unfile-from-custom write.
-   */
   onAssignStreamLabel: (streamId: string, labelId: string) => void
-  /**
-   * A stream was dragged out of the label section it was sitting under (into a
-   * custom section or a different label). The parent decides — per the user's
-   * `labelRemoveOnMove` preference — whether to strip the old label, prompting
-   * when set to "ask".
-   */
   onStreamMovedFromLabel: (streamId: string, sourceLabelId: string) => void
-  /**
-   * Change a section's view options (filter, order, reverse). The parent owns
-   * the sidebar config, so the persisted write lives there; this component only
-   * decides which sections offer which options (never in board mode).
-   */
   onSectionViewChange: (sectionId: string, change: SectionViewChange) => void
-  /** Resolve a stream's "· home" hint (custom section / pinned label) for Unread rows. */
   homeHintFor: (streamId: string) => string | null
-  /** Board-mode descriptor when on `/board` (flag on); `null` in chats mode. Every
-   *  row's board branch is gated on it, so chats mode is untouched. */
   boardMode?: SidebarBoardMode | null
-  /** Clear one or more streams from the Inbox (row clear, header clear-read/clear-all). */
   onClearInbox: (streamIds: string[]) => void
-  /** Track which Inbox row is pointer-hovered, for the clear-inbox shortcut. */
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
-  /**
-   * Formatted effective binding for the clear-inbox shortcut (e.g. "E"), shown
-   * as the row Clear button's tooltip hint. `undefined` when the viewer
-   * disabled or unbound it — the hint is omitted rather than shown stale.
-   */
   clearInboxKeyHint?: string
 }
 
@@ -254,21 +196,10 @@ export const SidebarStreamList = memo(function SidebarStreamList({
   onInboxRowHoverChange,
   clearInboxKeyHint,
 }: SidebarStreamListProps) {
-  // Drag-to-file is a mouse interaction; a finger does the same through the
-  // action drawer's section picker. Keyed on the active input (not capability)
-  // so a mouse can drag even on a touchscreen device, while a finger can't drag
-  // and keeps scroll/long-press intact.
   const streamDragEnabled = useInputMode() !== "touch"
-  // Opening a label from its section header should close the sidebar on mobile,
-  // matching stream rows and quick links (no-op on desktop).
   const { collapseOnMobile } = useSidebarControls()
-  // The live board selection, so a section header can tell whether the board is
-  // already filtered to its own axis (INV-35: the same derivation the board block
-  // and the filter chips read).
   const { selection } = useBoardSelection()
   const unreadFilterOn = new URLSearchParams(useLocation().search).get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON
-  // Filing a stream may strip the label section it is currently shown under, per
-  // the user's preference — so both drops resolve that source label first.
   const handleDropIntoSection = (streamId: string, sectionId: string) => {
     const sourceLabelId = findSourceLabelId(streamId, resolvedSections)
     onFileStreamToSection(streamId, sectionId)
@@ -283,9 +214,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
 
   const streamsById = useMemo(() => new Map(processedStreams.map((stream) => [stream.id, stream])), [processedStreams])
 
-  // Section headers are memoized; their props come from these slots so a new
-  // message re-renders only the headers whose own section changed. The deps are
-  // everything a slot's value captures besides its key.
   const headerProps = useMemo(
     (): PropSlots => new Map(),
     [
@@ -324,7 +252,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     )
   }
 
-  // Add-button wiring is per stream type (Scratchpads / Channels / Docs expose creators).
   const addWiringFor = (spec: SidebarSectionSpec): AddWiring | undefined => {
     if (spec.kind !== "type") return undefined
     if (spec.streamType === "scratchpad") {
@@ -346,14 +273,9 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     return undefined
   }
 
-  // Filled as the sections below render, so the quick-jump numbering can never
-  // name a row the list didn't put on screen.
   const quickJump = createQuickJumpCollector()
 
   const sectionElements = resolvedSections.map(({ section, items }) => {
-    // The Quick Links block renders its own link list at this position. The
-    // slot owns its spacing (and may render null when every link is hidden),
-    // so it's not wrapped — a wrapper would leave a stray margin when empty.
     if (section.spec.kind === "quicklinks") {
       return quickLinksSlot ? <Fragment key={section.id}>{quickLinksSlot}</Fragment> : null
     }
@@ -361,8 +283,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     const presentation = sectionPresentation(section.spec)
     if (presentation.hideWhenEmpty && items.length === 0) return null
 
-    // Label sections render a tinted chip header resolved from the labels
-    // cache; a section whose label was archived/deleted is an orphan — skip it.
     const label = section.spec.kind === "label" ? labelsById.get(section.spec.labelId) : undefined
     if (section.spec.kind === "label" && !label) return null
     const isUnread = section.spec.kind === "unread"
@@ -372,9 +292,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     const inboxHeldStreamIds = isInboxSection
       ? items.filter((item) => getUnreadCount(item.id) === 0).map((item) => item.id)
       : []
-    // Unread's header is a gold dot + label (a colored emoji would break the
-    // gold-on-paper palette); label sections use their tinted chip. An empty
-    // Unread section mutes the dot + label so the caught-up header recedes.
     let titleContent: ReactNode = undefined
     if (label) titleContent = slotted(headerProps, `${section.id}:title`, label, () => <LabelChip label={label} />)
     else if (isUnread) {
@@ -382,26 +299,14 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         <UnreadSectionTitle label={presentation.label} quiet={isEmptyUnread} />
       ))
     }
-    // Label sections get an "open" affordance: the label landing page in
-    // chats mode, or — in board mode — the board's own label axis
-    // (`?label=<id>`), which stays live as assignments change (design doc
-    // § "Feature parity").
     let titleHref = label ? `/w/${workspaceId}/labels/${label.id}` : undefined
     let titleActionLabel: string | undefined = undefined
-    // Board mode: the affordance is a FILTER, so it also un-toggles —
-    // when the board is already filtered to exactly this section's axis the
-    // link points at the clearing URL and the icon reads active.
     let filterActive = false
     if (label && boardMode) {
       filterActive = isSoleValue(selection.scopeLabelIds, label.id)
       titleHref = filterActive ? boardMode.clearAxisHref(BOARD_LABEL_PARAM) : boardMode.labelFocusHref(label.id)
       titleActionLabel = filterActive ? `Clear board filter ${label.name}` : `Filter board by ${label.name}`
     }
-    // Board mode only, mirroring the label case above: a type section
-    // (Channels/DMs/Scratchpads) focuses the board's type axis (`?is=`),
-    // and Unread focuses the unread axis (`?unread=true`) — both live
-    // aggregate filters, not a one-time snapshot of the current ids.
-    // The board's type axis has no docs: a Docs section titles as plain text there.
     const boardType = BOARD_SCOPE_STREAM_TYPES.find(
       (type) => section.spec.kind === "type" && type === section.spec.streamType
     )
@@ -418,17 +323,8 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     }
     const headerLabel = label ? label.name : presentation.label
 
-    // Board mode only: smart and custom-section headers gain a "Scope all"
-    // link that scopes `?in=` to every stream in the section at once. Rows
-    // resolve to their board scope id (threads → root), deduped/capped by
-    // the helper. Type/label/unread sections use a live aggregate filter
-    // (above) instead — their membership already has a query-language
-    // equivalent, so scoping to a frozen id snapshot would be a downgrade.
     const canScopeAll =
       !!boardMode && (section.spec.kind === "smart" || section.spec.kind === "custom") && items.length > 0
-    // Normalize exactly as scopeAllSearch does (dedupe, keep-first cap) so
-    // the active check compares against the ids the URL can actually hold —
-    // an uncapped comparison never matches for an oversized section.
     const dedupedScopeIds = canScopeAll ? Array.from(new Set(items.map(boardScopeStreamId).filter(Boolean))) : []
     const dedupedScopeIdCount = dedupedScopeIds.length
     const scopeIds = dedupedScopeIds.slice(0, MAX_BOARD_SCOPE_STREAMS)
@@ -438,9 +334,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     if (canScopeAll) {
       scopeAllHref = scopeAllActive ? boardMode.clearAxisHref(BOARD_SCOPE_PARAM) : boardMode.scopeAllHref(scopeIds)
     }
-    // Active, the link CLEARS — name it for what it does. Otherwise the
-    // scope caps at MAX_BOARD_SCOPE_STREAMS; say so rather than silently
-    // scoping to a prefix of the section.
     let scopeAllTitle: string | undefined = undefined
     if (scopeAllActive) scopeAllTitle = `Clear board scope ${headerLabel}`
     else if (canScopeAll && dedupedScopeIdCount > MAX_BOARD_SCOPE_STREAMS)
@@ -460,9 +353,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
       () => addWiringFor(section.spec)
     )
     const moreState = getSectionState(moreKey(section.id), MORE_DEFAULT)
-    // View options are chats-mode only: board-mode sections filter the board
-    // instead via `filterAffordance`/`filterActive`. The Inbox has its own
-    // read/unread model, so it offers order and reverse but no filter.
     const viewFilter = section.spec.kind === "unread" ? undefined : (section.filter ?? "all")
     const viewOrder = section.order ?? defaultSectionOrder(section.spec)
     const viewReverse = section.reverse ?? false
@@ -476,9 +366,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
           onChange: (change) => onSectionViewChange(section.id, change),
           settings: SECTION_SETTINGS[section.spec.kind],
         }))
-    // Walk exactly what this section is about to render: a tiered section or a
-    // filtered one holds a tail behind the "more" expander, so raw items are
-    // not its rows.
     if (state !== "collapsed") {
       const { visible: rows } = sectionVisibleItems(items, {
         tiered: presentation.tiered,
@@ -488,13 +375,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
       })
       for (const row of rows) quickJump.add(row.id)
     }
-    // The Unread section's status rides in its header (right side), not a
-    // footer row — so an empty section costs only the header, never a band
-    // of dead space. An empty section shows a quiet "All caught up" and
-    // drops its chevron (state/onToggle below): with no rows there's
-    // nothing to collapse, so the header reads as pure status, not a
-    // toggle. The header is always present, so showing/hiding the accessory
-    // never reflows the list (INV-21).
     let unreadAccessory: ReactNode = undefined
     if (isEmptyUnread) {
       unreadAccessory = ALL_CAUGHT_UP
@@ -582,9 +462,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
       />
     )
 
-    // Custom and label sections are drop targets — a stream dragged onto a
-    // custom section is filed there; one dragged onto a label section is
-    // tagged with that label. Other section kinds render as-is.
     if (section.spec.kind === "custom") {
       const sectionId = section.spec.sectionId
       return (
@@ -623,11 +500,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
             order={quickJump.order}
             activeStreamId={activeStreamId}
           />
-          {/* A provided slot renders at its section's position below; when the user's
-            layout has NO quicklinks section it renders first instead of vanishing.
-            Chats mode never hits this (its slot is built only when the section
-            exists) — it exists for board mode, whose slot carries the board's
-            filters/views/lenses and must survive the section's removal. */}
           {quickLinksSlot && !resolvedSections.some(({ section }) => section.spec.kind === "quicklinks")
             ? quickLinksSlot
             : null}

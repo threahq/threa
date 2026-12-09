@@ -1,9 +1,3 @@
-/**
- * E2E tests for public API v1 — message search with bot API key auth.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-search.test.ts
- */
-
 import { describe, test, expect, beforeAll } from "bun:test"
 import { TestClient, loginAs, createWorkspace, createChannel, createThread, sendMessage } from "../client"
 
@@ -30,7 +24,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
   await sendMessage(client, workspace.id, publicChannel.id, `Public message about ${keyword}`)
   await sendMessage(client, workspace.id, privateChannel.id, `Private message about ${keyword}`)
 
-  // Create a bot with a key that has messages:search scope
   const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
     type: "shared",
     name: `Search Bot ${testRunId}`,
@@ -150,13 +143,11 @@ describe("Public API v1 — Message Search", () => {
       const thread = await createThread(client, workspace.id, privateChannel.id, rootMessage.id)
       await sendMessage(client, workspace.id, thread.id, `Thread reply ${keyword}`)
 
-      // Bot scope: the grant on the private channel must cover its threads
       const scopeRes = await publicApiRequest(workspace.id, { query: keyword }, botApiKey)
       expect(scopeRes.status).toBe(200)
       const scopeData = (await scopeRes.json()) as { data: Array<{ streamId: string }> }
       expect(scopeData.data.map((r) => r.streamId).sort()).toEqual([privateChannel.id, thread.id].sort())
 
-      // streams filter: filtering by the channel id must include its thread replies
       const filterRes = await publicApiRequest(
         workspace.id,
         { query: keyword, streams: [privateChannel.id] },
@@ -165,6 +156,16 @@ describe("Public API v1 — Message Search", () => {
       expect(filterRes.status).toBe(200)
       const filterData = (await filterRes.json()) as { data: Array<{ streamId: string }> }
       expect(filterData.data.map((r) => r.streamId).sort()).toEqual([privateChannel.id, thread.id].sort())
+    })
+
+    test("should return no results when the streams filter resolves to no stream", async () => {
+      const res = await publicApiRequest(
+        ctx.workspaceId,
+        { query: ctx.keyword, streams: ["stream_00000000000000000000000000"] },
+        ctx.botApiKey
+      )
+
+      expect({ status: res.status, body: await res.json() }).toEqual({ status: 200, body: { data: [], slots: {} } })
     })
   })
 })

@@ -27,14 +27,12 @@ export class AvatarProcessingService {
 
     logger.info({ avatarUploadId, userId }, "Processing avatar")
 
-    // S3 download + image processing run with no DB connection held (INV-41).
     const buffer = await this.avatarService.downloadRaw(rawS3Key)
 
     const basePath = this.avatarService.rawKeyToBasePath(rawS3Key)
     const images = await this.avatarService.processImages(buffer)
     await this.avatarService.uploadImages(basePath, images)
 
-    // Update the user only if this is still the latest upload (INV-20).
     let variantsUsed = false
     await withTransaction(this.pool, async (client) => {
       const updated = await UserRepository.updateAvatarIfLatestUpload(
@@ -61,7 +59,6 @@ export class AvatarProcessingService {
       await AvatarUploadRepository.deleteById(client, workspaceId, avatarUploadId)
     })
 
-    // Cleanup is fire-and-forget: raw file always; variants + old avatar only if we used them.
     this.avatarService.deleteRawFile(rawS3Key)
     if (variantsUsed && replacesAvatarUrl) {
       this.avatarService.deleteAvatarFiles(replacesAvatarUrl)

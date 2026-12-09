@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest"
 import { dayBucketLabel, groupItemsByDay } from "./grouping"
 import type { ContextItem } from "./types"
 
-// Constructed via local-time components so the day boundaries the function uses
-// (INV-42: device-local) are deterministic regardless of the runner's timezone.
-const NOW = new Date(2026, 5, 24, 10, 0, 0) // 2026-06-24 10:00 local
+const NOW = new Date(2026, 5, 24, 10, 0, 0)
 
 function linkItem(date: Date): ContextItem {
   return {
@@ -26,12 +24,10 @@ function linkItem(date: Date): ContextItem {
 
 describe("dayBucketLabel", () => {
   it("uses a weekday within the last week and a date beyond it", () => {
-    // 3 days ago → a weekday name (locale-dependent), just not a relative bucket
     const weekday = dayBucketLabel(new Date(2026, 5, 21, 10, 0, 0), NOW)
     expect(weekday).not.toBe("Today")
     expect(weekday).not.toBe("Yesterday")
 
-    // 10 days ago → an absolute date, matching the same locale formatting
     const older = new Date(2026, 5, 14, 10, 0, 0)
     expect(dayBucketLabel(older, NOW)).toBe(older.toLocaleDateString(undefined, { month: "short", day: "numeric" }))
   })

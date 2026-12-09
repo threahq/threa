@@ -1,10 +1,3 @@
-/**
- * E2E tests for public API v1 — conversation endpoints and the sendMessage
- * conversation directive.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-conversations.test.ts
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import type { Pool } from "pg"
 import { TestClient, loginAs, createWorkspace, createChannel, createThread, createBot, createBotKey } from "../client"
@@ -41,13 +34,9 @@ interface TestContext {
   secondPublicChannelId: string
   privateChannelId: string
   threadStreamId: string
-  /** Conversation seeded in the public channel via the public API directive. */
   publicConversationId: string
-  /** Conversation seeded in the second public channel. */
   secondConversationId: string
-  /** Conversation seeded in the private channel (internal API, user is member). */
   privateConversationId: string
-  /** Conversation anchored in a thread under the public channel. */
   threadConversationId: string
   botReadWriteKey: string
   streamsReadOnlyKey: string
@@ -92,9 +81,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
   const workosUser = await loginAs(client, testEmail("setup"), `ConvUser ${testRunId}`)
   const workspace = await createWorkspace(client, `Conv WS ${testRunId}`)
 
-  // User-key auth clamps scopes against the owner's live workspace permissions.
-  // The e2e harness has no control-plane, so seed the owner's mirror row —
-  // without it every user-key request 401s OWNER_INACTIVE.
   await pool.query(
     `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
      VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,
@@ -130,7 +116,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
 
   const partial = { workspaceId: workspace.id, botReadWriteKey }
 
-  // Seed the public-channel conversation through the public API itself.
   const seeded = await sendViaPublicApi(partial, publicChannel.id, `opening post ${testRunId}`, { intent: "new" })
   if (seeded.status !== 201 || !seeded.body.conversationId) {
     throw new Error(`Seeding public conversation failed: ${JSON.stringify(seeded.body)}`)
@@ -141,7 +126,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
   })
   if (!seededSecond.body.conversationId) throw new Error("Seeding second conversation failed")
 
-  // Private conversation via the internal API (the logged-in user is a member).
   const privRes = await client.post<{ message: { id: string }; conversationId?: string }>(
     `/api/workspaces/${workspace.id}/messages`,
     { streamId: privateChannel.id, content: `private post ${testRunId}`, conversation: { intent: "new" } }
@@ -149,8 +133,6 @@ async function setupTestWorkspace(): Promise<TestContext> {
   const privBody = privRes.data as { message: { id: string }; conversationId?: string }
   if (!privBody.conversationId) throw new Error(`Seeding private conversation failed: ${JSON.stringify(privRes.data)}`)
 
-  // Thread under the public channel with its own conversation (INV-62: access
-  // resolves through the root, and the feed matches on the effective root).
   const parentRes = await client.post<{ message: { id: string } }>(`/api/workspaces/${workspace.id}/messages`, {
     streamId: publicChannel.id,
     content: `thread parent ${testRunId}`,

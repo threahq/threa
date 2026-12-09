@@ -22,6 +22,7 @@ describe("foldRollingSummary", () => {
   it("folds the dropped segment into the prior summary and returns the trimmed text", async () => {
     const { ai, generateTextWithTools } = stubAI("  Merged running memory.  ")
     const result = await foldRollingSummary({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,
@@ -33,8 +34,6 @@ describe("foldRollingSummary", () => {
 
     expect(result).toBe("Merged running memory.")
     const call = generateTextWithTools.mock.calls[0]?.[0] as { messages: { content: string }[]; temperature: number }
-    // The prior summary and the dropped segment both reach the fold prompt, and
-    // the per-message line carries the sequence the cursor advances over.
     expect(call.messages[0].content).toContain("Prior memory of the conversation.")
     expect(call.messages[0].content).toContain("[#5] user:usr_1 Let's switch the deploy to Friday.")
     expect(call.temperature).toBe(0.1)
@@ -43,6 +42,7 @@ describe("foldRollingSummary", () => {
   it("clamps an over-long fold result to the shared bound", async () => {
     const { ai } = stubAI("x".repeat(ROLLING_SUMMARY_MAX_CHARS + 500))
     const result = await foldRollingSummary({
+      telemetry: { functionId: "test" },
       context: TEST_COST_CONTEXT,
       ai,
       model: MODEL,

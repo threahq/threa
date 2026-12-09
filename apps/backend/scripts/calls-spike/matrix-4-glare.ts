@@ -1,15 +1,3 @@
-/**
- * Matrix 4 — product glare under real concurrency.
- *
- * N users fire `startCall` on the SAME stream simultaneously against real
- * Postgres (not SQL-capture). Exit criterion: exactly one `calls` row ever exists
- * for the stream, every caller lands in that one call as a joined participant, and
- * the one-active-call-per-stream partial unique index holds under the race.
- *
- * Knobs: CALLS_SPIKE_GLARE_N (default 12) concurrent starters; CALLS_SPIKE_DB_URL.
- * No backend instance needed — this exercises the transaction/CAS path directly.
- */
-
 import {
   preflight,
   makePool,
@@ -40,7 +28,6 @@ async function run() {
     const ctx = await seedChannel(pool, N, "glare")
     wsId = ctx.workspaceId
 
-    // Fire N concurrent startCall for N distinct users on the one stream.
     const results = await Promise.allSettled(
       ctx.users.map((u) => svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: u.id, mode: "video" }))
     )
@@ -56,26 +43,22 @@ async function run() {
     metrics.distinctCallIds = distinctCallIds.size
     metrics.createdTrueCount = createdTrue
 
-    // Exactly one active call row for the stream.
     const active = await activeCallsForStream(pool, ctx.streamId)
     metrics.activeCallRows = active
     checks.push({ name: "exactly one active call row for the stream", pass: active === 1, detail: `active=${active}` })
 
-    // Every fulfilled caller resolved to the SAME call id.
     checks.push({
       name: "all callers landed in one call",
       pass: distinctCallIds.size === 1 && fulfilled.length === N,
       detail: `distinctCallIds=${distinctCallIds.size} fulfilled=${fulfilled.length}/${N}`,
     })
 
-    // Exactly one starter observed created=true (the unique-index winner); the rest re-read it.
     checks.push({
       name: "exactly one winner minted the call (created=true), rest re-read",
       pass: createdTrue === 1,
       detail: `created=true count=${createdTrue}`,
     })
 
-    // Every caller is a joined participant of that call.
     const theCallId = [...distinctCallIds][0]
     let joined = 0
     if (theCallId) {

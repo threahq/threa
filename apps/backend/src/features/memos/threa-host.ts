@@ -57,7 +57,6 @@ export const threaContextEnrichment: ContextEnrichment = {
   },
 
   async loadMessageContext(pool, { workspaceId, messageIds, awaitMessage, awaitAttachmentIds, shared }) {
-    // A shared channel's partner sees no previews; the host fetched them, some with its own integrations.
     const linkPreviewProcessing = shared ? null : awaitLinkPreviewProcessing(pool, workspaceId, [awaitMessage])
     if (awaitAttachmentIds.length > 0) {
       logger.debug(
@@ -66,7 +65,6 @@ export const threaContextEnrichment: ContextEnrichment = {
       )
       const awaitResult = await awaitAttachmentProcessing(pool, workspaceId, awaitAttachmentIds)
       if (!awaitResult.allCompleted) {
-        // Classify with whatever extractions exist; don't block forever.
         logger.warn(
           {
             messageId: awaitMessage.id,
@@ -104,7 +102,6 @@ export const threaContextEnrichment: ContextEnrichment = {
     ).map((e) => e.id)
   },
 
-  /** Read off the card's payload: the subagent run row does not store the source conversation. */
   async cardAnchorParentConversationId(db, workspaceId, anchorId) {
     const anchor = await StreamEventRepository.findById(db, workspaceId, anchorId)
     if (anchor?.eventType !== "subagent:created") return undefined
@@ -154,13 +151,6 @@ export const threaActorDirectory: ActorDirectory = {
   },
 }
 
-/**
- * Shows captured memos in the stream they came from (INV-69): each memo's "in
- * this stream" landmark, then one broadcast `memos:captured` event per
- * conversation, all in the caller's transaction (INV-7). An owned action item
- * also becomes a suggestion for its owner in the same transaction, which
- * follows the memo's edits and tells its owner when the memo retires.
- */
 export const threaCaptureTimeline: CaptureTimeline = {
   async recordCaptured(client, { workspaceId, streamId, memos }) {
     if (memos.length === 0) return
@@ -208,12 +198,6 @@ export const threaCaptureTimeline: CaptureTimeline = {
   recordRetired: announceRetiredSuggestions,
 }
 
-/**
- * "In this stream" projection rows for freshly captured memos. The landmark
- * sits at the LATEST source message's `created_at`, not the capture time —
- * extraction is debounced, so capture time lands minutes late. Sealed streams
- * are never indexed.
- */
 async function indexCapturedMemos(
   client: PoolClient,
   workspaceId: string,
@@ -228,10 +212,6 @@ async function indexCapturedMemos(
   }
   if (stream.e2eEnabled === true) return
 
-  // Landmarks are filed on the top-level stream, never on a thread: save_memo
-  // and reflective capture bind to the session's stream, which can be a
-  // thread, and the identity index includes stream_id — filing the same memo
-  // on both a thread and its root would surface it twice.
   const targetStreamId = stream.rootStreamId ?? stream.id
 
   const allSourceIds = [...new Set(memos.flatMap((memo) => memo.sourceMessageIds))]
@@ -256,9 +236,6 @@ async function indexCapturedMemos(
       refKind: "memo",
       refId: memo.memoId,
       groupKey: memo.memoId,
-      // First SURVIVING source, not first cited: a landmark anchored on a
-      // deleted message would be unreachable, and the backfill anchors the
-      // same way — the two must agree or they write different identity keys.
       sourceMessageId: resolved[0]!.id,
       authorId: latest.authorId,
       occurredAt: latest.createdAt,

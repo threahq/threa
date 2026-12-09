@@ -2,17 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
 import * as vendored from "./crypto"
-// Canonical source of truth. Imported by relative path because `@threahq/crypto`
-// is a private workspace package that doesn't resolve from this standalone
-// extension by its bare specifier. This file is a dev/CI drift guard — it never
-// ships with a standalone install.
 import * as canonical from "../../../packages/crypto/src/index"
 
-// Wrap an SSK the way the owner's client does (`@threahq/crypto`'s `wrapStreamKey`:
-// HPKE-seal under the recipient's public key, bound by `buildWrapAad`). Built on
-// the noble KEM so it runs under Bun — `canonical.wrapStreamKey` uses the native
-// `@hpke/core` KEM, whose X25519 encap throws under Bun's WebCrypto. The two KEMs
-// are the same RFC 9180 DHKEM(X25519) and are wire-interoperable.
 const nobleSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),
@@ -129,7 +120,6 @@ describe("vendored crypto stays byte-compatible with @threahq/crypto", () => {
   })
 
   test("sealed-payload serialize/parse matches the canonical wrapper", () => {
-    // Bare markdown is byte-identical (no wrapper) in both.
     expect(vendored.serializeSealedPayload("plain body")).toBe(canonical.serializeSealedPayload("plain body"))
     expect(vendored.serializeSealedPayload("plain body")).toBe("plain body")
 

@@ -61,10 +61,6 @@ const BlockIdAttribute = Extension.create({
       {
         types: [...BLOCK_ID_NODE_TYPES],
         attributes: {
-          // JSON-only: `rendered: false` keeps ids out of HTML, so a paste never
-          // carries one; `keepOnSplit: false` only covers an end-of-block Enter,
-          // a mid-block split still copies the id. The write sink is what keeps
-          // ids unique per document.
           blockId: { default: null, rendered: false, keepOnSplit: false },
         },
       },
@@ -127,11 +123,6 @@ export class InvalidContentError extends Error {
   }
 }
 
-/**
- * The doc as ProseMirror loads it: checked against the schema, attribute
- * defaults filled in. Store this, not the input, so what the serializer and
- * the editor read is what was validated.
- */
 export function normalizeContentJson(json: JSONContent): JSONContent {
   const schema = getThreaSchema()
   try {

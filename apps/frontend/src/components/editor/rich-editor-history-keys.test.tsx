@@ -94,7 +94,6 @@ function typeText(editor: Editor, text: string) {
   })
 }
 
-/** ⌘← then ⌘→; returns whether the editor claimed each key. */
 function pressHistoryKeys(editor: Editor): boolean[] {
   return ["ArrowLeft", "ArrowRight"].map((key) => !fireEvent.keyDown(editor.view.dom, { key, metaKey: true }))
 }
@@ -147,7 +146,6 @@ describe("RichEditor history keys", () => {
     await screen.findByRole("option", { name: /\/attachment/ })
     fireEvent.keyDown(editor.view.dom, { key: "Enter" })
     await screen.findByRole("listbox", { name: "Attachment suggestions" })
-    // The command text is gone: only the open picker holds the keys back.
     expect(editor.state.doc.textContent).toBe("")
 
     expect({ claimed: pressHistoryKeys(editor), steps }).toEqual({ claimed: [false, false], steps: [] })

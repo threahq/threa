@@ -17,9 +17,6 @@ describe("parseChannelQuery", () => {
 
 describe("filterChannels", () => {
   it("ranks channels and scratchpads together on one ladder for a bare query", () => {
-    // `pi` is a whole word of the scratchpad's slug and only a prefix of
-    // `pizza`/`pipeline-notes`, so relevance puts the pad first — the
-    // channels-first input order is a tiebreak, not a thumb on the scale.
     expect(filterChannels(ITEMS, "pi").map((item) => item.id)).toEqual(["stream_pi", "stream_pizza", "stream_plan"])
   })
 

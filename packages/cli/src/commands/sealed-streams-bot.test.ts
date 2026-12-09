@@ -1,10 +1,3 @@
-/**
- * The sealed read and send paths run as a bot rather than a person: the CLI a
- * runtime launches beside itself must address the key that runtime filed under
- * its configured scope, or it looks in the wrong account and reports a missing
- * key for a stream it was wrapped to.
- */
-
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"

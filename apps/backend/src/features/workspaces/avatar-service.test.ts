@@ -36,8 +36,6 @@ describe("AvatarService persona variants", () => {
   it("uploadImages rejects a base path that would produce an unservable filename", async () => {
     const { storage } = fakeStorage()
     const service = new AvatarService(storage)
-    // A base path whose final segment isn't the numeric timestamp the read
-    // pattern expects must be caught before it writes an unreadable object.
     await expect(
       service.uploadImages("avatars/workspace_1/personas/p/notatimestamp", new Map([[256, Buffer.from("x")]]))
     ).rejects.toThrow(/doesn't match read pattern/)

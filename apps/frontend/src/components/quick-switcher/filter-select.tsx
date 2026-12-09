@@ -45,7 +45,6 @@ export function FilterSelect({
       }
     }
 
-    // Use timeout to avoid catching the click that opened this
     const timer = setTimeout(() => {
       document.addEventListener("mousedown", handleClickOutside)
     }, 0)
@@ -90,8 +89,6 @@ function UserSelect({ users, onSelect }: UserSelectProps) {
 
   return (
     <div className="w-48">
-      {/* Ranked above; each row's cmdk value is an id, so a second filter pass
-          over it would match nothing and empty the list. */}
       <Command className="border rounded-md" shouldFilter={false}>
         <CommandInput placeholder="Search users..." value={search} onValueChange={setSearch} className="h-8" />
         <CommandList className="max-h-32">
@@ -176,7 +173,6 @@ function StreamSelect({ streams, onSelect }: StreamSelectProps) {
 
   return (
     <div className="w-48">
-      {/* Ranked above; see UserSelect for why cmdk must not filter again. */}
       <Command className="border rounded-md" shouldFilter={false}>
         <CommandInput placeholder="Search streams..." value={search} onValueChange={setSearch} className="h-8" />
         <CommandList className="max-h-32">

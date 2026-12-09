@@ -1,10 +1,3 @@
-/**
- * `messages.search_config` picks the stemmer for `search_vector` and a query
- * is parsed under every stemmer, so an inflected non-English word matches its
- * base form the way an English one always has. Proven end to end through
- * EventService and SearchService because the generated column, the IMMUTABLE
- * config function and the OR-ed tsquery only exist in Postgres (INV-68).
- */
 import {
   SearchService,
   StubRelevanceScorer,
@@ -23,9 +16,6 @@ import { resolveUserAccessibleStreamIds } from "../../src/features/search"
 import { threaStreamGate } from "../../src/features/memos"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
-// No query embedding keeps search keyword-only: the test server's embedding
-// worker embeds these messages at its own pace, and any embedded message is a
-// semantic hit.
 function fakeEmbeddingService(): EmbeddingServiceLike {
   return { embed: async () => [], embedBatch: async () => [] }
 }
@@ -180,7 +170,6 @@ describe("Per-message text-search config", () => {
       expect(await storedConfig(otherWorkspaceRow.id)).toBeNull()
       expect(await searchIds(ws, "faktura")).toEqual([legacyRow.id])
 
-      // Idempotent: a redelivered chunk finds nothing left to fill.
       expect(await processChunk(ctx, ws.workspaceId, chunks[0]!)).toEqual({ processed: 0 })
     })
   })

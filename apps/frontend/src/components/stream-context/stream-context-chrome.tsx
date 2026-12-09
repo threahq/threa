@@ -7,16 +7,14 @@ import { DateJumpMenu } from "@/components/timeline/date-jump-menu"
 import { StreamContextList } from "./stream-context-list"
 import { localStartOfDayMs } from "@/lib/dates"
 import { groupItemsByDay } from "@/lib/stream-context/grouping"
-import { CONTEXT_CATEGORIES, type ContextCategory, type ContextItem } from "@/lib/stream-context/types"
+import { CONTEXT_CATEGORIES, type ContextCategory } from "@threahq/types"
+import type { ContextItem } from "@/lib/stream-context/types"
 import { cn } from "@/lib/utils"
 
-/** `agent` stands for both agent-outcome categories at once — see {@link AGENT_FILTER_CATEGORIES}. */
 export type Filter = "all" | ContextCategory | "agent"
 
-/** The two categories the Agent chip selects, and whose counts it sums. */
 const AGENT_FILTER_CATEGORIES = ["follow_up", "delegation"] as const satisfies readonly ContextCategory[]
 
-/** Pull requests are links too: the Links chip lists them beside every other link. */
 const LINK_FILTER_CATEGORIES = ["link", "pull_request"] as const satisfies readonly ContextCategory[]
 
 function categoriesOf(filter: Exclude<Filter, "all">): readonly ContextCategory[] {
@@ -25,28 +23,22 @@ function categoriesOf(filter: Exclude<Filter, "all">): readonly ContextCategory[
   return [filter]
 }
 
-/** The categories a filter narrows to, or `undefined` for the whole scope. */
 export function filterCategories(filter: Filter): ContextCategory[] | undefined {
   if (filter === "all") return undefined
   return [...categoriesOf(filter)]
 }
 
-/** The count a chip shows — a chip standing for several categories sums them. */
 export function filterCount(counts: Record<ContextCategory, number>, filter: Filter, total: number): number {
   if (filter === "all") return total
   return categoriesOf(filter).reduce((sum, c) => sum + counts[c], 0)
 }
 
-/** The props both panel implementations take; the index panel owns the choice. */
 export interface StreamContextPanelProps {
   workspaceId: string
   streamId: string
-  /** The selected category, which the pane holds in its id so a reload lands on it (INV-59). */
   filter: Filter
   onFilterChange: (filter: Filter) => void
-  /** The pane's own chrome, given the scope's item count. */
   header: (total: number) => ReactNode
-  /** `inStreamId` names the thread a root's overview found the message in. */
   onJumpToMessage: (messageId: string, inStreamId?: string) => void
   onOpenThread: (threadId: string) => void
   onOpenMemo: (memoId: string) => void
@@ -68,7 +60,7 @@ export const CATEGORY_LABELS: Record<ContextCategory, string> = {
 export function parseFilter(raw: string | null): Filter {
   if (raw === "all") return "all"
   if (raw === "agent") return "agent"
-  if (raw && (CONTEXT_CATEGORIES as string[]).includes(raw)) return raw as ContextCategory
+  if (raw && (CONTEXT_CATEGORIES as readonly string[]).includes(raw)) return raw as ContextCategory
   return "all"
 }
 
@@ -78,7 +70,6 @@ export interface ContextChip {
   count: number
 }
 
-/** Build the chip row from per-category counts, dropping empty categories. */
 export function chipsFromCounts(counts: Record<ContextCategory, number>, total: number): ContextChip[] {
   const agentCount = filterCount(counts, "agent", total)
   return [
@@ -127,7 +118,6 @@ export function ContextChipRow({
   )
 }
 
-/** The scope's item count, beside the pane's title. */
 export function ContextCount({ total }: { total: number }) {
   if (total === 0) return null
   return (
@@ -168,7 +158,6 @@ export function ContextEmpty({ message }: { message?: string }) {
   )
 }
 
-/** A gold milestone dot + date label seated on the timeline spine. */
 export function TimelineDayMarker({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 py-1">
@@ -180,23 +169,12 @@ export function TimelineDayMarker({ label }: { label: string }) {
   )
 }
 
-/**
- * The day marker as a jump affordance: tapping a date opens the same menu the
- * timeline's date pill uses, and picking moves this list rather than the
- * messages. Mirrors how dates work in the stream view, which is where the
- * gesture is learned.
- */
 function DayMarkerJump({ label, day, onJumpToDate }: { label: string; day: Date; onJumpToDate: (date: Date) => void }) {
   const [open, setOpen] = useState(false)
   const picked = useRef(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* Carries the chevron the timeline's date pill uses, because that is
-            what makes a date read as a control — on touch there is no hover to
-            reveal it. `py-2` lifts the tap target off the 11px label to a
-            thumb-sized row; the visual rhythm is unchanged because the marker
-            keeps its own `py-1`. */}
         <button
           type="button"
           aria-label={`Jump to a date — showing ${label}`}
@@ -209,9 +187,6 @@ function DayMarkerJump({ label, day, onJumpToDate }: { label: string; day: Date;
       <PopoverContent
         align="start"
         className="w-64 p-0"
-        // A pick hands focus to the jump, which parks it on the scroller. The
-        // trigger is still mounted until the list re-windows, and returning focus
-        // to it scrolls it back into view — undoing a jump that landed first.
         onCloseAutoFocus={(event) => {
           if (!picked.current) return
           picked.current = false
@@ -231,11 +206,6 @@ function DayMarkerJump({ label, day, onJumpToDate }: { label: string; day: Date;
   )
 }
 
-/**
- * The day-grouped timeline body. `renderItem` lets a caller decorate a row
- * (the index panel wraps multi-occurrence rows in an expander) without the row
- * component knowing about either path.
- */
 export function ContextTimeline({
   items,
   renderItem,
@@ -247,26 +217,10 @@ export function ContextTimeline({
   items: ContextItem[]
   renderItem: (item: ContextItem) => React.ReactNode
   footer?: React.ReactNode
-  /** The panel's scroller. Given one, rows are windowed; without one they all mount. */
   scrollRef?: React.RefObject<HTMLDivElement | null>
-  /** virtua's handle, so the panel can scroll to an unmounted row on a date jump. */
   listRef?: React.RefObject<VirtualizerHandle | null>
-  /** Given one, day markers become jump-to-date triggers. */
   onJumpToDate?: (date: Date) => void
 }) {
-  // Flattened, not nested per day: virtua windows a flat child list, so a day
-  // marker is a row of its own rather than a wrapper around its group. Its local
-  // day identity preserves an open menu when the day's first item changes.
-  //
-  // The first group's lack of top padding is an explicit flag, NOT `first:pt-0`:
-  // virtua wraps every child in its own item element, so `:first-child` would
-  // match every marker and collapse the gap between all day groups. The board's
-  // feed carries the same `row.first` flag for the same reason.
-  // Memoized because grouping labels every item, and this component re-renders
-  // for reasons that never touch the list (a chip's active state, a fetch flag).
-  // Keyed on the local day rather than a captured `Date`: every label is a
-  // function of the calendar day alone, so this is the coarsest key that still
-  // lets a panel left open past midnight relabel "Today".
   const today = localStartOfDayMs(new Date())
   const groups = useMemo(() => groupItemsByDay(items, new Date(today)), [items, today])
   const rows = groups.flatMap((group, index) => [
@@ -282,9 +236,6 @@ export function ContextTimeline({
 
   return (
     <div className="relative pb-2">
-      {/* the spine — one continuous line behind every node; a hint of gold at
-          its origin (the golden thread) fading down. Outside the virtualizer:
-          it spans the whole list, not any one windowed row. */}
       <div
         aria-hidden
         className="absolute bottom-3 left-6 top-3 w-px bg-gradient-to-b from-primary/40 via-border to-border"

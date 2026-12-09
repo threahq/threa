@@ -12,7 +12,6 @@ describe("createVoiceSessionSweeper", () => {
     const sweeper = createVoiceSessionSweeper(service, { intervalMs: 60_000 })
 
     sweeper.start()
-    // start() fires the sweep without awaiting; let the microtask settle.
     await Promise.resolve()
     sweeper.stop()
 

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { channelActivation, isChannelLaunch, launchedWithSettings } from "./channel-detect"
 
-// Real launch shapes captured from running sessions (spawn.sh and harnessd).
 const SPAWN_SH_CMD =
   "/Users/kris/.local/bin/claude --name threa.channel-gate-scratchpad --dangerously-load-development-channels server:threa --dangerously-skip-permissions"
 const HARNESSD_CMD =
@@ -32,9 +31,6 @@ describe("channelActivation", () => {
   })
 
   test("stays plain without a registration-carried key, even under the channel flag", () => {
-    // The Jul 2026 twin regression: a stale duplicate registration of this same
-    // script passes any constant-based check because its argv is identical.
-    // Without its own key it must never link.
     expect(channelActivation(CHANNEL_CMD, undefined)).toEqual({ active: false, reason: "no-server-key" })
   })
 })

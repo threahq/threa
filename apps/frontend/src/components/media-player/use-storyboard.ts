@@ -6,12 +6,10 @@ import { isPendingGalleryId } from "@/components/gallery/pending-gallery-id"
 import type { LoadedStoryboard } from "./storyboard"
 
 const POLL_MS = 3_000
-/** Two minutes of polling. A storyboard takes seconds; past this its job is stuck and the decoder preview stays. */
 const MAX_UPDATES = 40
 
 const isPending = (data: VideoStoryboard | undefined) => data?.status === VideoStoryboardStatuses.PENDING
 
-/** The video's storyboard once its sprite image has loaded; null until then, and whenever there is none. */
 export function useStoryboard(workspaceId: string, attachmentId: string | null): LoadedStoryboard | null {
   const enabled = attachmentId !== null && !isPendingGalleryId(attachmentId)
   const { data } = useQuery({

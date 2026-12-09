@@ -89,7 +89,7 @@ function reviveDeps(runtime: RuntimeKind, configs: Record<RuntimeKind, ThreaChan
     preflight: preflightRuntimeSession,
     restoreWorktree: () => ({ restored: false }),
     restorableWorktree: () => ({ repo: "/repo" }),
-    piLink: (runtimeSessionId) =>
+    piLink: () =>
       runtime === "pi" ? { instanceId: "pi-instance", rootStreamId: ROOT, scratchpadUrl: "unused" } : undefined,
     claudeIdentity: () => ({
       instanceId: "claude-instance",

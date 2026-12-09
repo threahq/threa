@@ -1,23 +1,16 @@
 #!/usr/bin/env bun
-/**
- * Lint: every Bun monorepo workspace `package.json` must be COPY-ed into
- * each Dockerfile that runs `bun install --frozen-lockfile`. If a new
- * workspace lands without a corresponding COPY line, the next Railway
- * build dies inside the container with:
- *
- *   error: lockfile had changes, but lockfile is frozen
- *
- * because bun sees a workspace in the lockfile that doesn't exist on
- * disk in the build context, tries to mutate the lockfile to drop it,
- * and fails on `--frozen-lockfile`. See PR #338 for the incident.
- *
- * Run via `bun scripts/check-dockerfile-workspaces.ts` (also wired into
- * the root `lint` script and the CI lint job).
- */
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
+const NON_ROOT_RUNTIMES: Record<string, string> = {
+  "Dockerfile.enclave": "it holds decrypted prompts and the OpenRouter key, so a compromised process must not get root",
+}
+
+function finalStageUser(dockerfileContent: string): string | undefined {
+  const finalStage = dockerfileContent.split(/^FROM\s/m).at(-1) ?? ""
+  return [...finalStage.matchAll(/^USER\s+(\S+)/gm)].at(-1)?.[1]
+}
 
 async function findWorkspacePackageJsons(): Promise<string[]> {
   const result: string[] = []
@@ -42,7 +35,6 @@ async function findDockerfilesNeedingChecks(): Promise<string[]> {
   return result.sort()
 }
 
-// Matches `COPY apps/backend/package.json apps/backend/` style lines.
 function extractCopiedWorkspaces(dockerfileContent: string): Set<string> {
   const result = new Set<string>()
   for (const line of dockerfileContent.split("\n")) {
@@ -62,13 +54,21 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  let failed = false
+  for (const [dockerfile, reason] of Object.entries(NON_ROOT_RUNTIMES)) {
+    const user = finalStageUser(await readFile(resolve(REPO_ROOT, dockerfile), "utf-8"))
+    if (!user || /^(root|0)(:|$)/.test(user)) {
+      failed = true
+      console.error(`❌ ${dockerfile} must end on a non-root USER: ${reason}`)
+    }
+  }
+
   const dockerfiles = await findDockerfilesNeedingChecks()
   if (dockerfiles.length === 0) {
     console.log("No Dockerfiles run `bun install --frozen-lockfile`. Nothing to check.")
-    return
+    process.exit(failed ? 1 : 0)
   }
 
-  let failed = false
   for (const dockerfile of dockerfiles) {
     const content = await readFile(resolve(REPO_ROOT, dockerfile), "utf-8")
     const bunImages = [...content.matchAll(/^FROM\s+oven\/bun:([^@\s]+)(?:@\S+)?/gm)]

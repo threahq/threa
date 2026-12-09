@@ -1,22 +1,3 @@
-/**
- * Matrix 2 — `kill -9` the instance holding a live call (the crash exit criterion).
- *
- * userA's `/calls` socket + CF session live on instance A; instance B runs only as
- * the surviving sweeper. We SIGKILL instance A mid-call. Because the endpoint lease
- * is persisted (not in-memory), instance B's sweeper reaps the stranded endpoint
- * once the lease lapses, cascades the participant to `left`, graces then ends the
- * emptied call (reason `reaped`), and best-effort closes the CF session — so ZERO
- * rows are left stranded and no CF session lingers to the inactivity timeout.
- *
- * To keep the run deterministic and fast, the persisted lease/grace deadlines are
- * fast-forwarded into the past (simulating ENDPOINT_LEASE_TTL_MS / EMPTY_GRACE_MS
- * of wall clock elapsing — the documented reap mechanism); the reap + CF close are
- * then performed by instance B's REAL 15 s sweeper, not by the harness.
- *
- * Knob: CALLS_SPIKE_DB_URL. ENDPOINT_LEASE_TTL_MS / EMPTY_GRACE_MS are 45 s in
- * production (reported below); a live-clock run would take lease-TTL + sweep-cadence.
- */
-
 import {
   preflight,
   makePool,
@@ -60,8 +41,8 @@ async function run() {
   let instA: Awaited<ReturnType<typeof startInstance>> | null = null
   let instB: Awaited<ReturnType<typeof startInstance>> | null = null
   try {
-    instA = await startInstance({ label: "A", fakeCfBase: cf.url }) // holds the call
-    instB = await startInstance({ label: "B", fakeCfBase: cf.url }) // surviving sweeper
+    instA = await startInstance({ label: "A", fakeCfBase: cf.url })
+    instB = await startInstance({ label: "B", fakeCfBase: cf.url })
 
     const ctx = await seedChannel(pool, 1, "kill9")
     wsId = ctx.workspaceId
@@ -70,7 +51,6 @@ async function run() {
     const start = await svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: a.id, mode: "video" })
     const callId = start.call.id
 
-    // A binds its socket on instance A.
     const sockA = new CallSocket(instA.url, a.cookie, "A")
     sockets.push(sockA)
     await sockA.connect()
@@ -78,7 +58,6 @@ async function run() {
     if (!joinA.ok) throw new Error(`A join failed: ${joinA.code}`)
     const endpointId = joinA.data!.endpointId
 
-    // Give the endpoint a CF session (via the fake), so the reaper has something to close.
     const cfSession = await svc.createEndpointCfSession({
       workspaceId: wsId,
       callId,
@@ -89,7 +68,6 @@ async function run() {
     const cfSessionId = cfSession.cfSessionId
     metrics.cfSessionId = cfSessionId
 
-    // Prove the lease is being kept alive by renewal (what the dead instance can no longer do).
     const before = await endpointRow(pool, endpointId)
     const renew = await sockA.renew()
     const after = await endpointRow(pool, endpointId)
@@ -101,14 +79,11 @@ async function run() {
 
     const closesBefore = cf.closeCalls().length
 
-    // ── CRASH ──
     instA.kill9()
-    await pool.query("SELECT 1") // barrier
-    // Simulate the lease TTL elapsing (the owning instance is gone, nothing renews).
+    await pool.query("SELECT 1")
     await fastForwardLease(pool, endpointId)
     const tReap = Date.now()
 
-    // Instance B's REAL sweeper reaps the stranded endpoint + cascades the participant.
     const reaped = await pollUntil(
       async () => ({
         ep: (await endpointRow(pool, endpointId))?.status,
@@ -125,7 +100,6 @@ async function run() {
       detail: `ep=${reaped.ep} joined=${reaped.joined} call=${reaped.call} in ${metrics.reapMs}ms`,
     })
 
-    // Simulate the empty-grace window elapsing; B's sweeper ends the call (reason reaped).
     await fastForwardGrace(pool, callId)
     const tEnd = Date.now()
     const ended = await pollUntil(
@@ -140,7 +114,6 @@ async function run() {
       detail: `status=${ended?.status} reason=${ended?.ended_reason} in ${metrics.endMs}ms`,
     })
 
-    // The reaper closed the stranded CF session (best-effort) via the fake.
     const closedForSession = await pollUntil(
       async () => cf.closeCalls().some((c) => c.sessionId === cfSessionId),
       (v) => v === true,
@@ -153,7 +126,6 @@ async function run() {
       detail: `closeCalls(delta)=${metrics.cfCloseCalls} matchedSession=${closedForSession}`,
     })
 
-    // THE exit criterion: zero stranded rows.
     const liveEndpoints = await countLiveEndpoints(pool, callId)
     const joined = await countJoinedParticipants(pool, callId)
     const finalCall = await callRow(pool, callId)

@@ -14,8 +14,6 @@ import * as dbModule from "../../db"
 const WORKSPACE_ID = "ws_1"
 const ACTOR_ID = "usr_1"
 
-// One root channel with a thread under it, plus a foreign root: the three
-// stream shapes the one-root rule must distinguish.
 const STREAMS: Record<string, { id: string; type: string; rootStreamId: string | null; archivedAt?: Date }> = {
   chan_1: { id: "chan_1", type: "channel", rootStreamId: null },
   thread_1: { id: "thread_1", type: "thread", rootStreamId: "chan_1" },
@@ -59,11 +57,7 @@ interface Spies {
   outboxInsert: ReturnType<typeof spyOn>
 }
 
-function setup(options: {
-  conversations: Record<string, Conversation>
-  /** messageId → current primary conversation id. */
-  primaries: Record<string, string>
-}): Spies {
+function setup(options: { conversations: Record<string, Conversation>; primaries: Record<string, string> }): Spies {
   const fakeClient = { query: mock(async () => ({ rows: [] })) } as unknown as PoolClient
   spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
     fn(fakeClient)) as typeof dbModule.withTransaction)
@@ -102,8 +96,6 @@ function setup(options: {
   spyOn(ConversationRepository, "reactivateIfInactive").mockResolvedValue(undefined as never)
   spyOn(ConversationRepository, "bumpActivityForIds").mockResolvedValue(undefined as never)
 
-  // Real thread→root delivery shape without hitting the DB: the thread resolves
-  // to its parent channel, a root stream to itself.
   spyOn(memory, "resolveConversationDelivery").mockImplementation(async (_c, stream) => {
     const s = stream as { id?: string } | null
     if (s?.id === "thread_1") return { parentStreamId: "chan_1", streamVisibility: "public" as const }
@@ -156,7 +148,6 @@ describe("ConversationService.reassignMessage", () => {
 
     const emitted = events(spies.outboxInsert)
     expect(emitted.find((e) => e.type === "conversation:message_reassigned")?.payload).toMatchObject({
-      // The event names the MESSAGE's stream — membership moved, the row didn't.
       streamId: "chan_1",
       messageId: "m1",
       initiatingUserId: ACTOR_ID,
@@ -164,8 +155,6 @@ describe("ConversationService.reassignMessage", () => {
       toConversationId: "conv_sub",
       reason: "user_correction",
     })
-    // Delivery is per conversation stream: the thread-anchored conversation
-    // routes with its parent channel, the root-anchored one with none.
     const updated = emitted.filter((e) => e.type === "conversation:updated")
     expect(updated.find((e) => e.payload.conversationId === "conv_sub")?.payload.parentStreamId).toBe("chan_1")
     expect(updated.find((e) => e.payload.conversationId === "conv_main")?.payload.parentStreamId).toBeUndefined()

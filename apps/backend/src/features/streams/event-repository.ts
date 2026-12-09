@@ -14,7 +14,7 @@ export const EVENTS_DEFAULT_LIMIT = 50
 interface StreamEventRow {
   id: string
   stream_id: string
-  sequence: string // bigint comes as string from pg
+  sequence: string
   broadcast_sequence: string | null
   event_type: string
   payload: unknown
@@ -32,14 +32,6 @@ export interface StreamEvent {
   id: string
   streamId: string
   sequence: bigint
-  /**
-   * Dense per-stream counter over TIMELINE_BROADCAST_EVENT_TYPES only —
-   * the events every member receives as appended timeline rows. Unlike
-   * `sequence` (which all event types consume, including author-scoped
-   * command events), a viewer's broadcast chain has no legitimate holes,
-   * so clients can treat a missing number as a real gap (INV-61).
-   * `null` for non-broadcast event types.
-   */
   broadcastSequence: bigint | null
   eventType: EventType
   payload: unknown
@@ -56,12 +48,6 @@ export interface InsertEventParams {
   payload: unknown
   actorId?: string
   actorType?: AuthorType
-  /**
-   * Override the row's `created_at`. Defaults to DB `NOW()` when omitted.
-   * Used by the move flow to give a single timestamp to source + destination
-   * tombstones and to per-message `movedFrom` provenance, so all three
-   * surfaces render the same "X moved messages 2m ago" time.
-   */
   createdAt?: Date
 }
 
@@ -109,14 +95,6 @@ function parseAgentSessionRerunContext(value: unknown): AgentSessionRerunContext
 }
 
 export const StreamEventRepository = {
-  /**
-   * Atomically bump the stream's global counter by `total`, its dense
-   * broadcast counter (INV-61) by `broadcast`, and its message ordinal by
-   * `messages` in one upsert, returning the first value of each allocated
-   * range. A single statement keeps the counters race-safe under concurrent
-   * writers (INV-20) — the broadcast order always matches the global order
-   * because both ranges are claimed together.
-   */
   async allocateSequences(
     db: Querier,
     workspaceId: string,
@@ -140,7 +118,6 @@ export const StreamEventRepository = {
     }
   },
 
-  /** The source side of a move: lowers the stream's message ordinal by the `count` message_created events that left it. */
   async removeFromMessageOrdinal(db: Querier, workspaceId: string, streamId: string, count: number): Promise<void> {
     await db.query(sql`
       UPDATE stream_sequences
@@ -149,12 +126,6 @@ export const StreamEventRepository = {
     `)
   },
 
-  /**
-   * Set a stream's message ordinal to its message_created count, returning
-   * whether it changed. Run in a transaction. Every writer of a stream's
-   * message_created set holds its sequence row, so locking the row before the
-   * counting statement makes the count exact against concurrent writers.
-   */
   async recountMessageOrdinal(db: Querier, workspaceId: string, streamId: string): Promise<boolean> {
     await db.query(sql`
       SELECT 1 FROM stream_sequences
@@ -174,12 +145,6 @@ export const StreamEventRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Allocate `total` (sequence, broadcastSequence) pairs for events that are
-   * all broadcast timeline types — used by the move flow when relocating
-   * message/agent-session events into a destination stream. `messages` of
-   * them are message_created events, added to the stream's message ordinal.
-   */
   async getNextSequencePairs(
     db: Querier,
     workspaceId: string,
@@ -247,8 +212,6 @@ export const StreamEventRepository = {
       messages: paramsList.filter((p) => p.eventType === "message_created").length,
     })
 
-    // Broadcast slots are handed out in list order so the broadcast chain's
-    // order always matches the global sequence order.
     let broadcastOffset = 0n
     const broadcastSeqs = broadcastFlags.map((isBroadcast) => {
       if (!isBroadcast) return null
@@ -325,7 +288,6 @@ export const StreamEventRepository = {
     return windows
   },
 
-  /** Each stream's latest allocated event sequence. A stream that never had an event is absent. */
   async listHeadSequences(db: Querier, workspaceId: string, streamIds: string[]): Promise<Map<string, bigint>> {
     if (streamIds.length === 0) return new Map()
     const result = await db.query<{ stream_id: string; head: string }>(sql`
@@ -346,7 +308,6 @@ export const StreamEventRepository = {
       beforeSequence?: bigint
       limit?: number
       viewerId?: string
-      /** Only this actor's events. */
       actorId?: string
     }
   ): Promise<StreamEvent[]> {
@@ -356,9 +317,6 @@ export const StreamEventRepository = {
     const afterSequence = filters?.afterSequence
     const beforeSequence = filters?.beforeSequence
 
-    // Author-scoped events (command lifecycle, aside anchors) are actor-only:
-    // when viewerId is set, hide other actors' rows. Without viewerId, all
-    // events return (internal callers).
     const conditions: string[] = []
     const params: unknown[] = [workspaceId, streamId]
     let paramIndex = 3
@@ -394,9 +352,6 @@ export const StreamEventRepository = {
       paramIndex += 2
     }
 
-    // afterSequence → paginate forward (ASC)
-    // beforeSequence → paginate backward (DESC, then reverse for chronological)
-    // neither → get most recent N events (DESC, then reverse)
     const orderDirection = afterSequence !== undefined ? "ASC" : "DESC"
 
     const query = `
@@ -413,14 +368,9 @@ export const StreamEventRepository = {
     const result = await db.query<StreamEventRow>(query, params)
     const events = result.rows.map(mapRowToEvent)
 
-    // When fetching DESC (most recent or before cursor), reverse to chronological order
     return afterSequence !== undefined ? events : events.reverse()
   },
 
-  /**
-   * Fetch events surrounding a target event for jump-to-message.
-   * Returns events centered around the target's sequence, plus boundary flags.
-   */
   async listAround(
     db: Querier,
     workspaceId: string,
@@ -428,12 +378,9 @@ export const StreamEventRepository = {
     targetSequence: bigint,
     options?: { limit?: number; viewerId?: string }
   ): Promise<{ events: StreamEvent[]; hasOlder: boolean; hasNewer: boolean }> {
-    // Ensure at least 2 so probe-trimming doesn't consume the target event
     const total = Math.max(options?.limit ?? EVENTS_DEFAULT_LIMIT, 2)
     const half = Math.floor(total / 2)
 
-    // Fetch older (including target) and newer sequentially on the provided connection.
-    // Using the explicit name avoids a broken `this` binding if the method is destructured.
     const olderEvents = await StreamEventRepository.list(db, workspaceId, streamId, {
       beforeSequence: targetSequence + 1n,
       limit: half + 1,
@@ -448,8 +395,6 @@ export const StreamEventRepository = {
     const hasOlder = olderEvents.length > half
     const hasNewer = newerEvents.length > half
 
-    // olderEvents is ASC-sorted: [0] is the oldest (probe), [half] is the target.
-    // newerEvents is ASC-sorted: [half] is the newest (probe).
     const trimmedOlder = hasOlder ? olderEvents.slice(1) : olderEvents
     const trimmedNewer = hasNewer ? newerEvents.slice(0, half) : newerEvents
 
@@ -495,15 +440,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
   },
 
-  /**
-   * The anchor for a jump-to-date: the first message row (`message_created` /
-   * `companion_response`) created at or after `date`, or — when the date is
-   * past the stream's last message — the last message before it, so a jump
-   * into the future lands on the latest message. Null only for a stream with
-   * no messages. Each branch is ordered by `created_at` then `sequence` so a
-   * timestamp tie resolves deterministically; both are backed by the
-   * `(stream_id, created_at)` index.
-   */
   async findDateJumpAnchor(
     db: Querier,
     workspaceId: string,
@@ -541,7 +477,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
   },
 
-  /** Find the message_created event for a given message ID within a stream. */
   async findByMessageId(
     db: Querier,
     workspaceId: string,
@@ -581,11 +516,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
   },
 
-  /**
-   * The lowest-sequence `message_created` event among `messageIds` in a stream —
-   * the earliest affected message for a conversation mark-unread regress. Null
-   * when none of the ids resolve to a message event in the stream.
-   */
   async findEarliestMessageEvent(
     db: Querier,
     workspaceId: string,
@@ -606,13 +536,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
   },
 
-  /**
-   * The message_created event immediately before `sequence` in viewer order.
-   * Used as the read pointer for "mark unread" — set the membership here so the
-   * message at `sequence` and everything after it count as unread. Returns null
-   * when `sequence` is the stream's first message (nothing precedes it, so the
-   * pointer becomes "nothing read").
-   */
   async findPreviousMessageEvent(
     db: Querier,
     workspaceId: string,
@@ -660,20 +583,6 @@ export const StreamEventRepository = {
       sourceStreamId: string
       destinationStreamId: string
       updates: MoveEventSequenceUpdate[]
-      /**
-       * Stamps `movedFrom: { sourceStreamId, sourceStreamSlug,
-       * sourceStreamDisplayName, movedAt, movedBy, movedByType,
-       * moveTombstoneId }` onto each relocated `message_created` payload
-       * so the destination timeline can render a per-message origin badge
-       * without a join, and so the badge's context-menu can open the
-       * drill-in drawer keyed off the destination tombstone's event id.
-       * Uses jsonb concat (`||`) so re-moves overwrite the previous
-       * provenance — we surface the most recent origin, not a chain.
-       *
-       * `sourceStreamId` is reused from the top-level param (they're
-       * always equal, this helper rejects mixed sources implicitly) so
-       * there's only one source-of-truth on the wire.
-       */
       movedFrom: {
         sourceStreamSlug: string | null
         sourceStreamDisplayName: string | null
@@ -790,13 +699,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? BigInt(result.rows[0].sequence) : null
   },
 
-  /**
-   * The most recent USER message that arrived strictly after `afterSequence`,
-   * with its id and sequence — or null if none. Used by the enclave catch-up on
-   * session completion: it dispatches a follow-up turn for the latest message a
-   * just-finished turn never saw (the enclave mirror of `checkForUnseenMessages`).
-   * USER-only, so a persona reply never re-triggers the follow-up.
-   */
   async getLatestUnseenUserMessage(
     db: Querier,
     workspaceId: string,
@@ -820,12 +722,6 @@ export const StreamEventRepository = {
     return row ? { messageId: row.message_id, authorId: row.actor_id, sequence: BigInt(row.sequence) } : null
   },
 
-  /**
-   * The sequence of a message's `message_created` event, or null if it has none
-   * (deleted, or never a message event). The enclave uses the trigger's sequence
-   * as the "seen up to here" boundary on completion — the enclave was given
-   * history up to its trigger and nothing after it.
-   */
   async getMessageSequence(
     db: Querier,
     workspaceId: string,
@@ -843,11 +739,6 @@ export const StreamEventRepository = {
     return result.rows[0] ? BigInt(result.rows[0].sequence) : null
   },
 
-  /**
-   * List message IDs emitted by a specific agent session.
-   * Uses message_created event payload.sessionId to include messages sent before
-   * session completion (when agent_sessions.sent_message_ids may still be empty).
-   */
   async listMessageIdsBySession(
     db: Querier,
     workspaceId: string,
@@ -895,10 +786,6 @@ export const StreamEventRepository = {
     return map
   },
 
-  /**
-   * Count message_created events for multiple streams.
-   * Returns a map of streamId -> message count
-   */
   async countMessagesByStreamBatch(
     db: Querier,
     workspaceId: string,
@@ -922,15 +809,6 @@ export const StreamEventRepository = {
     return map
   },
 
-  /**
-   * Count unread and total message_created events per stream for a user.
-   * Unread = events with sequence > lastReadEventId's sequence.
-   * If lastReadEventId is null, all messages in that stream are unread.
-   * Total is the stream's stored message ordinal, read in the same statement
-   * as the unread count — clients derive unread as latestOrdinal -
-   * lastReadOrdinal from absolute counter payloads, and this total seeds that
-   * baseline at bootstrap. A stream without a sequence row has no events.
-   */
   async countUnreadByStreamBatch(
     db: Querier,
     workspaceId: string,
@@ -942,10 +820,6 @@ export const StreamEventRepository = {
     const memberIds = memberships.map((m) => m.memberId)
     const lastReadEventIds = memberships.map((m) => m.lastReadEventId)
 
-    // Effective unread = messages above the watermark − the sparse overlay count
-    // (individually-read messages above the watermark). The overlay invariant
-    // keeps those rows strictly above the watermark, so the two sets are disjoint
-    // and the subtraction can't go negative; GREATEST guards a torn read anyway.
     const result = await db.query<{ stream_id: string; unread_count: string; total_count: string }>(
       `
       WITH memberships AS (
@@ -991,11 +865,6 @@ export const StreamEventRepository = {
     return map
   },
 
-  /**
-   * Batch {@link countMessagesThrough}: each stream's message ordinal at its
-   * given sequence, derived the same way. Streams absent from the result have
-   * no messages at or below it.
-   */
   async countMessagesThroughBatch(
     db: Querier,
     workspaceId: string,
@@ -1023,14 +892,6 @@ export const StreamEventRepository = {
     return new Map(result.rows.map((row) => [row.stream_id, parseInt(row.count, 10)]))
   },
 
-  /**
-   * Count message_created events at or below a sequence — the message's
-   * ordinal position in its stream — as the stream's stored message ordinal
-   * minus the messages above the sequence, so the cost scales with what
-   * follows the position rather than the stream's history. One statement
-   * reads both, so they come from one snapshot and agree under concurrent
-   * writers. A stream without a sequence row has no events.
-   */
   async countMessagesThrough(db: Querier, workspaceId: string, streamId: string, sequence: bigint): Promise<number> {
     const result = await db.query<{ count: string }>(sql`
       SELECT (
@@ -1051,13 +912,6 @@ export const StreamEventRepository = {
     return parseInt(result.rows[0].count, 10)
   },
 
-  /**
-   * An event's sequence plus the stream's message ordinal at that position
-   * (count of message_created events with sequence ≤ the event's), derived
-   * like {@link countMessagesThrough}. Returns null when the event doesn't
-   * exist in the stream — callers mirror the unread query's
-   * COALESCE(sequence, 0) convention for missing events.
-   */
   async getMessageOrdinalForEvent(
     db: Querier,
     workspaceId: string,
@@ -1089,12 +943,6 @@ export const StreamEventRepository = {
     return { sequence: BigInt(row.sequence), messageOrdinal: parseInt(row.message_ordinal, 10) }
   },
 
-  /**
-   * Resolve a batch of event ids to their per-stream `sequence` (bigint as
-   * string). Missing ids are absent from the map. Backs the bootstrap membership
-   * `lastReadSequence` — the client needs the watermark's sequence to place its
-   * read frontier against the sparse overlay.
-   */
   async getSequencesByEventIds(db: Querier, workspaceId: string, eventIds: string[]): Promise<Map<string, string>> {
     if (eventIds.length === 0) return new Map()
     const result = await db.query<{ id: string; sequence: string }>(sql`
@@ -1107,10 +955,6 @@ export const StreamEventRepository = {
     return map
   },
 
-  /**
-   * Get the latest event ID for multiple streams.
-   * Returns a map of streamId -> latestEventId
-   */
   async getLatestEventIdByStreamBatch(
     db: Querier,
     workspaceId: string,

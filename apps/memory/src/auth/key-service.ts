@@ -64,7 +64,6 @@ export class KeyService {
     this.pool = deps.pool
   }
 
-  /** Mints a workspace id and its first integration key; the key row is the workspace's existence. */
   async createWorkspace(params: { source: string }): Promise<{ workspaceId: string; integrationKey: string }> {
     const source = parseSource(params.source)
     const workspaceId = mintWorkspaceId()
@@ -98,7 +97,6 @@ export class KeyService {
     return { integrationKey: key.value }
   }
 
-  /** `user` is a `usr_` id or `<source>:<external user id>`. Guests, external and deactivated users are refused. */
   async createPersonalKey(params: {
     workspaceId: string
     user: string
@@ -125,7 +123,6 @@ export class KeyService {
     return { userId, personalKey }
   }
 
-  /** The key a device grant hands out, minted in the caller's claim transaction; null when the user is not eligible. */
   async mintDeviceKey(
     tx: Querier,
     params: { workspaceId: string; userId: string; deviceAuthorizationId: string; vouchedByKeyId: string }
@@ -133,10 +130,6 @@ export class KeyService {
     return this.mintPersonalKey(tx, { ...params, createdVia: "device" })
   }
 
-  /**
-   * Must run in a transaction. It takes the source lock ingest holds while it changes a user's standing and revokes
-   * their keys, so the eligibility check and the insert see that change committed, or the revocation sees this key.
-   */
   private async mintPersonalKey(
     tx: Querier,
     params: {

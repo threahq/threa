@@ -1,15 +1,3 @@
-/**
- * TipTap extension for `in:` and `in:#` filter trigger in search mode.
- * Shows stream/channel suggestions when user types `in:` or `in:#`.
- * Inserts plain text: `in:#slug `
- *
- * Examples:
- * - `in:` → shows all streams
- * - `in:#` → shows all streams
- * - `in:gen` → shows streams matching "gen"
- * - `in:#gen` → shows streams matching "gen"
- * - `in:@` → NOT matched (handled by in-user-filter-extension for DMs)
- */
 import { Extension } from "@tiptap/core"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"
@@ -31,11 +19,6 @@ export interface InChannelFilterOptions {
   }
 }
 
-/**
- * Custom match function for `in:` and `in:#` trigger (for stream filtering).
- * Matches `in:` or `in:#` followed by optional query, but NOT `in:@`.
- * Uses negative lookahead to avoid matching `in:@` (user/DM filter).
- */
 function findInChannelFilterMatch(config: {
   char: string
   allowSpaces: boolean
@@ -47,20 +30,13 @@ function findInChannelFilterMatch(config: {
 
   const textBefore = getParentTextBefore($position)
 
-  // Match `in:` or `in:#` at word boundary, but NOT if followed by @
-  // - `in:` → matches (shows streams)
-  // - `in:#` → matches (shows streams)
-  // - `in:gen` → matches (query="gen")
-  // - `in:#gen` → matches (query="gen")
-  // - `in:@` → does NOT match (handled by in-user-filter-extension)
   const match = textBefore.match(/(?:^|\s|\?)(in:#?)(?!@)(\S*)$/)
   if (!match) return null
 
   const fullMatch = match[0]
-  const triggerPart = match[1] // "in:" or "in:#"
-  const query = match[2] || "" // characters after trigger
+  const triggerPart = match[1]
+  const query = match[2] || ""
 
-  // Calculate positions relative to document
   const matchStart = $position.pos - fullMatch.length + (fullMatch.startsWith(" ") ? 1 : 0)
 
   return {
@@ -92,13 +68,12 @@ export const InChannelFilterExtension = Extension.create<InChannelFilterOptions>
       Suggestion({
         editor: this.editor,
         pluginKey: InChannelFilterPluginKey,
-        char: "in:", // Base trigger, custom match function handles both in: and in:#
+        char: "in:",
         allowSpaces: false,
         findSuggestionMatch: findInChannelFilterMatch,
         ...this.options.suggestion,
         command: ({ editor, range, props }) => {
           const item = props as ChannelItem
-          // Always insert "in:#slug " regardless of whether user typed in: or in:#
           editor.chain().focus().deleteRange(range).insertContent(`in:#${item.slug} `).run()
         },
       }),

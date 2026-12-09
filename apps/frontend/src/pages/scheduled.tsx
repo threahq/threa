@@ -19,14 +19,6 @@ const TABS: { value: PageTabValue; label: string }[] = [
 
 const VALID_TABS = new Set<string>(["pending", "sent"])
 
-/**
- * Routes:
- *   `/w/:wsId/scheduled` — To send tab (default)
- *   `/w/:wsId/scheduled/sent` — Sent tab
- *
- * URL-driven tabs per INV-59 — refreshes, back/forward, and shared links land
- * on the same view. Unknown segments redirect to the default.
- */
 export function ScheduledPage() {
   const { workspaceId, tab: tabParam } = useParams<{ workspaceId: string; tab?: string }>()
 
@@ -57,9 +49,6 @@ function ScheduledPageInner({ workspaceId, tab }: InnerProps) {
 
   const handleCancel = (id: string) => {
     cancelMutation.mutate(id, {
-      // Error.message is typed string, never null — `??` would let an empty
-      // message slip through and render an invisible toast. `||` falls back
-      // to the human label in both nullish and empty-string cases.
       onError: (err: Error) => toast.error(err.message || "Could not cancel"),
     })
   }

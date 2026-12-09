@@ -14,8 +14,6 @@ describe("categorizeFunction", () => {
 })
 
 describe("AI_FUNCTIONS", () => {
-  // An id missing here is gated as an agent call, so background work would stop
-  // at the agents cutoff instead of its own.
   it("should list every functionId literal in production source", async () => {
     const repoRoot = join(import.meta.dir, "../../../../..")
     const found = new Set<string>()
@@ -26,7 +24,6 @@ describe("AI_FUNCTIONS", () => {
         for (const match of text.matchAll(/functionId:\s*"([^"]+)"/g)) found.add(match[1])
       }
     }
-    // Callers that omit an id fall back to these.
     found.add("embedding-single").add("embedding-batch")
 
     expect([...found].filter((id) => !(id in AI_FUNCTIONS))).toEqual([])

@@ -1,10 +1,3 @@
-/**
- * Doc create and edit paths against the real schema (INV-68): creation under a
- * host, Yjs updates from concurrent clients converging on the server state,
- * server-stamped block ids, the write gate, snapshot replay, and the outbox
- * rows each write leaves for the dispatcher.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"
@@ -86,7 +79,6 @@ function appendBlock(ydoc: Y.Doc, block: JSONContent): string {
   return encodeUpdateBase64(writeContentJson(ydoc, { ...json, content: [...(json.content ?? []), block] }))
 }
 
-/** A client that tracks the server's log the way a reconnecting tab does. */
 async function openClient(docId: string, userIdForClient: string) {
   const { state, seq } = await docService.get({ workspaceId: wsId, userId: userIdForClient, docId })
   const ydoc = new Y.Doc()

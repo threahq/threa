@@ -14,10 +14,6 @@ type ShownReaction = PendingOperation & {
   payload: { messageId: string; streamId: string; key: string; userId: string }
 }
 
-/**
- * Whether a queued reaction change was shown on screen. Ops without a reactor
- * were not: queued by older builds, or an add whose key the server would store differently.
- */
 export function isShownReaction(op: PendingOperation): op is ShownReaction {
   return (
     isReactionOperation(op) &&
@@ -42,14 +38,8 @@ export function withReactor(
   return next
 }
 
-/** Server reactions for a message, with the user's unconfirmed changes to them laid over in the order they were made. */
 export type PendingReactions = (messageId: string, reactions: Reactions | undefined) => Reactions | undefined
 
-/**
- * Reads the shown reaction changes still queued in a workspace, keyed by
- * message wherever it lives now. Callers read and write in one transaction
- * that includes `pendingOperations`.
- */
 export async function readPendingReactions(database: ThreaDatabase, workspaceId: string): Promise<PendingReactions> {
   const queued = await database.pendingOperations
     .where("type")
@@ -78,12 +68,6 @@ export async function readPendingReactions(database: ThreaDatabase, workspaceId:
   }
 }
 
-/**
- * Runs `write` in one readwrite transaction over `tables` and the queue, with
- * the workspace's queued reaction changes, so a change is laid over exactly
- * until its op leaves the queue. The queue is only read, so the write keeps
- * the durability of its own stores.
- */
 export function transactionWithPendingReactions<T>(
   database: ThreaDatabase,
   workspaceId: string,

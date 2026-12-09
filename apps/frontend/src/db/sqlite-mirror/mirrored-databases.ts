@@ -1,50 +1,27 @@
 import type { Database } from "@sqlite.org/sqlite-wasm"
 import type sqlite3InitModule from "@sqlite.org/sqlite-wasm"
-import { ThreaDatabase, type CachedEvent } from "../database"
+import { ThreaDatabase } from "../database"
 import { SqliteMirror, type MirrorCoordination, type MirrorDeadlines } from "./client"
 import type { MirrorReply, MirrorRequest, MirrorTransport } from "./protocol"
 import { createBus, inProcessTransport } from "./test-harness"
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>
 
-export const WS = "ws_1"
 export const READS: ReadonlySet<string> = new Set(["get", "getMany", "query", "count"])
 
 export interface MirroredOptions {
-  /** SQLite already holds the primary copy; `false` boots a device that imports IndexedDB first. Defaults to `true`. */
   primary?: boolean
   bus?: ReturnType<typeof createBus>
   name?: string
   sqlite?: Database
   failReads?: (request: MirrorRequest) => boolean
-  /** Awaited before each request reaches the worker. */
   beforeRequest?: (request: MirrorRequest) => Promise<void> | undefined
-  /** Sees every request before the worker; answering stands in for the worker. */
   intercept?: (request: MirrorRequest, next: () => Promise<MirrorReply>) => Promise<MirrorReply>
   deadlines?: Partial<MirrorDeadlines>
-  /** Constructs the database as the app does for a signed-in account, gated on cache ownership. */
   owner?: string
-  /** Holds every request, the open included, until this settles. */
   workerStarted?: Promise<void>
   failOpen?: boolean
-  /** Holds this tab's claim until this settles, as the Web Locks API answers asynchronously. */
   claimAnswered?: Promise<void>
-}
-
-export function event(id: string, streamId: string, sequence: number, extra: Partial<CachedEvent> = {}): CachedEvent {
-  return {
-    id,
-    workspaceId: WS,
-    streamId,
-    sequence: String(sequence),
-    _sequenceNum: sequence,
-    eventType: sequence % 4 === 0 ? "reaction_added" : "message_created",
-    payload: { messageId: `msg_${id}`, at: new Date(sequence * 1000) },
-    actorId: null,
-    actorType: null,
-    createdAt: new Date(sequence * 1000).toISOString(),
-    ...extra,
-  } as CachedEvent
 }
 
 export function gate() {
@@ -67,7 +44,6 @@ function withDelayedClaim(coordination: MirrorCoordination, answered: Promise<vo
 
 let counter = 0
 
-/** Tabs of one browser, each a ThreaDatabase with a mirror on an in-process worker; `owned` collects their cleanup. */
 export function mirroredDatabases(sqlite3: Sqlite3, owned: Array<() => void>) {
   function openMirrored(options: MirroredOptions = {}) {
     counter += 1

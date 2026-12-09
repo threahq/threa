@@ -1,13 +1,3 @@
-/**
- * Server-side reference resolution: the pass that pins every `quoteReply` and
- * `sharedMessage` node to a source revision + span, derives the quote body from
- * it, and rejects a reference it cannot honour.
- *
- * Exercised through the real create/edit paths against the real schema
- * (INV-68) — the pinned bodies come out of `message_versions`, and the quote
- * snippets out of the same slicing the frontend chip will use.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import {
@@ -228,8 +218,6 @@ describe("message reference resolution", () => {
       contentMarkdown: "the secret body",
     })
 
-    // Every probe answers the same way, so an out-of-bounds range or a revision
-    // that never existed tells the prober nothing about the walled message.
     for (const attrs of [
       { messageId: secret.id, streamId: walled },
       { messageId: secret.id, streamId: walled, version: 99 },
@@ -291,7 +279,6 @@ describe("message reference resolution", () => {
   describe("(i)/(j) a legacy quote must not lock its author out of editing", () => {
     let legacySequence = 990000n
 
-    /** Written straight to the repo so the node is genuinely unpinned. */
     async function insertLegacyQuoting(src: { id: string }, snippet: string) {
       const id = messageId()
       const contentJson: JSONContent = {
@@ -399,7 +386,6 @@ describe("message reference resolution", () => {
     })
     const before = quoteAttrs((await MessageRepository.findById(pool, testWorkspaceId, quoting.id))!)
 
-    // The source moves on; the pinned quote must not follow it.
     await eventService.editMessageInternal({
       workspaceId: testWorkspaceId,
       messageId: src.id,

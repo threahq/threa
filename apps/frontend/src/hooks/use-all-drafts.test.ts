@@ -45,7 +45,6 @@ function syncedDraft(overrides: Partial<CachedDraft> = {}): CachedDraft {
     contentJson: makeDoc("a synced draft"),
     attachments: [],
     clientUpdatedAt: 1000,
-    // Confirmed by the server at least once, so a local delete must mirror up.
     baseVersion: 2,
     ...overrides,
   }
@@ -121,8 +120,6 @@ function makeReloadBootstrap(archivedStreams: Stream[], streams: Stream[] = []):
       updatedAt: new Date().toISOString(),
     },
     users: [],
-    // Active-only, exactly as the backend now ships it — the archived root is
-    // absent here and rides in `archivedStreams`.
     streams: streams.map((s) => ({ ...s, lastMessagePreview: null })),
     archivedStreams,
     streamMemberships: [],
@@ -158,8 +155,6 @@ function makeReloadBootstrap(archivedStreams: Stream[], streams: Stream[] = []):
 beforeEach(async () => {
   vi.restoreAllMocks()
   resetDraftStoreCache()
-  // The board/thread reads retain their last resolved value across mounts, so a
-  // later test would otherwise read the previous one's conversations.
   resetDraftContextCache()
   await db.drafts.clear()
   await db.composerLoaded.clear()
@@ -168,9 +163,6 @@ beforeEach(async () => {
   await db.conversations.clear()
   await db.streams.clear()
   await db.events.clear()
-  // The drafts explorer now decrypts E2E previews via the shared cache, which
-  // reads the viewer id + session; default them to "no viewer / locked" so these
-  // plaintext-draft tests run without an AuthProvider (INV-48 namespace spyOn).
   vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue(null)
   vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue({
     status: "locked",
@@ -230,8 +222,6 @@ describe("useAllDrafts board-composer drafts", () => {
   })
 
   it("deep-links a branch reply to its PARENT conversation's panel with the stash restore", async () => {
-    // Parenthood is structural: the branch's anchor thread forks off a message
-    // that is a member of the parent conversation (no parentConversationId).
     await seedConversation("conv_parent", "stream_9", "GPU budget", { messageIds: ["msg_fork_b"] })
     await seedConversation("conv_branch", "stream_thread_1", "Sub topic")
     await db.streams.put({
@@ -258,15 +248,10 @@ describe("useAllDrafts board-composer drafts", () => {
 
 describe("useAllDrafts loading gate", () => {
   it("reports isLoading until the caches the archived filter reads have landed", async () => {
-    // The filter can only HIDE once it knows each draft's host: before the
-    // workspace/board caches land, "no archived host" and "host unknown" look
-    // identical, so a cold load painted every row and then retracted it.
     await seedStream({ id: "stream_arch_gate", archivedAt: "2026-01-01T00:00:00Z" })
     await seedMessageEvent("msg_gate", "stream_live_gate", 5)
     await db.drafts.bulkAdd([
       syncedDraft({ id: "draft_gate", scope: "stream:stream_arch_gate" }),
-      // A thread scope too: its host resolves through a second async read, so a
-      // gate that forgot it would report ready before that read landed.
       syncedDraft({ id: "draft_gate_thread", scope: "thread:msg_gate", clientUpdatedAt: 900 }),
     ])
 
@@ -275,8 +260,6 @@ describe("useAllDrafts loading gate", () => {
       wrapper,
     })
 
-    // Both surfaces read one gate, so they become authoritative together —
-    // publishing a count while the list still holds is the disagreement.
     expect(result.current.summary.isLoading).toBe(result.current.all.isLoading)
 
     await act(async () => {
@@ -289,11 +272,8 @@ describe("useAllDrafts loading gate", () => {
       await seedDraftCacheFromIdb(workspaceId)
     })
 
-    // Settles — a gate that reads unsubscribed module state can latch true and
-    // leave the page on "Loading..." forever.
     await waitFor(() => expect(result.current.all.isLoading).toBe(false))
     expect(result.current.summary.isLoading).toBe(false)
-    // The archived-host row is gone; the thread row on a live host stays.
     expect(result.current.all.drafts.map((d) => d.id)).toEqual(["draft_gate_thread"])
     expect(result.current.summary.draftCount).toBe(1)
   })
@@ -306,7 +286,6 @@ describe("useAllDrafts deleteDraft", () => {
       kickOperationQueue,
     } as unknown as syncEngineModule.SyncEngine)
 
-    // A synced stash draft (not the loaded one — no composerLoaded pointer).
     await db.drafts.add(syncedDraft({ id: "draft_s1" }))
 
     const { wrapper } = createWrapper()
@@ -316,9 +295,6 @@ describe("useAllDrafts deleteDraft", () => {
       await result.current.deleteDraft("draft_s1")
     })
 
-    // Local row gone, a CAS-safe server delete queued, AND the queue kicked so
-    // the delete drains now instead of waiting for the next reconnect (without
-    // the kick the row survives server-side and every other device keeps it).
     expect(await db.drafts.get("draft_s1")).toBeUndefined()
     expect(await pendingDeleteIds()).toContain("draft_s1")
     expect(kickOperationQueue).toHaveBeenCalled()
@@ -331,7 +307,6 @@ describe("useAllDrafts E2E drafts", () => {
     vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(UNLOCKED_SESSION)
     clearDecryptCache()
 
-    // A sealed draft at rest: ciphertext only, the empty placeholder as contentJson.
     await db.drafts.add({
       id: "draft_e2e",
       workspaceId,
@@ -344,8 +319,6 @@ describe("useAllDrafts E2E drafts", () => {
       baseVersion: 1,
       clientUpdatedAt: 2000,
     })
-    // The viewer already holds the plaintext in the shared cache (seeded by the
-    // authoring device's save, or a prior decrypt-on-read).
     seedDecryption("draft_e2e", { contentMarkdown: "secret body", contentJson: makeDoc("secret body") })
 
     const { wrapper } = createWrapper()
@@ -353,15 +326,12 @@ describe("useAllDrafts E2E drafts", () => {
 
     await waitFor(() => expect(result.current.drafts.some((d) => d.id === "draft_e2e")).toBe(true))
     const row = result.current.drafts.find((d) => d.id === "draft_e2e")!
-    // The encrypted draft shows up (not filtered out for an empty contentJson),
-    // and its preview is the decrypted body — never the ciphertext or a blank.
     expect(row.preview).toBe("secret body")
     expect(row.isStashed).toBe(true)
   })
 
   it("shows an 'Encrypted draft' placeholder (not a blank row) while the session is locked", async () => {
     vi.spyOn(currentUserHook, "useCurrentWorkspaceUserId").mockReturnValue("user_1")
-    // Default locked session from beforeEach stands.
     clearDecryptCache()
     await db.drafts.add({
       id: "draft_locked",
@@ -400,8 +370,6 @@ describe("useAllDrafts archived streams", () => {
   })
 
   it("hides a thread-reply draft whose root stream is archived, at any nesting depth", async () => {
-    // root (archived) -> mid thread -> deep thread. The reply draft targets a
-    // message inside the deepest thread; archival is marked only on the root.
     await seedStream({ id: "stream_root", archivedAt: "2026-01-01T00:00:00Z" })
     await seedStream({ id: "stream_mid", type: "thread", rootStreamId: "stream_root" })
     await seedStream({ id: "stream_deep", type: "thread", rootStreamId: "stream_root" })
@@ -411,8 +379,6 @@ describe("useAllDrafts archived streams", () => {
     const { wrapper } = createWrapper()
     const { result } = renderHook(() => useAllDrafts(workspaceId), { wrapper })
 
-    // The gated events query resolves the reply's parent stream; once it does,
-    // the thread draft is hidden because its root (`stream_root`) is archived.
     await waitFor(() => expect(result.current.drafts).toHaveLength(0))
   })
 })
@@ -422,19 +388,12 @@ describe("useAllDrafts archived-root persistence across reload (the whole-featur
     const archivedRoot = makeArchivedRoot("stream_arch_reload")
     const activeRoot: Stream = { ...makeArchivedRoot("stream_active_reload"), archivedAt: null }
 
-    // A thread-reply draft to a message in the archived root, plus an active
-    // control draft. The control anchors the settle: the assertion only holds
-    // once the hook has resolved (control present) AND the archived-root draft
-    // is excluded — so it can't pass trivially on the empty loading state.
     await seedMessageEvent("msg_parent", "stream_arch_reload", 1)
     await db.drafts.bulkAdd([
       syncedDraft({ id: "draft_reload", scope: "thread:msg_parent", contentJson: makeDoc("reply") }),
       syncedDraft({ id: "draft_control", scope: "stream:stream_active_reload", contentJson: makeDoc("keep") }),
     ])
 
-    // Reload: stream rows land in IDB ONLY through the bootstrap apply. Without
-    // deliverables 1+2 the archived root is swept (or never written), so
-    // isStreamArchived resolves false and the archived draft wrongly reappears.
     await applyWorkspaceBootstrap(workspaceId, makeReloadBootstrap([archivedRoot], [activeRoot]), Date.now())
 
     const { wrapper } = createWrapper()
@@ -480,8 +439,6 @@ describe("streamIdsWithLoadedDraft", () => {
 
 describe("useDraftSummary", () => {
   it("counts unsent drafts and flags loaded-draft streams without building the explorer model", async () => {
-    // A loaded (pointed) stream draft, a stashed stream draft, a thread draft,
-    // and an empty draft that should be dropped.
     await db.drafts.bulkAdd([
       syncedDraft({ id: "draft_loaded", scope: "stream:stream_1", contentJson: makeDoc("loaded") }),
       syncedDraft({ id: "draft_stashed", scope: "stream:stream_2", contentJson: makeDoc("stashed") }),
@@ -497,13 +454,8 @@ describe("useDraftSummary", () => {
 
     await waitFor(() => expect(result.current.all.drafts.length).toBe(3))
 
-    // Empty draft dropped; loaded/stashed/thread counted; only the loaded
-    // non-thread stream surfaces as a draft hint.
-    expect(result.current.summary.draftCount).toBe(3)
-    expect(result.current.summary.loadedDraftStreamIdSignature).toBe("stream_1")
+    expect(result.current.summary).toMatchObject({ draftCount: 3, loadedDraftStreamIdSignature: "stream_1" })
 
-    // Drift guard: the lightweight summary must agree with the full explorer
-    // model it replaces in the sidebar.
     expect(result.current.summary.draftCount).toBe(result.current.all.drafts.length)
     const expectedSignature = [...streamIdsWithLoadedDraft(result.current.all.drafts)].sort().join(",")
     expect(result.current.summary.loadedDraftStreamIdSignature).toBe(expectedSignature)

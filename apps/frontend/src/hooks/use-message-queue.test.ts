@@ -47,7 +47,6 @@ interface MockPendingMessage {
   contentJson?: MockNode
   attachmentIds?: string[]
   enqueue?: true
-  /** Written by builds before `/enqueue`; no longer read. */
   steer?: true
   status?: "editing" | "blocked-privacy"
   terminalFailure?: boolean
@@ -147,8 +146,6 @@ describe("useMessageQueue", () => {
     vi.spyOn(dbModule.db.streams, "delete").mockResolvedValue(undefined as never)
     vi.spyOn(dbModule.db.draftScratchpads, "delete").mockResolvedValue(undefined as never)
 
-    // db.transaction is called with a variable table list (2- and 3-table forms);
-    // invoke the LAST arg (the callback) regardless of how many tables precede it.
     vi.spyOn(dbModule.db, "transaction").mockImplementation(((...args: unknown[]) => {
       const fn = args[args.length - 1] as () => Promise<void>
       return fn()
@@ -167,7 +164,6 @@ describe("useMessageQueue", () => {
     vi.spyOn(draftPromotionsModule, "emitDraftPromoted").mockImplementation(() => {})
     vi.spyOn(streamSyncModule, "setParentThreadId").mockResolvedValue(undefined as never)
     vi.spyOn(draftStoreModule, "deleteDraftScratchpadFromCache").mockImplementation(() => {})
-    // Post-promotion draft re-pointing is exercised via its own tests; stub it here.
     vi.spyOn(useDraftMessageModule, "rescopeScopeDrafts").mockResolvedValue(undefined)
   })
 
@@ -211,7 +207,6 @@ describe("useMessageQueue", () => {
   })
 
   describe("while another tab holds the outbox lock", () => {
-    /** One `threa-outbox` lock another tab holds until released, as navigator.locks grants it. */
     function holdOutboxInAnotherTab(): () => void {
       let held = true
       const waiters: Array<() => void> = []
@@ -286,7 +281,6 @@ describe("useMessageQueue", () => {
 
     renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
 
-    // Wait for async queue processing
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10))
     })
@@ -300,8 +294,8 @@ describe("useMessageQueue", () => {
     })
     expect(mockDelete).toHaveBeenCalledWith("temp_abc")
     expect(mockMarkSent).toHaveBeenCalledWith("temp_abc")
-    // Queued already marked pending, a first attempt writes nothing before its send.
     expect(mockEventsUpdate.mock.calls).toEqual([[["ws_1", "temp_abc"], { _sentAt: expect.any(Number) }]])
+    expect(mockEventsDelete).not.toHaveBeenCalled()
   })
 
   it("hands the moved optimistic row to the UI before the draft rows are removed", async () => {
@@ -367,6 +361,32 @@ describe("useMessageQueue", () => {
     ])
     expect(order).toEqual(["emit", "deleteDraft", "markSentAt", "deleteQueueRow"])
     expect(deleteStream).toHaveBeenCalledWith(["ws_1", "draft_pad"])
+    expect(mockStreamCreate.mock.calls).toEqual([["ws_1", expect.objectContaining({ draftId: "draft_pad" })]])
+  })
+
+  it("should not create a second stream when a promotion retries with promotedStreamId set", async () => {
+    mockPendingMessages = [
+      {
+        clientId: "temp_retry",
+        workspaceId: "ws_1",
+        streamId: "draft:stream_parent:event_anchor",
+        draftId: "draft:stream_parent:event_anchor",
+        promotedStreamId: "stream_real_retry",
+        content: "Reply",
+        contentFormat: "markdown",
+        createdAt: 1000,
+        retryCount: 1,
+        streamCreation: { type: "thread", parentStreamId: "stream_parent", parentAnchorId: "event_anchor" },
+      } as unknown as MockPendingMessage,
+    ]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_retry"))
+
+    expect({
+      streamCreates: mockStreamCreate.mock.calls,
+      sentTo: mockCreate.mock.calls.map((call) => call[1]),
+    }).toEqual({ streamCreates: [], sentTo: ["stream_real_retry"] })
   })
 
   it("stops a promotion whose account switched away, keeping the created stream for the switch back", async () => {
@@ -398,7 +418,6 @@ describe("useMessageQueue", () => {
     renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
     await waitFor(() => expect(mockStreamCreate).toHaveBeenCalledTimes(1))
 
-    // The user switches accounts while the create is on the wire.
     await act(async () => {
       const retired = retireAccountWork(1000)
       settleCreate({
@@ -411,23 +430,17 @@ describe("useMessageQueue", () => {
       await retired
     })
 
-    // The server-created id is durable in the composing account's database, so
-    // the retry after the switch back reuses that stream instead of minting a
-    // duplicate — and `streamCreation` is still set, so the rest of the
-    // promotion re-runs there.
     expect(mockUpdate.mock.calls).toEqual([["temp_promote_switch", { promotedStreamId: "stream_real_switch" }]])
     expect(mockPendingMessages).toEqual([
       expect.objectContaining({ clientId: "temp_promote_switch", streamCreation: expect.any(Object) }),
     ])
 
-    // Nothing published into the account that replaced it.
     expect(mockSetQueryData).not.toHaveBeenCalled()
     expect(mockSubscribeStream).not.toHaveBeenCalled()
     expect(draftPromotionsModule.emitDraftPromoted).not.toHaveBeenCalled()
     expect(streamSyncModule.setParentThreadId).not.toHaveBeenCalled()
     expect(useDraftMessageModule.rescopeScopeDrafts).not.toHaveBeenCalled()
     expect(draftStoreModule.deleteDraftScratchpadFromCache).not.toHaveBeenCalled()
-    // …and the message itself was never sent as the arriving user.
     expect(mockCreate).not.toHaveBeenCalled()
     expect(mockMarkSent).not.toHaveBeenCalled()
     expect(mockMarkFailed).not.toHaveBeenCalled()
@@ -548,7 +561,7 @@ describe("useMessageQueue", () => {
         contentFormat: "markdown",
         createdAt: 1000,
         retryCount: 5,
-        retryAfter: Date.now() + 60_000, // 1 minute in the future
+        retryAfter: Date.now() + 60_000,
       },
     ]
 
@@ -558,9 +571,7 @@ describe("useMessageQueue", () => {
       await new Promise((r) => setTimeout(r, 10))
     })
 
-    // Should NOT attempt to send — backoff hasn't expired
     expect(mockCreate).not.toHaveBeenCalled()
-    // Message stays in queue, not marked as failed
     expect(mockDelete).not.toHaveBeenCalled()
     expect(mockMarkFailed).not.toHaveBeenCalled()
   })
@@ -581,7 +592,6 @@ describe("useMessageQueue", () => {
 
     renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
 
-    // Trigger the queue via the registered notify callback
     const notifyFn = mockRegisterQueueNotify.mock.calls[0][0]
     await act(async () => {
       notifyFn()
@@ -592,13 +602,11 @@ describe("useMessageQueue", () => {
     expect(mockUpdate).not.toHaveBeenCalled()
     expect(mockMarkFailed).not.toHaveBeenCalled()
     expect(mockDelete).not.toHaveBeenCalled()
-    // Message should still be in the queue untouched
     expect(mockPendingMessages).toHaveLength(1)
     expect(mockPendingMessages[0].retryCount).toBe(0)
   })
 
   it("should deliver newer messages when an older message fails (no head-of-line blocking)", async () => {
-    // Message A will fail, message B should still be delivered
     let callCount = 0
     mockCreate.mockImplementation(() => {
       callCount++
@@ -633,9 +641,7 @@ describe("useMessageQueue", () => {
       await new Promise((r) => setTimeout(r, 50))
     })
 
-    // A should have failed and been skipped
     expect(mockMarkFailed).toHaveBeenCalledWith("temp_a")
-    // B should have been sent successfully
     expect(mockMarkSent).toHaveBeenCalledWith("temp_b")
     expect(mockCreate).toHaveBeenCalledTimes(2)
   })

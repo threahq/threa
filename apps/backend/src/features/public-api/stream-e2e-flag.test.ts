@@ -1,12 +1,3 @@
-/**
- * `GET /streams/{id}` reports sealed-ness so a client knows before it composes.
- *
- * Without the flag the only way to learn a stream is encrypted is to post a
- * plaintext body and be rejected by the INV-E1 write gate — by which point the
- * plaintext has already crossed the wire. The field exists to keep that from
- * being the discovery mechanism.
- */
-
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { Request, Response } from "express"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"

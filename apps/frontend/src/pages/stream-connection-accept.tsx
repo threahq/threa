@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   Ban,
   Building2,
@@ -73,7 +74,6 @@ type LookupErrorCode = keyof typeof LOOKUP_ERROR_COPY
 
 function lookupErrorCode(error: unknown): LookupErrorCode | null {
   if (!ApiError.isApiError(error)) return null
-  // A token too mangled to validate is a dead link to the viewer.
   if (error.status === 400) return StreamConnectionErrorCodes.NOT_FOUND
   if (error.code && error.code in LOOKUP_ERROR_COPY) return error.code as LookupErrorCode
   return null
@@ -135,7 +135,6 @@ const HOST_ICON_SIZE = 24
 const PARTNER_ICON_SIZE = 16
 const OPTION_ICON_SIZE = 20
 
-/** The icons the accept form draws: the host's, the partners' and each workspace on offer. */
 function acceptFormIconUrls(invite: PendingInvite | null, candidates: Workspace[]): string[] {
   if (!invite) return []
   return [
@@ -166,7 +165,6 @@ export function StreamConnectionAcceptPage() {
   const { token = "" } = useParams<{ token: string }>()
   const { user, loading: authLoading, login } = useAuth()
 
-  // One page shell for every state, so moving between them doesn't replay its entrance.
   return (
     <StandalonePage>
       {!authLoading &&
@@ -186,7 +184,6 @@ export function StreamConnectionAcceptPage() {
   )
 }
 
-/** Mounted only with a session: the workspace list query would otherwise 401 and bounce to login. */
 function SignedInAccept({ token }: { token: string }) {
   const { workspaces, isLoading: workspacesLoading, refetch: refetchWorkspaces } = useWorkspaces()
   const lookup = useQuery({
@@ -208,7 +205,6 @@ function SignedInAccept({ token }: { token: string }) {
 
   if (lookup.isPending || workspacesLoading) return <LoadingInvite />
 
-  // A link that died since it loaded wins over the invite still in the cache.
   const deadCode = lookupErrorCode(lookup.error)
   if (deadCode) {
     const copy = LOOKUP_ERROR_COPY[deadCode]
@@ -220,7 +216,6 @@ function SignedInAccept({ token }: { token: string }) {
     )
   }
 
-  // Any other failed background refetch keeps the invite it already loaded on screen.
   const data = lookup.data
   if (data === undefined) {
     return (
@@ -265,7 +260,6 @@ function SignedInAccept({ token }: { token: string }) {
   }
 
   if (canAccept.some((q) => q.isPending) || !iconsReady) return <LoadingInvite />
-  // A failed check keeps its workspace on offer: the accept itself says what went wrong.
   const acceptable = candidates.filter((_, i) => canAccept[i]?.data !== false)
   if (acceptable.length === 0) {
     return (
@@ -286,12 +280,10 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
   const queryClient = useQueryClient()
   const [workspaceId, setWorkspaceId] = useState(workspaces[0]?.id ?? "")
   const [visibility, setVisibility] = useState<Visibility>("private")
-  // A rechecked workspace can drop out of the list; the picker then asks again rather than picking for the viewer.
   const workspace = workspaces.find((w) => w.id === workspaceId) ?? null
-  const accept = useMutation({
+  const accept = useActionMutation({
     mutationFn: (target: Workspace) => streamConnectionsApi.accept(target.id, { token, visibility }),
-    onSuccess: async (_, target) => {
-      // The accept is the answer; a refetch racing it could show the form or a dead link instead.
+    showResult: async (_, target) => {
       await queryClient.cancelQueries({ queryKey: lookupKey(token) })
       queryClient.setQueryData<StreamConnectionLookupResponse>(lookupKey(token), {
         ...lookup,
@@ -300,11 +292,9 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
         partnerWorkspaceName: target.name,
       })
     },
-    // A link that died while the form was open shows as dead, not as an error under the form.
     onError: () => void queryClient.invalidateQueries({ queryKey: lookupKey(token) }),
   })
   const channel = channelLabel(lookup)
-  // A recheck can drop the workspace that failed from under the selection, and its error with it.
   const acceptError = accept.isError && accept.variables.id === workspace?.id ? accept.error : null
 
   return (

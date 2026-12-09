@@ -16,7 +16,7 @@ describe("slug validation", () => {
         "tech_lead",
         "hello_world",
         "team_alpha-1",
-        "teamx__alerts-info", // consecutive separators allowed
+        "teamx__alerts-info",
         "foo--bar",
         "a__b",
       ]
@@ -28,19 +28,19 @@ describe("slug validation", () => {
 
     test("rejects invalid slugs", () => {
       const invalidSlugs = [
-        "", // empty
-        "123", // starts with number
-        "1abc", // starts with number
-        "-abc", // starts with hyphen
-        "_abc", // starts with underscore
-        "abc-", // ends with hyphen
-        "abc_", // ends with underscore
-        "ABC", // uppercase
-        "aBc", // mixed case
-        "hello.world", // dot
-        "hello world", // space
-        "café", // unicode
-        "a".repeat(SLUG_MAX_LENGTH + 1), // too long
+        "",
+        "123",
+        "1abc",
+        "-abc",
+        "_abc",
+        "abc-",
+        "abc_",
+        "ABC",
+        "aBc",
+        "hello.world",
+        "hello world",
+        "café",
+        "a".repeat(SLUG_MAX_LENGTH + 1),
       ]
 
       for (const slug of invalidSlugs) {

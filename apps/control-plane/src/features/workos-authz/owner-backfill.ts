@@ -6,7 +6,6 @@ import type { AdminActor, WorkosAuthzAdminService } from "./admin-service"
 import { WorkosAuthzRepository } from "./repository"
 
 export interface WorkspaceOwnerBackfillOptions {
-  /** When true, classify candidates but skip the WorkOS mutation. */
   dryRun?: boolean
 }
 
@@ -18,17 +17,6 @@ export interface WorkspaceOwnerBackfillResult {
   errors: Array<{ workspaceId: string; error: string }>
 }
 
-/**
- * One-shot data correction: assign the `owner` role to every workspace creator
- * who isn't already an owner in the WorkOS mirror. Idempotent — re-running
- * after a successful pass reports zero changes.
- *
- * Two paths per candidate:
- * - Mirror has a row at a lower role → `changeRole` (preserves membership id)
- * - Mirror has no row at all → `assignRole` (creates a fresh membership)
- *
- * The mirror catches up asynchronously through the regular event poller.
- */
 export class WorkspaceOwnerBackfill {
   constructor(
     private pool: Pool,

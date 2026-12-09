@@ -1,7 +1,3 @@
--- Projection index behind the "In this stream" panel: one row per
--- (message x artifact) occurrence — links, media, files, memos, delegations,
--- threads — ordered by the SOURCE MESSAGE's created_at. Display data is joined
--- live at read; `detail` carries only what has no home row.
 
 CREATE TABLE stream_context_items (
   id                TEXT PRIMARY KEY,

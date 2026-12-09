@@ -163,7 +163,6 @@ describe("ScratchpadItem", () => {
     await waitFor(() => {
       expect(archiveStream).toHaveBeenCalledWith("stream_scratchpad_1")
     })
-    // URL should not have changed since no navigation happens on archive
     expect(screen.getByTestId("location").textContent).toBe(initialPath)
   })
 
@@ -246,7 +245,6 @@ describe("ScratchpadItem", () => {
     expect(screen.getByText("Not on the board")).toBeInTheDocument()
     expect(screen.getByLabelText("Encrypted scratchpad")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /board filter/ })).not.toBeInTheDocument()
-    // Escape hatch stays; scope verbs don't apply to an off-board stream.
     expect(screen.getByText("Open timeline")).toBeInTheDocument()
     expect(screen.queryByText("Add to filter")).not.toBeInTheDocument()
   })
@@ -287,7 +285,6 @@ describe("ScratchpadItem", () => {
 
     const avatarRow = screen.getByText("Notes").parentElement!.parentElement!.parentElement!
     expect(avatarRow).toHaveClass("opacity-60")
-    // The mocked row menu also renders a text "Settle"; the row button is the icon-only one.
     const rowButtons = screen.getAllByRole("button", { name: "Settle" }).filter((button) => button.textContent === "")
     expect(rowButtons).toHaveLength(1)
   })

@@ -5,8 +5,6 @@ import { ZOOM_MIN, ZOOM_MAX } from "@/hooks/use-zoom-pan"
 import { cn } from "@/lib/utils"
 
 interface ZoomControlsProps {
-  /** Subscribe to scale updates. Returns an unsubscribe fn. The component owns
-   *  its scale state locally so 60fps pinch updates don't re-render the gallery. */
   subscribeScale: (cb: (scale: number) => void) => () => void
   onZoomIn: () => void
   onZoomOut: () => void

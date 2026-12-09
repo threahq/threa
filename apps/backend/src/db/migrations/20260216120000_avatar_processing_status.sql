@@ -1,4 +1,3 @@
--- Avatar upload tracking table (INV-57: processing state separate from domain entity)
 CREATE TABLE avatar_uploads (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,

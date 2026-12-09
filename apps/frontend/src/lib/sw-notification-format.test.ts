@@ -146,7 +146,6 @@ describe("formatBody", () => {
     const longPreview = "a".repeat(100)
     const messages: NotificationMessage[] = [{ authorName: "Alice", contentPreview: longPreview }]
     const body = formatBody(messages)
-    // "Alice: " + 79 chars + "…" = within limit
     expect(body).toBe(`Alice: ${"a".repeat(79)}…`)
   })
 

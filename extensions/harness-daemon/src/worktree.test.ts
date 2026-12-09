@@ -24,12 +24,6 @@ test("the planned path is the sibling of the repo, named for the agent", () => {
   )
 })
 
-/**
- * The mint records this path before the directory exists, and every later reader
- * resolves the directory that does exist. Canonicalizing the whole path would
- * throw on the absent leaf and fall back to the raw one, so the two would never
- * compare equal on a machine whose checkout sits behind a symlink.
- */
 test("a repo reached through a symlink plans the resolved path, not the link path", () => {
   mkdirSync(join(root, "real", "threa"), { recursive: true })
   symlinkSync(join(root, "real"), join(root, "link"))
@@ -122,8 +116,6 @@ test("a layout that escapes the repo's parent is refused before anything is crea
 })
 
 test("a teardown that ignores SIGTERM is still killed, and reported", () => {
-  // spawnSync's timeout signals but does not escalate, so without killSignal a
-  // command that traps TERM holds `resume-active.lock` for as long as it likes.
   const dir = join(root, "trap")
   mkdirSync(dir, { recursive: true })
 

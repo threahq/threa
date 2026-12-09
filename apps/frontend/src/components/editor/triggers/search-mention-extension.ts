@@ -1,10 +1,3 @@
-/**
- * TipTap extension for @mentions in search mode.
- * Shows user/persona suggestions when user types @.
- *
- * Unlike the regular MentionExtension, this inserts plain text, not a styled node.
- * This is used in the search editor where mentions are search terms, not rich formatting.
- */
 import { Extension } from "@tiptap/core"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"

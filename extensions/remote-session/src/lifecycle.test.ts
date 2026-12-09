@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { type LifecycleProcess, wireLifecycle } from "./lifecycle"
 
-/** A fake `process` that records exits and lets a test emit signals / stdin events. */
 function makeHost() {
   const listeners = new Map<string, ((arg?: unknown) => void)[]>()
   const stdinListeners = new Map<string, ((arg?: unknown) => void)[]>()

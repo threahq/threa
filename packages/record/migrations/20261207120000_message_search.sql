@@ -1,4 +1,3 @@
--- Message search for a host that is not Threa. schema-agreement.test.ts holds every column and the index equal to Threa's.
 ALTER TABLE messages ADD COLUMN search_config TEXT;
 ALTER TABLE messages ADD COLUMN search_vector tsvector
   GENERATED ALWAYS AS (to_tsvector(text_search_config(search_config), content_markdown)) STORED;

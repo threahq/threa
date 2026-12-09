@@ -274,11 +274,6 @@ describe("LLMBoundaryExtractor", () => {
     })
   })
 
-  // The rules block is ~3k tokens and identical on every call across every
-  // workspace, so it is worth caching — but a provider only caches the span
-  // before the first difference. Any per-call value that leaks into the system
-  // message truncates that span to nothing and silently restores full price on
-  // ~1k calls a month.
   describe("cacheable prefix", () => {
     test("keeps every per-call value out of the system message", async () => {
       const context = createMockContext({ streamType: "dm" })
@@ -297,17 +292,13 @@ describe("LLMBoundaryExtractor", () => {
       const systemPrompt = messages.find((m) => m.role === "system")?.content ?? ""
       const userPrompt = messages.find((m) => m.role === "user")?.content ?? ""
 
-      // Nothing from this call's data may appear in the cached half.
       expect(systemPrompt).not.toContain(context.newMessage.contentMarkdown)
       expect(systemPrompt).not.toContain(context.newMessage.id)
       for (const conversation of context.activeConversations) {
         expect(systemPrompt).not.toContain(conversation.id)
       }
-      // …and it all has to be in the half that follows.
       expect(userPrompt).toContain(context.newMessage.contentMarkdown)
 
-      // (Length and placeholder checks run against the real constants below —
-      // this resolver is a stub, so its systemPrompt says nothing about prod.)
       expect(systemPrompt).toBeTruthy()
     })
   })
@@ -346,7 +337,6 @@ describe("LLMBoundaryExtractor.splitConversation", () => {
       value: {
         groups: [
           { title: "A", summary: null, messageIds: ["m1", "m2", "ghost"] },
-          // m2 repeated (first group wins); m5 unknown; m3 legitimately in B.
           { title: "B", summary: null, messageIds: ["m2", "m3", "m5"] },
         ],
         confidence: 0.7,
@@ -356,14 +346,11 @@ describe("LLMBoundaryExtractor.splitConversation", () => {
       usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
     })
 
-    // m4 is never mentioned by the model → swept into the largest group.
     const result = await extractor.splitConversation(splitContext(["m1", "m2", "m3", "m4"]))
 
     const allAssigned = result.groups.flatMap((g) => g.messageIds).sort()
     expect(allAssigned).toEqual(["m1", "m2", "m3", "m4"])
-    // No id appears twice; no unknown id survives.
     expect(new Set(allAssigned).size).toBe(4)
-    // Largest group ("A": m1,m2 + swept m4) leads.
     expect(result.groups[0].messageIds).toContain("m4")
   })
 

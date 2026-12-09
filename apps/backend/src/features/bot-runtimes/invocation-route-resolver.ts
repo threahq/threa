@@ -1,4 +1,5 @@
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
+// oxlint-disable-next-line threa/mention-identity-by-id -- slugs ride along as display-only mentionedActorSlugs; routing keys on collectMentionActorRefs
 import { collectMentionActorRefs, collectMentionSlugs } from "@threahq/prosemirror"
 import {
   AuthorTypes,
@@ -30,7 +31,6 @@ export interface CanonicalInvocationRoute {
   rootStreamId: string
   activeStreamId: string
   responseStreamId: string
-  /** Set when the reply belongs in a thread on this message that does not exist yet; reconcile creates it. */
   replyThreadAnchorId: string | null
   authorUserId: string
   mentionedActorSlugs: string[]
@@ -56,12 +56,6 @@ export interface EditedSourceContext {
   currentRevision: number
 }
 
-/**
- * Frames a source edit that landed after the actor already completed a turn on
- * it. The invocation is a fresh turn, so the runtime session still carries the
- * previous answer — this only supplies what the edit changed and leaves the
- * decision to the agent.
- */
 export function buildEditedSourcePrompt(prompt: string, edit: EditedSourceContext): string {
   const previous = edit.previousMarkdown
     .split("\n")
@@ -104,12 +98,6 @@ async function allows(db: Querier, source: InvocationSourceState, stream: Stream
   return false
 }
 
-/**
- * Prompt framing lives here rather than at the reconcile call site because the
- * claim path re-resolves routes and overwrites `prompt_markdown` with what this
- * returns — anything added downstream of it is discarded before the runtime
- * reads the turn.
- */
 export async function resolveCanonicalInvocationRoutes(
   db: Querier,
   source: InvocationSourceState
@@ -117,12 +105,6 @@ export async function resolveCanonicalInvocationRoutes(
   return applyEditedSourceFraming(db, source, await resolveRoutes(db, source))
 }
 
-/**
- * Per-actor framing for an edit that landed after that actor already completed
- * a turn on this source. `message_versions` holds the text of each superseded
- * revision, so the completed turn's revision resolves to exactly what that
- * actor was answering.
- */
 async function applyEditedSourceFraming(
   db: Querier,
   source: InvocationSourceState,
@@ -173,9 +155,6 @@ async function applyEditedSourceFraming(
 
 async function resolveRoutes(db: Querier, source: InvocationSourceState): Promise<CanonicalInvocationRoute[]> {
   if (source.deleted || source.authorType === AuthorTypes.SYSTEM) return []
-  // A message the command dispatcher wrote for a typed slash command: the dispatch
-  // already made the invocation that runs it, and a route here would hand the
-  // runtime the same text a second time as an ordinary turn.
   if (source.metadata[MESSAGE_METADATA_COMMAND_KEY]) return []
   const stream = await StreamRepository.findById(db, source.workspaceId, source.streamId)
   if (!stream) return []
@@ -266,13 +245,6 @@ async function resolveRoutes(db: Querier, source: InvocationSourceState): Promis
   return routes
 }
 
-/**
- * A session in thread reply mode, or any message typed through `/thread`, gets
- * its answer to a message posted at the scratchpad root in the thread anchored
- * on that message. Claim re-resolves routes and
- * compares `responseStreamId`, so once reconcile has created the thread this
- * must find it and return its id.
- */
 async function resolveReplyStream(
   db: Querier,
   source: InvocationSourceState,

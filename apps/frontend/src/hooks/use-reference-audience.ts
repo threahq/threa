@@ -25,10 +25,6 @@ const EMPTY_AUDIENCES: ReferenceAudience[] = []
 const NO_SENT_REFERENCES: ReadonlySet<string> = new Set()
 const SETTLE_TIMEOUT_MS = 1500
 
-/**
- * E2E streams never ask: listing their reference ids to the server would leak
- * what the sealed body points at. An unresolved stream may still turn out E2E.
- */
 export function referenceAudienceTargetFor(
   streamId: string,
   stream: { e2eEnabled?: boolean } | undefined
@@ -73,12 +69,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 export interface ReferenceAudienceResult {
   sendWarning: ComposerSendWarning | null
   audienceByStreamId: Map<string, ReferenceAudience>
-  /**
-   * Present while the answer for exactly these refs is still in flight: resolves
-   * to the settled warning, or null when the lookup fails or outlasts the wait.
-   */
   awaitSendWarning: (() => Promise<ComposerSendWarning | null>) | null
-  /** `referenceKeyOf` for every ref `previousContent` already sent; the alternative leaves them as they are. */
   sentReferenceKeys: ReadonlySet<string>
 }
 
@@ -91,7 +82,6 @@ export function useReferenceAudience({
   workspaceId: string
   target: ReferenceAudienceTarget | null
   content: JSONContent
-  /** What an edit started from: its refs were already sent here, so they tint but never ask again. */
   previousContent?: JSONContent
 }): ReferenceAudienceResult {
   const messageService = useMessageService()
@@ -122,15 +112,12 @@ export function useReferenceAudience({
     queryKey,
     queryFn,
     enabled,
-    // A different target has different readers; only edits on the same target keep the last answer showing.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === targetKey ? keepPreviousData(previous) : undefined,
   })
 
   const audiences = enabled ? (data?.audiences ?? EMPTY_AUDIENCES) : EMPTY_AUDIENCES
   const audienceByStreamId = useMemo(() => exposingAudiences(audiences), [audiences])
-  // Consent may only be claimed for an answer about exactly these refs: a
-  // placeholder or truncated answer knows nothing about the newest share.
   const answered = isSuccess && !isPlaceholderData
   const settled = answered && !truncated
   const sendWarning = useMemo(

@@ -17,23 +17,11 @@ import { useAsideDraftSurface } from "./use-aside-draft-surface"
 interface AsidePaneProps {
   workspaceId: string
   asideId: string
-  /** The stream the aside sits beside — the hand-off's destination. */
   hostStreamId: string
-  /** The draft scope a hand-off files into (`OpenAsideState.originScope`). */
   originScope: string
-  /** Whether the conversation's composer takes focus on mount. */
   autoFocus: boolean
 }
 
-/**
- * The aside on a phone: one thing at a time, under its own header. Either the
- * conversation with Ariadne — the drafts folded into a tray above it — or one
- * draft, open for writing, with the whole sheet to itself.
- *
- * Not both: a phone sheet split between a draft and a timeline gives each half
- * a few lines and a keyboard takes what is left, so neither is usable. The
- * column stacks them because it has the height to; this doesn't.
- */
 export function AsidePane({ workspaceId, asideId, hostStreamId, originScope, autoFocus }: AsidePaneProps) {
   const draftSurface = useAsideDraftSurface({ workspaceId, asideId, hostStreamId, originScope })
   const streams = useWorkspaceStreams(workspaceId)

@@ -1,11 +1,3 @@
-// A mention-driven bot: any runtime kind (here `custom`) can claim the work
-// Threa creates when someone @mentions the bot, do it, and reply.
-//
-//   THREA_WORKSPACE_ID=ws_… THREA_API_KEY=threa_bk_… bun examples/mention-bot.ts
-//
-// The socket delivers "work is claimable" nudges and carries presence and claim
-// renewals; the claim, the reply, and the poll backstop are plain HTTP.
-
 import { BotRuntimeTransport } from "@threahq/bot-runtime-client"
 import { ThreaClient } from "@threahq/remote-session"
 
@@ -48,9 +40,6 @@ async function drain(): Promise<void> {
       })
       if (!invocation) return
       await presence("busy")
-      // Renew while working so a slow answer never loses the claim. If the
-      // server says the claim is gone, or has not confirmed the lease for long
-      // enough that it may have expired, the reply has nowhere to land.
       let claimLost = false
       let leaseConfirmedAt = Date.now()
       const renew = setInterval(async () => {
@@ -87,15 +76,12 @@ async function drain(): Promise<void> {
       }
     }
   } catch (error) {
-    // A transient claim failure is logged; the socket nudge or the backstop
-    // poll runs the loop again. Nothing here should end the process.
     console.error(`[bot] claim loop: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     draining = false
   }
 }
 
-// Replace with your agent.
 async function answer(prompt: string): Promise<string> {
   return `You said: ${prompt}`
 }

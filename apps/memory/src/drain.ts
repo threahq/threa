@@ -17,11 +17,6 @@ interface PendingItem {
   failedAttempts: number
 }
 
-/**
- * Runs the pipeline to rest: outbox listeners caught up, pipeline queues empty, then a memo batch run by hand for
- * every stream with pending items, skipping the batch check's quiet and cap gates, repeated while a round moves an
- * item. Throws, naming the items, when a round leaves pending items it could not move.
- */
 export function createDrain(deps: {
   pool: Pool
   listenerIds: string[]
@@ -30,10 +25,9 @@ export function createDrain(deps: {
 }): (options?: { timeoutMs?: number }) => Promise<void> {
   const { pool, listenerIds, queueNames, memoService } = deps
 
-  // One statement reads one snapshot, so work handed from the outbox to the queue is always visible on one side.
   const isIdle = async (): Promise<boolean> => {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- drain waits for the whole pipeline, every workspace's jobs
     const result = await pool.query<{ busy: boolean }>(sql`
+      -- threa:cross-workspace q -- drain waits for the whole pipeline, every workspace's jobs
       SELECT EXISTS (
         SELECT 1 FROM outbox_listeners l JOIN outbox o ON o.id > l.last_processed_id
         WHERE l.listener_id = ANY(${listenerIds}) AND NOT l.processed_ids ? o.id::text
@@ -47,8 +41,8 @@ export function createDrain(deps: {
   }
 
   const pendingItems = async (): Promise<Map<string, PendingItem>> => {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- drain runs every workspace's batches, so it reads all their items
     const result = await pool.query<PendingItemRow>(sql`
+      -- threa:cross-workspace memo_pending_items -- drain runs every workspace's batches, so it reads all their items
       SELECT id, workspace_id, stream_id, failed_attempts FROM memo_pending_items WHERE processed_at IS NULL
     `)
     return new Map(

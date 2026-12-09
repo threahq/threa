@@ -1,5 +1,3 @@
--- Push notification subscriptions (Web Push API)
--- Each row represents one browser/device subscription for a user.
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id           TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,

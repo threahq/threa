@@ -1,15 +1,8 @@
 import { NO_CAPTURE, type PerfCaptureLike } from "./capture"
 import { startStorageProbe } from "./storage-probe"
 
-// 25ms is ~1.5 missed frames at 60Hz: real misses record, per-frame jitter does
-// not. The distribution is censored below this floor — the reproduction matrix
-// states its frame-gap targets in these terms.
 const FRAME_GAP_THRESHOLD_MS = 25
 
-/**
- * Only durations are read off browser performance entries. Names, target
- * selectors, and URLs stay in the browser — a capture carries numbers.
- */
 export function startObservers(capture: PerfCaptureLike): () => void {
   if (capture === NO_CAPTURE) return () => {}
   if (typeof window === "undefined") return () => {}
@@ -22,15 +15,9 @@ export function startObservers(capture: PerfCaptureLike): () => void {
         const observer = new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) capture.mark(mark, entry.duration)
         })
-        // durationThreshold applies to "event" only (16 is the API minimum;
-        // the default 104 would sit above the INP target this exists to verify).
-        // NOT buffered: the browser's own entry buffer predates arming, and a
-        // consent-armed capture must never import pre-consent activity.
         observer.observe({ type, durationThreshold: 16 } as PerformanceObserverInit)
         observers.push(observer)
-      } catch {
-        // Entry type unsupported in this browser — the other observers still run.
-      }
+      } catch {}
     }
     observe("longtask", "observer.longTask")
     observe("event", "observer.eventDuration")
@@ -39,8 +26,6 @@ export function startObservers(capture: PerfCaptureLike): () => void {
   let frameHandle: number | null = null
   let lastFrameAt: number | null = null
 
-  // A hidden tab suspends/throttles rAF; those pauses are not jank. Reset the
-  // baseline on visibility changes so the first frame back records nothing.
   const onVisibility = () => {
     lastFrameAt = null
   }

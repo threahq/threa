@@ -1,26 +1,3 @@
-/**
- * Half B / CF-4 — simulcast / layered-forwarding request shape (answers
- * CLOUDFLARE_API.md Q4, Q5).
- *
- * The plan flags simulcast as decisive for free per-receiver adaptation. This
- * probe creates a session and issues `tracks/new` publish variants carrying
- * candidate simulcast / layer fields to observe WHICH shape CF accepts and what
- * it echoes back per track:
- *   - a plain single-encoding local track (baseline),
- *   - a track declaring `simulcast`/`encodings` layers (the shape RFC / other
- *     SFUs use),
- *   - the documented optional `bidirectionalMediaStream` / `autoDiscover` flags (Q5).
- * It records CF's response `tracks[]` fields + any error codes rather than
- * asserting — the goal is to PIN the accepted contract, not to pass/fail.
- *
- * NOTE: publishing real layers needs a real SDP offer with matching m-lines; a
- * fully faithful probe runs from cf-2's browser peer (which produces real SDP).
- * This script sends structurally-valid-but-medialess offers to capture the API's
- * validation surface; the browser-driven confirmation is cf-2.
- *
- * BLOCKED without a CF dev app — see cf-env.ts.
- */
-
 import { requireCfCreds, makeLiveCf, cfFetch } from "./cf-env"
 
 const MINIMAL_OFFER =

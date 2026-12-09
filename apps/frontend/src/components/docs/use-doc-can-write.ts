@@ -2,6 +2,7 @@ import { useCallback } from "react"
 import { StreamTypes, isOpenVisibility, isTopLevelDoc, type StreamType } from "@threahq/types"
 import { useEffectiveArchived, useLandJoinedMembership, useWorkspaceUserId } from "@/hooks"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
+import { findDmPeerUserId } from "@/lib/streams"
 import {
   useWorkspaceDmPeers,
   useWorkspaceStreamMembership,
@@ -20,10 +21,6 @@ interface DocCandidate {
 
 const pickDocJoinRow = (row: CachedStream) => row
 
-/**
- * Whether the viewer may write under a root stream, archive aside: a member of it, not a shared or
- * disconnected copy, and not a DM the guest DM policy closed. Null while the viewer's identity is still loading.
- */
 export function useRootWriteAccess(workspaceId: string, rootStreamId: string | null): boolean | null {
   const viewerUserId = useWorkspaceUserId(workspaceId)
   const selectRootIsCopy = useCallback(
@@ -40,14 +37,10 @@ export function useRootWriteAccess(workspaceId: string, rootStreamId: string | n
   if (!viewerUserId) return null
   if (!rootStreamId || membership === undefined) return false
   if (rootIsCopy) return false
-  const dmPeerUserId = dmPeers.find((peer) => peer.streamId === rootStreamId)?.userId
+  const dmPeerUserId = findDmPeerUserId(rootStreamId, dmPeers)
   return dmPeerUserId === undefined || guestDmOpen([dmPeerUserId])
 }
 
-/**
- * A hosted doc has no members of its own: it is writable by whoever may write under its root. A top-level doc is
- * its own root, written by its members. Either way only while nothing above it is archived; null while unresolved.
- */
 export function useDocCanWrite(workspaceId: string, stream: DocCandidate | null | undefined): boolean | null {
   const doc = stream?.type === StreamTypes.DOC ? stream : null
   const rootAccess = useRootWriteAccess(workspaceId, doc ? (doc.rootStreamId ?? doc.id) : null)

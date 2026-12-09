@@ -13,26 +13,8 @@ const DEFAULT_CONFIG = {
   intervalMs: 15_000,
 }
 
-/** The bare workspace room (`ws:<id>`), not its `:stream:`/`:user:` subrooms. */
 const WORKSPACE_ROOM_PATTERN = /^ws:([^:]+)$/
 
-/**
- * Periodically broadcasts each workspace's sync-log head to its workspace
- * room (`sync:heartbeat`), so active-mode clients can detect a dropped emit
- * by comparing the head against their cursor position and trigger catch-up —
- * without waiting for a reconnect/resume.
- *
- * Deliberately NOT an outbox event (INV-4 governs domain state changes): the
- * heartbeat carries no state — it is a derived `MAX` over the very log whose
- * head it reports, idempotent and periodic, so logging it would advance the
- * head it measures.
- *
- * Emits with the `local` flag: the Socket.io Postgres adapter fans a plain
- * room emit out through every backend instance, and each instance runs its
- * own ticker for its own sockets — without `local`, N instances would deliver
- * N copies per interval. `adapter.rooms` is node-local, so the room scan and
- * the emit cover exactly this instance's connections.
- */
 export class SyncHeartbeatWorker {
   private readonly pool: Pool
   private readonly io: Server
@@ -59,7 +41,6 @@ export class SyncHeartbeatWorker {
     logger.info("SyncHeartbeatWorker stopped")
   }
 
-  /** One heartbeat pass; the ticker calls this on its interval. */
   async tickOnce(): Promise<void> {
     try {
       const workspaceIds: string[] = []
@@ -77,15 +58,11 @@ export class SyncHeartbeatWorker {
       for (const workspaceId of workspaceIds) {
         const payload: SyncHeartbeatPayload = {
           workspaceId,
-          // A workspace absent from sync_log has head 0; no client position
-          // sits below 0, so the emit is a harmless no-op compare.
           head: (heads.get(workspaceId) ?? 0n).toString(),
         }
         this.io.local.to(`ws:${workspaceId}`).emit("sync:heartbeat", payload)
       }
     } catch (err) {
-      // Next tick retries with a fresh head; detection latency degrades,
-      // correctness doesn't — catch-up triggers on the following heartbeat.
       logger.error({ err }, "sync heartbeat tick failed")
     }
   }

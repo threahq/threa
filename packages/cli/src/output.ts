@@ -25,7 +25,7 @@ export interface CommandContext {
   resolver: RefResolver
   config: ThreaConfig
   tokenStore: TokenStore
-  /** Reads piped stdin for a `-` content arg. Injectable so tests feed content without a real pipe. */
+  /** Reads piped stdin for a `-` content arg. */
   readStdin: () => Promise<string>
   /** Opens and seals end-to-end-encrypted bodies with the key this machine holds. */
   sealed: (choice: KeyStoreChoice) => SealedStreams
@@ -41,13 +41,13 @@ export interface CommandSpec<C = CommandContext> {
   options: ParseOptions
   /** `mcp serve` runs a long-lived server the run() seam cannot buffer. */
   serve?: boolean
-  /** Command needs no workspace config (no API calls) — run() skips loadConfig. */
+  /** run() skips loadConfig; the command makes no API calls. */
   noConfig?: boolean
   run(ctx: C, positionals: string[], values: Record<string, unknown>): Promise<unknown>
   render?(payload: unknown): string
 }
 
-/** One verb under a noun (`threa <noun> <verb>`): its own flags, help, and run. */
+/** One verb under a noun: `threa <noun> <verb>`. */
 export interface VerbSpec<C = CommandContext> {
   name: string
   summary: string
@@ -81,10 +81,7 @@ export function usageErrorText(error: UsageError, fallbackHint?: string): string
   return stderrJson({ code: error.code, message: error.message, ...(hint === undefined ? {} : { hint }) })
 }
 
-/**
- * Parses one command's flags and runs it: help, serve and no-config leaves short-circuit before `connect`
- * builds the command's context. Exit 2 for a UsageError (bad flags or config), 1 for anything else.
- */
+/** Exit 2 for a UsageError (bad flags or config), 1 for anything else. Help, serve and no-config leaves skip `connect`. */
 export async function runLeaf<C>(
   leaf: CommandSpec<C> | VerbSpec<C>,
   args: string[],
@@ -164,12 +161,7 @@ const GLOBAL_OPTIONS: ParseOptions = {
   help: { type: "boolean", short: "h" },
 }
 
-/**
- * Pulls the position-independent output flags (`--json`, `-o/--output json|text`)
- * out of argv before command routing, so `threa --json streams list` works the
- * same as `threa streams list --json`. Everything after a literal `--` is left
- * untouched. Later flags win when both forms appear.
- */
+/** Pulls `--json` and `-o/--output json|text` from any position in argv. Arguments after `--` are untouched; the later flag wins. */
 export function extractOutputMode(argv: string[]): { argv: string[]; mode?: OutputMode } {
   const rest: string[] = []
   let mode: OutputMode | undefined

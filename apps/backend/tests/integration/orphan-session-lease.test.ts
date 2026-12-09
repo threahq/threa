@@ -1,14 +1,11 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { setupTestDatabase, withTransaction } from "./setup"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-/**
- * A bot invocation's session shares its id, and claim renewal is the runtime's
- * liveness signal: a stale heartbeat under a live lease is not an orphan.
- */
 describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
   let pool: Pool
   const ws = workspaceId()
@@ -40,25 +37,27 @@ describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
   })
 
   async function seedClaimedInvocation(id: string): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId: messageId(),
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId: botId,
-      trigger: "active-scratchpad",
-      requiredCapability: "active-scratchpad",
-      promptMarkdown: "prompt",
-      sourceMessageRevision: 0,
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId: messageId(),
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId: botId,
+        trigger: "active-scratchpad",
+        requiredCapability: "active-scratchpad",
+        promptMarkdown: "prompt",
+        sourceMessageRevision: 0,
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
     const claimed = await BotInvocationRepository.claimOne(pool, {
       workspaceId: ws,
       botId,
@@ -79,7 +78,7 @@ describe("AgentSessionRepository.findOrphaned with a live claim lease", () => {
       streamId: stream,
       personaId: botId,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: null,
     })
     await pool.query("UPDATE agent_sessions SET heartbeat_at = NOW() - INTERVAL '5 minutes' WHERE id = $1", [id])

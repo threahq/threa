@@ -7,11 +7,6 @@ import { sharedMessageSlotKey, type SharedMessageSlot, type SlotMap } from "@thr
 import { useStreamSlots } from "@/hooks/use-stream-slots"
 import { SlotsProvider, useSharedMessageSlot } from "./context"
 
-// Render read model (Amendment A3/A6): slots are seeded ONLY in db.slots — no
-// TanStack carrier anywhere — and reach the consumer through the live
-// `useStreamSlots` read + `SlotsProvider`. Mirrors stream-content's wiring,
-// including the `{ ...parentSlots, ...currentSlots }` precedence.
-
 function okSlot(messageId: string, contentMarkdown: string): SharedMessageSlot {
   return {
     type: "sharedMessage",
@@ -76,14 +71,11 @@ describe("slot render integration (real Dexie)", () => {
 
     await waitFor(() => expect(screen.getByTestId("slot-msg_1")).toHaveTextContent("original"))
 
-    // A socket/bootstrap write to db.slots re-renders the card in place.
     await act(() => seed("stream_current", "msg_1", "updated"))
     await waitFor(() => expect(screen.getByTestId("slot-msg_1")).toHaveTextContent("updated"))
   })
 
   it("current-stream rows override the parent fallback on a key collision", async () => {
-    // The parent anchor's pointer and a current-stream pointer reference the
-    // same source; current wins because the provider renders current events.
     await seed("stream_parent", "msg_shared", "from parent")
     await seed("stream_current", "msg_shared", "from current")
 

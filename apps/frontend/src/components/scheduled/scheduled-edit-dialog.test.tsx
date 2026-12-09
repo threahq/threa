@@ -16,11 +16,18 @@ import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as editorModule from "@/components/editor"
 import { ScheduledEditDialog } from "./scheduled-edit-dialog"
 
-const MockRichEditor = forwardRef(function MockRichEditor() {
-  return <div data-testid="scheduled-rich-editor" />
+const TYPED_DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "typed draft" }] }] }
+
+const MockRichEditor = forwardRef(function MockRichEditor({ onChange }: { onChange: (doc: typeof TYPED_DOC) => void }) {
+  return (
+    <div data-testid="scheduled-rich-editor">
+      <button type="button" onClick={() => onChange(TYPED_DOC)}>
+        Type draft
+      </button>
+    </div>
+  )
 })
 
-/** Times are relative to the render, so a slow import can't leave the send time already past. */
 function scheduledMessage(): ScheduledMessageView {
   return {
     id: "sched_local_test",
@@ -204,7 +211,6 @@ describe("ScheduledEditDialog audience question", () => {
     await waitFor(() => expect(screen.queryByTestId("send-ask")).toBeNull(), { timeout: 3000 })
   })
 
-  /** The audience lookup stays pending until `resolveReveal`, and the clock can be moved past the send time. */
   function renderPendingLookup() {
     vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
     let settle: (value: ComposerSendWarning | null) => void = () => {}
@@ -250,6 +256,34 @@ describe("ScheduledEditDialog audience question", () => {
     expect({ asked: screen.queryByTestId("send-ask"), updates: update.mock.calls.length }).toEqual({
       asked: null,
       updates: 0,
+    })
+  })
+})
+
+describe("ScheduledEditDialog concurrent update", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it("should save with the version captured at open and keep the typed draft when a socket update replaces the row", async () => {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
+    const update = vi.fn().mockResolvedValue({ ...scheduledMessage(), id: "sched_server_test", version: 3 })
+    mockDialogDeps({ update })
+    const opened = { ...scheduledMessage(), id: "sched_server_test", version: 1 }
+    const { rerender } = render(<ScheduledEditDialog workspaceId="workspace-1" scheduled={opened} onClose={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
+    const fromAnotherDevice = {
+      ...opened,
+      version: 2,
+      contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "other device" }] }] },
+    }
+    rerender(<ScheduledEditDialog workspaceId="workspace-1" scheduled={fromAnotherDevice} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    const [{ input }] = update.mock.calls[0]
+    expect({ expectedVersion: input.expectedVersion, contentJson: input.contentJson }).toEqual({
+      expectedVersion: 1,
+      contentJson: TYPED_DOC,
     })
   })
 })

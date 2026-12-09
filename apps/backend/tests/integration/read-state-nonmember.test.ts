@@ -11,11 +11,6 @@ import {
 import { EventService } from "../../src/features/messaging"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 
-/**
- * The non-member unlock against a real database: read state is user-anchored,
- * not membership-gated (INV-62) — access-only viewers get the same watermark
- * semantics as members, and `stream_members` is NEVER upserted on a read.
- */
 describe("read state — non-member unlock", () => {
   let pool: Pool
   let streamService: StreamService
@@ -88,19 +83,16 @@ describe("read state — non-member unlock", () => {
       const wid = workspaceId()
       const sid = streamId()
       const author = userId()
-      const viewer = userId() // access-without-membership (INV-62 thread viewer)
+      const viewer = userId()
       await seedChannel(wid, sid, author)
       await sendMessages(wid, sid, author, 3)
       const events = await StreamEventRepository.list(pool, wid, sid)
 
-      // The viewer has NO stream_members row — only their own read-state row,
-      // advanced through the second event (sequence-resolved in SQL).
       await ReadStateRepository.advance(pool, wid, sid, viewer, events[1].id, { holdInInbox: false })
 
       const readThrough = await usersReadThroughEffective(pool, wid, sid, [viewer], events[1].sequence)
       expect(readThrough).toEqual(new Set([viewer]))
 
-      // A row below the target sequence does not qualify.
       const fresh = userId()
       await ReadStateRepository.advance(pool, wid, sid, fresh, events[0].id, { holdInInbox: false })
       const notYet = await usersReadThroughEffective(pool, wid, sid, [fresh], events[1].sequence)
@@ -116,9 +108,6 @@ describe("read state — non-member unlock", () => {
       await sendMessages(wid, sid, author, 2)
       const events = await StreamEventRepository.list(pool, wid, sid)
 
-      // A foreign stream whose second event sits at/above the target sequence —
-      // the shape a corrupt frontier takes when it points outside the user's own
-      // stream.
       const foreignWid = workspaceId()
       const foreignSid = streamId()
       await seedChannel(foreignWid, foreignSid, author)
@@ -126,17 +115,11 @@ describe("read state — non-member unlock", () => {
       const foreignEvents = await StreamEventRepository.list(pool, foreignWid, foreignSid)
 
       await StreamMemberRepository.insert(pool, wid, sid, member)
-      // Corrupt the frontier directly (bypassing validation) to reference the
-      // foreign-stream event id.
       await pool.query(
         `INSERT INTO stream_read_state (workspace_id, stream_id, user_id, last_read_event_id) VALUES ($1, $2, $3, $4)`,
         [wid, sid, member, foreignEvents[1].id]
       )
 
-      // The born-read query binds the watermark event to the frontier's OWN stream
-      // (se.stream_id = rs.stream_id) — the foreign event resolves it to no
-      // sequence, so the member is NOT born-read despite the foreign sequence
-      // sitting past the target. Without the binding this row would falsely qualify.
       const readThrough = await usersReadThroughEffective(pool, wid, sid, [member], events[1].sequence)
       expect(readThrough).toEqual(new Set())
     })
@@ -190,8 +173,6 @@ describe("read state — non-member unlock", () => {
 
       const row = await ReadStateRepository.get(pool, wid, sid, viewer)
       expect(row?.lastReadEventId).toBe(events[2].id)
-      // Both writes emit author-scoped stream:read; the stale one carries the
-      // post-write frontier, not the regressed event.
       const emitted = await outboxFor("stream:read", sid)
       expect(emitted.map((p) => p.lastReadEventId)).toEqual([events[2].id, events[2].id])
     })
@@ -244,7 +225,6 @@ describe("read state — non-member unlock", () => {
       const events = await StreamEventRepository.list(pool, wid, sid)
       const foreign = await StreamEventRepository.list(pool, wid, otherSid)
 
-      // Seed a real frontier first: the no-op must leave it exactly where it was.
       await streamService.markAsRead(wid, sid, viewer, events[0].id)
 
       const unknown = await streamService.markAsRead(wid, sid, viewer, "event_does_not_exist")
@@ -266,7 +246,6 @@ describe("read state — non-member unlock", () => {
       })
       const row = await ReadStateRepository.get(pool, wid, sid, viewer)
       expect(row?.lastReadEventId).toBe(events[0].id)
-      // Only the seeding read emitted — neither no-op did.
       expect((await outboxFor("stream:read", sid)).map((p) => p.lastReadEventId)).toEqual([events[0].id])
     })
   })

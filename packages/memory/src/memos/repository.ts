@@ -1,5 +1,5 @@
 import type { QueryConfig } from "pg"
-import { composeSql, sql, type Querier } from "@threahq/backend-common"
+import { advisoryXactLock, composeSql, sql, type Querier } from "@threahq/backend-common"
 import type { MemoryQueryHost } from "../host"
 import { memoAudienceVisibleSql, type MemoAudience } from "./audience"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
@@ -11,33 +11,24 @@ import {
   MEMO_BOOST_DEFAULT,
 } from "./config"
 
-/** The text memo full-text search runs over, and so the text its stemmer is detected from. */
 export function memoSearchText(memo: { title: string; abstract: string; keyPoints?: string[] | null }): string {
   return `${memo.title} ${memo.abstract} ${(memo.keyPoints ?? []).join(" ")}`
 }
 
-/** A trusted SQL text as a fragment `composeSql` splices (a bare `sql.raw` would be bound as a parameter). */
 function rawSql(text: string): QueryConfig {
   return sql`${sql.raw(text)}`
 }
 
-/** Keeps only memos captured while `sharedRootStreamId` was shared; without one, filters nothing. */
 function capturedWhileSharedSql(sharedRootStreamId: string | undefined, alias: string): QueryConfig {
   return sharedRootStreamId
     ? composeSql`AND ${rawSql(alias)}.shared_root_stream_id = ${sharedRootStreamId}`
     : rawSql("")
 }
 
-/** Keeps memos `m` with no owner or this owner; without an owner, filters nothing. */
 function ownerEligibleSql(ownerUserId: string | null | undefined): QueryConfig {
   return ownerUserId ? composeSql`AND (m.owner_user_id IS NULL OR m.owner_user_id = ${ownerUserId})` : rawSql("")
 }
 
-/**
- * FROM/WHERE of the memos a host's partner reads from its shared channel:
- * captured while shared, active, workspace-wide, from a conversation in
- * `streamIds`. Binds `m` to the memo and `c` to its conversation.
- */
 function sharedFromChannelSql(workspaceId: string, sharedRootStreamId: string, streamIds: string[]): QueryConfig {
   return composeSql`
     FROM memos m
@@ -50,10 +41,6 @@ function sharedFromChannelSql(workspaceId: string, sharedRootStreamId: string, s
   `
 }
 
-/**
- * The stream and its threads: memo capture batches a thread's conversations
- * on its top-level stream, so a memo sourced in a thread belongs to that stream.
- */
 function inStreamTreeSql(workspaceId: string, streamId: string, column: string): QueryConfig {
   return composeSql`${rawSql(column)} IN (
     SELECT s.id FROM streams s
@@ -61,25 +48,11 @@ function inStreamTreeSql(workspaceId: string, streamId: string, column: string):
   )`
 }
 
-/**
- * Memo full-text search computes its tsvector per row — no stored column, no
- * index — so both the vector and the query are stemmed with the config the row
- * itself was written in, rather than the OR-across-configs tsquery an
- * index-backed `search_vector` needs (`tsqueryAcrossConfigsSql`).
- */
 const MEMO_TSVECTOR = rawSql(
   "to_tsvector(text_search_config(m.search_config), m.title || ' ' || m.abstract || ' ' || array_to_string(m.key_points, ' '))"
 )
 const MEMO_ROW_CONFIG = rawSql("text_search_config(m.search_config)")
 
-/**
- * B2 structural boost expression, generated from the config maps (single
- * source of truth, INV-33). Emitted into the *outer* stage of hybrid
- * search only — the inner access-scoped CTEs are untouched, so the boost
- * can reorder but never widen visibility (§3.1). `m.knowledge_type` and
- * the resolved stream type are plain columns/expressions here; the values
- * are numeric literals from a typed constant, so raw interpolation is safe.
- */
 function buildBoostExpression(apply: boolean): QueryConfig {
   if (!apply) return rawSql("1.0")
 
@@ -147,34 +120,22 @@ export interface Memo {
   parentMemoId: string | null
   status: MemoStatus
   version: number
-  /**
-   * Bumped by every field update; the generation a reader pins before acting on
-   * the memo (INV-66), and the version a shared channel's partner copies sync by.
-   */
   cardVersion: number
   revisionReason: string | null
   authoredByKind: AuthoredByKind
   sourceSessionId: string | null
-  /** Streams an agent-authored memo's content came from, as cited (threads stay threads); null when not recorded. */
   sourceStreamIds: string[] | null
-  /** The agent wrote this memo for readers who browse the workspace, so only those readers see it. */
   requiresBrowse: boolean
   scope: MemoScope
   scopeUserId: string | null
-  /** Set on a partner's read-only copy of a memo captured in a channel another workspace shares with it. */
   originWorkspaceId: string | null
-  /** The shared channel this memo was captured from while shared; null when it never crossed. */
   sharedRootStreamId: string | null
-  /** The participant who owes an action item, when its conversation made that clear; null on every other type. */
   ownerUserId: string | null
-  /** When an action item is due, when a date was stated; null on every other type. */
   dueAt: Date | null
   createdAt: Date
   updatedAt: Date
   archivedAt: Date | null
-  /** When the oldest source message was posted; null when none resolves. createdAt is when the memo was captured. */
   earliestSourceAt: Date | null
-  /** When the newest source message was posted, deleted ones included; null when none resolves. */
   latestSourceAt: Date | null
 }
 
@@ -194,26 +155,17 @@ export interface InsertMemoParams {
   parentMemoId?: string
   status?: MemoStatus
   version?: number
-  /** Defaults to `'pipeline'` (the passive extractor); `save_memo` sets `'agent'`. */
   authoredByKind?: AuthoredByKind
-  /** The agent session that wrote this memo (agent authorship only). */
   sourceSessionId?: string
-  /** Streams an agent-authored memo's content came from; stored deduped and sorted. */
   sourceStreamIds?: string[]
-  /** Hides the memo from readers who cannot browse the workspace; defaults to false. */
   requiresBrowse?: boolean
-  /** Visibility tier (roadmap 6.4); defaults to `'workspace'`. */
   scope?: MemoScope
-  /** Owner for `'user'` scope; must be set iff `scope === 'user'` (DB CHECK). */
   scopeUserId?: string | null
-  /** The shared channel this memo was captured from while shared, read as its partner reads it. */
   sharedRootStreamId?: string
-  /** Both stored only on an `action_item`; dropped for every other knowledge type. */
   ownerUserId?: string | null
   dueAt?: Date | null
 }
 
-/** A host memo as its partner copies it. */
 export interface MemoCopy {
   id: string
   conversationId: string
@@ -236,11 +188,6 @@ export interface UpdateMemoParams {
   title?: string
   abstract?: string
   keyPoints?: string[]
-  /**
-   * Stemmer for the memo's full-text search. `insert` derives it from the text
-   * it is given; an update only carries the fields that changed, so the caller
-   * detects it from the merged memo (`memoSearchText`) and passes it here.
-   */
   searchConfig?: string
   participantIds?: string[]
   knowledgeType?: KnowledgeType
@@ -267,57 +214,19 @@ export interface MemoSearchResult {
 }
 
 export interface MemoSearchFilters {
-  /** Memos located in one of these streams or their threads; an empty list matches nothing. */
   streamIds?: string[]
   memoTypes?: MemoType[]
   knowledgeTypes?: KnowledgeType[]
   tags?: string[]
-  /** Memos whose source messages began before this instant. */
   before?: Date
-  /** Memos whose source messages continued at or after this instant. */
   after?: Date
-  /**
-   * Which memo lifecycle statuses to return. Defaults to `["active"]` so
-   * agent retrieval (the researcher) keeps excluding archived/superseded
-   * memos untouched; only the memory explorer opts into other statuses to
-   * let a user browse and un-archive them.
-   */
   statuses?: MemoStatus[]
-  /**
-   * The user retrieving these memos (roadmap 6.4). A `user`-scoped memo surfaces
-   * only when its `scope_user_id` matches this id; omit it and user-scoped memos
-   * are excluded entirely (fail closed). `stream`/`workspace` memos are
-   * unaffected — their visibility is the `streamIds` access filter above. This is
-   * a visibility GATE, always safe to apply; it is not the `scope` positive
-   * filter below.
-   */
   viewerUserId?: string
-  /**
-   * Positive filter to one visibility tier (roadmap 6.4) — the explorer's "About
-   * you" view passes `'user'` to list only the viewer's private-tier memos.
-   * Independent of `viewerUserId`: the gate still applies, so `scope: 'user'`
-   * without a matching `viewerUserId` returns nothing.
-   */
   scope?: MemoScope
-  /**
-   * Who will read the results. Every audience must be able to read every stream an agent-authored
-   * memo came from; omit it for a system caller that applies no such gate. Separate from `streamIds`,
-   * which narrows by where a memo is located and may be narrowed further by the user.
-   */
   audiences?: readonly MemoAudience[]
-  /** Only memos this user owes. Narrows, never widens: the access and scope gates still apply. */
   ownerUserId?: string
 }
 
-/**
- * The 6.4 scope predicate, shared by every memo search path (INV-35). Two guards:
- * the optional positive `scope` filter, and the always-safe user-scope
- * visibility gate (a `user` memo is visible only to its owner; no viewer ⇒ no
- * user memos). Emitted with the same boolean-guard interpolation the other
- * filters use — squid `sql` renders a JS boolean as a SQL literal, so a disabled
- * guard collapses to `TRUE`/`FALSE` at plan time. `m` is the memo table alias
- * every search CTE uses.
- */
 function scopeConditions(filters: MemoSearchFilters | undefined) {
   const hasScopeFilter = filters?.scope !== undefined
   const hasViewer = filters?.viewerUserId !== undefined
@@ -333,7 +242,6 @@ function scopeConditions(filters: MemoSearchFilters | undefined) {
 
 const DEFAULT_SEARCH_STATUSES: MemoStatus[] = ["active"]
 
-// Bounds the chain walk: a cycle in the links would otherwise recurse forever.
 const MAX_SUPERSESSION_HOPS = 32
 
 export interface FullTextSearchParams {
@@ -352,9 +260,7 @@ export interface HybridSearchParams {
   keywordWeight?: number
   semanticWeight?: number
   k?: number
-  /** `null` lets every embedded memo into the semantic leg, for callers that score the candidates themselves. */
   semanticDistanceThreshold?: number | null
-  /** B2: apply the structural knowledge/stream-type boost (default true; bypassed for temporal intent). */
   applyStructuralBoost?: boolean
 }
 
@@ -454,12 +360,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /**
-   * Read a memo under a row lock, for a caller that derives what it writes from
-   * fields it is not itself supplying (INV-20). Blocks until a concurrent edit
-   * of the same memo commits, then returns that committed row — so pass a
-   * transaction client, never the pool.
-   */
   async findByIdForUpdate(db: Querier, workspaceId: string, id: string): Promise<Memo | null> {
     const result = await db.query<MemoRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)} FROM memos
@@ -470,11 +370,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /**
-   * Batch-fetch memos by id, scoped to a workspace (INV-8). Used by callers
-   * whose ids come from untrusted content (e.g. a `memoEmbed` pointer pulled
-   * from contentJson) where the implicit workspace boundary can't be trusted.
-   */
   async findByIdsInWorkspace(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, Memo>> {
     if (ids.length === 0) return new Map()
     const result = await db.query<MemoRow>(sql`
@@ -484,7 +379,6 @@ export const MemoRepository = {
     return new Map(result.rows.map((row) => [row.id, mapRowToMemo(row)]))
   },
 
-  /** The `ids` every audience may read (see {@link MemoAudience}); unknown and cross-workspace ids are dropped. */
   async filterVisibleIds(
     db: Querier,
     host: MemoryQueryHost,
@@ -502,31 +396,6 @@ export const MemoRepository = {
     return new Set(result.rows.map((row) => row.id))
   },
 
-  /**
-   * Card content for memos referenced by a message in `citingRootStreamId`,
-   * for the payload that message ships on (INV-56: one batch, never per card).
-   *
-   * The access predicate is ROOM-UNIFORM, not per-viewer, because the payload
-   * is delivered to a room: a summary is emitted only when every viewer of the
-   * citing stream can open the memo. That means the memo's source stream
-   * RESOLVED TO ITS ROOT is the citing root, or is readable by the whole room
-   * (`roomReadableWithoutMembershipSql`: `guest_public`, or `public` when no
-   * reader of the room lacks browse).
-   *
-   * Resolving to the root is the load-bearing part. A thread copies its root's
-   * `visibility` at creation and is never re-synced, so a thread of a channel
-   * that was later privatized still reads `public` on its own row —
-   * `messaging/sharing/access-check.ts` documents that trap and closes it the
-   * same way. Checking `s.visibility` here instead would leak exactly those
-   * memos.
-   *
-   * `scope <> 'user'` keeps the private tier (roadmap 6.4) off the wire
-   * unconditionally: a user-scoped memo is visible to its owner alone, and no
-   * room is uniformly its owner.
-   *
-   * No status filter — an archived or superseded memo resolves on the detail
-   * path today, so summarising it preserves behaviour rather than changing it.
-   */
   async findEmbedSummaries(
     db: Querier,
     host: MemoryQueryHost,
@@ -600,15 +469,6 @@ export const MemoRepository = {
     return summariesByRoot
   },
 
-  /**
-   * Streams whose live messages cite each of `memoIds`, so an update to a memo
-   * can be pushed to exactly those rooms.
-   *
-   * Matches on the markdown pointer (`(memo:<id>)`), which every authored form
-   * serializes to — the picker's node, a pasted link, an API-written body. The
-   * id is a prefixed ULID, so the pattern cannot collide with a longer id, and
-   * it is passed as a parameter rather than interpolated.
-   */
   async findCitingStreamIds(
     db: Querier,
     workspaceId: string,
@@ -626,12 +486,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ memoId: row.memo_id, streamId: row.stream_id }))
   },
 
-  /**
-   * `scopeUserId` is the tier the reader writes into: private memos come back
-   * only for their owner, null returns shared memos only. Only memos every
-   * audience may read come back. `sharedRootStreamId` keeps only memos captured
-   * while that channel was shared.
-   */
   async findByStream(
     db: Querier,
     host: MemoryQueryHost,
@@ -652,8 +506,6 @@ export const MemoRepository = {
         ${capturedWhileSharedSql(options.sharedRootStreamId, "m")}
         AND ${memoAudienceVisibleSql(host, workspaceId, options.audiences, "m")}`
 
-    // UNION over the two source paths: conversation memos (via source_conversation_id)
-    // and message memos (via source_message_id), each resolving to a stream_id.
     const result = await db.query<MemoRow>(composeSql`
       SELECT ${SELECT_FIELDS_PREFIXED_SQL} FROM memos m
       JOIN conversations c ON m.source_conversation_id = c.id AND c.workspace_id = m.workspace_id
@@ -668,15 +520,6 @@ export const MemoRepository = {
     return result.rows.map(mapRowToMemo)
   },
 
-  /**
-   * Of the given conversation ids, which have produced at least one active
-   * captured memo — the Decisions/Knowledge lens signal for the board
-   *. Batch (INV-56): one `SELECT DISTINCT` over
-   * `= ANY($ids)`, not a presence check per card. Workspace-scoped (INV-8) and
-   * `status = 'active'` (matching `findActiveBySourceConversation`), so an
-   * archived/superseded memo stops counting as captured knowledge. Empty input
-   * short-circuits.
-   */
   async findConversationIdsWithMemos(
     db: Querier,
     workspaceId: string,
@@ -692,7 +535,6 @@ export const MemoRepository = {
     return new Set(result.rows.map((row) => row.source_conversation_id))
   },
 
-  /** Only memos every audience may read come back. */
   async findActiveBySourceConversation(
     db: Querier,
     host: MemoryQueryHost,
@@ -711,18 +553,6 @@ export const MemoRepository = {
     return result.rows.map(mapRowToMemo)
   },
 
-  /**
-   * Active saved and reflective memos the batch's audience may see that cite one
-   * of `messageIds` edited since the session that wrote the memo began:
-   * everything but private memos, plus `scopeUserId`'s own when the batch is that
-   * owner's. A conversation memo is reconsidered through its own conversation, so
-   * it is not returned here. Only memos every audience may read come back.
-   *
-   * Session start, not the memo's insert: the session reads the message, then
-   * saves, so an edit landing in between predates `memos.created_at` while the
-   * memo still states the old text. A memo no session wrote is measured from
-   * its insert.
-   */
   async findActiveMessageMemosCitingEdited(
     db: Querier,
     host: MemoryQueryHost,
@@ -757,17 +587,10 @@ export const MemoRepository = {
     return result.rows.map(mapRowToMemo)
   },
 
-  /**
-   * Serializes, per top-level stream, memo saves (batch, save_memo, reflective
-   * capture) with each other and with retirement when a source message is
-   * deleted. Keyed by the root so a save in a thread and a deletion in its
-   * channel take the same lock.
-   */
   async lockStreamSaves(db: Querier, rootStreamId: string): Promise<void> {
-    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`memo-batch:${rootStreamId}`])
+    await advisoryXactLock(db, "memo-batch", rootStreamId)
   },
 
-  /** Active memos citing `messageId`, each flagged with whether any of its sources is still undeleted. */
   async findActiveCitingMessage(
     db: Querier,
     workspaceId: string,
@@ -790,21 +613,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ memo: mapRowToMemo(row), hasLiveSource: row.has_live_source }))
   },
 
-  /**
-   * Closest active memo in `streamId` whose abstract embedding sits within
-   * `maxDistance` (pgvector cosine distance) of `embedding`. Drives the dedup
-   * gate (INV-20) for repeats both across conversations AND within one: the
-   * revision prompt asks the memorizer to emit only new/changed topics, but in
-   * practice it re-emits near-identical rewordings on every re-processing of a
-   * long conversation, so the embedding gate — not the prompt — is the
-   * authoritative guard. Returns null when nothing is close enough.
-   *
-   * Dedup is scoped to the candidate's own visibility tier (roadmap 6.4): a
-   * `user`-scoped candidate only dedups against the same owner's memos, and a
-   * non-`user` candidate only against non-`user` memos. Otherwise a private memo
-   * could be silently dropped as a "duplicate" of a shared one (or vice versa),
-   * collapsing the tier split the scope exists to enforce.
-   */
   async findNearDuplicate(
     db: Querier,
     host: MemoryQueryHost,
@@ -815,11 +623,8 @@ export const MemoRepository = {
       maxDistance: number
       scope?: MemoScope
       scopeUserId?: string | null
-      /** Only memos every audience may read count as duplicates, so a save never resolves to a memo its writer's readers cannot open. */
       audiences: readonly MemoAudience[]
-      /** Only memos captured while this channel was shared block the candidate. */
       sharedRootStreamId?: string
-      /** A candidate with an owner is not a duplicate of a memo owed by someone else. */
       ownerUserId?: string | null
     }
   ): Promise<{ memo: Memo; distance: number } | null> {
@@ -827,7 +632,6 @@ export const MemoRepository = {
     return nearest ?? null
   },
 
-  /** Active memos sourced in a stream or its threads, nearest an embedding first; `maxDistance` omitted means no cutoff. */
   async findNearestInStream(
     db: Querier,
     host: MemoryQueryHost,
@@ -839,9 +643,7 @@ export const MemoRepository = {
       scope?: MemoScope
       scopeUserId?: string | null
       audiences: readonly MemoAudience[]
-      /** Only memos captured while this channel was shared are returned. */
       sharedRootStreamId?: string
-      /** Only memos with no owner or this owner are returned; omitted or null applies no owner filter. */
       ownerUserId?: string | null
       limit: number
     }
@@ -902,13 +704,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ memo: mapRowToMemo(row), distance: row.distance }))
   },
 
-  /**
-   * Active memos from ONE conversation near an embedding — the supersession
-   * probe: a revised capture of a topic replaces the conversation's earlier
-   * memo on that topic (see MEMO_SUPERSEDE_DISTANCE). `excludeIds` keeps memos
-   * inserted earlier in the same batch from superseding each other. Ordered
-   * nearest-first so the caller can link parentMemoId to the closest match.
-   */
   async findSameConversationNear(
     db: Querier,
     params: {
@@ -917,7 +712,6 @@ export const MemoRepository = {
       embedding: number[]
       maxDistance: number
       excludeIds?: string[]
-      /** Only memos with no owner or this owner are returned, so one person's action item never retires another's. */
       ownerUserId?: string | null
     }
   ): Promise<{ memo: Memo; distance: number }[]> {
@@ -938,15 +732,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ memo: mapRowToMemo(row), distance: row.distance }))
   },
 
-  /**
-   * The `ids` a candidate memo may retire, in input order: those from its own
-   * conversation, and those whose newest source message is no newer than the
-   * candidate's newest. A re-run of an older conversation can contradict a
-   * memo that already reversed it; without this it would retire the newer
-   * conclusion. Compares post times, not `edited_at`, so a typo fix can't
-   * make old knowledge look new. A memo not yet backfilled is dated from its
-   * sources here; one whose sources all fail to resolve is not retired.
-   */
   async filterSupersedable(
     db: Querier,
     workspaceId: string,
@@ -980,11 +765,6 @@ export const MemoRepository = {
     return ids.filter((id) => allowed.has(id))
   },
 
-  /**
-   * Row-locks the memos and returns their current card versions, so a caller
-   * can compare against the versions it observed and act before any edit
-   * lands (INV-20). Locked in id order so concurrent lockers can't deadlock.
-   */
   async lockCardVersions(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map()
     const result = await db.query<{ id: string; card_version: number }>(sql`
@@ -996,11 +776,6 @@ export const MemoRepository = {
     return new Map(result.rows.map((row) => [row.id, row.card_version]))
   },
 
-  /**
-   * Mark memos superseded in one round-trip (INV-56) and return the ids this
-   * call retired: a memo already retired or archived keeps its state.
-   * Workspace-scoped (INV-8).
-   */
   async markSuperseded(
     db: Querier,
     workspaceId: string,
@@ -1019,7 +794,6 @@ export const MemoRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /** Archive active memos in one round-trip (INV-56). Workspace-scoped (INV-8). */
   async archiveMany(db: Querier, workspaceId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return
     await db.query(sql`
@@ -1029,10 +803,6 @@ export const MemoRepository = {
     `)
   },
 
-  /**
-   * The span is read from the sources' post times in the same statement: an
-   * active memo's sources never change, so it is computed once, here.
-   */
   async insert(db: Querier, params: InsertMemoParams): Promise<Memo> {
     const sourceIds = params.sourceMessageId
       ? [...params.sourceMessageIds, params.sourceMessageId]
@@ -1137,9 +907,6 @@ export const MemoRepository = {
       return current.rows[0] ? mapRowToMemo(current.rows[0]) : null
     }
 
-    // Card ordering: every field update bumps the card version so a
-    // memo:updated patch can never be repainted backwards by a raced,
-    // pre-update edit payload (ms `updatedAt` ties; this cannot).
     updates.push(`card_version = card_version + 1`)
     updates.push(`updated_at = NOW()`)
     values.push(id, workspaceId)
@@ -1156,7 +923,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /** Rows whose config was set in the meantime (an edit re-detects) are left alone (INV-20). */
   async fillMissingSearchConfigs(
     db: Querier,
     workspaceId: string,
@@ -1181,7 +947,6 @@ export const MemoRepository = {
     `)
   },
 
-  /** The memos a host's partner reads from its shared channel (`sharedFromChannelSql`). */
   async listSharedVersions(
     db: Querier,
     workspaceId: string,
@@ -1196,7 +961,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ id: row.id, cardVersion: row.card_version }))
   },
 
-  /** `listSharedVersions`'s memos among `ids`, each with its conversation's stream and its embedding. */
   async findSharedWithEmbeddings(
     db: Querier,
     workspaceId: string,
@@ -1220,7 +984,6 @@ export const MemoRepository = {
     }))
   },
 
-  /** The copies a partner holds of the memos `originWorkspaceId` captured from its shared channel. */
   async listCopyVersions(
     db: Querier,
     workspaceId: string,
@@ -1237,14 +1000,6 @@ export const MemoRepository = {
     return result.rows.map((row) => ({ id: row.id, cardVersion: row.card_version }))
   },
 
-  /**
-   * Writes a partner's copies of memos its host captured from a shared channel,
-   * under the host's ids. A copy only moves forward: a row already at the
-   * host's `cardVersion`, or one that is not this channel's copy, is left as it
-   * is. A copy from a host that sends no source span is dated from this
-   * workspace's copies of its sources, and never clears a span already stored.
-   * Returns the ids it inserted and the ids it updated.
-   */
   async upsertCopies(
     db: Querier,
     workspaceId: string,
@@ -1325,7 +1080,6 @@ export const MemoRepository = {
     }
   },
 
-  /** Deletes a partner's copies, each only while it is still at the `cardVersion` the caller saw. */
   async deleteCopies(
     db: Querier,
     workspaceId: string,
@@ -1346,13 +1100,6 @@ export const MemoRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Archive an active memo. Guarded on `status = 'active'` so a `superseded`
-   * memo can't be flipped to `archived` and then restored via `unarchive`
-   * (which only accepts `status = 'archived'`) — that two-step would resurrect
-   * retired-by-supersession content into retrieval. Returns null when the row
-   * is missing or not active.
-   */
   async archive(db: Querier, workspaceId: string, id: string): Promise<Memo | null> {
     const result = await db.query<MemoRow>(sql`
       UPDATE memos
@@ -1366,12 +1113,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /**
-   * Restore an archived memo to active. Guarded on `status = 'archived'` so a
-   * `superseded` memo (retired because a newer capture replaced it) can never
-   * be resurrected into retrieval — only user-archived memos come back.
-   * Returns null when the row is missing or not archived.
-   */
   async unarchive(db: Querier, workspaceId: string, id: string): Promise<Memo | null> {
     const result = await db.query<MemoRow>(sql`
       UPDATE memos
@@ -1385,13 +1126,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /**
-   * Hard-delete a memo, workspace-scoped (INV-8). Used by the explorer's "forget
-   * what you know about me" action on a user-scoped memo (roadmap 6.4) — unlike
-   * archive this removes the row and its embedding outright. The caller is
-   * responsible for the ownership gate; the `workspace_id` filter here is the
-   * tenancy backstop. Returns true when a row was deleted.
-   */
   async delete(db: Querier, workspaceId: string, id: string): Promise<boolean> {
     const result = await db.query(sql`
       DELETE FROM memos WHERE id = ${id} AND workspace_id = ${workspaceId}
@@ -1399,7 +1133,6 @@ export const MemoRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** The active memo at the end of `memoId`'s supersession chain, if the chain reaches one. */
   async findActiveSuccessor(db: Querier, workspaceId: string, memoId: string): Promise<Memo | null> {
     const result = await db.query<MemoRow>(sql`
       WITH RECURSIVE chain AS (
@@ -1421,12 +1154,6 @@ export const MemoRepository = {
     return mapRowToMemo(result.rows[0])
   },
 
-  /**
-   * Tags a capture into `rootStreamId` may show its model: shared memos whose
-   * source root is that root or readable by its whole room (resolved through the
-   * root, as `findEmbedSummaries` does), plus `scopeUserId`'s own private memos.
-   * With `sharedRootStreamId`, only memos captured while that channel was shared.
-   */
   async getAllTags(
     db: Querier,
     host: MemoryQueryHost,
@@ -1457,7 +1184,6 @@ export const MemoRepository = {
     return result.rows.map((r) => r.tag)
   },
 
-  /** Full-text search over memo title, abstract, and key points. */
   async fullTextSearch(db: Querier, host: MemoryQueryHost, params: FullTextSearchParams): Promise<MemoSearchResult[]> {
     const { workspaceId, query, filters, limit = 10 } = params
     const streamIds = filters?.streamIds
@@ -1508,7 +1234,6 @@ export const MemoRepository = {
       return result.rows.map((row) => mapMemoSearchResult(row, 0))
     }
 
-    // websearch_to_tsquery over plainto_tsquery for phrase support.
     const result = await db.query<MemoSearchRow & { rank: number }>(composeSql`
       WITH memo_with_stream AS (
         SELECT
@@ -1549,21 +1274,6 @@ export const MemoRepository = {
     return result.rows.map((row) => mapMemoSearchResult(row, 1 - row.rank))
   },
 
-  /**
-   * Hybrid memo search: keyword (full-text) + semantic (vector) candidate
-   * lists fused with Reciprocal Rank Fusion (gbrain concept B1).
-   *
-   * Access discipline (§3.1): the accessible-stream predicate is pushed into
-   * **both** inner candidate CTEs *before* RRF, never as a post-filter — a
-   * private high-scorer must not displace a public result the viewer should
-   * have seen, and the internal per-list LIMIT must be filled from
-   * accessible rows only. Thread memos inherit access from their root stream,
-   * same as the other memo search paths.
-   *
-   * RRF score(d) = Σ(weight / (k + rank(d))); higher score = better. The
-   * returned `distance` is `1 / (1 + score)` so the existing "lower is
-   * better" contract holds, though rows are already SQL-ordered.
-   */
   async hybridSearch(db: Querier, host: MemoryQueryHost, params: HybridSearchParams): Promise<MemoSearchResult[]> {
     const {
       workspaceId,
@@ -1599,12 +1309,8 @@ export const MemoRepository = {
         AND root_stream.workspace_id = m.workspace_id
     `)
 
-    // Per-list candidate cap before fusion. The 50 floor matches the
-    // message hybrid path; widen to the requested pool so a larger
-    // configured candidate pool is actually filled before rerank/trim.
     const internalLimit = Math.max(limit, 50)
 
-    // B2: structural boost, applied only in the outer hydrate stage.
     const boost = buildBoostExpression(applyStructuralBoost)
 
     const result = await db.query<MemoSearchRow & { score: number }>(composeSql`

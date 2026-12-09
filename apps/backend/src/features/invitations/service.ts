@@ -74,7 +74,6 @@ function isExpired(invitation: Invitation, now = new Date()): boolean {
   return invitation.expiresAt !== null && invitation.expiresAt <= now
 }
 
-/** Even unlimited links stop fanning out invite emails once this many claims sit unaccepted. */
 const MIN_PENDING_LINK_CLAIMS = 10
 
 function assertLinkAvailable(invitation: Invitation): void {
@@ -262,17 +261,11 @@ export class InvitationService {
       const failed: AcceptPendingResult["failed"] = []
       for (const invitation of pending) {
         try {
-          await client.query("SAVEPOINT accept_inv")
-          const workspaceId = await this.acceptInvitationInTransaction(
-            client,
-            invitation.workspaceId,
-            invitation.id,
-            identity
+          const workspaceId = await withTransaction(client, (savepoint) =>
+            this.acceptInvitationInTransaction(savepoint, invitation.workspaceId, invitation.id, identity)
           )
-          await client.query("RELEASE SAVEPOINT accept_inv")
           if (workspaceId) accepted.push(workspaceId)
         } catch (error) {
-          await client.query("ROLLBACK TO SAVEPOINT accept_inv")
           logger.error({ err: error, invitationId: invitation.id, email }, "Failed to accept invitation")
           failed.push({
             invitationId: invitation.id,
@@ -396,8 +389,6 @@ export class InvitationService {
           legacyClaim ?? (await InvitationRepository.findLinkChild(client, parent.workspaceId, parent.id, email))
         if (!existingChild) {
           assertLinkAvailable(parent)
-          // Each pending child becomes a WorkOS email to a distinct address;
-          // bound the fan-out per link. Successful joins free slots.
           const pendingClaims = await InvitationRepository.countPendingLinkChildren(
             client,
             parent.workspaceId,

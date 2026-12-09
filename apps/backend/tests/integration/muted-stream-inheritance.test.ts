@@ -5,11 +5,6 @@ import { setupTestDatabase } from "./setup"
 import { StreamService, StreamMemberRepository } from "../../src/features/streams"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 
-/**
- * The bootstrap's muted set gates Inbox membership and unread badges, so it must
- * follow the same inheritance as push: a thread with no level of its own is
- * muted when the viewer muted its parent.
- */
 describe("StreamService.listMutedStreamIds", () => {
   let pool: Pool
   let streamService: StreamService
@@ -83,7 +78,6 @@ describe("StreamService.listMutedStreamIds", () => {
     await join(wid, ids.threadInUnjoined, viewer)
     await join(wid, ids.aside, viewer)
 
-    // Another member's mute on the parent is theirs alone.
     const other = userId()
     await join(wid, ids.everythingChannel, other, "muted")
 

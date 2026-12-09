@@ -68,10 +68,11 @@ test("env wins over file per key", () => {
     baseUrl: "https://remote.threa.test",
   })
   process.env.THREA_WORKSPACE_ID = "ws_env"
-  const config = loadConfig()
-  expect(config.workspaceId).toBe("ws_env")
-  expect(config.apiKey).toBe("threa_uk_file")
-  expect(config.baseUrl).toBe("https://remote.threa.test")
+  expect(loadConfig()).toMatchObject({
+    workspaceId: "ws_env",
+    apiKey: "threa_uk_file",
+    baseUrl: "https://remote.threa.test",
+  })
 })
 
 test("THREA_CONFIG points at an explicit file", () => {

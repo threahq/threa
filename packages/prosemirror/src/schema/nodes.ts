@@ -50,9 +50,6 @@ export const AttachmentReferenceNode = Node.create({
     return [{ tag: 'span[data-type="attachment-reference"]' }]
   },
 
-  // No content hole: the node is an atom, and ProseMirror's DOMSerializer
-  // throws on one ("Content hole not allowed in a leaf node spec"), taking
-  // down every copy of a selection that holds a chip.
   renderHTML({ HTMLAttributes }) {
     return ["span", mergeAttributes(HTMLAttributes, { "data-type": "attachment-reference" })]
   },
@@ -79,7 +76,6 @@ export const QuoteReplyNode = Node.create({
       authorId: dataAttr("authorId", "data-author-id", ""),
       actorType: dataAttr("actorType", "data-actor-type", "user"),
       snippet: dataAttr("snippet", "data-snippet", ""),
-      // Server-set: the author couldn't read the source, so only the ids remain.
       private: {
         default: false,
         parseHTML: (element: HTMLElement) => element.getAttribute("data-private") === "true",
@@ -106,8 +102,6 @@ export const AgentBlockNode = Node.create({
   name: "agentBlock",
   group: "block",
   content: "block+",
-  // Keeps the node and its attrs around edits that replace its content, so a
-  // rewrite inside the frame can't launder agent text into unattributed text.
   defining: true,
   draggable: false,
 
@@ -141,8 +135,6 @@ export const SharedMessageNode = Node.create({
       authorName: dataAttr("authorName", "data-author-name", ""),
       authorId: dataAttr("authorId", "data-author-id", ""),
       actorType: dataAttr("actorType", "data-actor-type", "user"),
-      // Omitted when the message has no conversation origin, keeping the legacy
-      // two-segment pointer shape.
       conversationId: optionalDataAttr("conversationId", "data-conversation-id"),
       ...referencePinAttributes,
     }
@@ -286,18 +278,12 @@ export const GiphyEmbedNode = Node.create({
   },
 })
 
-// Inline atom rather than a block: `$$…$$` sits inside a paragraph in markdown,
-// and the message renderer puts its display equation there too, so the node
-// that round-trips to it belongs in the same place. `display` decides how it
-// draws, not where it lives.
 export const MathNode = Node.create({
   name: "math",
   group: "inline",
   inline: true,
   atom: true,
   selectable: true,
-  // The equation's appearance comes from its TeX, so bold or a link on it
-  // would be a promise the sent message cannot keep.
   marks: "",
 
   addAttributes() {

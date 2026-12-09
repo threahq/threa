@@ -85,11 +85,10 @@ describe("parseSearchQuery", () => {
 
   it("should parse multiple filters", () => {
     const result = parseSearchQuery("from:@martin in:#general is:channel hello world")
-    expect(result.filters).toHaveLength(3)
-    expect(result.filters[0].type).toBe("from")
-    expect(result.filters[1].type).toBe("in")
-    expect(result.filters[2].type).toBe("type")
-    expect(result.text).toBe("hello world")
+    expect(result).toMatchObject({
+      filters: [{ type: "from" }, { type: "in" }, { type: "type" }],
+      text: "hello world",
+    })
   })
 
   it("separates quoted phrases from semantic text while preserving text", () => {

@@ -1,17 +1,8 @@
 import { useEffect, useState } from "react"
 import { attachmentsApi } from "@/api"
 
-/**
- * Which presigned URL the selected gallery item needs. Images and inline Giphy
- * render from deterministic content URLs and need nothing here, so the caller
- * passes `null` for them.
- */
 export type GalleryUrlKind = "video" | "document" | null
 
-/**
- * A video's playable URL: the transcode, or the raw bytes when a transcode was skipped (no processed variant),
- * which the <video> still streams through S3 Range support.
- */
 export async function resolveVideoUrl(
   workspaceId: string,
   attachmentId: string,
@@ -24,17 +15,6 @@ export async function resolveVideoUrl(
   }
 }
 
-/**
- * Lazily resolve the presigned URL for the *currently selected* gallery item,
- * memoized per attachment id while the gallery stays open. Closing it (no
- * selection) drops them: presigned URLs expire, and `getDownloadUrl` owns that
- * expiry, answering a reopen from its cache while the URL is still good.
- *
- * Videos request the `processed` variant and fall back to raw bytes when a
- * transcode was skipped; documents (pdf/markdown/html/text) request the raw
- * download URL. Only the selected item is fetched — off-screen items resolve to
- * `undefined` until the user lands on them, which is all the gallery renders.
- */
 export function useGalleryAttachmentUrls(
   workspaceId: string,
   selectedId: string | null,

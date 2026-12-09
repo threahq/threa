@@ -98,7 +98,6 @@ describe("suggestions from captured action items", () => {
     return id
   }
 
-  /** One conversation between two people (Ada and Bea unless named), memorized in its own batch into the memos `answer` lists. */
   async function capture(
     answer: MemoAnswer[],
     retiresMemoIds: string[] | null = null,
@@ -159,7 +158,6 @@ describe("suggestions from captured action items", () => {
     return rows.map((row) => row.id)
   }
 
-  /** The memo each `saved_suggestion:upserted` event sent to `user` carried, oldest first. */
   async function eventsFor(user: string): Promise<(string | null)[]> {
     const { rows } = await pool.query<{ memo_id: string | null }>(
       `SELECT payload->'suggestion'->>'memoId' AS memo_id FROM outbox
@@ -297,7 +295,6 @@ describe("suggestions from captured action items", () => {
       { title: "Ada publishes the release notes", knowledgeType: "action_item", ownerUserId: ada.id },
     ])
 
-    // Not worth a memo of its own: only settling the listed item carries it to the memorizer.
     const shown: string[][] = []
     await capture([], [todo!], {
       classifyConversation: async (_conversation, _messages, _existing, openActionItems) => {

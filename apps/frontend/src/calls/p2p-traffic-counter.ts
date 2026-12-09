@@ -121,7 +121,6 @@ export class P2pTrafficCounter {
       const prior = packetCounters.get(current.id)
       if (prior?.timestamp != null && current.timestamp != null && current.timestamp < prior.timestamp) continue
       if (prior) {
-        // Late or duplicate packets can reduce cumulative loss without resetting reception.
         const reset = current.received < prior.received
         packetsReceived += reset ? current.received : current.received - prior.received
         packetsLost += Math.max(0, reset ? current.lost : current.lost - prior.lost)

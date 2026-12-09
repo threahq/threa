@@ -1,0 +1,33 @@
+export const bootstrapCacheOwners = [
+  "apps/frontend/src/sync/**",
+  "apps/frontend/src/hooks/use-workspaces.ts",
+  "apps/frontend/src/hooks/use-streams.ts",
+  "apps/frontend/src/hooks/use-cached-stream-bootstrap.ts",
+  "apps/frontend/src/hooks/use-coordinated-stream-queries.ts",
+  "apps/frontend/src/**/*.{test,spec}.{ts,tsx}",
+  "apps/frontend/src/test/**",
+]
+
+export const bootstrapCacheReadAllowlist = {
+  "apps/frontend/src/components/quick-switcher/quick-switcher.tsx": 1,
+  "apps/frontend/src/components/settings/use-settings-summaries.ts": 1,
+  "apps/frontend/src/components/settings/use-stream-settings-scope.ts": 1,
+  "apps/frontend/src/components/shared-with-badge.tsx": 1,
+  "apps/frontend/src/components/stream-settings/live-agent-settings.tsx": 1,
+  "apps/frontend/src/components/stream-settings/members-tab.tsx": 1,
+  "apps/frontend/src/components/stream-settings/stream-settings-dialog.tsx": 1,
+  "apps/frontend/src/components/thread/stream-panel.tsx": 1,
+  "apps/frontend/src/components/timeline/stream-content.tsx": 2,
+  "apps/frontend/src/components/workspace-settings/bot-channels-section.tsx": 1,
+  "apps/frontend/src/components/workspace-settings/bot-webhooks-section.tsx": 1,
+  "apps/frontend/src/contexts/preferences-context.tsx": 1,
+  "apps/frontend/src/hooks/use-events.ts": 1,
+  "apps/frontend/src/hooks/use-feature-flags.ts": 1,
+  "apps/frontend/src/hooks/use-mentionables.ts": 1,
+  "apps/frontend/src/hooks/use-notification-sweep.ts": 1,
+  "apps/frontend/src/hooks/use-sidebar-config.ts": 1,
+  "apps/frontend/src/hooks/use-stream-context-bag.ts": 1,
+  "apps/frontend/src/hooks/use-stream-or-draft.ts": 2,
+  "apps/frontend/src/hooks/use-unread-counts.ts": 1,
+  "apps/frontend/src/hooks/use-workspace-member-management.ts": 1,
+}

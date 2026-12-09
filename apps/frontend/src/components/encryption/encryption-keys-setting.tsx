@@ -84,7 +84,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
   const [revokeOpen, setRevokeOpen] = useState(false)
   const [revoking, setRevoking] = useState(false)
   const [trustPending, setTrustPending] = useState(false)
-  // Quick-unlock method management (only meaningful while unlocked + trusted).
   const [unlockMethod, setUnlockMethod] = useState<DeviceUnlockMethod>("none")
   const [biometricAvailable, setBiometricAvailable] = useState(false)
   const [pinEditorOpen, setPinEditorOpen] = useState(false)
@@ -97,8 +96,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
     setUnlockMethod(await getDeviceUnlockMethod(workspaceId, userId))
   }, [workspaceId, userId])
 
-  // Load the current device method + probe biometric availability whenever the
-  // session becomes unlocked (the only state where the method block renders).
   useEffect(() => {
     if (!isUnlocked) return
     let cancelled = false
@@ -157,8 +154,6 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
     }
   }
 
-  // Drop a PIN/biometric gate back to plain auto-resume without re-entering the
-  // passphrase — the in-memory key is re-sealed under the device AES key.
   const handleUseAutomatic = async () => {
     if (methodPending) return
     setMethodPending(true)
@@ -235,6 +230,7 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
           size="sm"
           className={SETTING_CONTROL_HEIGHT}
           disabled={creating}
+          // eslint-disable-next-line threa/no-button-navigation -- creates the scratchpad first; the navigation is the action's result and has no URL until it lands
           onClick={() => void handleCreateScratchpad()}
         >
           <Plus aria-hidden />
@@ -400,12 +396,6 @@ function RevokeButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/**
- * The settings row for the viewer's E2E identity key in this workspace: status,
- * setup / unlock / lock / revoke, this device's quick unlock, and creating an
- * encrypted scratchpad. Resolves the workspace user id from the workspace cache
- * so the store is keyed by `usr_xxx`, not the WorkOS id.
- */
 export function EncryptionKeysSetting() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const { user } = useAuth()

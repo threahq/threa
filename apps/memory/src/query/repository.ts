@@ -3,11 +3,6 @@ import type { MemoryHost } from "@threahq/memory"
 import type { StreamType } from "@threahq/types"
 
 export const QueryRepository = {
-  /**
-   * Every stream in the workspace the user may read, under the host's record access rule (threads through their root).
-   * `streamTypes` keeps only streams of those types; empty or absent keeps every type. `rootStreamId` keeps only that
-   * root and the threads under it.
-   */
   async listReadableStreamIds(
     db: Querier,
     access: MemoryHost["access"],

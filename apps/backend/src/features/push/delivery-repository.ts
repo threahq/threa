@@ -14,13 +14,9 @@ export const PUSH_DELIVERY_STATUSES = {
   ACCEPTED: "accepted",
   REJECTED: "rejected",
   REGISTRATION_GONE: "registration_gone",
-  /** Retryable failures exhausted their attempts or their original expiry. */
   FAILED: "failed",
-  /** Revalidation dropped it before a send: read, source gone, access lost, prefs, pause. */
   SUPPRESSED: "suppressed",
-  /** The send window closed first: before an attempt, or before a retry the push service's wait allows. */
   EXPIRED: "expired",
-  /** The subscription was removed or re-keyed after planning. */
   SUPERSEDED: "superseded",
 } as const
 
@@ -31,13 +27,9 @@ export interface PlanPushDeliveryParams {
   workspaceId: string
   userId: string
   kind: DurablePushKind
-  /** Outbox event id of the source event; with `userId` it dedupes replays. */
   sourceEventId: bigint
-  /** activity id, saved id or root stream id, depending on `kind`. */
   sourceId: string
-  /** Saved-reminder generation pinned at fire time; null for other kinds. */
   sourceGeneration: number | null
-  /** Original source event time; expiry is derived from it, never from plan time. */
   sourceCreatedAt: Date
   expiresAt: Date
   subscriptions: Array<{ id: string; generation: number }>
@@ -54,7 +46,6 @@ export interface PlannedPushDelivery {
   devices: PlannedPushDevice[]
 }
 
-/** A started device attempt. `subscription` is null when the row was deleted or re-keyed since planning. */
 export interface StartedPushDelivery {
   id: string
   workspaceId: string
@@ -66,7 +57,6 @@ export interface StartedPushDelivery {
   sourceCreatedAt: Date
   expiresAt: Date
   attempts: number
-  /** The version this start wrote: pass back to {@link PushDeliveryRepository.recordSend} and `settle`. */
   version: number
   subscriptionId: string
   subscriptionGeneration: number
@@ -83,7 +73,6 @@ export type PushDeliverySettlement =
   | {
       kind: "terminal"
       status: TerminalPushDeliveryStatus
-      /** Whether this settle follows a provider request (counts toward `attempts`). */
       attempted: boolean
       outcome: PushProviderOutcome | null
       statusCode: number | null
@@ -125,12 +114,6 @@ interface StartedRow {
 }
 
 export const PushDeliveryRepository = {
-  /**
-   * Plan one source event for one recipient in a single statement: the plan
-   * row and every device row land together or not at all. Returns null when
-   * the (event, recipient) plan already exists, so a replayed outbox event
-   * plans nothing. Call inside the transaction that enqueues the device jobs.
-   */
   async insertPlan(db: Querier, params: PlanPushDeliveryParams): Promise<PlannedPushDelivery | null> {
     const planId = pushDeliveryPlanId()
     const deviceIds = params.subscriptions.map(() => pushDeliveryId())
@@ -179,17 +162,6 @@ export const PushDeliveryRepository = {
     }
   },
 
-  /**
-   * Start one provider attempt on a pending device delivery. Call only in a
-   * transaction that holds the attempt's queue claim: the queue claim owns
-   * execution, this only rejects work already finished (settled, a later
-   * attempt, retention-deleted) and moves `version`. The subscription is
-   * joined at the planned generation only.
-   *
-   * `version` counts attempt starts and settles (each +1), so `version - 1`
-   * of an accepted row is the start that accepted, and a settled row at
-   * version 2 had exactly one start. Receipt monitoring relies on both.
-   */
   async startAttempt(
     db: Querier,
     params: { workspaceId: string; deliveryId: string; attempt: number }
@@ -238,13 +210,6 @@ export const PushDeliveryRepository = {
     }
   },
 
-  /**
-   * Record a started attempt's result, guarded by the start's version. A retry
-   * keeps the row pending with `attempts + 1` and a `next_attempt_at`, so only
-   * the job for that next attempt number can start it. Returns null when the
-   * row moved on; callers enqueue the next job in the same transaction only on
-   * success.
-   */
   async settle(
     db: Querier,
     params: { workspaceId: string; deliveryId: string; version: number; settlement: PushDeliverySettlement }
@@ -273,12 +238,6 @@ export const PushDeliveryRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * Record what the started attempt is about to send (topic, whether it
-   * carries a receipt capability, the endpoint's hash) as the last write
-   * before the send, guarded by the start's version so a later start's record
-   * is never overwritten. `sent_at` is a lower bound on when the send began.
-   */
   async recordSend(
     db: Querier,
     params: {
@@ -305,11 +264,6 @@ export const PushDeliveryRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Fail the attempt a dead-lettered job was running, as `infrastructure`,
-   * unless the delivery already settled or moved to a later attempt. Moves
-   * `version` by a start and a settle, like any settle of an unsent attempt.
-   */
   async failDeadLettered(
     db: Querier,
     params: { workspaceId: string; deliveryId: string; attempt: number; reason: string }
@@ -329,15 +283,10 @@ export const PushDeliveryRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * Retention: delete plans (and their device rows) whose original expiry is
-   * before `expiredBefore`. Pass a cutoff well past the longest TTL so no plan
-   * that can still send is touched. Returns the number of plans deleted.
-   */
   async deleteExpiredPlans(db: Querier, params: { expiredBefore: Date; limit: number }): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace
       sql`
+      -- threa:cross-workspace push_delivery_plans -- retention sweep across every workspace
       WITH doomed AS (
         SELECT id, workspace_id FROM push_delivery_plans
         WHERE expires_at < ${params.expiredBefore}

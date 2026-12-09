@@ -1,31 +1,14 @@
-/**
- * Custom Evaluators for Companion Agent
- *
- * Evaluates response quality, appropriateness, and behavior consistency.
- */
-
 import type { Evaluator, EvalContext, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import { llmJudgeEvaluator } from "../../framework/evaluators/llm-judge"
 import type { CompanionOutput, CompanionExpected } from "./types"
 import { AgentToolNames } from "@threahq/types"
 import { loadGuideArticles } from "@threahq/user-guide"
 
-// The judge receives the case's expected-behavior descriptor as "Expected Output" and the
-// runner's raw record as "Actual Output"; without this it docks points for the two JSON
-// shapes not matching, which is noise, not a quality signal.
 const JUDGE_SHAPE_CONTEXT = `The "Expected Output" block is a behavioral specification (shouldRespond, responseCharacteristics, reason), NOT a literal JSON shape the output must match. The "Actual Output" block is the eval runner's raw record; the assistant's reply is the "messages" array's content. Judge only whether the reply's content satisfies the criteria and the behavioral specification. Never penalize structural or field-name differences between the two JSON objects.`
 
-// =============================================================================
-// Case-Level Evaluators
-// =============================================================================
-
-/**
- * Evaluates whether the agent correctly decided to respond (or not).
- */
 export const shouldRespondEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "should-respond",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
-    // If expected not to respond, check that no messages were sent
     if (!expected.shouldRespond) {
       const didNotRespond = output.messages.length === 0 || output.messages.every((m) => m.content.trim() === "")
       return {
@@ -36,7 +19,6 @@ export const shouldRespondEvaluator: Evaluator<CompanionOutput, CompanionExpecte
       }
     }
 
-    // If expected to respond, check that at least one message was sent
     const didRespond = output.messages.length > 0 && output.messages.some((m) => m.content.trim() !== "")
     return {
       name: "should-respond",
@@ -47,9 +29,6 @@ export const shouldRespondEvaluator: Evaluator<CompanionOutput, CompanionExpecte
   },
 }
 
-/**
- * Evaluates whether the response contains expected content.
- */
 export const contentContainsEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "content-contains",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -58,7 +37,6 @@ export const contentContainsEvaluator: Evaluator<CompanionOutput, CompanionExpec
       return { name: "content-contains", score: 1, passed: true, details: "No content requirements" }
     }
 
-    // Combine all response content
     const fullContent = output.messages.map((m) => m.content.toLowerCase()).join(" ")
 
     const found = shouldContain.filter((phrase) => fullContent.includes(phrase.toLowerCase()))
@@ -76,13 +54,6 @@ export const contentContainsEvaluator: Evaluator<CompanionOutput, CompanionExpec
   },
 }
 
-/**
- * At least one of `shouldContainAny` appears. Separate from `content-contains`
- * because the two ask different questions: one is "these exact strings are
- * required", the other is "the answer engaged with the topic at all". Collapsing
- * them into a single ratio scored breadth of enumeration, which is a style, not
- * a quality — and a style Ariadne's prompt tells her not to have.
- */
 export const contentContainsAnyEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "content-contains-any",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -103,9 +74,6 @@ export const contentContainsAnyEvaluator: Evaluator<CompanionOutput, CompanionEx
   },
 }
 
-/**
- * Evaluates whether the response avoids unwanted content.
- */
 export const contentNotContainsEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "content-not-contains",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -130,9 +98,6 @@ export const contentNotContainsEvaluator: Evaluator<CompanionOutput, CompanionEx
   },
 }
 
-/**
- * Evaluates whether the response is appropriately brief.
- */
 export const brevityEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "brevity",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -143,7 +108,6 @@ export const brevityEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
     const fullContent = output.messages.map((m) => m.content).join(" ")
     const wordCount = fullContent.split(/\s+/).filter((w) => w.length > 0).length
 
-    // Brief = less than 100 words
     const isBrief = wordCount < 100
     const score = isBrief ? 1 : Math.max(0, 1 - (wordCount - 100) / 200)
 
@@ -156,9 +120,6 @@ export const brevityEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   },
 }
 
-/**
- * Evaluates whether the response asks a clarifying question when expected.
- */
 export const asksQuestionEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "asks-question",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -168,9 +129,6 @@ export const asksQuestionEvaluator: Evaluator<CompanionOutput, CompanionExpected
 
     const fullContent = output.messages.map((m) => m.content).join(" ")
 
-    // Punctuation, not vocabulary — an English interrogative list here made a
-    // semantic call out of English literals (INV-54). Arabic and full-width
-    // question marks count; matching only U+003F repeats the mistake smaller.
     const hasQuestion = /[?？؟]/u.test(fullContent)
 
     return {
@@ -182,24 +140,12 @@ export const asksQuestionEvaluator: Evaluator<CompanionOutput, CompanionExpected
   },
 }
 
-/**
- * LLM-as-judge evaluator for overall response quality.
- * Uses the framework's llmJudgeEvaluator for consistency.
- */
-/**
- * What the judge sees. The trace is recorded for the model comparison, not for
- * grading: a judge shown the trajectory starts scoring the route the agent took
- * instead of the reply the user got, and the tool evaluators already own that
- * question. Keeping it out also keeps judge scores comparable across runs made
- * before and after the trace was captured.
- */
 function judgedOutput(output: CompanionOutput): CompanionOutput {
   const { trajectory: _trajectory, ...rest } = output
   return rest
 }
 
 export function createResponseQualityEvaluator(): Evaluator<CompanionOutput, CompanionExpected> {
-  // Create base judge evaluator
   const baseJudge = llmJudgeEvaluator<CompanionOutput, CompanionExpected>({
     name: "response-quality",
     criteria: `The response is helpful, accurate, and appropriate:
@@ -219,7 +165,6 @@ export function createResponseQualityEvaluator(): Evaluator<CompanionOutput, Com
       expected: CompanionExpected,
       ctx: EvalContext
     ): Promise<EvaluatorResult> => {
-      // Skip if not expected to respond
       if (!expected.shouldRespond) {
         return { name: "response-quality", score: 1, passed: true, details: "Not expected to respond" }
       }
@@ -229,16 +174,11 @@ export function createResponseQualityEvaluator(): Evaluator<CompanionOutput, Com
         return { name: "response-quality", score: 0, passed: false, details: "No response content" }
       }
 
-      // Use the base judge
       return baseJudge.evaluate(judgedOutput(output), expected, ctx)
     },
   }
 }
 
-/**
- * LLM-as-judge evaluator for tone appropriateness.
- * Uses the framework's llmJudgeEvaluator for consistency.
- */
 export function createToneEvaluator(): Evaluator<CompanionOutput, CompanionExpected> {
   return {
     name: "tone",
@@ -257,7 +197,6 @@ export function createToneEvaluator(): Evaluator<CompanionOutput, CompanionExpec
         return { name: "tone", score: 1, passed: true, details: "No content to evaluate" }
       }
 
-      // Create a judge specifically for this tone check
       const toneJudge = llmJudgeEvaluator<CompanionOutput, CompanionExpected>({
         name: "tone",
         criteria: `The response has a ${expectedTone} tone:
@@ -275,12 +214,6 @@ The response should clearly match the ${expectedTone} tone definition.`,
   }
 }
 
-/**
- * Judge whether the reply is written in the expected language. Model-based on
- * purpose (INV-54): the alternative is a word list, which cannot separate
- * Swedish from Norwegian, marks a correct reply containing an English technical
- * term as English, and has to be rewritten for every language a user might use.
- */
 export function createLanguageEvaluator(): Evaluator<CompanionOutput, CompanionExpected> {
   return {
     name: "response-language",
@@ -311,9 +244,6 @@ that is mostly English is a fail even if it contains a few ${language} words.`,
   }
 }
 
-/**
- * Evaluates whether web search was used when expected.
- */
 export const webSearchUsageEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "web-search-usage",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -322,17 +252,7 @@ export const webSearchUsageEvaluator: Evaluator<CompanionOutput, CompanionExpect
       return { name: "web-search-usage", score: 1, passed: true, details: "No web search requirement" }
     }
 
-    // The requirement is that the answer came off the web instead of out of the
-    // weights, and Ariadne has more than one way to get there: `web_search`
-    // queries directly, `general_research` delegates to the researcher, and
-    // `read_url` fetches a page. Matching only the `web_search` step name
-    // scored the ROUTE rather than the grounding, and marked a
-    // research-delegating turn — sources attached and all — as ungrounded.
-    // The route difference is real and worth reporting, but it is a cost and
-    // latency question, not a correctness one.
     const WEB_REACHING_STEPS = new Set(["web_search", "research", "visit_page"])
-    // `completed` is load-bearing: a step that started and died reached nothing,
-    // and crediting the attempt scores intent instead of grounding.
     const completedWebSteps = (output.trajectory ?? []).filter(
       (step) => WEB_REACHING_STEPS.has(step.stepType) && step.completed
     )
@@ -354,11 +274,6 @@ export const webSearchUsageEvaluator: Evaluator<CompanionOutput, CompanionExpect
 
 const GUIDE_SLUGS = new Set(loadGuideArticles().map((article) => article.slug))
 
-/**
- * Evaluates whether the agent read a real user-guide article, from the turn's
- * completed `tool_call` steps (their content carries the tool and the slug). A
- * made-up slug completes too, with an error payload, so the slug is checked.
- */
 export const guideUsageEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "guide-usage",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -385,9 +300,6 @@ export const guideUsageEvaluator: Evaluator<CompanionOutput, CompanionExpected> 
   },
 }
 
-/**
- * Evaluates whether web search queries include expected temporal grounding terms.
- */
 export const webSearchQueryEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "web-search-query",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -420,13 +332,6 @@ export const webSearchQueryEvaluator: Evaluator<CompanionOutput, CompanionExpect
   },
 }
 
-// =============================================================================
-// Run-Level Evaluators
-// =============================================================================
-
-/**
- * Overall accuracy across all cases.
- */
 export const accuracyEvaluator: RunEvaluator<CompanionOutput, CompanionExpected> = {
   name: "accuracy",
   evaluate: (results: CaseResult<CompanionOutput, CompanionExpected>[]) => {
@@ -447,9 +352,6 @@ export const accuracyEvaluator: RunEvaluator<CompanionOutput, CompanionExpected>
   },
 }
 
-/**
- * Response rate accuracy (correctly deciding when to respond).
- */
 export const responseDecisionAccuracyEvaluator: RunEvaluator<CompanionOutput, CompanionExpected> = {
   name: "response-decision-accuracy",
   evaluate: (results: CaseResult<CompanionOutput, CompanionExpected>[]) => {
@@ -474,9 +376,6 @@ export const responseDecisionAccuracyEvaluator: RunEvaluator<CompanionOutput, Co
   },
 }
 
-/**
- * Average quality score across responses.
- */
 export const averageQualityEvaluator: RunEvaluator<CompanionOutput, CompanionExpected> = {
   name: "average-quality",
   evaluate: (results: CaseResult<CompanionOutput, CompanionExpected>[]) => {

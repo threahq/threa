@@ -34,9 +34,6 @@ interface Mocks {
   remove: { mutate: ReturnType<typeof vi.fn> }
 }
 
-/** Stub the ambient hooks the block reads: sidebar (collapseOnMobile), the
- *  board-views query, the board home, the preferences (home lens + writer), the
- *  view mutations, and the filter-group's workspace stores + mute mutations. */
 function stub(
   opts: {
     views?: BoardView[]
@@ -108,7 +105,6 @@ function hrefOf(name: RegExp | string): string {
 
 beforeEach(() => {
   localStorage.clear()
-  // Radix menus/popovers need these in jsdom (they aren't implemented there).
   Element.prototype.scrollIntoView ??= () => {}
   Element.prototype.hasPointerCapture ??= () => false
   Element.prototype.setPointerCapture ??= () => {}

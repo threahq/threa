@@ -285,7 +285,6 @@ describe("StreamConnectionService", () => {
       expiredInvite.snapshot.id,
     ])
     const ownInvite = await invite(host)
-    // Each refusal is about the invite itself, so it wins over the channel no longer being shareable.
     eu.setStreamChannel({ shareable: false, slug: "launch", displayName: "Launch" })
 
     const outcomes = await Promise.allSettled([
@@ -318,7 +317,6 @@ describe("StreamConnectionService", () => {
     const stream = `stream_turns_${crypto.randomUUID()}`
     const links = [await invite(host, stream), await invite(host, stream)]
 
-    // Stand in for an accept of the first link that holds the channel until the second has started.
     const first = await pool.connect()
     let second: Promise<unknown>
     try {
@@ -334,7 +332,6 @@ describe("StreamConnectionService", () => {
       await waitForChannelLockWaiter(host, stream)
       await first.query("COMMIT")
     } finally {
-      // Destroyed, not pooled: a failure above would otherwise hand the pool a connection still holding the lock.
       first.release(true)
     }
 
@@ -356,7 +353,6 @@ describe("StreamConnectionService", () => {
 
   async function waitForChannelLockWaiter(hostWorkspaceId: string, hostStreamId: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt++) {
-      // A bigint advisory key sits in pg_locks split into classid (high 32 bits) and objid (low 32 bits).
       const result = await pool.query<{ waiting: number }>(
         `SELECT count(*)::int AS waiting
          FROM pg_locks, (SELECT hashtextextended($1, 0) AS k) AS key

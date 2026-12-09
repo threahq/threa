@@ -18,15 +18,6 @@ const successfulMarkdown = (output: VoicePolishOutput) => output.markdown ?? ""
 const gradableStepDocument = (step: VoicePolishStepOutput) =>
   step.outcome.status === "success" ? step.outcome : step.composedDocument
 
-/**
- * A timeout (live or final, any case) is a typed, non-destructive outcome: the
- * caller keeps the last accepted result plus the raw tail. Per-call latency to a
- * hosted provider has a small random tail (even a 7-word input occasionally
- * exceeds the deadline), so per-case gates grade outcome TYPE and the content of
- * successful passes, while the run-level evaluator owns latency: p95-of-completions
- * against the cap plus a final-cohort timeout-rate bound. Gating individual cases
- * on timeouts would be a dice roll, not a behavior check.
- */
 const isTimeout = (step: VoicePolishStepOutput) => step.outcome.status === "timeout"
 const finalTimedOut = (output: VoicePolishOutput) => output.steps.at(-1)?.outcome.status === "timeout"
 
@@ -47,12 +38,6 @@ export const successEvaluator: Evaluator<VoicePolishOutput, VoicePolishExpected>
       `Outcomes: ${output.steps.map((step) => step.outcome.status).join(", ")}`
     ),
 }
-/**
- * Term matching is punctuation-insensitive: minor-level polish is explicitly allowed
- * to insert punctuation ("no sorry wait" -> "no, sorry, wait."), so a literal
- * substring check would flag spec-compliant output. Punctuation/symbols are
- * normalized to spaces on both sides before matching.
- */
 const termText = (value: string) =>
   lower(value)
     .replace(/[\p{P}\p{S}]+/gu, " ")
@@ -202,18 +187,9 @@ export const stabilityEvaluator: Evaluator<VoicePolishOutput, VoicePolishExpecte
 }
 const nearestRank = (values: number[], percentile: number) =>
   values[Math.max(0, Math.ceil(values.length * percentile) - 1)] ?? 0
-/**
- * The run-level latency gate grades the user-visible guarantee: the authoritative
- * final pass after mic stop must land inside this cap (p95 of completed calls +
- * 750ms, rounded up to 250ms buckets). Interim live passes are discardable by
- * architecture, so live latency and timeout counts are reported but not gated.
- */
 export const VOICE_POLISH_FINAL_DEADLINE_CAP_MS = 8000
 
 export function latencyMetrics(cases: CaseResult<VoicePolishOutput, VoicePolishExpected>[]) {
-  // Timed-out calls are excluded from percentiles: their durations are censored at
-  // the deadline and would report the deadline, not the model's latency. Timeout
-  // counts are reported per cohort.
   const steps = (deadline: "live" | "final") =>
     cases.flatMap((item) => item.output?.steps ?? []).filter((step) => step.deadline === deadline)
   const measure = (deadline: "live" | "final") => {
@@ -266,13 +242,6 @@ export function latencyMetrics(cases: CaseResult<VoicePolishOutput, VoicePolishE
   return { live, final, stages, timeouts: live.timeouts + final.timeouts }
 }
 
-/**
- * Final-cohort timeout bound. The p95-based deadline design implies ~5% of calls
- * exceed it; provider jitter roughly doubles that in bad periods (worst observed
- * full-matrix rate ≈ 4%). 15% gives ~3x headroom over the worst observed while
- * still failing a model whose final passes degrade systemically. Live timeouts
- * are the accepted interim-discard mechanism and are reported but not bounded.
- */
 const FINAL_TIMEOUT_MAX_RATE = 0.15
 export const lifecycleEvaluator: Evaluator<VoicePolishOutput, VoicePolishExpected> = {
   name: "declared-lifecycle-outcome",
@@ -320,8 +289,6 @@ export const metricsEvaluator: RunEvaluator<VoicePolishOutput, VoicePolishExpect
       m.final.recommendedDeadlineMs <= VOICE_POLISH_FINAL_DEADLINE_CAP_MS &&
       m.final.timeoutRate <= FINAL_TIMEOUT_MAX_RATE
     const details = JSON.stringify({ live: m.live, final: m.final, stages: m.stages })
-    // Metrics are report data even when the gate passes; do not use result(),
-    // which intentionally suppresses details for ordinary passing evaluators.
     return { name: "live-final-latency-timeout-metrics", score: passed ? 1 : 0, passed, details }
   },
 }
@@ -428,9 +395,6 @@ export function previousAcceptedVariantShips(
   const stabilityImproves = stabilityCaseIds.some(
     (id) => (enabled.caseRates[id] ?? 0) > (withoutPrevious.caseRates[id] ?? 0)
   )
-  // Strict improvement is impossible when both variants hit the 6/6 ceiling.
-  // Treat an all-perfect tie as non-inferior evidence; ties below the ceiling still
-  // fail so a noisy 5/6 vs 5/6 result cannot justify shipping extra prompt state.
   const ceilingTie =
     stabilityCaseIds.length > 0 &&
     stabilityCaseIds.every((id) => (enabled.caseRates[id] ?? 0) === 1 && (withoutPrevious.caseRates[id] ?? 0) === 1)

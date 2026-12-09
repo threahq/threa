@@ -18,11 +18,6 @@ const CHIP_ATTRS: AttachmentReferenceAttrs = {
   display: "pill",
 }
 
-/**
- * Editors are torn down after each test: a live view keeps a DOMObserver
- * timeout that fires after the test environment is gone, which vitest reports
- * as an uncaught `document is not defined` and fails the run.
- */
 const openEditors: Editor[] = []
 
 afterEach(() => {
@@ -64,10 +59,6 @@ function chipPos(editor: Editor): number {
   return pos
 }
 
-/**
- * The clipboard's `text/html` flavour, the one an in-app paste restores the
- * document from. ProseMirror builds it with the schema's `renderHTML`.
- */
 function clipboardHtml(editor: Editor, slice: Slice): string {
   const dom = DOMSerializer.fromSchema(editor.schema).serializeFragment(slice.content)
   const wrapper = document.createElement("div")

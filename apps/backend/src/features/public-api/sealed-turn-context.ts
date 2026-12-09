@@ -2,43 +2,14 @@ import type { InvocationInputUpdateWire, SealedTurnContext, EnclaveStreamEnvelop
 import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
 import type { Message } from "../messaging"
 
-/**
- * Builds the {@link SealedTurnContext} the bot claim endpoint hands an
- * owner-granted external runner when the delivery verdict is `sealed` — the
- * external analog of `buildEnclaveSessionAssignment`. Pure, so the
- * wrap-coverage and history-mapping logic is unit-testable without a DB; the
- * claim handler fetches the inputs, creates the session row with the callback
- * binding, and returns the result on the claim response.
- *
- * The backend never decrypts: it ships ciphertext + the SSK wraps addressed to
- * the claiming bot's BIK, and the bot unwraps with its identity private key.
- * Returns `null` when the turn can't be served (the claiming key can't cover the
- * prompt's and reply's generations — a revoke/rotation race after the claim
- * predicate passed), so the caller fails the claim loudly rather than handing
- * over a context the bot can't open.
- */
 export interface BuildSealedTurnContextInputs {
   e2e: E2eStream
-  /**
-   * The claiming instance's eligible key ids, narrowest scope first. The turn
-   * seals to the first one whose wraps cover both required generations.
-   */
   bikKeyIds: string[]
-  /** All SSK wraps for the stream (any recipient kind); the chosen key's bot wraps are filtered out here. */
   wraps: StreamE2eKeyWrap[]
-  /** The triggering message (its ciphertext becomes the prompt). */
   trigger: Message
-  /**
-   * Display name of the trigger's author, for the bot's "Triggered by" context
-   * step. Omitted when the author can't be resolved — the bot then suppresses
-   * the row rather than rendering a misleading placeholder.
-   */
   triggerAuthorName?: string
-  /** Prior messages, oldest→newest, for context. */
   priorMessages: Message[]
-  /** The bot id the replies are authored by + bound to in their seal AAD. */
   replySenderId: string
-  /** Claim-minted secret the bot echoes on every sealed callback (model A). */
   callbackToken: string
 }
 
@@ -51,13 +22,6 @@ export interface BuildSealedInputUpdateInputs {
   sourceRevision: number
 }
 
-/**
- * The first of the instance's keys whose wraps cover every required generation.
- * A turn is sealed to ONE key — the wire wraps carry no recipient id, so the
- * runtime has nothing to disambiguate two keys' wraps with — and the claim gate
- * applies the same one-key rule, so a claim that passed it finds a key here
- * unless a roll or revoke landed in between.
- */
 export function selectCoveringKeyId(
   bikKeyIds: string[],
   wraps: StreamE2eKeyWrap[],
@@ -120,7 +84,6 @@ export function buildSealedTurnContext(inputs: BuildSealedTurnContextInputs): Se
   })
   if (!chosen) return null
   const { bikKeyId, update } = chosen
-  // History spans older key generations; the update's wraps cover only trigger + current.
   const chosenWraps = wraps
     .filter((wrap) => wrap.recipientKind === "bot" && wrap.recipientKeyId === bikKeyId)
     .map((wrap) => ({ keyGeneration: wrap.keyGeneration, wrapEnc: wrap.wrapEnc, wrapCt: wrap.wrapCt }))

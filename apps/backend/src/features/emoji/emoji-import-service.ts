@@ -72,14 +72,11 @@ import { isValidShortcode } from "./emoji"
 const MAX_REF_SEGMENTS = 5
 const SWEEP_AFTER_MS = 24 * 60 * 60 * 1000
 const SWEEP_BATCH_SIZE = 100
-/** Bounds one request so a slow host fails the attempt and the queue retries it, rather than holding a slot. */
 const FETCH_TIMEOUT_MS = 30_000
 const MANIFEST_ACCEPT = "application/json, application/yaml, text/yaml, text/plain;q=0.9, */*;q=0.5"
 const IMAGE_ACCEPT = "image/png, image/jpeg, image/gif, image/webp, image/*;q=0.8"
-/** The upload route's code for an oversized file, so both paths explain it the same way. */
 const FILE_TOO_LARGE = "LIMIT_FILE_SIZE"
 
-/** Null: not an expected failure, so the read job retries. */
 const GITHUB_FAILURES: Record<GitHubErrorCode, string | null> = {
   GITHUB_NOT_FOUND: EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND,
   GITHUB_FORBIDDEN: EMOJI_IMPORT_FAILURES.SOURCE_FORBIDDEN,
@@ -99,7 +96,6 @@ interface GitTree {
   truncated: boolean
 }
 
-/** One image the source names. `nameFrom` is the emoji name its file name or its manifest gives it. */
 interface Candidate {
   sourceRef: string
   nameFrom: string
@@ -109,7 +105,6 @@ interface Candidate {
 }
 
 type Failure = { failure: string }
-/** `candidates` is every image the source names, however many. */
 type ReadOutcome = Failure | { source: EmojiImportSource; candidates: Candidate[] }
 
 class ExpectedFailure extends Error {
@@ -129,7 +124,6 @@ function blobCandidate(entry: GitTreeEntry, nameFrom: string): Candidate {
   }
 }
 
-/** Each kept entry as a candidate; a location the import never requests, or a missing file, fails its item. */
 function manifestCandidates(
   entries: ManifestEntry[],
   base: ManifestBase,
@@ -161,11 +155,6 @@ function parseManifestOrFail(bytes: Buffer, filename: string): ManifestEntry[] {
   return entries
 }
 
-/**
- * What a read of the pack leaves to decide. Each file is held against the emoji imported from it before: the same
- * content asks nothing (`unchanged`), other content offers to replace that emoji's image under its name, and a
- * file no emoji holds is a new emoji. `gone` is the pack's emoji whose file is no longer listed.
- */
 function planItems(
   candidates: Candidate[],
   held: CustomEmoji[],
@@ -182,10 +171,6 @@ function planItems(
     const unchanged = holder !== null && candidate.sourceSha !== null && candidate.sourceSha === holder.packSha
     return { candidate, holder, unchanged, skippedBefore: holder === null && skipped.has(candidate.sourceRef) }
   })
-  // The limit is on what there is to decide, so a file that asks nothing never crowds out one that does. Nor does
-  // an emoji's file from a source without content ids: it says whether it changed only once it is downloaded, and
-  // counting it would let a pack's own emoji hide its new files for good. Under the limit an emoji's changed file
-  // comes before a new one, and a new one before a file passed over already.
   type PackFile = (typeof files)[number]
   const uncounted = (file: PackFile) => file.unchanged || (file.holder !== null && file.candidate.sourceSha === null)
   const rank = (file: PackFile) => (file.holder ? 0 : 1) + (file.skippedBefore ? 1 : 0)
@@ -223,12 +208,10 @@ function planItems(
   return { items, gone: [...holders.values()].flat() }
 }
 
-/** The id git gives a file's content, as a tree lists it. */
 function gitBlobSha(bytes: Buffer): string {
   return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex")
 }
 
-/** A status a retry will not change; anything else (429, 5xx) is worth another attempt. */
 function isFinalStatus(status: number | null): boolean {
   return status === null || (status >= 400 && status < 500 && status !== 408 && status !== 429)
 }
@@ -270,7 +253,6 @@ function toWireItem(record: EmojiImportItemRecord): EmojiImportItem {
   }
 }
 
-/** The link a read import's emoji share: what tells one pack from another. */
 function packUrl(record: EmojiImportRecord): string {
   return toEmojiPack(toEmojiPackSource(record.source)).url
 }
@@ -284,7 +266,6 @@ async function announce(db: Querier, record: EmojiImportRecord, items: EmojiImpo
   })
 }
 
-/** Fails an import still `reading`, with its announcement; `db` must be a transaction. */
 export async function failEmojiImport(
   db: Querier,
   workspaceId: string,
@@ -298,7 +279,6 @@ export async function failEmojiImport(
   if (failed) await announce(db, failed, [])
 }
 
-/** Fails an item still `pending`, with its announcement; `db` must be a transaction. */
 export async function failEmojiImportItem(
   db: Querier,
   workspaceId: string,
@@ -324,7 +304,6 @@ export interface EmojiImportServiceDeps {
   pool: Pool
   storage: StorageProvider
   githubClients: Pick<WorkspaceIntegrationService, "getGithubClient">
-  /** Every request the GitHub client does not make goes through this guard. */
   guardedReader: GuardedReader
 }
 
@@ -382,17 +361,11 @@ export class EmojiImportService {
     const { workspaceId, userId, importId } = params
     const record = await EmojiImportRepository.findById(this.pool, workspaceId, importId)
     if (!record || record.createdBy !== userId) throw importNotFound()
-    // Items are inserted by the transaction that moves the import to review; read for an earlier status, they
-    // would come from a later snapshot than the import beside them.
     const items =
       record.status === "review" ? await EmojiImportItemRepository.listByImport(this.pool, workspaceId, importId) : []
     return { import: toWireImport(record), items: items.map(toWireItem) }
   }
 
-  /**
-   * Adds the items that are new files, replaces the image of each emoji an item's file changed, and removes the
-   * `remove` emoji, which the import must have listed as gone from the pack.
-   */
   async confirm(params: {
     workspaceId: string
     userId: string
@@ -430,14 +403,12 @@ export class EmojiImportService {
         ).map((emoji) => [emoji.id, emoji])
       )
       for (const emoji of held.values()) assertCanChangeEmoji(emoji, { userId, isAdmin })
-      // An emoji removed or given another image since the pack was read leaves its item nothing to replace.
       const replacing = selected.filter((item) => item.replacesEmojiId)
       if (replacing.some((item) => held.get(item.replacesEmojiId!)?.imageId !== item.replacesImageId)) {
         throw notReady()
       }
 
       const pack = packUrl(record)
-      // Removed first, so what goes makes room, and frees its name, for what is added.
       const removed = await CustomEmojiRepository.deleteMany(client, workspaceId, remove)
       const created = await CustomEmojiRepository.insertPack(
         client,
@@ -454,7 +425,6 @@ export class EmojiImportService {
           }
         })
       )
-      // Counted after the insert, so a row refused for its name takes no room; throwing rolls every row back.
       if ((await CustomEmojiRepository.count(client, workspaceId)) > CUSTOM_EMOJI_MAX_PER_WORKSPACE) {
         throw limitReached()
       }
@@ -477,7 +447,6 @@ export class EmojiImportService {
       )
 
       const all = await EmojiImportItemRepository.listByImport(client, workspaceId, importId)
-      // A new file this confirm left out was passed over on purpose; a file it added no longer is.
       const sent = new Set(emojiIds)
       const leftOut = all.filter(
         (item) =>
@@ -525,7 +494,6 @@ export class EmojiImportService {
     return confirmed
   }
 
-  /** Lists the source into items and queues each one's staging; a no-op once the import has left `reading`. */
   async read(workspaceId: string, importId: string): Promise<void> {
     const record = await EmojiImportRepository.findById(this.pool, workspaceId, importId)
     if (!record || record.status !== "reading") return
@@ -579,7 +547,6 @@ export class EmojiImportService {
     })
   }
 
-  /** Downloads, converts and stores one item's image under its emoji id; a no-op unless the item is `pending`. */
   async stage(workspaceId: string, emojiId: string): Promise<void> {
     const item = await EmojiImportItemRepository.findById(this.pool, workspaceId, emojiId)
     if (!item || item.status !== "pending") return
@@ -593,7 +560,6 @@ export class EmojiImportService {
     }
 
     const sha = item.sourceSha ?? gitBlobSha(download.bytes)
-    // A source that lists no content ids says what a file holds only once it is downloaded.
     if (item.replacesEmojiId && !item.sourceSha) {
       const holder = await CustomEmojiRepository.findById(this.pool, workspaceId, item.replacesEmojiId)
       if (holder?.packSha === sha) {
@@ -620,7 +586,6 @@ export class EmojiImportService {
     )
   }
 
-  /** Removes imports past their day, and the stored images of every item that never became an emoji. */
   async sweep(now: Date = new Date()): Promise<void> {
     const before = new Date(now.getTime() - SWEEP_AFTER_MS)
     for (;;) {
@@ -648,7 +613,6 @@ export class EmojiImportService {
     }
   }
 
-  /** A link to one image lists that image, fetched later when it stages; any other link reads as a manifest. */
   private async listUrl(source: UrlImportSource): Promise<ReadOutcome> {
     const path = new URL(source.url).pathname
     if (isImportableImagePath(path)) {
@@ -703,8 +667,6 @@ export class EmojiImportService {
     const raw = client.publicRawFileUrl(source.owner, source.repo, source.ref, item.sourceRef)
     if (raw) {
       const read = await this.downloadUrl(raw)
-      // The raw host serves the branch by name from a cache of minutes, so it can answer with an older or newer
-      // file, or none; whenever it is not the blob that was listed, that blob is fetched by its id instead.
       if ("bytes" in read && gitBlobSha(read.bytes) === item.sourceSha) return read
     }
     try {
@@ -742,7 +704,6 @@ export class EmojiImportService {
   }
 }
 
-/** A URL's file name as written, when its percent-encoding does not decode. */
 function decodedOrAsIs(segment: string): string {
   try {
     return decodeURIComponent(segment)
@@ -776,10 +737,6 @@ function decodeBlob(blob: { content: string; encoding: string }): Buffer {
   return Buffer.from(blob.content, blob.encoding === "base64" ? "base64" : "utf8")
 }
 
-/**
- * A folder's images, the one image a file link names, or the entries of the manifest a folder holds or a file
- * link names. `pack.json` or `emoji.txt` directly in a folder makes it a manifest folder.
- */
 async function readRepository(client: GitHubClient, source: GithubImportSource): Promise<ReadOutcome> {
   const resolved = await resolveTree(client, source)
   if (!resolved) throw new ExpectedFailure(EMOJI_IMPORT_FAILURES.SOURCE_NOT_FOUND)
@@ -820,10 +777,6 @@ async function readRepository(client: GitHubClient, source: GithubImportSource):
   }
 }
 
-/**
- * The tree the source names. A `/tree/` or `/blob/` link's ref may hold slashes, so each split of its first
- * segments is tried as the ref until one exists; null when none does.
- */
 async function resolveTree(
   client: GitHubClient,
   source: GithubImportSource

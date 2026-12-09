@@ -16,13 +16,9 @@ describe("encryptAttachmentBytes", () => {
     const plaintext = utf8Encode("the launch slipped to Q3 — keep it off Slack")
     const { ciphertext, key, iv } = await encryptAttachmentBytes(plaintext)
 
-    // Opaque on the wire: the uploaded bytes are not the plaintext, and carry
-    // the GCM tag so they're longer.
     expect(bytesToBase64(ciphertext)).not.toBe(bytesToBase64(plaintext))
     expect(ciphertext.length).toBeGreaterThan(plaintext.length)
 
-    // Reconstruct the envelope exactly as the viewer (Slice B2) will: fixed
-    // generation + the domain-separation AAD, with the per-file iv from the ref.
     const opened = await openMessage({
       key: base64ToBytes(key),
       envelope: {

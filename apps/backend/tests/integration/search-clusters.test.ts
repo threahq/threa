@@ -1,10 +1,3 @@
-/**
- * Search result clusters against the real schema (INV-68): the join from
- * message hits to their conversation through `conversations.message_ids`,
- * the access-scoped fetch of memo source messages, and the rows the service
- * folds them into.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -145,8 +138,6 @@ describe("Search result clusters", () => {
       [memberId]
     )
 
-    // A thread under the pad with no stream_members row of its own: access is
-    // inherited from the pad (INV-62), so its content must still cluster.
     threadId = streamId()
     await StreamRepository.insert(pool, {
       id: threadId,
@@ -222,7 +213,6 @@ describe("Search result clusters", () => {
         score: expect.any(Number),
       },
     ])
-    // Keyword rank between the two hits is not asserted; the memo's reciprocal rank is what lifts the conversation row.
     const [lower, higher] = [conversationRow!.score - rrf(1), strayRow!.score].sort((a, b) => a - b)
     expect(lower).toBeCloseTo(rrf(2), 12)
     expect(higher).toBeCloseTo(rrf(1), 12)

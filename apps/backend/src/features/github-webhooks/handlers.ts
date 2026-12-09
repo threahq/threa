@@ -7,22 +7,10 @@ interface GithubWebhookHandlerDeps {
   jobQueue: ThreaQueueManager
 }
 
-/**
- * Sentinel workspace id for the fan-out job. A GitHub installation backs many
- * workspaces (installs are per org), so the job isn't workspace-scoped; the
- * worker resolves the real workspaces via `installation_id`. Matches the
- * convention system-wide cron jobs use for `extractWorkspaceId`.
- */
 const SYSTEM_WORKSPACE_ID = "system"
 
 export function createGithubWebhookHandlers(deps: GithubWebhookHandlerDeps) {
   return {
-    /**
-     * Internal endpoint hit by CP's outbox dispatcher, one call per verified
-     * delivery per region. Thin (INV-34): validate the wire body, enqueue a
-     * process job, 200. The enqueue keys the queue-message id on `deliveryGuid`
-     * so an at-least-once redelivery is deduped at insert (INV-20).
-     */
     async ingest(req: Request, res: Response) {
       const parsed = githubWebhookEventSchema.safeParse(req.body)
       if (!parsed.success) {

@@ -41,8 +41,6 @@ describe("renderAsideDraftSection", () => {
     ])
 
     expect(section).toContain("## Drafts open in this aside")
-    // The SERVER's clock, not the authoring device's: a skewed client would
-    // otherwise tell the model how fresh the text is, and be believed.
     expect(section).toContain("### Draft (last saved 2026-08-24T07:06:00.000Z)")
     expect(section).toContain("--- BEGIN DRAFT ---\nThe rollout can wait until Tuesday.\n--- END DRAFT ---")
     expect(section).toContain("### Draft (last saved 2026-08-24T07:06:00.000Z · 1 attachment)")

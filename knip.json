@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "apps/backend/src/features/bot-runtimes/repository.ts": ["duplicates"]
+  },
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.ts",
+        "eslint/**/*.test.ts",
+        "tests/app-update/*.ts",
+        "tests/app-update/fixture.tsx",
+        "extensions/*/src/**/*.parity.test.ts"
+      ],
+      "project": ["scripts/**/*.ts", "eslint/**/*.{js,ts}", "tests/**/*.{ts,tsx}"],
+      "ignore": ["scripts/oxlint-fixtures/**", "eslint/threa-plugin.d.ts"]
+    },
+    "apps/backend": {
+      "entry": ["src/features/sandboxes/box/broker-main.ts", "evals/**/fixtures/render.ts", "scripts/**/*.ts"]
+    },
+    "apps/frontend": {
+      "entry": ["src/db/sqlite-mirror/mirror-worker.ts", "src/test/browser-composer.tsx", "scripts/**/*.ts"],
+      "ignore": ["public/**", "src/components/ui/**"]
+    },
+    "apps/backoffice": {
+      "ignore": ["src/components/ui/**"]
+    },
+    "apps/bridge": {
+      "entry": ["scripts/*.ts"]
+    },
+    "apps/control-plane": {
+      "entry": ["scripts/*.ts"]
+    },
+    "apps/memory": {
+      "entry": ["scripts/*.ts"]
+    },
+    "apps/public-site": {
+      "entry": ["scripts/*.ts"]
+    }
+  }
+}

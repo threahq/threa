@@ -11,10 +11,8 @@ interface PanelResizeHandleProps {
   onPointerMove: (e: React.PointerEvent) => void
   onPointerEnd: (e: React.PointerEvent) => void
   onKeyDown: (e: React.KeyboardEvent) => void
-  /** A double click or double tap: sizes every pane along this divider equally. */
   onReset?: () => void
   ariaLabel?: string
-  /** `"y"` divides stacked sections: a horizontal hairline dragged up and down. */
   axis?: "x" | "y"
   className?: string
   style?: CSSProperties

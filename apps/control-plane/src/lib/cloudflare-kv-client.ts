@@ -1,4 +1,4 @@
-import { logger } from "@threahq/backend-common"
+import { logger, responseTextOrEmpty } from "@threahq/backend-common"
 import type { CloudflareKvConfig } from "../config"
 
 export interface KvClient {
@@ -21,7 +21,7 @@ export class CloudflareKvClient implements KvClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ workspaceId, region, status: res.status, body }, "Cloudflare KV write failed")
       throw new Error(`Cloudflare KV returned ${res.status}: ${body}`)
     }

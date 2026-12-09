@@ -8,7 +8,6 @@ function buildResult(overrides: Partial<GeneralResearchResult> = {}): GeneralRes
     brief: "Synthesised, cited research brief.",
     sources: [
       { type: "web", title: "Docs", url: "https://example.com/docs", snippet: "…" },
-      // Missing url — must be filtered out of the surfaced source list.
       { type: "workspace", title: "Orphan", url: "" },
     ],
     substeps: [{ text: "Searching the web…", at: "2026-05-29T00:00:00.000Z" }],
@@ -26,7 +25,6 @@ describe("general_research tool", () => {
 
     expect(tool.config.trace.stepType).toBe(AgentStepTypes.RESEARCH)
     expect(result.systemContext).toBe("## Research Brief\n\nSynthesised, cited research brief.")
-    // Only the source with both title and url survives.
     expect(result.sources).toEqual([{ type: "web", title: "Docs", url: "https://example.com/docs", snippet: "…" }])
 
     const output = JSON.parse(result.output)
@@ -46,10 +44,8 @@ describe("general_research tool", () => {
 
     const result = await tool.config.execute({ query: "anything" }, { toolCallId: "tc_1" })
 
-    // The brief is inspectable in the trace dialog…
     const traceContent = JSON.parse(tool.config.trace.formatContent({ query: "anything" }, result))
     expect(traceContent.brief).toBe("Synthesised, cited research brief.")
-    // …but never duplicated into the lean status output the model reads.
     expect(JSON.parse(result.output).brief).toBeUndefined()
   })
 

@@ -1,22 +1,12 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-#
-# CodeRabbit configuration for Threa.
-# Architecture, invariants, and the full app inventory live in AGENTS.md and
-# docs/system-overview.md (registered as code guidelines below). Treat those as
-# the source of truth — do not duplicate a frozen description of them here.
 
 language: "en-US"
 early_access: true
 
 reviews:
-  # Thorough, detailed feedback — the point of review here is to catch invariant
-  # violations before human review. Calibration (what NOT to flag) lives in the
-  # path_instructions below. Switch to "chill" if review volume is too high.
   profile: "assertive"
   request_changes_workflow: false
 
-  # Walkthrough / summary presentation (lean output — no diagrams, effort
-  # estimates, issue cross-linking, label/reviewer suggestions, poem, or fortune).
   high_level_summary: true
   high_level_summary_in_walkthrough: true
   review_details: true
@@ -49,13 +39,13 @@ reviews:
   path_instructions:
     - path: "**"
       instructions: |
-        Architecture, invariants, and the full app inventory live in AGENTS.md and
+        Invariants live in docs/invariants.md and the app inventory in
         docs/system-overview.md. Treat those as the source of truth.
 
         What NOT to flag:
         - Pre-existing issues not introduced by this PR
         - Issues that TypeScript compilation or ESLint would catch (types, imports, lint)
-        - Stylistic preferences without a concrete rule violation in AGENTS.md
+        - Stylistic preferences without a concrete rule violation in docs/invariants.md
         - Theoretical risks or hypothetical edge cases without evidence of exploitability
         - General best-practice suggestions that don't map to a specific project rule
 
@@ -66,152 +56,39 @@ reviews:
         - DoS, rate limiting, log spoofing, regex complexity, missing audit logs, and
           outdated dependency warnings are out of scope
 
-        Plan adherence:
-        The implementation plan is in the PR description, inside the collapsible
-        "📋 Full implementation plan" details block (plans are not committed to the repo).
-        If that block exists, check that PR changes align with the plan.
         Flag missing corresponding changes: API change without frontend/backoffice update,
         type change without usage update, schema change without migration.
     - path: "**/migrations/**"
       instructions: |
-        No foreign key constraints in migrations. Referential integrity is enforced in
-        application code, not PostgreSQL schema. (INV-1)
-        No DB enums. Use TEXT columns and validate in application code. (INV-3)
-        Migrations are append-only. Never edit or delete existing migration files. Only
-        add new ones. (INV-17)
-        A migration that enqueues backfill.plan jobs must delay them: process_after must be
-        NOW() + an interval of at least 10 minutes, so old-code replicas in a rolling
-        deploy cannot claim the job before the new code (with the backfill definition)
-        boots. A backfill definition registered in code is inert without its enqueue
-        migration. (INV-67)
-    - path: "{apps/backend,packages/record,packages/memory}/src/**"
+        Migrations are append-only: flag any edit or deletion of an existing migration
+        file. CI's shallow checkout skips the check:migrations append-only check. (INV-17)
+    - path: "{apps/backend,apps/control-plane,packages/backend-common,packages/record,packages/memory}/src/**"
       instructions: |
-        Real-time event delivery must go through the outbox pattern. Do not publish events
-        directly via socket.io emit or Redis pub/sub outside of the outbox dispatcher. (INV-4)
-        All AI/LLM usage must go through the project AI wrapper (createAI), not raw SDK
-        imports from @anthropic-ai/sdk or openai. (INV-28)
-        Do not keep database connections open during slow AI or network calls. Release the
-        connection first, then do the slow work. (INV-41)
-        Never do select-then-update without locking or concurrency control. Use ON CONFLICT,
-        advisory locks, or transactions with row locks for write paths. (INV-20)
-        Check-then-act guards must pin the identity or generation observed at read (row id,
-        integer version, or external key), not just a status flag — status-only guards let
-        stale work clobber a row that was replaced in between. (INV-20)
-        Optimistic concurrency must CAS on an integer version column, never on timestamp
-        equality: PostgreSQL stores microseconds while a JS Date round-trips at millisecond
-        precision, so a timestamp CAS fails on virtually every uncontended write. Tests for
-        version- or timestamp-gated predicates must produce the compared value through the
-        repository's own NOW()-writing code path, never hand-crafted fixture timestamps.
-        (INV-66)
-        Avoid withClient for single-query paths. Pass pool directly instead of acquiring a
-        dedicated client. (INV-30)
-        Validate API inputs (body, query, params) with Zod schemas, not manual typeof
-        checks. (INV-55)
-        Stream access is inherited through root_stream_id: threads never carry their own
-        access, and public root streams grant read access without a stream_members row.
-        Any new query or filter gating rows on stream membership/visibility must reuse
-        checkStreamAccess / listAccessibleStreamIds (features/streams/access.ts, or
-        packages/record/src/access.ts outside apps/backend) or
-        replicate the thread-to-root rule. Flag audience/visibility predicates built on
-        direct stream_members rows alone — they drop thread content for root-stream
-        members. (INV-62)
-        SQL correctness is verified against a real schema. Flag any unit test that asserts
-        on the query TEXT a repository emits (expect(captured.text).toContain("INSERT INTO
-        ..."), regex matches on a captured statement): it proves the string was built, not
-        that the statement runs — not that the columns exist, not that ON CONFLICT matches
-        a real index. Statements belong in apps/backend/tests/integration/, seeding rows
-        and asserting on the rows that come back. A fake Querier that routes on query text
-        to select canned rows is fine; the ban is on assertions. Enforced by the
-        threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
-    - path: "apps/frontend/src/**/*.tsx"
-      instructions: |
-        Do not define React components inside other React components. Extract to separate
-        functions or files. (INV-18)
-    - path: "apps/frontend/src/**/*.{ts,tsx}"
-      instructions: |
-        Success is silent: do not confirm a happy-path action with a success toast — the
-        UI already reflects saves, renames, archives, sends, etc. Reserve toasts for
-        errors, warnings the user must resolve, and deferred/offline state; confirm
-        clipboard/download in place (icon to checkmark). A toast.success(...) is allowed
-        only with an "INV-63-allow:" justification on the same or preceding line. (INV-63)
-        An action shows its result from its own answer: when the user who triggered a
-        mutation can see its result, onSuccess writes the response into the query cache.
-        Flag a mutation whose visible result reaches the actor's screen only through a
-        socket event; the event is for other sessions. (INV-71)
-        Every bootstrap field works offline and stays live: a field added to
-        WorkspaceBootstrap or StreamBootstrap is stored in IndexedDB with socket events
-        that write IDB, or memory-only with the reason in its memoryOnly string, and is
-        declared in the contract tables in apps/frontend/src/sync/bootstrap-contract.test.ts.
-        Those tests prove stored fields round-trip through both the cold and reconnect
-        apply paths, every declared event is registered, and once the bootstrap is
-        applied one event per live field
-        writes IDB; the knownGap field list is frozen in the type. Flag a change that
-        widens the knownGap list, a surface that reads a stored field from the bootstrap
-        query cache instead of an IDB store hook (useWorkspaceMetadata,
-        useStreamFromStore), and a live handler that patches only the query cache for a
-        stored field. (INV-72)
-    - path: "apps/backoffice/src/**/*.tsx"
-      instructions: |
-        Do not define React components inside other React components. Extract to separate
-        functions or files. (INV-18)
+        Apply the judgment invariants lint cannot check: INV-20 (race-safe writes;
+        check-then-act guards pin the identity or version read), INV-30, INV-41, INV-55,
+        INV-62 (access-gated queries reuse checkStreamAccess / listAccessibleStreamIds or
+        the thread-to-root rule, never raw stream_members), INV-66.
+        INV-4: durable real-time events go through the outbox. Ephemeral signals with no
+        domain write (call signaling, typing and activity indicators, heartbeats) may emit
+        directly with .to().emit; do not flag those.
     - path: "apps/control-plane/src/**"
       instructions: |
-        Never do select-then-update without locking or concurrency control. Use ON CONFLICT,
-        advisory locks, or transactions with row locks for write paths. (INV-20)
-        Check-then-act guards must pin the identity or generation observed at read (row id,
-        integer version, or external key), not just a status flag — status-only guards let
-        stale work clobber a row that was replaced in between. (INV-20)
-        Optimistic concurrency must CAS on an integer version column, never on timestamp
-        equality: PostgreSQL stores microseconds while a JS Date round-trips at millisecond
-        precision, so a timestamp CAS fails on virtually every uncontended write. Tests for
-        version- or timestamp-gated predicates must produce the compared value through the
-        repository's own NOW()-writing code path, never hand-crafted fixture timestamps.
-        (INV-66)
-        Avoid withClient for single-query paths. Pass pool directly instead of acquiring a
-        dedicated client. (INV-30)
-        Validate API inputs (body, query, params) with Zod schemas, not manual typeof
-        checks. (INV-55)
-        SQL correctness is verified against a real schema. Flag any unit test that asserts
-        on the query TEXT a repository emits (expect(captured.text).toContain("INSERT INTO
-        ..."), regex matches on a captured statement): it proves the string was built, not
-        that the statement runs — not that the columns exist, not that ON CONFLICT matches
-        a real index. Statements belong in a DB-backed integration test, seeding rows and
-        asserting on the rows that come back. A fake Querier that routes on query text to
-        select canned rows is fine; the ban is on assertions. Enforced by the
-        threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
-    - path: "packages/backend-common/src/**"
+        Flag unit tests that assert on a repository's emitted SQL text; statements are
+        verified in DB-backed integration tests (INV-68). Control-plane's ESLint config
+        does not run the threa/no-sql-text-assertion rule.
+    - path: "apps/frontend/src/**/*.{ts,tsx}"
       instructions: |
-        Never do select-then-update without locking or concurrency control. Use ON CONFLICT,
-        advisory locks, or transactions with row locks for write paths. (INV-20)
-        Check-then-act guards must pin the identity or generation observed at read (row id,
-        integer version, or external key), not just a status flag — status-only guards let
-        stale work clobber a row that was replaced in between. (INV-20)
-        Optimistic concurrency must CAS on an integer version column, never on timestamp
-        equality: PostgreSQL stores microseconds while a JS Date round-trips at millisecond
-        precision, so a timestamp CAS fails on virtually every uncontended write. Tests for
-        version- or timestamp-gated predicates must produce the compared value through the
-        repository's own NOW()-writing code path, never hand-crafted fixture timestamps.
-        (INV-66)
-        Avoid withClient for single-query paths. Pass pool directly instead of acquiring a
-        dedicated client. (INV-30)
-        SQL correctness is verified against a real schema. Flag any unit test that asserts
-        on the query TEXT a repository emits (expect(captured.text).toContain("INSERT INTO
-        ..."), regex matches on a captured statement): it proves the string was built, not
-        that the statement runs — not that the columns exist, not that ON CONFLICT matches
-        a real index. Statements belong in a DB-backed integration test, seeding rows and
-        asserting on the rows that come back. A fake Querier that routes on query text to
-        select canned rows is fine; the ban is on assertions. Enforced by the
-        threa/no-sql-text-assertion ESLint rule plus a per-file count ratchet in
-        apps/backend/src/db/ratchets/no-sql-text-assertions.test.ts. (INV-68)
+        INV-71: flag a mutation whose visible result reaches the actor's screen only
+        through a socket event; showResult writes the response into the query cache.
+        INV-72: flag a surface that reads a stored bootstrap field from the bootstrap
+        query cache instead of an IDB store hook (useWorkspaceMetadata,
+        useStreamFromStore), a live handler that patches only the query cache for a
+        stored field, and any widening of the knownGap list.
 
   auto_review:
     enabled: true
     auto_incremental_review: true
     drafts: false
-    # Review PRs targeting any base branch, not just the default — covers the
-    # stacked-PR workflow.
     base_branches:
       - ".*"
     ignore_usernames:
@@ -229,10 +106,8 @@ reviews:
       mode: "off"
 
   tools:
-    # ESLint runs in CI and pre-commit; let CodeRabbit focus on what lint can't catch.
     eslint:
       enabled: false
-    # PII detection.
     presidio:
       enabled: true
 
@@ -240,7 +115,7 @@ knowledge_base:
   code_guidelines:
     enabled: true
     filePatterns:
-      - "CLAUDE.md"
+      - "docs/invariants.md"
       - "AGENTS.md"
       - "docs/system-overview.md"
       - "docs/deployment.md"

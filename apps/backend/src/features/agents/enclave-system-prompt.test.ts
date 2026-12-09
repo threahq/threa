@@ -24,15 +24,10 @@ describe("buildEnclaveSystemPrompt", () => {
       persona: PERSONA,
     })
 
-    // The shared prompt's stable half leads, and the limits clause joins it —
-    // the clause holds for the stream's lifetime, so it belongs above the
-    // cache breakpoint rather than after the per-turn tail.
     expect(result.stable.startsWith("BASE_PROMPT")).toBe(true)
     expect(result.stable).toContain("## Encrypted scratchpad limits")
     expect(result.stable).toContain("workspace memory (GAM)")
     expect(result.stable).toMatch(/do not guess or invent/i)
-    // The per-turn half is passed through untouched and stays out of the
-    // cacheable region.
     expect(result.volatile).toBe("_BODY")
     expect(result.stable).not.toContain("_BODY")
   })

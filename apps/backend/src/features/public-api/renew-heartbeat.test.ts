@@ -3,12 +3,6 @@ import type { Request, Response } from "express"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"
 import { AgentSessionRepository } from "../agents"
 
-// Renewing a bot invocation claim is the external runtime's liveness signal
-// between trace steps. Because bot invocations reuse the invocation id as the
-// agent session id, renewal must also bump the session heartbeat — otherwise a
-// long-running turn that renews but goes quiet on /steps is falsely orphaned
-// (FAILED) by cleanup while it is in fact alive.
-
 function createResponse(): Response {
   const res = {} as Response
   res.status = mock(() => res) as unknown as Response["status"]

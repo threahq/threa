@@ -29,12 +29,6 @@ export interface SubagentRun {
   id: string
   workspaceId: string
   parentStreamId: string
-  /**
-   * The conversation surface the one-live-subagent rule applies to: the parent's
-   * root, or the parent itself when it is not a thread. A channel mention posts
-   * its card in the reply thread, so scoping the rule to the immediate parent
-   * would allow one live subagent per mention thread.
-   */
   scopeStreamId: string
   parentSessionId: string | null
   triggerMessageId: string | null
@@ -69,13 +63,6 @@ export interface InsertSubagentRunParams {
   brief: string
 }
 
-/**
- * The partial unique index on workspace and scope stream where status is active
- * rejected the write: this conversation surface already has a live subagent. Typed so
- * the tool and the requeue endpoint can tell the model/user "one at a time"
- * instead of surfacing a raw Postgres error (INV-11 — the refusal is explicit,
- * not a silent no-op).
- */
 export class SubagentAlreadyActiveError extends Error {
   readonly code = "SUBAGENT_ALREADY_ACTIVE"
 
@@ -116,13 +103,6 @@ function mapRow(row: SubagentRunRow): SubagentRun {
   }
 }
 
-/**
- * Every transition here CASes on `status = 'active'` and nothing else: a run has
- * one live state and four terminal ones, so a losing racer matches no row and
- * returns `null` rather than clobbering a settled outcome (INV-20). The single
- * `active` slot per conversation surface is the partial unique index's job, not
- * a read-then-write guard.
- */
 export const SubagentRunRepository = {
   async insert(db: Querier, params: InsertSubagentRunParams): Promise<SubagentRun> {
     try {
@@ -152,11 +132,6 @@ export const SubagentRunRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * The live run a turn in this thread is bound to — the pinned-model lookup on
-   * the persona-turn precheck, and the wake gate in the companion handler.
-   * Workspace-scoped like every other read (INV-8).
-   */
   async findActiveByThreadStreamId(
     db: Querier,
     workspaceId: string,
@@ -171,7 +146,6 @@ export const SubagentRunRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** CAS `active → completed`, linking the message the subagent reported back with. */
   async complete(
     db: Querier,
     params: { workspaceId: string; id: string; resultMessageId: string | null }
@@ -185,7 +159,6 @@ export const SubagentRunRepository = {
     })
   },
 
-  /** CAS `active → cancelled` — a person stopping the run from the card. */
   async cancel(
     db: Querier,
     params: { workspaceId: string; id: string; parentStreamId?: string }
@@ -200,12 +173,6 @@ export const SubagentRunRepository = {
     })
   },
 
-  /**
-   * Same read, `FOR UPDATE` — for transactions that go on to append a patch
-   * naming this row's status. Without the lock a cancel can commit between the
-   * read and the patch, leaving an `active` patch sequenced AFTER the terminal
-   * one and a card that says "waiting for you" about a cancelled run.
-   */
   async lockActiveByThreadStreamId(
     db: Querier,
     workspaceId: string,
@@ -221,14 +188,6 @@ export const SubagentRunRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS `active → failed` for whichever run owns this thread — the session
-   * failure path knows the stream it died in, never the run id. Returns `null`
-   * when the thread has no live run (the ordinary case for every other stream).
-   * `runId` pins the CAS to the run the caller observed. A requeue re-activates
-   * the same row, so this does not distinguish a run from its own restart — a
-   * kickoff job that outlives a fail → requeue can still settle the restart.
-   */
   async failByThreadStreamId(
     db: Querier,
     params: { workspaceId: string; threadStreamId: string; reason: SubagentFailureReason; runId?: string }
@@ -248,19 +207,9 @@ export const SubagentRunRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Set-based expiry (INV-56): CAS every idle `active` run to `expired` in one
-   * statement and return the affected rows so the sweep appends their status
-   * patches in the same transaction. Concurrent sweeps are idempotent — the
-   * second matches nothing.
-   */
   async expireIdle(db: Querier, params: { idleDays: number; limit: number }): Promise<SubagentRun[]> {
-    // Bounded per pass so a post-downtime backlog can't turn one sweep
-    // transaction into an unbounded per-card event loop; the hourly sweep
-    // drains the remainder on later passes. The CAS on `status` keeps a row
-    // selected by two concurrent sweeps single-transition.
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the idle sweep covers every workspace
     const result = await db.query<SubagentRunRow>(sql`
+      -- threa:cross-workspace subagent_runs -- the idle sweep covers every workspace
       UPDATE subagent_runs SET
         status = ${SubagentStatuses.EXPIRED},
         status_note = NULL,
@@ -278,10 +227,6 @@ export const SubagentRunRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Stamp activity on a live run so the idle sweep measures silence, not age:
-   * `updated_at` is the row's last write, and the subagent speaking is one.
-   */
   async touchActive(db: Querier, params: { workspaceId: string; id: string }): Promise<void> {
     await db.query(sql`
       UPDATE subagent_runs SET updated_at = NOW()
@@ -291,12 +236,6 @@ export const SubagentRunRepository = {
     `)
   },
 
-  /**
-   * CAS a settled run back to `active` — "Try again" on a failed or expired
-   * card. Races the partial unique index exactly like `insert`: if another
-   * subagent took the stream's live slot meanwhile, the write raises a unique
-   * violation and surfaces as {@link SubagentAlreadyActiveError}.
-   */
   async requeue(
     db: Querier,
     params: { workspaceId: string; id: string; scopeStreamId: string }

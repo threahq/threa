@@ -1,6 +1,6 @@
 import { createHash } from "crypto"
 import { logger } from "../../lib/logger"
-import type { GitHubPreview, GitHubPreviewRepository, GitHubPreviewType } from "@threahq/types"
+import type { GitHubPreview, GitHubPreviewRepository } from "@threahq/types"
 import { GitHubPreviewTypes } from "@threahq/types"
 import type { UpdateLinkPreviewParams } from "./repository"
 import { parseGitHubUrl, type GitHubUrlMatch } from "./url-utils"
@@ -12,9 +12,6 @@ const GITHUB_FAVICON_URL = "https://github.com/favicon.ico"
 const DEFAULT_FILE_LINE_COUNT = 30
 const COMMENT_PREVIEW_MAX_LENGTH = 320
 const README_MARKDOWN_MAX_CHARS = 3000
-// Caps (ref, path) split candidates when resolving a blob URL: covers branches up to 4 slashes
-// deep (e.g. `feature/team/sprint-42/foo`) while stopping an adversarial URL with many segments
-// from burning installation API quota. Bounded by slashes in the branch name, not the file path.
 const MAX_BLOB_PATH_SPLIT_ATTEMPTS = 5
 const LABEL_COLOR_HEX_PATTERN = /^[0-9a-f]{6}$/i
 const DEFAULT_LABEL_COLOR = "999999"
@@ -73,16 +70,6 @@ export type GitHubRefreshGateResult =
   | { outcome: "modified"; etag: string | null }
   | { outcome: "unavailable" }
 
-/**
- * Cheap change detector for the conditional (viewport-nudge) refresh path: ONE
- * conditional GET against the preview's primary resource. `not_modified` means
- * the rendered card cannot have changed; `modified` hands back the fresh
- * validator to store alongside the follow-up full fetch. An authorized 304 does
- * not count against the installation's primary rate limit, so a nudge that
- * finds nothing new is free. `unavailable` (no client, unparseable URL, request
- * error) tells the caller to skip quietly — the nudge is best-effort and the
- * next viewport pass retries.
- */
 export async function checkGitHubRefreshGate(
   workspaceId: string,
   url: string,
@@ -106,14 +93,6 @@ export async function checkGitHubRefreshGate(
   }
 }
 
-/**
- * The single endpoint whose ETag moves whenever the rendered card could have:
- * PR and diff cards render from the pull object (reviews and new pushes bump
- * its `updated_at`), issue/comment/commit cards from their own resource, and
- * file cards only change after a push, which bumps the repository object's
- * `pushed_at`. Commits are immutable, so their gate correctly answers 304
- * forever.
- */
 function gateRequestFor(parsed: GitHubUrlMatch): { route: string; parameters: Record<string, unknown> } {
   const { owner, repo } = parsed
   switch (parsed.type) {
@@ -386,7 +365,7 @@ async function fetchFilePreview(
   const resolved = await resolveFileTarget(client, repository, parsed)
   if (!resolved) return null
 
-  const { ref, path, contentResponse } = resolved
+  const { contentResponse } = resolved
 
   if (
     !contentResponse ||
@@ -619,6 +598,7 @@ async function resolveBlobPath(
         return { ref, path, contentResponse: response }
       }
     } catch {
+      // INV-11-allow: each ref/path split is a guess, a failed one falls through to the next
       continue
     }
   }

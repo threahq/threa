@@ -45,26 +45,12 @@ export interface Message {
   clientMessageId: string | null
   sentVia: string | null
   reactions: Record<string, string[]>
-  /** External references (e.g. GitHub PR id). Always present; `{}` when unset. */
   metadata: Record<string, string>
-  /**
-   * How this message's conversation was decided (see {@link ConversationIntent}).
-   * `null` → the boundary-extractor inferred it; a value → the sender declared
-   * it at send time, so the extractor leaves it locked (never re-clusters or
-   * reassigns it).
-   */
   conversationIntent: ConversationIntent | null
-  /** 1 for the original body, +1 per edit. Maintained by `updateContent`. */
   revision: number
   editedAt: Date | null
   deletedAt: Date | null
   createdAt: Date
-  /**
-   * E2E ciphertext + envelope are populated for messages in `e2e_streams`
-   * streams; `contentJson` / `contentMarkdown` carry an empty-doc placeholder
-   * in that case (the canonical payload is the ciphertext). Non-E2E rows have
-   * all three null.
-   */
   ciphertext: Buffer | null
   envelope: unknown | null
   e2eVersion: number | null
@@ -97,19 +83,14 @@ export interface InsertMessageParams {
   clientMessageId?: string
   sentVia?: string
   metadata?: Record<string, string>
-  /** Declared conversation intent for this message (see {@link Message.conversationIntent}). Omit to leave it inferred. */
   conversationIntent?: ConversationIntent
-  /** When set, this row is an E2E ciphertext payload; `contentJson` / `contentMarkdown` should be the empty-doc placeholder. */
   ciphertext?: Buffer
   envelope?: unknown
   e2eVersion?: number
-  /** A partner's copy keeps the host's times; omit both for a message written here. */
   createdAt?: Date
   editedAt?: Date | null
 }
 
-// Local alias so message-side callers read in messaging vocabulary while the
-// underlying type stays canonical with the streams feature.
 export type MoveMessageSequenceUpdate = MoveEventSequenceUpdate
 
 function mapRowToMessage(row: MessageRow, reactions: Record<string, string[]> = {}): Message {
@@ -125,7 +106,6 @@ function mapRowToMessage(row: MessageRow, reactions: Record<string, string[]> = 
     clientMessageId: row.client_message_id,
     sentVia: row.sent_via,
     reactions,
-    // JSONB comes back parsed; the column has NOT NULL DEFAULT '{}' so it's always an object.
     metadata: row.metadata ?? {},
     conversationIntent: row.conversation_intent as ConversationIntent | null,
     revision: row.revision,
@@ -146,7 +126,6 @@ function aggregateReactions(rows: ReactionRow[]): Record<string, string[]> {
     }
     result[row.emoji].push(row.user_id)
   }
-  // Filter out empty arrays (shouldn't happen, but defensive)
   for (const emoji of Object.keys(result)) {
     if (result[emoji].length === 0) {
       delete result[emoji]
@@ -281,11 +260,6 @@ export const MessageRepository = {
     return map
   },
 
-  /**
-   * Map message ids to their owning stream id — the minimal lookup an access
-   * check needs (resolve the stream, then gate on it) without paying for the
-   * full message + reactions hydration. Unknown ids are simply absent.
-   */
   async findStreamIdsByIds(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map()
     const result = await db.query<{ id: string; stream_id: string }>(sql`
@@ -294,7 +268,6 @@ export const MessageRepository = {
     return new Map(result.rows.map((row) => [row.id, row.stream_id]))
   },
 
-  /** The given users who wrote, or reacted on, a live message in the given streams. */
   async filterParticipants(
     db: Querier,
     workspaceId: string,
@@ -341,12 +314,6 @@ export const MessageRepository = {
     return result.rows.map((row) => mapRowToMessage(row, reactionsByMessage.get(row.id) ?? {}))
   },
 
-  /**
-   * Fetch messages by ID, scoped to a workspace AND a set of accessible streams,
-   * excluding soft-deleted rows. Used by quote-reply resolution where the quoted
-   * message ID comes from untrusted client content (`content_json.attrs.messageId`)
-   * and must be filtered against the caller's access scope.
-   */
   async findByIdsInStreams(
     db: Querier,
     workspaceId: string,
@@ -379,22 +346,6 @@ export const MessageRepository = {
     return map
   },
 
-  /**
-   * Return the parent ("root") message of a stream — the message that spawned
-   * the thread — or null when the stream has no parent (channel / scratchpad /
-   * DM / hard-deleted root / soft-deleted root).
-   *
-   * Canonical helper for the recurring "thread root forgotten" bug class:
-   * every context-building path that fetches a thread's messages must also
-   * include the root so the reply chain stays intelligible. Callers that use
-   * `MessageRepository.list(streamId)` on a thread stream miss the root by
-   * default (it lives in the parent stream). This helper centralises:
-   *   1. The message-anchor check — event-anchored threads (`event_…`) have no
-   *      root MESSAGE, so return null (nothing for `findById` to fetch).
-   *   2. The `findById` lookup
-   *   3. The soft-delete filter — `findById` doesn't filter `deletedAt IS NULL`,
-   *      so without this guard a user's deleted root would still reach the AI.
-   */
   async findThreadRoot(
     db: Querier,
     workspaceId: string,
@@ -458,7 +409,6 @@ export const MessageRepository = {
     `)
     const reactionsByMessage = aggregateReactionsByMessage(reactionsResult.rows)
 
-    // afterSequence already returns ASC order; beforeSequence and default return DESC and need reversal
     const messages = messageRows.map((row) => mapRowToMessage(row, reactionsByMessage.get(row.id) ?? {}))
     return filters?.afterSequence ? messages : messages.reverse()
   },
@@ -468,8 +418,6 @@ export const MessageRepository = {
     const sentVia = params.sentVia ?? null
     const metadata = params.metadata ?? {}
 
-    // Use ON CONFLICT DO NOTHING when a clientMessageId is provided so that
-    // concurrent retries don't throw a unique-constraint error (INV-20).
     const onConflict = clientMessageId
       ? "ON CONFLICT (workspace_id, stream_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING"
       : ""
@@ -509,7 +457,6 @@ export const MessageRepository = {
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)
 
-    // If ON CONFLICT swallowed the insert, the duplicate already exists — fetch it.
     if (!result.rows[0] && clientMessageId) {
       const existing = await this.findByClientMessageId(db, params.workspaceId, params.streamId, clientMessageId)
       if (existing) return existing
@@ -608,13 +555,6 @@ export const MessageRepository = {
         AND target_message_id = ANY(${params.messageIds})
     `)
 
-    // shared_messages denormalizes both the source's stream and the share
-    // message's stream. A move can hit either side: the moved message can be
-    // a SOURCE (someone else's message embeds it) or the SHARE MESSAGE itself
-    // (its body contains a `sharedMessage` node). Re-stamp both columns so the
-    // pointer-invalidation broadcaster (`outbox-handler.ts`) targets the room
-    // where the share actually lives, and so any future joins on
-    // `source_stream_id` for navigation/UI resolve to the current stream.
     await db.query(sql`
       UPDATE shared_messages
       SET source_stream_id = ${params.destinationStreamId}
@@ -662,15 +602,6 @@ export const MessageRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Find non-deleted messages whose `metadata` JSONB contains all the given
-   * key/value pairs (AND-containment via the `@>` operator, backed by the
-   * `idx_messages_metadata_gin` index). Results are scoped to `streamIds` so
-   * callers can apply access control (INV-8). Ordered newest-first.
-   *
-   * Callers are responsible for passing a non-empty `filter` and at least one
-   * accessible stream id — this repo returns `[]` for either empty input.
-   */
   async findByMetadata(
     db: Querier,
     params: {
@@ -685,9 +616,6 @@ export const MessageRepository = {
     if (Object.keys(params.filter).length === 0) return []
     const limit = params.limit ?? 20
 
-    // If a specific streamId is given, intersect with accessible streams. This
-    // pushes the access check into SQL so unauthorized streams never leak out
-    // even if the handler forgot to pre-check access.
     let effectiveStreams: string[]
     if (params.streamId) {
       effectiveStreams = params.streamIds.includes(params.streamId) ? [params.streamId] : []
@@ -724,7 +652,6 @@ export const MessageRepository = {
     id: string,
     contentJson: JSONContent,
     contentMarkdown: string,
-    /** A partner's copy keeps the host's edit time; omit for an edit made here. */
     editedAt?: Date
   ): Promise<Message | null> {
     const result = await db.query<MessageRow>(sql`
@@ -745,11 +672,6 @@ export const MessageRepository = {
     return this.findById(db, workspaceId, id)
   },
 
-  /**
-   * Replaces the body without making it an edit: no edit time, no new
-   * revision, as when a partner's copy follows a host rewrite of a message
-   * nobody edited.
-   */
   async rewriteContent(
     db: Querier,
     workspaceId: string,
@@ -776,11 +698,6 @@ export const MessageRepository = {
     return this.findById(db, workspaceId, id)
   },
 
-  /**
-   * A deleted message's unread activity rows would otherwise keep a phantom
-   * badge until the user opens that exact stream; clients drop held rows for
-   * the id on the `message_deleted` stream event.
-   */
   async markActivityReadForDeleted(db: Querier, workspaceId: string, messageId: string): Promise<void> {
     await db.query(sql`
       UPDATE user_activity
@@ -791,7 +708,6 @@ export const MessageRepository = {
     `)
   },
 
-  /** `changed` is false when the reaction was already there. */
   async addReaction(
     db: Querier,
     workspaceId: string,
@@ -807,7 +723,6 @@ export const MessageRepository = {
     return { message: await this.findById(db, workspaceId, messageId), changed: result.rowCount === 1 }
   },
 
-  /** `changed` is false when the reaction was not there. */
   async removeReaction(
     db: Querier,
     workspaceId: string,
@@ -843,12 +758,6 @@ export const MessageRepository = {
     }
   },
 
-  /**
-   * Count non-deleted messages per stream, keyed by streamId, so a caller
-   * fanning over N refs (context-bag, sidebar previews) avoids an N-query loop.
-   * Streams with no messages are absent from the map; callers default to 0.
-   * INV-56.
-   */
   async countByStreams(db: Querier, workspaceId: string, streamIds: string[]): Promise<Map<string, number>> {
     if (streamIds.length === 0) return new Map()
     const result = await db.query<{ stream_id: string; count: string }>(sql`
@@ -863,16 +772,6 @@ export const MessageRepository = {
     return out
   },
 
-  /**
-   * Sequence of the `windowSize`-th most recent non-deleted message in a
-   * stream — i.e. the oldest message that still falls inside a budgeted
-   * newest-first window of that size. Returns null when the stream has fewer
-   * than `windowSize` messages (the window covers the whole stream). Mirrors
-   * the filter `list()` applies (non-deleted, by `sequence`), so the floor it
-   * reports matches the window `list()` would build. Used by the agent context
-   * window policy to decide whether a prior session's cursor is still inside
-   * the window about to be built (DM episode recency, INV-30 single query).
-   */
   async findWindowFloorSequence(
     db: Querier,
     workspaceId: string,
@@ -891,12 +790,6 @@ export const MessageRepository = {
     return result.rows[0] ? BigInt(result.rows[0].sequence) : null
   },
 
-  /**
-   * Find the newest messages of each thread anchored on the given anchor ids:
-   * at least `minReplies`, then more up to `maxReplies` while their markdown
-   * fits `maxChars`. Keyed by anchorId in chronological order. Anchors may be
-   * message ids (`msg_…`) or card event ids (`event_…`).
-   */
   async findThreadMessages(
     db: Querier,
     workspaceId: string,
@@ -951,11 +844,6 @@ export const MessageRepository = {
     return byParent
   },
 
-  /**
-   * Find messages surrounding a target in the same stream: up to `messagesBefore`
-   * before and `messagesAfter` after, always including the target, in ascending
-   * sequence order.
-   */
   async findSurrounding(
     db: Querier,
     workspaceId: string,
@@ -1005,7 +893,6 @@ export const MessageRepository = {
     return result.rows.map((row) => mapRowToMessage(row, reactionsByMessage.get(row.id) ?? {}))
   },
 
-  /** List messages in an inclusive sequence range, in chronological order. */
   async listBySequenceRange(
     db: Querier,
     workspaceId: string,

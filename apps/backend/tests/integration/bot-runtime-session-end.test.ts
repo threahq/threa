@@ -101,8 +101,6 @@ describe("ending a bot runtime session", () => {
     })
     expect(rootLink).toMatchObject({ id: desk.id })
 
-    // The retired identity is free: the same (instance, session) pair can link a
-    // fresh stream instead of being blocked by the ended row's unique key.
     const anotherThread = await attachThread("other-instance", "other-session")
     const revived = await service().createOrLinkPiRemoteSession({
       workspaceId: workspace,
@@ -168,9 +166,6 @@ describe("ending a bot runtime session", () => {
         linkedBy: author,
       })
 
-    // Distinct activeStreamIds: `upsert`'s conflict target is (workspace, bot,
-    // rootStreamId, activeStreamId), so two identities sharing the root as their
-    // active stream would collide and overwrite each other's row.
     const rootAnchor = await anchorMessage("root anchor")
     const otherStreamId = streamId()
     await pool.query(
@@ -294,8 +289,6 @@ describe("ending a bot runtime session", () => {
       })
       expect(read).toMatchObject({ id: link.id })
 
-      // `sessions/end` updates this row. NOWAIT turns the wait into an error, so
-      // this asserts the share lock is really held rather than timing a sleep.
       await expect(lockNoWait()).rejects.toMatchObject({ code: "55P03" })
     } finally {
       await reader.query("ROLLBACK")

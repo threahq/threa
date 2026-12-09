@@ -147,8 +147,6 @@ function mount(post: CachedBoardPost) {
 
 const readValue = { state: () => "ungated" as const, markReadUpToHere: vi.fn(), markUnread: vi.fn() }
 
-// A soft migration: two messages in the channel, then one in the thread — the
-// convert-to-thread "continued in …" seam, which carries the split affordance.
 function seedSoftMigration() {
   return Promise.all([
     db.streams.bulkPut([
@@ -234,11 +232,9 @@ describe("BoardCard split-thread", () => {
       })
     )
 
-    // The soft seam shows the heal action.
     await screen.findByText("Moved into the thread.")
     const splitButton = await screen.findByRole("button", { name: "Split into its own topic" })
 
-    // Confirm-then-act: nothing fires until the dialog's Split is pressed.
     await user.click(splitButton)
     await screen.findByText("Split this thread into its own topic?")
     expect(splitThread).not.toHaveBeenCalled()

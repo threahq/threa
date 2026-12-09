@@ -9,8 +9,6 @@ const SAMPLE_TEXT =
   "ran clean on staging, so we'll schedule production for the weekend. Next check-in is Monday at ten, " +
   "same room, and please add anything blocking to the doc before then."
 
-// Half the real height keeps every value in the field's range distinct while
-// the box stays a preview; past 240px it stops growing.
 const PREVIEW_SCALE = 0.5
 const PREVIEW_MAX_PX = 240
 
@@ -19,11 +17,6 @@ const FADE_OUT: CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, black calc(100% - 1.25rem), transparent)",
 }
 
-/**
- * A collapsed message at reading size, showing half of `foldTo` (the height a
- * collapsed message keeps) above “Show more”, so a taller height visibly
- * shows more. Decorative; the number field carries the value.
- */
 export function FoldPreview({ foldTo }: { foldTo: number }) {
   const height = Math.min(Math.round(foldTo * PREVIEW_SCALE), PREVIEW_MAX_PX)
   return (

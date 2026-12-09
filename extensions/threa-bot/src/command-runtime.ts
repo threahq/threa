@@ -1,11 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process"
 
-// The reply endpoint caps `finalMessageMarkdown` at 50 000 characters; keep
-// room for the truncation note.
 export const MAX_OUTPUT_CHARS = 48_000
 const KILL_GRACE_MS = 2_000
-// A stderr "line" that never ends (a \r progress bar, a dump without newlines)
-// is cut into lines of this length rather than buffered without bound.
 const MAX_STDERR_LINE_CHARS = 4_000
 
 export type CommandOutcome =
@@ -23,13 +19,8 @@ export interface CommandRuntimeOptions {
 }
 
 /**
- * Runs one command per turn. The turn's text goes to stdin, stdout is
- * collected as the reply, stderr streams out line by line. `interrupt()`
- * kills the running command, which is how `/stop` reaches it. One command at
- * a time: the SDK delivers one normal turn at a time, so a second `run` while
- * one is active is a caller bug — except right after an interrupt, when the
- * next turn is delivered before the killed process has finished dying; that
- * `run` waits for the exit instead.
+ * One command per turn: text to stdin, stdout as the reply, stderr streamed line by line. A second `run`
+ * while one is active is a caller bug, except right after `interrupt()`, when it waits for the killed process to exit.
  */
 export class CommandRuntime {
   private active: { child: ChildProcess; interrupted: boolean; closed: Promise<void> } | undefined
@@ -58,9 +49,6 @@ export class CommandRuntime {
     return new Promise((resolve) => {
       let child: ChildProcess
       try {
-        // Own process group, so an interrupt reaches everything the command
-        // spawned: killing only `sh` would leave its children holding stdout
-        // open and the turn would never close.
         child = spawn(file, args, {
           cwd: this.options.cwd,
           env: { ...(this.options.env ?? process.env), ...extraEnv },
@@ -159,9 +147,7 @@ export class CommandRuntime {
     const signal = (name: NodeJS.Signals) => {
       try {
         process.kill(group, name)
-      } catch {
-        // already gone
-      }
+      } catch {}
     }
     signal("SIGTERM")
     const hard = setTimeout(() => {
@@ -172,9 +158,8 @@ export class CommandRuntime {
 }
 
 /**
- * The reply text for a finished command: its output, or a plain account of why
- * there is none. Empty when the command succeeded silently — the caller closes
- * that turn as `noResponse` rather than posting a stand-in.
+ * The command's output, or a plain account of why there is none. Empty on silent success, which the caller
+ * closes as `noResponse`; undefined when interrupted.
  */
 export function describeOutcome(outcome: CommandOutcome, command: readonly string[]): string | undefined {
   const name = command[0] ?? "command"

@@ -5,8 +5,6 @@ import { AttachmentRepository, AttachmentUploadRepository } from "../../src/feat
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { attachmentId, attachmentUploadId, messageId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-// The sweeps cover every workspace in a shared database: seeded rows sit in the year 2000 and the cutoff
-// follows it, so no other test's rows qualify.
 const LONG_AGO = new Date("2000-01-01T00:00:00Z")
 const SWEEP_CUTOFF = new Date("2000-01-02T00:00:00Z")
 

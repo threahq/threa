@@ -19,7 +19,6 @@ import {
   CALL_P2P_SIGNAL_RATE_REFILL_PER_SEC,
 } from "./config"
 
-/** Per-endpoint room — control events are addressed here, never a user room (one device, one command). */
 export function endpointRoom(callId: string, endpointId: string): string {
   return `call:${callId}:ep:${endpointId}`
 }
@@ -28,13 +27,6 @@ export function endpointIncarnationRoom(callId: string, endpointId: string, medi
   return `call:${callId}:ep:${endpointId}:inc:${mediaIncarnation}`
 }
 
-/**
- * Fan a versioned roster snapshot to a call's room. Shared by the gateway and
- * the REST proxy handlers (a publish/close over HTTP must reach the sockets), so
- * both fan through the identical `call:roster` shape. Every roster emit carries
- * `rosterVersion` so a reordered delivery is dropped by the client's version
- * check, not trusted.
- */
 export function broadcastRoster(io: Server, callId: string, snapshot: CallRosterSnapshot): void {
   io.of(CALLS_NAMESPACE)
     .to(callRoom(callId))
@@ -48,19 +40,6 @@ export function broadcastRoster(io: Server, callId: string, snapshot: CallRoster
     })
 }
 
-/**
- * Tell a displaced device that another of this user's devices took the call over.
- * Addressed to the superseded endpoint's own room, so only that device hears it.
- *
- * Without this the displaced client learns nothing until its next lease renew
- * fails (`CALL_LEASE_SUPERSEDED`, one TTL/3 away) while its media is already
- * dead — a silent stretch of "Reconnecting…" ending in the call vanishing. The
- * renew remains the backstop for a device that has lost the socket.
- *
- * Only ever called with `supersededEndpointId` from a takeover: a rebind reuses
- * the endpoint id, and this event on that room would tear down the very device
- * that just joined.
- */
 export function notifyEndpointTakenOver(io: Server, callId: string, endpointId: string): void {
   io.of(CALLS_NAMESPACE).to(endpointRoom(callId, endpointId)).emit("call:endpoint:closed", {
     callId,
@@ -88,7 +67,6 @@ interface Dependencies {
   sessionCookies: SessionCookies
   callService: CallService
   pool: Pool
-  /** False when the CF media plane is unconfigured — every join then acks CALLS_UNAVAILABLE. */
   cloudflareEnabled: boolean
 }
 
@@ -106,19 +84,6 @@ interface SocketBinding {
 
 type Ack = (result: { ok: boolean; error?: string; code?: string; data?: unknown }) => void
 
-/**
- * The `/calls` control namespace. Mirrors {@link registerVoiceGateway}: own
- * namespace, the same `createSocketAuthMiddleware`, registered in `server.ts`.
- * Media negotiation does NOT ride this socket — it goes over HTTPS to the CF
- * proxy endpoints, so SDP never touches Socket.io fan-out. This carries only
- * small control events.
- *
- * INV-4 carve-out: `call:join`/`call:leave`/`call:state`/`call:lease:renew` and
- * the `call:roster` fan-out are ephemeral, per-connection control — no durable
- * read model to reconstruct, so they are delivered directly over the socket
- * rather than through the outbox. Roster/state carries a monotonic version so a
- * reordered update is dropped by version check, not trusted.
- */
 export function registerCallGateway(io: Server, deps: Dependencies) {
   const { authService, sessionCookies, callService, pool, cloudflareEnabled } = deps
   const namespace = io.of(CALLS_NAMESPACE)
@@ -138,7 +103,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
       return true
     }
 
-    /** Drop this socket from a call's fan-out rooms (access-revoke / lease-supersede teardown). */
     const leaveCallRooms = async (bound: SocketBinding): Promise<void> => {
       await socket.leave(callRoom(bound.callId))
       await socket.leave(endpointRoom(bound.callId, bound.endpointId))
@@ -147,8 +111,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
 
     socket.on("call:join", async (payload: unknown, ack?: Ack) => {
       if (rateLimited(ack)) return
-      // Availability before Zod (mirrors the REST gate order): the whole-feature
-      // switch needs no payload, so it precedes decoding.
       if (!cloudflareEnabled) {
         ack?.({ ok: false, error: "Calls media is not configured", code: "CALLS_UNAVAILABLE" })
         return
@@ -175,17 +137,11 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
           transferCapability,
         })
 
-        // A rebind on a live socket (hostile/custom client) must leave the prior
-        // call's rooms first, or it keeps receiving that call's roster fan-in.
         if (binding) {
           const prior = binding
           await socket.leave(callRoom(prior.callId))
           await socket.leave(endpointRoom(prior.callId, prior.endpointId))
           await socket.leave(endpointIncarnationRoom(prior.callId, prior.endpointId, prior.mediaIncarnation))
-          // Also leave the prior CALL's domain state: without this the old
-          // endpoint/participant stay live until lease reap (~45s), holding call
-          // capacity and any DM ring. Best-effort — a failure must not fail the new
-          // join, which already succeeded.
           try {
             await callService.leaveCall({
               workspaceId: prior.workspaceId,
@@ -229,7 +185,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
             transportGeneration: snapshot.transportGeneration,
           },
         })
-        // Let existing members observe the new arrival.
         broadcastRoster(io, callId, snapshot)
         if (result.supersededEndpointId) notifyEndpointTakenOver(io, callId, result.supersededEndpointId)
       } catch (err) {
@@ -383,8 +338,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
       }
       const bound = binding
       try {
-        // Re-check host-stream access on every renew: a user kicked from the
-        // host stream loses their lease within one TTL and the client tears down.
         const access = await checkCallAccess(pool, {
           workspaceId: bound.workspaceId,
           userId: bound.userId,
@@ -402,8 +355,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
           epoch: bound.epoch,
         })
         if (!endpoint) {
-          // A superseded socket must stop receiving roster fan-out: leave both
-          // rooms and clear the binding, not merely ack.
           await leaveCallRooms(bound)
           binding = null
           ack?.({ ok: false, error: "Lease superseded", code: "CALL_LEASE_SUPERSEDED" })
@@ -419,9 +370,6 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
       if (!binding) return
       const bound = binding
       binding = null
-      // A socket drop is NOT a leave — the lease is the authority. Demote the
-      // endpoint to `reconnecting` (fenced on epoch) so a reconnect within the
-      // lease re-binds; the sweeper reaps it only if the lease lapses.
       callService
         .markEndpointReconnecting({
           workspaceId: bound.workspaceId,

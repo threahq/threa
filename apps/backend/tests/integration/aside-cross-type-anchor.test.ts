@@ -1,9 +1,3 @@
-/**
- * Anchor sharing across stream types, unlocked by the untyped-index drop in
- * this layer: anchor uniqueness is a THREAD invariant only, so several asides
- * may sit on one message and a thread on that message is still the one thread.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -89,7 +83,6 @@ describe("Aside cross-type anchor sharing (post index drop)", () => {
     expect(thread.type).toBe(StreamTypes.THREAD)
     expect([first.id, second.id]).not.toContain(thread.id)
 
-    // The drop narrows anchor uniqueness to threads; it does not remove it.
     const sameThread = await streamService.createThread({
       workspaceId: wsId,
       parentStreamId: channel.id,

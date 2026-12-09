@@ -1,8 +1,3 @@
--- =============================================================================
--- Agent session mutation support for message edits/deletions
--- =============================================================================
--- Adds metadata needed to track which invoking message revision a session used
--- and to link rerun sessions to the superseded predecessor session.
 
 ALTER TABLE agent_sessions
     ADD COLUMN IF NOT EXISTS trigger_message_revision INTEGER;

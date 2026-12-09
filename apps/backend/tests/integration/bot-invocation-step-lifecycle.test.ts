@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import type { Server } from "socket.io"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { createBotRuntimeWriteOps } from "../../src/features/public-api"
 import { BotInvocationRepository, type BotRuntimeService, type RecordStepFrame } from "../../src/features/bot-runtimes"
 import { BotChannelAccessRepository, type BotChannelService } from "../../src/features/api-keys"
@@ -42,25 +42,27 @@ describe("recordSteps plaintext tool step lifecycle", () => {
       streamId: stream,
       grantedBy: author,
     })
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id: invocationId,
-      workspaceId: ws,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId: `msg_${invocationId}`,
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId: botId,
-      trigger: "active-scratchpad",
-      requiredCapability: "active-scratchpad",
-      promptMarkdown: "run tools",
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-      sourceMessageRevision: 0,
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id: invocationId,
+        workspaceId: ws,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId: `msg_${invocationId}`,
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId: botId,
+        trigger: "active-scratchpad",
+        requiredCapability: "active-scratchpad",
+        promptMarkdown: "run tools",
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+        sourceMessageRevision: 0,
+      })
+    )
     await pool.query(
       `UPDATE bot_invocations
        SET status = 'claimed', claimed_by_instance_id = $2, claim_token = $3, claim_expires_at = NOW() + interval '60 seconds',
@@ -210,7 +212,6 @@ describe("recordSteps plaintext tool step lifecycle", () => {
         clientStepId: "call-racing",
         durationMs: 7,
       })
-      // Let the finish miss the uncommitted row and block on the insert before the start commits.
       await Bun.sleep(300)
       await holder.query("COMMIT")
       const finish = await finishing

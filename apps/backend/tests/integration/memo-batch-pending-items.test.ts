@@ -2,6 +2,7 @@ import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool, PoolClient } from "pg"
 import { MemoryModes } from "@threahq/types"
+import { AISpendDeniedError } from "@threahq/agent-runtime"
 import {
   ConversationRepository,
   MemoRepository,
@@ -48,7 +49,6 @@ describe("memo batch: pending items", () => {
   function serviceWith(overrides: {
     classify?: (conversation: { messageIds: string[] }) => Promise<ConversationClassification>
     embed?: () => Promise<number[][]>
-    /** Collects the message ids each memorizer call was shown. */
     memorized?: string[][]
   }): MemoService {
     const memorize = async (_formatted: string, context: { content: { id: string }[] }) => {
@@ -78,7 +78,6 @@ describe("memo batch: pending items", () => {
     })
   }
 
-  /** An active conversation in its own stream, its messages posted now, queued for capture. */
   async function seedQueuedConversation(sequences: bigint[] = [1n, 2n]) {
     const ids = { streamId: streamId(), conversationId: conversationId() }
     await withTransaction(pool, async (client) => {
@@ -311,6 +310,49 @@ describe("memo batch: pending items", () => {
       processed: true,
       fingerprint: null,
       failedAttempts: MEMO_MAX_FAILED_ATTEMPTS,
+    })
+  })
+
+  test("should keep a conversation pending when a new message requeues it while the batch runs", async () => {
+    const seeded = await seedQueuedConversation()
+    let requeued = false
+    const service = serviceWith({
+      classify: async () => {
+        if (!requeued) {
+          requeued = true
+          await withTransaction(pool, async (client) => {
+            await addMessage(client, seeded, 3n)
+            await requeue(client, seeded)
+          })
+        }
+        return worthy
+      },
+    })
+
+    await service.processBatch(testWorkspaceId, seeded.streamId)
+
+    expect((await pendingState(seeded.conversationId)).processed).toBe(false)
+  })
+
+  test("should not count a failed attempt when a spend limit denies classification", async () => {
+    const seeded = await seedQueuedConversation()
+    const denied = serviceWith({
+      classify: async () => {
+        throw new AISpendDeniedError(
+          { workspaceId: testWorkspaceId, functionId: "memo-classify-conversation" },
+          "workspace_limit"
+        )
+      },
+    })
+
+    for (let attempt = 0; attempt < MEMO_MAX_FAILED_ATTEMPTS; attempt++) {
+      await denied.processBatch(testWorkspaceId, seeded.streamId)
+    }
+
+    expect(await pendingState(seeded.conversationId)).toEqual({
+      processed: false,
+      fingerprint: null,
+      failedAttempts: 0,
     })
   })
 

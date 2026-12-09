@@ -23,7 +23,6 @@ describe("PersonaAvatar", () => {
         fallback="🔬"
       />
     )
-    // The image is decorative (alt=""), so query the element directly.
     await waitFor(() => {
       const img = container.querySelector("img")
       expect(img).toHaveAttribute("src", "/api/workspaces/ws_1/personas/persona_c1/avatar/1.64.webp")

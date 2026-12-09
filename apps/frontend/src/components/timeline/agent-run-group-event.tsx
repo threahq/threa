@@ -34,8 +34,6 @@ function describeMember(events: RunGroupSessions[number]["events"]) {
 export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEventProps) {
   const { getTraceUrl } = useTrace()
   const regionId = useId()
-  // Saved per member, not per head: an earlier run ending, or an older page
-  // loading, puts a new session at the head, and the viewer's choice must survive.
   useBlockCollapseVersion()
   const collapseKeys = sessions.map((s) => composeBlockCollapseKey(s.sessionId, "agent-runs", "head"))
   const collapsed = !collapseKeys.some((key) => getBlockCollapse(key) === false)
@@ -44,7 +42,6 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
 
   const members = sessions.map((session) => ({ session, ...describeMember(session.events) }))
   const failed = members.filter((m) => m.derived.status === "failed")
-  // Frame and icon follow the worst member, so a group reads like the card it replaces.
   const lead = failed[0] ?? members.find((m) => m.derived.status === "completed") ?? members[0]
 
   let steps = 0

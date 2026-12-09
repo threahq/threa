@@ -130,9 +130,6 @@ describe("rekeyStream", () => {
       "user:e2ek_alice",
     ])
 
-    // Both wraps must open to the *same* fresh SSK, each under its own
-    // (stream, generation, recipient) AAD — proving the roll is decryptable by
-    // every recipient and bound so the server can't relocate a wrap row.
     const ownerWrap = input.wraps.find((w) => w.recipientKeyId === KEY_ID)!
     const botWrap = input.wraps.find((w) => w.recipientKeyId === "bik_1")!
     const ownerKey = await unwrapStreamKey({
@@ -148,6 +145,32 @@ describe("rekeyStream", () => {
       aad: buildWrapAad({ streamId: STREAM, keyGeneration: 1, recipientKeyId: "bik_1" }),
     })
     expect(ownerKey).toEqual(botKey)
+  })
+
+  it("should mint an SSK different from the prior generation when rekeying", async () => {
+    const owner = await generateUIK()
+    const priorKey = generateStreamKey()
+    putStreamKey(WS, STREAM, 0, priorKey)
+    const roll = vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue(undefined)
+
+    await rekeyStream({
+      workspaceId: WS,
+      streamId: STREAM,
+      nextGeneration: 1,
+      ownerKeyId: KEY_ID,
+      ownerPublicKey: owner.publicKey,
+      actorRecipients: [],
+    })
+
+    const [, , input] = roll.mock.calls[0]!
+    const ownerWrap = input.wraps.find((w) => w.recipientKeyId === KEY_ID)!
+    const rolledKey = await unwrapStreamKey({
+      enc: base64ToBytes(ownerWrap.wrapEnc),
+      ct: base64ToBytes(ownerWrap.wrapCt),
+      recipientPrivateKey: owner.privateKey,
+      aad: buildWrapAad({ streamId: STREAM, keyGeneration: 1, recipientKeyId: KEY_ID }),
+    })
+    expect(bytesToBase64(rolledKey)).not.toBe(bytesToBase64(priorKey))
   })
 })
 
@@ -190,20 +213,15 @@ describe("computeMissingActorWraps", () => {
     expect(missing).toEqual([])
   })
 
-  // E2EE-7: a restart after a key roll orphans the enclave's OLDER generations
-  // too — a parked turn or digest sealed under them is unreadable until the
-  // fresh EIK gets those wraps back.
   it("flags the enclave's already-held older generations, but never a bot's", () => {
     const missing = computeMissingActorWraps({
       currentKeyGeneration: 2,
       wraps: [
-        // The dead keys' wraps prove which generations each actor held.
         wrap(0, "eik_dead", "enclave"),
         wrap(1, "eik_dead", "enclave"),
         wrap(1, "bik_dead", "bot"),
         wrap(2, "eik_fresh", "enclave"),
         wrap(2, "bik_fresh", "bot"),
-        // The owner's user wraps must not count as actor-held generations.
         wrap(0, "e2ek_owner", "user"),
       ],
       liveActorRecipients: [eik, bik],
@@ -218,7 +236,7 @@ describe("computeMissingActorWraps", () => {
 describe("reviveStaleActorWraps", () => {
   it("re-wraps the current SSK to a live actor key that is missing its wrap (enclave restart)", async () => {
     const owner = await generateUIK()
-    const enclave = await generateUIK() // stands in for the fresh EIK's X25519 pair
+    const enclave = await generateUIK()
     const ssk = generateStreamKey()
     const ownerWrap = await wrapStreamKey({
       key: ssk,
@@ -235,7 +253,6 @@ describe("reviveStaleActorWraps", () => {
           wrapEnc: bytesToBase64(ownerWrap.enc),
           wrapCt: bytesToBase64(ownerWrap.ct),
         },
-        // The dead EIK's wrap is still on file — it must not mask the missing one.
         { keyGeneration: 0, recipientKeyId: "eik_dead", recipientKind: "enclave", wrapEnc: "ZW5j", wrapCt: "Y3Q=" },
       ],
       ownerUserId: "user_owner",
@@ -258,9 +275,6 @@ describe("reviveStaleActorWraps", () => {
     expect(input.keyGeneration).toBe(0)
     expect(input.wraps.map((w) => `${w.recipientKind}:${w.recipientKeyId}`)).toEqual(["enclave:eik_fresh"])
 
-    // The posted wrap must open to the SAME current SSK under the fresh EIK's
-    // key, bound to (stream, generation, recipient) — i.e. the new enclave
-    // instance gets exactly the access the old one had.
     const revived = await unwrapStreamKey({
       enc: base64ToBytes(input.wraps[0]!.wrapEnc),
       ct: base64ToBytes(input.wraps[0]!.wrapCt),
@@ -296,14 +310,11 @@ describe("lifecycle guard (lock / account switch)", () => {
     }
   }
 
-  /** A wrap fetch this test resolves by hand, so a clear can land mid-flight. */
   function gatedGet<T>() {
     let release!: (value: T) => void
     const gate = new Promise<T>((resolve) => {
       release = resolve
     })
-    // Re-spying the same method returns the same spy, history and all — reset it
-    // so a count means "since this fetch was armed".
     const spy = vi.spyOn(e2eKeyWrapsApi, "get").mockReturnValue(gate as never)
     spy.mockClear()
     return { release, spy }
@@ -327,8 +338,6 @@ describe("lifecycle guard (lock / account switch)", () => {
 
     expect(await pending).toBeNull()
 
-    // Nothing was written back, so the next resolve has to go to the network
-    // again — which now fails, proving the SSK did not survive the clear.
     vi.spyOn(e2eKeyWrapsApi, "get").mockRejectedValue(new Error("offline"))
     await expect(
       resolveStreamKey({
@@ -359,7 +368,6 @@ describe("lifecycle guard (lock / account switch)", () => {
 
     const second = gatedGet<typeof payload>()
     const live = resolveStreamKey(input)
-    // A third caller must join the live fetch, not open a second one.
     const joined = resolveStreamKey(input)
 
     first.release(payload)

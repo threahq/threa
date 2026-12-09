@@ -1,15 +1,9 @@
 import { memo, useMemo } from "react"
-import { extractGiphyRefs } from "@/lib/markdown/giphy-refs"
+import { extractGiphyRefs, type JSONContent } from "@threahq/prosemirror"
 import { GiphyEmbedBlock } from "@/lib/markdown/giphy-embed-block"
 
-/**
- * Renders a GIF preview card for each `giphy:` reference in a message body,
- * stacked below the message like attachment and memo previews. The inline
- * `giphy:` chips stay in the rendered markdown; this surfaces the actual GIFs.
- * Returns nothing when the body has no GIF references.
- */
-export const GiphyPreviewList = memo(function GiphyPreviewList({ contentMarkdown }: { contentMarkdown: string }) {
-  const refs = useMemo(() => extractGiphyRefs(contentMarkdown), [contentMarkdown])
+export const GiphyPreviewList = memo(function GiphyPreviewList({ contentJson }: { contentJson: JSONContent }) {
+  const refs = useMemo(() => extractGiphyRefs(contentJson), [contentJson])
   if (refs.length === 0) return null
 
   return (

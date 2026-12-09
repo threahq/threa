@@ -13,6 +13,7 @@ import type { Socket } from "socket.io-client"
 import Dexie from "dexie"
 import { db } from "@/db"
 import { bumpAccountGeneration } from "@/db/event-writes"
+import { armPerfCapture, NO_CAPTURE, PerfCapture } from "@/lib/perf/capture"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { CatchUpBatch, LiveCommitBatch } from "./catch-up-batch"
 import { registerWorkspaceSocketHandlers } from "./workspace-sync"
@@ -201,9 +202,6 @@ type Harness = {
   setCatchUpBatch: (batch: CatchUpBatch | null) => void
 }
 
-/** Registers the workspace handlers exactly as the SyncEngine does. `coalesced`
- *  false withholds the batch — the per-event path handlers built without an
- *  engine still take, and the baseline the folded arm is compared against. */
 async function register(queryClient: QueryClient, coalesced: boolean): Promise<Harness> {
   const liveBatch = new LiveCommitBatch(queryClient, WORKSPACE_ID)
   let catchUpBatch: CatchUpBatch | null = null
@@ -229,7 +227,6 @@ async function register(queryClient: QueryClient, coalesced: boolean): Promise<H
   }
 }
 
-/** Resolve every scheduled microtask flush and its awaited IDB work. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 8; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
 }
@@ -363,15 +360,40 @@ describe("LiveCommitBatch", () => {
     batch.destroy()
   })
 
+  it("should commit a later fold when an earlier flush rejected", async () => {
+    const queryClient = new QueryClient()
+    await seedFixture(queryClient, ["stream_1"])
+    const harness = await register(queryClient, true)
+    const capture = new PerfCapture()
+    const time = capture.time.bind(capture)
+    let rejected = false
+    vi.spyOn(capture, "time").mockImplementation((name) => {
+      if (name !== "stream.liveCommitFold" || rejected) return time(name)
+      rejected = true
+      throw new Error("fold rejected")
+    })
+    armPerfCapture(capture)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    harness.emit("stream:activity", activity("stream_1", 6))
+    await settle()
+    harness.emit("stream:activity", activity("stream_1", 7))
+    await settle()
+
+    expect({
+      ordinal: (await db.unreadState.get(WORKSPACE_ID))?.latestOrdinals?.stream_1,
+      cachePreview: bootstrapOf(queryClient)?.streams.find((s) => s.id === "stream_1")?.lastMessagePreview?.content,
+    }).toEqual({ ordinal: 7, cachePreview: "message 7" })
+
+    armPerfCapture(NO_CAPTURE)
+    harness.cleanup()
+  })
+
   it("a read_all delivered after a held activity in the same drain does not leave the activity behind", async () => {
     const queryClient = new QueryClient()
     await seedFixture(queryClient, ["stream_1"])
     const harness = await register(queryClient, true)
 
-    // One drain, delivery order preserved: the mention lands, then the user's
-    // other device marks everything read. Routed around the batch, read-all's
-    // transaction opens at handler time and drops nothing (the row is still
-    // buffered), so the mention is resurrected and then sticks.
     harness.emit("activity:created", {
       workspaceId: WORKSPACE_ID,
       targetUserId: "member_1",
@@ -411,7 +433,6 @@ describe("LiveCommitBatch", () => {
     const before = bootstrapOf(queryClient)
 
     harness.emit("stream:activity", activity("stream_1", 6))
-    // What flushModuleStoreCaches does on a switch, before `db` is repointed.
     bumpAccountGeneration()
     await settle()
 

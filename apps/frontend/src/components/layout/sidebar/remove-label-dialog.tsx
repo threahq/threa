@@ -18,17 +18,9 @@ interface RemoveLabelDialogProps {
   onOpenChange: (open: boolean) => void
   labelName: string
   streamName: string
-  /** Called with the choice and whether to persist it as the default behavior. */
   onResolve: (remove: boolean, remember: boolean) => void
 }
 
-/**
- * Asked when a labeled stream is dragged out of its label section into a custom
- * section or a different label: keep the old label (it still shows under that
- * label everywhere) or strip it. The "remember" checkbox flips the
- * `labelRemoveOnMove` preference to always/never so the question stops. Mounted
- * conditionally by the parent, so its local checkbox state resets per prompt.
- */
 export function RemoveLabelDialog({ open, onOpenChange, labelName, streamName, onResolve }: RemoveLabelDialogProps) {
   const [remember, setRemember] = useState(false)
   const settingsHref = useSettingHref("label-move")

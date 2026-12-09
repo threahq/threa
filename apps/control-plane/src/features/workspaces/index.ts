@@ -17,4 +17,3 @@ export type {
 export { createWorkspaceHandlers } from "./handlers"
 export { WorkspaceRegistryRepository } from "./repository"
 export { WorkosOrganizationProvisioner } from "./workos-organization"
-export type { WorkspaceRegistryRow, WorkspaceMembershipRow } from "./repository"

@@ -1,5 +1,5 @@
 import type { QueryConfig } from "pg"
-import { composeSql, sql, type Querier } from "@threahq/backend-common"
+import { advisoryXactLock, composeSql, sql, type Querier } from "@threahq/backend-common"
 import { detectSearchConfig } from "@threahq/backend-common/text-search-config"
 import {
   AuthorTypes,
@@ -16,7 +16,6 @@ export type IngestRefKind = "container" | "thread" | "message"
 type IngestRefState = "reference" | "live" | "deleted"
 export type ContainerKind = Extract<IngestOp, { op: "container.upsert" }>["kind"]
 
-/** What the source last said about a container; only container refs carry it. */
 export interface ContainerFacts {
   kind: ContainerKind
   external: boolean
@@ -96,7 +95,6 @@ interface IngestRefRow {
   hidden_version: string
 }
 
-/** TRUE when the root stream `rootAlias` (a trusted alias) is a hidden container. */
 export function hiddenRootSql(workspaceId: string, rootAlias: string): QueryConfig {
   return composeSql`EXISTS (
     SELECT 1 FROM ingest_refs hidden_ref
@@ -106,10 +104,6 @@ export function hiddenRootSql(workspaceId: string, rootAlias: string): QueryConf
   )`
 }
 
-/**
- * TRUE when the stream id at `streamIdColumn` (a trusted column ref) is one memory must not read: a hidden container,
- * a stream under one, or a stream that no longer exists, so work queued before a purge finds nothing to do.
- */
 export function sealedStreamSql(workspaceId: string, streamIdColumn: string): QueryConfig {
   return composeSql`NOT EXISTS (
     SELECT 1 FROM streams sealed_s
@@ -122,11 +116,9 @@ export function sealedStreamSql(workspaceId: string, streamIdColumn: string): Qu
   )`
 }
 
-/** Versions are below 2^53 by the ingest contract, so a BIGINT reads back as an exact number. */
 export const IngestRepository = {
-  /** Serializes every batch for one (workspace, source) until the transaction ends. */
   async lockSource(db: Querier, workspaceId: string, source: string): Promise<void> {
-    await db.query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId} || ':' || ${source}, 0))`)
+    await advisoryXactLock(db, "memory_ingest_source", workspaceId, source)
   },
 
   async findRefs(
@@ -158,10 +150,6 @@ export const IngestRepository = {
     }))
   },
 
-  /**
-   * Each stream's memory mode, its row held against a switch until the transaction ends: a switch to off returns only
-   * once every batch that read the stream as on has committed.
-   */
   async lockMemoryModes(db: Querier, workspaceId: string, streamIds: string[]): Promise<Map<string, MemoryMode>> {
     if (streamIds.length === 0) return new Map()
     const result = await db.query<{ id: string; memory_mode: MemoryMode }>(sql`
@@ -172,7 +160,6 @@ export const IngestRepository = {
     return new Map(result.rows.map((row) => [row.id, row.memory_mode]))
   },
 
-  /** The source's containers that take no messages: memory switched off, or hidden. */
   async listOffContainerIds(db: Querier, workspaceId: string, source: string): Promise<string[]> {
     const result = await db.query<{ external_id: string }>(sql`
       SELECT r.external_id
@@ -185,10 +172,6 @@ export const IngestRepository = {
     return result.rows.map((row) => row.external_id)
   },
 
-  /**
-   * Applies each `container.hidden.set` newer than the last one applied to its container. Hiding keeps the first
-   * hide's time; un-hiding clears it.
-   */
   async setHidden(
     db: Querier,
     workspaceId: string,
@@ -219,13 +202,6 @@ export const IngestRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Hard-deletes each container stream, its threads, and everything memory derived from them: messages, conversations,
-   * every memo citing any of their messages or conversations (mixed memos included), extraction state, members, and
-   * the source's refs, and the outbox events still carrying them. Stream rows are locked first, then messages, the
-   * containers' before their threads' and by id within each, the order placements lock messages in: a pass holding one
-   * finishes before this runs, and one that starts after finds no row. Returns the ids of the streams removed.
-   */
   async purgeContainers(db: Querier, workspaceId: string, source: string, containerIds: string[]): Promise<string[]> {
     if (containerIds.length === 0) return []
     const locked = await db.query<{ id: string; parent_anchor_id: string | null }>(sql`
@@ -292,7 +268,6 @@ export const IngestRepository = {
     return streamIds
   },
 
-  /** The source's own link for each ingested message, keyed by `msg_` id; messages without one are absent. */
   async findMessagePermalinks(db: Querier, workspaceId: string, messageIds: string[]): Promise<Map<string, string>> {
     if (messageIds.length === 0) return new Map()
     const result = await db.query<{ record_id: string; permalink: string }>(sql`
@@ -366,7 +341,6 @@ export const IngestRepository = {
     return new Map(result.rows.map((row) => [row.user_id, Number(row.external_version)]))
   },
 
-  /** The record `users` row follows only the authors whose `ingest_users` guard admits the version. */
   async upsertAuthors(db: Querier, workspaceId: string, source: string, authors: IngestAuthorWrite[]): Promise<void> {
     if (authors.length === 0) return
     await db.query(sql`
@@ -427,7 +401,6 @@ export const IngestRepository = {
     `)
   },
 
-  /** A container's threads take its visibility with it. */
   async updateContainers(
     db: Querier,
     workspaceId: string,
@@ -447,10 +420,6 @@ export const IngestRepository = {
     `)
   },
 
-  /**
-   * Makes each container's members exactly its snapshot. A deactivated user stays a member: their key is refused, and
-   * their memberships are what they read again once reactivated.
-   */
   async replaceMembers(
     db: Querier,
     workspaceId: string,
@@ -474,7 +443,6 @@ export const IngestRepository = {
     `)
   },
 
-  /** `<streamId>:<sequence>` → the message holding that position. */
   async findMessagesAtSequences(
     db: Querier,
     workspaceId: string,
@@ -537,7 +505,6 @@ export const IngestRepository = {
     `)
   },
 
-  /** A delete wipes the message's text and embedding; `search_vector` is generated from the text, so it empties too. */
   async markMessagesDeleted(
     db: Querier,
     workspaceId: string,
@@ -558,7 +525,6 @@ export const IngestRepository = {
     `)
   },
 
-  /** Empties the text the `message:created` events of deleted messages carry; the events themselves stay. */
   async scrubDeletedMessageEvents(db: Querier, workspaceId: string, messageIds: string[]): Promise<void> {
     if (messageIds.length === 0) return
     await db.query(sql`
@@ -572,7 +538,6 @@ export const IngestRepository = {
     `)
   },
 
-  /** Threa's count: a thread's undeleted replies. Streams that are not threads are left alone. */
   async refreshReplyCounts(db: Querier, workspaceId: string, streamIds: string[]): Promise<void> {
     if (streamIds.length === 0) return
     await db.query(sql`

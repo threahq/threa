@@ -21,6 +21,7 @@ export { RECORD_MIGRATIONS_DIR } from "./migrations"
 export { UserExternalIdentityRepository } from "./user-external-identities"
 export type { ExternalIdentity, UserExternalIdentity } from "./user-external-identities"
 export {
+  ARCHIVE_STATUSES,
   MAX_STREAM_CHAIN_DEPTH,
   archiveStatusSql,
   effectivelyArchivedSql,

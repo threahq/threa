@@ -1,13 +1,3 @@
-/**
- * Publicness resolves through the ROOT (INV-62).
- *
- * Threads copy the root's visibility at creation and are never re-synced, so a
- * thread row can say "public" long after its root went private (and vice
- * versa). Every "is this stream public" consumer has to resolve the root —
- * trusting the thread's own row leaked stale-public threads into agent
- * research scopes (`room_readable`) and bot access.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
@@ -46,9 +36,7 @@ describe("public checks resolve the root's visibility", () => {
       testUserId = (await addTestMember(client, testWorkspaceId, testUserId)).id
 
       for (const [rootId, threadId, rootVisibility, threadVisibility] of [
-        // Born public, thread copied "public", root privatized below.
         [privatizedRoot, stalePublicThread, Visibilities.PUBLIC, Visibilities.PUBLIC],
-        // Born private, thread copied "private", root made public below.
         [publicizedRoot, stalePrivateThread, Visibilities.PRIVATE, Visibilities.PRIVATE],
       ] as const) {
         await StreamRepository.insert(client, {
@@ -72,8 +60,6 @@ describe("public checks resolve the root's visibility", () => {
       }
     })
 
-    // The stale-copy premise: only the ROOT's row changes on a visibility
-    // flip; the thread keeps whatever it copied at creation.
     await pool.query(`UPDATE streams SET visibility = 'private' WHERE id = $1`, [privatizedRoot])
     await pool.query(`UPDATE streams SET visibility = 'public' WHERE id = $1`, [publicizedRoot])
   })

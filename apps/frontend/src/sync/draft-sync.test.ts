@@ -125,14 +125,12 @@ describe("applyDraftUpserted", () => {
 
     const row = await db.drafts.get("draft_x")
     expect(row).toMatchObject({ baseVersion: 2, contentJson: makeDoc("new") })
-    // local attachment metadata (absent on the wire) is preserved
     expect(row?.attachments).toEqual(attachments)
   })
 
   it("ignores an inbound newer version while we have unpushed edits — no client-side split (server arbitrates)", async () => {
     await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("my edits") }))
     await db.composerLoaded.put({ scope, workspaceId, draftId: "draft_x" })
-    // a pending push is the local "dirty" bit
     await enqueueDraftUpsert(workspaceId, "draft_x")
 
     await applyDraftUpserted(
@@ -144,10 +142,6 @@ describe("applyDraftUpserted", () => {
       workspaceId
     )
 
-    // Exactly one draft remains: our edits, untouched. No duplicate is minted —
-    // the queued push will reach the server, which splits CAS-safely if it's a
-    // real drift (executeDraftUpsert then migrates our id). Splitting here too is
-    // what forked our own in-flight echo into duplicates.
     expect(await db.drafts.count()).toBe(1)
     const row = await db.drafts.get("draft_x")
     expect(row?.contentJson).toEqual(makeDoc("my edits"))
@@ -171,11 +165,8 @@ describe("applyDraftUpserted", () => {
       workspaceId
     )
 
-    // The draft (same id) now lives under the thread stream scope...
     const row = await db.drafts.get("draft_x")
     expect(row).toMatchObject({ scope: newScope, baseVersion: 2 })
-    // ...and the device-local loaded pointer followed it: the old scope is empty,
-    // the new scope points at the draft, so the reply isn't stranded.
     expect((await db.composerLoaded.get([workspaceId, oldScope]))?.draftId).toBeUndefined()
     expect((await db.composerLoaded.get([workspaceId, newScope]))?.draftId).toBe("draft_x")
   })
@@ -195,11 +186,10 @@ describe("applyDraftDeleted", () => {
   it("preserves unpushed local edits as a fresh draft instead of deleting (no-loss)", async () => {
     await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("my edits") }))
     await db.composerLoaded.put({ scope, workspaceId, draftId: "draft_x" })
-    await enqueueDraftUpsert(workspaceId, "draft_x") // a queued push = unpushed local edits
+    await enqueueDraftUpsert(workspaceId, "draft_x")
 
     await applyDraftDeleted({ workspaceId, targetUserId: userId, draftId: "draft_x" }, workspaceId)
 
-    // The deleted id is gone, but our edits survive under a fresh, never-confirmed id.
     expect(await db.drafts.get("draft_x")).toBeUndefined()
     const ours = (await db.drafts.toArray()).find((d) => d.id !== "draft_x")
     expect(ours?.contentJson).toEqual(makeDoc("my edits"))
@@ -212,9 +202,7 @@ describe("applyDraftDeleted", () => {
 
 describe("applyDraftsBootstrap", () => {
   it("applies server drafts, drops confirmed-absent locals, and queues unsynced locals", async () => {
-    // a never-synced local draft → should be queued for its first push
     await db.drafts.put(localDraft({ id: "draft_unsynced", baseVersion: undefined }))
-    // a previously-confirmed local draft absent from the server → tombstoned elsewhere
     await db.drafts.put(localDraft({ id: "draft_gone", baseVersion: 4 }))
 
     await applyDraftsBootstrap(workspaceId, [wireDraft({ id: "draft_server1", version: 1 })])
@@ -226,8 +214,6 @@ describe("applyDraftsBootstrap", () => {
   })
 
   it("does not drop confirmed-absent locals when the snapshot is truncated at the server cap", async () => {
-    // A snapshot at the cap proves nothing about rows beyond it — absence is
-    // truncation, not deletion elsewhere.
     await db.drafts.put(localDraft({ id: "draft_beyond_cap", baseVersion: 4 }))
     const capped = Array.from({ length: 500 }, (_, i) => wireDraft({ id: `draft_s${i}` }))
 
@@ -254,10 +240,6 @@ describe("enqueueDraftUpsert / enqueueDraftDelete", () => {
   })
 
   it("replaces an attempted op with a successor that carries its write lineage", async () => {
-    // The op attempted a push (startedAt set by the queue): it may have reached
-    // the server even though the client never saw the ack. A save arriving now
-    // must chain the old writeId so the server can recognize the lineage and
-    // update in place instead of splitting a same-device duplicate.
     await enqueueDraftUpsert(workspaceId, "draft_x")
     const first = await upsertOp("draft_x")
     await db.pendingOperations.update(first!.id, { startedAt: Date.now() })
@@ -269,11 +251,24 @@ describe("enqueueDraftUpsert / enqueueDraftDelete", () => {
     expect(second?.payload.writeId).not.toBe(first?.payload.writeId)
     expect(second?.payload.priorWriteIds).toEqual([first?.payload.writeId])
 
-    // A third replacement accumulates the whole chain.
     await db.pendingOperations.update(second!.id, { startedAt: Date.now() })
     await enqueueDraftUpsert(workspaceId, "draft_x")
     const third = await upsertOp("draft_x")
     expect(third?.payload.priorWriteIds).toEqual([second?.payload.writeId, first?.payload.writeId])
+  })
+
+  it("should enqueue a fresh op carrying lineage when forceNewOp is set over a never-attempted dupe", async () => {
+    await enqueueDraftUpsert(workspaceId, "draft_x")
+    const first = await upsertOp("draft_x")
+
+    await enqueueDraftUpsert(workspaceId, "draft_x", { forceNewOp: true })
+    const ops = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
+
+    expect({
+      count: ops.length,
+      replaced: ops[0]?.id !== first?.id,
+      priorWriteIds: ops[0]?.payload.priorWriteIds,
+    }).toEqual({ count: 1, replaced: true, priorWriteIds: [first?.payload.writeId] })
   })
 
   it("enqueueDraftDelete drops a queued push and adds a delete", async () => {
@@ -313,7 +308,6 @@ describe("executeDraftUpsert", () => {
     expect(calls[0]).toMatchObject({ scope, expectedVersion: 2, writeId: "write_a", contentJson: makeDoc("typed") })
     const row = await db.drafts.get("draft_x")
     expect(row?.baseVersion).toBe(3)
-    // local content is NOT overwritten with the server's derived copy
     expect(row?.contentJson).toEqual(makeDoc("typed"))
   })
 
@@ -326,9 +320,6 @@ describe("executeDraftUpsert", () => {
         ciphertext: "ct_sealed",
         envelope: { v: 2 },
         e2eVersion: 2,
-        // A stray attachment id (e.g. carried by a pre-seal wire row): it must NOT
-        // ship alongside the ciphertext — v1 is body-only and an E2E row leaks no
-        // plaintext attachment linkage (E2EE-4).
         attachmentIds: ["a_leak"],
       })
     )
@@ -343,10 +334,23 @@ describe("executeDraftUpsert", () => {
 
     await executeDraftUpsert(workspaceId, "draft_e2e", "write_a", service(upsert))
 
-    // The sealed body goes on the wire; plaintext does not (the upsert schema rejects both),
-    // and the sealed push carries no attachment ids.
     expect(calls[0]).toMatchObject({ ciphertext: "ct_sealed", e2eVersion: 2, contentJson: null, attachmentIds: [] })
     expect((await db.drafts.get("draft_e2e"))?.baseVersion).toBe(2)
+  })
+
+  it("should push the stored attachmentIds when a draft from another device has no local attachment metadata", async () => {
+    await db.drafts.put(
+      localDraft({ id: "draft_remote", baseVersion: 1, attachments: [], attachmentIds: ["attach_1"] })
+    )
+    const calls: UpsertDraftInput[] = []
+    const upsert = vi.fn(async (_w: string, id: string, input: UpsertDraftInput): Promise<UpsertDraftResponse> => {
+      calls.push(input)
+      return { draft: wireDraft({ id, version: 2, attachmentIds: ["attach_1"] }), split: false }
+    })
+
+    await executeDraftUpsert(workspaceId, "draft_remote", "write_a", service(upsert))
+
+    expect(calls.map((input) => input.attachmentIds)).toEqual([["attach_1"]])
   })
 
   it("migrates the local id to the server-minted id on a split", async () => {
@@ -368,6 +372,22 @@ describe("executeDraftUpsert", () => {
     expect((await db.composerLoaded.get([workspaceId, scope]))?.draftId).toBe("draft_new")
   })
 
+  it("should keep keystrokes saved during the split round-trip when migrating the draft id", async () => {
+    await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("before push") }))
+    const readBeforeRoundTrip = await db.drafts.get("draft_x")
+    await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("typed during push") }))
+
+    await migrateLocalDraftId(workspaceId, "draft_x", { ...readBeforeRoundTrip!, id: "draft_new", baseVersion: 3 })
+
+    expect({
+      old: await db.drafts.get("draft_x"),
+      migrated: await db.drafts.get("draft_new"),
+    }).toEqual({
+      old: undefined,
+      migrated: localDraft({ id: "draft_new", baseVersion: 3, contentJson: makeDoc("typed during push") }),
+    })
+  })
+
   it("seeds the server-kept row (the other copy) as a stash entry on a split", async () => {
     await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("mine") }))
     const upsert = vi.fn(
@@ -381,18 +401,14 @@ describe("executeDraftUpsert", () => {
 
     await executeDraftUpsert(workspaceId, "draft_x", "write_a", service(upsert))
 
-    // Our content moved to the new id; the other device's kept row seeds locally
-    // (its socket echo was ignored while this device was dirty).
     expect((await db.drafts.get("draft_new"))?.contentJson).toEqual(makeDoc("mine"))
     const kept = await db.drafts.get("draft_x")
     expect(kept).toMatchObject({ baseVersion: 3, contentJson: makeDoc("theirs") })
-    // Seeding never activates the composer.
     expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
   })
 
   it("deletes the ghost server row when the draft was discarded mid-push (no resurrection)", async () => {
     await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 0 }))
-    // Simulate the user discarding the draft while the PUT is in flight.
     const upsert = vi.fn(async (): Promise<UpsertDraftResponse> => {
       await db.drafts.delete("draft_x")
       return { draft: wireDraft({ id: "draft_x", version: 1 }), split: false }
@@ -400,7 +416,6 @@ describe("executeDraftUpsert", () => {
 
     await executeDraftUpsert(workspaceId, "draft_x", "write_a", service(upsert))
 
-    // The row is not re-created, and a delete is queued to remove the server ghost.
     expect(await db.drafts.get("draft_x")).toBeUndefined()
     const dels = await db.pendingOperations.where("type").equals("delete_draft").toArray()
     expect(dels.filter((o) => o.payload.draftId === "draft_x")).toHaveLength(1)
@@ -437,14 +452,10 @@ describe("executeDraftResolve", () => {
 
 describe("pending local delete is authoritative (no resurrection)", () => {
   it("applyDraftUpserted ignores an inbound row whose delete is still queued", async () => {
-    // The user deleted this draft here (e.g. from the Drafts view); its server
-    // delete is queued but not yet drained, and the local row is already gone.
     await enqueueDraftDelete(workspaceId, "draft_server1")
 
-    // A socket echo (or a re-seed) of the still-present server row arrives.
     await applyDraftUpserted({ workspaceId, targetUserId: userId, draft: wireDraft() }, workspaceId)
 
-    // It must NOT be re-created — the queued delete will remove it server-side.
     expect(await db.drafts.get("draft_server1")).toBeUndefined()
   })
 
@@ -459,9 +470,6 @@ describe("pending local delete is authoritative (no resurrection)", () => {
 
 describe("resolve-on-send is authoritative against inbound echoes (no resurrection)", () => {
   it("applyDraftUpserted drops an echo of a draft this device just resolved", async () => {
-    // Sent the message → resolved draft_server1 at version 1. The echo of our own
-    // last push (or a reconnect re-seed of the still-present server row) arrives
-    // before the resolve op drains — it must NOT be re-created.
     markDraftResolved("draft_server1", 1)
 
     await applyDraftUpserted({ workspaceId, targetUserId: userId, draft: wireDraft({ version: 1 }) }, workspaceId)
@@ -478,8 +486,6 @@ describe("resolve-on-send is authoritative against inbound echoes (no resurrecti
   })
 
   it("still applies a STRICTLY NEWER version from another device (no-loss)", async () => {
-    // A genuine edit elsewhere bumped the version past what we resolved at — that
-    // is real new work and survives (as a stash entry), never silently dropped.
     markDraftResolved("draft_server1", 1)
 
     await applyDraftUpserted({ workspaceId, targetUserId: userId, draft: wireDraft({ version: 2 }) }, workspaceId)
@@ -510,13 +516,10 @@ describe("resolve-on-send is authoritative against inbound echoes (no resurrecti
   })
 
   it("deletes a split echo whose write id belongs to a DISCARDED draft (no stash zombie)", async () => {
-    // The user discarded the draft while its push was in flight; the push split
-    // server-side and its echo arrives under a fresh id carrying our writeId.
-    // That's the discarded body — remove it, don't stash it.
     await enqueueDraftUpsert(workspaceId, "draft_server1")
     const upserts = await db.pendingOperations.where("type").equals("upsert_draft").toArray()
     const writeId = upserts.find((o) => o.payload.draftId === "draft_server1")?.payload.writeId as string
-    await enqueueDraftDelete(workspaceId, "draft_server1") // collects the lineage
+    await enqueueDraftDelete(workspaceId, "draft_server1")
 
     await applyDraftUpserted(
       {
@@ -538,7 +541,6 @@ describe("inbound sync never activates the composer (loaded pointer is local-onl
     await applyDraftUpserted({ workspaceId, targetUserId: userId, draft: wireDraft() }, workspaceId)
 
     expect(await db.drafts.get("draft_server1")).toBeDefined()
-    // A roamed/echoed draft lands in the stash pile, never checked into a composer.
     expect(await db.composerLoaded.get([workspaceId, scope])).toBeUndefined()
   })
 })
@@ -568,8 +570,6 @@ describe("cache signals defer to the surrounding transaction (no cache/IDB diver
       })
     ).rejects.toThrow("abort")
 
-    // IDB rolled back — the cache must not have been told about the migration,
-    // or it would render a draft id that no longer exists.
     expect(await db.drafts.get("draft_x")).toBeDefined()
     expect(await db.drafts.get("draft_new")).toBeUndefined()
     expect(migrateInCache).not.toHaveBeenCalled()
@@ -601,12 +601,9 @@ describe("reconcileStagedDrafts", () => {
 
     const recovered = await db.drafts.get("draft_recover1")
     expect(recovered?.contentJson).toEqual(makeDoc("hello world"))
-    // Sync bookkeeping + attachments survive a body-only recovery.
     expect(recovered?.baseVersion).toBe(4)
     expect(recovered?.attachments).toHaveLength(1)
-    // Mirrored to the backend so cross-device drift splits on bootstrap.
     expect(await hasPendingDraftUpsert("draft_recover1")).toBe(true)
-    // Buffer consumed.
     expect(readStagedDraft(workspaceId, loadedScope)).toBeNull()
   })
 
@@ -630,7 +627,6 @@ describe("reconcileStagedDrafts", () => {
     expect(row?.ciphertext).toBe("sealed-bytes")
     expect(row?.contentJson).toEqual({ type: "doc", content: [{ type: "paragraph" }] })
     expect(await hasPendingDraftUpsert("draft_sealed")).toBe(false)
-    // Stale/foreign buffer is still cleared.
     expect(readStagedDraft(workspaceId, loadedScope)).toBeNull()
   })
 
@@ -640,8 +636,6 @@ describe("reconcileStagedDrafts", () => {
 
     await reconcileStagedDrafts(workspaceId)
 
-    // The buffer is the only copy of the tail — it must survive a transient write
-    // failure so the next load can retry, rather than being cleared away.
     expect(readStagedDraft(workspaceId, loadedScope)?.contentJson).toEqual(makeDoc("unflushed tail"))
     putSpy.mockRestore()
   })

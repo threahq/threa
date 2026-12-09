@@ -1,7 +1,7 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
 import type { BoardViewService } from "./service"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import {
   degradeBoardLens,
   BOARD_SCOPE_STREAM_TYPES,
@@ -12,10 +12,6 @@ import {
 
 const boardViewParamsSchema = z.object({ boardViewId: z.string().min(1) })
 
-/** A retired lens (`decisions`) degrades to the widest live lens instead of a
- *  400: the frontend deploys before the backend and SW-cached bundles linger, so
- *  an old bundle saving a view must get a saved view, not an error. Mirrors the
- *  read-side `normalizeLens` and the conversations handler's degrade. */
 const baseLensSchema = z.string().transform(degradeBoardLens)
 
 const scopeStreamIdsSchema = z.array(z.string().min(1)).max(MAX_BOARD_SCOPE_STREAMS)
@@ -51,12 +47,6 @@ interface Dependencies {
   boardViewService: BoardViewService
 }
 
-/**
- * User-saved board lenses. No stream-access
- * check: a saved view is just filter state (names of streams the viewer already
- * sees), and the feed it expands to is itself access-filtered (INV-62) — a
- * muted/inaccessible stream in a saved scope simply returns nothing.
- */
 export function createBoardViewHandlers({ boardViewService }: Dependencies) {
   return {
     async list(req: Request, res: Response) {

@@ -7,7 +7,6 @@ const ITEM_CLASS =
   "min-w-0 gap-1.5 rounded-[0.3125rem] px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm [&_svg]:size-3.5"
 
 interface LayoutToggleProps {
-  /** Restyle for a dark call-stage header (ch5); merged over the default chrome styling. */
   className?: string
 }
 

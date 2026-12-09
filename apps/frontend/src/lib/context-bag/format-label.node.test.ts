@@ -16,8 +16,6 @@ describe("formatContextRefLabel", () => {
   })
 
   it("labels a conversation ref by member count, not a stream handle", () => {
-    // A conversation spans its root + threads, so the stream handle would
-    // undersell it — count its members and name the shape instead.
     expect(formatContextRefLabel({ kind: "conversation", slug: "intro", itemCount: 7 })).toBe(
       "7 messages in this conversation"
     )

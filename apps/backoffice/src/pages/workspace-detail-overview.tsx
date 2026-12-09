@@ -25,7 +25,6 @@ const TIER_LABELS: Record<WorkspaceTier, string> = {
 }
 
 function buildWorkspaceUrl(appBaseUrl: string, workspaceId: string): string {
-  // The user-facing app routes workspaces under `/w/<id>`, not `/ws/<id>`.
   return `${appBaseUrl}/w/${workspaceId}`
 }
 
@@ -37,9 +36,6 @@ export function WorkspaceDetailOverviewPage() {
   const { id } = useParams<{ id: string }>()
   const queryClient = useQueryClient()
 
-  // Cache-only observer: the layout owns the actual fetch and only renders
-  // this tab once the workspace query has data, so reading directly from the
-  // cache here is safe and avoids a duplicate request.
   const query = useQuery({
     queryKey: id ? backofficeKeys.workspace(id) : ["backoffice", "workspaces", "missing"],
     queryFn: () => (id ? (queryClient.getQueryData<WorkspaceDetail>(backofficeKeys.workspace(id)) ?? null) : null),
@@ -159,8 +155,6 @@ function renderWorkosOrgValue(orgId: string | null, envId: string | null): React
     return <span className="text-muted-foreground">Not linked</span>
   }
   if (!envId) {
-    // We have an org id but no environment id — render as plain mono text
-    // so the admin can still copy/paste it manually.
     return <span className="break-all font-mono text-[0.8125rem]">{orgId}</span>
   }
   return <ExternalIdLink href={buildWorkosOrgUrl(envId, orgId)}>{orgId}</ExternalIdLink>

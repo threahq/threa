@@ -7,7 +7,6 @@ import type { RegionalClient } from "../../lib/regional-client"
 
 export const OUTBOX_AI_SPEND_CONTROLS_SYNC = "ai_spend_controls_sync"
 
-/** Carries only the workspace; the handler re-reads current state, so replays are idempotent. */
 export interface AISpendControlsSyncPayload extends Record<string, unknown> {
   workspaceId: string
 }
@@ -22,7 +21,6 @@ interface Dependencies {
   regionalClient: RegionalClient
 }
 
-/** Source of truth for the operator's per-workspace AI ceiling and off switch. */
 export class AISpendControlsService {
   private pool: Pool
   private regionalClient: RegionalClient
@@ -36,7 +34,6 @@ export class AISpendControlsService {
     return (await AISpendControlsRepository.find(this.pool, workspaceId)) ?? DEFAULT_AI_SPEND_CONTROLS
   }
 
-  /** The controls write and the fan-out outbox event commit atomically (INV-7). */
   async set(workspaceId: string, controls: AISpendControls): Promise<AISpendControls> {
     const workspace = await WorkspaceRegistryRepository.findById(this.pool, workspaceId)
     if (!workspace) {
@@ -51,7 +48,6 @@ export class AISpendControlsService {
     return this.get(workspaceId)
   }
 
-  /** Outbox handler: push the current controls, not event-time state, to the workspace's region. */
   async syncToRegion(payload: AISpendControlsSyncPayload): Promise<void> {
     const workspace = await WorkspaceRegistryRepository.findById(this.pool, payload.workspaceId)
     if (!workspace) {

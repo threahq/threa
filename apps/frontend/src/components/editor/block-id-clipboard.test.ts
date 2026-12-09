@@ -35,20 +35,17 @@ function blocks(editor: Editor): Array<{ text: string; blockId: unknown }> {
   return editor.state.doc.children.map((node) => ({ text: node.textContent, blockId: node.attrs.blockId }))
 }
 
-/** Copies the selection the way the browser's copy event does, returning the clipboard's HTML. */
 function copySelection(editor: Editor): string {
   const { dom } = editor.view.serializeForClipboard(editor.state.selection.content())
   return dom.innerHTML
 }
 
-/** Selects from the end of the first block through the end of the second, the second block whole. */
 function selectSecondBlock(editor: Editor) {
   const firstEnd = editor.state.doc.child(0).nodeSize - 1
   const docEnd = editor.state.doc.content.size - 1
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, firstEnd, docEnd)))
 }
 
-/** The DOM test environment has no `ClipboardEvent`, which `pasteHTML` would build by default. */
 function paste(editor: Editor, html: string) {
   editor.view.pasteHTML(html, new Event("paste") as ClipboardEvent)
 }

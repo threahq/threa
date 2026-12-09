@@ -1,10 +1,3 @@
-/**
- * Public API route registry — the single source of truth for OpenAPI spec generation.
- *
- * Every public API endpoint MUST be registered here. The generator script reads this
- * registry at build time and produces the OpenAPI 3.0 spec. Adding a route to routes.ts
- * but not here is a build error (caught by the pre-commit drift check).
- */
 import { z } from "zod"
 import {
   BOT_INVOCATION_CAPABILITIES,
@@ -94,10 +87,6 @@ import {
   moveDocSchema,
 } from "./schemas"
 
-// Response schemas — the single source of truth for public API wire shapes.
-// Serializer return types are derived from these schemas (see WireStream etc.)
-// so any drift between docs and runtime is a compile-time error.
-
 const streamSchema = z.object({
   id: z.string(),
   type: z.enum(STREAM_TYPES),
@@ -140,9 +129,6 @@ const attachmentSummarySchema = z.object({
   height: z.number().int().optional(),
 })
 
-// The sealed (E2EE) primitives, shared by the message wire shape and the
-// invocation-bound sealed turn context below. `ciphertext` is base64 AES-GCM;
-// the envelope names the SSK generation and the IV/AAD it was sealed under.
 const sealedEnvelopeSchema = z.object({
   v: z.number(),
   keyGeneration: z.number().int().min(0),
@@ -190,9 +176,6 @@ const messageSchema = z.object({
     ),
 })
 
-// A conversation: a first-class grouping of messages under one effective root
-// stream (the root plus any of its threads). Membership is curated by declared
-// send directives and the async boundary extractor.
 const conversationSchema = z.object({
   id: z.string(),
   streamId: z.string().describe("Anchor stream the conversation lives in (may be a thread)"),
@@ -213,13 +196,6 @@ const conversationSchema = z.object({
     ),
 })
 
-// A hydrated slot value in a response-level `slots` map. Discriminated by
-// `state`; `type` is the forward-compatible slot-kind discriminator (the
-// shared-message slot is the only kind today). The `ok` variant exposes the
-// source as markdown `content` — never `contentJson` (INV-58) — plus the
-// author/source/date/attachment metadata a custom pointer link renders from.
-// The other states are the privacy-safe placeholders: `private` reveals only
-// the source stream's kind + visibility, never content/author/name.
 const contentRangeSchema = z.object({
   from: z.number().int().nonnegative(),
   to: z.number().int().positive(),
@@ -276,10 +252,6 @@ const sharedMessageSlotSchema = z.discriminatedUnion("state", [
   }),
 ])
 
-// Response-level slot envelope: namespaced key (`shared:<messageId>`) → slot.
-// One map per response dedupes repeated/nested source references across all
-// returned messages. Present (possibly empty) on every operation that returns
-// renderable message markdown.
 const slotMapSchema = z
   .record(z.string(), sharedMessageSlotSchema)
   .describe(
@@ -337,10 +309,6 @@ const emojiSchema = z.object({
   imageUrl: z.string().optional().describe("Path of the image, relative to the API host. Custom emoji only."),
 })
 
-// A label and its owning actor. `creatorActorType` + `creatorActorId` (and
-// `actorType` + `actorId` on assignments) identify the actor: a user (the id is
-// a UserId) or a bot (the id is a bot id). The public wire uses actor-explicit
-// field names so a bot-owned label is never mistaken for a user's.
 const labelSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -366,23 +334,16 @@ const labelAssignmentResponseSchema = z.object({
   assignedAt: z.string().datetime(),
 })
 
-// The key actor's label catalog: their own labels plus the assignments they can
-// see on reachable resources. Mirrors the internal bootstrap bundle.
 const labelCatalogSchema = z.object({
   labels: z.array(labelSchema),
   assignments: z.array(labelAssignmentResponseSchema),
 })
 
-// The result of applying a label by name: the resolved (found-or-created) label
-// and the assignment that attached it.
 const labelAssignmentResultSchema = z.object({
   label: labelSchema,
   assignment: labelAssignmentResponseSchema,
 })
 
-// Bot wire schema is a discriminated union so the type/ownerUserId invariant
-// (personal ⇒ ownerUserId non-null; shared ⇒ ownerUserId null) is enforced at
-// the schema layer and reflected in the generated OpenAPI/client types.
 const botCommonFields = {
   id: z.string(),
   workspaceId: z.string(),
@@ -397,13 +358,6 @@ const botCommonFields = {
   updatedAt: z.string().datetime(),
 }
 
-const sharedBotSchema = z.object({
-  ...botCommonFields,
-  type: z.literal("shared"),
-  ownerUserId: z.null(),
-  readsAsOwner: z.literal(false),
-})
-
 const personalBotSchema = z.object({
   ...botCommonFields,
   type: z.literal("personal"),
@@ -411,12 +365,6 @@ const personalBotSchema = z.object({
   readsAsOwner: z.boolean(),
 })
 
-const botSchema = z.discriminatedUnion("type", [sharedBotSchema, personalBotSchema])
-
-// Principal can't use a single-discriminator union because the bot variants
-// share `kind: "bot"` but split on `botType`. z.union handles the three-way
-// shape correctly; the generated OpenAPI uses `oneOf`, which clients narrow
-// on `kind` first and then `botType` for the bot branch.
 const apiVersionInfoSchema = z.object({
   pinned: z
     .string()
@@ -538,23 +486,11 @@ const externalHistoryMessageSchema = z.object({
   createdAt: z.string().datetime(),
 })
 
-// Wire shape of `ExternalContextHandle` (@threahq/agent-runtime): recent
-// conversation from the invocation's own stream, oldest → newest, trigger
-// excluded (it travels as `promptMarkdown`). Discriminated on `kind` so a
-// fetch-back `ref` variant can be added later without a wire break; only the
-// inline variant exists today.
 const externalContextHandleSchema = z.object({
   kind: z.literal("inline"),
   messages: z.array(externalHistoryMessageSchema),
 })
 
-// Wire shape of `SealedTurnContext` (@threahq/types): the sealed assignment handed
-// to an owner-granted external runner when the delivery verdict is `sealed`. The
-// backend never decrypts — it ships the SSK wraps addressed to the claiming bot's
-// BIK plus the sealed history/prompt ciphertext, and the bot opens them with its
-// identity private key. Mutually exclusive with `context` (a stream resolves to
-// one verdict). Present only on sealed claims; the whole path is dark until the
-// `externalSealedDelivery` policy switch flips.
 const sealedTurnContextSchema = z.object({
   callbackToken: z.string(),
   wraps: z.array(sealedWrapSchema),
@@ -594,11 +530,7 @@ const claimedInvocationSchema = z.object({
   claimExpiresAt: z.string().datetime(),
   runtimeSessionId: z.string().nullable(),
   metadata: z.record(z.string(), z.unknown()),
-  // Omitted when context is withheld (E2E or unresolvable stream); an empty
-  // conversation is an explicit `{ kind: "inline", messages: [] }` instead.
   context: externalContextHandleSchema.optional(),
-  // Present instead of `context` on a sealed claim (the two are mutually
-  // exclusive — a stream resolves to one delivery verdict).
   sealedContext: sealedTurnContextSchema.optional(),
 })
 
@@ -608,18 +540,11 @@ const runtimeSessionLinkSchema = z.object({
   activeStreamId: z.string(),
   runtimeSessionId: z.string(),
   streamUrlPath: z.string(),
-  // The linked scratchpad's encryption state — set on create (echoes the e2e
-  // request) and on resume (the existing stream's actual state).
   e2eEnabled: z.boolean().optional(),
 })
 const ownerE2eKeySchema = z.object({ keyId: z.string(), publicKey: z.string() })
 const provisionedWrapsSchema = z.object({ stored: z.number().int() })
 
-// The calling user's own key material. The private half travels sealed under
-// the user's passphrase — the server never holds the KEK — so handing the
-// bundle to a key the user themselves minted adds no plaintext exposure. The
-// KDF salt and parameters ride along because a client that only has a
-// passphrase cannot repeat the derivation without them.
 const myE2eKeySchema = z.object({
   keyId: z.string(),
   publicKey: z.string().describe("Base64 X25519 public key"),
@@ -635,10 +560,6 @@ const myE2eKeySchema = z.object({
   createdAt: z.string(),
 })
 
-// Every wrap of a sealed stream's key, one per (generation, recipient key).
-// Handing out the whole set is safe: a wrap is HPKE ciphertext that opens only
-// under the recipient's private key, which never reaches the server (INV-E7).
-// The caller picks the rows whose `recipientKeyId` it holds a private key for.
 const streamE2eKeyWrapSchema = z.object({
   keyGeneration: z.number().int().min(0),
   recipientKeyId: z.string(),
@@ -687,11 +608,8 @@ const inspectedDelegationSchema = delegationSchema.extend({
 })
 
 const claimedDelegationSchema = delegationSchema.extend({
-  /** The complete hand-off prompt (markdown) — the executor's working set. */
   brief: z.string(),
-  /** Pointer URLs (`shared-message:`/`memo:`/`attachment:`) backing the brief. */
   contextRefs: z.array(z.string()),
-  /** Cleartext claim token, returned exactly once. Send it as X-Threa-Callback-Token on every later call. */
   claimToken: z.string(),
   claimExpiresAt: z.string().datetime(),
 })
@@ -700,7 +618,6 @@ const delegationHeartbeatSchema = z.object({ claimExpiresAt: z.string().datetime
 
 const completedDelegationSchema = delegationSchema.extend({
   resultMessageId: z.string().optional(),
-  /** Thread containing the full result, for both legacy anchor and card-anchor completions. */
   resultThreadId: z.string().optional(),
 })
 
@@ -738,9 +655,7 @@ const decisionSchema = z.object({
 })
 
 const delegationAccessRequestSchema = z.object({
-  /** Absent when the bot already had access (`already_granted`); otherwise the open request's id. */
   requestId: z.string().optional(),
-  /** `already_granted` (no card filed) or `open` (a request card exists in the stream). */
   status: z.string(),
 })
 
@@ -808,10 +723,8 @@ const docSchema = z.object({
   createdAt: z.string().datetime(),
 })
 
-// The whole doc as markdown, with a `<!-- blk_… -->` marker line before each block.
 const docBodySchema = docSchema.extend({ markdown: z.string() })
 
-// After an edit: the touched blocks only, marker-annotated; empty when nothing changed.
 const docEditSchema = z.object({
   id: z.string(),
   title: z.string().nullable(),
@@ -1041,19 +954,12 @@ export interface PublicApiRoute {
     schema: { type: string }
     description: string
   }>
-  /** Zod schema for query parameters (GET) or request body (POST/PATCH) */
   requestSchema?: z.ZodType
-  /** Where the request schema applies */
   requestIn?: "query" | "body" | "multipart"
-  /** Zod schema for successful response body */
   responseSchema: z.ZodType
-  /** Set for a raw body instead of JSON; `responseSchema` is then `z.string()` */
   responseContentType?: string
-  /** HTTP status code for successful response */
   successStatus?: number
-  /** Whether the endpoint can return 404 (resource not found) */
   canReturn404?: boolean
-  /** Whether the endpoint can return 409 (resource not in the required state) */
   canReturn409?: boolean
 }
 
@@ -2169,9 +2075,6 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     responseSchema: dataEnvelope(labelSchema),
     successStatus: 201,
   },
-  // Literal `assignments` routes precede the `/{labelId}` CRUD entries below:
-  // registry order is mount order, so a `:labelId` param route registered first
-  // would capture `assignments` as an id.
   {
     method: "post",
     path: "/api/v1/workspaces/{workspaceId}/labels/assignments",
@@ -2283,7 +2186,6 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
   },
 ]
 
-// Export response schemas for tests and derived wire types for serializers
 export {
   streamSchema,
   messageSchema,
@@ -2293,7 +2195,6 @@ export {
   searchResultSchema,
   memberSchema,
   userSchema,
-  botSchema,
   principalSchema,
   attachmentSearchResultSchema,
   attachmentUploadSchema,
@@ -2306,7 +2207,6 @@ export {
   errorSchema,
 }
 
-// Wire types derived from schemas — serializers annotate their return types with these
 export type WireStream = z.infer<typeof streamSchema>
 export type WireMessage = z.infer<typeof messageSchema>
 export type WireSealedMessage = z.infer<typeof sealedMessageSchema>
@@ -2318,12 +2218,9 @@ export type WireSearchResult = z.infer<typeof searchResultSchema>
 export type WireMember = z.infer<typeof memberSchema>
 export type WireUser = z.infer<typeof userSchema>
 export type WireEmoji = z.infer<typeof emojiSchema>
-export type WireBot = z.infer<typeof botSchema>
-export type WirePrincipal = z.infer<typeof principalSchema>
 export type WireAttachmentSearchResult = z.infer<typeof attachmentSearchResultSchema>
 export type WireAttachmentUpload = z.infer<typeof attachmentUploadSchema>
 export type WireAttachmentDetails = z.infer<typeof attachmentDetailsSchema>
 export type WireAttachmentUrl = z.infer<typeof attachmentUrlSchema>
 export type WireLabel = z.infer<typeof labelSchema>
 export type WireLabelAssignment = z.infer<typeof labelAssignmentResponseSchema>
-export type WireLabelCatalog = z.infer<typeof labelCatalogSchema>

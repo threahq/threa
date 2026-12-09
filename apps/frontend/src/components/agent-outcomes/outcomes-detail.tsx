@@ -41,8 +41,6 @@ export function OutcomesDetail({ workspaceId, item }: OutcomesDetailProps) {
   const cancel = useAsyncAction(
     async () => {
       if (!item) return
-      // Named kinds, never "everything else": a third kind reaching the
-      // delegation endpoint with a foreign id would 404 rather than say so.
       if (item.kind === "follow_up") {
         const { cancelled } = await agentFollowUpsApi.cancel(workspaceId, item.id)
         if (!cancelled) toast.info("This follow-up already ran or was cancelled")

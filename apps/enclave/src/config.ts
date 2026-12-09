@@ -1,72 +1,19 @@
 import type { WebSearchEngineKeys } from "@threahq/agent-runtime/runtime"
 export interface EnclaveConfig {
   port: number
-  /** Backend base URL — target for register/heartbeat/revoke/claims and the session callbacks. */
   backendBaseUrl: string
-  /**
-   * Dedicated secret for the enclave↔backend channel — the enclave's calls to
-   * /internal/enclave-runtimes/* and the gate on the backend's inbound
-   * /sessions assignment (ENCLAVE_INTERNAL_API_KEY; Phase 2.4c, E2EE-22).
-   * Deliberately distinct from the backend's shared INTERNAL_API_KEY.
-   */
   internalApiKey: string
-  /** Heartbeat interval. Backend's staleness window is 2min, so 30s keeps us with 3 retries of grace. */
   heartbeatIntervalMs: number
-  /**
-   * Minimum spacing between claim-poll *starts* when no work is flowing. With
-   * long-poll on (the common case) the backend holds each poll open longer than
-   * this, so polls run back-to-back and this never gates; it only takes effect
-   * as the idle interval when the backend answers fast (no long-poll support) or
-   * a poll errors, keeping the loop off a hot path.
-   */
   claimPollIntervalMs: number
-  /**
-   * Long-poll budget (§2.7 wake-up nudge): how long the backend may hold a claim
-   * poll open waiting for new work before answering 204. Kept under the claim
-   * request timeout so the server always responds first; the backend also clamps
-   * it to its own ceiling. (A backend that predates long-poll treats it as an
-   * unknown field and answers immediately, which the loop's spacing absorbs.)
-   */
   claimLongPollMs: number
-  /**
-   * Per-instance ceiling on concurrently-running turns. Turns run detached, so
-   * without a cap a backlog would let one box claim unboundedly — each in-flight
-   * turn pins its history plus inline attachment ciphertext (tens of MB) in
-   * memory and burns OpenRouter spend. At capacity the claim loop stops claiming
-   * until a turn settles. Scaling stays "run more replicas".
-   *
-   * Default 8 is a conservative ceiling for a small instance: at tens of MB
-   * pinned per in-flight turn, 8 keeps peak memory in the low hundreds of MB.
-   * Raise it on larger boxes; lower it under memory pressure.
-   */
   maxConcurrentSessions: number
-  /** Source commit the image was built from, surfaced via /attestation. */
   sourceCommitSha: string
-  /** Build hash of the running image, surfaced via /attestation. */
   buildHash: string
-  /** OpenRouter API key — the enclave's only outbound LLM credential. */
   openRouterApiKey: string
-  /** OpenRouter base URL (override for self-host; tests inject their own client). */
   openRouterBaseUrl: string
-  /**
-   * Keys for the `web_search` engines. Optional: with none the enclave runs
-   * `read_url` + research only (a degraded but functional surface, not a
-   * failure), so no key is in the required-vars list.
-   */
   webSearchKeys: WebSearchEngineKeys
 }
 
-/**
- * Resolve an optional positive-integer env var. Unset (or empty) uses
- * `fallback`; a value that is set but not a positive integer throws rather than
- * silently degrading to the default — a malformed override is a deployment
- * mistake the operator should see at boot, not a quietly-ignored setting
- * (INV-11), and `loadEnclaveConfig` already throws for missing required vars.
- *
- * The motivating bug: `Number(env) || fallback` is truthy for a negative value,
- * so `ENCLAVE_CLAIM_POLL_INTERVAL_MS=-5` would pass straight to setTimeout
- * (clamped to 0) and turn the idle claim poll into a hot loop.
- */
 function positiveIntEnv(name: string, fallback: number): number {
   const raw = process.env[name]
   if (raw === undefined || raw === "") return fallback

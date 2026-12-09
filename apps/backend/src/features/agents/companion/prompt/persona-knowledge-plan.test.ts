@@ -12,7 +12,6 @@ function lengths(overrides: Partial<PersonaKnowledgeLengths> = {}): PersonaKnowl
   return { fullTextChars: null, summaryChars: null, ...overrides }
 }
 
-/** The whole-body length one plan's source renders (0 for a marker-only row). */
 function wholeBodyLen(item: PersonaKnowledgeLengths, plan: PersonaKnowledgePlan): number {
   switch (plan.source) {
     case "fullText":
@@ -28,12 +27,6 @@ function wholeBodyLen(item: PersonaKnowledgeLengths, plan: PersonaKnowledgePlan)
   }
 }
 
-/**
- * The content chars the plans spend against the block budget: a whole body's
- * length, a truncated body's slice (`truncateAt`), and 0 for marker-only rows.
- * Excludes the `…[truncated]` suffix and the marker sentinel — those are fixed
- * structural chrome, like the `### filename` headings, not budgeted content.
- */
 function spentChars(plans: PersonaKnowledgePlan[], items: PersonaKnowledgeLengths[]): number {
   return plans.reduce((total, plan, index) => {
     if (plan.source === "marker") return total
@@ -56,8 +49,6 @@ describe("planPersonaKnowledge — per-file selection (decision 6)", () => {
 
 describe("planPersonaKnowledge — cumulative block budget walk", () => {
   test("the file that crosses the budget is truncated at the remaining chars", () => {
-    // Summaries carry no per-file inline cap, so they can walk the whole block
-    // budget: the first summary consumes all but 100 chars, the second overruns.
     const first = PERSONA_ATTACHMENT_BLOCK_MAX_CHARS - 100
     const plans = planPersonaKnowledge([lengths({ summaryChars: first }), lengths({ summaryChars: 500 })])
     expect(plans[0]).toEqual({ mode: "summary", truncated: false, source: "summary", truncateAt: null })
@@ -65,9 +56,6 @@ describe("planPersonaKnowledge — cumulative block budget walk", () => {
   })
 
   test("budget-aware degradation: a full text that won't fit the remaining budget degrades to a WHOLE summary", () => {
-    // The first file's whole summary fits and leaves only 100 chars. The second
-    // file's full text (4000) overruns that remainder, but its summary (60) fits —
-    // a complete summary beats a truncated full text, so it degrades, untruncated.
     const first = PERSONA_ATTACHMENT_BLOCK_MAX_CHARS - 100
     const plans = planPersonaKnowledge([
       lengths({ summaryChars: first }),
@@ -97,9 +85,8 @@ describe("planPersonaKnowledge — budget invariant (T1)", () => {
   test("for ANY input the spent content never exceeds the block budget and at most one file is truncated", () => {
     const rng = mulberry32(0x5eed)
     for (let iteration = 0; iteration < 500; iteration++) {
-      const count = Math.floor(rng() * 6) // 0..5, the real cap
+      const count = Math.floor(rng() * 6)
       const items: PersonaKnowledgeLengths[] = Array.from({ length: count }, () => ({
-        // Draw across the whole range: absent, tiny, near-cap, and over-cap bodies.
         fullTextChars: rng() < 0.35 ? null : Math.floor(rng() * (PERSONA_ATTACHMENT_BLOCK_MAX_CHARS * 1.5)),
         summaryChars: rng() < 0.35 ? null : Math.floor(rng() * (PERSONA_ATTACHMENT_BLOCK_MAX_CHARS * 1.5)),
         extractionFailed: rng() < 0.5,
@@ -112,7 +99,6 @@ describe("planPersonaKnowledge — budget invariant (T1)", () => {
   })
 })
 
-/** Tiny deterministic PRNG so the property sweep is reproducible (no test flake). */
 function mulberry32(seed: number): () => number {
   let a = seed
   return () => {

@@ -23,7 +23,6 @@ export const SYNTHETIC_TEAM_ID = "T0SYNTH00"
 const POLL_MS = 25
 const POLL_TIMEOUT_MS = 10_000
 
-/** Polls `read` until it returns a value other than null; throws after ten seconds. */
 export async function until<T>(read: () => Promise<T | null> | T | null): Promise<T> {
   const deadline = Date.now() + POLL_TIMEOUT_MS
   for (;;) {
@@ -37,7 +36,6 @@ export async function until<T>(read: () => Promise<T | null> | T | null): Promis
 export interface SeedUserParams {
   workspaceId: string
   name: string
-  /** Links the user to `slack:<externalUserId>` in team `T0SYNTH00`. */
   externalUserId?: string
   guest?: boolean
   external?: boolean
@@ -48,18 +46,12 @@ export interface MemoryTestApp {
   db: TestDatabase
   memory: ComposedMemory
   baseUrl: string
-  /** A fresh workspace and its plaintext integration key for `slack`. */
   createWorkspace: () => Promise<{ workspaceId: string; integrationKey: string }>
-  /** Writes an active integration key for another source into an existing workspace; returns its plaintext. */
   integrationKeyFor: (workspaceId: string, source: string) => Promise<string>
-  /** Writes the record user and its ingest standing directly, as ingest would; returns the `usr_` id. */
   seedUser: (params: SeedUserParams) => Promise<string>
   personalKeyFor: (workspaceId: string, userId: string) => Promise<string>
-  /** POSTs one batch to the ingest API with the integration key; ops apply by phase, so one call can hold a whole conversation. */
   ingest: (integrationKey: string, ops: IngestOp[]) => Promise<{ status: number; body: IngestBatchResponse }>
-  /** The integration key's off list, `GET /api/ingest/v1/containers/off`. */
   offContainers: (integrationKey: string) => Promise<{ status: number; body: IngestOffContainersResponse }>
-  /** Calls a workspace route, `/api/v1/workspaces/<workspaceId><path>`, with a personal key. */
   query: <T = any>(
     personalKey: string,
     method: "GET" | "POST" | "PATCH",
@@ -70,7 +62,6 @@ export interface MemoryTestApp {
   stop: () => Promise<void>
 }
 
-/** The composed service with stub AI (or the parts given) on a migrated database of its own, listening on `port` or an ephemeral one. */
 export async function startMemoryTestApp(
   label: string,
   options: {
@@ -96,7 +87,6 @@ export async function startMemoryTestApp(
   const stop = async () => {
     const listening = server
     if (listening) {
-      // An idle keep-alive connection otherwise holds `close` open until the hook times out.
       listening.closeAllConnections()
       await new Promise<void>((resolve) => listening.close(() => resolve()))
     }

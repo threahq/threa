@@ -5,7 +5,6 @@ import { isOutsideWorkingHours } from "./quiet-hours"
 const EVENINGS: WorkSchedule = {
   days: { 0: [], 1: [{ start: "18:00", end: "22:00" }], 2: [], 3: [], 4: [], 5: [], 6: [] },
 }
-// Monday 2026-11-02 19:00 in Stockholm (CET, UTC+1).
 const MONDAY_EVENING_STOCKHOLM = new Date("2026-11-02T18:00:00Z")
 
 describe("isOutsideWorkingHours", () => {
@@ -24,7 +23,6 @@ describe("isOutsideWorkingHours", () => {
 
   it("reads the device zone first, then the home timezone, skipping invalid zones", () => {
     const base = { userSchedule: null, workspaceSchedule: DEFAULT_WORK_SCHEDULE }
-    // Monday 2026-11-02 16:30 UTC: 17:30 in Stockholm (after hours), 16:30 in London (working).
     const now = new Date("2026-11-02T16:30:00Z")
     expect({
       device: isOutsideWorkingHours({

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import type { UserApiKeyService } from "./service"
 import type { UserApiKeyRow } from "./repository"
 import { type WorkspacePermissionSlug, type UserApiKey } from "@threahq/types"

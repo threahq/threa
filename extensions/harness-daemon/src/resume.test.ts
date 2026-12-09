@@ -297,9 +297,6 @@ test("up skips an already-running agent before touching the network", async () =
 })
 
 test("up refuses to launch into a worktree a live Claude already occupies", async () => {
-  // The 2026-07-28 duplicate storm: the pane lookup reported nothing nine
-  // passes running and each one started another Claude on the same runtime
-  // session. The process table is the second, tmux-independent opinion.
   const launches: string[] = []
   const deps = reviveDeps({
     paneStatus: () => "missing",
@@ -426,13 +423,6 @@ test("process lock steals from a dead holder, times out on a live one, and relea
 })
 
 test("a revival derives identity from the worktree, never from the caller's environment", async () => {
-  // Every Claude channel session exports THREA_INSTANCE_ID and
-  // THREA_RUNTIME_SESSION_ID in its launch env, so `harnessd` run from inside
-  // one used to mint that session's identity for a DIFFERENT worktree: the new
-  // session linked to the caller's scratchpad and overwrote its harness link.
-  // Observed live on 2026-07-28 by spawning `threa.test` from a channel session.
-  // The other tests scrub these keys before running, which is precisely what
-  // kept the bug invisible — this one sets them on purpose.
   const saved = [process.env.THREA_INSTANCE_ID, process.env.THREA_RUNTIME_SESSION_ID] as const
   process.env.THREA_INSTANCE_ID = "cc-someone-else"
   process.env.THREA_RUNTIME_SESSION_ID = "ccs-someone-else"
@@ -444,7 +434,6 @@ test("a revival derives identity from the worktree, never from the caller's envi
         return { status: "linked", rootStreamId: "stream_01ABCDEF" }
       },
     })
-    // No recorded identity, so it has to be derived from the worktree.
     await reviveAgent(linkedAgent({ instanceId: undefined, runtimeSessionId: undefined }), {}, deps)
 
     const derived = deriveClaudeRuntimeIdentity("/tmp/worktrees/repair")
@@ -459,4 +448,73 @@ test("a revival derives identity from the worktree, never from the caller's envi
       else process.env[key] = value
     }
   }
+})
+
+const CLEAR_OWED_AT = "2026-08-10T12:00:00.000Z"
+
+function launched(managed: ManagedAgent) {
+  return {
+    worktree: managed.worktree!,
+    branch: managed.branch ?? managed.name,
+    tmuxSession: "threa-agents",
+    tmuxWindow: "repair",
+    tmuxWindowId: "@7",
+    tmuxPaneId: "%8",
+    scratchpadUrl: managed.scratchpadUrl,
+    instanceId: managed.instanceId,
+    runtimeSessionId: managed.runtimeSessionId,
+    output: "ok",
+  }
+}
+
+test("should revive fresh when the row still owes a clear", async () => {
+  const launches: Array<boolean | undefined> = []
+  const persisted: ManagedAgent[] = []
+  const deps = reviveDeps({
+    resumeRuntime: async (managed, options) => {
+      launches.push(options.fresh)
+      return launched(managed)
+    },
+    persist: (managed) => void persisted.push(managed),
+  })
+
+  const outcome = await runRevive(linkedAgent({ clearPendingAt: CLEAR_OWED_AT }), {}, deps)
+
+  expect({ outcome, launches, owed: persisted.map((managed) => managed.clearPendingAt) }).toEqual({
+    outcome: { status: "started", detail: "bypass enabled" },
+    launches: [true],
+    owed: [undefined],
+  })
+})
+
+test("should keep the owed clear on the row when the fresh relaunch fails", async () => {
+  const persisted: ManagedAgent[] = []
+  const deps = reviveDeps({
+    resumeRuntime: async () => {
+      throw new Error("tmux gone")
+    },
+    persist: (managed) => void persisted.push(managed),
+  })
+
+  await runRevive(linkedAgent({ clearPendingAt: CLEAR_OWED_AT }), {}, deps)
+
+  expect(persisted.map(({ status, clearPendingAt }) => ({ status, clearPendingAt }))).toEqual([
+    { status: "error", clearPendingAt: CLEAR_OWED_AT },
+  ])
+})
+
+test("should skip a suspended row when its pane holds the placeholder", async () => {
+  const probes: string[] = []
+  const deps = reviveDeps({
+    paneStatus: () => "missing",
+    scratchpadStatus: async () => {
+      probes.push("status")
+      return "active"
+    },
+  })
+
+  expect({ outcome: await runRevive(linkedAgent({ status: "suspended" }), {}, deps), probes }).toEqual({
+    outcome: { status: "skipped suspended" },
+    probes: [],
+  })
 })

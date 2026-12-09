@@ -45,8 +45,6 @@ describe("inAppLinkMarksToNodes", () => {
   it("leaves a styled (bold) in-app link untouched so the formatting round-trips", () => {
     const url = `${ORIGIN}/w/ws_1/s/stream_1`
     const input = doc(link("#design", url, [{ type: "bold" }]))
-    // Converting would strip the bold (atoms don't carry their own marks through
-    // serialization), so a bold link stays a bold link rather than becoming a chip.
     expect(inAppLinkMarksToNodes(input, ORIGIN)).toEqual(input)
   })
 })

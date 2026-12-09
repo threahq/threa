@@ -1,8 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
-  // Gate hover: utilities behind @media (hover: hover) so touch taps don't leave
-  // a stuck hover state until the next tap elsewhere.
   future: {
     hoverOnlyWhenSupported: true,
   },

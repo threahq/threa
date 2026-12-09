@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setSystemTime, test 
 import { sql } from "@threahq/backend-common"
 import type { TestDatabase } from "@threahq/backend-common/test-database"
 import { INGEST_MAX_MARKDOWN_CHARS, ingestOpSchema, type IngestOp } from "@threahq/types"
-import { ChannelMirror } from "../src/mirror/channels"
+import { ChannelMirror, SlackChannelRepository } from "../src/mirror/channels"
 import { InstallationMirror } from "../src/mirror/installation"
 import { UserMirror } from "../src/mirror/users"
 import { authorizedUserIds, SlackEventNormalizer } from "../src/normalize/events"
@@ -77,7 +77,6 @@ function withEvent(payload: Record<string, unknown>, changes: Record<string, unk
   return { ...payload, event: { ...(payload.event as Record<string, unknown>), ...changes } }
 }
 
-/** The plan's ops, each valid for the ingest contract. */
 function opsOf(result: PlanResult): IngestOp[] {
   if (result.kind !== "deliver") throw new Error(`Expected ops, got skip: ${result.reason}`)
   for (const op of result.plan.ops) ingestOpSchema.parse(op)
@@ -232,7 +231,6 @@ describe("Slack event normalizer", () => {
     const edited = opsOf(await planEvent(await fixture("message_changed")))
     await db.pool.query(sql`TRUNCATE slack_users, slack_channels, slack_installation`)
 
-    // conversations.replies items: no channel, event_ts or channel_type (/reference/methods/conversations.replies).
     const historyReply: SlackMessage = {
       type: "message",
       user: "U0SYNTHA2",
@@ -284,6 +282,28 @@ describe("Slack event normalizer", () => {
       syntheticToken("U0SYNTHA1"),
       syntheticToken("U0SYNTHA2"),
     ])
+  })
+
+  test("should show a mentioned private channel by id, not name, when the message is in another conversation", async () => {
+    const mirrored = (channelId: string, name: string, isPrivate: boolean) => ({
+      conversation: { channelId, name, isPrivate, isExtShared: false },
+      version: READ_VERSION,
+      readAt: READ_AT,
+      memberIds: null,
+    })
+    await SlackChannelRepository.upsertMany(db.pool, SYNTHETIC_TENANT_ID, [
+      mirrored("C0SYNTH02", "ops", false),
+      mirrored("C0SYNTH03", "secret-plans", true),
+    ])
+
+    const ops = opsOf(
+      await planEvent(withEvent(await fixture("message"), { text: "see <#C0SYNTH02> and <#C0SYNTH03>" }))
+    )
+
+    expect(ops.find((op) => op.op === "message.upsert")).toEqual({
+      ...HELLO,
+      markdown: "see [#ops](channel:C0SYNTH02) and [#C0SYNTH03](channel:C0SYNTH03)",
+    })
   })
 
   test("22. a channel made private or public sends its container fresh, with members while private", async () => {

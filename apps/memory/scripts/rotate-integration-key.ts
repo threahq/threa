@@ -1,7 +1,3 @@
-/**
- * Revokes a workspace's integration key for one source and mints its replacement in one transaction.
- * Usage: DATABASE_URL=… bun run rotate:integration-key --workspace ws_… --source slack
- */
 import { parseArgs } from "node:util"
 import { KeyService } from "../src/auth/key-service"
 import { withDatabase } from "./with-database"

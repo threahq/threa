@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { writeSessionWakeNote } from "@threahq/harness-client"
 import { formatWakeBrief, takeWakeBrief } from "./wake-brief"
 
-// Local wall-clock times, so the rendered "11:44" holds in any timezone.
 const suspendedAt = new Date(2026, 8, 9, 11, 44)
 const wokeAt = new Date(suspendedAt.getTime() + 16 * 60_000)
 const note = {
@@ -50,7 +49,6 @@ describe("takeWakeBrief", () => {
   })
 
   test("brings back harnessd's note once, and nothing for a session that was never suspended", () => {
-    // Written against the real clock: a note older than its TTL is deliberately dropped.
     const woke = Date.now()
     writeSessionWakeNote({
       runtimeSessionId: "ccs-abc",

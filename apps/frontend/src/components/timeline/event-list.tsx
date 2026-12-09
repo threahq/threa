@@ -44,96 +44,41 @@ import type { ConversationWithStaleness } from "@threahq/types"
 interface EventListProps {
   timelineItems: TimelineItem[]
   isLoading: boolean
-  /**
-   * False while the source may still deliver rows: an empty list then renders
-   * nothing rather than "No messages yet". Lists built from local rows omit it.
-   */
   isConfirmedEmpty?: boolean
   workspaceId: string
   streamId: string
   highlightMessageId?: string | null
   firstUnreadEventId?: string
   isDividerDimmed?: boolean
-  /** Hide session group cards (used in channels where responses go to threads) */
   hideSessionCards?: boolean
-  /** The subagent run this stream is the thread of, when it is one. */
   subagentThreadRun?: SubagentThreadRun | null
-  /** Event IDs that just arrived via socket and should flash briefly */
   newMessageFlash?: NewMessageFlash
-  /** True when the viewer is a member of this stream — gates the bot-access card's Approve/Deny. */
   viewerIsMember?: boolean
   batch?: BatchTimelineState
-  /** Set while the conversation overlay is active; decorates message rows. */
   conversationOverlay?: ConversationOverlayContext
 }
 
-/**
- * Shared batch-selection state passed from `StreamContent` into timeline rows.
- * Enabled rows render selection controls and expose drag/drop target feedback.
- */
 export interface BatchTimelineState {
-  /** Whether batch-selection mode is active. */
   enabled: boolean
-  /**
-   * Whether this batch uses the drag-onto-a-target gesture (move-to-thread). When
-   * false (split-conversation), rows must NOT get `touch-action: none` — the user
-   * scrolls the timeline by touch to reach far-apart messages, and selection is a
-   * plain tap toggle, so suppressing native pan would trap touch users.
-   */
   dragSelect: boolean
-  /** Message IDs currently selected for the batch operation. */
   selectedMessageIds: Set<string>
-  /** Message IDs that are not valid drop targets during a drag. */
   invalidTargetIds: Set<string>
-  /** Valid drop target currently hovered during drag, or `null`. */
   hoveredTargetId: string | null
-  /** Toggles one message in the current selection. */
   onToggleMessage: (messageId: string) => void
 }
 
-/**
- * Represents either a regular event, a group of command events, or a group of agent
- * session events.
- *
- * For `event` items rendering a message (`message_created` or `companion_response`),
- * optional author-grouping metadata (`groupContinuation`, `gutterTime`) annotates
- * consecutive same-author runs so the renderer can collapse the repeated header
- * row. Each message still occupies its own TimelineItem — Virtuoso measures one
- * row per message, preserving scroll-to-message precision and per-item
- * re-measurement on reactions/edits.
- */
 export type TimelineItem =
   | {
       type: "event"
       event: StreamEvent
-      /**
-       * True when this event is a continuation of a same-author run (messages 2..N
-       * within 5 minutes of the previous message, no non-message event between).
-       * The head of a run carries `groupContinuation: false | undefined`. The
-       * renderer formats the gutter time label from `event.createdAt` at render
-       * time so the format tracks user preferences (INV-42).
-       */
       groupContinuation?: boolean
       conversationBoundary?: boolean
-      /**
-       * Conversation membership annotation, stamped by
-       * `annotateConversationRows` only while the conversation overlay is
-       * active. Absent on non-message events and when the overlay is off.
-       */
       conversationRow?: ConversationRowAnnotation
-      /**
-       * Topic-revival annotation, stamped always-on by
-       * `annotateConversationRevivals` on channel/DM timelines. Present only on
-       * a message that reopens a scattered conversation; drives the on-message
-       * provenance chip. Absent on non-message events and non-revival rows.
-       */
       revival?: ConversationRevival
-      /** Same-author run fold, stamped by `foldAuthorRuns` on runs tall enough to fold. */
       runFold?: RunFold
       asideAnchors?: StreamEvent[]
     }
   | { type: "command_group"; commandId: string; events: StreamEvent[]; asideAnchors?: StreamEvent[] }
-  /** Adjacent `doc:activity` rows for one doc, rendered as one row (`mergeDocActivityRuns`). */
   | { type: "doc_activity_group"; docId: string; events: StreamEvent[]; asideAnchors?: StreamEvent[] }
   | {
       type: "session_group"
@@ -142,7 +87,6 @@ export type TimelineItem =
       events: StreamEvent[]
       asideAnchors?: StreamEvent[]
     }
-  /** Adjacent finished session cards, rendered as one row (`mergeAgentRunGroups`). `events` flattens every member's. */
   | {
       type: "agent_run_group"
       sessions: SessionGroupItem[]
@@ -150,57 +94,21 @@ export type TimelineItem =
       unreadCount: number
       asideAnchors?: StreamEvent[]
     }
-  /**
-   * An in-place loading placeholder for a detected hole in the broadcast
-   * chain (INV-61): events are known to be missing right after
-   * `afterEventId` and a scoped backfill is in flight. Rendering the
-   * placeholder where the events belong means the backfill resolves it in
-   * place — a missed message never pops in above rows already on screen.
-   */
   | { type: "gap"; afterEventId: string; missingCount: number }
-  /**
-   * A placeholder row prepended at the head of the timeline while an older
-   * page is in flight (infinite scroll), so the space the page will fill
-   * reads as loading instead of blank. Visually similar to `gap` but
-   * semantically different — a gap is known-missing events (INV-61
-   * contiguity), a skeleton is just a page fetch in flight — so they stay
-   * separate item types.
-   */
   | { type: "skeleton"; index: number }
-  /**
-   * A day boundary between rows from different local calendar days (INV-42).
-   * Purely client-derived — not a server event, so it consumes no
-   * `broadcastSequence` and never participates in contiguity/hole detection
-   * (INV-61). `dayStartMs` is the local start-of-day key; the renderer formats
-   * the label ("Today"/"Yesterday"/date) at render time so it stays current.
-   */
   | { type: "day_divider"; dayStartMs: number }
 
-/** Event types that participate in author-grouping (render as message bodies). */
 const MESSAGE_EVENT_TYPES = new Set<StreamEvent["eventType"]>(["message_created", "companion_response"])
 
 export function isGroupableMessage(event: StreamEvent): boolean {
   if (!MESSAGE_EVENT_TYPES.has(event.eventType)) return false
-  // Soft-deleted messages render as a placeholder, not a grouped message body.
   const payload = event.payload as { deletedAt?: string } | undefined
   return !payload?.deletedAt
 }
 
-/**
- * Walks a timeline and annotates consecutive same-author `message_created` /
- * `companion_response` events with author-grouping metadata. Same actor + actor
- * type + within the shared author-run window + no non-message item between = continuation.
- *
- * Any non-event TimelineItem (command/session groups), non-message event type,
- * or deleted/pending message breaks the current run.
- *
- * Pure and export-only so the grouping rule can be covered in isolation (INV-56
- * does not apply — this runs per-stream on already-fetched events).
- */
 export function annotateAuthorGroups(items: TimelineItem[]): TimelineItem[] {
   let previousMessage: { event: StreamEvent; timeMs: number } | null = null
   return items.map((item) => {
-    // An aside anchor row never breaks a same-author run.
     if (item.type === "event" && item.event.eventType === "aside:anchored") return item
     if (item.type !== "event" || !isGroupableMessage(item.event)) {
       previousMessage = null
@@ -225,19 +133,6 @@ export function annotateAuthorGroups(items: TimelineItem[]): TimelineItem[] {
   })
 }
 
-/**
- * Stamps message timeline items with their primary-conversation membership
- * for the conversation overlay. `blockStart` marks the first message of each
- * contiguous run of one conversation — that's where the floating topic chip
- * renders.
- *
- * Non-message items (session/command cards, membership events) do not break
- * a run: a session card in the middle of a conversation shouldn't restart
- * the chip. Unassigned messages (extraction pending, or membership unknown)
- * carry `conversationId: null`, render undecorated, and never start a block.
- *
- * Pure and export-only, mirroring `annotateAuthorGroups`.
- */
 export function annotateConversationRows(items: TimelineItem[], model: ConversationOverlayModel): TimelineItem[] {
   let previousConversationId: string | null = null
   return items.map((item) => {
@@ -251,56 +146,6 @@ export function annotateConversationRows(items: TimelineItem[], model: Conversat
   })
 }
 
-/**
- * Stamp message rows that switch conversation with a {@link ConversationRevival}
- * for the always-on provenance chip (mechanism A) — no dependence on the
- * conversation overlay being painted.
- *
- * Two different trigger rules for two different mechanisms (Kris's call,
- * superseding an earlier server-timestamped design):
- *
- * - **Declared** (Mechanism C — a board/panel reply that names its conversation
- *   at send time): chips on every *block start* — the previous conversation-
- *   bearing row differs from this one — full stop, regardless of whether this
- *   conversation has appeared anywhere in the loaded timeline before. This is
- *   the reported case: a reply routed via the board into a long-dormant
- *   conversation, with nothing else of it loaded, must still ground the
- *   reader. No history requirement.
- * - **Async-classified** (Mechanism A — the boundary extractor's `membership`
- *   map, ordinary ambient chat with no declaration): still requires the
- *   conversation to have been genuinely seen earlier IN THIS RENDER (`seen`).
- *   Unconditional block-start chipping here would spam a chip under nearly
- *   every message in a bursty channel — the extractor freely mints many
- *   small, unrelated one- or two-message conversations for ordinary rapid
- *   chat, and each one is a "block start" relative to the last (caught live:
- *   an E2E fixture posting 20 sequential filler messages chipped literally
- *   all of them, one colliding on text with its own chip). Kris's stated
- *   motivation was board-driven conversation jumps, not ambient chat, so the
- *   noisier rule is confined to the mechanism it was asked for.
- *
- * `previousActivityAt` is filled in when it happens to be locally known (the
- * conversation's earlier member is loaded into this render) and left
- * `undefined` otherwise — a declared revival with nothing else loaded renders
- * the topic without a time tail rather than guessing.
- *
- * `membership` is the always-on `messageId → conversationId` map
- * (`buildMessageConversationMap`), including cross-stream secondary members.
- * `settlingMessageIds` (provisional placements awaiting the extractor) count as
- * unassigned: the eager guess is often wrong, and a chip that later jumps is
- * worse than none. A message that declared its conversation at send time overrides it from its own
- * payload (`declaredConversationId`) so its membership needs no list round-trip.
- * Non-message items (session/command cards) and unassigned message rows don't
- * break a run — only a different real conversation does. This diverges from
- * `annotateConversationRows` (which resets its run on an unassigned row for
- * coloring): a lone unclustered aside between two members of the same topic is
- * not a topic switch, so it must not manufacture a chip.
- *
- * The same pass splits same-author runs where the conversation changes, so each
- * run reads as one conversation's block: a chip row always heads its own run,
- * and a continuation whose known conversation differs from the run's starts a
- * new one. Unassigned rows never split a run. Pure and export-only for isolated
- * coverage.
- */
 export function annotateConversationRevivals(
   items: TimelineItem[],
   membership: ReadonlyMap<string, string>,
@@ -316,24 +161,6 @@ export function annotateConversationRevivals(
     const payload = item.event.payload as { messageId?: string; declaredConversationId?: string }
     const messageId = payload?.messageId
     if (!messageId) return item
-    // A message that DECLARED its conversation at send time carries the id on its
-    // payload (Mechanism C) — prefer it so the chip renders
-    // the instant the message lands, without waiting for the async membership
-    // list. Falls back to the async `membership` map for classifier-assigned
-    // messages (Mechanism A). The topic label still resolves from
-    // `conversationsById` (loaded per-stream); a declared-but-not-yet-listed
-    // conversation shows the generic label until the list catches up.
-    //
-    // Fallback exception: a later
-    // extraction pass can merge/retire the declared conversation into an empty
-    // `resolved` shell — still present in `conversationsById` (the read query
-    // returns it) but holding no messages. Deep-linking that shell points at a
-    // dead conversation, so fall back to the membership map, which after a merge
-    // resolves the message to its surviving home. A declared id merely not-yet-
-    // listed (absent from `conversationsById`) is NOT retired — keep it, so the
-    // flicker-free just-sent case still wins over a not-yet-loaded list. The
-    // `status` check runs before `.messageIds` so a row missing that field can't
-    // be misread as retired.
     const declared = payload.declaredConversationId
     const declaredRow = declared != null ? conversationsById.get(declared) : undefined
     const declaredRetired = declaredRow?.status === ConversationStatuses.RESOLVED && declaredRow.messageIds.length === 0
@@ -344,9 +171,6 @@ export function annotateConversationRevivals(
     let revival: ConversationRevival | undefined
     if (conversationId != null) {
       const blockStart = conversationId !== previousConversationId
-      // Declared: no history required (see doc comment). Async-classified:
-      // still needs to have been genuinely seen before, to avoid chipping
-      // nearly every message in ordinary bursty chat.
       if (blockStart && (isDeclared || seen.has(conversationId))) {
         revival = {
           conversationId,
@@ -357,12 +181,6 @@ export function annotateConversationRevivals(
       }
       seen.add(conversationId)
       lastActivityByConversation.set(conversationId, item.event.createdAt)
-      // Only a real conversation breaks the run. An unassigned message
-      // (extraction pending, or a genuinely unclustered aside) must NOT reset
-      // this — otherwise the next same-conversation message reads as a block
-      // start and gets a false chip even though no *other* topic intervened,
-      // just one stray message. A topic switch requires a different
-      // conversation between the prior member and now, not merely a gap.
       previousConversationId = conversationId
     }
     const conversationBoundary =
@@ -381,7 +199,6 @@ type EventGroupItem = Extract<
   { type: "command_group" | "session_group" | "doc_activity_group" | "agent_run_group" }
 >
 
-/** Items that render several events as one row; `groupAnchorIds` says which event ids address them. */
 function isEventGroup(item: TimelineItem): item is EventGroupItem {
   return (
     item.type === "command_group" ||
@@ -391,17 +208,12 @@ function isEventGroup(item: TimelineItem): item is EventGroupItem {
   )
 }
 
-/**
- * Ids a group answers to in divider and scroll lookups: its first event, or any event of a
- * doc group, whose later roll-ups merge into a row the viewer may already have read.
- */
 function groupAnchorIds(item: EventGroupItem): string[] {
   if (item.type === "agent_run_group") return item.sessions.flatMap(groupAnchorIds)
   const ids = item.events.map((event) => event.id)
   return item.type === "doc_activity_group" ? ids : ids.slice(0, 1)
 }
 
-/** Index of the last item that renders a row (-1 if none); zero-height events between two rows do not separate them. */
 function lastRenderedIndex(items: TimelineItem[]): number {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]!
@@ -410,11 +222,6 @@ function lastRenderedIndex(items: TimelineItem[]): number {
   return -1
 }
 
-/**
- * Merge adjacent `doc:activity` rows of one doc into a `doc_activity_group`. Runs on the list
- * as rendered, after `filterVisibleItems` and `attachAsideAnchors`, so a hidden session card or
- * a folded aside row between two roll-ups never splits them into two rows.
- */
 export function mergeDocActivityRuns(items: TimelineItem[]): TimelineItem[] {
   const result: TimelineItem[] = []
   for (const item of items) {
@@ -434,12 +241,6 @@ function isTerminalSession(item: TimelineItem | undefined): item is SessionGroup
   return item?.type === "session_group" && !isLiveSessionStatus(deriveSessionStatus(item.events).status)
 }
 
-/**
- * Merge adjacent finished session cards into an `agent_run_group`. A running or retrying
- * session keeps its own card and, being rendered, separates the runs on either side of it.
- * Replaces the earlier row in place and builds new objects: inputs are memoized upstream.
- * Unread members are those whose first event is past `frontierSequence` (null counts all).
- */
 export function mergeAgentRunGroups(
   items: TimelineItem[],
   { frontierSequence }: { frontierSequence: bigint | null | undefined }
@@ -475,7 +276,6 @@ export function mergeAgentRunGroups(
   return result
 }
 
-/** Event types that render as null in EventItem (handled elsewhere or invisible) */
 const ZERO_HEIGHT_EVENT_TYPES = new Set([
   "reaction_added",
   "reaction_removed",
@@ -488,33 +288,15 @@ const ZERO_HEIGHT_EVENT_TYPES = new Set([
   "agent_session:failed",
   "agent_session:interrupted",
   "agent_session:deleted",
-  // Cancellation is a patch on the scheduled card (flips it to "Cancelled" via
-  // collectCancelledFollowUpIds), not a row of its own — renders null.
   "agent:follow_up_cancelled",
-  // Status changes patch the delegation card (collectDelegationStatusPatches).
   "delegation:status_changed",
-  // Status changes patch the subagent card (collectSubagentStatusPatches).
   "subagent:status_changed",
-  // Status changes patch the bot-access request card (collectBotAccessStatusPatches).
   "bot_access:status_changed",
-  // Resolution patches the decision card (collectDecisionStatusPatches).
   "decision:resolved",
-  // The end summary patches the call card (collectCallEndedPatches).
   "call_ended",
   "doc:edited",
 ])
 
-/**
- * Ids the unread divider may anchor on — exactly what `isFirstUnread` matches
- * and `findEventItemIndex` resolves, computed from the rows the timeline is
- * actually rendering. A row that never reaches the list (a zero-height event
- * type, another user's command events, a session card hidden in a channel)
- * contributes nothing, so a divider anchored off this set can never point at a
- * row that does not exist — which rendered no "New" line and made both scroll
- * paths no-op silently. The zero-height re-check covers the non-virtualized
- * (thread) list, which does not run `filterVisibleItems` but still renders
- * those events as null.
- */
 export function collectDividerAnchorIds(items: TimelineItem[]): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
@@ -528,30 +310,24 @@ export function collectDividerAnchorIds(items: TimelineItem[]): Set<string> {
   return ids
 }
 
-/**
- * Filters out timeline items that would render as zero-height elements.
- * Must be applied before computing virtualizer count/keys to prevent overlap.
- */
-export function filterVisibleItems(items: TimelineItem[], hideSessionCards?: boolean): TimelineItem[] {
-  return items.filter((item) => {
-    if ((item.type === "session_group" || item.type === "agent_run_group") && hideSessionCards) return false
-    if (item.type === "event" && ZERO_HEIGHT_EVENT_TYPES.has(item.event.eventType)) return false
-    return true
-  })
+export function filterVisibleItems(items: TimelineItem[], hideSessionCards?: boolean): RenderedTimelineRows {
+  return asRenderedTimelineRows(
+    items.filter((item) => {
+      if ((item.type === "session_group" || item.type === "agent_run_group") && hideSessionCards) return false
+      if (item.type === "event" && ZERO_HEIGHT_EVENT_TYPES.has(item.event.eventType)) return false
+      return true
+    })
+  )
 }
 
-/**
- * Find the messageId of the first user-authored message in the timeline
- * (smallest sequence). Used to anchor the context-bag attachment badge on
- * the conversation's opening message — null when the timeline has no user
- * messages yet (so the badge stays in the composer strip).
- *
- * Restricted to `message_created` (user authored) on purpose: in a bag-
- * attached scratchpad the conversation always opens with the user's first
- * question. If a `companion_response` ever lands first in render order
- * (offline-reconnect ordering glitch, agent edge case), we'd rather hide
- * the badge than mis-anchor it to Ariadne's reply.
- */
+declare const renderedRowsBrand: unique symbol
+export type RenderedTimelineRows = TimelineItem[] & { readonly [renderedRowsBrand]: true }
+type WindowTimelineItems = readonly TimelineItem[] & { readonly [renderedRowsBrand]?: never }
+
+export function asRenderedTimelineRows(items: TimelineItem[]): RenderedTimelineRows {
+  return items as RenderedTimelineRows
+}
+
 export function findFirstMessageId(items: TimelineItem[]): string | undefined {
   for (const item of items) {
     if (item.type !== "event") continue
@@ -562,13 +338,7 @@ export function findFirstMessageId(items: TimelineItem[]): string | undefined {
   return undefined
 }
 
-/**
- * Collect the followUpIds cancelled within the loaded window, from the
- * `agent:follow_up_cancelled` rows. A scheduled card reads membership to render
- * its cancelled state for every viewer (roadmap 1.3), so the Cancel affordance
- * reflects the authoritative timeline, not just the clicking session.
- */
-export function collectCancelledFollowUpIds(items: TimelineItem[]): Set<string> {
+export function collectCancelledFollowUpIds(items: WindowTimelineItems): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "agent:follow_up_cancelled") continue
@@ -578,15 +348,8 @@ export function collectCancelledFollowUpIds(items: TimelineItem[]): Set<string> 
   return ids
 }
 
-/**
- * Collect the latest `delegation:status_changed` payload per delegationId in
- * the loaded window (items are in sequence order, so the last patch wins). A
- * delegation card reads its entry to render the authoritative live status for
- * every viewer (roadmap 5.2) — claim, progress, completion, cancel — without a
- * fetch.
- */
 export function collectDelegationStatusPatches(
-  items: TimelineItem[]
+  items: WindowTimelineItems
 ): Map<string, DelegationStatusChangedEventPayload> {
   const patches = new Map<string, DelegationStatusChangedEventPayload>()
   for (const item of items) {
@@ -597,19 +360,7 @@ export function collectDelegationStatusPatches(
   return patches
 }
 
-/**
- * Collect the latest `bot_access:status_changed` payload per requestId in the
- * loaded window (items are in sequence order, so the last patch wins). A
- * request card reads its entry to render the authoritative terminal state for
- * every viewer — approved / denied — without a fetch.
- */
-/**
- * Collect the latest `subagent:status_changed` EVENT per subagentId in the
- * loaded window (items are in sequence order, so the last patch wins). The whole
- * event, not just its payload: the card reports who ended a run and when, and
- * only the event row carries actor and time.
- */
-export function collectSubagentStatusPatches(items: TimelineItem[]): Map<string, StreamEvent> {
+export function collectSubagentStatusPatches(items: WindowTimelineItems): Map<string, StreamEvent> {
   const patches = new Map<string, StreamEvent>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "subagent:status_changed") continue
@@ -619,7 +370,9 @@ export function collectSubagentStatusPatches(items: TimelineItem[]): Map<string,
   return patches
 }
 
-export function collectBotAccessStatusPatches(items: TimelineItem[]): Map<string, BotAccessStatusChangedEventPayload> {
+export function collectBotAccessStatusPatches(
+  items: WindowTimelineItems
+): Map<string, BotAccessStatusChangedEventPayload> {
   const patches = new Map<string, BotAccessStatusChangedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "bot_access:status_changed") continue
@@ -629,13 +382,7 @@ export function collectBotAccessStatusPatches(items: TimelineItem[]): Map<string
   return patches
 }
 
-/**
- * Collect the authoritative `decision:resolved` patch per decisionId in the
- * loaded window. Last patch wins, except that a LOWER `version` never overwrites
- * a higher one: the resolve CAS stamps the version, so an out-of-order patch is
- * stale by definition and would walk the card back to an earlier state.
- */
-export function collectDecisionStatusPatches(items: TimelineItem[]): Map<string, DecisionResolvedEventPayload> {
+export function collectDecisionStatusPatches(items: WindowTimelineItems): Map<string, DecisionResolvedEventPayload> {
   const patches = new Map<string, DecisionResolvedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "decision:resolved") continue
@@ -648,14 +395,7 @@ export function collectDecisionStatusPatches(items: TimelineItem[]): Map<string,
   return patches
 }
 
-/**
- * Collect the latest `call_ended` payload per callId in the loaded window (items
- * are in sequence order, so the last patch wins). A call card reads its entry to
- * render the authoritative ended state — duration, participants, reason — for
- * every viewer without a fetch (roadmap 1.4). Absent means the call has not
- * ended in the loaded window (and liveness is decided by the active-calls cache).
- */
-export function collectCallEndedPatches(items: TimelineItem[]): Map<string, CallEndedEventPayload> {
+export function collectCallEndedPatches(items: WindowTimelineItems): Map<string, CallEndedEventPayload> {
   const patches = new Map<string, CallEndedEventPayload>()
   for (const item of items) {
     if (item.type !== "event" || item.event.eventType !== "call_ended") continue
@@ -665,22 +405,7 @@ export function collectCallEndedPatches(items: TimelineItem[]): Map<string, Call
   return patches
 }
 
-/**
- * Index of the timeline item whose event renders `messageId`, or -1 when the
- * message is not in `items`.
- *
- * Deep-link scroll resolves this against the *current* timeline on every retry
- * tick, not once up front: the event window shifts under the retry loop
- * (infinite-scroll prepends, live messages, a jump-window swap), so a stale
- * captured index can fall outside the array Virtuoso currently holds. Feeding
- * an out-of-range index to `scrollToIndex` drives react-virtuoso's offset-tree
- * binary search to an undefined node and crashes the whole route, so callers
- * must re-resolve and bounds-check before every imperative scroll.
- */
 export function findMessageItemIndex(items: TimelineItem[], messageId: string): number {
-  // Deep-link targets are usually message ids, but non-message rows (e.g. a
-  // delegation card) are addressed by their `event_…` id — the two prefixes
-  // never collide, so one lookup serves both.
   return items.findIndex(
     (item) =>
       item.type === "event" &&
@@ -688,11 +413,6 @@ export function findMessageItemIndex(items: TimelineItem[], messageId: string): 
   )
 }
 
-/**
- * Index of the timeline item carrying `eventId` (the row, command group, or
- * session group whose first event matches). Mirrors `isFirstUnread` so the
- * scroll target resolves to the same item that renders the unread divider.
- */
 export function findEventItemIndex(items: TimelineItem[], eventId: string): number {
   return items.findIndex((item) => {
     if (item.type === "event") return item.event.id === eventId
@@ -701,19 +421,11 @@ export function findEventItemIndex(items: TimelineItem[], eventId: string): numb
   })
 }
 
-/**
- * Index of the timeline item addressed by `targetId` — a message id, a plain
- * event id, or the first-event id of a command/session group. The union of
- * `findMessageItemIndex` and `findEventItemIndex`, for scroll targets that can
- * be any row the unread divider anchors on (a session card's first unread is
- * an `event_…` id inside a group, which the message lookup alone misses).
- */
 export function findTimelineTargetIndex(items: TimelineItem[], targetId: string): number {
   const idx = findMessageItemIndex(items, targetId)
   return idx >= 0 ? idx : findEventItemIndex(items, targetId)
 }
 
-/** Returns a stable key string for a timeline item */
 export function getTimelineItemKey(item: TimelineItem): string {
   switch (item.type) {
     case "command_group":
@@ -731,30 +443,19 @@ export function getTimelineItemKey(item: TimelineItem): string {
     case "day_divider":
       return `day:${item.dayStartMs}`
     default: {
-      // An own send's echo replaces the optimistic row, whose id is the client
-      // id the echo carries as `clientMessageId`; keying by it keeps the row
-      // mounted across the swap, so an open menu or measured height survives.
       const clientMessageId = (item.event.payload as { clientMessageId?: unknown } | undefined)?.clientMessageId
       return typeof clientMessageId === "string" ? clientMessageId : item.event.id
     }
   }
 }
 
-/** Number of skeleton placeholder rows prepended while an older page is in flight. */
 export const OLDER_SKELETON_COUNT = 4
 
-/**
- * The skeleton placeholder items, as a module-level constant so both the item
- * identities and their keys are stable across renders while a fetch is in
- * flight — otherwise the row memo comparator and virtua's measurement cache
- * churn every frame.
- */
 export const OLDER_SKELETON_ITEMS: readonly TimelineItem[] = Array.from(
   { length: OLDER_SKELETON_COUNT },
   (_, index) => ({ type: "skeleton" as const, index })
 )
 
-/** Whether a timeline item renders (or contains) the given event id. */
 function itemContainsEvent(item: TimelineItem, eventId: string): boolean {
   switch (item.type) {
     case "command_group":
@@ -771,12 +472,6 @@ function itemContainsEvent(item: TimelineItem, eventId: string): boolean {
   }
 }
 
-/**
- * Insert a `gap` placeholder item directly after the timeline item that
- * renders each hole's `afterEventId` (INV-61). Holes whose anchor row isn't
- * in the item list (e.g. the anchor was filtered out of this view) are
- * skipped — the backfill still runs; there is just no position to mark.
- */
 export function injectGapItems(
   items: TimelineItem[],
   holes: Array<{ afterEventId: string; missingCount: number }>
@@ -786,10 +481,6 @@ export function injectGapItems(
   const holesByAnchor = new Map(holes.map((hole) => [hole.afterEventId, hole]))
   for (const item of items) {
     result.push(item)
-    // An item can anchor MORE than one hole: a command/session group renders
-    // several events as one card, and distinct holes can sit behind distinct
-    // events inside it — emit a placeholder for each (map order preserves the
-    // holes' ascending order). Deleting while iterating a Map is safe in JS.
     for (const [anchorId, hole] of holesByAnchor) {
       if (itemContainsEvent(item, anchorId)) {
         result.push({ type: "gap", afterEventId: hole.afterEventId, missingCount: hole.missingCount })
@@ -800,16 +491,9 @@ export function injectGapItems(
   return result
 }
 
-/**
- * Local-day key (start-of-day ms) the row belongs to, or null for rows that
- * carry no day (gaps, skeletons). A `day_divider` reports the day it opens, so
- * the floating date header can read the topmost visible day off either a
- * message row or a divider. Command/session groups key off their first event.
- */
 export function itemDayStartMs(item: TimelineItem): number | null {
   switch (item.type) {
     case "event":
-      // A relocated aside row rides its anchor's day, never opening one of its own.
       if (item.event.eventType === "aside:anchored") return null
       return localStartOfDayMs(new Date(item.event.createdAt))
     case "command_group":
@@ -826,27 +510,12 @@ export function itemDayStartMs(item: TimelineItem): number | null {
   }
 }
 
-/**
- * Insert a `day_divider` before the first row of each local calendar day
- * (INV-42). Walks render-ordered items; rows without a timestamp (gaps,
- * skeletons) pass through without opening or resetting the current day. Pure
- * and export-only for isolated coverage, mirroring `annotateAuthorGroups`.
- *
- * Run AFTER `filterVisibleItems` so a boundary lands above the first *visible*
- * row of a day, not above a zero-height event that never renders.
- */
 export function injectDayDividers(items: TimelineItem[]): TimelineItem[] {
   const result: TimelineItem[] = []
   let currentDayMs: number | null = null
   for (const item of items) {
     const dayMs = itemDayStartMs(item)
     if (dayMs !== null) {
-      // Never emit a divider above the very first timestamped row. Keeping a
-      // real event at index 0 means its key changes on every older-page
-      // prepend, so useTimelineScroll's first-key prepend detection still fires
-      // and virtua holds the viewport (INV-21). A leading divider whose
-      // `day:<ms>` key repeats across a same-day prepend would silently break
-      // that hold.
       if (currentDayMs !== null && dayMs !== currentDayMs) {
         result.push({ type: "day_divider", dayStartMs: dayMs })
       }
@@ -857,10 +526,6 @@ export function injectDayDividers(items: TimelineItem[]): TimelineItem[] {
   return result
 }
 
-/**
- * Groups command events by commandId and agent session events by trigger-message slot.
- * For superseding sessions, the newer session replaces the old slot in place.
- */
 export function groupTimelineItems(events: StreamEvent[], currentUserId: string | undefined): TimelineItem[] {
   const result: TimelineItem[] = []
   const commandGroups = new Map<string, StreamEvent[]>()
@@ -871,9 +536,6 @@ export function groupTimelineItems(events: StreamEvent[], currentUserId: string 
   const sessionVersionById = new Map<string, number>()
   const nextVersionBySlot = new Map<string, number>()
 
-  // Discover all trigger-message mappings up front so out-of-order reconnect
-  // windows (e.g. completed arrives before started) still route every session
-  // event to the same slot key.
   for (const event of events) {
     if (event.eventType !== "agent_session:started") continue
     const sessionId = getSessionId(event)
@@ -888,7 +550,6 @@ export function groupTimelineItems(events: StreamEvent[], currentUserId: string 
     const agentSessionId = getSessionId(event)
 
     if (commandId) {
-      // Skip command events that aren't from the current user
       if (!isOwnCommandEvent(event, currentUserId)) continue
 
       if (!commandGroups.has(commandId)) {
@@ -928,21 +589,17 @@ export function groupTimelineItems(events: StreamEvent[], currentUserId: string 
 
       slot.events.push(event)
     } else if (event.eventType === "aside:anchored") {
-      // Author-scoped like command events: the REST filter hides other actors'
-      // rows, the socket path re-applies the rule here.
       if (isOwnCommandEvent(event, currentUserId)) result.push({ type: "event", event })
     } else {
       result.push({ type: "event", event })
     }
   }
 
-  // Fill in command groups with their events
   for (const [commandId, events] of commandGroups) {
     const position = commandPositions.get(commandId)!
     result[position] = { type: "command_group", commandId, events }
   }
 
-  // Fill in session slots with their active session events
   for (const [sessionSlotKey, slot] of sessionSlots) {
     const position = sessionSlotPositions.get(sessionSlotKey)!
     result[position] = {
@@ -956,19 +613,6 @@ export function groupTimelineItems(events: StreamEvent[], currentUserId: string 
   return attachAsideAnchors(result)
 }
 
-/**
- * Fold each aside anchor row (`aside:anchored`) into the item it was opened
- * from — the anchor message or card — when that item is in the window: the row
- * renders at the foot of that item's cell as `asideAnchors`, never as an item of
- * its own. The row's sequence is allocated at aside creation, so by sequence
- * alone it would sit at the tail of a stream whose anchor is far above; and
- * splicing it in as a new item changed the virtualized list's item count
- * under the reader, which the virtualizer can answer with a scroll correction
- * the size of the row (INV-70). A row whose anchor is not in the window, or
- * that has none (composer/palette aside), stays an item at its creation
- * position so it is never silently missing. Rows on one anchor keep their
- * relative (creation) order.
- */
 export function attachAsideAnchors(items: TimelineItem[]): TimelineItem[] {
   const anchorIds = new Set<string>()
   for (const item of items) for (const id of itemAnchorIds(item)) anchorIds.add(id)
@@ -997,9 +641,6 @@ export function attachAsideAnchors(items: TimelineItem[]): TimelineItem[] {
   return placed
 }
 
-/** Ids an aside may be anchored to within one timeline item: the event ids it
- *  renders (a card, or every event folded into a command/session group) plus
- *  the message id of a message event. */
 function itemAnchorIds(item: TimelineItem): string[] {
   if (item.type === "event") {
     const messageId = (item.event.payload as { messageId?: string })?.messageId
@@ -1009,7 +650,6 @@ function itemAnchorIds(item: TimelineItem): string[] {
   return []
 }
 
-/** Shared context for rendering a timeline item (used by both Virtuoso and non-virtualized paths) */
 export interface TimelineItemRenderContext {
   workspaceId: string
   streamId: string
@@ -1019,43 +659,17 @@ export interface TimelineItemRenderContext {
   isDividerDimmed?: boolean
   hideSessionCards?: boolean
   newMessageFlash?: NewMessageFlash
-  /**
-   * messageId of the first message in the stream. Drives the "context attached"
-   * badge on the user's first message in a bag-attached scratchpad — same
-   * mental model as a file upload that lives on the composer pre-send and
-   * moves onto the message after send. Undefined when the stream has no
-   * messages yet.
-   */
   firstMessageId?: string
-  /** Click handler for the session card's Stop button. */
   onStopSession?: (sessionId: string) => void
-  /**
-   * followUpIds that have a matching `agent:follow_up_cancelled` row in the
-   * loaded window. Lets a scheduled follow-up card show its cancelled state
-   * authoritatively for every viewer — not only the session that clicked
-   * Cancel — and hides the (now no-op) Cancel button once it's cancelled.
-   */
   cancelledFollowUpIds: Set<string>
-  /** Latest `delegation:status_changed` payload per delegationId in the loaded window. */
   delegationStatusPatches: Map<string, DelegationStatusChangedEventPayload>
-  /** Latest `subagent:status_changed` event per subagentId in the loaded window. */
   subagentStatusPatches: Map<string, StreamEvent>
-  /** The run this stream is the thread of, when it is one — drives the per-message model badge. */
   subagentThreadRun?: SubagentThreadRun | null
-  /** Latest `bot_access:status_changed` payload per requestId in the loaded window. */
   botAccessStatusPatches: Map<string, BotAccessStatusChangedEventPayload>
-  /** Latest `decision:resolved` payload per decisionId in the loaded window. */
   decisionStatusPatches: Map<string, DecisionResolvedEventPayload>
-  /** Latest `call_ended` payload per callId in the loaded window — drives the call card's ended state. */
   callEndedPatches: Map<string, CallEndedEventPayload>
-  /**
-   * True when the viewer is a member of this stream. Gates the bot-access
-   * request card's Approve/Deny buttons — a non-member sees the card and its
-   * status but cannot grant a bot standing access (brief decision 4).
-   */
   viewerIsMember?: boolean
   batch?: BatchTimelineState
-  /** Set while the conversation overlay is active; decorates message rows. */
   conversationOverlay?: ConversationOverlayContext
 }
 
@@ -1069,11 +683,9 @@ function isFirstUnread(item: TimelineItem, firstUnreadEventId?: string): boolean
 export interface TimelineItemContentProps {
   item: TimelineItem
   ctx: TimelineItemRenderContext
-  /** Defer non-critical per-message hydration (presigns, previews, embeds). */
   deferSecondaryHydration: boolean
 }
 
-/** Renders a single timeline item. Used by virtua's row mapping and non-virtualized lists. */
 function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: TimelineItemContentProps) {
   const showUnreadDivider = isFirstUnread(item, ctx.firstUnreadEventId)
   const isNew = useIsNewMessage(ctx.newMessageFlash, item.type === "event" ? item.event.id : undefined)
@@ -1098,9 +710,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
         callEndedPatches={ctx.callEndedPatches}
         viewerIsMember={ctx.viewerIsMember}
         batch={ctx.batch}
-        // Continuations directly under an UnreadDivider promote back to head so
-        // the first unread message in a run still reads as a fresh turn for the
-        // viewer (fixes the "continuation starting an unread block" edge case).
         groupContinuation={item.groupContinuation && !showUnreadDivider}
         isFirstMessage={
           ctx.firstMessageId != null && (item.event.payload as { messageId?: string })?.messageId === ctx.firstMessageId
@@ -1124,9 +733,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
           messageId={overlayMessageId}
           messageCreatedAt={item.event.createdAt}
           workspaceId={ctx.workspaceId}
-          // Split-select keeps the overlay mounted for its coloring, but the row
-          // is a selection toggle then — hide the single-message correction swatch
-          // so it can't steal the tap (it renders outside the row's `inert` slot).
           selectionActive={ctx.batch?.enabled ?? false}
         >
           {eventNode}
@@ -1149,9 +755,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
         </div>
       )}
       {item.type === "gap" && (
-        // Fixed-height single row: the placeholder reserves the hole's spot
-        // and is replaced in place when the backfill lands — no content ever
-        // inserts above rows the user is already reading (INV-61, INV-21).
         <div
           role="status"
           aria-label="Loading missed messages"
@@ -1162,10 +765,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
         </div>
       )}
       {item.type === "skeleton" && (
-        // Fixed-height placeholder while an older page is in flight. The
-        // floating "Loading older messages..." pill carries the announcement;
-        // these rows are purely visual (aria-hidden) and are swapped for the
-        // real rows in the same render the page lands.
         <div aria-hidden data-testid="older-skeleton-row">
           <MessageRowSkeleton continuation={false} width="w-2/3" className="px-timeline-gutter" />
         </div>
@@ -1182,8 +781,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
       )}
       {item.type === "agent_run_group" && !ctx.hideSessionCards && (
         <div className="relative px-timeline-gutter" data-event-id={item.events[0]?.id}>
-          {/* Each member's start event answers to this row: the read scan, the
-              unread divider and scroll-to-event all find rows by data-event-id. */}
           {item.sessions.slice(1).map((session) => (
             <div
               key={session.sessionId}
@@ -1208,11 +805,6 @@ function TimelineItemContentImpl({ item, ctx, deferSecondaryHydration }: Timelin
   return (
     <>
       {showUnreadDivider && <UnreadDivider isDimmed={ctx.isDividerDimmed} />}
-      {/* The first-unread row reserves 24px above its content so the
-          absolutely-positioned divider, centered at 12px (`top-3`), gets equal
-          12px breathing room above and below the line. A sibling spacer, not a
-          wrapper: wrapping would remount the row whenever the divider toggles
-          and drop its local state, such as an open memo dialog. */}
       {showUnreadDivider && <div aria-hidden className="h-6" />}
       {rowContent}
     </>
@@ -1233,12 +825,6 @@ function eventsArrayEqual(a: StreamEvent[], b: StreamEvent[]): boolean {
   return true
 }
 
-/**
- * Whether two TimelineItems would render identically. `groupTimelineItems`
- * rebuilds every wrapper object on each run, but the underlying StreamEvent
- * objects keep identity when unchanged (structural sharing in
- * `useStreamEvents`), so identity of the contained events is the real signal.
- */
 function runFoldEqual(a: RunFold | undefined, b: RunFold | undefined): boolean {
   if (!a || !b) return a === b
   if (a.state === "folded")
@@ -1256,9 +842,6 @@ export function timelineItemEqual(a: TimelineItem, b: TimelineItem): boolean {
         return false
       }
       if (!eventsArrayEqual(a.asideAnchors ?? NO_EVENTS, other.asideAnchors ?? NO_EVENTS)) return false
-      // Overlay + revival annotation objects are rebuilt by every annotation
-      // pass, so compare by value — identity would defeat the memo on each
-      // data tick.
       return (
         (a.conversationRow?.conversationId ?? null) === (other.conversationRow?.conversationId ?? null) &&
         (a.conversationRow?.blockStart ?? false) === (other.conversationRow?.blockStart ?? false) &&
@@ -1322,19 +905,6 @@ export function timelineItemEqual(a: TimelineItem, b: TimelineItem): boolean {
   }
 }
 
-/**
- * Per-item props equality for the memoized row. `ctx` is rebuilt (new object,
- * new Maps/Sets) on every message arrival or batch interaction, so comparing ctx
- * by identity would defeat the memo. Instead we compare only what this *item*
- * actually reads out of ctx — set membership and map lookups rather than
- * container identity.
- *
- * IMPORTANT: when adding a field to TimelineItemRenderContext that affects
- * row rendering, it must be compared here, or rows will render stale.
- *
- * Exported for isolated coverage (see event-list.test.ts); production callers
- * go through the memoized TimelineItemContent.
- */
 export function timelineRowPropsEqual(prev: TimelineItemContentProps, next: TimelineItemContentProps): boolean {
   if (!timelineItemEqual(prev.item, next.item)) return false
   if (prev.deferSecondaryHydration !== next.deferSecondaryHydration) return false
@@ -1354,26 +924,15 @@ export function timelineRowPropsEqual(prev: TimelineItemContentProps, next: Time
   if (isFirstUnread(item, p.firstUnreadEventId) !== isFirstUnread(item, n.firstUnreadEventId)) return false
   if (isFirstUnread(item, n.firstUnreadEventId) && p.isDividerDimmed !== n.isDividerDimmed) return false
 
-  // A session_group row reads its live progress from the agent-activity store,
-  // so no ctx field can make it stale.
   if (item.type !== "event") return true
 
-  // The overlay context is memoized in useConversationOverlay and only gets a
-  // new identity when focus/pending/model actually change — exactly the
-  // moments decorated rows must repaint, so identity comparison is correct.
   if (p.conversationOverlay !== n.conversationOverlay) return false
 
-  // A scheduled follow-up card repaints only when its own id enters/leaves the
-  // cancelled set — set identity churns per cancel but membership for this id is
-  // what the row reads.
   if (item.event.eventType === "agent:follow_up_scheduled") {
     const fid = (item.event.payload as { followUpId?: string })?.followUpId
     if (fid !== undefined && p.cancelledFollowUpIds.has(fid) !== n.cancelledFollowUpIds.has(fid)) return false
   }
 
-  // A delegation card repaints only when its own latest patch changes. Payload
-  // objects get fresh identity per data tick (Dexie re-emits new arrays), so
-  // compare the fields the card actually renders, not object identity.
   if (item.event.eventType === "delegation:created") {
     const did = (item.event.payload as { delegationId?: string })?.delegationId
     if (
@@ -1383,15 +942,11 @@ export function timelineRowPropsEqual(prev: TimelineItemContentProps, next: Time
       return false
   }
 
-  // A subagent card repaints when its own latest patch changes (a new patch is a
-  // new event id); the live session in its thread reaches it through the store.
   if (item.event.eventType === "subagent:created") {
     const sid = (item.event.payload as { subagentId?: string })?.subagentId
     if (sid !== undefined && p.subagentStatusPatches.get(sid)?.id !== n.subagentStatusPatches.get(sid)?.id) return false
   }
 
-  // A bot-access request card repaints when its own latest patch changes or when
-  // the viewer's membership (which gates the Approve/Deny buttons) flips.
   if (item.event.eventType === "bot_access:requested") {
     if (p.viewerIsMember !== n.viewerIsMember) return false
     const rid = (item.event.payload as { requestId?: string })?.requestId
@@ -1399,17 +954,12 @@ export function timelineRowPropsEqual(prev: TimelineItemContentProps, next: Time
       return false
   }
 
-  // A decision card repaints when its own resolution patch changes.
   if (item.event.eventType === "decision:requested") {
     const did = (item.event.payload as { decisionId?: string })?.decisionId
     if (did !== undefined && !decisionPatchEqual(p.decisionStatusPatches.get(did), n.decisionStatusPatches.get(did)))
       return false
   }
 
-  // A call card repaints when its own `call_ended` patch changes (the call ended
-  // within the window). Liveness itself is read from the active-calls store
-  // inside the card via useSyncExternalStore, so that flip repaints without a
-  // ctx change; here we only cover the in-window ended patch.
   if (item.event.eventType === "call_started") {
     const cid = (item.event.payload as { callId?: string })?.callId
     if (cid !== undefined && !callEndedPatchEqual(p.callEndedPatches.get(cid), n.callEndedPatches.get(cid)))
@@ -1481,19 +1031,8 @@ function callEndedPatchEqual(a: CallEndedEventPayload | undefined, b: CallEndedE
   )
 }
 
-/**
- * Memoized timeline row. The timeline's inputs churn identity constantly
- * (Dexie liveQuery re-emits all-new arrays on any events write; ctx is
- * rebuilt per tick), so the memo uses a per-item comparator instead of
- * shallow props equality — a data tick re-renders only the rows whose own
- * inputs changed instead of the full window.
- */
 export const TimelineItemContent = memo(TimelineItemContentImpl, timelineRowPropsEqual)
 
-/**
- * Non-virtualized event list for threads and other cases where all items are rendered.
- * For virtualized streams/channels, use `<Virtuoso>` directly with `TimelineItemContent`.
- */
 export function EventList({
   timelineItems,
   isLoading,
@@ -1516,18 +1055,10 @@ export function EventList({
 
   const handleStopSession = useMemo(() => (sessionId: string) => stopAgentSession(sessionId), [stopAgentSession])
 
-  // Day boundaries between rows from different local days (INV-42). Threads
-  // render all events with no zero-height filtering, so dividers go straight
-  // onto the grouped list.
   const itemsWithDividers = useMemo(() => injectDayDividers(timelineItems), [timelineItems])
 
   if (isLoading) return <TimelineSkeletonRows />
 
-  // First-message lookup for the context-bag attachment badge. We render the
-  // chip on whichever message sits at the top of the stream (smallest
-  // sequence) so it visually anchors the conversation's source — matches the
-  // file-attachment UX where uploads on the composer "move" onto the message
-  // at send. `timelineItems` is already in render order (oldest first).
   const firstMessageId = findFirstMessageId(timelineItems)
   const cancelledFollowUpIds = collectCancelledFollowUpIds(timelineItems)
   const delegationStatusPatches = collectDelegationStatusPatches(timelineItems)

@@ -52,7 +52,6 @@ describe("resolveDraftTestPersona", () => {
 
     expect(persona).not.toBeNull()
     expect(persona!.name).toBe("Draft Ariadne")
-    // save_memo and schedule_follow_up stripped; send_message + web_search kept.
     expect(persona!.enabledTools).toEqual([AgentToolNames.SEND_MESSAGE, AgentToolNames.WEB_SEARCH])
     expect(persona!.status).toBe("active")
   })
@@ -114,7 +113,6 @@ describe("resolveDraftTestPersona", () => {
     expect(persona).not.toBeNull()
     expect(persona!.name).toBe("Draft Helper")
     expect(persona!.systemPrompt).toBe("Draft prompt.")
-    // save_memo stripped for the test turn; send_message kept.
     expect(persona!.enabledTools).toEqual([AgentToolNames.SEND_MESSAGE])
   })
 

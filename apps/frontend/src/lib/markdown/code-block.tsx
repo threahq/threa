@@ -14,8 +14,6 @@ import { useMeasuredLineCount } from "./use-measured-line-count"
 import { ensureHighlight, tryHighlightSync } from "./highlighter"
 import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 
-// Applied to Shiki's <pre>; the invisible placeholder mirrors them so the
-// measured line count matches what the highlighted block will render.
 const SCROLL_PRE_CLASSES = "[&>pre]:overflow-x-auto [&>pre]:whitespace-pre"
 const WRAP_PRE_CLASSES = "[&>pre]:whitespace-pre-wrap [&>pre]:[overflow-wrap:anywhere]"
 
@@ -31,7 +29,6 @@ interface CodeBlockProps {
 export default function CodeBlock({ language, children }: CodeBlockProps) {
   const [copied, setCopied] = useState(false)
 
-  // Preferences context may not exist in all rendering contexts (e.g. tests).
   const preferencesContext = usePreferencesOptional()
   const codeViewer = useCodeViewerOptional()
   const threshold = preferencesContext?.preferences?.codeBlockCollapseThreshold ?? DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD
@@ -41,27 +38,14 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
   const languageId = normalizeCodeLanguage(language)
   const wrapMode = resolveCodeBlockWrap(preferencesContext?.preferences ?? {}, languageId)
 
-  // Always render the full code (highlighted) and clamp it with CSS when
-  // collapsed — that lets us measure the real rendered height and keeps
-  // expanding instant (no re-highlight on toggle).
   const bodyRef = useRef<HTMLDivElement | null>(null)
 
-  // Sync-first: warmed highlighter returns HTML on first render, skipping the
-  // placeholder → highlighted swap that caused row remeasure jumps. Cold path
-  // (still booting or unknown language) falls through to the effect below.
   const syncHtml = useMemo(() => tryHighlightSync(trimmedCode, language), [trimmedCode, language])
   const [html, setHtml] = useState<string | null>(syncHtml)
-  // Captured once on mount: did we hit the cold path? If yes, we'll fade the
-  // highlighted output in when it eventually arrives. Hot path renders chrome
-  // and code together with no animation.
   const renderedColdRef = useRef(syncHtml === null)
 
   const measured = useMeasuredLineCount(bodyRef, [trimmedCode, html, wrapMode])
   const lineCount = measured.lineCount
-  // "More than threshold" measured by rendered line-height (not "\n" count).
-  // The extra half line keeps a barely-over block from sprouting a toggle that
-  // would only hide a sliver — and it is exactly the half line the collapsed
-  // view shows as the "there's more" hint.
   const collapsible = foldsLong && lineCount !== null && lineCount > threshold + 0.5
   const displayLineCount = lineCount !== null ? Math.max(1, Math.round(lineCount)) : 0
 
@@ -82,9 +66,7 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
         await navigator.clipboard.writeText(trimmedCode)
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
-      } catch {
-        // Clipboard API failed, silently ignore
-      }
+      } catch {}
     },
     [trimmedCode]
   )
@@ -104,10 +86,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
         setHtml(result)
         return
       }
-      // ensureHighlight returns null only when shiki itself can't render —
-      // singleton init failed and even the plaintext fallback threw. Render
-      // escaped raw text inside the chrome so the block stays readable and
-      // accessible instead of collapsing to the invisible placeholder.
       const escaped = trimmedCode.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
       setHtml(`<pre><code>${escaped}</code></pre>`)
     })
@@ -150,7 +128,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
           </span>
         )}
       </button>
-      {/* Lands on what this block is doing: its collapse threshold when it folds, line wrapping otherwise. */}
       <SettingsGearLink
         setting={collapsible ? "code-collapse" : "code-wrap"}
         label="Code block settings"
@@ -174,8 +151,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
         type="button"
         onClick={handleCopy}
         className={cn(
-          // Always visible (not hover-gated): touch devices have no hover, so a
-          // hover-only button would be unreachable there.
           HEADER_ICON_CLASSES,
           copied ? "bg-green-500/15 text-green-600 dark:text-green-400" : HEADER_ICON_IDLE
         )}
@@ -187,8 +162,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
     </div>
   )
 
-  // A collapsed block always has a toggle (collapsible ⇒ canToggle), so the
-  // clamped body is also a click target for expanding.
   const bodyExpandable = collapsed && canToggle
   const bodyClickHandler = bodyExpandable ? toggle : undefined
 
@@ -199,8 +172,6 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
       data-wrap={wrapMode}
     >
       {header}
-      {/* py-2 lives on this non-measured wrapper so bodyRef.scrollHeight is
-       * exactly lines × line-height — see useMeasuredLineCount. */}
       <div className="relative py-2">
         <div
           ref={bodyRef}
@@ -213,18 +184,11 @@ export default function CodeBlock({ language, children }: CodeBlockProps) {
               className={cn(
                 "[&>pre]:m-0 [&>pre]:px-2.5 [&>pre]:py-0 [&>pre]:text-xs [&>pre]:leading-snug [&>pre]:bg-transparent",
                 wrapMode === "wrap" ? WRAP_PRE_CLASSES : SCROLL_PRE_CLASSES,
-                // Fade in only when we previously rendered the invisible
-                // placeholder (cold path). Hot-path first render skips
-                // animation so chrome and code appear together.
                 renderedColdRef.current && "animate-in fade-in duration-200"
               )}
-              // Safe: Shiki generates this HTML internally from the code string - no user HTML passthrough
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
-            /* Matches shiki's font sizing/line-height so the row keeps the
-             * right height (and measures correctly) while highlight loads.
-             * `invisible` keeps it in layout without flashing raw code. */
             <pre
               className={cn(
                 "m-0 px-2.5 py-0 text-xs font-mono leading-snug invisible",

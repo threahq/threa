@@ -9,17 +9,6 @@ interface MemoCapturedEventProps {
   workspaceId: string
 }
 
-/**
- * Timeline row for `memos:captured` — the visible trace of GAM extracting
- * knowledge from this stream (INV-69). The event is appended when the memo
- * batch commits, which per-stream debouncing places just after the source
- * conversation, so the row reads as a small "Threa kept this" gift moment
- * rather than an out-of-place system log line. Each title opens the memo in an
- * in-place preview (`MemoPreviewDialog`) — a modal on desktop, a drawer on
- * mobile — rather than navigating away to the memory explorer, which was
- * disruptive mid-conversation. The dialog footer still links through to the
- * full explorer for anyone who wants it.
- */
 export function MemoCapturedEvent({ event, workspaceId }: MemoCapturedEventProps) {
   const payload = event.payload as MemosCapturedEventPayload | undefined
   const [openMemo, setOpenMemo] = useState<{ memoId: string; title: string } | null>(null)

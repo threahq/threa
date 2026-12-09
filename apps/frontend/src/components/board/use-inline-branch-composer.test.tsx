@@ -14,9 +14,6 @@ import type { ConversationGraph, StreamStructuralIndex } from "@/hooks/use-conve
 const workspaceId = "ws_1"
 const PARENT_ID = "conv_parent"
 
-// The branch thread forks off `msg_fork_b`, a member of the parent conversation
-// — the structural parenthood `collectBranchThreadStreamIds` walks (sub-topic
-// conversations carry no parentConversationId).
 const index = {
   threadsByAnchorId: new Map([["msg_fork_b", { id: "stream_thread_1" }]]),
 } as unknown as StreamStructuralIndex
@@ -109,18 +106,13 @@ describe("useInlineBranchComposer ?stash= deep-link consumer", () => {
   })
 
   it("migrates a sub-topic draft onto the branch once it materializes, and never shows the indicator beside it", async () => {
-    // A draft to CREATE a sub-conversation under msg_fork_b, whose branch
-    // already exists (the fixture graph renders it) — the exact stash-before-
-    // materialize state from Kris's screenshots.
     await seedDraft("board:subtopic:stream_9:msg_fork_b")
     const { result } = mountHook("draft_none")
 
-    // The draft follows the branch onto its tail scope…
     const probe = renderHook(() => useScopeDraftPreview(workspaceId, "board:branch-reply:conv_branch"), {
       wrapper: wrapperWithStash("draft_none"),
     })
     await waitFor(() => expect(probe.result.current?.preview).toBe("hi"))
-    // …and the fork message renders no "create a sub-conversation" affordance.
     expect(result.current.renderAfterMessage("msg_fork_b")).toBeNull()
   })
 
@@ -141,7 +133,6 @@ describe("useInlineBranchComposer ?stash= deep-link consumer", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(result.current.openComposer).toBeNull()
 
-    // The param was never consumed, so unarchiving still honours the deep link.
     rerender({ archived: false })
     await waitFor(() =>
       expect(result.current.openComposer).toEqual({
@@ -202,8 +193,6 @@ describe("useInlineBranchComposer pending→real hand-off", () => {
       { wrapper: wrapperWithStash("draft_none"), initialProps: { index: emptyIndex, graph: emptyGraph } }
     )
 
-    // Send the sub-topic through the gesture's own form (its `onSubmit` is the
-    // only path that registers the pending entry).
     act(() => result.current.openNewSubtopic("stream_9", "msg_new"))
     const form = result.current.renderAfterMessage("msg_new") as ReactElement<{
       onSubmit: (input: unknown) => Promise<void>
@@ -218,7 +207,6 @@ describe("useInlineBranchComposer pending→real hand-off", () => {
     act(() => result.current.openBranchReply(pendingBranch))
     expect(result.current.openComposer).toMatchObject({ kind: "branch-reply", conversationId: draftPanelId })
 
-    // The echo lands: the graph's real branch replaces the synthetic one.
     rerender({ index: materializedIndex, graph: materializedGraph })
     await waitFor(() =>
       expect(result.current.openComposer).toMatchObject({
@@ -227,8 +215,6 @@ describe("useInlineBranchComposer pending→real hand-off", () => {
         threadStreamId: "stream_thread_new",
       })
     )
-    // …and the real branch's tail still renders the mounted composer (the
-    // affordance has no `onSubmit`), so the editor never unmounted.
     const tail = result.current.renderBranchTail({
       ...pendingBranch,
       conversationId: "conv_new",
@@ -236,6 +222,38 @@ describe("useInlineBranchComposer pending→real hand-off", () => {
       pending: false,
     }) as ReactElement<Record<string, unknown>>
     expect(tail.props).toHaveProperty("onSubmit")
+  })
+
+  it("should keep a pending branch's tail draft under the sub-topic scope when the branch is promoted", async () => {
+    const draftPanelId = createDraftPanelId("stream_9", "msg_new")
+    const { result } = renderHook(
+      () =>
+        useInlineBranchComposer({
+          workspaceId,
+          conversationId: PARENT_ID,
+          memberMessageIds: ["msg_new"],
+          index: emptyIndex,
+          graph: emptyGraph,
+        }),
+      { wrapper: wrapperWithStash("draft_none") }
+    )
+    act(() => result.current.openNewSubtopic("stream_9", "msg_new"))
+    const form = result.current.renderAfterMessage("msg_new") as ReactElement<{
+      onSubmit: (input: unknown) => Promise<void>
+    }>
+    await act(() => form.props.onSubmit({ contentJson: { type: "doc", content: [] } }))
+    const optimistic = { id: "m_opt", streamId: draftPanelId, createdAt: "2026-07-28T10:00:00.000Z" }
+    const pendingBranch = result.current.derivePendingBranches(
+      new Map([["m_opt", optimistic as never]])
+    )[0] as BranchConversationView
+
+    act(() => result.current.openBranchReply(pendingBranch))
+    const tail = result.current.renderBranchTail(pendingBranch) as ReactElement<{ draftKey: string }>
+
+    expect({ pending: pendingBranch.pending, draftKey: tail.props.draftKey }).toEqual({
+      pending: true,
+      draftKey: "board:subtopic:stream_9:msg_new",
+    })
   })
 })
 
@@ -279,7 +297,6 @@ describe("useInlineBranchComposer panel arming (onArmBranchReply)", () => {
         draftId
       )
     )
-    // Armed, not opened inline — the docked footer owns the editor.
     expect(result.current.openComposer).toBeNull()
   })
 

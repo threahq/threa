@@ -200,7 +200,6 @@ describe("action side", () => {
           <EditorActionBar editorHandle={null} formatOpen={false} onFormatOpenChange={vi.fn()} {...props} />
         </TooltipProvider>
       )
-      // Still hidden behind the marks' slide-out, then back, never remounted.
       expect(screen.getByRole("button", { name: "Dictate", hidden: true })).not.toBeVisible()
       await waitFor(() => expect(screen.getByRole("button", { name: "Dictate" })).toBeVisible())
       expect(mounts).toHaveBeenCalledTimes(1)

@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  PiRuntimeSpawner,
   claudeLaunchCommand,
+  e2eKeyStoreEnvironment,
   linkPiRemoteSession,
   mcpConfigDir,
   parkPiSessionFiles,
@@ -11,10 +14,16 @@ import {
   piLaunchArgs,
   prelinkThreadSession,
   requireThreadSessionTarget,
+  sessionThreaCredentials,
   stopHookPaths,
   writeChannelMcpConfig,
 } from "./spawners"
 import { parseClaudeLaunch } from "./discovery"
+import { profileForWorktree } from "./identity-store"
+import { CWD_PROFILE, type Profile } from "./profiles"
+import * as runtimes from "./runtimes"
+import * as shell from "./shell"
+import * as tmux from "./tmux"
 
 let root: string
 let savedDir: string | undefined
@@ -36,7 +45,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** A test that silently wrote the developer's real ~/.threa/harnessd would be worse than red. */
 function guardDir(): void {
   if (!mcpConfigDir().startsWith(root)) throw new Error(`MCP dir override did not take: ${mcpConfigDir()}`)
 }
@@ -51,7 +59,6 @@ test("a named model and thinking level reach each runtime's own launch flags", (
     "--thinking",
     "high",
   ])
-  // Threa's canonical `thinking` is Claude Code's `--effort`.
   expect(
     claudeLaunchArgs({ claudeBin: "claude", name: "a", channel: "c", choice: { model: "opus", thinking: "high" } })
   ).toEqual([
@@ -125,9 +132,6 @@ test("Pi remote linking retries a command lost during startup and stops after th
 })
 
 test("parking a Pi session renames only that session's transcripts", () => {
-  // The Threa link in threa-remote.json is keyed by the session id, so the id
-  // has to survive: renaming the transcript makes `pi --session-id` recreate an
-  // empty one under the same id instead of resuming the old conversation.
   const sessionsDir = join(root, "pi-sessions")
   const projectDir = join(sessionsDir, "a-project")
   mkdirSync(projectDir, { recursive: true })
@@ -149,8 +153,6 @@ function errnoError(code: string): Error {
 }
 
 test("a park that cannot read or rename fails loudly instead of acking a fresh start", () => {
-  // `pi --session-id <id>` resumes whatever transcript is still on disk, so a
-  // swallowed failure hands the user back the conversation they just cleared.
   const sessionsDir = join(root, "pi-unreadable")
   const projectDir = join(sessionsDir, "a-project")
   mkdirSync(projectDir, { recursive: true })
@@ -320,4 +322,80 @@ test("a session registers its own threa server alongside the channel, and only w
   expect(JSON.parse(readFileSync(withoutCli, "utf8"))).toEqual({
     mcpServers: { "threa-channel": channelServerEntry("/entry/one.ts", "ccs-nocli") },
   })
+})
+
+function withThreaEnv<T>(env: { THREA_API_KEY?: string; THREA_WORKSPACE_ID?: string }, fn: () => T): T {
+  const saved = { THREA_API_KEY: process.env.THREA_API_KEY, THREA_WORKSPACE_ID: process.env.THREA_WORKSPACE_ID }
+  for (const [name, value] of Object.entries(env)) process.env[name] = value
+  try {
+    return fn()
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
+}
+
+test("should prefer the config key over THREA_API_KEY when credentials are for an attached thread", () => {
+  const config = { apiKey: "child-key", baseUrl: "https://threa.test" }
+  const keys = withThreaEnv({ THREA_API_KEY: "parent-key", THREA_WORKSPACE_ID: "ws_1" }, () => ({
+    attached: sessionThreaCredentials(config, true)?.apiKey,
+    standalone: sessionThreaCredentials(config)?.apiKey,
+  }))
+  expect(keys).toEqual({ attached: "child-key", standalone: "parent-key" })
+})
+
+test("should default THREA_E2E_KEY_STORE to file when the platform is linux and none is set", () => {
+  const saved = process.env.THREA_E2E_KEY_STORE
+  try {
+    delete process.env.THREA_E2E_KEY_STORE
+    const unset = { linux: e2eKeyStoreEnvironment("linux"), darwin: e2eKeyStoreEnvironment("darwin") }
+    process.env.THREA_E2E_KEY_STORE = "keyring"
+    expect({ unset, chosen: e2eKeyStoreEnvironment("linux") }).toEqual({
+      unset: { linux: { THREA_E2E_KEY_STORE: "file" }, darwin: {} },
+      chosen: { THREA_E2E_KEY_STORE: "keyring" },
+    })
+  } finally {
+    if (saved === undefined) delete process.env.THREA_E2E_KEY_STORE
+    else process.env.THREA_E2E_KEY_STORE = saved
+  }
+})
+
+class OperatorDirPiSpawner extends PiRuntimeSpawner {
+  constructor(private readonly dir: string) {
+    super()
+  }
+
+  protected override profileFor(): Profile {
+    return CWD_PROFILE
+  }
+
+  protected override createWorktree(): { worktree: string; branch: string } {
+    return { worktree: this.dir, branch: "operator-branch" }
+  }
+}
+
+test("should record the pi-local profile snapshot before the session launches", async () => {
+  const worktree = join(root, "operator-dir")
+  mkdirSync(worktree)
+  let atLaunch: Profile | undefined
+  spyOn(os, "homedir").mockReturnValue(root)
+  spyOn(shell, "commandExists").mockReturnValue(true)
+  spyOn(runtimes, "requireRuntimeBinary").mockReturnValue("/opt/pi/bin/pi")
+  spyOn(tmux, "ensureTmuxSession").mockImplementation(() => {})
+  spyOn(tmux, "pickTmuxWindow").mockReturnValue("operator")
+  spyOn(tmux, "createWindow").mockImplementation(() => {
+    atLaunch = profileForWorktree(worktree, "pi-local")
+    throw new Error("launch stopped by the test")
+  })
+  try {
+    await expect(
+      new OperatorDirPiSpawner(worktree).spawn({ runtime: "pi", name: "operator", tmux: "harness", noRemote: true })
+    ).rejects.toThrow("launch stopped by the test")
+  } finally {
+    mock.restore()
+  }
+
+  expect(atLaunch).toEqual(CWD_PROFILE)
 })

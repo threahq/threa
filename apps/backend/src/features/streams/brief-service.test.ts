@@ -31,11 +31,6 @@ function stubTransaction() {
   spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
 }
 
-/**
- * Stub the brief_updated timeline append (roadmap 4.2) so the accepted-write
- * tests don't need a real DB. Returns the insert spy so a test can assert the
- * event's presence + payload (INV-23: assert content, not counts).
- */
 function stubEventAppend() {
   const insertEvent = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as any)
   spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)

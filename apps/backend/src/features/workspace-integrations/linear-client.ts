@@ -1,24 +1,13 @@
-/**
- * Linear GraphQL client wrapper. Handles token refresh (single 401-retry) and
- * per-response rate-limit capture. Hand-rolled rather than `@linear/sdk` so each
- * query stays tight instead of over-fetching from the auto-gen.
- *
- * Docs:
- * - https://linear.app/developers/graphql
- * - https://linear.app/developers/rate-limiting
- */
-
 import type { LinearRateLimit } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import type { WorkspaceIntegrationService } from "./service"
 import type { WorkspaceIntegrationRecord } from "./repository"
+import { responseJsonOrNull } from "@threahq/backend-common"
 
 const log = logger.child({ module: "linear-client" })
 
 const LINEAR_GRAPHQL_ENDPOINT = "https://api.linear.app/graphql"
 
-// Exposed so the callback flow (which runs before any integration record exists)
-// can share the endpoint constant. Feature-internal; not on the index.ts surface.
 export { LINEAR_GRAPHQL_ENDPOINT as LinearGraphQLEndpoint }
 
 export interface LinearIntegrationCredentials {
@@ -117,7 +106,7 @@ export class LinearClient {
       return this.requestInternal<T>(query, variables, true)
     }
 
-    const body = (await response.json().catch(() => null)) as LinearGraphQLResponse<T> | null
+    const body = (await responseJsonOrNull(response)) as LinearGraphQLResponse<T> | null
 
     if (!response.ok || !body || body.errors?.length) {
       const code = body?.errors?.[0]?.extensions?.code ?? null
@@ -132,8 +121,6 @@ export class LinearClient {
     return body.data
   }
 
-  // Best-effort telemetry: a persistence failure here must never propagate, or it
-  // would replace the real request error and (on a 401) skip the refresh retry.
   private async captureRateLimit(headers: Headers): Promise<void> {
     try {
       await this.captureRateLimitInternal(headers)
@@ -148,8 +135,6 @@ export class LinearClient {
     const complexityRemaining = parseIntegerHeader(headers.get("x-ratelimit-complexity-remaining"))
     const complexityResetSeconds = parseIntegerHeader(headers.get("x-ratelimit-complexity-reset"))
 
-    // Responses without rate-limit headers parse to all-null; persisting that would
-    // wipe a previously-captured near-limit state and neuter `isNearLinearRateLimit`.
     if (
       requestsRemaining === null &&
       requestsResetSeconds === null &&
@@ -159,8 +144,6 @@ export class LinearClient {
       return
     }
 
-    // Linear documents both second-precision and ms-precision reset timestamps across
-    // its pages; treat any reset value > 10^12 as already-in-ms.
     const requestsResetAt = secondsOrMsToIso(requestsResetSeconds)
     const complexityResetAt = secondsOrMsToIso(complexityResetSeconds)
 
@@ -186,8 +169,6 @@ export class LinearClient {
       this.record.version
     )
     this.metadata = result.metadata
-    // Advance the cached version on a win so this reused client's next capture
-    // CASes on the fresh generation instead of colliding with its own prior write.
     if (result.version !== null) this.record = { ...this.record, version: result.version }
   }
 }

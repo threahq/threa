@@ -80,7 +80,6 @@ describe("LabelMessageService.listLabeledMessages", () => {
 
     const result = await service.listLabeledMessages(WORKSPACE_ID, USER_ACTOR, LABEL_ID)
 
-    // Order follows the assignment list (newest stowed first), not message ids.
     expect(result.map((m) => m.id)).toEqual(["msg_2", "msg_1"])
     expect(result[0]).toEqual({
       id: "msg_2",

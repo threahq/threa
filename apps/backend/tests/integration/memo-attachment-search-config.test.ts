@@ -1,12 +1,3 @@
-/**
- * `memos.search_config` and `attachment_extractions.search_config` pick the
- * stemmer for their full-text search the way `messages.search_config` already
- * does, so an inflected non-English word matches its base form. The two read
- * paths differ: memo search builds its tsvector per row (no stored column, no
- * index), so both sides use that row's own config; an extraction's
- * `search_vector` is stored and GIN-indexed, so the query is parsed under every
- * config and OR-ed instead. Both shapes only exist in Postgres (INV-68).
- */
 import {
   MemoExplorerService,
   MemoRepository,
@@ -126,7 +117,6 @@ describe("Per-row text-search config for memos and attachments", () => {
       return result.rows[0]!.search_config
     }
 
-    /** Resolves once the edit above is parked on the memo's row lock. */
     async function waitForRowLockWaiter(): Promise<void> {
       for (let attempt = 0; attempt < 200; attempt++) {
         const waiting = await pool.query(
@@ -165,8 +155,6 @@ describe("Per-row text-search config for memos and attachments", () => {
         await blocker.query("BEGIN")
         await blocker.query("SELECT id FROM memos WHERE id = $1 FOR UPDATE", [memo])
 
-        // A key-points-only edit carries no abstract, so its stemmer comes from
-        // the rest of the memo — which the blocked write below replaces.
         const edit = makeExplorer().update(
           ws.workspaceId,
           memo,
@@ -209,7 +197,6 @@ describe("Per-row text-search config for memos and attachments", () => {
       expect(await storedConfig(otherWorkspaceRow)).toBeNull()
       expect((await searchIds(ws.workspaceId, "faktura")).sort()).toEqual([detectedRow, legacyRow].sort())
 
-      // Idempotent: a redelivered chunk finds nothing left to fill.
       expect(await processMemoConfigs(ctx, ws.workspaceId, chunks[0]!)).toEqual({ processed: 0 })
     })
   })
@@ -292,7 +279,6 @@ describe("Per-row text-search config for memos and attachments", () => {
       expect(await storedConfig(otherWorkspaceRow.extractionId)).toBeNull()
       expect((await searchIds(ws, "faktura")).sort()).toEqual([detectedRow.attachmentId, legacyRow.attachmentId].sort())
 
-      // Idempotent: a redelivered chunk finds nothing left to fill.
       expect(await processExtractionConfigs(ctx, ws.workspaceId, chunks[0]!)).toEqual({ processed: 0 })
     })
   })

@@ -7,26 +7,9 @@ import { AttachmentPill } from "./attachment-pill"
 
 interface MessageContextBadgeProps {
   workspaceId: string
-  /** Stream the message lives in. Used to look up the stream's cached bag. */
   streamId: string
 }
 
-/**
- * Renders the stream's context-bag attachment as inline pills anchored to
- * the first message of a bag-attached scratchpad.
- *
- * Routes through the shared `<AttachmentPill>` primitive (the same one used
- * by `<AttachmentList>` file cards and `<ContextRefStrip>` composer chips)
- * so files + context-refs read as one row of "things attached to this
- * message" at identical metrics, palette, and link/remove affordances.
- *
- * Reads synchronously from `useCachedStreamContextBag` (IDB-backed) so the
- * pill is present on first paint — matches how file attachments live on
- * the message payload and render without a fetch.
- *
- * Each pill deep-links to the source thread, anchored to the originating
- * message via `?m=<messageId>` when set.
- */
 export function MessageContextBadge({ workspaceId, streamId }: MessageContextBadgeProps) {
   const data = useCachedStreamContextBag(workspaceId, streamId)
   const refs = data.refs

@@ -1,10 +1,3 @@
-/**
- * The hybrid legs' recall ceiling against the real schema (INV-68). Each leg
- * fetches `SEARCH_HYBRID_LEG_LIMIT` rows before RRF fusion, so a match beyond
- * that is unreachable at any requested limit — the statement has to run for the
- * claim to mean anything.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -14,7 +7,6 @@ import { EventService } from "../../src/features/messaging"
 import { MessageSearchRepository, SEARCH_HYBRID_LEG_LIMIT } from "@threahq/memory"
 import { streamId, userId, workspaceId } from "../../src/lib/id"
 
-/** One more than the old hardcoded 50, so the test fails on a regression to it. */
 const MATCHING_MESSAGES = 51
 
 describe("Hybrid search leg limit", () => {

@@ -2,30 +2,6 @@ import type { QueryNode, FilterType, FilterNode, TextNode } from "./types"
 
 const FILTER_TYPES: FilterType[] = ["from", "with", "in", "type", "status", "after", "before"]
 
-/**
- * Parses a query string into an array of query nodes.
- *
- * Filter patterns recognized:
- * - from:@user → filter node
- * - with:@user → filter node
- * - in:#channel → filter node
- * - in:@user → filter node (DM)
- * - is:type → filter node (stream type)
- * - type:type → filter node (alias for is:)
- * - status:active → filter node (archive status)
- * - after:date → filter node
- * - before:date → filter node
- *
- * Non-filter patterns:
- * - @user (standalone) → text node (search term, not filter)
- * - #channel (standalone) → text node (search term, not filter)
- * - "quoted text" → text node with isQuoted=true
- * - plain text → text node
- *
- * Special handling:
- * - Leading "?" is stripped (search mode prefix)
- * - Multiple consecutive spaces are collapsed
- */
 export function parse(input: string): QueryNode[] {
   let normalized = input.trim()
   if (normalized.startsWith("?")) {
@@ -49,10 +25,6 @@ export function parse(input: string): QueryNode[] {
   return nodes
 }
 
-/**
- * Tokenizes a query string into individual tokens.
- * Handles quoted strings as single tokens.
- */
 function tokenize(input: string): string[] {
   const tokens: string[] = []
   let current = ""
@@ -67,7 +39,6 @@ function tokenize(input: string): string[] {
         current = ""
         inQuotes = false
       } else {
-        // Start of quoted string - save any accumulated non-quoted content first
         if (current.trim()) {
           tokens.push(...current.trim().split(/\s+/))
         }
@@ -86,7 +57,6 @@ function tokenize(input: string): string[] {
 
   if (current.trim()) {
     if (inQuotes) {
-      // Unclosed quote - treat as regular tokens
       tokens.push(...current.trim().split(/\s+/))
     } else {
       tokens.push(current.trim())
@@ -96,9 +66,6 @@ function tokenize(input: string): string[] {
   return tokens
 }
 
-/**
- * Parses a single token into a query node.
- */
 function parseToken(token: string): QueryNode | null {
   if (!token) {
     return null
@@ -119,7 +86,6 @@ function parseToken(token: string): QueryNode | null {
     }
   }
 
-  // Handle is: as primary for type filter
   if (token.startsWith("is:")) {
     const value = token.slice(3)
     if (value) {
@@ -127,6 +93,5 @@ function parseToken(token: string): QueryNode | null {
     }
   }
 
-  // Everything else is plain text (including standalone @mentions and #channels)
   return { type: "text", text: token } as TextNode
 }

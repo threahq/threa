@@ -5,7 +5,6 @@ import type { Pool } from "pg"
 import { THREA_MIGRATION_DIRS } from "../../src/db/migrations"
 import { setupIsolatedTestDatabase } from "./setup"
 
-/** Keys re-keyed to lead with workspace_id under their original names, each pinned to its final definition. */
 const CONTRACTED_KEYS: Record<string, { primary: boolean; def: string }> = {
   streams_pkey: {
     primary: true,
@@ -193,7 +192,6 @@ const CONTRACTED_KEYS: Record<string, { primary: boolean; def: string }> = {
   },
 }
 
-/** Unique keys that stay without a leading workspace_id, each with its reason. */
 const EXEMPT_KEYS: Record<string, string> = {
   access_log_pkey: "partition key carries occurred_at; ids are generated locally (accessLogId)",
   agent_session_steps_client_step_id_key: "keyed by session id; sessions are created locally, never copied",
@@ -295,7 +293,6 @@ describe("workspace-leading keys", () => {
     const migrationFile = MIGRATION_FILES.find((file) => file.endsWith(STREAM_MEMBERS_MIGRATION_SUFFIX))
     expect(migrationFile).toBeDefined()
     const migrationSql = readFileSync(migrationFile!, "utf8")
-    // The 5s value is pinned by the test above; waiting it out here only proves Postgres keeps time.
     const shortTimeoutSql = migrationSql.replace(LOCK_TIMEOUT_LINE, "SET LOCAL lock_timeout = '200ms';")
     await pool.query(`
       ALTER TABLE stream_members DROP CONSTRAINT stream_members_pkey;

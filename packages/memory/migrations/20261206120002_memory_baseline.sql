@@ -1,6 +1,3 @@
--- Memory's tables as Threa's legacy migrations leave them. Every host runs this file. On Threa it changes nothing:
--- each statement is guarded by name, so it neither recreates nor redefines an object that already exists.
--- schema-agreement.test.ts holds the result equal to Threa's; migration-idempotency.test.ts holds it a no-op there.
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -152,8 +149,6 @@ CREATE TABLE IF NOT EXISTS message_conversation_state (
     CONSTRAINT message_conversation_state_pkey PRIMARY KEY (workspace_id, message_id)
 );
 
--- CREATE INDEX IF NOT EXISTS takes a ShareLock on its table before it checks the name, which would queue every write
--- to these tables on a live database behind this file's transaction. The to_regclass guard takes no lock.
 DO $baseline$
 BEGIN
   IF to_regclass('public.idx_conversations_embedding') IS NULL THEN

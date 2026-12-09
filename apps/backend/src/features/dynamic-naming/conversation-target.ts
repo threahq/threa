@@ -92,7 +92,6 @@ export class DynamicNamingConversationTarget implements DynamicNamingTargetAdapt
       const stream = await StreamRepository.findById(client, target.workspaceId, stored.streamId)
       if (!stream || stream.type === StreamTypes.SCRATCHPAD || stream.type === StreamTypes.ASIDE) return null
       if (await E2eStreamsRepository.isE2eStream(client, target.workspaceId, stored.streamId)) return null
-      // A shared channel's titles cross to its partner, so they come from what the partner can read.
       const sharedTree = await findSharedTree(client, target.workspaceId, stream.id)
       const [conversation] = await viewConversationsAsPartner(client, target.workspaceId, sharedTree, [stored])
       const byId = await MessageRepository.findByIds(client, target.workspaceId, stored.messageIds)
@@ -126,7 +125,6 @@ export class DynamicNamingConversationTarget implements DynamicNamingTargetAdapt
     })
     if (!fetched || fetched.messages.length === 0) return null
 
-    // A shared channel's partner sees no previews; the host fetched them, some with its own integrations.
     const linkPreviewProcessing = fetched.sharedRootStreamId
       ? null
       : awaitLinkPreviewProcessing(this.pool, target.workspaceId, fetched.messages)

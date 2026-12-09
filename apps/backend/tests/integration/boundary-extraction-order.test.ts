@@ -1,8 +1,3 @@
-/**
- * A root stream's messages are placed one at a time, in written order, through the real outbox handler, queue and
- * worker; different root streams do not wait for each other. Real schema (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
 import { Pool } from "pg"
 import {
@@ -34,7 +29,6 @@ import { sql } from "../../src/db"
 import { JobQueues, type JobDataMap } from "../../src/lib/queue"
 import { userId, workspaceId, streamId } from "../../src/lib/id"
 
-/** Stands in for model latency, so placements that overlap would be seen overlapping. */
 const PLACEMENT_MS = 25
 
 class RecordingExtractor implements BoundaryExtractor {
@@ -119,10 +113,6 @@ describe("boundary extraction order", () => {
     return sent.message.id
   }
 
-  /**
-   * A waiting message sleeps the production ten minutes unless `waitFallbackMs` shortens it, so a line that moves
-   * within a test's timeout moved because each message woke the next.
-   */
   const startQueue = (options: { maxRetries?: number; waitFallbackMs?: number } = {}) => {
     jobQueue = new QueueManager<JobDataMap>({
       pool,
@@ -208,7 +198,6 @@ describe("boundary extraction order", () => {
 
     eventService = new EventService(pool, createConversationAssigner(memoryHost))
     extractor = new RecordingExtractor()
-    // Jobs land in the shared queue table; whichever started manager claims them.
     sender = new QueueManager<JobDataMap>({
       pool,
       queueRepository: QueueRepository,
@@ -300,7 +289,6 @@ describe("boundary extraction order", () => {
     const releaseNext = extractor.hold(next)
     await enqueueWritten()
 
-    // A dead head wakes nobody: the next message finds the line clear when its own sleep ends.
     startQueue({ maxRetries: 2, waitFallbackMs: 20 })
     await until(() => extractor.log.includes(`start ${next}`), "the next message to start once the head is dead")
     const lineWhilePlacingNext = await line()
@@ -335,7 +323,6 @@ describe("boundary extraction order", () => {
       WHERE workspace_id = ${testWorkspaceId} AND message_id = ${head}
     `)
     const service = new BoundaryExtractionService(pool, extractor, memoryHost)
-    // Holds the head's row the way a turn check does.
     const checking = await pool.connect()
     await checking.query("BEGIN")
     await checking.query(sql`
@@ -359,7 +346,6 @@ describe("boundary extraction order", () => {
     }, "the departure to wait on the head's row")
     const joined = await send(channelA, "Joins while the head is leaving")
     await enqueueWritten()
-    // As its own turn check leaves it: asleep for the fallback.
     await pool.query(sql`
       UPDATE queue_messages SET process_after = NOW() + INTERVAL '10 minutes'
       WHERE workspace_id = ${testWorkspaceId} AND payload->>'messageId' = ${joined}

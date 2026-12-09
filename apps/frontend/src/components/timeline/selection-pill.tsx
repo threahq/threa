@@ -15,41 +15,14 @@ import {
 } from "./selection-pill-placement"
 
 interface SelectionPillProps {
-  /** The selection to act on, or null when there is nothing selected. */
   range: Range | null
-  /** Scrollable region the pill stays inside and follows. */
   viewportRef: RefObject<HTMLElement | null>
-  /**
-   * The sheet the pill renders into. An element, not a ref: vaul swaps the
-   * content node across its open transition, and a ref read in an effect keeps
-   * whichever node happened to be mounted when that effect last ran.
-   */
   portalHost: HTMLElement | null
-  /**
-   * Raised while a finger is on the pill. A press on it is a press outside the
-   * selection, which Chrome collapses, and a drag on it drags a new one; either
-   * would tear the pill down between its own pointerup and click. While this is
-   * true the owner keeps the selection it already read, and repairs it after.
-   */
   onInteractingChange: (interacting: boolean) => void
   onQuote: () => void
   onShare?: () => void
 }
 
-/**
- * Floating Quote / Share controls for a touch selection, anchored below the
- * selection and draggable to a spot of the reader's choosing.
- *
- * Placement lives in `selection-pill-placement.ts`; this owns the measuring,
- * the drag, and the portal.
- *
- * It renders inside the sheet, not into `document.body`. A modal sheet sets
- * `pointer-events: none` on the body and `aria-hidden` on everything outside
- * itself, so a pill parked next to it would be both untappable and invisible to
- * a screen reader. Placement is computed in client coordinates and converted to
- * the sheet's box at render, because the sheet animates with a transform and so
- * is the containing block for anything positioned inside it.
- */
 export function SelectionPill({
   range,
   viewportRef,
@@ -61,8 +34,6 @@ export function SelectionPill({
   const pillRef = useRef<HTMLDivElement>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const [origin, setOrigin] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
-  // Where the reader dragged it, in client coords. Deliberately not persisted:
-  // opening the view is a fresh read, so the pill starts back at the selection.
   const parkedRef = useRef<{ top: number; left: number } | null>(null)
   const geomRef = useRef<{ bounds: Box; size: Size; auto: Placement } | null>(null)
   const dragRef = useRef<{
@@ -122,8 +93,6 @@ export function SelectionPill({
     measure()
   }, [measure, dragging])
 
-  // Drop lands the offset back into `top`/`left`, so the transform that carried
-  // the drag is cleared in the same commit and the pill never jumps.
   useLayoutEffect(() => {
     if (dragging || !pillRef.current) return
     pillRef.current.style.transform = ""
@@ -155,8 +124,6 @@ export function SelectionPill({
   const handleGripDown = useCallback(
     (event: React.PointerEvent<HTMLSpanElement>) => {
       if (!placement || dragRef.current) return
-      // Capture alone only redirects pointer events; the press would still start
-      // a native drag-select over the text underneath and swallow the moves.
       event.preventDefault()
       event.currentTarget.setPointerCapture(event.pointerId)
       dragRef.current = {
@@ -189,9 +156,6 @@ export function SelectionPill({
       )
       drag.point = { top: next.top, left: next.left }
 
-      // The whole drag is one compositor property on one node. Re-rendering per
-      // move, or writing `top`/`left`, would put React and a layout pass in the
-      // way of every frame, which is what made this feel like it stuttered.
       cancelAnimationFrame(drag.frame)
       drag.frame = requestAnimationFrame(() => {
         const el = pillRef.current
@@ -208,14 +172,8 @@ export function SelectionPill({
       if (drag && drag.id !== event.pointerId) return
       dragRef.current = null
       const geom = geomRef.current
-      // A cancel is the OS taking the gesture away, not a drop, so it reverts
-      // to where the pill was rather than parking it under the last finger
-      // position. The park is recorded before the guard drops, because dropping
-      // it restores the selection and that re-measures against `parkedRef`.
       if (drag && !cancelled && dragging && geom) {
         cancelAnimationFrame(drag.frame)
-        // Dropped back where it would have gone on its own: read that as "stop
-        // parking me" rather than as a park that happens to match this selection.
         const distance = Math.hypot(drag.point.left - geom.auto.left, drag.point.top - geom.auto.top)
         if (distance <= REATTACH_SNAP_PX) {
           parkedRef.current = null
@@ -248,15 +206,10 @@ export function SelectionPill({
       role="toolbar"
       aria-label="Selection actions"
       data-testid="selection-pill"
-      // The sheet only ignores a press when there is highlighted text, and a
-      // press on the pill is exactly what collapses the highlight. Without this
-      // a downward drag on the pill drags the sheet down and dismisses it.
       data-vaul-no-drag
       className={cn(
         "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-full",
         "border border-border bg-popover/95 shadow-lg backdrop-blur-sm",
-        // Named, not bare: a lone `duration-*` transitions `all`, which puts
-        // `top`, `left` and the drag transform on the same curve.
         "transition-opacity duration-100",
         dragging && "cursor-grabbing will-change-transform",
         placement ? "opacity-100" : "pointer-events-none opacity-0"

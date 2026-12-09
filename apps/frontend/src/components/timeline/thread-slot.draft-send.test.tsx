@@ -63,13 +63,6 @@ beforeEach(async () => {
   await db.pendingOperations.clear()
 })
 
-/**
- * The in-stream slot wired to the real drafts registry, with the two halves of a
- * draft send driven separately: "reply landed" is what `queueDraftMessage` does
- * (optimistic replyCount + threadId on the anchor), "resolve" is the real
- * `resolveLoadedDraft` the composer calls. Order between them is the thing under
- * test.
- */
 function SendHarness() {
   const [replyLanded, setReplyLanded] = useState(false)
   const draft = useThreadDraft(workspaceId, anchorId, replyLanded ? threadId : undefined)
@@ -105,8 +98,6 @@ describe("thread draft send transition", () => {
     )
     const host = screen.getByTestId("slot-host")
     await waitFor(() => expect(screen.getByText("typed but unsent")).toBeInTheDocument())
-    // Past the slot's 300ms hydration grace, so a genuine visible flip WOULD
-    // animate — otherwise the animation assertion below proves nothing.
     await new Promise((resolve) => setTimeout(resolve, 350))
     const slotBeforeSend = host.firstChild
     expect(slotBeforeSend).not.toBeNull()
@@ -149,10 +140,6 @@ describe("thread draft send transition", () => {
     const draftId = (await db.composerLoaded.get([workspaceId, scope]))?.draftId
     expect(draftId).toBeTruthy()
 
-    // Promotion wins the race: promoteDraft's rescope moves the row AND its
-    // loaded pointer onto the real thread's scope before the send's resolve
-    // reads them. A pointer-only resolve at the old scope would then no-op,
-    // leaving the sent draft alive — rendered as a false "Draft" chip.
     await rescopeScopeDrafts(workspaceId, scope, `stream:${threadId}`)
     expect((await db.drafts.get(draftId!))?.scope).toBe(`stream:${threadId}`)
 

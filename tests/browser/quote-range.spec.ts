@@ -1,14 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import { createChannel, expectApiOk, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * E2E coverage for quoting part of a message. The contract the plan sets:
- * a selection-driven quote is pinned to the revision the reader saw and to the
- * span they highlighted, and the stored snippet is the formatted slice of that
- * span — not the flat string the DOM handed us. Legacy quotes, which carry no
- * pin, must keep working: the server locates their snippet and pins them.
- */
-
 interface QuoteAttrs {
   messageId: string
   snippet: string
@@ -32,10 +24,6 @@ async function sendMessage(page: Page, content: unknown[], contentMarkdown: stri
   return body.message?.id ?? ""
 }
 
-/**
- * Send a message whose body carries a bold run, so a selection that starts
- * inside the mark and ends outside it exercises a real slice.
- */
 function sendBoldMessage(page: Page, prefix: string, bold: string, suffix: string): Promise<string> {
   const paragraph = {
     type: "paragraph",
@@ -57,12 +45,6 @@ interface SelectionEnd {
   text: string
 }
 
-/**
- * Put the browser's selection from the start of `from.text` through the end of
- * `to.text`, each found in its message's rendered body. Driven in the page
- * because the quote toolbar reads `window.getSelection()`, which Playwright's
- * own APIs cannot set.
- */
 async function selectAcross(page: Page, from: SelectionEnd, to: SelectionEnd): Promise<void> {
   await page.evaluate(
     ({ from, to }) => {
@@ -92,12 +74,6 @@ async function selectAcross(page: Page, from: SelectionEnd, to: SelectionEnd): P
   )
 }
 
-/**
- * The quote node stored on the message whose body contains `marker`.
- *
- * Polled: the row is on screen as soon as it renders optimistically, which is
- * before the server has the event, so a single read races the send.
- */
 async function storedQuoteAttrs(page: Page, marker: string): Promise<QuoteAttrs> {
   const { workspaceId, streamId } = workspaceAndStream(page)
 
@@ -142,7 +118,6 @@ test.describe("Quote by range", () => {
     const sourceId = await sendBoldMessage(page, `${sourceText} is `, "blocked", " until friday")
     await expect(mainMessageRow(page, sourceText)).toBeVisible({ timeout: 10000 })
 
-    // Keep the app in mouse mode — the floating quote button is mouse-only.
     await page.mouse.move(10, 10)
     await selectAcross(page, { messageId: sourceId, text: "blocked" }, { messageId: sourceId, text: " until" })
 
@@ -150,7 +125,6 @@ test.describe("Quote by range", () => {
     await expect(quoteButton).toBeVisible({ timeout: 10000 })
     await quoteButton.click()
 
-    // The composer chip shows the slice, stripped to inline text (INV-60).
     const composer = page.locator("[contenteditable='true']").first()
     const chip = composer.locator("[data-type='quote-reply']")
     await expect(chip).toHaveCount(1, { timeout: 10000 })
@@ -169,11 +143,9 @@ test.describe("Quote by range", () => {
     expect(attrs.version).toBe(1)
     expect(attrs.range).not.toBeNull()
     expect(attrs.range!.to).toBeGreaterThan(attrs.range!.from)
-    // The span, formatted — a flat DOM string would have lost the bold run.
     expect(attrs.snippet).toContain("**blocked**")
     expect(attrs.snippet).not.toContain("friday")
 
-    // Rendered back into the timeline as a quote card carrying the bold word.
     const quotedRow = mainMessageRow(page, marker)
     await expect(quotedRow.locator("strong").filter({ hasText: "blocked" })).toBeVisible()
   })

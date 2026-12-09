@@ -7,8 +7,10 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
 } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { getVisibleBuiltInAgentConfig } from "./built-in-agents"
 import type { PersonaCaller, PersonaConfigService } from "./persona-config-service"
 import type { AvatarService } from "../workspaces"
@@ -34,17 +36,9 @@ const restoreRevisionSchema = z.object({
 const forkPersonaSchema = z.object({
   sourcePersonaId: z.string().min(1).nullable(),
   name: z.string().min(1).max(PERSONA_NAME_MAX_CHARS),
-  // A workspace fork is admin-only; a personal fork lands owned by the caller
-  // (user-scoped-personas). Defaults to workspace so existing callers are
-  // unchanged.
   scope: z.enum(["workspace", "personal"]).default("workspace"),
 })
 
-/**
- * The persona caller, admin by the same rule as `requireWorkspacePermission`'s session branch, so the
- * plain `authed` persona routes treat non-admins on built-in and workspace rows as the gated routes
- * would (user-scoped-personas). Persona routes are session-only.
- */
 function resolveCaller(req: Request): PersonaCaller {
   return { userId: req.user!.id, isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN) }
 }
@@ -78,14 +72,6 @@ function overrideConflict(current: unknown): HttpError {
   })
 }
 
-/**
- * HTTP surface for persona config editing (roadmap 7.1/7.2, user-scoped-
- * personas). The list is member-visible. The built-in override write stays
- * admin-gated at the route layer; every other lifecycle route is plain `authed`
- * and authorized per-persona in the service (admin for built-in/workspace rows,
- * owner for personal rows) via the `caller` this surface resolves. An id that
- * resolves to no persona the caller may edit is a 404.
- */
 export function createPersonaConfigHandlers({ personaConfigService, avatarService }: Dependencies) {
   return {
     async list(req: Request, res: Response) {
@@ -118,9 +104,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json({ persona: result.persona, updatedAt: result.updatedAt })
     },
 
-    // Fork a source persona into a new custom or personal persona. The service
-    // authorizes by scope (workspace fork → admin; personal fork → any member),
-    // so no route-level admin gate.
     async create(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
 
@@ -136,8 +119,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.status(201).json({ persona })
     },
 
-    // Full-field update of a CUSTOM persona (admin). A built-in id 400s
-    // (PERSONA_NOT_CUSTOM) inside the service; an unknown id 404s.
     async update(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -172,9 +153,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json({ persona })
     },
 
-    // Authorization lives in the service (authorizeEditableOr404): an admin sees
-    // workspace-archived ∪ their own archived personal personas; a non-admin only
-    // their own (user-scoped-personas).
     async listArchived(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personas = await personaConfigService.listArchived(workspaceId, resolveCaller(req))
@@ -234,14 +212,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json(result)
     },
 
-    /**
-     * POST /api/workspaces/:workspaceId/personas/:personaId/avatar
-     *
-     * Custom personas only (a built-in id 400s PERSONA_NOT_CUSTOM inside the
-     * service). Mirrors the bot avatar flow: process the image OUTSIDE the DB txn
-     * (INV-41), then commit the pointer + broadcast in one txn, cleaning up old
-     * files after commit and orphaned processed files on failure.
-     */
     async uploadAvatar(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -261,8 +231,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       await avatarService.uploadImages(basePath, images)
       avatarService.deleteRawFile(rawS3Key)
 
-      // On any write failure (not a custom, gone, concurrent change), clean up the
-      // just-uploaded processed images so they don't leak.
       let result
       try {
         result = await personaConfigService.setCustomAvatar(workspaceId, personaId, basePath, caller)
@@ -277,15 +245,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json({ persona: result.persona, updatedAt: result.updatedAt })
     },
 
-    /**
-     * POST /api/workspaces/:workspaceId/personas/:personaId/attachments
-     *
-     * Bind an already-uploaded workspace attachment as persona context knowledge
-     * (persona-context-attachments). JSON `{ attachmentId }` — the bytes reached S3
-     * through the shared composer upload transport (reserve → content), so this is
-     * the persona-ness step only, one upload path (INV-35/37). Custom/personal
-     * personas only (a built-in id 400s PERSONA_NOT_CUSTOM in the service).
-     */
     async bindAttachment(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -301,16 +260,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.status(201).json({ attachment })
     },
 
-    /**
-     * POST /api/workspaces/:workspaceId/personas/:personaId/attachments/from-existing
-     *
-     * Attach an EXISTING workspace file to a persona as context knowledge by
-     * COPYING it (knowledge-by-reference). JSON `{ sourceAttachmentId }` — the
-     * caller picks a file they can already read; the service copies its bytes +
-     * extraction into a fresh persona-owned row (copy-on-attach). Custom/personal
-     * personas only. The service authorizes and returns structured errors
-     * (404 unreadable/missing source, 400 ineligible source, 400 cap reached).
-     */
     async attachFromExisting(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -326,7 +275,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.status(201).json({ attachment })
     },
 
-    /** DELETE /api/workspaces/:workspaceId/personas/:personaId/attachments/:attachmentId */
     async deleteAttachment(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -336,7 +284,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.status(204).end()
     },
 
-    /** DELETE /api/workspaces/:workspaceId/personas/:personaId/avatar */
     async removeAvatar(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!
@@ -348,12 +295,6 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json({ persona: result.persona, updatedAt: result.updatedAt })
     },
 
-    /**
-     * GET /api/workspaces/:workspaceId/personas/:personaId/avatar/:file
-     *
-     * Unauthenticated by path (S3 keys carry unguessable ULIDs, matching the bot
-     * avatar serve). Immutable cache — a new upload mints a new timestamped key.
-     */
     async serveAvatarFile(req: Request, res: Response) {
       const { workspaceId, personaId, file } = req.params
       if (!workspaceId || !personaId || !file) {
@@ -374,7 +315,8 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
           }
         })
         stream.pipe(res)
-      } catch {
+      } catch (err) {
+        if (!isMissingObjectError(err)) logger.error({ err, workspaceId, file }, "Avatar file could not be opened")
         return res.status(404).end()
       }
     },

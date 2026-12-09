@@ -3,7 +3,6 @@ import type { MemoryHost } from "@threahq/memory"
 import type { MemoryMode, Visibility } from "@threahq/types"
 import type { ContainerKind } from "../ingest/repository"
 
-/** A dm or group dm has no name, so it is shown by its members; this many is enough to tell one from another. */
 export const MEMBER_NAMES_CAP = 8
 
 export interface Channel {
@@ -27,6 +26,7 @@ interface ChannelRow {
 }
 
 function columns(workspaceId: string, userId: string) {
+  // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: member names label a DM or scratchpad
   return sql`
     s.id, r.container_kind AS kind, s.display_name AS name, s.visibility, r.external, s.memory_mode,
     CASE WHEN r.container_kind = 'channel' THEN ARRAY[]::text[] ELSE ARRAY(
@@ -53,7 +53,6 @@ function toChannel(row: ChannelRow): Channel {
   }
 }
 
-/** Ingested containers, each read under the host's record access rule: a member, or anyone for a public one. */
 export const ChannelRepository = {
   async listAccessible(
     db: Querier,
@@ -72,7 +71,6 @@ export const ChannelRepository = {
     return result.rows.map(toChannel)
   },
 
-  /** `null` when the container does not exist or the user cannot access it. */
   async setMemoryMode(
     db: Querier,
     access: MemoryHost["access"],

@@ -96,9 +96,6 @@ afterEach(() => {
 
 describe("MemoExplorerService.update (roadmap 6.1)", () => {
   beforeEach(() => {
-    // The stemmer is detected from the memo read under lock inside the write
-    // transaction; the race that lock closes is covered against real rows in
-    // tests/integration/memo-attachment-search-config.
     spyOn(MemoRepository, "findByIdForUpdate").mockResolvedValue(fakeMemo())
   })
 

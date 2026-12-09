@@ -43,14 +43,12 @@ describe("MemoCapturedEvent", () => {
     })
 
     expect(screen.getByText(/Saved to memory:/)).toBeInTheDocument()
-    // Titles are buttons (open the preview), not links away to the explorer.
     expect(screen.queryByRole("link", { name: "Use prefixed ULIDs" })).toBeNull()
     const trigger = screen.getByRole("button", { name: "Use prefixed ULIDs" })
     expect(trigger).toHaveAttribute("aria-haspopup", "dialog")
 
     await user.click(trigger)
 
-    // The preview dialog opens in place; its footer offers the explorer link.
     const explorerLink = await waitFor(() => screen.getByRole("link", { name: /Open in memory/i }))
     expect(explorerLink).toHaveAttribute("href", "/w/ws_1/memory?memo=memo_1")
   })

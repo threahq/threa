@@ -2,30 +2,14 @@ import { Pool, PoolClient } from "pg"
 import { OUTBOX_CHANNEL } from "./repository"
 import { logger } from "../logger"
 
-/**
- * Interface for outbox event handlers.
- * Handlers are opaque to the dispatcher - it just calls handle() on notifications.
- */
 export interface OutboxHandler {
   readonly listenerId: string
   handle(): void
 }
 
 export interface OutboxDispatcherConfig {
-  /**
-   * Pool for LISTEN connections (held indefinitely).
-   * Should be a dedicated pool to avoid starving transactional work.
-   */
   listenPool: Pool
-  /**
-   * Interval for fallback polling in milliseconds.
-   * Ensures events are processed even if NOTIFY is missed.
-   */
   fallbackPollMs?: number
-  /**
-   * Interval for keepalive queries in milliseconds.
-   * Detects stale LISTEN connections.
-   */
   keepaliveMs?: number
 }
 
@@ -34,35 +18,6 @@ const DEFAULT_CONFIG = {
   keepaliveMs: 30000,
 }
 
-/**
- * Dispatches outbox notifications to registered handlers.
- *
- * This is a simple fan-out mechanism:
- * - Single LISTEN connection per worker process
- * - On NOTIFY -> calls handle() on all registered handlers
- * - Fallback polling ensures delivery even if NOTIFY is missed
- *
- * The dispatcher is intentionally "dumb" - it doesn't know about:
- * - Cursors
- * - Event types
- * - What handlers do with events
- * - Debouncing (handlers manage their own)
- *
- * Each handler is responsible for:
- * - Claiming its cursor lock
- * - Fetching and processing events
- * - Debouncing rapid notifications if needed
- *
- * @example
- * ```ts
- * const dispatcher = new OutboxDispatcher({ listenPool: pools.listen })
- *
- * dispatcher.register(new NamingHandler(pools.main, jobQueue))
- * dispatcher.register(new BroadcastHandler(pools.main, io))
- *
- * await dispatcher.start()
- * ```
- */
 export class OutboxDispatcher {
   private listenPool: Pool
   private fallbackPollMs: number
@@ -81,10 +36,6 @@ export class OutboxDispatcher {
     this.keepaliveMs = config.keepaliveMs ?? DEFAULT_CONFIG.keepaliveMs
   }
 
-  /**
-   * Registers a handler to receive notifications.
-   * Must be called before start().
-   */
   register(handler: OutboxHandler): void {
     if (this.running) {
       throw new Error("Cannot register handlers after dispatcher has started")
@@ -140,7 +91,7 @@ export class OutboxDispatcher {
       try {
         await this.listenClient.query(`UNLISTEN ${OUTBOX_CHANNEL}`)
       } catch {
-        // Ignore - cleanup will release the client anyway
+        // INV-11-allow: cleanup releases the listen client whether or not UNLISTEN landed
       }
     }
 
@@ -162,9 +113,7 @@ export class OutboxDispatcher {
     if (this.listenClient) {
       try {
         this.listenClient.release()
-      } catch {
-        // Ignore errors during cleanup
-      }
+      } catch {}
       this.listenClient = null
     }
   }
@@ -178,7 +127,6 @@ export class OutboxDispatcher {
       })
 
       this.listenClient.on("error", (err: Error) => {
-        // Ignore errors during shutdown
         if (!this.running) return
         logger.error({ err }, "LISTEN client error, reconnecting...")
         this.reconnectListener()
@@ -204,7 +152,6 @@ export class OutboxDispatcher {
       try {
         await this.listenClient.query("SELECT 1")
       } catch (err) {
-        // Error will trigger the client's error handler
         logger.debug({ err }, "Keepalive query failed")
       }
     }, this.keepaliveMs)
@@ -219,9 +166,7 @@ export class OutboxDispatcher {
     if (this.listenClient) {
       try {
         this.listenClient.release()
-      } catch {
-        // Ignore
-      }
+      } catch {}
       this.listenClient = null
     }
 
@@ -238,9 +183,6 @@ export class OutboxDispatcher {
     }, 1000)
   }
 
-  /**
-   * Fallback polling ensures events are processed even if NOTIFY is missed.
-   */
   private startFallbackPoll(): void {
     this.fallbackTimer = setTimeout(() => {
       if (!this.running) return
@@ -253,16 +195,11 @@ export class OutboxDispatcher {
     }, this.fallbackPollMs)
   }
 
-  /**
-   * Notify all registered handlers.
-   * Handlers are called fire-and-forget - errors are their responsibility.
-   */
   private notifyHandlers(): void {
     for (const handler of this.handlers) {
       try {
         handler.handle()
       } catch (err) {
-        // Log but continue - one handler failing shouldn't stop others
         logger.error({ err, listenerId: handler.listenerId }, "Handler.handle() threw synchronously")
       }
     }

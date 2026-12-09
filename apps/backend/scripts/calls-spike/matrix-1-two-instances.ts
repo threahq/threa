@@ -1,15 +1,3 @@
-/**
- * Matrix 1 — a call spanning sockets on TWO backend instances.
- *
- * userA's `/calls` socket lives on instance A, userB's on instance B (distinct
- * processes, one shared DB). Exit criteria: join / state / leave fan-out reaches
- * the socket on the OTHER instance (proving the socket.io Postgres adapter carries
- * the roster cross-instance), and a participant removal evicts the removed user's
- * endpoint + hides them from the roster the surviving instance broadcasts.
- *
- * Knob: CALLS_SPIKE_DB_URL. Two backend instances are spawned on free ports.
- */
-
 import {
   preflight,
   makePool,
@@ -50,7 +38,6 @@ async function run() {
     wsId = ctx.workspaceId
     const [a, b] = ctx.users
 
-    // Create the call (REST-style start admits A); A then binds its socket on instance A.
     const start = await svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: a.id, mode: "video" })
     const callId = start.call.id
 
@@ -63,7 +50,6 @@ async function run() {
     const joinA = await sockA.join({ workspaceId: wsId, callId, mediaIncarnation: "incA" })
     if (!joinA.ok) throw new Error(`A join failed: ${joinA.code}`)
 
-    // B joins on instance B → its roster broadcast must reach A's socket cross-instance.
     const t0 = Date.now()
     const joinB = await sockB.join({ workspaceId: wsId, callId, mediaIncarnation: "incB" })
     if (!joinB.ok) throw new Error(`B join failed: ${joinB.code}`)
@@ -75,7 +61,6 @@ async function run() {
       detail: `roster=${crossJoin.roster.map((r) => r.userId).join(",")}`,
     })
 
-    // State fan-out: A mutes on instance A → B (instance B) sees A muted.
     const stateAck = await sockA.state({ muted: true })
     const crossState = await sockB.waitRoster(
       (e) => e.roster.find((r) => r.userId === a.id)?.mediaState?.muted === true
@@ -86,7 +71,6 @@ async function run() {
       detail: `stateAck=${stateAck.ok}`,
     })
 
-    // Leave fan-out: B leaves on instance B → A (instance A) sees B gone.
     await sockB.leave()
     const crossLeave = await sockA.waitRoster((e) => rosterUserCount(e) === 1 && !hasUser(e, b.id))
     checks.push({
@@ -95,12 +79,9 @@ async function run() {
       detail: `roster=${crossLeave.roster.map((r) => r.userId).join(",")}`,
     })
 
-    // Cross-instance removal: B rejoins on instance B, A removes B (via the service, as
-    // a future host-control path would). B's endpoint must close and the roster the
-    // surviving instance broadcasts must drop B — B's own socket observes its eviction.
     const rejoinB = await sockB.join({ workspaceId: wsId, callId, mediaIncarnation: "incB2" })
     if (!rejoinB.ok) throw new Error(`B rejoin failed: ${rejoinB.code}`)
-    await sockA.waitRoster((e) => rosterUserCount(e) === 2) // ensure rejoin settled
+    await sockA.waitRoster((e) => rosterUserCount(e) === 2)
     sockB.rosters.length = 0
 
     await svc.removeParticipant({ workspaceId: wsId, callId, byUserId: a.id, targetUserId: b.id })
@@ -119,8 +100,6 @@ async function run() {
       detail: `bStatus=${removedRow.rows[0]?.status} bLiveEndpoints=${bLiveEndpoints.rows[0]?.n}`,
     })
 
-    // Trigger a fresh roster broadcast from instance A (A toggles mute); B's socket,
-    // still in the call room on instance B, must receive a roster that no longer lists B.
     await sockA.state({ muted: false })
     const evict = await sockB.waitRoster((e) => !hasUser(e, b.id))
     checks.push({

@@ -1,18 +1,5 @@
-/**
- * LaTeX extraction for the markdown renderer.
- *
- * Math is lifted out of the source *before* CommonMark parses it and replaced
- * with an opaque token, because a TeX body is not markdown: `\{`, `\\` and `\%`
- * are escapes the parser eats, `a*b*c` is emphasis that splits the run in two,
- * and `\[` is an escaped bracket that disappears entirely. The renderer splits
- * the tokens back out after parsing, so the TeX KaTeX receives is byte-for-byte
- * what the author wrote.
- */
-
-/** Private-use codepoints: never valid in markdown source, inert to CommonMark. */
 const TOKEN_OPEN = ""
 const TOKEN_CLOSE = ""
-/** Base64's alphabet is inert to CommonMark and GFM everywhere a token can land. */
 const TOKEN = new RegExp(`${TOKEN_OPEN}([DI])([A-Za-z0-9+/=]*)${TOKEN_CLOSE}`, "g")
 
 interface MathToken {
@@ -22,41 +9,18 @@ interface MathToken {
 
 export type MathPart = { text: string } | MathToken
 
-/** A math run located in a plain-text string: `[from, to)` with its TeX body. */
 export interface MathSpanRange extends MathToken {
   from: number
   to: number
 }
 
-/**
- * Math that is nothing but digits and separators is a price or a footnote
- * marker, not an equation: `$5 … $10`, `$1,000` and `\[1\]` are why this exists.
- */
 const NUMERIC_ONLY = /^[\s\d.,]+$/
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
 
-/**
- * Regions whose `$` and `\[` are not delimiters. Code is the obvious one; URLs
- * matter because remark-gfm autolinks bare ones, and `https://x/a$b` next to
- * `https://y/c$d` would otherwise read as one inline equation. A link is
- * protected from its opening bracket, not just its destination: an escaped
- * bracket in the label — `[report\[final\].pdf](attachment:att_1)` — is a
- * `\[…\]` pair, and reading it as display math ate the whole reference.
- */
 const PROTECTED =
   /(?<!\\)\[(?:\\.|[^\]\n])*\]\([^)\n]*\)|\]\([^)\n]*\)|<[A-Za-z][A-Za-z0-9+.-]*:[^>\s]*>|(?:https?|mailto):\S+/g
 
-/**
- * Replace every math run outside code and URLs with a token carrying its TeX.
- *
- * Both delimiter families are recognized: `\(…\)` / `\[…\]`, which is what LLMs
- * emit, and `$…$` / `$$…$$`. Single-`$` math is read under deliberately strict
- * rules, because a chat message is far more likely to be about money than about
- * algebra: the delimiters must hug their content, the closer must not run into a
- * digit, and all-numeric content is rejected. `$5 and $10 total`, `$50-$60`,
- * `$PATH` and `price is $5` all stay literal; `$e^{i\pi}+1=0$` does not.
- */
 export function extractMath(markdown: string): string {
   if (!markdown.includes("$") && !markdown.includes("\\(") && !markdown.includes("\\[")) return markdown
 
@@ -88,8 +52,6 @@ export function extractMath(markdown: string): string {
         continue
       }
     }
-    // One forward pass over the protected matches: re-running exec per character
-    // would rescan the rest of the message every time.
     while (protectedMatch && protectedMatch.index < i) protectedMatch = PROTECTED.exec(markdown)
     if (protectedMatch?.index === i) {
       const end = i + protectedMatch[0].length
@@ -103,15 +65,6 @@ export function extractMath(markdown: string): string {
   return out + tokenize(markdown.slice(plainStart))
 }
 
-/**
- * Split a parsed text run on math tokens, or null when it holds none. The `tex`
- * that comes back is exactly what `extractMath` took out of the source.
- */
-/**
- * A table cell escapes every `|` so the pipe cannot end the cell, and that
- * reaches into the TeX: the source is tokenized before the row is split. Undone
- * here, or `a|b` draws as a norm and gains a backslash on every edit.
- */
 export function unescapeTableCellTex(tex: string): string {
   return tex.replace(/\\\|/g, "|")
 }
@@ -141,15 +94,6 @@ function tokenize(text: string): string {
   return out + text.slice(cursor)
 }
 
-/**
- * Every math run in a plain-text string, in order and non-overlapping. This is
- * the definition `extractMath` tokenizes with, exported so a live preview draws
- * exactly the spans the message will render: one rule for what counts as math,
- * rather than two that drift.
- *
- * The input is text, not markdown - a caller that can hold code or URLs is
- * responsible for excluding them, the way `extractMath` does before tokenizing.
- */
 export function scanMathSpans(text: string): MathSpanRange[] {
   const closers = inlineClosers(text)
   const spans: MathSpanRange[] = []
@@ -168,16 +112,9 @@ export function scanMathSpans(text: string): MathSpanRange[] {
   return spans
 }
 
-/**
- * Every `$` that can close inline math. The test is local to the position, so
- * one pass up front keeps a failed opener from rescanning the rest of the
- * message: prose full of prices is otherwise quadratic (58 kB took 590 ms).
- */
 function inlineClosers(text: string): number[] {
   const closers: number[] = []
   for (let i = 1; i < text.length; i++) {
-    // A closer preceded by whitespace is the *next* price, not the end of math,
-    // and `$50-$60` means both were amounts.
     if (text[i] !== "$" || /\s/.test(text[i - 1])) continue
     const next = text[i + 1]
     if (next && /[\d$]/.test(next)) continue
@@ -218,14 +155,11 @@ function readDisplayMath(text: string, start: number): MathSpanRange | null {
 
 function readInlineMath(text: string, start: number, closer: number): MathSpanRange | null {
   const before = start > 0 ? text[start - 1] : ""
-  // An opener glued to a word is part of that word, not a delimiter.
   if (before && /[\w$\\]/.test(before)) return null
   const after = text[start + 1]
   if (!after || /\s/.test(after) || closer < 0) return null
 
   const tex = text.slice(start + 1, closer)
-  // A `$` inside the body means the opener was a price: in `costs $5 and $x$
-  // here` the real equation starts at the third `$`.
   if (tex.includes("$") || tex.includes("\n\n")) return null
   return accept(start, closer + 1, tex, false)
 }
@@ -248,7 +182,6 @@ function decode(payload: string): string {
   return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))
 }
 
-/** Index just past a fenced block opening at `start`, or null if none opens there. */
 function fenceEnd(markdown: string, start: number): number | null {
   const lineEnd = lineEndAt(markdown, start)
   const open = FENCE_OPEN.exec(markdown.slice(start, lineEnd))
@@ -258,7 +191,7 @@ function fenceEnd(markdown: string, start: number): number | null {
 
   let cursor = lineEnd
   while (cursor < markdown.length) {
-    cursor += 1 // step over the newline that ended the previous line
+    cursor += 1
     const end = lineEndAt(markdown, cursor)
     if (closer.test(markdown.slice(cursor, end))) return end
     cursor = end
@@ -266,11 +199,6 @@ function fenceEnd(markdown: string, start: number): number | null {
   return markdown.length
 }
 
-/**
- * Index just past a code span opening at `start`, or null if it never closes.
- * A blank line ends it unclosed: CommonMark code spans cannot cross one, so a
- * stray backtick must not swallow the paragraphs after it.
- */
 function codeSpanEnd(markdown: string, start: number): number | null {
   let open = start
   while (markdown[open] === "`") open++

@@ -3,9 +3,6 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 
 import { cn } from "@/lib/utils"
 
-// Trimmed shadcn dropdown-menu — backoffice only needs Root/Trigger/Content/
-// Item/Separator. Add more bindings here if a future surface needs them.
-
 const DropdownMenu = DropdownMenuPrimitive.Root
 
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger

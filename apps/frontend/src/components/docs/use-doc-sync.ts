@@ -29,24 +29,17 @@ export type DocSyncView =
       ydoc: Y.Doc
       presence: DocPresence
       flush: () => void
-      /** Acked joins of the doc's room for this session, 0 until the first; a reconnect adds one. */
       joinCount: number
     }
 
 const NO_SESSION_STATUS: DocSyncStatus = { phase: "loading" }
 const noSubscription = () => () => {}
 
-/**
- * One live `Y.Doc` for a doc stream, kept in sync over REST and the doc's room.
- * A rejected edit replaces the doc and its sync: the old doc still holds the
- * dropped bytes, and every later edit built on them would fail as not applicable.
- */
 export function useDocSync(workspaceId: string, docId: string | null): DocSyncView {
   const [generation, setGeneration] = useState(0)
   const [created, setCreated] = useState<DocSession | null>(null)
   const [joinCount, setJoinCount] = useState(0)
   const key = `${workspaceId}:${docId}:${generation}`
-  // The previous doc's session stays in state for the render that switches away from it.
   const session = docId && created?.key === key ? created : null
 
   const socket = useSocket()
@@ -55,7 +48,6 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
   const latestSyncEngine = useLatest(syncEngine)
   const queryClient = useQueryClient()
 
-  // Keyed on the doc alone: a rejected edit's new generation is the same open doc.
   useEffect(() => (docId ? registerOpenDoc(docId) : undefined), [docId])
 
   useEffect(() => {
@@ -66,7 +58,6 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
       docId,
       ydoc,
       kickOperationQueue: () => latestSyncEngine()?.kickOperationQueue(),
-      // A saved edit may add or drop a link to another doc, whose "Linked from" may be open beside this one.
       onSaved: () => void queryClient.invalidateQueries({ queryKey: docKeys.allBacklinks(workspaceId) }),
       onLost: () => {
         toast.error("Your last edits couldn't be kept", {
@@ -87,16 +78,13 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
       docId,
       send: (payload) => latestSocket()?.emit("doc:awareness", payload),
     })
-    // Unload and the back-forward cache never unmount: unsent edits go to the queue, and peers would keep a ghost caret until the 30 s awareness timeout.
     const onPageHide = () => {
       sync.queueUnsent()
       presence.withdraw()
     }
-    // A phone may discard a backgrounded tab without ever firing pagehide.
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") sync.queueUnsent()
     }
-    // The socket can outlive an offline spell, so its reconnect catch-up and flush are not enough.
     const onOnline = () => {
       void sync.catchUp()
       void sync.flush()
@@ -125,7 +113,6 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
     session?.presence.setLocalUser(viewerId && viewerName ? { userId: viewerId, name: viewerName } : null)
   }, [session, viewerId, viewerName])
 
-  // Awareness is unsequenced, so it rides the socket, not the live event source.
   useEffect(() => {
     if (!session || !socket) return
     socket.on("doc:awareness", session.presence.receive)
@@ -143,7 +130,6 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
     }
   }, [session, socket, syncEngine])
 
-  // INV-53: the load may have read the doc before the room join took effect, so catch up once the join is acked; presence re-announces to peers who joined or timed us out meanwhile.
   const reconnectCount = useSocketReconnectCount()
   useEffect(() => {
     if (!session || !socket || !docId) return
@@ -160,7 +146,6 @@ export function useDocSync(workspaceId: string, docId: string | null): DocSyncVi
       .catch((error: unknown) => {
         if (!abortController.signal.aborted) console.warn("Failed to join the doc room", { docId, error })
       })
-    // Never leave the room: Socket.io rooms are not reference-counted, and other subscribers share this one.
     return () => abortController.abort()
   }, [session, socket, workspaceId, docId, reconnectCount])
 

@@ -119,7 +119,6 @@ describe("ConversationService.markRead/markUnread — conversation boundary", ()
     spyOn(ConversationRepository, "findById").mockResolvedValue(
       fakeConversation({ messageIds: ["m1", "m2"], secondaryMessageIds: [] })
     )
-    // Conversation lives under root stream_1.
     spyOn(StreamRepository, "findById").mockResolvedValue({
       id: "stream_1",
       rootStreamId: null,
@@ -129,8 +128,6 @@ describe("ConversationService.markRead/markUnread — conversation boundary", ()
     spyOn(MessageRepository, "findByIds").mockResolvedValue(
       new Map([
         ["m1", fakeMessage("m1", "stream_1", "2026-01-02T00:00:00.000Z")],
-        // Same workspace, but a thread under a DIFFERENT root — foreign to this
-        // conversation even though the workspace matches.
         ["m2", fakeMessage("m2", "thread_other_root", "2026-01-01T00:00:00.000Z")],
       ])
     )

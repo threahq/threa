@@ -31,7 +31,6 @@ beforeAll(async () => {
   ;({ openMirrored, plainDatabase } = mirroredDatabases(sqlite3, owned))
 })
 
-/** The app never reloads a tab on its own; every test asserts on this. */
 let reloadSpy: ReturnType<typeof vi.fn>
 beforeEach(() => {
   reloadSpy = vi.fn()
@@ -50,7 +49,6 @@ const cursor = (key: string, value: string, updatedAt = 1): SyncCursor => ({ key
 
 const never = new Promise<never>(() => {})
 
-/** A tab of a database SQLite already holds, open. */
 async function readWriteSession(options: MirroredOptions = {}) {
   const session = openMirrored(options)
   await session.database.open()
@@ -63,7 +61,6 @@ function freshSqlite(): Database {
   return sqlite
 }
 
-/** A tab booting as the app does: SQLite where it holds the database or this boot imports it, else IndexedDB. */
 function bootTab(
   name: string,
   sqlite: Database,
@@ -91,7 +88,6 @@ function bootTab(
   return { database, coordination, log, close }
 }
 
-/** A tab running on IndexedDB, or one of a build that predates this one: it holds the shared side until it closes. */
 async function tabOnIndexedDb(bus: ReturnType<typeof createBus>) {
   const lock = bus.modeLock()
   await lock.shared()
@@ -99,7 +95,6 @@ async function tabOnIndexedDb(bus: ReturnType<typeof createBus>) {
   return lock
 }
 
-/** What IndexedDB itself holds of `stores`, read without Dexie or SQLite. */
 async function inIndexedDb(name: string, stores: string[]): Promise<Record<string, unknown[]>> {
   const request = indexedDB.open(name)
   const idb = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -136,7 +131,6 @@ function silenceErrors() {
   owned.push(() => spy.mockRestore())
 }
 
-/** Refuses the first readwrite transaction on the mode database, as a full disk would. */
 function refuseModeWrite() {
   const transaction = IDBDatabase.prototype.transaction
   let refusals = 1
@@ -158,7 +152,6 @@ function spyNativeTransactions() {
   return () => spy.mock.calls.length
 }
 
-/** What a database answers for IndexedDB's transaction semantics; IndexedDB itself is the reference. */
 async function transactionSemantics(database: ThreaDatabase) {
   const table = database.syncCursors
   await table.bulkPut([cursor("a", "1"), cursor("b", "1", 2), cursor("c", "1", 9)])
@@ -428,7 +421,6 @@ describe("SQLite storage", () => {
             : next()
         )
         await failed.database.open()
-        // A tab booting meanwhile must not run on SQLite while this one writes IndexedDB.
         const meanwhile = bootTab(name, sqlite, bus)
         await meanwhile.database.open()
         await failed.database.syncCursors.put(cursor("b", "1"))
@@ -598,7 +590,6 @@ describe("SQLite storage", () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
       owner.coordination.die()
       owner.database.close()
-      // The owner's worker dies with its tab, and SQLite rolls back what it left open.
       owner.sqlite.exec("ROLLBACK")
       await inFlight
       await second.database.syncCursors.put(cursor("after", "1"))

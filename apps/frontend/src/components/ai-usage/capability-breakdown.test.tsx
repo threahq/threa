@@ -78,9 +78,6 @@ describe("CapabilityBreakdown", () => {
   })
 
   it("never rounds a real cache hit down to 0%", () => {
-    // The panel window is month-to-date, so the first hits after a prompt is
-    // made cacheable sit against everything billed at full price before them.
-    // "0% cached" there would read as broken when it means "just started".
     const barelyCached: AIUsageByModel[] = [
       {
         model: "provider/big",
@@ -91,7 +88,6 @@ describe("CapabilityBreakdown", () => {
         recordCount: 12,
       },
     ]
-    // The by-model list only renders alongside at least one capability row.
     render(
       <CapabilityBreakdown byFunction={byFunction} byModel={barelyCached} totalCost={totalCost} isLoading={false} />
     )

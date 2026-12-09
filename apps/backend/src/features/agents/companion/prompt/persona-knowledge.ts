@@ -10,22 +10,11 @@ import {
   type PersonaKnowledgePlan,
 } from "./persona-knowledge-plan"
 
-/**
- * Cut `body` to at most `remaining` chars and mark the cut explicitly. When the
- * budget is already spent (`remaining <= 0`) only the marker renders, so the
- * file's heading still appears — never a silently dropped file.
- */
 function truncateWithMarker(body: string, remaining: number): string {
   if (remaining <= 0) return PERSONA_KNOWLEDGE_TRUNCATION_MARKER
   return `${body.slice(0, remaining).trimEnd()} ${PERSONA_KNOWLEDGE_TRUNCATION_MARKER}`
 }
 
-/**
- * Render one file's body per its plan, slicing the ACTUAL content the planner
- * budgeted by length. The planner already picked the source and the cut point, so
- * this only materializes it — the two stay in lockstep because the plan was
- * computed from these same lengths.
- */
 function renderBody(item: PersonaAttachmentContentItem, plan: PersonaKnowledgePlan): string {
   switch (plan.source) {
     case "fullText":
@@ -45,17 +34,6 @@ function renderBody(item: PersonaAttachmentContentItem, plan: PersonaKnowledgePl
   }
 }
 
-/**
- * The `## Knowledge` block: a persona's standing context attachments rendered in
- * position order, each as a `### <filename>` subsection (decision 6). Returns
- * `""` for a persona with no attachments so the composed prompt is byte-identical
- * to before the feature — the caller appends the result unconditionally.
- *
- * The per-file body selection and the cumulative block budget live entirely in
- * {@link planPersonaKnowledge}; this function only materializes the plan against
- * the actual content, so the config payload's `contextMode` (planned from the
- * same lengths) can never disagree with what the prompt actually carries.
- */
 export function buildPersonaKnowledgeSection(items: PersonaAttachmentContentItem[]): string {
   if (items.length === 0) return ""
 

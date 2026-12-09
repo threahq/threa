@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { MoreHorizontal } from "lucide-react"
 import type { CreateApiKeyInput, UserApiKey, WorkspacePermissionSlug } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -56,10 +57,8 @@ type ApiKey = Pick<
   "id" | "name" | "keyPrefix" | "scopes" | "apiVersion" | "lastUsedAt" | "revokedAt" | "createdAt"
 >
 
-/** Where one owner's keys live: personal keys or a bot's. */
 interface ApiKeysSource {
   queryKey: QueryKey
-  /** Shown before each key's prefix, such as `threa_uk_`. */
   secretPrefix: string
   list: () => Promise<ApiKey[]>
   create: (input: CreateApiKeyInput) => Promise<{ key: { name: string }; value: string }>
@@ -68,11 +67,6 @@ interface ApiKeysSource {
   revoke: (keyId: string) => Promise<unknown>
 }
 
-/**
- * A key owner's list: the new-key secret, active keys with a ⋯ menu each,
- * revoked keys behind a disclosure, and the create, permissions and revoke
- * dialogs. `children` places the New key button and the list in a row.
- */
 export function ApiKeysPanel({
   source,
   readOnly = false,
@@ -81,7 +75,6 @@ export function ApiKeysPanel({
   children,
 }: {
   source: ApiKeysSource
-  /** An archived owner: no new or duplicated keys. */
   readOnly?: boolean
   nameLabel: string
   namePlaceholder: string
@@ -104,14 +97,16 @@ export function ApiKeysPanel({
     },
   })
 
-  const updateVersionMutation = useMutation({
+  const updateVersionMutation = useActionMutation({
     mutationFn: (params: { keyId: string; apiVersion: string | null }) =>
       source.updateVersion(params.keyId, params.apiVersion),
+    resultShownBy: "refetch: onSuccess invalidates the API keys",
     onSuccess: invalidate,
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (keyId: string) => source.revoke(keyId),
+    resultShownBy: "refetch: onSuccess invalidates the API keys",
     onSuccess: () => {
       setRevokeTarget(null)
       invalidate()
@@ -252,7 +247,6 @@ export function ApiKeysPanel({
   return <>{children({ newKeyButton, list })}</>
 }
 
-/** Revoked keys or webhooks, collapsed under a count. */
 export function RevokedList({
   noun,
   items,
@@ -318,8 +312,9 @@ function ApiKeyScopesForm({
   onSaved: () => void
 }) {
   const [scopes, setScopes] = useState<Set<WorkspacePermissionSlug>>(() => new Set(target.scopes))
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: () => save(target.id, [...scopes]),
+    resultShownBy: "refetch: the parent's onSaved invalidates the API keys",
     onSuccess: () => {
       onSaved()
       onClose()

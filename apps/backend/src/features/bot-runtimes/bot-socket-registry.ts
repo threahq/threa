@@ -8,31 +8,10 @@ export interface BotSocketKey {
 }
 
 export interface BotSocketRegistryOptions {
-  /**
-   * When the last socket for `(workspaceId, botId, instanceId)` unregisters,
-   * wait this long before declaring the instance offline. If any socket
-   * re-registers under the same key inside the window the timer is cancelled.
-   * Absorbs Wi-Fi blips and laptop-lid-close events without flapping the
-   * presence row. Default 30_000 ms.
-   */
   graceMs?: number
-  /**
-   * Called once the grace window elapses with no reconnect. Wired in
-   * `server.ts` to `BotRuntimeInstanceRepository.markOffline`, which sets
-   * `status='offline', accepting_invocations=false` without deleting the row
-   * (the row must persist so `target_instance_id`-pinned invocations remain
-   * routable on reconnect — see the plan doc for the rationale).
-   */
   onInstanceOffline?: (key: BotSocketKey, disconnectedAt: Date) => void | Promise<void>
 }
 
-/**
- * In-memory registry of `/bot` namespace sockets keyed by
- * (workspaceId, botId, instanceId), tied to this server process. One instance
- * holds a Set of sockets to tolerate reconnect overlap (a new socket opens
- * before the old one's disconnect timer fires); the siblings won't both serve
- * invocations because the claim is brokered through Postgres.
- */
 export class BotSocketRegistry {
   private byInstance = new Map<string, Set<Socket>>()
   private graceTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -50,8 +29,6 @@ export class BotSocketRegistry {
 
   register(key: BotSocketKey, socket: Socket): void {
     const k = this.keyOf(key)
-    // Reconnect within the grace window: cancel the pending offline mark so
-    // we don't flap a row that's about to be live again.
     const pending = this.graceTimers.get(k)
     if (pending) {
       clearTimeout(pending)
@@ -83,8 +60,6 @@ export class BotSocketRegistry {
     const disconnectedAt = new Date()
     const timer = setTimeout(() => {
       this.graceTimers.delete(k)
-      // Double-check inside the timer fire: a reconnect race could have put
-      // sockets back without us seeing it (e.g. if graceMs is 0 in tests).
       if (this.byInstance.has(k)) return
       Promise.resolve()
         .then(() => this.onInstanceOffline?.(key, disconnectedAt))
@@ -92,8 +67,6 @@ export class BotSocketRegistry {
           logger.error({ err, ...key }, "bot-socket-registry: onInstanceOffline callback failed")
         })
     }, this.graceMs)
-    // Don't keep the event loop alive just for offline marking — graceful
-    // shutdown should not have to wait for a 30 s timer to fire.
     if (typeof timer.unref === "function") timer.unref()
     this.graceTimers.set(k, timer)
   }
@@ -103,18 +76,6 @@ export class BotSocketRegistry {
     return sockets ? Array.from(sockets) : []
   }
 
-  /**
-   * Force-disconnect every socket for this instance and return how many
-   * were kicked. The caller usually emits a terminal event (e.g.
-   * `bot:resync`) before calling this so the runtime knows why it lost
-   * its connection.
-   *
-   * Note: `socket.disconnect(true)` schedules the disconnect event
-   * asynchronously, so `getSockets(key)` keeps returning the kicked
-   * sockets until the engine fires `disconnect` and the namespace handler
-   * runs `unregister`. Don't read the registry to confirm a kick — read
-   * the return value of this call.
-   */
   disconnectInstance(key: BotSocketKey): number {
     const sockets = this.getSockets(key)
     for (const socket of sockets) {
@@ -129,11 +90,6 @@ export class BotSocketRegistry {
     return count
   }
 
-  /**
-   * Cancel every pending offline timer. Call on graceful shutdown so the
-   * server can exit without waiting for them to fire — the timers are
-   * unref'd anyway, but this keeps the registry in a defined state.
-   */
   dispose(): void {
     for (const timer of this.graceTimers.values()) clearTimeout(timer)
     this.graceTimers.clear()

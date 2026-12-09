@@ -1,11 +1,3 @@
-/**
- * The guest DM policy against the real server and schema: a DM with a guest is created only when the
- * workspace policy allows that pair, and tightening the policy closes DMs that already exist for every
- * writer, not only the HTTP send path. Guests are seeded by flipping `users.role`.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/guest-dm-policy.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { GUEST_DM_POLICIES, type GuestDmPolicy } from "@threahq/types"
@@ -62,7 +54,6 @@ describe("guest DM policy", () => {
     await pool.end()
   })
 
-  /** A guest only sees, and so can only target, people it shares a stream with, so everyone joins one private channel. */
   async function newWorkspace() {
     personCount += 1
     const ownerClient = new TestClient()

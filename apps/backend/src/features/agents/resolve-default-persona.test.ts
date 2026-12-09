@@ -12,7 +12,6 @@ function persona(id: string, status: Persona["status"] = "active"): Persona {
   return { id, status } as Persona
 }
 
-/** Point a repo's single-key read at a stored value (or null = no override). */
 function stubUserOverride(value: unknown | null) {
   return spyOn(UserPreferencesRepository, "findOverride").mockResolvedValue(
     value === null ? null : { key: "defaultCompanionPersonaId", value }
@@ -44,9 +43,6 @@ describe("resolveDefaultPersona", () => {
   })
 
   it("resolves the owner's personal persona as their personal default (user tier, findById returns it active)", async () => {
-    // The stored pointer was owner-validated at write time (assertAssignablePersona
-    // with the caller's id), so a personal id can legitimately sit in the user
-    // tier; findById is workspace-scoped and returns the personal row.
     const personal = { id: "persona_personal", status: "active", managedBy: "user", ownerUserId: OWNER_ID } as Persona
     stubUserOverride("persona_personal")
     stubWorkspaceOverride("persona_workspace")

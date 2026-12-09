@@ -26,11 +26,7 @@
 | `GET /connect/finish`                                               | none        | The browser lands here after signing in, and approves       |
 | `POST /api/ingest/v1/vouch`                                         | integration | An identity integration vouches for a signed-in browser     |
 
-The path workspace must be the key's workspace. A memo the user cannot read is a 404, the same as a memo that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
-
-### Conversations
-
-Memory groups messages into conversations, and message search names the conversation of each hit. `GET …/conversations` lists the conversations in containers the user can read, newest activity first, as `{ data, hasMore, cursor? }`. `stream` keeps one container and its threads (a thread id narrows to its container), `limit` is 1 to 100 (default 50), and `cursor` is the value the previous page returned. Each row names its stream, and the channel a thread hangs under, the way a search hit does. `GET …/conversations/:conversationId` returns the conversation with its first 100 messages, oldest first, each with its author and permalink, and `hasMoreMessages` when there are more. A conversation the user cannot read is a 404, the same as one that does not exist. `memory conversations list|read` and the MCP tools `list_conversations` and `read_conversation` call these routes.
+The path workspace must be the key's workspace. A memo or conversation the user cannot read is a 404, the same as one that does not exist. The sign-in routes are described under [Sign in with `memory connect`](#sign-in-with-memory-connect).
 
 ## Run locally
 
@@ -46,7 +42,7 @@ Without Docker, against any Postgres with the `vector` extension available:
 DATABASE_URL=postgresql://memory:memory@localhost:5460/memory USE_STUB_AI=true bun run --cwd apps/memory start
 ```
 
-The service runs its migrations on boot: the platform tables from `packages/backend-common`, the record tables from `packages/record`, the memory tables from `packages/memory`, then its own (`ingest_refs`, `ingest_users`, `integration_keys`, `personal_keys`, `ai_daily_spend`, `device_authorizations`).
+The service runs its migrations on boot.
 
 ## Environment
 
@@ -92,7 +88,7 @@ MEMORY_MODEL_OVERRIDES='{"memo:memorizer":{"modelId":"openrouter:openai/gpt-6-lu
 
 Only `boundary-extraction`, `memo:classifier` and `memo:memorizer` take a `temperature`; their components are the ones that read it.
 
-These stop boot: an unknown path or field, bad JSON, a model id not written as `provider:model`, a `temperature` on a path that does not take one, a model the service cannot run and price, a model of the wrong kind for its path, a model whose provider has no key, and a `temperature` for an `openai:` or `subq:` model, which take none (a component's default temperature is left out for them). A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
+An invalid override stops boot with the reason. `openai:` and `subq:` models take no `temperature`. A model can run when it is an OpenRouter model in the model registry (`packages/agent-runtime/src/ai/models.yaml`), an OpenRouter decisions model (`openrouter:typesafe/...`), or a direct model listed in a price table in `packages/agent-runtime/src/ai/ai.ts`. Pick model ids from `docs/model-reference.md`; the service does not read that file.
 
 Do not change the embedding model away from `text-embedding-3-small`. That is unsupported: the distance cutoffs for search and memo dedup are calibrated to it and the vector columns are `vector(1536)`, so another model needs the cutoffs recalibrated and a schema change. `openai:text-embedding-3-small` and `openrouter:openai/text-embedding-3-small` are the same model, so either works.
 
@@ -147,7 +143,7 @@ With a language model there:
 
 Every model call's reported cost is added to `ai_daily_spend` for its workspace and UTC day, whether or not a cap is set. With `MEMORY_AI_DAILY_BUDGET_USD` set, a call is refused once that day's recorded spend reaches the budget, and the job that made it is deferred to the next UTC midnight rather than failed. The cap is soft: calls already in flight finish and are recorded, so a day can end slightly over budget. Boot logs whether a cap is active.
 
-Provider keys are global. `createProviderAI` in `apps/memory/src/main-deps.ts` is where a per-workspace key would be resolved.
+Provider keys are global.
 
 ## Set up a workspace and keys
 
@@ -172,7 +168,7 @@ A personal key can only be minted for a user the source has already ingested, an
 
 With `MEMORY_PUBLIC_URL` and `SIGN_IN_URL` both set, people get their own personal key without an operator running `setup:personal-key`. With neither set, every sign-in route answers 404 `CONNECT_NOT_CONFIGURED`. Both must be https; plain http is allowed only for `localhost` and `127.0.0.1`.
 
-`memory` ships from `@threahq/cli` 0.4.0, `memory messages` from 0.4.1, and `memory skill install` from 0.4.2. To run a newer version than npm has, use a checkout: `bun packages/cli/src/memory-cli.ts <command>`.
+To run a newer CLI than npm has, use a checkout: `bun packages/cli/src/memory-cli.ts <command>`.
 
 ```sh
 npx -y -p @threahq/cli memory connect --url https://memory.example.com
@@ -195,7 +191,7 @@ The vouch contract, for an identity integration. The Slack bridge is the one tha
 - `404 NOT_FOUND`: the link is unknown, already used or expired. Tell them to run `memory connect` again.
 - `400 VALIDATION_ERROR` for a malformed body; `401` for a bad key.
 
-Cookies are named `__Host-mem_csrf` and `__Host-mem_connect_<grant id>`, one binding cookie per confirmed grant so one browser can finish several sign-ins, and are `Secure` when `MEMORY_PUBLIC_URL` is https; on a plain-http localhost origin they drop the prefix and the `Secure` flag. The pages carry no script, and their CSP is `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`.
+One browser holds one binding cookie per confirmed grant, so it can finish several sign-ins.
 
 The OAuth routes allow 300 requests a minute and the pages 20 a minute per client address. The service trusts one proxy hop (`trust proxy 1`: Railway's edge, Cloud Run's front end, or the reverse proxy in front of the compose stack), so the client address is the last `X-Forwarded-For` entry. Behind more than one proxy that setting must change, or every client shares the proxy's address.
 
@@ -203,61 +199,23 @@ Residual risk: someone can send a person their own code and link, and if that pe
 
 ## Query memos
 
-The `memory` command in `@threahq/cli` is the client for these routes, and `memory mcp serve` gives an agent the same queries as MCP tools. `packages/cli/README.md` covers its config file and the MCP setup.
+The `memory` command in `@threahq/cli` is the client for these routes, and `memory mcp serve` gives an agent the same queries as MCP tools; `packages/cli/README.md` and the `memory-cli` skill cover both. The routes take plain HTTP with `Authorization: Bearer mem_pk_…`.
 
-```sh
-export MEMORY_BASE_URL=http://localhost:3030 MEMORY_API_KEY=mem_pk_… MEMORY_WORKSPACE_ID=ws_…
-npx -y -p @threahq/cli memory whoami
-npx -y -p @threahq/cli memory search "offsite budget"
-npx -y -p @threahq/cli memory get memo_…        # source messages with their permalinks
-npx -y -p @threahq/cli memory recall "what is the offsite budget?"
-npx -y -p @threahq/cli memory list --mine      # action items the key's user owes
-npx -y -p @threahq/cli memory channels --off   # containers memory is off for
-```
-
-Every memo in a response carries `ownerUserId` and `dueAt` (ISO-8601). They are set only on an `action_item` whose conversation made the owner or due date clear, and are null otherwise. The owner is always one of the conversation's participants, which on the memory service includes authors from other organizations in a shared channel. Each search result, memo detail and recalled memo also carries `owner`, `{ id, name }` for an owner the service can name, null otherwise. `POST /memos/search` takes `ownerUserId` to keep only that person's action items, still limited to the channels the caller can read. `--mine` sends the caller's own id, read from `GET /me`.
-
-From a checkout, `bun packages/cli/src/memory-cli.ts` runs the same command. The routes take plain HTTP too:
-
-```sh
-curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/memos/search" \
-  -H "Authorization: Bearer $MEMORY_API_KEY" -H "Content-Type: application/json" \
-  -d '{"query":"offsite budget"}'
-```
+An `action_item` memo's owner and due date are set only when its conversation made them clear. The owner is always one of the conversation's participants, which on the memory service includes authors from other organizations in a shared channel.
 
 ## Search messages
 
 `POST /search` searches the messages themselves, in every container and thread the user can read. It runs the same search as Threa's search page, from the same code in `packages/memory`: keyword and semantic search fused, relevance scoring of the candidates, whole conversations whose topic matches, memos near the query, and the hits grouped into conversations. `memory messages <query>` and the MCP tool `search_messages` are its clients.
 
-```sh
-curl -X POST "$MEMORY_BASE_URL/api/v1/workspaces/$MEMORY_WORKSPACE_ID/search" \
-  -H "Authorization: Bearer $MEMORY_API_KEY" -H "Content-Type: application/json" \
-  -d '{"query":"offsite budget","limit":10}'
-```
+The response's `semantic` field says whether the search matched by meaning; `ai_budget_spent` and `embedding_failed` mean the answer is keyword only. A budget that runs out between the query embedding and the relevance scoring answers 429 `AI_BUDGET_SPENT`. A refused query rewrite under `deep` falls back to the original query and is only logged.
 
-The body takes `query`, `phrases` (literal phrases every hit must contain), `from` (an author's user id), `type` (stream types), `before` and `after` (ISO-8601), `exact` (a literal substring match instead of keyword and semantic search), `limit` (up to 100, default 20), `deep` and `refine`. `deep: true` rewrites the query into up to 3 alternative phrasings and searches each. `refine` is a list of plain-language refinements, oldest first, applied by one model call over the grouped results. `with`, `in` and `status` are a 400 `UNSUPPORTED_FILTER`.
+Messages are indexed as they arrive. Editing a message does not re-embed it, the same as Threa.
 
-The response is `{ results, clusters, memos, refine, semantic }`:
-
-- `results` is the ranked list of message hits. Each carries `id`, `streamId`, `content`, `authorId`, `authorType`, `createdAt`, `rank` and the rest of Threa's search hit, plus `authorName`, `stream` (`{ id, type, name }`), `rootStream` (the channel a thread hangs under, null when the hit is not in a thread; a thread's own `name` is null) and `permalink`, the link to the message in its source (null when the source gave none).
-- `clusters` holds the same hits grouped by conversation, each with its `conversation` (topic, summary, message count) or null for a hit outside one, and the ids of the memos that landed on it.
-- `memos` are memos near the query, in the same shape as `POST /memos/search`.
-- `refine` is null when no refinement was asked for. `applied: false` means the refinement call failed and the lists are unrefined; `note` is the model's one-line account of the refinement, when it gave one.
-- `semantic` says whether the search matched by meaning. `applied`: it did. `not_requested`: there was nothing to match by meaning (`exact`, no query text, or no container the user can read). `ai_budget_spent`: the spend cap refused the query embedding, so the answer is keyword only. `embedding_failed`: the embedding call failed for another reason, and the answer is keyword only.
-
-A budget that runs out between the query embedding and the relevance scoring answers 429 `AI_BUDGET_SPENT`. A refused query rewrite under `deep` falls back to the original query and is only logged.
-
-No search stage is behind a feature flag. Every query with text that is not `exact` runs hybrid search and relevance scoring; the conversation leg, the memo leg and the grouping always run; `deep` and `refine` run when the request asks for them. Threa's one search flag, `searchQueryLog`, gates its query log, which the memory service does not have.
-
-Messages are indexed as they arrive: an embedding when a message is created and again when it is placed in a conversation (queue `embedding.generate`), and a `search_config` (the text search language) on insert and edit. Editing a message does not re-embed it, the same as Threa.
-
-The first deploy of this search changes `messages` in one migration: it adds the generated `search_vector` column and its GIN index, which rewrites the table under an exclusive lock, so ingest writes wait until it finishes. Check the table first, read-only: `SELECT count(*), pg_size_pretty(pg_total_relation_size('messages')) FROM messages`. Above about 5 million rows, plan for the lock. A second migration enqueues two backfills per workspace with messages, `message-search-config` and `message-embeddings-context`, which start 15 minutes after the deploy and fill in the language and the embedding of every message stored before it.
-
-Not included: the `in:`, `with:` and `status:` filters, attachment search, and a query log.
+Not included: the `in:`, `with:` and `status:` filters (400 `UNSUPPORTED_FILTER`), attachment search, and a query log.
 
 ## Channels and the memory switch
 
-Every container has a memory state, `auto` or `off`. A person lists the containers they can access with `GET /channels` and switches one with `PATCH /channels/:id` and the body `{ "memoryMode": "off" }` or `{ "memoryMode": "auto" }`; `memory channels`, `memory channels off <ref>` and `memory channels on <ref>` do the same from the CLI. Each row has `id`, `kind` (`channel`, `dm` or `group_dm`), `name`, `visibility`, `external`, `memoryMode`, and `memberNames`, the other members' names (up to 8) for a DM or group DM. A container the person cannot access is a 404 `NOT_FOUND`, the same as one that does not exist. Anyone with access to a container may switch it for the whole workspace.
+Every container has a memory state, `auto` or `off`. A person lists the containers they can access with `GET /channels` and switches one with `PATCH /channels/:id` and the body `{ "memoryMode": "off" }` or `{ "memoryMode": "auto" }`; `memory channels`, `memory channels off <ref>` and `memory channels on <ref>` do the same from the CLI. A container the person cannot access is a 404 `NOT_FOUND`, the same as one that does not exist. Anyone with access to a container may switch it for the whole workspace.
 
 A container shared with another organization (`external: true` on `container.upsert`) starts off: when it is first ingested, and when an upsert turns it from not external to external. Turning it on afterwards sticks; later upserts of it leave the state alone.
 
@@ -319,7 +277,7 @@ Check, in order:
 
 ## Cost
 
-The cost comes from four kinds of model call:
+The cost comes from these model calls:
 
 - One boundary-extraction call per top-level user message. A 30-day backfill of a busy workspace is thousands of calls.
 - One classification per batch for each conversation whose content changed since it was last asked, and memorizing for those judged worth keeping.

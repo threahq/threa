@@ -8,19 +8,6 @@ import {
   sendPanelReply,
 } from "./helpers"
 
-/**
- * Auto-read in THREADS reaches the server. Ground truth is the workspace
- * bootstrap's unreadCounts for the thread stream (server-derived from
- * stream_read_state), never the badge.
- *
- * The agent cases are the regression shape: the viewer's watermark is the
- * born-read, hidden `member_added` event (seq 1), the reply is bracketed by
- * agent-session events that render no row, and the thread's rows reached the
- * cache through live sync before the thread was ever opened. A human reply
- * puts the watermark on the owner's own rendered message and passed
- * throughout; it stays as the control.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 const AGENT_COMPLETION_TIMEOUT = 30_000

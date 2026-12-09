@@ -13,7 +13,6 @@ const ALICE = { userId: "usr_alice", name: "Alice" }
 const BOB = { userId: "usr_bob", name: "Bob" }
 const CARA = { userId: "usr_cara", name: "Cara" }
 
-/** What a peer renders for a user: the colour always derives from the id. */
 function seen(user: { userId: string; name: string }): PresenceUser {
   return { ...user, color: getPresenceColor(user.userId) }
 }
@@ -38,7 +37,6 @@ function createAwareness(): Awareness {
   return awareness
 }
 
-/** A remote client's current state, as the server would relay it. */
 function frameOf(awareness: Awareness, docId = DOC_ID): DocAwarenessPayload {
   return {
     workspaceId: WORKSPACE_ID,
@@ -53,14 +51,12 @@ function remoteFrame(user: unknown, docId = DOC_ID): DocAwarenessPayload {
   return frameOf(awareness, docId)
 }
 
-/** The local state a fresh peer holds for `presence` after receiving `frames`. */
 function stateSeenByPeer(presence: DocPresence, frames: DocAwarenessPayload[]) {
   const peer = createAwareness()
   for (const frame of frames) applyAwarenessUpdate(peer, base64ToBytes(frame.update), "test")
   return peer.getStates().get(presence.awareness.clientID)
 }
 
-/** Clients in one doc room: every frame reaches every other member once `settle` runs. */
 function createRoom() {
   const members: DocPresence[] = []
   const queue: Array<{ from: DocPresence; frame: DocAwarenessPayload }> = []
@@ -97,14 +93,12 @@ function createRoom() {
   return { members, join, settle, dropInFlight, framesSent, resetCounts: () => sentBy.clear() }
 }
 
-/** What y-protocols' 15 s renewal does; its clock is lib0's captured Date.now, which fake timers cannot move. */
 function renew(presence: DocPresence) {
   presence.awareness.setLocalState(presence.awareness.getLocalState())
 }
 
 const peerIds = (presence: DocPresence) => presence.peers().map((peer) => peer.userId)
 
-/** A caret in the shape y-prosemirror writes: both ends a Yjs relative position. */
 function caret(clock: number) {
   const at = { item: { client: 1, clock }, assoc: 0 }
   return { anchor: at, head: at }
@@ -150,6 +144,69 @@ describe("DocPresence", () => {
       stable: presence.peers() === presence.peers(),
       notified: listener.mock.calls.length > 0,
     }).toEqual({ peers: [seen(ALICE)], stable: true, notified: true })
+  })
+
+  it("should drop a peer colour, undecodable caret, multi-state frame and own-clientID frame when it arrives", () => {
+    const { presence } = createPresence()
+    presence.setLocalUser(ME)
+    vi.advanceTimersByTime(PRESENCE_SEND_WINDOW_MS)
+
+    const alice = createAwareness()
+    const aliceOnWire = { ...ALICE, color: "#000;background:url(https://x)" }
+    const carets = [
+      1,
+      { anchor: {}, head: {} },
+      { anchor: { item: { client: "x", clock: "y" } }, head: caret(1).head },
+      { anchor: { item: { client: 1, clock: -1 } }, head: caret(1).head },
+      { anchor: { item: { client: 1, clock: 0.5 } }, head: caret(1).head },
+    ].map((cursor) => {
+      alice.setLocalState({ user: aliceOnWire, cursor })
+      presence.receive(frameOf(alice))
+      return presence.awareness.getStates().get(alice.clientID)?.cursor
+    })
+
+    const malformedUser = createAwareness()
+    malformedUser.setLocalState({ user: { userId: 1, name: "One" }, cursor: caret(1) })
+    presence.receive(frameOf(malformedUser))
+
+    const carrier = createAwareness()
+    carrier.setLocalStateField("user", BOB)
+    const stowaway = createAwareness()
+    stowaway.setLocalStateField("user", CARA)
+    applyAwarenessUpdate(carrier, encodeAwarenessUpdate(stowaway, [stowaway.clientID]), "test")
+    presence.receive({
+      workspaceId: WORKSPACE_ID,
+      docId: DOC_ID,
+      update: bytesToBase64(encodeAwarenessUpdate(carrier, [carrier.clientID, stowaway.clientID])),
+    })
+
+    const forgedDoc = new Y.Doc()
+    forgedDoc.clientID = presence.awareness.clientID
+    const forged = new Awareness(forgedDoc)
+    cleanups.push(() => forged.destroy())
+    const localClock = presence.awareness.meta.get(presence.awareness.clientID)!.clock
+    for (let clock = 0; clock <= localClock; clock++)
+      forged.setLocalState({ user: { userId: "usr_evil", name: "Evil" } })
+    presence.receive(frameOf(forged))
+
+    const receiveGarbage = () => {
+      presence.receive({ workspaceId: WORKSPACE_ID, docId: DOC_ID, update: "%%% not base64 %%%" })
+      presence.receive({ workspaceId: WORKSPACE_ID, docId: DOC_ID, update: bytesToBase64(new Uint8Array([5, 1])) })
+    }
+    expect(receiveGarbage).not.toThrow()
+    vi.advanceTimersByTime(PRESENCE_SEND_WINDOW_MS)
+
+    expect({
+      peers: presence.peers(),
+      carets,
+      malformedUserKept: presence.awareness.getStates().has(malformedUser.clientID),
+      local: presence.awareness.getLocalState(),
+    }).toEqual({
+      peers: [seen(ALICE)],
+      carets: [null, null, null, null, null],
+      malformedUserKept: false,
+      local: { user: seen(ME) },
+    })
   })
 
   it("should send the removal synchronously when destroyed", () => {

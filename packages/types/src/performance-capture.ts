@@ -1,16 +1,5 @@
-// Client performance capture: a closed registry of what the frontend may
-// measure, plus the wire schema for one capture session.
-//
-// The registry is closed on purpose. A sample carries a name from this tuple, a
-// timestamp, and at most one number — there is no free-text field anywhere, so
-// the APP can never record a stream id, a message body, a URL, or a user agent.
-// (A hostile client can encode data it already owns into numbers; the guarantee
-// is about what the app collects, not what a consented user could smuggle out
-// of their own session.) Adding a measurement means adding a name here first.
-
 import { z } from "zod"
 
-/** Every mark the client may emit. Closed tuple — the union is derived from it (INV-31). */
 export const PERF_MARK_NAMES = [
   "bootstrap.fetch",
   "bootstrap.preRead",
@@ -94,15 +83,12 @@ export const PERF_MARK_NAMES = [
   "observer.frameGap",
 ] as const
 
-/** One emittable measurement name. */
 export type PerfMarkName = (typeof PERF_MARK_NAMES)[number]
 
-/** Coarse device buckets derived from `hardwareConcurrency` + `deviceMemory` only. */
 export const PERF_DEVICE_CLASSES = ["low", "mid", "high"] as const
 
 export type PerfDeviceClass = (typeof PERF_DEVICE_CLASSES)[number]
 
-/** Upper bound on samples in one uploaded capture. */
 export const PERF_CAPTURE_MAX_SAMPLES = 2048
 
 export const performanceSampleSchema = z

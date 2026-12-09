@@ -30,7 +30,6 @@ import { VideoStoryboardRepository, type VideoStoryboardRecord } from "./reposit
 export interface VideoStoryboardServiceDeps {
   pool: Pool
   storage: StorageProvider
-  /** Null when ffmpeg is not on PATH: every storyboard is unavailable. */
   tools: MediaTools | null
 }
 
@@ -57,11 +56,6 @@ async function exists(path: string): Promise<boolean> {
   )
 }
 
-/**
- * Builds a video's hover-preview sprite on first request: frames are grabbed
- * by seeking over ranged HTTP (never a full download) and tiled into one JPEG.
- * No DB connection is held while ffmpeg runs (INV-41).
- */
 export class VideoStoryboardService {
   private readonly pool: Pool
   private readonly storage: StorageProvider
@@ -176,7 +170,6 @@ export class VideoStoryboardService {
     }
   }
 
-  /** Returns false when tile 0 is missing; a later tile with no frame at or after its time reuses the previous one. */
   private async grabTiles(
     tools: MediaTools,
     inputUrl: string,
@@ -185,7 +178,6 @@ export class VideoStoryboardService {
   ): Promise<boolean> {
     let next = 0
     const failures: unknown[] = []
-    // A failed tile stops every lane, and all lanes settle before the caller removes the temp dir.
     const lane = async () => {
       while (next < layout.tileCount && failures.length === 0) {
         const index = next++

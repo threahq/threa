@@ -6,11 +6,6 @@ import { useWorkspaceStreams } from "@/stores/workspace-store"
 
 const MAX_HYDRATION_ATTEMPTS = 3
 
-/**
- * Hydrates result streams absent from the workspace cache. Requests are
- * deduplicated while in flight; terminal misses stop and transient failures
- * retry at most three times as the reactive workspace cache changes.
- */
 export function useEnsureSearchStreams(workspaceId: string, streamIds: readonly string[]): ReadonlySet<string> {
   const streamService = useStreamService()
   const streams = useWorkspaceStreams(workspaceId)

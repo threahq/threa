@@ -30,7 +30,6 @@ describe("installCrashRecovery", () => {
     now = 1_700_000_000_000
     vi.spyOn(Date, "now").mockImplementation(() => now)
     sessionStorage.clear()
-    // jsdom's location.reload() throws "Not implemented" — replace it with a spy
     Object.defineProperty(window, "location", {
       configurable: true,
       value: { ...originalLocation, reload: vi.fn() },
@@ -79,11 +78,9 @@ describe("installCrashRecovery", () => {
 
   it("routes chunk-load failures into sw-recovery instead of the resume-crash path", async () => {
     await install()
-    // No resume needed — a stale-deploy chunk failure recovers regardless of timing.
     emitRejection(new TypeError("Failed to fetch dynamically imported module: https://app.threa.io/assets/x-AbC123.js"))
 
     await vi.waitFor(() => expect(window.location.reload).toHaveBeenCalledOnce())
-    // sw-recovery uses its own counter; the resume-crash counter stays untouched.
     expect(sessionStorage.getItem("sw-recovery-attempts")).toBe("1")
     expect(sessionStorage.getItem("crash-reload-count")).toBeNull()
   })

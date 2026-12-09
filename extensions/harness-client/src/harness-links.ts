@@ -2,19 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-/**
- * Where a live harness runtime records what it is linked to.
- *
- * Without this there is no reliable local answer to "which scratchpad does
- * this tmux window belong to". The inventory only covers agents spawned by
- * `harnessd spawn` — on a real machine most windows come from elsewhere — and
- * a tmux pane knows only its cwd. Recovering the mapping any other way means
- * scraping runtime transcripts, which is far too fragile to drive a reaper
- * that deletes worktrees.
- *
- * One file per runtime session, never a shared document: several runtimes
- * write concurrently and a read-modify-write on one file would lose entries.
- */
+/** What a live harness runtime is linked to, one file per runtime session. */
 
 export interface HarnessLink {
   runtimeKind: string
@@ -27,11 +15,8 @@ export interface HarnessLink {
   pid: number
   updatedAt: string
   /**
-   * Set by a runtime that watched the restore grace expire and is exiting:
-   * harnessd may preserve and remove this worktree on its next pass with no
-   * further margin, because the grace it would otherwise wait out has already
-   * been served. Absent on every record written by {@link recordHarnessLink},
-   * so a relink after an unarchive clears it.
+   * Set when the restore grace expired: harnessd may preserve and remove the worktree on its next pass with no further
+   * margin. {@link recordHarnessLink} never writes it, so a relink clears it.
    */
   windDownRequestedAt?: string
 }
@@ -40,12 +25,7 @@ export function harnessLinksDir(): string {
   return process.env.THREA_HARNESS_LINKS_DIR || join(homedir(), ".threa", "harnessd", "links")
 }
 
-/**
- * Session ids reach the filesystem as names. Refuse anything that is not
- * already a safe single segment rather than rewriting it — sanitising in place
- * would silently map two distinct session ids onto one file. Real ids
- * (`ccs-<hex>`, UUIDs) pass unchanged.
- */
+/** Whether the id is already a safe single path segment; ids are refused rather than sanitised, so two never share a file. */
 export function isSafeSessionFileName(runtimeSessionId: string): boolean {
   if (!/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(runtimeSessionId)) return false
   return runtimeSessionId !== "." && runtimeSessionId !== ".."
@@ -56,21 +36,7 @@ function linkPath(runtimeSessionId: string): string | undefined {
   return join(harnessLinksDir(), `${runtimeSessionId}.json`)
 }
 
-/**
- * Best-effort: a runtime must never fail its turn because bookkeeping could not
- * be written.
- *
- * Supersedes any other record for the same worktree. One worktree hosts one
- * runtime at a time, and a leftover record from a previous session would point
- * a reaper at that directory using the OLD session's root stream — archive
- * that stale root and the reaper would push and delete a worktree whose
- * current occupant is very much alive.
- *
- * `windDownRequestedAt` is omitted from the parameter rather than merely left
- * unset: a caller spreading an existing record in here would smuggle the mark
- * onto a link that was just revived, and `reapLink` skips every margin for a
- * marked record. The type is what stops that, not the convention.
- */
+/** Best-effort, never throws. Supersedes any other record for the same worktree. */
 export function recordHarnessLink(
   link: Omit<HarnessLink, "updatedAt" | "pid" | "windDownRequestedAt"> & { pid?: number }
 ): void {
@@ -89,24 +55,10 @@ export function recordHarnessLink(
         clearHarnessLink(other.runtimeSessionId)
       }
     }
-  } catch {
-    // A missing record only costs the reaper a candidate; it never breaks a turn.
-  }
+  } catch {}
 }
 
-/**
- * Hand this worktree to harnessd: the restore grace expired with the
- * scratchpad still archived, so preserving the branch and removing the
- * worktree is now due.
- *
- * The runtime does not do that work itself. Only harnessd holds
- * `resume-active.lock`, which a concurrent revive of the same worktree also
- * takes, and only harnessd outlives the tmux window this runtime is about to
- * kill. Marking rather than clearing is what keeps the record findable.
- *
- * No-op when nothing was recorded — this must never mint a record for a
- * worktree no live runtime ever claimed.
- */
+/** Hands the worktree to harnessd to preserve and remove once the restore grace expired. No-op when nothing was recorded. */
 export function markHarnessLinkWoundDown(runtimeSessionId: string): void {
   const path = linkPath(runtimeSessionId)
   if (!path) return
@@ -115,28 +67,16 @@ export function markHarnessLinkWoundDown(runtimeSessionId: string): void {
     if (!existing) return
     const record: HarnessLink = { ...existing, windDownRequestedAt: new Date().toISOString() }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`)
-  } catch {
-    // Losing the mark only costs the reaper its shortcut: the record is still
-    // there, and the ordinary archivedAt margin reaps the worktree anyway.
-  }
+  } catch {}
 }
 
-/**
- * Only for a completed wind-down, or superseding a stale record.
- *
- * Deliberately NOT called on ordinary shutdown: a runtime that exits normally
- * and is archived afterwards is the exact case the reaper exists for, and
- * dropping the record on exit would leave it with nothing to find. Records for
- * worktrees that no longer exist are pruned by the reaper instead.
- */
+/** Only for a completed wind-down or a stale record; never on ordinary shutdown, or the reaper finds nothing to reap. */
 export function clearHarnessLink(runtimeSessionId: string): void {
   const path = linkPath(runtimeSessionId)
   if (!path) return
   try {
     rmSync(path, { force: true })
-  } catch {
-    // A stale record is harmless — readers re-derive liveness from the server.
-  }
+  } catch {}
 }
 
 /** Every recorded link. Unreadable or malformed files are skipped, not fatal. */
@@ -148,9 +88,6 @@ export function readHarnessLinks(): HarnessLink[] {
   try {
     entries = readdirSync(dir).filter((name) => name.endsWith(".json"))
   } catch (error) {
-    // A scan that could not run must not read as a scan that found nothing:
-    // `doctor` prints the count, and "0 drift" from an unreadable directory is
-    // the unfalsifiable clean result this whole effort exists to remove.
     throw new Error(`harnessd: could not read the harness link directory ${dir}: ${error}`)
   }
   for (const entry of entries) {
@@ -177,9 +114,7 @@ export function readHarnessLinks(): HarnessLink[] {
             : {}),
         })
       }
-    } catch {
-      // Skip: a half-written or hand-edited file must not abort the sweep.
-    }
+    } catch {}
   }
   return links
 }

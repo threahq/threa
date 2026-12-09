@@ -29,7 +29,6 @@ describe("the memory CLI against the real service", () => {
   let keys: { ada: string; cy: string }
   let home: string
 
-  /** Runs the published `memory` bin's source as its own process, configured only through its environment. */
   const memory = async (personalKey: string, args: string[]): Promise<BinResult> => {
     const proc = Bun.spawn([process.execPath, MEMORY_BIN, ...args], {
       env: {

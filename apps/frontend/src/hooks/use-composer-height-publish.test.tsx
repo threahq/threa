@@ -37,8 +37,6 @@ function installManualResizeObserver(): {
   }
 }
 
-// The hook seeds its baseline from getBoundingClientRect on mount; pin it so
-// the initial measure is a known, stable height (jsdom returns 0 otherwise).
 function pinInitialHeight(px: number): () => void {
   const original = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = function () {
@@ -57,7 +55,6 @@ function Harness({
 }: {
   onHeightChange: (px: number) => void
   active?: boolean
-  /** Pre-existing `--composer-height` on the zone, simulating the first-paint value. */
   zoneHeight?: string
   replaceNode?: boolean
 }) {
@@ -108,12 +105,6 @@ describe("useComposerHeightPublish", () => {
     const ro = installManualResizeObserver()
     try {
       const onHeightChange = vi.fn()
-      // Footer first painted at 120px (stale persisted value), but the actual
-      // composer measures 80px: the spacer will shrink after mount, so the
-      // virtualized list must re-anchor (last message would otherwise park too
-      // high). The same drift the other direction hides the last message.
-      // This fires from a layout effect (pre-paint), flagged `initial: true` so
-      // the timeline corrects it synchronously instead of debouncing.
       render(<Harness onHeightChange={onHeightChange} zoneHeight="120px" />)
       expect(onHeightChange).toHaveBeenCalledTimes(1)
       expect(onHeightChange).toHaveBeenLastCalledWith(80, { initial: true })
@@ -150,9 +141,6 @@ describe("useComposerHeightPublish", () => {
   it("mirrors the live height onto :root, replacing the boot approximation", () => {
     const ro = installManualResizeObserver()
     try {
-      // What `applyPersistedComposerHeight` leaves at boot: a previous session's
-      // long draft. Surfaces outside every editor zone (the call dock's chips,
-      // the incoming ring) read this, so it must not survive the first measure.
       document.documentElement.style.setProperty("--composer-height", "350px")
       render(<Harness onHeightChange={() => {}} />)
       expect(rootHeight()).toBe("80px")

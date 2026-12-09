@@ -1,13 +1,12 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
-import * as SliderPrimitive from "@radix-ui/react-slider"
 import { formatClock } from "@/lib/dates"
 import { clamp } from "@/lib/math-utils"
 import { cn } from "@/lib/utils"
 import { useScrub, type ScrubOptions } from "./use-scrub"
+import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 
 const BAR_PITCH_PX = 5
 const MIN_BARS = 16
-/** Used until the track has a measured width (and in jsdom, which never has one). */
 const UNMEASURED_BARS = 64
 const MIN_BAR_HEIGHT = 0.08
 const TIME_BUBBLE_WIDTH = 64
@@ -24,7 +23,6 @@ export function decodeWaveform(base64: string | undefined): Uint8Array | null {
   }
 }
 
-/** Merges the peaks into `count` bars (loudest peak per bar), as height fractions. */
 export function waveformBars(peaks: Uint8Array, count: number): number[] {
   const bars = Math.max(1, Math.min(count, peaks.length))
   return Array.from({ length: bars }, (_, i) => {
@@ -68,9 +66,7 @@ const WaveformBars = memo(function WaveformBars({ bars, className }: { bars: num
 })
 
 interface WaveformScrubProps extends ScrubOptions {
-  /** Base64 peaks; without them the track is a plain line of the same height. */
   waveform: string | undefined
-  /** The gallery's size: taller bars for finer seeking. */
   tall?: boolean
 }
 
@@ -94,7 +90,7 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
       >
         {formatClock(scrub.bubbleTime ?? 0, duration)}
       </span>
-      <SliderPrimitive.Root
+      <SliderRoot
         {...scrub.rootProps}
         data-waveform={bars ? "bars" : "plain"}
         className={cn(
@@ -103,22 +99,21 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
         )}
       >
         {bars ? (
-          <SliderPrimitive.Track ref={barsRef} className={cn("relative w-full", tall ? "h-24" : "h-7")}>
+          <SliderTrack ref={barsRef} className={cn("relative w-full", tall ? "h-24" : "h-7")}>
             <WaveformBars bars={bars} className="bg-muted-foreground/35" />
             <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - played}% 0 0)` }}>
               <WaveformBars bars={bars} className="bg-primary" />
             </div>
-          </SliderPrimitive.Track>
+          </SliderTrack>
         ) : (
-          <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-muted-foreground/25">
-            <SliderPrimitive.Range className="absolute h-full bg-primary" />
-          </SliderPrimitive.Track>
+          <SliderTrack className="relative h-1 w-full overflow-hidden rounded-full bg-muted-foreground/25">
+            <SliderRange className="absolute h-full bg-primary" />
+          </SliderTrack>
         )}
-        <SliderPrimitive.Thumb
+        <SliderThumb
           {...scrub.thumbProps}
           className={cn(
             "block rounded-full bg-primary focus-visible:outline-none",
-            // The played bars already mark the position, so their playhead shows only while it is being moved.
             bars
               ? cn(
                   "w-0.5 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-data-[scrubbing]/scrub:opacity-100",
@@ -127,7 +122,7 @@ export function WaveformScrub({ waveform, tall = false, ...options }: WaveformSc
               : "h-3.5 w-3.5 shadow-sm ring-2 ring-background transition-transform duration-150 focus-visible:ring-ring group-data-[disabled]/scrub:scale-0"
           )}
         />
-      </SliderPrimitive.Root>
+      </SliderRoot>
     </div>
   )
 }

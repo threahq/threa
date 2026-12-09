@@ -50,7 +50,6 @@ beforeEach(() => {
     joinStream: vi.fn(),
     leaveStream: vi.fn(),
   } as never)
-  // The page body is the whole virtualized timeline; the header is what's under test.
   spyOnExport(timelineModule, "StreamContent").mockReturnValue((() => <div data-testid="timeline" />) as never)
   spyOnExport(callModule, "useCallStart").mockReturnValue(() => ({
     callActive: false,

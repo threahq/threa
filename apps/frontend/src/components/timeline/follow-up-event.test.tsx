@@ -49,8 +49,6 @@ describe("FollowUpScheduledEvent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
 
     expect(cancel).toHaveBeenCalledWith("ws_1", "agfu_1")
-    // Same element throughout (focus retained, aria-live announces) — the label
-    // flips to "Cancelled" and it's aria-disabled rather than unmounted.
     const button = await screen.findByRole("button", { name: "Cancelled" })
     expect(button).toHaveAttribute("aria-disabled", "true")
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
@@ -81,7 +79,6 @@ describe("FollowUpScheduledEvent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }))
 
     await waitFor(() => expect(info).toHaveBeenCalled())
-    // Button stays; the card is NOT durably flipped to "Cancelled" for a fired row.
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     expect(screen.queryByText("Cancelled")).not.toBeInTheDocument()
   })

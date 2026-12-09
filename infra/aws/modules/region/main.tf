@@ -40,7 +40,6 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
     max_age_seconds = 3600
   }
 
-  # Browsers PUT upload parts straight to the bucket through presigned URLs.
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["PUT"]
@@ -49,8 +48,6 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
   }
 }
 
-# Backstop for multipart uploads the backend never aborted. Set past the
-# backend's own sweep, so it only catches what the sweep missed.
 resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
   bucket = aws_s3_bucket.uploads.id
 

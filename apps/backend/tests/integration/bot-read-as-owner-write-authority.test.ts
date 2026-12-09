@@ -1,12 +1,3 @@
-/**
- * A reads-as-owner bot's WRITE to a stream it can read but was never added to
- * is a truthful terminal 403 (READ_ONLY / not_a_member), not the
- * existence-hiding 404 — an agent that just read the stream must not be told
- * "not found". Existence hiding survives everywhere the bot cannot read:
- * flag-off personal bots, shared bots, E2E-rooted roots. A write to an
- * archived stream (or a thread under one) is a 403 STREAM_READ_ONLY / archived.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"

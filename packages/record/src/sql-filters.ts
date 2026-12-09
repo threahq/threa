@@ -1,14 +1,6 @@
-export type ArchiveStatus = "active" | "archived"
+export const ARCHIVE_STATUSES = ["active", "archived"] as const
+export type ArchiveStatus = (typeof ARCHIVE_STATUSES)[number]
 
-/**
- * Parse archive status filter array into query-friendly flags.
- *
- * Semantics:
- * - undefined/empty → active only (default)
- * - ["active"] → active only
- * - ["archived"] → archived only
- * - ["active", "archived"] → all (no filter needed)
- */
 export function parseArchiveStatusFilter(archiveStatus?: ArchiveStatus[]): {
   includeActive: boolean
   includeArchived: boolean
@@ -21,21 +13,8 @@ export function parseArchiveStatusFilter(archiveStatus?: ArchiveStatus[]): {
   return { includeActive, includeArchived, filterAll }
 }
 
-/**
- * Nesting bound for the ancestor walk. Threads nest under threads without a
- * schema limit, so the cap is only there to stop a corrupt `parent_stream_id`
- * cycle from spinning (INV-1: no FK keeps the chain acyclic).
- */
 export const MAX_STREAM_CHAIN_DEPTH = 32
 
-/**
- * TRUE when the `streams` row aliased `alias` is archived itself or sits under
- * an archived ancestor anywhere up `parent_stream_id`: a thread in an archived
- * thread, a thread in an archived channel, an aside on an archived host.
- * Archiving writes only the target row; the inheritance is computed here on
- * every read and never cascaded, so unarchiving the ancestor releases the
- * subtree with no second write. Correlated: usable as a WHERE predicate.
- */
 export function effectivelyArchivedSql(alias: string): string {
   return `EXISTS (
     WITH RECURSIVE archival_chain AS (
@@ -52,13 +31,6 @@ export function effectivelyArchivedSql(alias: string): string {
   )`
 }
 
-/**
- * WHERE fragment for an `archiveStatus` filter over `streams` rows aliased
- * `alias`. "active" means not sealed anywhere up the chain. "archived" means
- * the row's own flag: the archived list shows what was archived, not every
- * descendant sealed by it. `archivedIncludesSealed` widens "archived" to the
- * whole sealed subtree, which is what a search over archived content wants.
- */
 export function archiveStatusSql(
   alias: string,
   archiveStatus?: ArchiveStatus[],
@@ -71,7 +43,6 @@ export function archiveStatusSql(
   return options?.archivedIncludesSealed ? sealed : `${alias}.archived_at IS NOT NULL`
 }
 
-/** Backslash-escape LIKE wildcards so the value matches literally; pair with `ESCAPE '\\'`. */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`)
 }

@@ -32,11 +32,6 @@ export const UserPreferencesRepository = {
     }))
   },
 
-  /**
-   * Read a single override by key, or null when the user has no override for it
-   * (i.e. inherits the default). Cheaper than merging the whole preference object
-   * when a caller needs one key (INV-27).
-   */
   async findOverride(
     db: Querier,
     workspaceId: string,
@@ -54,12 +49,6 @@ export const UserPreferencesRepository = {
     return row ? { key: row.key, value: row.value } : null
   },
 
-  /**
-   * The value generation of the user's override for `key` while it holds
-   * exactly `value`, or null. The row is share-locked until the caller's
-   * transaction ends, so a concurrent change to it commits either before this
-   * read (and is seen) or after the caller's writes, never between.
-   */
   async findOverrideGeneration(
     db: Querier,
     workspaceId: string,
@@ -126,7 +115,6 @@ export const UserPreferencesRepository = {
     `)
   },
 
-  /** Keyed by `userOverrideRefKey(workspaceId, userId)`. */
   async findOverrideForUsers(
     db: Querier,
     refs: Array<{ workspaceId: string; userId: string }>,

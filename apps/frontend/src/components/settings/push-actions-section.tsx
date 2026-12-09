@@ -48,13 +48,6 @@ const REMINDER_OPTIONS = [
   { minutes: 24 * 60, label: "1 day" },
 ]
 
-/**
- * Desktop Chrome renders up to `Notification.maxActions` buttons on a push;
- * Safari, iOS included, reports none and ignores them. Android reports a
- * non-zero count but cannot tell the worker which button was pressed
- * (`resolvePushActionLimit`), so the section stays hidden there rather than
- * offering settings no card will honour.
- */
 export function supportsNotificationActions(): boolean {
   if (typeof Notification === "undefined") return false
   if (typeof navigator !== "undefined" && resolvePushActionLimit(navigator.userAgent) === 0) return false
@@ -62,7 +55,6 @@ export function supportsNotificationActions(): boolean {
   return typeof maxActions === "number" && maxActions > 0
 }
 
-/** One wording for the row's reason and for how search reads the buttons. */
 function shownOnly(condition: string): SettingUnavailable {
   return { reason: `${condition}.`, value: condition }
 }
@@ -76,19 +68,16 @@ const PUSH_BUTTONS_UNAVAILABLE = {
 
 const SHOWN_ONCE_DEVICE_ON = `Shown once “${settingDef("push-device").label}” is on.`
 
-/** Why the buttons can't show anywhere: no support here, or no pushes at all. */
 export function pushButtonsUnavailable(supported: boolean, level: PrefNotificationLevel): SettingUnavailable | null {
   if (!supported) return PUSH_BUTTONS_UNAVAILABLE.unsupported
   if (level === "none") return PUSH_BUTTONS_UNAVAILABLE.noPush
   return null
 }
 
-/** The buttons a push carries, as the row's summary and search both read them. */
 export function pushButtonsSummary(actions: readonly PushAction[]): string {
   return actions.length > 0 ? actions.map((action) => ACTION_LABELS[action]).join(", ") : "None"
 }
 
-/** Put `action` in slot `index`; a slot that already held it elsewhere empties. */
 export function assignSlot(actions: readonly PushAction[], index: number, action: PushAction | null): PushAction[] {
   const slots: Array<PushAction | null> = Array.from({ length: PUSH_ACTIONS_MAX }, (_, i) => actions[i] ?? null)
   if (action !== null) {
@@ -147,11 +136,6 @@ function NotificationPreview({
   )
 }
 
-/**
- * The buttons on a push. Where they can't show, the row stays shut with the
- * reason; with push off on this device it stays editable, since the buttons
- * sync to the viewer's other devices.
- */
 export function PushActionsSection({
   workspaceId,
   level,

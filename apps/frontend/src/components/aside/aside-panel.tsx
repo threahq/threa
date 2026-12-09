@@ -23,10 +23,8 @@ const TITLE_GAP = 8
 const PRIVATE_WIDTH = 68
 const PRIVATE_LOCK_WIDTH = 24
 const ANCHOR_GLYPH_WIDTH = 34
-/** The anchor chip with the least of its name worth reading. */
 const ANCHOR_MIN_WIDTH = 106
 const DRAFT_COUNT_WIDTH = 56
-/** The glyph and a few letters. */
 const TITLE_MIN_WIDTH = 72
 
 interface AsidePanelProps {
@@ -35,12 +33,6 @@ interface AsidePanelProps {
   className?: string
 }
 
-/**
- * The aside open on a stream, as a pane beside it (`aside:<hostStreamId>`):
- * drafts over the conversation, the divider between them dragged. Which aside
- * lives in the aside store; a pane the store holds none for shows nothing until
- * the page drops it.
- */
 export function AsidePanel({ workspaceId, hostStreamId, className }: AsidePanelProps) {
   const open = useAsideState()
   useRevealReady(true)
@@ -66,7 +58,6 @@ function AsidePanelContent({
 }: AsidePanelProps & { asideId: string; originScope: string }) {
   const { tabbed, section, splits } = usePanel()
   const draftSurface = useAsideDraftSurface({ workspaceId, asideId, hostStreamId, originScope })
-  // The pane stacks the drafts, the divider and the conversation with no gutters, so only the divider is furniture.
   const split = useAsideSplit(asideId, { reservedHeight: 1 })
   const streams = useWorkspaceStreams(workspaceId)
   const aside = useMemo(() => streams.find((stream) => stream.id === asideId), [streams, asideId])
@@ -82,7 +73,6 @@ function AsidePanelContent({
     32 + (leadingWidth > 0 ? leadingWidth + HEADER_GAP : 0) + (trailingWidth > 0 ? trailingWidth + HEADER_GAP : 0)
   const draftCount: FoldableControl<"drafts" | "anchor" | "private">[] =
     drafts.length > 0 ? [{ id: "drafts", width: DRAFT_COUNT_WIDTH + HEADER_GAP }] : []
-  // What goes first is what the pane repeats: the tray counts the drafts, and a tab row has the anchor on its own line.
   const folded = tabbed
     ? foldHeaderControls(
         headerWidth,
@@ -115,7 +105,6 @@ function AsidePanelContent({
             <>
               <SidePanelTitle
                 className={cn("flex items-center gap-2.5", folded.has("anchor") ? "min-w-0" : "shrink-0")}
-                // The name's room beside it is the chip's to keep, so a long title stops short of it.
                 style={
                   folded.has("anchor")
                     ? undefined

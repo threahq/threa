@@ -1,29 +1,3 @@
-/**
- * Half B / CF-2 — real two-peer publish/pull through OUR proxy against the REAL
- * Cloudflare SFU (answers CLOUDFLARE_API.md Q2, Q3, and confirms Q4 with real SDP).
- *
- * Flow:
- *   1. Boot ONE backend instance wired to the real CF app (harness.startInstance
- *      with `cf`), seed a workspace + public channel + 2 users, start a call.
- *   2. For each user: join the `/calls` socket to mint a leased endpoint +
- *      incarnation (server-side), then drive a headless Chromium peer (Playwright,
- *      `--use-fake-device-for-media-stream`) that talks to the proxy REST endpoints
- *      same-origin (session cookie set via addCookies):
- *        publisher: getUserMedia(fake) → createEndpointCfSession → publish tracks
- *                   (POST cf/tracks/publish) → setRemoteDescription(answer).
- *        puller:    createEndpointCfSession → pull the publisher's trackNames
- *                   (POST cf/tracks/pull) → setRemoteDescription(offer) →
- *                   createAnswer → POST cf/renegotiate(answer).
- *   3. Assert MEDIA ACTUALLY FLOWS: publisher getStats outbound bytesSent > 0 and
- *      puller getStats inbound bytesReceived > 0 (both directions for a 2-way call).
- *   4. Record the exact publish/pull response contract (requiresImmediateRenegotiation,
- *      answer-SDP presence, per-track error fields, mid vs trackName ownership).
- *
- * BLOCKED without a CF dev app — see cf-env.ts. The renegotiation ordering here
- * encodes cloudflare.ts's DOCUMENTED contract; CONFIRMING it against the live API
- * (and correcting cloudflare.ts if it differs) is precisely this script's job.
- */
-
 import { requireCfCreds } from "./cf-env"
 import {
   preflight,
@@ -38,8 +12,6 @@ import {
   CallSocket,
 } from "../harness"
 
-// ── in-page WebRTC (runs inside each headless Chromium peer) ─────────────────
-// Serialized to the browser via page.evaluate. Talks to the proxy same-origin.
 const PEER_SCRIPT = `
 async (cfg) => {
   const log = [];
@@ -122,14 +94,12 @@ async (cfg) => {
 `
 
 async function main() {
-  const creds = requireCfCreds() // fail fast when the dev app is absent
+  const creds = requireCfCreds()
   await preflight()
 
   const { chromium } = await import("@playwright/test")
   const pool = makePool()
   await ensureMigrations(pool)
-  // Fake server only to satisfy harness signatures for the pool-side CallService;
-  // the BACKEND instance is wired to the REAL CF app below.
   const fake = startFakeCfServer()
   const svc = makeCallService(pool, fake.url)
 
@@ -145,7 +115,6 @@ async function main() {
     const start = await svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: pub.id, mode: "video" })
     const callId = start.call.id
 
-    // Server-side socket joins mint each peer's endpoint + incarnation.
     const pubInc = "cf2-pub"
     const subInc = "cf2-sub"
     const pubSock = new CallSocket(inst.url, pub.cookie, "pub")
@@ -185,12 +154,7 @@ async function main() {
       iceConnectionState: string
     }
 
-    // Publisher first (its trackNames must exist before the puller pulls).
     const pubPage = await openPeer(pub.workosUserId)
-    // Evaluate a self-invoking expression with the config inlined: Playwright's
-    // string-vs-function heuristic does NOT reliably treat a template-string
-    // arrow as callable (it returned the unserializable function → undefined on
-    // the first live run), so never rely on it.
     const runPeer = (page: import("playwright-core").Page, cfg: unknown) =>
       page.evaluate(`(${PEER_SCRIPT.trim()})(${JSON.stringify(cfg)})`) as Promise<PeerResult>
 
@@ -206,10 +170,6 @@ async function main() {
     const publishedTrackNames = await pubPage.evaluate("window.__publishedTrackNames")
     console.log("publisher log →", JSON.stringify(pubResult.log, null, 2))
 
-    // The puller must reference the publisher's REAL CF session id (Q3): CF pull is
-    // {sessionId: <publisher's CF session>, trackName}. The publisher's PEER_SCRIPT
-    // created its CF session via POST cf/session, which persisted cf_session_id on the
-    // publisher endpoint row — resolve it now and inject it below.
     const pubEp = await endpointRow(pool, pubJoin.data!.endpointId)
     const publisherCfSessionId = pubEp?.cf_session_id
     if (!publisherCfSessionId) {

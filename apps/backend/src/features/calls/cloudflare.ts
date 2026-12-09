@@ -1,42 +1,21 @@
 import type { CloudflareRealtimeConfig } from "../../lib/env"
-
-/**
- * Cloudflare Realtime (SFU) HTTPS client — the media plane's one adapter behind
- * the `RealtimeMediaApi` seam (the `MediaTransport` boundary of the plan: a
- * future >50-participant provider or the Later P2P direct mode slots in here
- * without touching product code). The app secret is a Bearer credential that
- * NEVER ships to a browser: every session/track operation proxies through the
- * backend under `checkCallAccess`.
- *
- * NEVER call any of these inside a DB transaction (INV-41): the service pattern
- * is CF-call-first, then the DB write, so a failed CF call fails the operation
- * before any row claims a session that was never created.
- *
- * The exact request/response shapes are pinned to CF's documented Realtime API
- * (see CLOUDFLARE_API.md) and are the throwaway-spike's job (PR 0.3) to confirm
- * against the live dev account before M1.
- */
+import { responseTextOrEmpty } from "@threahq/backend-common"
+import { logger } from "../../lib/logger"
 
 export interface SessionDescription {
   type: "offer" | "answer"
   sdp: string
 }
 
-/** A track this endpoint publishes (offer carries it). */
 export interface LocalTrackRequest {
   location: "local"
-  /** CF track name peers pull by; we mint it from the endpoint + kind. */
   trackName: string
-  /** The m-line id in the endpoint's offer this track maps to. */
   mid: string
 }
 
-/** A peer's track this endpoint pulls (CF answers with the SDP to add it). */
 export interface RemoteTrackRequest {
   location: "remote"
-  /** The publisher's CF session. */
   sessionId: string
-  /** The publisher's track name (from the roster's published_tracks). */
   trackName: string
 }
 
@@ -66,15 +45,9 @@ export interface RenegotiateResult {
 
 export interface CloseTracksResult {
   tracks: TrackResult[]
-  /** CF's answer when the close carried an offer (unpublishing a local track); the caller must apply it. */
   sessionDescription?: SessionDescription
 }
 
-/**
- * The media-transport seam. One production implementation
- * ({@link CloudflareRealtimeApi}); the interface is the fake seam tests stub, so
- * no test ever reaches the network.
- */
 export interface RealtimeMediaApi {
   createSession(): Promise<CreateSessionResult>
   renegotiateSession(sessionId: string, sdp: SessionDescription): Promise<RenegotiateResult>
@@ -87,16 +60,9 @@ export interface RealtimeMediaApi {
     sessionId: string,
     params: { mids: string[]; force?: boolean; sdp?: SessionDescription }
   ): Promise<CloseTracksResult>
-  /** Best-effort teardown; CF sessions also die on their own inactivity timeout. */
   closeSession(sessionId: string): Promise<void>
 }
 
-/**
- * A typed CF failure. `status` is the HTTP status (0 on a timeout/network
- * error); `code` is our stable machine code; `cfErrorCode`/`cfErrorDescription`
- * carry CF's own error fields when the transport succeeded but CF reported a
- * body-level error. Callers map this to an `HttpError` at the surface.
- */
 export class CloudflareRealtimeError extends Error {
   readonly status: number
   readonly code: string
@@ -211,13 +177,6 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
   }
 
   async closeSession(sessionId: string): Promise<void> {
-    // CF has no session-delete verb (DELETE → 405 "reserved for future
-    // WHIP/WHEP") and tracks/close REJECTS an empty track list (406 "Expecting
-    // at least 1 track") — live-probe findings, 2026-07-19. The only real
-    // teardown: enumerate the session's tracks via GET session state, then
-    // force-close them by mid. A GET failure (410 "disconnected", 404, timeout)
-    // means the PC is already gone — no media can flow, nothing to close; CF
-    // reaps disconnected sessions on its own inactivity timeout.
     let state: { tracks?: Array<{ mid?: string | null }> }
     try {
       state = await this.request<{ tracks?: Array<{ mid?: string | null }> }>(
@@ -225,7 +184,8 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
         `/${this.appId}/sessions/${encodeURIComponent(sessionId)}`,
         undefined
       )
-    } catch {
+    } catch (err) {
+      logger.info({ err, sessionId }, "CF session state unreadable, treating the session as already gone")
       return
     }
     const mids = (state.tracks ?? []).map((t) => t.mid).filter((mid): mid is string => !!mid)
@@ -241,10 +201,6 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     let response: Response
     try {
-      // `undefined` body sends NO body at all: CF's sessions/new rejects a
-      // present-but-empty `{}` with 400 decoding_error ("validation error:
-      // sessionDescription") but accepts an absent body as a no-SDP create
-      // (live-CF probe finding, 2026-07-19).
       response = await fetch(`${this.apiBase}${path}`, {
         method,
         headers: {
@@ -265,7 +221,7 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
     }
 
     if (!response.ok) {
-      const text = await response.text().catch(() => "")
+      const text = await responseTextOrEmpty(response)
       throw new CloudflareRealtimeError(`CF request failed with ${response.status}`, {
         status: 502,
         code: "CF_HTTP_ERROR",

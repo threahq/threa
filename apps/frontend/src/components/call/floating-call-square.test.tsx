@@ -187,9 +187,7 @@ describe("FloatingCallSquare — minimize / restore", () => {
 
     const compact = screen.getByTestId("floating-call-square")
     expect(compact).toHaveAttribute("data-minimized", "true")
-    expect(compact.style.left).toBe("144px")
-    expect(compact.style.top).toBe("275px")
-    expect(compact.style.width).toBe("380px")
+    expect(compact).toHaveStyle({ left: "144px", top: "275px", width: "380px" })
     expect(screen.getByLabelText("Restore call")).toHaveFocus()
     expect(screen.getByLabelText("Call duration")).toBeInTheDocument()
     expect(screen.getByLabelText("Mute")).toBeInTheDocument()
@@ -270,7 +268,6 @@ describe("FloatingCallSquare — joining", () => {
     enterConnected(TWO_PEERS)
     await act(async () => fireEvent.click(screen.getByLabelText("Minimize call")))
     expect(screen.getByTestId("floating-call-square")).toHaveAttribute("data-minimized", "true")
-    // Dropping out of connected (e.g. back to joining) must expand — never a stale bubble.
     act(() => setCallPhase("joining"))
     expect(screen.getByTestId("floating-call-square")).toHaveAttribute("data-minimized", "false")
     expect(screen.getByText("Connecting…")).toBeInTheDocument()
@@ -287,13 +284,10 @@ describe("FloatingCallSquare — drag", () => {
 
     fireEvent.pointerDown(header, { clientX: 676, clientY: 440, pointerId: 1, isPrimary: true })
     fireEvent.pointerMove(header, { clientX: 300, clientY: 200, pointerId: 1 })
-    // jsdom viewport is 1024x768; the square measures 0px in jsdom so the clamp
-    // bounds are margin..(viewport-margin). The move delta lands at (300, 200).
     expect(square.style.left).toBe("300px")
     expect(square.style.top).toBe("200px")
 
     fireEvent.pointerCancel(header, { clientX: 300, clientY: 200, pointerId: 1 })
-    // Cancelled drag: a lone move must be a no-op (drag ref nulled — no wedge).
     fireEvent.pointerMove(header, { clientX: 50, clientY: 50, pointerId: 1 })
     expect(square.style.left).toBe("300px")
     expect(square.style.top).toBe("200px")

@@ -17,8 +17,8 @@ import * as activityModule from "../activity"
 import * as dbModule from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { CALL_PRODUCT_CAP } from "./config"
+import { CloudflareRealtimeError } from "./cloudflare"
 import { CallTransportPolicyRepository } from "./policy-repository"
-import { logger } from "../../lib/logger"
 
 const NOW = new Date("2026-07-19T12:00:00.000Z")
 
@@ -87,18 +87,10 @@ function fakeEndpoint(overrides: Partial<CallEndpoint> = {}): CallEndpoint {
 }
 
 function stubTransaction() {
-  // The client carries a no-op `query` so unspied same-tx statements (the roster
-  // bumps every membership/connection transition now runs) don't throw; each test
-  // that cares spies CallRepository.bumpRosterVersion(Batch) directly and asserts.
   const client = { query: async () => ({ rows: [] }) } as unknown as PoolClient
   spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn(client))
-  // Ring lifecycle now emits outbox events in-tx; stub the insert so unspied
-  // emissions don't hit the no-op client (which would map an empty row set).
   spyOn(OutboxRepository, "insert").mockResolvedValue({} as never)
   spyOn(workspacesModule.UserRepository, "findById").mockResolvedValue({ id: "usr_a", name: "Ada" } as never)
-  // call_started/call_ended timeline appends (1.4) run in the same tx; stub the
-  // event insert + member lookup so unspied appends don't hit the no-op client
-  // (StreamEventRepository.insert reads back a sequence row that isn't there).
   spyOn(streamsModule.StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
   spyOn(streamsModule.StreamMemberRepository, "list").mockResolvedValue([])
   spyOn(CallTransportPolicyRepository, "insert").mockImplementation(async (_client, state) => ({
@@ -115,7 +107,6 @@ function makeService() {
   })
 }
 
-/** Stub the endpoint-admission reads for a clean first join (no live endpoint, epoch 0). */
 function stubCleanEndpointAdmission(endpoint = fakeEndpoint()) {
   spyOn(CallEndpointRepository, "findLiveByParticipant").mockResolvedValue(null)
   spyOn(CallEndpointRepository, "maxEpochForParticipant").mockResolvedValue(0)
@@ -147,8 +138,6 @@ describe("CallService.startCall — product glare", () => {
     })
 
     expect(result).toMatchObject({ created: true, call: { id: "call_1" }, endpoint: { id: "callep_1" } })
-    // The freshly-appended `call_started` event is the chat-thread anchor handed
-    // back to the client (stubbed StreamEventRepository.insert → { id: "evt_1" }).
     expect(result.chatAnchorId).toBe("evt_1")
     expect(admit).toHaveBeenCalledTimes(1)
     expect(insert).toHaveBeenCalledTimes(1)
@@ -199,7 +188,6 @@ describe("CallService.startCall — DM ring", () => {
       expect.anything(),
       expect.objectContaining({ inviteeUserId: "usr_peer", inviterUserId: "usr_a", callId: "call_1" })
     )
-    // The ring reaches the invitee (INV-4): user-scoped created event in the same tx.
     expect(emit).toHaveBeenCalledWith(
       expect.anything(),
       "call:invitation_created",
@@ -327,7 +315,6 @@ describe("CallService.leaveCall", () => {
     const end = spyOn(CallRepository, "endActiveIfEmpty").mockResolvedValue(
       fakeCall({ status: "ended", endedReason: "completed", endedAt: NOW })
     )
-    // appendCallEndedForLeave's ctx reads (stream visibility + ever-participant set).
     spyOn(streamsModule.StreamRepository, "findById").mockResolvedValue({ visibility: "public" } as never)
     spyOn(CallParticipantRepository, "listUserIdsByCall").mockResolvedValue(new Map([["call_1", ["usr_a"]]]))
     const memberList = spyOn(streamsModule.StreamMemberRepository, "list").mockResolvedValue([
@@ -347,17 +334,14 @@ describe("CallService.leaveCall", () => {
 
     expect(close).toHaveBeenCalledWith(expect.anything(), "ws_1", "callep_1")
     expect(markLeft).toHaveBeenCalledTimes(1)
-    // The explicit last-leave ends the call directly — grace is only for the reaper path.
     expect(end).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reason: "completed" }))
     expect(grace).not.toHaveBeenCalled()
-    // The end summary rides the outbox in the same tx (INV-4/7) so peers see the ended card.
     expect(memberList).toHaveBeenCalledWith(expect.anything(), "ws_1", { streamId: "stream_1" })
     expect(emit).toHaveBeenCalledWith(
       expect.anything(),
       "stream:call_ended",
       expect.objectContaining({ callId: "call_1", streamId: "stream_1", memberUserIds: ["usr_a"] })
     )
-    // A leave bumps the roster version in the same tx (INV-66) so the departed tile isn't a ghost.
     expect(bump).toHaveBeenCalledWith(expect.anything(), "ws_1", "call_1")
     expect(result.call.status).toBe("ended")
   })
@@ -370,7 +354,6 @@ describe("CallService.leaveCall", () => {
     spyOn(CallEndpointRepository, "close").mockResolvedValue(fakeEndpoint({ status: "closed" }))
     spyOn(CallParticipantRepository, "markLeftIfNoLiveEndpoint").mockResolvedValue(fakeParticipant({ status: "left" }))
     spyOn(CallParticipantRepository, "countJoined").mockResolvedValue(0)
-    // The CAS loses the row (a concurrent join revived it, or a sibling leave ended it first).
     const end = spyOn(CallRepository, "endActiveIfEmpty").mockResolvedValue(null)
     const streamRead = spyOn(streamsModule.StreamRepository, "findById").mockResolvedValue({
       visibility: "public",
@@ -383,7 +366,6 @@ describe("CallService.leaveCall", () => {
     await makeService().leaveCall({ workspaceId: "ws_1", callId: "call_1", userId: "usr_a", endpointId: "callep_1" })
 
     expect(end).toHaveBeenCalledTimes(1)
-    // No ended row → no summary read, no call_ended emit (the winner already emitted it).
     expect(streamRead).not.toHaveBeenCalled()
     expect(emit).not.toHaveBeenCalledWith(expect.anything(), "stream:call_ended", expect.anything())
   })
@@ -430,13 +412,11 @@ describe("CallService.leaveCall", () => {
     await makeService().leaveCall({ workspaceId: "ws_1", callId: "call_1", userId: "usr_a", endpointId: "callep_1" })
 
     expect(cancelAll).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ callId: "call_1" }))
-    // The retracted ring settles as cancelled to the invitee in the same tx (INV-7).
     expect(emit).toHaveBeenCalledWith(
       expect.anything(),
       "call:invitation_settled",
       expect.objectContaining({ targetUserId: "usr_peer", attemptId: "callinv_1", outcome: "cancelled" })
     )
-    // A cancelled ring never lapses to expired → no missed-call activity is created.
     expect(activityInsert).not.toHaveBeenCalled()
   })
 })
@@ -467,7 +447,6 @@ describe("CallService.removeParticipant", () => {
       expect.objectContaining({ targetUserId: "usr_target", removedBy: "usr_remover" })
     )
     expect(closeEp).toHaveBeenCalledWith(expect.anything(), "ws_1", "callp_target")
-    // Removal bumps the roster version in the same tx (INV-66).
     expect(bump).toHaveBeenCalledWith(expect.anything(), "ws_1", "call_1")
     expect(result.status).toBe("removed")
   })
@@ -525,7 +504,6 @@ describe("CallService sweeps", () => {
       fakeCall({ id: "call_1", workspaceId: "ws_2", status: "empty_grace" }),
     ])
     const cancelRings = spyOn(CallInvitationRepository, "cancelRingingForCalls").mockResolvedValue([])
-    // Disconnect-driven emptiness must NOT take the explicit-leave immediate-end path.
     const end = spyOn(CallRepository, "endActiveIfEmpty").mockResolvedValue(null)
     const bumpBatch = spyOn(CallRepository, "bumpRosterVersionBatch").mockResolvedValue(undefined)
     const findCall = spyOn(CallRepository, "findById").mockResolvedValue(null)
@@ -533,7 +511,6 @@ describe("CallService sweeps", () => {
     const result = await makeService().reapLapsedEndpoints(NOW)
 
     expect(result).toEqual({ endpoints: 3, participants: 1, calls: 2 })
-    // Call lock precedes the endpoint close — the fix for the endpoint→call AB-BA deadlock.
     expect(order).toEqual(["lock", "reap"])
     expect(lock.mock.calls.map((c) => c.slice(1))).toEqual([[lapsed]])
     expect(reap.mock.calls.map((c) => c.slice(1))).toEqual([[NOW, lapsed]])
@@ -548,9 +525,7 @@ describe("CallService sweeps", () => {
     ])
     expect(grace.mock.calls.map((c) => c.slice(1))).toEqual([[{ refs: lapsed, graceDeadline: expect.any(Date) }]])
     expect(cancelRings.mock.calls.map((c) => c.slice(1))).toEqual([[lapsed]])
-    // The reaper keeps the grace window (its reconnect buffer) — never ends in-tx.
     expect(end).not.toHaveBeenCalled()
-    // The reap cascade bumps the roster version of every touched call in the same tx (INV-66).
     expect(bumpBatch.mock.calls.map((c) => c.slice(1))).toEqual([[lapsed]])
     expect(findCall.mock.calls.map((c) => c.slice(1))).toEqual([
       ["ws_1", "call_1"],
@@ -712,8 +687,6 @@ describe("CallService — call_started / call_ended timeline (1.4)", () => {
         payload: expect.objectContaining({ callId: "call_reaped", endedReason: "reaped" }),
       })
     )
-    // The participant read is batched over every ended call in one pass (INV-56),
-    // not one single-element read per call.
     expect(listUserIds).toHaveBeenCalledTimes(1)
     expect(listUserIds).toHaveBeenCalledWith(expect.anything(), "ws_1", ["call_done", "call_reaped"])
   })
@@ -788,7 +761,6 @@ function stubWithClient() {
   spyOn(dbModule, "withClient").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
 }
 
-/** Stub the fence reads (call, endpoint, participant) for a live, owned, incarnation-matched endpoint. */
 function stubFence(endpoint: CallEndpoint, call = fakeCall()) {
   spyOn(CallRepository, "findById").mockResolvedValue(call)
   spyOn(CallEndpointRepository, "findById").mockResolvedValue(endpoint)
@@ -802,8 +774,6 @@ describe("CallService.createEndpointCfSession", () => {
     stubWithClient()
     spyOn(CallRepository, "findById").mockResolvedValue(fakeCall())
     spyOn(CallParticipantRepository, "findByUser").mockResolvedValue(fakeParticipant({ id: "callp_1" }))
-    // First findById is the fence read (live, matching incarnation); the second
-    // is the post-CAS re-read, by which point a different incarnation owns the row.
     spyOn(CallEndpointRepository, "findById")
       .mockResolvedValueOnce(
         fakeEndpoint({ id: "callep_1", participantId: "callp_1", cfSessionId: null, mediaIncarnation: "inc_1" })
@@ -847,7 +817,6 @@ describe("CallService.setEndpointMediaState", () => {
     })
 
     await expect(promise).rejects.toMatchObject({ status: 409, code: "CALL_ENDPOINT_NOT_LIVE" })
-    // No roster bump for state that wasn't persisted.
     expect(bump).not.toHaveBeenCalled()
   })
 })
@@ -880,10 +849,74 @@ describe("CallService.publishTracks", () => {
     })
     expect(setTracks).toHaveBeenCalledWith(
       expect.anything(),
-      // The registry write is fenced on the caller's incarnation (S5).
       expect.objectContaining({ publishedTracks: [{ kind: "mic", trackName: "mic0" }], mediaIncarnation: "inc_1" })
     )
     expect(result.snapshot.rosterVersion).toBe(4)
+  })
+
+  it("should keep the mic track in the registry when a camera publish follows a mic publish", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({
+        id: "callep_1",
+        cfSessionId: "sess_1",
+        mediaIncarnation: "inc_1",
+        publishedTracks: [{ kind: "mic", trackName: "mic0" }],
+      })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    spyOn(CallRepository, "bumpRosterVersion").mockResolvedValue(5)
+    spyOn(CallParticipantRepository, "listRoster").mockResolvedValue([])
+
+    await makeServiceWithCf(fakeCloudflare()).publishTracks({
+      workspaceId: "ws_1",
+      callId: "call_1",
+      userId: "usr_1",
+      endpointId: "callep_1",
+      mediaIncarnation: "inc_1",
+      sdp: { type: "offer", sdp: "o" },
+      tracks: [{ kind: "camera", mid: "1", trackName: "cam0" }],
+    })
+
+    expect(setTracks.mock.calls.map(([, params]) => params.publishedTracks)).toEqual([
+      [
+        { kind: "mic", trackName: "mic0" },
+        { kind: "camera", trackName: "cam0" },
+      ],
+    ])
+  })
+
+  it("should reject a camera track with 409 CALL_CAMERA_NOT_ALLOWED when publishing on an audio_only call", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({ id: "callep_1", cfSessionId: "sess_1", mediaIncarnation: "inc_1" }),
+      fakeCall({ mode: "audio_only" })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    const cf = fakeCloudflare()
+
+    const outcome = await makeServiceWithCf(cf)
+      .publishTracks({
+        workspaceId: "ws_1",
+        callId: "call_1",
+        userId: "usr_1",
+        endpointId: "callep_1",
+        mediaIncarnation: "inc_1",
+        sdp: { type: "offer", sdp: "o" },
+        tracks: [{ kind: "camera", mid: "1", trackName: "cam0" }],
+      })
+      .then(
+        () => null,
+        (err: { status: number; code: string }) => ({ status: err.status, code: err.code })
+      )
+
+    expect({
+      outcome,
+      cfCalls: cf.addLocalTracks.mock.calls.length,
+      registryWrites: setTracks.mock.calls.length,
+    }).toEqual({ outcome: { status: 409, code: "CALL_CAMERA_NOT_ALLOWED" }, cfCalls: 0, registryWrites: 0 })
   })
 
   it("throws 502 and writes no registry when CF reports a per-track error (S7)", async () => {
@@ -910,9 +943,52 @@ describe("CallService.publishTracks", () => {
     })
 
     await expect(promise).rejects.toMatchObject({ status: 502, code: "CALL_MEDIA_PROVIDER_ERROR" })
-    // A failed track is never written into the registry as pullable, and no roster bump fires.
     expect(setTracks).not.toHaveBeenCalled()
     expect(bump).not.toHaveBeenCalled()
+  })
+})
+
+describe("CallService.closeTracks", () => {
+  afterEach(() => mock.restore())
+
+  it("should prune the registry and bump the roster when CF tracks/close fails", async () => {
+    stubWithClient()
+    stubTransaction()
+    stubFence(
+      fakeEndpoint({
+        id: "callep_1",
+        cfSessionId: "sess_1",
+        mediaIncarnation: "inc_1",
+        publishedTracks: [
+          { kind: "mic", trackName: "mic0" },
+          { kind: "camera", trackName: "cam0" },
+        ],
+      })
+    )
+    const setTracks = spyOn(CallEndpointRepository, "setPublishedTracks").mockResolvedValue(fakeEndpoint())
+    spyOn(CallRepository, "bumpRosterVersion").mockResolvedValue(6)
+    spyOn(CallParticipantRepository, "listRoster").mockResolvedValue([])
+    const cf = fakeCloudflare({
+      closeTracks: mock(async () => {
+        throw new CloudflareRealtimeError("close failed", { status: 500, code: "CF_HTTP_ERROR" })
+      }),
+    })
+
+    const result = await makeServiceWithCf(cf).closeTracks({
+      workspaceId: "ws_1",
+      callId: "call_1",
+      userId: "usr_1",
+      endpointId: "callep_1",
+      mediaIncarnation: "inc_1",
+      mids: ["1"],
+      unpublishKinds: ["camera"],
+    })
+
+    expect({
+      cf: result.cf,
+      rosterVersion: result.snapshot?.rosterVersion,
+      registryWrites: setTracks.mock.calls.map(([, params]) => params.publishedTracks),
+    }).toEqual({ cf: null, rosterVersion: 6, registryWrites: [[{ kind: "mic", trackName: "mic0" }]] })
   })
 })
 
@@ -931,9 +1007,6 @@ describe("CallService.joinCall — incarnation rebind", () => {
     spyOn(CallEndpointRepository, "findLiveByParticipant").mockResolvedValue(
       fakeEndpoint({ id: "callep_old", epoch: 5, status: "reconnecting", mediaIncarnation: "inc_old" })
     )
-    // A reload mints a new incarnation, so rebind drops the previous incarnation's
-    // dead CF session (cfSessionId null) — createEndpointCfSession then mints fresh
-    // instead of short-circuiting on the stale id (INV-41).
     const rebind = spyOn(CallEndpointRepository, "rebind").mockResolvedValue(
       fakeEndpoint({
         id: "callep_old",
@@ -959,7 +1032,10 @@ describe("CallService.joinCall — incarnation rebind", () => {
       expect.objectContaining({ id: "callep_old", mediaIncarnation: "inc_new" })
     )
     expect(insert).not.toHaveBeenCalled()
-    expect(result.endpoint).toMatchObject({ id: "callep_old", epoch: 5, cfSessionId: null })
+    expect({ endpoint: result.endpoint, supersededEndpointId: result.supersededEndpointId }).toMatchObject({
+      endpoint: { id: "callep_old", epoch: 5, cfSessionId: null },
+      supersededEndpointId: null,
+    })
   })
 })
 
@@ -991,7 +1067,6 @@ describe("CallService.pullTracks — pull authorization (S1)", () => {
   it("rejects a ref belonging to another call's session with 403 and makes no CF call", async () => {
     stubWithClient()
     stubFence(fakeEndpoint({ id: "callep_self", cfSessionId: "sess_self", mediaIncarnation: "inc_1" }))
-    // Only this call's own peer is live; the requested session was learned elsewhere.
     spyOn(CallEndpointRepository, "listLiveByCall").mockResolvedValue([
       fakeEndpoint({ id: "callep_self", cfSessionId: "sess_self" }),
       fakeEndpoint({
@@ -1063,7 +1138,6 @@ describe("CallService.startCall — expectedCallId ring-acceptance guard (S11)",
     })
 
     await expect(promise).rejects.toMatchObject({ status: 409, code: "CALL_ENDED" })
-    // Rejected before any membership admission.
     expect(admit).not.toHaveBeenCalled()
   })
 })

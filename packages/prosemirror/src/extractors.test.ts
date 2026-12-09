@@ -337,9 +337,6 @@ describe("collectLinkUrls", () => {
   })
 
   it("does not let bold emphasis leak into a bare URL (the markdown-parse bug)", () => {
-    // An autolinked URL inside a bold span. Reading the href keeps it clean;
-    // a regex over the serialized `**https://example.com**` would capture the
-    // trailing `**`.
     const doc: JSONContent = {
       type: "doc",
       content: [

@@ -77,7 +77,6 @@ const openItem = (overrides: Partial<Memo> = {}) =>
 
 describe("classificationFingerprint", () => {
   test("is stable across passes when nothing has moved", () => {
-    // Re-derived from freshly built inputs, as a later batch would do.
     const again = classificationFingerprint(
       { ...conversation, participantIds: ["usr_2", "usr_1"] },
       [message({ id: "msg_1" }), message({ id: "msg_2" })],

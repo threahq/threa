@@ -224,7 +224,6 @@ describe("decision requests", () => {
     })
 
     const minted = `dreq_${crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase()}`
-    // The slot a seal is bound to, exactly as the service rebuilds it.
     const slotAad = (label: string, decisionId: string, actorId: string) =>
       Buffer.from(`${sealedStream}|${label}|${decisionId}|${actorId}`, "utf8").toString("base64")
     const envelope = { v: 2, keyGeneration: 1, iv: "aXZpdml2", aad: slotAad("decision", minted, bot) }
@@ -255,7 +254,6 @@ describe("decision requests", () => {
       ],
     })
 
-    // Minting the same id twice is a retry of a POST whose answer was lost.
     await expect(
       service.request({
         workspaceId: workspace,
@@ -268,7 +266,6 @@ describe("decision requests", () => {
       })
     ).rejects.toMatchObject({ status: 409, code: "DECISION_ALREADY_EXISTS" })
 
-    // A card sealed to another bot's slot never reaches the table.
     await expect(
       service.request({
         workspaceId: workspace,

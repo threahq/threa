@@ -16,13 +16,6 @@ function toolNames(config: Partial<ToolSetConfig>): string[] {
   return buildToolSet({ enabledTools: null, ...config }).map((tool) => tool.name)
 }
 
-/**
- * `update_user_settings` is available exactly when its deps were constructed —
- * there is no second condition inside `buildToolSet` to drift from the one in
- * `persona-agent`. These assert the seam: deps present → tool offered, deps
- * absent → tool does not exist, so the model is never told about a capability
- * it would only be refused.
- */
 describe("update_user_settings availability", () => {
   const settings = { updateSettings: async () => ({ before: preferences, after: preferences }) }
 
@@ -79,5 +72,18 @@ describe("threa_guide availability", () => {
         AgentToolNames.THREA_GUIDE
       ),
     }).toEqual({ provided: true, withoutArticles: false, disabled: false })
+  })
+})
+
+describe("report_back availability", () => {
+  const reportBack = { reportBack: async () => ({ status: "ok" }) as never }
+
+  test("should build report_back when the persona's enabledTools omits it", () => {
+    expect({
+      restricted: toolNames({ reportBack, enabledTools: [AgentToolNames.WEB_SEARCH] }).includes(
+        AgentToolNames.REPORT_BACK
+      ),
+      withoutDeps: toolNames({ enabledTools: [AgentToolNames.WEB_SEARCH] }).includes(AgentToolNames.REPORT_BACK),
+    }).toEqual({ restricted: true, withoutDeps: false })
   })
 })

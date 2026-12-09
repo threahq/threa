@@ -8,14 +8,6 @@ export interface SyncErrorRecord {
 
 type Listener = () => void
 
-/**
- * Transient session-state store for per-resource sync status.
- * Not persisted to IndexedDB — sync status resets on page reload.
- *
- * Keys follow the convention:
- *   "workspace:{workspaceId}" — workspace bootstrap sync
- *   "stream:{streamId}"      — stream bootstrap sync
- */
 export class SyncStatusStore {
   private statuses = new Map<string, SyncStatus>()
   private errors = new Map<string, SyncErrorRecord>()
@@ -92,7 +84,6 @@ export class SyncStatusStore {
     return this.cachedSnapshot
   }
 
-  /** Check if any resource is currently syncing */
   isAnySyncing(): boolean {
     for (const status of this.statuses.values()) {
       if (status === "syncing") return true
@@ -125,10 +116,6 @@ function useSyncStatusStore(): SyncStatusStore {
   return store
 }
 
-/**
- * Subscribe to sync status for a specific resource key.
- * Returns the current SyncStatus and re-renders only when that key changes.
- */
 export function useSyncStatus(key: string): SyncStatus {
   const store = useSyncStatusStore()
   return useSyncExternalStore(
@@ -153,14 +140,5 @@ export function useSyncSnapshot(): {
   return useSyncExternalStore(
     (cb) => store.subscribeGlobal(cb),
     () => store.snapshot()
-  )
-}
-
-/** Subscribe to whether any resource is currently syncing. */
-export function useIsAnySyncing(): boolean {
-  const store = useSyncStatusStore()
-  return useSyncExternalStore(
-    (cb) => store.subscribeGlobal(cb),
-    () => store.isAnySyncing()
   )
 }

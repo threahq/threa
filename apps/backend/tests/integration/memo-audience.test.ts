@@ -1,17 +1,7 @@
-/**
- * `memoAudienceVisibleSql` — the provenance gate between an agent-authored memo and the people it
- * is shown to. An agent memo is written from streams its location does not reveal, so each
- * audience must be able to read every stream in `source_stream_ids`. Every case seeds real rows
- * and reads back what the statement returns (INV-68).
- *
- * Streams: `gp` (guest_public) with a thread, `pub` (public), `priv` (member-only). `roomGuest`
- * holds a guest, `roomAll` only members. Memos are labelled by their provenance.
- */
-
-import { audienceBrowses, MemoRepository, type MemoAudience } from "@threahq/memory"
+import { audienceBrowses, MemoRepository, type MemoAudience, type MemoSearchFilters } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { AuthoredByKinds, StreamTypes, Visibilities, type Visibility } from "@threahq/types"
+import { AuthoredByKinds, StreamTypes, Visibilities, type MemoScope, type Visibility } from "@threahq/types"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
@@ -57,6 +47,9 @@ describe("memoAudienceVisibleSql", () => {
       locatedIn?: string
       tags?: string[]
       requiresBrowse?: boolean
+      title?: string
+      scope?: MemoScope
+      scopeUserId?: string
     }
   ): Promise<void> {
     const id = memoId()
@@ -77,7 +70,7 @@ describe("memoAudienceVisibleSql", () => {
         workspaceId: ws,
         memoType: "message",
         sourceMessageId: msgId,
-        title: `${TOKEN} ${label}`,
+        title: `${options.title ?? TOKEN} ${label}`,
         abstract: "abstract",
         keyPoints: [],
         sourceMessageIds: [msgId],
@@ -88,6 +81,8 @@ describe("memoAudienceVisibleSql", () => {
         authoredByKind: options.kind === "pipeline" ? AuthoredByKinds.PIPELINE : AuthoredByKinds.AGENT,
         ...(options.sources ? { sourceStreamIds: options.sources } : {}),
         requiresBrowse: options.requiresBrowse,
+        scope: options.scope,
+        scopeUserId: options.scopeUserId,
       })
       await MemoRepository.updateEmbedding(client, ws, id, axis(0))
     })
@@ -289,6 +284,59 @@ describe("memoAudienceVisibleSql", () => {
       guestPublicRoom: false,
       browsingStreams: true,
       nonBrowsingStreams: false,
+    })
+  })
+
+  async function searchEveryMethod(query: string, filters: MemoSearchFilters, among: ReadonlySet<string>) {
+    const [full, browse, exact, hybrid] = await Promise.all([
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query, filters, limit: 100 }),
+      MemoRepository.fullTextSearch(pool, threaMemoryQueries, { workspaceId: ws, query: "", filters, limit: 100 }),
+      MemoRepository.exactSearch(pool, threaMemoryQueries, { workspaceId: ws, query, filters, limit: 100 }),
+      MemoRepository.hybridSearch(pool, threaMemoryQueries, {
+        workspaceId: ws,
+        query,
+        embedding: axis(0),
+        filters,
+        limit: 100,
+        semanticDistanceThreshold: null,
+      }),
+    ])
+    const labels = (rows: { memo: { id: string } }[]) =>
+      rows
+        .map((row) => labelOf(row.memo.id))
+        .filter((label) => among.has(label))
+        .sort()
+    return { full: labels(full), browse: labels(browse), exact: labels(exact), hybrid: labels(hybrid) }
+  }
+
+  const everyMethod = (labels: string[]) => ({ full: labels, browse: labels, exact: labels, hybrid: labels })
+
+  test("should return no memos from every search method when streamIds is empty", async () => {
+    const all = new Set(Object.keys(memos))
+
+    expect({
+      empty: await searchEveryMethod(TOKEN, { streamIds: [] }, all),
+      located: await searchEveryMethod(TOKEN, { streamIds: [stream.loc] }, new Set(["gpOnly"])),
+    }).toEqual({ empty: everyMethod([]), located: everyMethod(["gpOnly"]) })
+  })
+
+  test("should return user-scoped memos only to their owner, and none when viewerUserId is omitted, from every search method", async () => {
+    const title = "quillmoss"
+    await seedMemo("mine", { sources: null, kind: "pipeline", title, scope: "user", scopeUserId: member })
+    await seedMemo("theirs", { sources: null, kind: "pipeline", title, scope: "user", scopeUserId: outsider })
+    await seedMemo("shared", { sources: null, kind: "pipeline", title })
+    const scoped = new Set(["mine", "theirs", "shared"])
+
+    expect({
+      viewer: await searchEveryMethod(title, { viewerUserId: member }, scoped),
+      noViewer: await searchEveryMethod(title, {}, scoped),
+      viewerAboutYou: await searchEveryMethod(title, { viewerUserId: member, scope: "user" }, scoped),
+      noViewerAboutYou: await searchEveryMethod(title, { scope: "user" }, scoped),
+    }).toEqual({
+      viewer: everyMethod(["mine", "shared"]),
+      noViewer: everyMethod(["shared"]),
+      viewerAboutYou: everyMethod(["mine"]),
+      noViewerAboutYou: everyMethod([]),
     })
   })
 })

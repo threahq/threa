@@ -121,7 +121,6 @@ describe("doc activity roll-up", () => {
       content: [{ type: "text", text: "Checklist" }],
     }
     const doc = await createDocWithBody([first, second])
-    // An id-less block makes the server stamp it in its own system update.
     await flush(doc.id, [first, second, { type: "paragraph", content: [{ type: "text", text: "Rotation notes" }] }])
     await StreamEventRepository.insert(pool, {
       id: eventId(),

@@ -93,4 +93,42 @@ describe("clearAllCachedData", () => {
     expect(await db.workspaces.count()).toBe(0)
     expect(hasSeededWorkspaceCache("workspace_1")).toBe(false)
   })
+
+  it("should clear e2eKeys and e2eDeviceKeys but keep drafts, composer pointers, pendingMessages and uploadJobs when clearAllCachedData runs", async () => {
+    const workspaceId = "workspace_1"
+    await db.e2eKeys.put({ id: "key_1", workspaceId, userId: "user_1" } as never)
+    await db.e2eDeviceKeys.put({ id: "device_1", workspaceId, userId: "user_1" } as never)
+    await db.drafts.put({
+      id: "draft_1",
+      workspaceId,
+      scope: "stream:stream_1",
+      contentJson: { type: "doc", content: [] },
+      attachments: [],
+      clientUpdatedAt: 1,
+    })
+    await db.composerLoaded.put({ workspaceId, scope: "stream:stream_1", draftId: "draft_1" } as never)
+    await db.composerTarget.put({ workspaceId, host: "stream:stream_1", scope: "board:reply:conv_1" })
+    await db.pendingMessages.put({ clientId: "temp_1", streamId: "stream_1", createdAt: 1 } as never)
+    await db.uploadJobs.put({ attachmentId: "attach_1", workspaceId } as never)
+
+    await clearAllCachedData()
+
+    expect({
+      e2eKeys: await db.e2eKeys.count(),
+      e2eDeviceKeys: await db.e2eDeviceKeys.count(),
+      drafts: await db.drafts.count(),
+      composerLoaded: await db.composerLoaded.count(),
+      composerTarget: await db.composerTarget.count(),
+      pendingMessages: await db.pendingMessages.count(),
+      uploadJobs: await db.uploadJobs.count(),
+    }).toEqual({
+      e2eKeys: 0,
+      e2eDeviceKeys: 0,
+      drafts: 1,
+      composerLoaded: 1,
+      composerTarget: 1,
+      pendingMessages: 1,
+      uploadJobs: 1,
+    })
+  })
 })

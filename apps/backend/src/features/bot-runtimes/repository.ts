@@ -21,27 +21,14 @@ import {
   type BotRuntimeSessionLinkStatus,
   type BotRuntimeStatus,
 } from "@threahq/types"
-import type { Pool, QueryConfig } from "pg"
-import { composeSql, sql, withTransaction, type Querier } from "../../db"
+import type { PoolClient, QueryConfig } from "pg"
+import { advisoryLockKey, advisoryXactLockKeys, composeSql, sql, type AdvisoryLockKey, type Querier } from "../../db"
 import { effectivelyArchivedSql } from "@threahq/record"
 
 export type RuntimeSessionLinkStatus = BotRuntimeSessionLinkStatus
 
-/**
- * How recently a bot runtime instance must have been seen for its BIK to be
- * wrapped into a stream's SSK roll. Matches the enclave staleness window so the
- * two actor kinds share one notion of "live enough to receive key material".
- */
 export const BOT_RUNTIME_BIK_STALENESS_MS = 2 * 60 * 1000
 
-/**
- * How many times the claim loop will re-dispatch a single invocation before it
- * is parked (dead-lettered). Each claim increments `attempts`; a claim only
- * comes back up for grabs when its TTL expires without a `/complete` or
- * `/fail`, i.e. the runtime took the work and went silent. Bounding this
- * matches the retry discipline every first-party queue job already has — a
- * wedged runtime can't pin one invocation in an infinite re-claim loop.
- */
 export const BOT_CLAIM_MAX_ATTEMPTS = 5
 
 export interface StreamActiveActor {
@@ -65,13 +52,8 @@ export interface BotRuntimeInstance {
   status: BotRuntimeStatus
   acceptingInvocations: boolean
   capabilities: Record<string, unknown>
-  // Declared-output manifest from bot:hello; null = legacy default profile,
-  // which the reject-undeclared boundary leaves unenforced (Phase 2.3b).
   manifest: BotRuntimeManifest | null
   statusText: string | null
-  // BIK — the runtime's per-session X25519 public key (base64) and the short id
-  // used as `recipient_key_id` when wrapping a stream's SSK to this bot. Null
-  // until a session registers one; non-E2E runtimes never do.
   publicKey: string | null
   publicKeyId: string | null
   lastSeenAt: Date
@@ -271,41 +253,26 @@ interface BotInvocationActorSourceIdentity extends BotInvocationSourceIdentity {
   actorId: string
 }
 
-function botInvocationSourceLockKey(identity: BotInvocationSourceIdentity): string {
-  return ["bot_invocation_source", identity.workspaceId, identity.sourceMessageId].join("\u001f")
+function botInvocationSourceLockKey(identity: BotInvocationSourceIdentity): AdvisoryLockKey {
+  return advisoryLockKey("bot_invocation_source", identity.workspaceId, identity.sourceMessageId)
 }
 
-export function botInvocationActorSourceLockKey(identity: BotInvocationActorSourceIdentity): string {
-  return [
+export function botInvocationActorSourceLockKey(identity: BotInvocationActorSourceIdentity): AdvisoryLockKey {
+  return advisoryLockKey(
     "bot_invocation_actor_source",
     identity.workspaceId,
     identity.sourceMessageId,
     identity.actorType,
-    identity.actorId,
-  ].join("\u001f")
-}
-
-function isPoolQuerier(db: Querier): db is Pool {
-  return "connect" in db && typeof db.connect === "function"
-}
-
-async function withTransactionIfPool<T>(db: Querier, operation: (lockedDb: Querier) => Promise<T>): Promise<T> {
-  return isPoolQuerier(db) ? withTransaction(db, operation) : operation(db)
-}
-
-async function acquireLocks<T>(db: Querier, identities: T[], keyFn: (identity: T) => string): Promise<void> {
-  const lockKeys = [...new Set(identities.map(keyFn))].sort()
-  for (const lockKey of lockKeys) {
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey])
-  }
+    identity.actorId
+  )
 }
 
 async function acquireSourceLocks(db: Querier, identities: BotInvocationSourceIdentity[]): Promise<void> {
-  await acquireLocks(db, identities, botInvocationSourceLockKey)
+  await advisoryXactLockKeys(db, identities.map(botInvocationSourceLockKey))
 }
 
 async function acquireActorLocks(db: Querier, identities: BotInvocationActorSourceIdentity[]): Promise<void> {
-  await acquireLocks(db, identities, botInvocationActorSourceLockKey)
+  await advisoryXactLockKeys(db, identities.map(botInvocationActorSourceLockKey))
 }
 
 async function acquireActorSourceLocks(db: Querier, identities: BotInvocationActorSourceIdentity[]): Promise<void> {
@@ -338,10 +305,6 @@ async function findInvocationActorSource(
   return row ? { ...mapActorSourceIdentity(row), trigger: row.trigger } : null
 }
 
-/**
- * The two paths that must hold the message row read it through a join with `FOR SHARE OF m` rather
- * than an `EXISTS`, so the lock survives — which is why those call sites keep their own statement shape.
- */
 function canonicalSourceGateSql(alias: string, revisionSql: QueryConfig): QueryConfig {
   const invocation: QueryConfig = { text: alias, values: [] }
   return composeSql`m.stream_id = ${invocation}.active_stream_id
@@ -492,10 +455,6 @@ function mapInvocation(row: BotInvocationRow): BotInvocation {
 }
 
 export const StreamActiveActorRepository = {
-  // Do not call this directly from outside this feature. Mutate active actors
-  // through `BotRuntimeService.setActiveActorInTransaction` so the
-  // `bot:active_actor_changed` outbox event is emitted in the same tx — bots
-  // (especially Pi remote) rely on that push to learn they've been displaced.
   async upsert(
     db: Querier,
     params: {
@@ -522,9 +481,6 @@ export const StreamActiveActorRepository = {
     return result.rows[0] ? mapActiveActor(result.rows[0]) : null
   },
 
-  // Bootstrap helper for the `/bot` WS namespace: every stream where this bot
-  // is the active actor. The runtime needs this on reconnect so it knows which
-  // streams it is on the hook for without re-running its scratchpad scan.
   async findActiveForBot(db: Querier, params: { workspaceId: string; botId: string }): Promise<StreamActiveActor[]> {
     const result = await db.query<StreamActiveActorRow>(
       sql`SELECT * FROM stream_active_actors WHERE workspace_id = ${params.workspaceId} AND actor_type = 'bot' AND actor_id = ${params.botId}`
@@ -532,6 +488,9 @@ export const StreamActiveActorRepository = {
     return result.rows.map(mapActiveActor)
   },
 }
+
+export const StreamActiveActorReadRepository: Omit<typeof StreamActiveActorRepository, "upsert"> =
+  StreamActiveActorRepository
 
 export const BotRuntimeInstanceRepository = {
   async findLatestForBot(db: Querier, workspaceId: string, botId: string): Promise<BotRuntimeInstance | null> {
@@ -584,14 +543,6 @@ export const BotRuntimeInstanceRepository = {
       retainManifest?: boolean
     }
   ): Promise<BotRuntimeInstance> {
-    // Legacy single-BIK columns. `runtime_e2e_keys` is what the claim gate and
-    // wrap recipients read; these are still written so a rollback to the
-    // previous release finds the key where it used to live, and are dropped
-    // once that window closes. The overwrite rule is the keyring's: a presence
-    // write states the whole key set, and only the writes that carry none pass
-    // `retainBik` — the invocation touch, the session-link path, and presence a
-    // supervisor holds for a suspended session, whose key is on the session's
-    // disk and comes back with it.
     const publicKey = params.publicKey ?? null
     const publicKeyId = params.publicKeyId ?? null
     const capabilitiesSet = params.mergeCapabilities
@@ -611,14 +562,6 @@ export const BotRuntimeInstanceRepository = {
     return mapRuntimeInstance(result.rows[0]!)
   },
 
-  /**
-   * Mark an instance offline after its socket grace window expires with no
-   * reconnect and no newer heartbeat. Does NOT delete the row —
-   * `BotInvocationRepository.claimOne` has an `EXISTS … FROM
-   * bot_runtime_instances` check for `target_instance_id`-pinned invocations
-   * and would refuse to hand them back when the instance reconnects later if
-   * we deleted the row.
-   */
   async markOffline(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; disconnectedAt: Date }
@@ -655,13 +598,6 @@ export const BotRuntimeSessionLinkRepository = {
     return mapSessionLink(result.rows[0]!)
   },
 
-  /**
-   * Same insert as `upsert`, but an ACTIVE link on (workspace, bot, root,
-   * active) is never replaced: the conflicting row is left alone and null
-   * comes back. The unique index serializes concurrent inserts, so two
-   * callers racing for the same stream cannot both win (INV-20). Ended or
-   * archived rows are revived like `upsert` does.
-   */
   async upsertUnlessActive(
     db: Querier,
     params: {
@@ -687,15 +623,6 @@ export const BotRuntimeSessionLinkRepository = {
     return row ? mapSessionLink(row) : null
   },
 
-  /**
-   * End every active link attached to one of `streamIds` (the stream they
-   * work in was archived, or an ancestor of it) and return the ended rows so
-   * the caller can notify each runtime. Writes the recoverable 'archived'
-   * status — not terminal 'ended' — so a later stream:unarchived can revive
-   * exactly these links. One set-based UPDATE … RETURNING so concurrent
-   * archive/consumer retries can't double-end or race a link back to life
-   * (INV-20, INV-56).
-   */
   async archiveActiveByStreams(
     db: Querier,
     params: { workspaceId: string; streamIds: readonly string[] }
@@ -711,13 +638,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows.map(mapSessionLink)
   },
 
-  /**
-   * End every live link attached to one of `streamIds` for good: the terminal 'ended' status with the
-   * `:retired:<id>` rename {@link endActiveByRuntimeSession} uses, so no unarchive or reattach revives a
-   * link whose `root_stream_id` no longer routes (a doc move re-rooted its stream). Archived links end
-   * too, since unarchive would revive them. Returns each link as it stood before, so the runtime is
-   * notified under the session id it registered, and only for links that were still active.
-   */
   async endLiveByStreams(
     db: Querier,
     params: { workspaceId: string; streamIds: readonly string[] }
@@ -746,11 +666,6 @@ export const BotRuntimeSessionLinkRepository = {
     }))
   },
 
-  /**
-   * Revive every archive-ended link attached to one of `streamIds`. Scoped to
-   * status = 'archived' so links a runtime ended by shutting down normally
-   * stay dead (INV-20, INV-56).
-   */
   async reactivateArchivedByStreams(
     db: Querier,
     params: { workspaceId: string; streamIds: readonly string[] }
@@ -766,21 +681,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows.map(mapSessionLink)
   },
 
-  /**
-   * Revive the newest archive-ended link for one runtime session identity —
-   * the session-create reattach path. The stream guard keeps a still-archived
-   * scratchpad's link dead (the caller 409s instead of minting a duplicate
-   * scratchpad), and the locked CTE makes concurrent reattach/unarchive
-   * consumers converge on one winner (INV-20).
-   *
-   * The stream row is locked FOR SHARE in the same candidate select — an
-   * unlocked read (EXISTS) would be TOCTOU against a concurrent re-archive:
-   * the re-archive's stream:archived consumer could skip this link (its
-   * 'active' write still uncommitted here) and leave an active link on an
-   * archived stream that nothing ever corrects. With the share lock, a
-   * concurrent archive of the stream waits for this commit, and its consumer
-   * then archives the freshly revived link. Call inside a transaction.
-   */
   async reactivateArchivedByRuntimeSession(
     db: Querier,
     params: {
@@ -814,20 +714,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  /**
-   * Retire the newest archive-ended link for one runtime session identity —
-   * the session-create `ifArchived: "replace"` path. The identity's unique key
-   * (workspace, bot, kind, instance, session) is unconditional, so an archived
-   * link permanently blocks a fresh create until its runtime_session_id is
-   * renamed out of the way; the terminal 'ended' status keeps a later
-   * stream:unarchived from reviving a link no connector can reach anymore.
-   *
-   * The stream guard is the inverse of reactivate's: only retire while the
-   * scratchpad IS still archived, with the stream row share-locked in the same
-   * candidate select so a concurrent unarchive serializes against this commit
-   * (its consumer then finds no 'archived' link — the retire won) instead of
-   * racing the same row. Call inside a transaction.
-   */
   async retireArchivedByRuntimeSession(
     db: Querier,
     params: {
@@ -861,11 +747,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  /**
-   * Frees the identity by appending `:retired:<id>` to `runtime_session_id` —
-   * the (kind, instance, session) unique key is unconditional, so a plain
-   * 'ended' row would block a future session from reusing it.
-   */
   async endActiveByRuntimeSession(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; runtimeSessionId: string }
@@ -883,7 +764,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  /** Newest archive-ended link for one runtime session identity (regardless of the stream's archive state). */
   async findArchivedByRuntimeSession(
     db: Querier,
     params: {
@@ -908,7 +788,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  /** Share-lock the active link for the runtime identity that won a claim (INV-20). */
   async findActiveByRuntimeSessionForShare(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; runtimeSessionId: string }
@@ -953,14 +832,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  /**
-   * Route resolution's read of the link it is about to target (INV-20). The share
-   * lock serializes against `endActiveByRuntimeSession`: without it a reconcile
-   * that read the link a moment before `/done` ended it goes on to insert an
-   * invocation targeted at a session that no longer exists, and since claiming
-   * requires `target_runtime_session_id IS NULL OR = <claimer>`, no other session
-   * can ever pick it up — the message silently gets no reply.
-   */
   async findActiveByStreamForShare(
     db: Querier,
     params: { workspaceId: string; botId: string; rootStreamId: string; activeStreamId: string }
@@ -971,11 +842,6 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows[0] ? mapSessionLink(result.rows[0]) : null
   },
 
-  // A runtime client is identified by (instanceId, runtimeSessionId). Session-create
-  // callers pass `runtimeKind` so reuse matches the link of the kind being created —
-  // the unique key includes runtime_kind, so two kinds can hold the same instance/
-  // session pair. Rename callers omit it to match that runtime identity across kinds;
-  // `ORDER BY updated_at DESC LIMIT 1` keeps the kindless case deterministic.
   async findActiveByRuntimeSession(
     db: Querier,
     params: {
@@ -1056,9 +922,6 @@ export const BotRuntimeSessionLinkRepository = {
     return new Map(result.rows.map((row) => [row.bot_id, mapSessionLink(row)]))
   },
 
-  // Bootstrap helper for the `/bot` WS namespace: every active session link
-  // for this bot/instance, so the runtime can rebuild its (rootStream ->
-  // activeStream) map on reconnect without re-querying per stream.
   async findActiveByBotInstance(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string }
@@ -1070,26 +933,6 @@ export const BotRuntimeSessionLinkRepository = {
   },
 }
 
-/**
- * Canonical sealed-stream claim gate (§2.6), as a reusable predicate fragment
- * correlated to a `bot_invocations` row source aliased `i`. Single source of
- * truth shared by `claimOne` (which acts on a row) and `findBootstrapInvocations`
- * (which advertises the same rows as available) so the two can never diverge —
- * a row offered as available must be one a follow-up claim can actually win.
- *
- * A plaintext invocation (no `e2e_streams` row for the root) is claimable by any
- * instance, as before; an E2E one only when ONE key from the claiming
- * instance's keyring covers BOTH the reply generation (current) and the
- * prompt's (the trigger envelope's). The two coverage checks are correlated to
- * the same key row on purpose: satisfying them with two different keys would
- * pass a claim that `buildSealedTurnContext` then has to refuse, since a turn
- * is sealed to one key. An instance holding no eligible key never matches, so
- * it cannot claim a sealed turn it has no key to open. Conditional because this
- * gate is applied on a path that also serves plaintext streams.
- *
- * Built with squid `sql` so it carries `$1..$k` placeholders that
- * {@link composeSql} renumbers when splicing it into a larger query.
- */
 function sealedStreamClaimGateSql(instanceId: string): QueryConfig {
   return sql`(
     NOT EXISTS (
@@ -1175,21 +1018,17 @@ export const BotInvocationRepository = {
       `)
       return mapInvocation(recovered.rows[0] ?? row)
     }
-    await acquireLocks(
-      db,
-      [
-        ["runtime_attachment_request", params.workspaceId, params.botId, params.attachmentRequestId].join("\u001f"),
-        [
-          "runtime_attachment_run",
-          params.workspaceId,
-          params.botId,
-          params.instanceId,
-          params.runtimeSessionId,
-          params.externalRunId,
-        ].join("\u001f"),
-      ],
-      (key) => key
-    )
+    await advisoryXactLockKeys(db, [
+      advisoryLockKey("runtime_attachment_request", params.workspaceId, params.botId, params.attachmentRequestId),
+      advisoryLockKey(
+        "runtime_attachment_run",
+        params.workspaceId,
+        params.botId,
+        params.instanceId,
+        params.runtimeSessionId,
+        params.externalRunId
+      ),
+    ])
     const previous = await db.query<BotInvocationRow>(sql`
       SELECT * FROM bot_invocations WHERE workspace_id = ${params.workspaceId} AND actor_id = ${params.botId}
         AND trigger = 'runtime-origin' AND attachment_request_ids @> ARRAY[${params.attachmentRequestId}]::text[]
@@ -1261,13 +1100,12 @@ export const BotInvocationRepository = {
     return row ? { workspaceId: row.workspace_id, sourceMessageId: row.source_message_id } : null
   },
 
-  /** `ORDER BY` is stable so the repair loop makes progress across batches. */
   async findDeletedSourcesWithRunningSessions(
     db: Querier,
     limit: number
   ): Promise<Array<{ workspaceId: string; sourceMessageId: string }>> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the startup repair sweep covers every workspace
     const result = await db.query<{ workspace_id: string; source_message_id: string }>(sql`
+      -- threa:cross-workspace i -- the startup repair sweep covers every workspace
       SELECT DISTINCT i.workspace_id, i.source_message_id
       FROM bot_invocations i
       JOIN agent_sessions s ON s.id = i.id AND s.workspace_id = i.workspace_id
@@ -1280,13 +1118,12 @@ export const BotInvocationRepository = {
     return result.rows.map((row) => ({ workspaceId: row.workspace_id, sourceMessageId: row.source_message_id }))
   },
 
-  /** Source lock first, actor locks second: the order every route insert and terminal transition takes. */
   async lockSource(db: Querier, identity: BotInvocationSourceIdentity): Promise<void> {
     await acquireSourceLocks(db, [identity])
   },
 
   async cancelActiveRoutesNotDesired(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       sourceMessageId: string
@@ -1295,59 +1132,49 @@ export const BotInvocationRepository = {
     },
     options: { locksHeld?: boolean } = {}
   ): Promise<BotInvocation[]> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const sourceIdentity = { workspaceId: params.workspaceId, sourceMessageId: params.sourceMessageId }
-      // Every insert and terminal transition takes this coarser source lock
-      // before its actor lock. Take it before reading/cancelling active routes
-      // so a route-changing edit can never hold an invocation row while waiting
-      // on a completion that already holds the actor lock (INV-20).
-      if (!options.locksHeld) {
-        await acquireSourceLocks(lockedDb, [sourceIdentity])
-        const active = await lockedDb.query<BotInvocationActorSourceRow>(sql`
-          SELECT DISTINCT workspace_id, source_message_id, actor_type, actor_id
-          FROM bot_invocations
-          WHERE workspace_id = ${params.workspaceId}
-            AND source_message_id = ${params.sourceMessageId}
-            AND status IN ('pending', 'claimed')
-        `)
-        await acquireActorLocks(lockedDb, [
-          ...active.rows.map(mapActorSourceIdentity),
-          ...params.desiredRoutes.map((route) => ({ ...sourceIdentity, ...route, actorType: "bot" })),
-        ])
-      }
-      const result = await lockedDb.query<BotInvocationRow>(sql`
-        UPDATE bot_invocations i
-        SET status = 'cancelled', cancellation_reason = 'routing_changed',
-            source_message_revision = GREATEST(source_message_revision, ${params.sourceMessageRevision}), updated_at = NOW()
-        WHERE i.workspace_id = ${params.workspaceId}
-          AND i.source_message_id = ${params.sourceMessageId}
-          AND i.status IN ('pending', 'claimed')
-          AND i.trigger <> ALL(${UNROUTED_BOT_INVOCATION_TRIGGERS})
-          AND NOT EXISTS (
-            SELECT 1
-            FROM jsonb_array_elements(${JSON.stringify(params.desiredRoutes)}::jsonb) desired
-            WHERE desired ->> 'actorId' = i.actor_id
-              AND desired ->> 'trigger' = i.trigger
-              AND (
-                i.status = 'pending'
-                OR (
-                  desired ->> 'activeStreamId' = i.active_stream_id
-                  AND desired ->> 'responseStreamId' = i.response_stream_id
-                  AND (desired ->> 'targetInstanceId') IS NOT DISTINCT FROM i.target_instance_id
-                  AND (desired ->> 'targetRuntimeSessionId') IS NOT DISTINCT FROM i.target_runtime_session_id
-                )
-              )
-          )
-        RETURNING i.*
+    const sourceIdentity = { workspaceId: params.workspaceId, sourceMessageId: params.sourceMessageId }
+    if (!options.locksHeld) {
+      await acquireSourceLocks(db, [sourceIdentity])
+      const active = await db.query<BotInvocationActorSourceRow>(sql`
+        SELECT DISTINCT workspace_id, source_message_id, actor_type, actor_id
+        FROM bot_invocations
+        WHERE workspace_id = ${params.workspaceId}
+          AND source_message_id = ${params.sourceMessageId}
+          AND status IN ('pending', 'claimed')
       `)
-      return result.rows.map(mapInvocation)
-    })
+      await acquireActorLocks(db, [
+        ...active.rows.map(mapActorSourceIdentity),
+        ...params.desiredRoutes.map((route) => ({ ...sourceIdentity, ...route, actorType: "bot" })),
+      ])
+    }
+    const result = await db.query<BotInvocationRow>(sql`
+      UPDATE bot_invocations i
+      SET status = 'cancelled', cancellation_reason = 'routing_changed',
+          source_message_revision = GREATEST(source_message_revision, ${params.sourceMessageRevision}), updated_at = NOW()
+      WHERE i.workspace_id = ${params.workspaceId}
+        AND i.source_message_id = ${params.sourceMessageId}
+        AND i.status IN ('pending', 'claimed')
+        AND i.trigger <> ALL(${UNROUTED_BOT_INVOCATION_TRIGGERS})
+        AND NOT EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(${JSON.stringify(params.desiredRoutes)}::jsonb) desired
+          WHERE desired ->> 'actorId' = i.actor_id
+            AND desired ->> 'trigger' = i.trigger
+            AND (
+              i.status = 'pending'
+              OR (
+                desired ->> 'activeStreamId' = i.active_stream_id
+                AND desired ->> 'responseStreamId' = i.response_stream_id
+                AND (desired ->> 'targetInstanceId') IS NOT DISTINCT FROM i.target_instance_id
+                AND (desired ->> 'targetRuntimeSessionId') IS NOT DISTINCT FROM i.target_runtime_session_id
+              )
+            )
+        )
+      RETURNING i.*
+    `)
+    return result.rows.map(mapInvocation)
   },
 
-  /**
-   * Every guard is applied only when the caller supplies it: a guard that silently defaulted would
-   * widen the fence and let a stale writer clobber a claim that has already been replaced (INV-20).
-   */
   async cancelClaim(
     db: Querier,
     params: {
@@ -1387,13 +1214,6 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  /**
-   * Claimed rows are cancelled here too, unlike a routing change: the session
-   * this invocation names is ending, so its turn will never complete and the
-   * target filter on the claim query means no other session may take it over.
-   * Rows merely claimed BY that session with no target are left alone — those
-   * fall back to any claimer once the claim expires.
-   */
   async cancelActiveByTargetRuntimeSession(
     db: Querier,
     params: { workspaceId: string; botId: string; runtimeSessionId: string; exceptInvocationId?: string }
@@ -1412,11 +1232,6 @@ export const BotInvocationRepository = {
     return result.rows.map(mapInvocation)
   },
 
-  /**
-   * Moves a session's open rows to the instance that now hosts it. An expired
-   * claim is reclaimed in place, so claimed rows move too; the claim token
-   * still fences the old instance's writes.
-   */
   async retargetSessionInstance(
     db: Querier,
     params: { workspaceId: string; botId: string; runtimeSessionId: string; instanceId: string }
@@ -1435,50 +1250,48 @@ export const BotInvocationRepository = {
   },
 
   async cancelActiveBySource(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string; reason: string },
     options: { locksHeld?: boolean } = {}
   ): Promise<{ transitioned: BotInvocation[]; sessionRepairCandidates: BotInvocation[] }> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const sourceIdentity = { workspaceId: params.workspaceId, sourceMessageId: params.sourceMessageId }
-      if (!options.locksHeld) {
-        await acquireSourceLocks(lockedDb, [sourceIdentity])
-        const active = await lockedDb.query<BotInvocationActorSourceRow>(sql`
-          SELECT DISTINCT workspace_id, source_message_id, actor_type, actor_id
-          FROM bot_invocations
-          WHERE workspace_id = ${params.workspaceId}
-            AND source_message_id = ${params.sourceMessageId}
-            AND status IN ('pending', 'claimed')
-        `)
-        await acquireActorLocks(lockedDb, active.rows.map(mapActorSourceIdentity))
-      }
-      const transitionedResult = await lockedDb.query<BotInvocationRow>(sql`
-        UPDATE bot_invocations
-        SET status = 'cancelled', cancellation_reason = ${params.reason},
-            source_message_revision = GREATEST(source_message_revision, COALESCE((
-              SELECT m.revision FROM messages m JOIN streams s ON s.id = m.stream_id
-              WHERE m.id = bot_invocations.source_message_id AND m.workspace_id = bot_invocations.workspace_id
-                AND s.workspace_id = bot_invocations.workspace_id
-            ), source_message_revision)), updated_at = NOW()
-        WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
+    const sourceIdentity = { workspaceId: params.workspaceId, sourceMessageId: params.sourceMessageId }
+    if (!options.locksHeld) {
+      await acquireSourceLocks(db, [sourceIdentity])
+      const active = await db.query<BotInvocationActorSourceRow>(sql`
+        SELECT DISTINCT workspace_id, source_message_id, actor_type, actor_id
+        FROM bot_invocations
+        WHERE workspace_id = ${params.workspaceId}
+          AND source_message_id = ${params.sourceMessageId}
           AND status IN ('pending', 'claimed')
-        RETURNING *
       `)
-      const repairResult = await lockedDb.query<BotInvocationRow>(sql`
-        SELECT i.* FROM bot_invocations i
-        JOIN agent_sessions session ON session.id = i.id AND session.workspace_id = i.workspace_id AND session.status IN ('running', 'completed')
-        WHERE i.workspace_id = ${params.workspaceId} AND i.source_message_id = ${params.sourceMessageId}
-          AND (
-            (i.status = 'cancelled' AND i.cancellation_reason = ${params.reason})
-            OR i.status = 'completed'
-          )
-          AND NOT (i.id = ANY(${transitionedResult.rows.map((row) => row.id)}))
-      `)
-      return {
-        transitioned: transitionedResult.rows.map(mapInvocation),
-        sessionRepairCandidates: repairResult.rows.map(mapInvocation),
-      }
-    })
+      await acquireActorLocks(db, active.rows.map(mapActorSourceIdentity))
+    }
+    const transitionedResult = await db.query<BotInvocationRow>(sql`
+      UPDATE bot_invocations
+      SET status = 'cancelled', cancellation_reason = ${params.reason},
+          source_message_revision = GREATEST(source_message_revision, COALESCE((
+            SELECT m.revision FROM messages m JOIN streams s ON s.id = m.stream_id
+            WHERE m.id = bot_invocations.source_message_id AND m.workspace_id = bot_invocations.workspace_id
+              AND s.workspace_id = bot_invocations.workspace_id
+          ), source_message_revision)), updated_at = NOW()
+      WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
+        AND status IN ('pending', 'claimed')
+      RETURNING *
+    `)
+    const repairResult = await db.query<BotInvocationRow>(sql`
+      SELECT i.* FROM bot_invocations i
+      JOIN agent_sessions session ON session.id = i.id AND session.workspace_id = i.workspace_id AND session.status IN ('running', 'completed')
+      WHERE i.workspace_id = ${params.workspaceId} AND i.source_message_id = ${params.sourceMessageId}
+        AND (
+          (i.status = 'cancelled' AND i.cancellation_reason = ${params.reason})
+          OR i.status = 'completed'
+        )
+        AND NOT (i.id = ANY(${transitionedResult.rows.map((row) => row.id)}))
+    `)
+    return {
+      transitioned: transitionedResult.rows.map(mapInvocation),
+      sessionRepairCandidates: repairResult.rows.map(mapInvocation),
+    }
   },
 
   async listCompletedTurnRevisionsBySource(
@@ -1499,7 +1312,7 @@ export const BotInvocationRepository = {
   },
 
   async insertIdempotent(
-    db: Querier,
+    db: PoolClient,
     params: Omit<
       Extract<BotInvocation, { sourceMessageId: string }>,
       | "status"
@@ -1524,108 +1337,94 @@ export const BotInvocationRepository = {
     didAdvanceSourceRevision?: boolean
     routingDestinationChanged?: boolean
   }> {
-    // `xmax = 0` is the Postgres idiom for "this row was inserted, not updated"
-    // — it stays zero on a fresh INSERT and becomes non-zero on ON CONFLICT DO
-    // UPDATE, even when the UPDATE writes the same value. Lets callers (the
-    // bot-runtime service) decide whether to emit `bot_invocation:available`
-    // without paying for a pre-check round-trip.
-    return withTransactionIfPool(db, async (lockedDb) => {
-      if (!options.locksHeld) await acquireActorSourceLocks(lockedDb, [params])
-      const previous = await lockedDb.query<BotInvocationRow>(sql`
-        SELECT * FROM bot_invocations
-        WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
-          AND actor_type = ${params.actorType} AND actor_id = ${params.actorId}
-          AND trigger = ${params.trigger} AND status IN ('pending', 'claimed')
-        LIMIT 1
-      `)
-      const result =
-        await lockedDb.query<BotInvocationRowWithInsertMarker>(sql`INSERT INTO bot_invocations (id, workspace_id, root_stream_id, active_stream_id, source_message_id, response_stream_id, actor_type, actor_id, trigger, required_capability, prompt_markdown, author_user_id, mentioned_actor_slugs, target_instance_id, target_runtime_session_id, metadata, source_message_revision)
-        SELECT ${params.id}, ${params.workspaceId}, ${params.rootStreamId}, ${params.activeStreamId}, ${params.sourceMessageId}, ${params.responseStreamId}, ${params.actorType}, ${params.actorId}, ${params.trigger}, ${params.requiredCapability}, ${params.promptMarkdown}, ${params.authorUserId}, ${params.mentionedActorSlugs}, ${params.targetInstanceId}, ${params.targetRuntimeSessionId}, ${params.metadata}, ${params.sourceMessageRevision}
-        WHERE ${params.trigger} = 'session-control' OR NOT EXISTS (
-          SELECT 1 FROM bot_invocations terminal
-          WHERE terminal.workspace_id = ${params.workspaceId}
-            AND terminal.source_message_id = ${params.sourceMessageId}
-            AND terminal.actor_type = ${params.actorType}
-            AND terminal.actor_id = ${params.actorId}
-            AND terminal.trigger <> 'reaction'
-            AND terminal.status IN ('completed', 'failed', 'parked', 'expired')
-            AND terminal.source_message_revision >= ${params.sourceMessageRevision}
-        )
-        ON CONFLICT (workspace_id, source_message_id, actor_type, actor_id, trigger) WHERE status IN ('pending', 'claimed') AND trigger <> 'reaction' DO UPDATE SET
-          prompt_markdown = CASE
-            WHEN bot_invocations.status = 'pending' OR bot_invocations.claimed_input_update_mode = 'live' THEN EXCLUDED.prompt_markdown
-            ELSE bot_invocations.prompt_markdown
-          END,
-          mentioned_actor_slugs = CASE
-            WHEN bot_invocations.status = 'pending' OR bot_invocations.claimed_input_update_mode = 'live' THEN EXCLUDED.mentioned_actor_slugs
-            ELSE bot_invocations.mentioned_actor_slugs
-          END,
-          active_stream_id = CASE
-            WHEN bot_invocations.status = 'pending' THEN EXCLUDED.active_stream_id
-            ELSE bot_invocations.active_stream_id
-          END,
-          response_stream_id = CASE
-            WHEN bot_invocations.status = 'pending' THEN EXCLUDED.response_stream_id
-            ELSE bot_invocations.response_stream_id
-          END,
-          target_instance_id = CASE
-            WHEN bot_invocations.status = 'pending' THEN EXCLUDED.target_instance_id
-            ELSE bot_invocations.target_instance_id
-          END,
-          target_runtime_session_id = CASE
-            WHEN bot_invocations.status = 'pending' THEN EXCLUDED.target_runtime_session_id
-            ELSE bot_invocations.target_runtime_session_id
-          END,
-          source_message_revision = EXCLUDED.source_message_revision,
-          attempts = CASE WHEN bot_invocations.status = 'claimed' THEN 0 ELSE bot_invocations.attempts END,
-          updated_at = NOW()
-        WHERE bot_invocations.source_message_revision < EXCLUDED.source_message_revision
-        RETURNING *, (xmax = 0) AS was_newly_inserted`)
-      const row = result.rows[0]
-      if (row) {
-        const prior = previous.rows[0]
-        const routingDestinationChanged =
-          !row.was_newly_inserted &&
-          prior?.status === "pending" &&
-          (prior.active_stream_id !== params.activeStreamId ||
-            prior.response_stream_id !== params.responseStreamId ||
-            prior.target_instance_id !== params.targetInstanceId ||
-            prior.target_runtime_session_id !== params.targetRuntimeSessionId)
-        return {
-          invocation: mapInvocation(row),
-          wasNewlyInserted: row.was_newly_inserted,
-          didAdvanceSourceRevision: !row.was_newly_inserted,
-          routingDestinationChanged,
-        }
-      }
-      const existing = await lockedDb.query<BotInvocationRow>(sql`
-        SELECT * FROM bot_invocations
-        WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
-          AND actor_type = ${params.actorType} AND actor_id = ${params.actorId}
-          AND (
-            (trigger = ${params.trigger} AND status IN ('pending', 'claimed'))
-            OR (trigger <> 'reaction' AND status IN ('completed', 'failed', 'parked', 'expired'))
-          )
-        ORDER BY CASE WHEN status IN ('pending', 'claimed') THEN 0 ELSE 1 END, created_at DESC
-        LIMIT 1
-      `)
-      if (!existing.rows[0]) throw new Error(`Active invocation conflict disappeared for ${params.sourceMessageId}`)
+    if (!options.locksHeld) await acquireActorSourceLocks(db, [params])
+    const previous = await db.query<BotInvocationRow>(sql`
+      SELECT * FROM bot_invocations
+      WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
+        AND actor_type = ${params.actorType} AND actor_id = ${params.actorId}
+        AND trigger = ${params.trigger} AND status IN ('pending', 'claimed')
+      LIMIT 1
+    `)
+    const result =
+      await db.query<BotInvocationRowWithInsertMarker>(sql`INSERT INTO bot_invocations (id, workspace_id, root_stream_id, active_stream_id, source_message_id, response_stream_id, actor_type, actor_id, trigger, required_capability, prompt_markdown, author_user_id, mentioned_actor_slugs, target_instance_id, target_runtime_session_id, metadata, source_message_revision)
+      SELECT ${params.id}, ${params.workspaceId}, ${params.rootStreamId}, ${params.activeStreamId}, ${params.sourceMessageId}, ${params.responseStreamId}, ${params.actorType}, ${params.actorId}, ${params.trigger}, ${params.requiredCapability}, ${params.promptMarkdown}, ${params.authorUserId}, ${params.mentionedActorSlugs}, ${params.targetInstanceId}, ${params.targetRuntimeSessionId}, ${params.metadata}, ${params.sourceMessageRevision}
+      WHERE ${params.trigger} = 'session-control' OR NOT EXISTS (
+        SELECT 1 FROM bot_invocations terminal
+        WHERE terminal.workspace_id = ${params.workspaceId}
+          AND terminal.source_message_id = ${params.sourceMessageId}
+          AND terminal.actor_type = ${params.actorType}
+          AND terminal.actor_id = ${params.actorId}
+          AND terminal.trigger <> 'reaction'
+          AND terminal.status IN ('completed', 'failed', 'parked', 'expired')
+          AND terminal.source_message_revision >= ${params.sourceMessageRevision}
+      )
+      ON CONFLICT (workspace_id, source_message_id, actor_type, actor_id, trigger) WHERE status IN ('pending', 'claimed') AND trigger <> 'reaction' DO UPDATE SET
+        prompt_markdown = CASE
+          WHEN bot_invocations.status = 'pending' OR bot_invocations.claimed_input_update_mode = 'live' THEN EXCLUDED.prompt_markdown
+          ELSE bot_invocations.prompt_markdown
+        END,
+        mentioned_actor_slugs = CASE
+          WHEN bot_invocations.status = 'pending' OR bot_invocations.claimed_input_update_mode = 'live' THEN EXCLUDED.mentioned_actor_slugs
+          ELSE bot_invocations.mentioned_actor_slugs
+        END,
+        active_stream_id = CASE
+          WHEN bot_invocations.status = 'pending' THEN EXCLUDED.active_stream_id
+          ELSE bot_invocations.active_stream_id
+        END,
+        response_stream_id = CASE
+          WHEN bot_invocations.status = 'pending' THEN EXCLUDED.response_stream_id
+          ELSE bot_invocations.response_stream_id
+        END,
+        target_instance_id = CASE
+          WHEN bot_invocations.status = 'pending' THEN EXCLUDED.target_instance_id
+          ELSE bot_invocations.target_instance_id
+        END,
+        target_runtime_session_id = CASE
+          WHEN bot_invocations.status = 'pending' THEN EXCLUDED.target_runtime_session_id
+          ELSE bot_invocations.target_runtime_session_id
+        END,
+        source_message_revision = EXCLUDED.source_message_revision,
+        attempts = CASE WHEN bot_invocations.status = 'claimed' THEN 0 ELSE bot_invocations.attempts END,
+        updated_at = NOW()
+      WHERE bot_invocations.source_message_revision < EXCLUDED.source_message_revision
+      RETURNING *, (xmax = 0) AS was_newly_inserted`)
+    const row = result.rows[0]
+    if (row) {
+      const prior = previous.rows[0]
+      const routingDestinationChanged =
+        !row.was_newly_inserted &&
+        prior?.status === "pending" &&
+        (prior.active_stream_id !== params.activeStreamId ||
+          prior.response_stream_id !== params.responseStreamId ||
+          prior.target_instance_id !== params.targetInstanceId ||
+          prior.target_runtime_session_id !== params.targetRuntimeSessionId)
       return {
-        invocation: mapInvocation(existing.rows[0]),
-        wasNewlyInserted: false,
-        didAdvanceSourceRevision: false,
-        routingDestinationChanged: false,
+        invocation: mapInvocation(row),
+        wasNewlyInserted: row.was_newly_inserted,
+        didAdvanceSourceRevision: !row.was_newly_inserted,
+        routingDestinationChanged,
       }
-    })
+    }
+    const existing = await db.query<BotInvocationRow>(sql`
+      SELECT * FROM bot_invocations
+      WHERE workspace_id = ${params.workspaceId} AND source_message_id = ${params.sourceMessageId}
+        AND actor_type = ${params.actorType} AND actor_id = ${params.actorId}
+        AND (
+          (trigger = ${params.trigger} AND status IN ('pending', 'claimed'))
+          OR (trigger <> 'reaction' AND status IN ('completed', 'failed', 'parked', 'expired'))
+        )
+      ORDER BY CASE WHEN status IN ('pending', 'claimed') THEN 0 ELSE 1 END, created_at DESC
+      LIMIT 1
+    `)
+    if (!existing.rows[0]) throw new Error(`Active invocation conflict disappeared for ${params.sourceMessageId}`)
+    return {
+      invocation: mapInvocation(existing.rows[0]),
+      wasNewlyInserted: false,
+      didAdvanceSourceRevision: false,
+      routingDestinationChanged: false,
+    }
   },
 
-  /**
-   * Everything the agent has been, or is about to be, told about reactions on
-   * this message. Takes the actor-source lock first and row-locks the pending
-   * invocation so a concurrent claim skips it while the caller rewrites it.
-   * `delivered` is every invocation a runtime ever claimed (so one whose turn
-   * ended cancelled or parked still counts as seen), oldest first.
-   */
   async findReactionHistoryForUpdate(
     db: Querier,
     params: { workspaceId: string; sourceMessageId: string; botId: string }
@@ -1684,12 +1483,6 @@ export const BotInvocationRepository = {
     return mapInvocation(result.rows[0])
   },
 
-  /**
-   * Rewrites the events and re-points the invocation at the runtime session that
-   * covers the stream now, so a relink never leaves it claimable only by a
-   * session that is gone. Pinned to the invocation id and `pending`: a row
-   * claimed meanwhile is left untouched.
-   */
   async replacePendingReaction(
     db: Querier,
     params: {
@@ -1716,7 +1509,6 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  /** Pinned to the invocation id and `pending`, like `replacePendingReaction`. */
   async cancelPendingReaction(
     db: Querier,
     params: { workspaceId: string; invocationId: string; reason: BotInvocationCancellationReason }
@@ -1784,36 +1576,11 @@ export const BotInvocationRepository = {
       supportedCapabilities: BotInvocationCapability[]
       claimTtlSeconds: number
       maxAttempts: number
-      /**
-       * Restrict the claim to invocations answering into this stream.
-       *
-       * A connector that folds several queued messages into one turn can only
-       * do so for messages sharing a response stream — the turn is delivered
-       * with one stream id, so folding across streams answers one question in
-       * another's stream and closes the rest unanswered. Sealing needs no
-       * separate predicate: sealing is a property of the stream, so one
-       * response stream is uniformly sealed or uniformly plaintext.
-       *
-       * Without this the connector would have to claim first and inspect
-       * after, and there is no way to release a claim it should not have taken.
-       */
       responseStreamId?: string
-      /**
-       * Skip invocations answering into these streams (streams the runtime is
-       * already busy in). Session control is never skipped: it changes the
-       * runtime session itself and must not wait behind a busy stream.
-       */
       excludeResponseStreamIds?: string[]
-      /**
-       * Claim this invocation or nothing. A supervisor that answers one command
-       * for a session that cannot answer for itself is told which invocation by
-       * the availability hint; FIFO order would otherwise hand it a different
-       * queued command it has no way to release.
-       */
       invocationId?: string
     }
   ): Promise<BotInvocation | null> {
-    // Rows sharing a transaction timestamp: messages before session-control.
     const result = await db.query<BotInvocationRow>(composeSql`WITH candidate AS (
         SELECT i.id FROM bot_invocations i
         WHERE i.workspace_id = ${params.workspaceId}
@@ -1882,11 +1649,6 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  /**
-   * The invocation as a liveness check, without a claim token: the caller is
-   * already authenticated as the bot and only needs to know whether this
-   * invocation is still its in-flight work.
-   */
   async findLiveClaimedForBot(
     db: Querier,
     params: { workspaceId: string; botId: string; invocationId: string }
@@ -1921,18 +1683,16 @@ export const BotInvocationRepository = {
   },
 
   async findActiveClaimForUpdate(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; botId: string; invocationId: string; instanceId?: string; claimToken: string }
   ): Promise<BotInvocation | null> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const identity = await findInvocationActorSource(lockedDb, params)
-      if (!identity) return null
-      await acquireActorSourceLocks(lockedDb, [identity])
-      const result = await lockedDb.query<BotInvocationRow>(sql`SELECT * FROM bot_invocations
-        WHERE id = ${params.invocationId} AND workspace_id = ${params.workspaceId} AND actor_type = 'bot' AND actor_id = ${params.botId} AND status = 'claimed' AND (${params.instanceId ?? null}::text IS NULL OR claimed_by_instance_id = ${params.instanceId ?? null}) AND claim_token = ${params.claimToken} AND claim_expires_at > NOW()
-        FOR UPDATE`)
-      return result.rows[0] ? mapInvocation(result.rows[0]) : null
-    })
+    const identity = await findInvocationActorSource(db, params)
+    if (!identity) return null
+    await acquireActorSourceLocks(db, [identity])
+    const result = await db.query<BotInvocationRow>(sql`SELECT * FROM bot_invocations
+      WHERE id = ${params.invocationId} AND workspace_id = ${params.workspaceId} AND actor_type = 'bot' AND actor_id = ${params.botId} AND status = 'claimed' AND (${params.instanceId ?? null}::text IS NULL OR claimed_by_instance_id = ${params.instanceId ?? null}) AND claim_token = ${params.claimToken} AND claim_expires_at > NOW()
+      FOR UPDATE`)
+    return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
   async findCompletedForReplay(
@@ -1957,9 +1717,6 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  /**
-   * `row-lock` requires the caller to hold source and actor advisory locks before locking the renewal row.
-   */
   async findClaimControl(
     db: Querier,
     params: { workspaceId: string; botId: string; invocationId: string; instanceId: string; claimToken: string },
@@ -1999,13 +1756,8 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  // `instanceId` is optional and null-guarded: the plaintext path scopes the
-  // completion to the claiming instance, while the sealed bot path authenticates
-  // by the per-claim callback token (the `claim_token` filter below) and omits
-  // it — the token is the unique per-claim secret, so the instance is redundant
-  // there. Identical SQL when an instance is supplied.
   async completeClaim(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2016,40 +1768,38 @@ export const BotInvocationRepository = {
     },
     options: { locksHeld?: boolean } = {}
   ): Promise<BotInvocation | null> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const identity = await findInvocationActorSource(lockedDb, params)
-      if (!identity) return null
-      if (!options.locksHeld) await acquireActorSourceLocks(lockedDb, [identity])
-      if (
-        identity.trigger !== "session-control" &&
-        identity.trigger !== "runtime-origin" &&
-        !(await lockCanonicalInvocationSource(lockedDb, params))
-      )
-        return null
-      const result =
-        await lockedDb.query<BotInvocationRow>(composeSql`UPDATE bot_invocations i SET status = 'completed', completed_at = NOW(), updated_at = NOW()
-        WHERE i.id = ${params.invocationId} AND i.workspace_id = ${params.workspaceId} AND i.actor_type = 'bot' AND i.actor_id = ${params.botId} AND i.status = 'claimed' AND i.claim_token = ${params.claimToken} AND (${params.instanceId ?? null}::text IS NULL OR i.claimed_by_instance_id = ${params.instanceId ?? null}) AND i.claim_expires_at > NOW()
-          AND (i.trigger IN ('session-control', 'runtime-origin') OR EXISTS (
-            SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
-            WHERE m.id = i.source_message_id
-              AND m.workspace_id = i.workspace_id
-              AND s.workspace_id = i.workspace_id
-              AND ${canonicalSourceGateSql("i", sql`${params.sourceRevision}`)}
-              AND (
-                i.claimed_source_message_revision = ${params.sourceRevision}
-                OR (
-                  i.claimed_input_update_mode = 'live'
-                  AND ${params.sourceRevision} > i.claimed_source_message_revision
-                )
+    const identity = await findInvocationActorSource(db, params)
+    if (!identity) return null
+    if (!options.locksHeld) await acquireActorSourceLocks(db, [identity])
+    if (
+      identity.trigger !== "session-control" &&
+      identity.trigger !== "runtime-origin" &&
+      !(await lockCanonicalInvocationSource(db, params))
+    )
+      return null
+    const result =
+      await db.query<BotInvocationRow>(composeSql`UPDATE bot_invocations i SET status = 'completed', completed_at = NOW(), updated_at = NOW()
+      WHERE i.id = ${params.invocationId} AND i.workspace_id = ${params.workspaceId} AND i.actor_type = 'bot' AND i.actor_id = ${params.botId} AND i.status = 'claimed' AND i.claim_token = ${params.claimToken} AND (${params.instanceId ?? null}::text IS NULL OR i.claimed_by_instance_id = ${params.instanceId ?? null}) AND i.claim_expires_at > NOW()
+        AND (i.trigger IN ('session-control', 'runtime-origin') OR EXISTS (
+          SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
+          WHERE m.id = i.source_message_id
+            AND m.workspace_id = i.workspace_id
+            AND s.workspace_id = i.workspace_id
+            AND ${canonicalSourceGateSql("i", sql`${params.sourceRevision}`)}
+            AND (
+              i.claimed_source_message_revision = ${params.sourceRevision}
+              OR (
+                i.claimed_input_update_mode = 'live'
+                AND ${params.sourceRevision} > i.claimed_source_message_revision
               )
-          ))
-        RETURNING i.*`)
-      return result.rows[0] ? mapInvocation(result.rows[0]) : null
-    })
+            )
+        ))
+      RETURNING i.*`)
+    return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
   async failClaim(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2059,127 +1809,95 @@ export const BotInvocationRepository = {
       errorMessage: string
     }
   ): Promise<BotInvocation | null> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const identity = await findInvocationActorSource(lockedDb, params)
-      if (!identity) return null
-      await acquireActorSourceLocks(lockedDb, [identity])
-      if (
-        identity.trigger !== "session-control" &&
-        identity.trigger !== "runtime-origin" &&
-        !(await lockCanonicalInvocationSource(lockedDb, params))
-      )
-        return null
-      const result =
-        await lockedDb.query<BotInvocationRow>(composeSql`UPDATE bot_invocations i SET status = 'failed', error_message = ${params.errorMessage}, updated_at = NOW()
-        WHERE i.id = ${params.invocationId} AND i.workspace_id = ${params.workspaceId} AND i.actor_type = 'bot' AND i.actor_id = ${params.botId} AND i.status = 'claimed' AND (${params.instanceId ?? null}::text IS NULL OR i.claimed_by_instance_id = ${params.instanceId ?? null}) AND i.claim_token = ${params.claimToken} AND i.claim_expires_at > NOW()
-          AND (i.trigger IN ('session-control', 'runtime-origin') OR EXISTS (
-            SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
-            WHERE m.id = i.source_message_id
-              AND m.workspace_id = i.workspace_id
-              AND s.workspace_id = i.workspace_id
-              AND ${canonicalSourceGateSql("i", sql`i.claimed_source_message_revision`)}
-          ))
-        RETURNING i.*`)
-      return result.rows[0] ? mapInvocation(result.rows[0]) : null
-    })
+    const identity = await findInvocationActorSource(db, params)
+    if (!identity) return null
+    await acquireActorSourceLocks(db, [identity])
+    if (
+      identity.trigger !== "session-control" &&
+      identity.trigger !== "runtime-origin" &&
+      !(await lockCanonicalInvocationSource(db, params))
+    )
+      return null
+    const result =
+      await db.query<BotInvocationRow>(composeSql`UPDATE bot_invocations i SET status = 'failed', error_message = ${params.errorMessage}, updated_at = NOW()
+      WHERE i.id = ${params.invocationId} AND i.workspace_id = ${params.workspaceId} AND i.actor_type = 'bot' AND i.actor_id = ${params.botId} AND i.status = 'claimed' AND (${params.instanceId ?? null}::text IS NULL OR i.claimed_by_instance_id = ${params.instanceId ?? null}) AND i.claim_token = ${params.claimToken} AND i.claim_expires_at > NOW()
+        AND (i.trigger IN ('session-control', 'runtime-origin') OR EXISTS (
+          SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
+          WHERE m.id = i.source_message_id
+            AND m.workspace_id = i.workspace_id
+            AND s.workspace_id = i.workspace_id
+            AND ${canonicalSourceGateSql("i", sql`i.claimed_source_message_revision`)}
+        ))
+      RETURNING i.*`)
+    return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
-  /**
-   * Dead-letter every invocation for this bot that has exhausted its claim
-   * budget — `claimed` with an expired claim and `attempts >= maxAttempts`, so
-   * `claimOne` will never pick it up again. Moves them to terminal `parked`
-   * with an explanatory `error_message` (preserving any failure the runtime
-   * already reported). Run on the claim loop so a wedged invocation is reaped
-   * at the same cadence the work is polled. Returns the rows it parked so the
-   * caller can log them. Idempotent under concurrent claimers: the
-   * `status = 'claimed'` predicate means a second runner's UPDATE no-ops once
-   * the first has flipped the row to `parked` (INV-20).
-   */
   async parkExhausted(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; botId: string; maxAttempts: number }
   ): Promise<BotInvocation[]> {
-    return withTransactionIfPool(db, async (lockedDb) => {
-      const candidates = await lockedDb.query<BotInvocationActorSourceRow & { id: string; trigger: string }>(sql`
-        SELECT id, workspace_id, COALESCE(source_message_id, id) AS source_message_id, actor_type, actor_id, trigger
-        FROM bot_invocations
-        WHERE workspace_id = ${params.workspaceId}
-          AND actor_type = 'bot'
-          AND actor_id = ${params.botId}
-          AND status = 'claimed'
-          AND claim_expires_at < NOW()
-          AND attempts >= ${params.maxAttempts}
-      `)
-      if (candidates.rows.length === 0) return []
+    const candidates = await db.query<BotInvocationActorSourceRow & { id: string; trigger: string }>(sql`
+      SELECT id, workspace_id, COALESCE(source_message_id, id) AS source_message_id, actor_type, actor_id, trigger
+      FROM bot_invocations
+      WHERE workspace_id = ${params.workspaceId}
+        AND actor_type = 'bot'
+        AND actor_id = ${params.botId}
+        AND status = 'claimed'
+        AND claim_expires_at < NOW()
+        AND attempts >= ${params.maxAttempts}
+    `)
+    if (candidates.rows.length === 0) return []
 
-      await acquireActorSourceLocks(lockedDb, candidates.rows.map(mapActorSourceIdentity))
-      const sessionControlIds = candidates.rows
-        .filter((row) => row.trigger === "session-control" || row.trigger === "runtime-origin")
-        .map((row) => row.id)
-      const messageCandidateIds = candidates.rows
-        .filter((row) => row.trigger !== "session-control" && row.trigger !== "runtime-origin")
-        .map((row) => row.id)
-      const canonicalMessageCandidates =
-        messageCandidateIds.length === 0
-          ? []
-          : (
-              await lockedDb.query<{ id: string }>(composeSql`
-                SELECT i.id
-                FROM bot_invocations i
-                JOIN messages m ON m.id = i.source_message_id AND m.workspace_id = i.workspace_id
-                JOIN streams s ON s.id = m.stream_id AND s.workspace_id = i.workspace_id
-                WHERE i.id = ANY(${messageCandidateIds})
-                  AND i.workspace_id = ${params.workspaceId}
-                  AND i.actor_type = 'bot'
-                  AND i.actor_id = ${params.botId}
-                  AND ${canonicalSourceGateSql("i", sql`i.claimed_source_message_revision`)}
-                ORDER BY m.id, i.id
-                FOR SHARE OF m
-              `)
-            ).rows.map((row) => row.id)
-      const candidateIds = [...sessionControlIds, ...canonicalMessageCandidates]
-      if (candidateIds.length === 0) return []
-      const result = await lockedDb.query<BotInvocationRow>(composeSql`UPDATE bot_invocations
-        SET status = 'parked', error_message = COALESCE(error_message, 'Claim attempts exhausted without completion'), updated_at = NOW()
-        WHERE id = ANY(${candidateIds})
-          AND workspace_id = ${params.workspaceId}
-          AND actor_type = 'bot'
-          AND actor_id = ${params.botId}
-          AND status = 'claimed'
-          AND claim_expires_at < NOW()
-          AND attempts >= ${params.maxAttempts}
-          AND (
-            trigger IN ('session-control', 'runtime-origin')
-            OR EXISTS (
-              SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
-              WHERE m.id = bot_invocations.source_message_id
-                AND m.workspace_id = bot_invocations.workspace_id
-                AND s.workspace_id = bot_invocations.workspace_id
-                AND ${canonicalSourceGateSql("bot_invocations", sql`bot_invocations.claimed_source_message_revision`)}
-            )
+    await acquireActorSourceLocks(db, candidates.rows.map(mapActorSourceIdentity))
+    const sessionControlIds = candidates.rows
+      .filter((row) => row.trigger === "session-control" || row.trigger === "runtime-origin")
+      .map((row) => row.id)
+    const messageCandidateIds = candidates.rows
+      .filter((row) => row.trigger !== "session-control" && row.trigger !== "runtime-origin")
+      .map((row) => row.id)
+    const canonicalMessageCandidates =
+      messageCandidateIds.length === 0
+        ? []
+        : (
+            await db.query<{ id: string }>(composeSql`
+              SELECT i.id
+              FROM bot_invocations i
+              JOIN messages m ON m.id = i.source_message_id AND m.workspace_id = i.workspace_id
+              JOIN streams s ON s.id = m.stream_id AND s.workspace_id = i.workspace_id
+              WHERE i.id = ANY(${messageCandidateIds})
+                AND i.workspace_id = ${params.workspaceId}
+                AND i.actor_type = 'bot'
+                AND i.actor_id = ${params.botId}
+                AND ${canonicalSourceGateSql("i", sql`i.claimed_source_message_revision`)}
+              ORDER BY m.id, i.id
+              FOR SHARE OF m
+            `)
+          ).rows.map((row) => row.id)
+    const candidateIds = [...sessionControlIds, ...canonicalMessageCandidates]
+    if (candidateIds.length === 0) return []
+    const result = await db.query<BotInvocationRow>(composeSql`UPDATE bot_invocations
+      SET status = 'parked', error_message = COALESCE(error_message, 'Claim attempts exhausted without completion'), updated_at = NOW()
+      WHERE id = ANY(${candidateIds})
+        AND workspace_id = ${params.workspaceId}
+        AND actor_type = 'bot'
+        AND actor_id = ${params.botId}
+        AND status = 'claimed'
+        AND claim_expires_at < NOW()
+        AND attempts >= ${params.maxAttempts}
+        AND (
+          trigger IN ('session-control', 'runtime-origin')
+          OR EXISTS (
+            SELECT 1 FROM messages m JOIN streams s ON s.id = m.stream_id
+            WHERE m.id = bot_invocations.source_message_id
+              AND m.workspace_id = bot_invocations.workspace_id
+              AND s.workspace_id = bot_invocations.workspace_id
+              AND ${canonicalSourceGateSql("bot_invocations", sql`bot_invocations.claimed_source_message_revision`)}
           )
-        RETURNING *`)
-      return result.rows.map(mapInvocation)
-    })
+        )
+      RETURNING *`)
+    return result.rows.map(mapInvocation)
   },
 
-  /**
-   * Snapshot for `/bot` namespace bootstrap. Returns two disjoint lists:
-   *  - `available`: rows this runtime could claim right now (pending, or
-   *    `claimed` with an expired claim, and not yet attempt-exhausted)
-   *    filtered to its capabilities and the steering target. Mirrors
-   *    `claimOne`'s claimability predicate so a row advertised here is one a
-   *    follow-up claim can actually win. Used to replay anything that piled
-   *    up while the socket was offline.
-   *  - `ownedClaims`: live `claimed` rows already owned by this instance.
-   *    Returned regardless of `since` so a reconnect cannot drop work that
-   *    is in flight.
-   *
-   * `since` filters `available` only. The 24h floor is enforced one layer
-   * up in `BotRuntimeService.getBootstrapForRuntime` — direct callers can
-   * pass `null` to skip filtering entirely, but the production path
-   * always passes a concrete `Date`.
-   */
   async findBootstrapInvocations(
     db: Querier,
     params: {
@@ -2196,7 +1914,6 @@ export const BotInvocationRepository = {
     ownedClaims: BotInvocation[]
     recentCancellations: BotInvocationCancellation[]
   }> {
-    // Bootstrap order must match claimOne.
     const availableResult = await db.query<BotInvocationRow>(composeSql`SELECT i.* FROM bot_invocations i
         WHERE i.workspace_id = ${params.workspaceId}
           AND i.actor_type = 'bot'

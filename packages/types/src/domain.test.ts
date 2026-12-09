@@ -16,7 +16,6 @@ describe("emojiArtStem", () => {
 
 describe("getAvatarUrl", () => {
   test("constructs workspace-scoped URL for valid avatar key", () => {
-    // Matches the serving route: GET /api/workspaces/:workspaceId/users/:userId/avatar/:file (routes.ts)
     expect(getAvatarUrl("ws_123", "avatars/ws_123/mem_456/1700000000000", 256)).toBe(
       "/api/workspaces/ws_123/users/mem_456/avatar/1700000000000.256.webp"
     )

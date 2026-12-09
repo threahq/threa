@@ -14,10 +14,6 @@ import type { BotRuntimeWriteOps } from "./runtime-write-ops"
 import { BotSocketRegistry } from "./bot-socket-registry"
 import type { AccessLogService } from "../access-log"
 
-// Minimal fakes that exercise the public surface of the namespace handler
-// without spinning up Socket.IO: a `namespace` that captures the connection
-// callback, and a `socket` that lets the test trigger arbitrary events.
-
 interface FakeSocket {
   data: { bot?: { workspaceId: string; botId: string; keyId: string } }
   handshake: { auth: Record<string, unknown>; headers: Record<string, unknown> }
@@ -136,8 +132,6 @@ function setup(overrides?: {
     botApiKeyService,
     botSocketRegistry,
     accessLogService,
-    // Disable revalidation timer in tests — the periodic ticker is covered
-    // elsewhere and would otherwise leak between tests.
     keyRevalidationIntervalMs: 60_000_000,
   })
 
@@ -223,8 +217,6 @@ describe("attachBotNamespace bot:hello", () => {
 
     await socket.trigger("bot:hello", VALID_HELLO, ack)
 
-    // Workspace-wide room joined on connect; bot/instance rooms joined
-    // BEFORE getBootstrapForRuntime to close the event-loss window.
     expect(socket.rooms.has("bot:ws_1")).toBe(true)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice")).toBe(true)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice:instance:inst_42")).toBe(true)
@@ -234,6 +226,61 @@ describe("attachBotNamespace bot:hello", () => {
     expect(instRoomIdx).toBeGreaterThan(-1)
     expect(callOrder).toEqual(["upsertPresence", "getBootstrap"])
     expect(ack.mock.calls[0]?.[0]).toMatchObject({ ok: true })
+  })
+
+  it("should omit claimToken and claimedByInstanceId from bootstrap invocations when hello returns owned claims", async () => {
+    const now = new Date("2026-05-26T12:00:00Z")
+    const claimed = {
+      id: "binv_claimed",
+      workspaceId: "ws_1",
+      rootStreamId: "stream_root",
+      activeStreamId: "stream_root",
+      sourceMessageId: "msg_src",
+      responseStreamId: "stream_root",
+      actorType: "bot",
+      actorId: "bot_alice",
+      trigger: "active-scratchpad",
+      requiredCapability: "active-scratchpad",
+      promptMarkdown: "do a thing",
+      sourceMessageRevision: 1,
+      claimedSourceMessageRevision: 1,
+      claimedInputUpdateMode: null,
+      cancellationReason: null,
+      authorUserId: "usr_owner",
+      mentionedActorSlugs: [],
+      targetInstanceId: null,
+      targetRuntimeSessionId: null,
+      metadata: {},
+      status: "claimed",
+      claimedByInstanceId: "inst_sibling",
+      claimedRuntimeSessionId: null,
+      claimedRuntimeSessionClaimToken: null,
+      claimToken: "tok_sibling_secret",
+      claimExpiresAt: now,
+      attempts: 1,
+      errorMessage: null,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+    } as BotInvocation
+    const { socket } = setup({
+      getBootstrapForRuntime: async () => makeBootstrap({ available: [claimed], ownedClaims: [claimed] }),
+    })
+    const ack = mock((_r: BotHelloResponse) => {})
+
+    await socket.trigger("bot:hello", VALID_HELLO, ack)
+
+    const response = ack.mock.calls[0]?.[0]
+    const serialized = response?.ok ? [...response.availableInvocations, ...response.ownedClaims] : []
+    expect(
+      serialized.map((invocation) => ({
+        id: invocation.id,
+        leaked: Object.keys(invocation).filter((key) => key === "claimToken" || key === "claimedByInstanceId"),
+      }))
+    ).toEqual([
+      { id: "binv_claimed", leaked: [] },
+      { id: "binv_claimed", leaked: [] },
+    ])
   })
 
   it("rejects a second bot:hello on the same connection", async () => {
@@ -252,9 +299,6 @@ describe("attachBotNamespace bot:hello", () => {
   })
 
   it("rejects a concurrent bot:hello while the first is still in flight", async () => {
-    // Two hello frames arriving before the first chain settles must not both
-    // pass the joined-guard and double-upsert presence. The helloInFlight
-    // sync flag closes that race.
     let resolveUpsert: (() => void) | undefined
     const upsert = mock(
       () =>
@@ -268,8 +312,6 @@ describe("attachBotNamespace bot:hello", () => {
     const ack1 = mock((_r: BotHelloResponse) => {})
     const ack2 = mock((_r: BotHelloResponse) => {})
 
-    // Fire both before awaiting either — both event handlers run their
-    // sync prefix immediately, so the second one must see helloInFlight.
     const p1 = socket.trigger("bot:hello", VALID_HELLO, ack1)
     const p2 = socket.trigger("bot:hello", VALID_HELLO, ack2)
     resolveUpsert!()
@@ -302,7 +344,6 @@ describe("attachBotNamespace bot:hello", () => {
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice")).toBe(false)
     expect(socket.rooms.has("bot:ws_1:bot:bot_alice:instance:inst_42")).toBe(false)
 
-    // Retry succeeds — the helloInFlight flag must have cleared.
     await socket.trigger("bot:hello", VALID_HELLO, ack2)
 
     expect(ack2.mock.calls[0]?.[0]).toMatchObject({ ok: true })
@@ -342,8 +383,6 @@ describe("bot:invocation:steps", () => {
 
     await socket.trigger("bot:invocation:steps", VALID_STEPS, ack)
 
-    // Same persistence path the REST handler calls (INV-35): the frame is handed
-    // straight to recordSteps with its steps array intact.
     const call = (botRuntimeWriteOps.recordSteps as ReturnType<typeof mock>).mock.calls[0]?.[0]
     expect(call).toMatchObject({
       workspaceId: "ws_1",

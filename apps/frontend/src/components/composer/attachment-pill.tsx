@@ -4,13 +4,6 @@ import { Anchor, X } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-/**
- * Lifecycle status shared between file-upload pills and context-ref pills.
- *
- * - `default` — fully resolved (uploaded file, ready/inline context-ref).
- * - `pending` — in-flight (upload progressing, precompute in flight).
- * - `error`   — terminal failure.
- */
 export type AttachmentPillStatus = "default" | "pending" | "error"
 
 export interface AttachmentPillProps {
@@ -19,45 +12,16 @@ export interface AttachmentPillProps {
   secondary?: ReactNode
   status?: AttachmentPillStatus
   tooltip?: ReactNode
-  /**
-   * Small preview image shown in the leading slot in place of `icon` (e.g. an
-   * image attachment's thumbnail). Falls back to `icon` if it fails to load —
-   * the E2E-locked case, where the deterministic content URL serves ciphertext.
-   */
   thumbnailSrc?: string
-  /**
-   * Spin the leading icon. Defaults to the `pending` status; pass explicitly for
-   * a loading state the status enum doesn't capture (an E2E image decrypting
-   * while its status is already `uploaded`).
-   */
   spinning?: boolean
-  /** When provided renders a small × button at the trailing edge. */
   onRemove?: () => void
-  /**
-   * Makes the pill activate (open a preview) on click / Enter / Space. The pill
-   * becomes a `role="button"` so a nested `onRemove` button can still live
-   * inside it — a real `<button>` can't nest another button.
-   */
   onActivate?: () => void
-  /** Internal route — turns the pill into a `<Link>`. */
   href?: string
   removeLabel?: string
-  /** Accessible name for the activate affordance (defaults to `label`). */
   activateLabel?: string
-  /** Marks the pill as the current one of its set (the aside's open draft). */
   current?: boolean
-  /**
-   * Upload progress 0..1. While set (and < 1) a thin bar along the pill's
-   * bottom edge fills gradually — inside the pill's existing bounds, so no
-   * layout shift (INV-21).
-   */
   progress?: number
   labelMaxWidth?: string
-  /**
-   * How many times this attachment is referenced in the message being composed.
-   * Above zero the pill reads as drawn-from: anchor glyph in the leading slot,
-   * and a `×N` count from two references up.
-   */
   referenceCount?: number
   className?: string
 }
@@ -80,9 +44,6 @@ const SECONDARY_TONE: Record<AttachmentPillStatus, string> = {
   error: "text-destructive/80",
 }
 
-// Fixed 20px slot so swapping the thumbnail (20px) for the icon (14px) — on an
-// onError fallback or an E2E decrypt landing — never changes the chip's width
-// and shifts its neighbours in the flex row (INV-21).
 function PillLeading({
   icon: Icon,
   thumbnailSrc,
@@ -115,11 +76,6 @@ function PillLeading({
   )
 }
 
-/**
- * Thin fill along the pill's bottom edge — upload feedback that fills up
- * rather than counting up. Width animates via the transition, so per-percent
- * updates read as one continuous motion.
- */
 export function PillProgressBar({ progress, label }: { progress: number; label: string }) {
   return (
     <span
@@ -138,12 +94,6 @@ export function PillProgressBar({ progress, label }: { progress: number; label: 
   )
 }
 
-/**
- * Canonical pill primitive used by the composer attachment row and the
- * timeline message context-ref badge. Keeps file uploads and context refs
- * visually consistent — same shape, spacing, status palette, and
- * remove + link affordances.
- */
 export function AttachmentPill({
   icon,
   label,
@@ -163,26 +113,17 @@ export function AttachmentPill({
   referenceCount = 0,
   className,
 }: AttachmentPillProps) {
-  // Matches `<Button variant="outline" size="sm" className="h-8 gap-2 text-xs">`,
-  // the surface `<AttachmentList>` uses for sent-message file cards, so a chip
-  // keeps identical metrics moving from composer to timeline.
-  // relative + overflow-hidden anchor and clip the progress fill bar.
   const baseStyles = "relative inline-flex h-8 items-center gap-2 overflow-hidden rounded-md px-3 text-xs select-none"
   const statusStyles = STATUS_STYLES[status]
 
   const showProgress = typeof progress === "number" && progress >= 0 && progress < 1
   const spin = spinning ?? status === "pending"
-  // The anchor is a resolved chip's glyph only: a failed upload keeps its error
-  // glyph and an in-flight one its spinner, both of which say more than "this is
-  // referenced". A thumbnail outranks it too — it identifies which image.
   const anchored = referenceCount > 0 && !spin && status !== "error"
 
   const inner = (
     <>
       <PillLeading icon={icon} thumbnailSrc={thumbnailSrc} spin={spin} anchored={anchored} />
       <span className={cn("truncate", labelMaxWidth)}>{label}</span>
-      {/* role=img so the count's `aria-label` names the element: a bare span has
-          no role, and an accessible name on one is not reliably exposed. */}
       {referenceCount > 1 && (
         <span role="img" className={SECONDARY_TONE[status]} aria-label={`${referenceCount} references in this message`}>
           {`\u00d7${referenceCount}`}
@@ -198,9 +139,6 @@ export function AttachmentPill({
             onRemove()
           }}
           className={cn(
-            // p-1 (not p-0.5) enlarges the touch target: the chip itself is now
-            // tappable (opens the preview), so a near-miss on the × shouldn't
-            // land on the chip and open the lightbox instead of removing.
             "ml-0.5 rounded-full p-1 opacity-60 hover:opacity-100 transition-opacity",
             STATUS_REMOVE_HOVER[status]
           )}
@@ -224,9 +162,6 @@ export function AttachmentPill({
       </Link>
     )
   } else if (onActivate) {
-    // role=button (not a real <button>) so the nested remove <button> is valid —
-    // buttons can't nest. The keydown guard keeps the nested button's own
-    // Enter/Space activation from also firing this activate.
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
       if (event.target !== event.currentTarget) return
       if (event.key === "Enter" || event.key === " ") {

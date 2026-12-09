@@ -5,11 +5,6 @@ import type { Label, LabelAssignment } from "@threahq/types"
 import { createPublicApiHandlers, type PublicApiDeps } from "./handlers"
 import { BotRepository } from "./bot-repository"
 
-// The public label handlers resolve the owning user from the key — a user key
-// owns its own labels; a personal bot key owns labels for its owner (a bot never
-// owns labels itself, and a shared bot can't apply them). These tests pin that
-// contract without a DB.
-
 function personalBot(ownerUserId: string) {
   return { id: "bot_1", workspaceId: "ws_1", type: "personal", ownerUserId, archivedAt: null } as never
 }
@@ -142,7 +137,6 @@ describe("public API label handlers", () => {
 
     await handlers.createLabel(botRequest({ body: { name: "Priority" } }), cap.res)
 
-    // The label is owned by the bot's owner user — never the bot itself.
     expect(upsertByName).toHaveBeenCalledWith(
       expect.objectContaining({ actor: { type: LabelActorTypes.USER, id: "usr_owner" } })
     )

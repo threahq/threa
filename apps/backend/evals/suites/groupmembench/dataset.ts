@@ -1,9 +1,3 @@
-/**
- * GroupMemBench (github.com/UCSB-NLP-Chang/GroupMemBench) loader. The dataset is not
- * vendored (it states no license): clone it into `.tmp/bench/GroupMemBench`
- * at the repo root, or point `GROUPMEMBENCH_DIR` at a checkout.
- */
-
 import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
@@ -27,7 +21,6 @@ export interface BenchMessage {
   phase: string
 }
 
-/** A top-level post and every message under it, nested replies flattened, oldest first. */
 export interface BenchThread {
   root: BenchMessage
   replies: BenchMessage[]
@@ -35,7 +28,6 @@ export interface BenchThread {
 
 export interface BenchChannel {
   name: string
-  /** Top-level posts, oldest first. */
   posts: BenchMessage[]
   threads: BenchThread[]
   authors: string[]
@@ -87,7 +79,6 @@ export function buildChannel(name: string, raw: RawMessage[]): BenchChannel {
       node: m.msg_node,
       author: m.author,
       content: m.content,
-      // The dataset's timestamps carry no zone; read them as UTC so temporal answers keep their dates.
       createdAt: new Date(`${m.timestamp}Z`),
       replyTo: m.reply_to,
       topic: m.topic,
@@ -109,8 +100,6 @@ export function buildChannel(name: string, raw: RawMessage[]): BenchChannel {
     messages.filter((m) => m.replyTo !== null),
     (m) => rootOf(m).node
   )
-  // Some roots are stamped after their own replies, up to nine days. A thread
-  // cannot open before its root exists, so such a root is posted with its first reply.
   const posts = messages
     .filter((m) => m.replyTo === null)
     .map((root) => {

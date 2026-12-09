@@ -4,16 +4,6 @@ import { plan, processChunk, type StreamContextChunk } from "./backfill"
 import { contextRowsForMessage } from "./extract"
 import type { BackfillContext } from "@threahq/backend-common"
 
-/**
- * Fake pool that answers each query from a matcher list and applies the identity
- * index's `ON CONFLICT DO NOTHING` to `stream_context_items` inserts, so the
- * idempotence test observes the real conflict rule rather than a stub.
- *
- * What this suite covers is the chunk PROJECTION — which rows a given set of
- * database rows turns into. It cannot say whether the statements that produced
- * those rows are valid SQL; `tests/integration/stream-context-backfill.test.ts`
- * runs them against the real schema and owns that half.
- */
 function fakePool(responses: Array<{ match: RegExp; rows: unknown[] }>) {
   const inserted = new Map<string, Record<string, unknown>>()
   const unmatched: string[] = []
@@ -74,7 +64,6 @@ const INSERT_COLUMNS = [
   "detail",
 ] as const
 
-/** Rebuild the inserted rows from the UNNEST column arrays, minus the generated id. */
 function insertedRows(values: unknown[]): Array<Record<string, unknown>> {
   const columns = values as unknown[][]
   return columns[0].map((_, i) =>
@@ -101,8 +90,6 @@ describe("stream-context backfill plan", () => {
       { id: "msg_b1", stream_id: "stream_b" },
     ]
     const { ctx } = fakePool([
-      // The sealed stream is excluded by the plan query itself, so it never
-      // reaches the chunk list.
       {
         match: /FROM streams s/,
         rows: [
@@ -113,7 +100,6 @@ describe("stream-context backfill plan", () => {
       { match: /SELECT id, stream_id FROM messages/, rows: messageRows },
       { match: /FROM memos mo/, rows: [{ stream_id: "stream_b" }] },
       { match: /FROM delegated_tasks/, rows: [{ stream_id: "stream_a" }] },
-      // Thread parents filter on a literal type, doc hosts on a parameter.
       { match: /SELECT DISTINCT parent_stream_id[\s\S]*type = 'thread'/, rows: [{ parent_stream_id: "stream_a" }] },
       { match: /SELECT DISTINCT parent_stream_id[\s\S]*type = \$/, rows: [{ parent_stream_id: "stream_b" }] },
     ])
@@ -164,7 +150,6 @@ describe("stream-context backfill — messages chunk", () => {
         match: /FROM \(\s*SELECT id AS attachment_id/,
         rows: [{ message_id: "msg_1", attachment_id: "attach_1", mime_type: "image/png" }],
       },
-      // Post-insert re-check: unchanged unless a test overrides it.
       { match: /SELECT id, edited_at FROM messages/, rows: [{ id: "msg_1", edited_at: null }] },
     ])
   }
@@ -192,8 +177,6 @@ describe("stream-context backfill — messages chunk", () => {
   })
 
   it("drops its own rows for a message edited between the read and the insert", async () => {
-    // The live edit hook committed in the gap: it replaced nothing (no rows yet)
-    // and wrote correct rows, so the backfill's pre-edit rows must not survive.
     const { ctx, inserted } = messagePool([
       {
         match: /SELECT id, edited_at FROM messages/,
@@ -208,7 +191,6 @@ describe("stream-context backfill — messages chunk", () => {
 })
 
 describe("stream-context backfill — memos, delegations, threads", () => {
-  /** Row shape `StreamRepository.findById` maps, for the memo-scope resolution. */
   const streamRow = (over: Record<string, unknown>) => ({
     id: "stream_a",
     workspace_id: "ws_1",
@@ -221,8 +203,6 @@ describe("stream-context backfill — memos, delegations, threads", () => {
   const streamMatch = /SELECT\s+(s\.)?id, (s\.)?workspace_id, (s\.)?type/
 
   it("does not index a user-scoped memo into a wider stream", async () => {
-    // Same suppression the write path applies: the projection row carries the
-    // memo title into a stream every member can read.
     const { ctx, inserted } = fakePool([
       { match: streamMatch, rows: [streamRow({})] },
       {
@@ -264,8 +244,6 @@ describe("stream-context backfill — memos, delegations, threads", () => {
   })
 
   it("anchors a memo on a surviving source when the first one was deleted", async () => {
-    // The delete hook unindexes by source_message_id; anchoring on the deleted
-    // message would resurrect the row it removed.
     const { ctx, inserted } = fakePool([
       { match: streamMatch, rows: [streamRow({})] },
       {

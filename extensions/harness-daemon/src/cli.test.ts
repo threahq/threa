@@ -2,8 +2,6 @@ import { expect, test } from "bun:test"
 import { parseSpawn } from "./cli"
 
 test("--cwd together with --repo, --branch or --base is refused at parse time", () => {
-  // --cwd provisions nothing, so there is nothing to create a branch off and
-  // nothing to create it in. Accepting both would silently ignore one.
   for (const [flag, value] of [
     ["--repo", "/somewhere"],
     ["--branch", "feature/x"],
@@ -28,7 +26,6 @@ test("--attach without --anchor dies naming the missing flag", () => {
 
 test("--thinking is validated against the spawned runtime's own launch flag", () => {
   expect(parseSpawn(["pi", "--name", "a", "--thinking", "minimal"]).thinking).toBe("minimal")
-  // `minimal` is a pi level and `ultracode` a Claude TUI-only /effort step; neither reaches `claude --effort`.
   expect(() => parseSpawn(["claude", "--name", "a", "--thinking", "minimal"])).toThrow(
     "--thinking for claude must be one of: low, medium, high, xhigh, max"
   )

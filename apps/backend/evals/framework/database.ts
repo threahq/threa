@@ -1,11 +1,3 @@
-/**
- * Database isolation for AI evaluations.
- *
- * Supports two modes:
- * 1. Single run: Create fresh database with migrations
- * 2. Parallel runs: Create template once, clone for each worker
- */
-
 import { Pool } from "pg"
 import { createMigrator } from "@threahq/backend-common"
 import { createDatabasePool } from "../../src/db"
@@ -20,9 +12,6 @@ function createQuietMigrator(pool: Pool) {
   return createMigrator(pool, THREA_MIGRATION_DIRS, { quiet: true })
 }
 
-/**
- * Generate a unique database name for an eval run.
- */
 const EVAL_DATABASE_PREFIX = "threa_eval_"
 
 function generateEvalDatabaseName(label?: string): string {
@@ -31,18 +20,13 @@ function generateEvalDatabaseName(label?: string): string {
   return `${EVAL_DATABASE_PREFIX}${timestamp}${suffix}`
 }
 
-/**
- * Create a fresh database for eval isolation.
- */
 async function createEvalDatabase(name: string): Promise<void> {
   const adminPool = new Pool({ connectionString: ADMIN_DATABASE_URL })
 
   try {
-    // Check if database already exists
     const result = await adminPool.query("SELECT 1 FROM pg_database WHERE datname = $1", [name])
 
     if (result.rows.length === 0) {
-      // Use template0 for clean database
       await adminPool.query(`CREATE DATABASE "${name}" TEMPLATE template0`)
     }
   } finally {
@@ -50,14 +34,10 @@ async function createEvalDatabase(name: string): Promise<void> {
   }
 }
 
-/**
- * Drop an eval database after the run.
- */
 async function dropEvalDatabase(name: string): Promise<void> {
   const adminPool = new Pool({ connectionString: ADMIN_DATABASE_URL })
 
   try {
-    // Terminate any remaining connections
     await adminPool.query(
       `
       SELECT pg_terminate_backend(pg_stat_activity.pid)
@@ -68,22 +48,16 @@ async function dropEvalDatabase(name: string): Promise<void> {
       [name]
     )
 
-    // Drop the database
     await adminPool.query(`DROP DATABASE IF EXISTS "${name}"`)
   } finally {
     await adminPool.end()
   }
 }
 
-/**
- * Clone a database from a template.
- * Much faster than creating + migrating since it copies all data.
- */
 async function cloneFromTemplate(templateName: string, newName: string): Promise<void> {
   const adminPool = new Pool({ connectionString: ADMIN_DATABASE_URL })
 
   try {
-    // Must disconnect all connections from template before cloning
     await adminPool.query(
       `
       SELECT pg_terminate_backend(pg_stat_activity.pid)
@@ -94,31 +68,18 @@ async function cloneFromTemplate(templateName: string, newName: string): Promise
       [templateName]
     )
 
-    // Clone using template
     await adminPool.query(`CREATE DATABASE "${newName}" TEMPLATE "${templateName}"`)
   } finally {
     await adminPool.end()
   }
 }
 
-/**
- * Result from setting up an eval template database.
- */
 export interface EvalTemplateResult {
-  /** Template database name */
   templateName: string
-  /** Clone a new database from this template; each clone's sim clock restarts at the template's start */
   clone: (label: string) => Promise<EvalDatabaseResult>
-  /** Clean up the template database */
   cleanup: () => Promise<void>
 }
 
-/**
- * Set up a template database for parallel eval runs.
- *
- * Creates one database with migrations, then clones can be made quickly.
- * Use this when running multiple permutations in parallel.
- */
 export async function setupEvalTemplate(
   label: string,
   options: Pick<DatabaseOptions, "simClock"> = {}
@@ -126,7 +87,6 @@ export async function setupEvalTemplate(
   const templateName = `threa_eval_template_${Date.now()}_${label.replace(/[^a-z0-9]/gi, "_").toLowerCase()}`
   const poolConfig = options.simClock ? SIM_CLOCK_POOL_CONFIG : undefined
 
-  // Create and migrate the template
   await createEvalDatabase(templateName)
   const templatePool = createDatabasePool(`${DATABASE_HOST}/${templateName}`, poolConfig)
   try {
@@ -165,27 +125,15 @@ export async function setupEvalTemplate(
   }
 }
 
-/**
- * Result from setting up an eval database.
- */
 export interface EvalDatabaseResult {
-  /** Database pool connected to the eval database */
   pool: Pool
-  /** Database name (for cleanup) */
   databaseName: string
   connectionString: string
-  /** Drives the database's `now()`; set only when the run opted into `simClock` */
   clock: SimClock | undefined
-  /** Cleanup function to drop the database */
   cleanup: () => Promise<void>
 }
 
-/**
- * Set up an isolated database for eval runs: fresh, or cloned from a kept one.
- * Migrations run either way, so a kept database stays usable as code moves on.
- */
 export async function setupEvalDatabase(options: DatabaseOptions = {}): Promise<EvalDatabaseResult> {
-  // Cloning terminates every connection to the source, so only an eval's own kept database may be one.
   if (options.from && !options.from.startsWith(EVAL_DATABASE_PREFIX)) {
     throw new Error(`--from-db must name a kept eval database (${EVAL_DATABASE_PREFIX}…), got ${options.from}`)
   }
@@ -230,7 +178,6 @@ export async function setupEvalDatabase(options: DatabaseOptions = {}): Promise<
   }
 }
 
-/** Queue, outbox, sync and migration state: each database's own machinery, never data to carry over. */
 const INFRA_TABLES = new Set([
   "umzug_migrations",
   "eval_clock",
@@ -254,12 +201,6 @@ const INFRA_TABLES = new Set([
 
 const ident = (name: string) => `"${name.replace(/"/g, '""')}"`
 
-/**
- * Copies every data row of the eval database `sourceConnectionString` names into `target`, in one
- * transaction. Rows already present by primary key must be identical: copies only ever add rows,
- * so two databases that wrote the same key differently fail the copy rather than drop one side.
- * Both databases live on the eval Postgres server, which reaches the source over postgres_fdw.
- */
 export async function copyDatabaseRows(target: Pool, sourceConnectionString: string): Promise<number> {
   const source = new URL(sourceConnectionString)
   const sourceName = decodeURIComponent(source.pathname.slice(1))
@@ -314,7 +255,6 @@ export async function copyDatabaseRows(target: Pool, sourceConnectionString: str
         throw new Error(`Cannot copy ${table.name}: ${differing[0].count} rows share a key with different contents`)
       }
       const columns = table.columns.map(ident).join(", ")
-      // Each database mints its own id for a URL, and a workspace previews a URL once: the first copied wins.
       const sameUrl =
         table.name === "link_previews"
           ? " OR (p.workspace_id = s.workspace_id AND p.normalized_url = s.normalized_url)"

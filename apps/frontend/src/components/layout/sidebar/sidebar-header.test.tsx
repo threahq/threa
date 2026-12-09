@@ -75,8 +75,6 @@ describe("SidebarHeader", () => {
       ],
       cursor: 2,
     })
-    // stream_a is no longer cached (deleted, or not hydrated yet): it has no
-    // name to show and no page to open, so it gets no row.
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
       { id: "stream_b", type: "channel", slug: "bravo" },
       { id: "stream_c", type: "channel", slug: "charlie" },

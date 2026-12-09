@@ -13,18 +13,14 @@ export type SendTone = "reveal" | "unreachable"
 export interface SendWarning {
   tone: SendTone
   lead: ReferenceAudience
-  /** Every source the draft exposes, by how: shares reveal, links are unreachable. One answer covers them all. */
   exposed: Record<SendTone, string[]>
-  /** What the alternative converts: shares on reveal, message links on unreachable. Empty means no alternative. */
   convertibleStreamIds: string[]
 }
 
 export interface ComposerSendWarning {
   warning: SendWarning
   names: string[]
-  /** The answer covers every ref in the draft, so the send may carry consent. */
   settled: boolean
-  /** The destination the answer is about; consent never carries over to another one. */
   targetKey: string
 }
 
@@ -35,7 +31,6 @@ export interface AudienceQuestionCopy {
   primary: { full: string; short: string }
 }
 
-/** The sampled readers the workspace cache can name, in the server's order. */
 export function namedReaders(audience: ReferenceAudience, getUser: (id: string) => { name: string } | undefined) {
   return audience.sampleUserIds.flatMap((id) => {
     const name = getUser(id)?.name
@@ -96,7 +91,6 @@ export function referenceStreamIds(refs: ComposerReference[]): string[] {
   return [...new Set(refs.map((ref) => ref.streamId))].sort()
 }
 
-/** Source streams whose readers differ from the destination's, keyed by stream id. */
 export function exposingAudiences(audiences: ReferenceAudience[]): Map<string, ReferenceAudience> {
   return new Map(audiences.filter((a) => a.count > 0).map((a) => [a.streamId, a]))
 }

@@ -20,12 +20,10 @@ describe("SidebarContext.togglePinned (desktop)", () => {
   it("locks a hover-preview sidebar as pinned instead of collapsing it", () => {
     const { result } = renderHook(() => useSidebar(), { wrapper })
 
-    // Start from collapsed → hover opens preview
     act(() => result.current.collapse())
     act(() => result.current.setHovering(true))
     expect(result.current.state).toBe("preview")
 
-    // While still hovering, toggling should LOCK it as pinned, not collapse
     act(() => result.current.togglePinned())
     expect(result.current.state).toBe("pinned")
   })

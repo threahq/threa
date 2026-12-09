@@ -10,22 +10,10 @@ import { useLiveWrites } from "@/sync/live-writes-context"
 import { trackPendingRead, trackRead } from "./apply-window"
 import { getWorkspaceTableRow, subscribeWorkspaceTableRow } from "./workspace-table-registry"
 
-/**
- * Cap the number of events loaded from IDB per stream when no sequence floor
- * is known (initial load before bootstrap resolves). Once the caller provides
- * a floor, the floor itself bounds memory usage and the cap doesn't apply.
- */
 const DEFAULT_IDB_EVENT_LIMIT = 150
 
-/**
- * Size of the one unanchored tail read per stream visit — it sets where the tail
- * floor latches, and nothing else. The tail then grows by whatever arrives during
- * the visit and is never re-trimmed until the stream is re-entered; that additive
- * growth is the accepted price of a floor that never moves (see `useStreamEvents`).
- */
 export const TIMELINE_TAIL_EVENTS = 200
 
-/** No-op kept for clearAllCachedData compat; events live only in IDB now. */
 export function resetStreamStoreCache(): void {}
 
 function readTimelineEvents(collection: Collection<CachedEvent, [string, string]>, kind: "range" | "unsent") {
@@ -36,7 +24,6 @@ function readTimelineEvents(collection: Collection<CachedEvent, [string, string]
   }
   if (capture === NO_CAPTURE) return collection.toArray().finally(observe)
 
-  // Elapsed time includes the wait behind earlier writers, not just IDB execution.
   capture.count(kind === "range" ? "timeline.rangeReadStarted" : "timeline.unsentReadStarted")
   const stop = capture.time(kind === "range" ? "timeline.rangeRead" : "timeline.unsentRead")
   return collection
@@ -51,19 +38,6 @@ function readTimelineEvents(collection: Collection<CachedEvent, [string, string]
     })
 }
 
-/**
- * Read events for a stream from IndexedDB, sorted ASC by `_sequenceNum`.
- *
- * Single read path regardless of whether a floor is provided:
- *   - With a floor: range scan from the floor to maxKey, no count cap.
- *   - Without a floor: same range, but capped to the latest N events as a
- *     memory bound on initial pre-bootstrap load.
- *
- * Pending and failed optimistic events use the persisted sequence visible at
- * creation as their anchor. A pending send starts at the tail, then moves
- * upward naturally when newer server events arrive, without comparing client
- * and server clocks.
- */
 export async function loadStreamEvents(
   workspaceId: string,
   streamId: string,
@@ -77,20 +51,6 @@ export async function loadStreamEvents(
     .where("[workspaceId+streamId+_sequenceNum]")
     .between(lowerBound, [workspaceId, streamId, Dexie.maxKey], true, true)
 
-  // With a floor we scan the compound index ASC directly — already in render
-  // order. Without a floor we scan DESC + cap to the newest N as a memory bound
-  // on the pre-bootstrap load, then sort ASC by `_sequenceNum`: the render
-  // contract is ascending (INV-61), and the DESC cursor's materialised direction
-  // can't be assumed, so an explicit comparison sort — not the cursor order — is
-  // what guarantees it. Bounded by `DEFAULT_IDB_EVENT_LIMIT`, and `useLiveQuery`
-  // re-runs the floored (sort-free) branch for every steady-state write, so the
-  // cost lands only on the one pre-bootstrap read.
-
-  // Pending/failed optimistic events may have placeholder sequences outside the
-  // scanned window (the current scheme uses `Date.now()`, so they sort to the
-  // very top and are usually already in `base`). Drive this off the `_status`
-  // index — Dexie only indexes rows where the value is present, so this is the
-  // handful of unsent rows app-wide, not an O(history) scan of the stream.
   const [base, unsentForStream] = await Promise.all([
     readTimelineEvents(hasFloor ? range : range.reverse().limit(DEFAULT_IDB_EVENT_LIMIT), "range"),
     loadUnsentStreamEvents(workspaceId, streamId, fromSequenceNum),
@@ -114,22 +74,6 @@ async function loadUnsentStreamEvents(
   )
 }
 
-/**
- * The bounded half of the split read: the newest events of a stream.
- *
- * Anchored (`tailFloor !== null`) the read is the plain range `[tailFloor,
- * maxKey]`, already ASC and already covering every unsent row that sits at or
- * above the floor — production optimistic rows carry `Date.now()` sequences, and
- * one whose placeholder lands below the floor is inside the prefix's range read
- * instead. No `_status` merge, so the two ranges stay disjoint by construction.
- *
- * Unanchored (`tailFloor === null`) it is the newest `TIMELINE_TAIL_EVENTS`
- * above `scanFloor`, scanned DESC and sorted ASC explicitly: the render contract
- * is ascending (INV-61) and the DESC cursor's materialised direction cannot be
- * assumed — the same standard `loadStreamEvents` holds itself to. This emission
- * exists only to latch the anchor, so it merges the `_status` index the same way
- * a capped read must.
- */
 export async function loadStreamTail(
   workspaceId: string,
   streamId: string,
@@ -169,17 +113,6 @@ export async function loadStreamTail(
   return orderStreamEvents([...base, ...extra])
 }
 
-/**
- * The other half: everything the user paged in below the tail, `[floor,
- * tailFloor)`. Disjoint from the tail range by construction, which is what
- * makes a live message wake the tail alone (D1: Dexie's wake set is per index
- * range plus the pks a query returned, so a patch to a row this read holds
- * still wakes it).
- *
- * `tailFloor === null` is the pre-anchor emission and runs today's single
- * floored read verbatim, so the very first rendered window is byte-identical to
- * the unsplit one and the anchor resolves without a narrower frame in between.
- */
 export async function loadStreamPrefix(
   workspaceId: string,
   streamId: string,
@@ -203,7 +136,6 @@ export async function loadStreamPrefix(
 type OrderableStreamEvent = Pick<CachedEvent, "id" | "sequence" | "createdAt"> &
   Partial<Pick<CachedEvent, "_sequenceNum" | "_anchorSequenceNum" | "_status" | "_preEditStatus" | "payload">>
 
-/** The optimistic ids the persisted rows have replaced: an echo names its row under `clientMessageId` or `clientCommandId`. */
 function echoedOptimisticIds(persisted: OrderableStreamEvent[]): Set<string> {
   const echoed = new Set<string>()
   for (const event of persisted) {
@@ -218,27 +150,11 @@ function eventSequence(event: OrderableStreamEvent): number {
   return event._sequenceNum ?? sequenceToNum(event.sequence)
 }
 
-/** Pending or sent, not yet echoed, including a pending send held for editing. */
 export function isInFlight(event: { _status?: string; _preEditStatus?: string }): boolean {
   if (event._status === "editing") return event._preEditStatus === "pending"
   return event._status === "pending" || event._status === "sent"
 }
 
-/**
- * Orders optimistic stream events among persisted ones. In-flight sends sit at
- * the tail, where their echo will land: the server sequences them after
- * everything the socket has already delivered, so a row arriving mid-send
- * belongs above them. Failed rows, and failed rows being edited, stay at their
- * persisted anchors. An optimistic row whose echo is already persisted is
- * dropped: a reload that lands inside the echo swap commits its put and never
- * issues its deletes, leaving both rows until the next bootstrap swaps them.
- *
- * @param events - Persisted and optimistic events to order.
- * @param persistedComparator - Optional chronology for persisted events, such as thread ordering.
- * @returns A newly ordered event array.
- * @example
- * const ordered = orderStreamEvents(cachedEvents)
- */
 export function orderStreamEvents<T extends OrderableStreamEvent>(
   events: T[],
   persistedComparator: (leftEvent: T, rightEvent: T) => number = (leftEvent, rightEvent) =>
@@ -297,20 +213,11 @@ export function orderStreamEvents<T extends OrderableStreamEvent>(
   return ordered
 }
 
-/**
- * Union the two ranges into one rendered window. Both are ASC and disjoint
- * (`prefix < tailFloor <= tail`), so with no unsent rows present the union is a
- * concat — no Map, no dedupe, no re-sort. Only optimistic rows need
- * `orderStreamEvents`, which places them by status rather than at their
- * placeholder sequences; that is the same fast path `loadStreamEvents` takes.
- * An empty prefix still orders, so a failed row keeps its anchor there too.
- */
 export function unionStreamRanges(prefix: CachedEvent[], tail: CachedEvent[]): CachedEvent[] {
   const combined = prefix.length === 0 ? tail : prefix.concat(tail)
   return combined.some((event) => event._status != null) ? orderStreamEvents(combined) : combined
 }
 
-/** A stamped read result: the workspace and stream it was read for, and the tail floor it was made under. */
 export type StampedStreamEvents = CachedEvent[] & {
   __workspaceId?: string
   __streamId?: string
@@ -323,10 +230,6 @@ export function stampStreamEvents(
   streamId: string | undefined,
   tailFloor: number | null = null
 ): StampedStreamEvents {
-  // Copy before stamping: Dexie can hand two live queries the SAME result array
-  // when their ranges coincide (an unanchored prefix and tail read under the
-  // same floor do), and stamping in place would then rewrite the other read's
-  // stamp — composing a window that unions one array with itself.
   const stamped = events.slice() as StampedStreamEvents
   stamped.__workspaceId = workspaceId
   if (streamId) stamped.__streamId = streamId
@@ -334,22 +237,6 @@ export function stampStreamEvents(
   return stamped
 }
 
-/**
- * Compose the rendered window from the two stamped reads, gating on BOTH stamps
- * rather than on the current anchor. Each arm records the tail floor it was read
- * under, and only two results read under the SAME floor abut: prefix `[floor,
- * F)` + tail `[F, max]`.
- *
- * Pre-latch (`F === null`) the prefix is today's whole floored read and the tail
- * is the unanchored capped scan that exists only to pick `F` — so the prefix
- * alone is the complete window, and unioning would duplicate.
- *
- * The gate that matters is the mid-latch skew: an unanchored tail's lower bound
- * moves with every arriving message, so pairing an anchored prefix `[floor, F)`
- * with a tail re-read as `[F+1, max]` drops sequence `F` and fabricates a hole
- * (INV-61). Unequal stamps mean the pair does not abut — hold the last complete
- * window instead, which is stale but contiguous.
- */
 export function composeStreamWindow(
   prefix: StampedStreamEvents | undefined,
   tail: StampedStreamEvents | null,
@@ -362,63 +249,30 @@ export function composeStreamWindow(
   return unionStreamRanges(prefix, tail)
 }
 
-/** The tail floor latched for one stream visit. */
 interface TailAnchor {
   workspaceId: string
   streamId: string
   tailFloor: number
 }
 
-/**
- * Reactively read all events for a stream from IndexedDB.
- * Returns `undefined` while the query is resolving, `CachedEvent[]` once resolved.
- * Updates automatically when any write to db.events affects this stream.
- *
- * Correctness: when `workspaceId` or `streamId` changes, `useLiveQuery` keeps
- * returning the previous key's result until the new query resolves. We can't
- * trust that result even when it's empty (an empty previous-stream result would
- * otherwise be interpreted as "current stream is empty"). We track which
- * `(workspaceId, streamId)` the live result has actually been resolved for and
- * return `undefined` until the two match.
- */
 export function useStreamEvents(
   workspaceId: string,
   streamId: string | undefined,
   fromSequenceNum?: number | null
 ): CachedEvent[] | undefined {
   const floor = fromSequenceNum ?? null
-  // Floorless callers keep the single capped read: their bound is the count cap,
-  // and a tail/prefix split there would change what that cap means.
   const bounded = floor !== null
 
   const [anchor, setAnchor] = useState<TailAnchor | null>(null)
-  // The tail floor is latched ONCE per stream and never moves while the stream
-  // is open. Paging older only widens the prefix downward, so the two ranges are
-  // abutting AND immutable for the whole visit: whatever the previous emission
-  // rendered is still covered by the stale prefix plus the unchanged tail while
-  // the widened prefix read is in flight. Skew between the two live queries
-  // therefore cannot uncover a range, and nothing rendered can vanish or
-  // fabricate a hole (INV-61). A stream switch re-latches by construction.
   const latchedFloor =
     bounded && anchor !== null && anchor.workspaceId === workspaceId && anchor.streamId === streamId
       ? anchor.tailFloor
       : null
-  // ...except when the window floor rises ABOVE the latch: a `syncMode: "replace"`
-  // bootstrap (long-offline reconnect) resets the floor ratchet, and keeping the
-  // old latch would invert the prefix range `[floor, tailFloor)` (permanently
-  // empty) while the tail re-read the whole pre-disconnect history on every
-  // message. Dropping the latch re-runs the unanchored tail once, which re-latches
-  // through the effect below; `composeStreamWindow`'s stamp gate holds the previous
-  // window across the transition, so nothing narrows.
   const tailFloor = latchedFloor !== null && floor !== null && floor > latchedFloor ? null : latchedFloor
-  // Once anchored the tail range is independent of the window floor, so an older
-  // page must not re-run it.
   const tailScanFloor = tailFloor === null ? floor : null
 
   const writesLanded = useDeferredWritesLanded(streamId)
 
-  // Both reads register with the apply window while in flight so a bootstrap
-  // sweep holds its window until the timeline has re-read what it wrote.
   const tail = useLiveQuery(() => {
     if (!writesLanded) return undefined
     if (!streamId || !bounded) return stampStreamEvents([], workspaceId, streamId)
@@ -441,16 +295,10 @@ export function useStreamEvents(
         ? await loadStreamPrefix(workspaceId, streamId, floor, tailFloor)
         : await loadStreamEvents(workspaceId, streamId, floor)
       stopLoad()
-      // Stamp the result with the key it was fetched for so the caller can
-      // distinguish a fresh empty result from a stale empty result left over
-      // from the previous workspace or stream.
       return stampStreamEvents(events, workspaceId, streamId, bounded ? tailFloor : null)
     })
   }, [workspaceId, streamId, floor, tailFloor, bounded, writesLanded])
 
-  // Until `useLiveQuery` re-runs after a key change, `result` is still the
-  // previous key's array. Our stamp lets us detect that regardless of whether
-  // the previous result happened to be non-empty or empty.
   const resultMatches = result?.__workspaceId === workspaceId && result.__streamId === streamId
   const tailMatches = tail?.__workspaceId === workspaceId && tail.__streamId === streamId
   const tailForStream = bounded && streamId && tailMatches ? (tail ?? null) : null
@@ -465,10 +313,6 @@ export function useStreamEvents(
     setAnchor({ workspaceId, streamId, tailFloor: oldestPersistedTail._sequenceNum })
   }, [bounded, workspaceId, streamId, oldestPersistedTail])
 
-  // Between one read landing and the next one it triggers (a stream switch, a
-  // re-latch after an unanchored tail, a prefix stamped for an older floor)
-  // neither querier is in flight, yet the window on screen is not the final
-  // one. Count that gap as pending too, so a sweep does not release on it.
   const expectedTailFloor = bounded ? tailFloor : null
   const readsUnsettled =
     !!streamId &&
@@ -489,20 +333,8 @@ export function useStreamEvents(
 
   const union = useMemo(() => composeStreamWindow(result, tailForStream, prevArray), [result, tailForStream, prevArray])
 
-  // Both reads must be stamped for the current stream before anything is
-  // returned: a union built from one fresh and one stale range is a window with
-  // a hole in it, which INV-61's contiguity gate would read as a real gap.
   const resolved = !streamId || (resultMatches && (!bounded || tailMatches))
-  // A draft→real promotion moves the optimistic rows onto the real id before the
-  // real view mounts. Until its live query resolves (and, for the draft id, once
-  // the rows have moved away), paint those rows so neither view shows a skeleton
-  // or an empty state for a message the user just sent.
   const handoff = streamId ? getDraftPromotionEvents(workspaceId, streamId) : null
-  // Release on the first window that actually carries rows, not on `resolved`:
-  // the live query can resolve from a snapshot taken before the moved rows
-  // landed, and releasing there drops the handoff for the very render that
-  // still needs it — one empty frame between the draft's rows and the real
-  // stream's.
   const carriesRows = resolved && (union?.length ?? 0) > 0
   useEffect(() => {
     if (streamId && carriesRows && handoff) releaseDraftPromotionEvents(workspaceId, streamId)
@@ -520,15 +352,6 @@ export function useStreamEvents(
   return shared
 }
 
-/**
- * False while the engine's live write batch holds rows deferred for `streamId`
- * at the moment this view first reads it, until their commit lands: the first
- * read would otherwise paint without the newest messages and then pop them in.
- * Only the first read waits — a stream read off screen (a hover card, a
- * thread's parent) keeps deferring, and re-gating it every window would blank
- * a painted view. The commit cannot start inside a live query's querier (no
- * readwrite transaction there), hence a gate instead.
- */
 function useDeferredWritesLanded(streamId: string | undefined): boolean {
   const liveWrites = useLiveWrites()
   const [passedFor, setPassedFor] = useState<string | null>(null)
@@ -547,23 +370,6 @@ function useDeferredWritesLanded(streamId: string | undefined): boolean {
   return !waiting
 }
 
-/**
- * Structural sharing across liveQuery emissions: `useLiveQuery` re-runs on
- * ANY write to db.events and materializes all-new row objects, even for rows
- * whose stored bytes did not change. Downstream memoization (timeline rows)
- * keys off row identity, so without sharing a single-message write would
- * invalidate every visible row.
- *
- * A row from `prev` is reused when its write markers match: every
- * payload-mutating write path bumps `_patchedAt` (socket patches),
- * `_cachedAt` (bootstrap apply / cache updates), or `_status` (optimistic
- * lifecycle), so matching markers imply an identical row. When every position
- * is unchanged, the previous array itself is returned so array-level memo
- * chains bail out too.
- *
- * Exported for isolated coverage; production callers go through
- * `useStreamEvents`.
- */
 export function shareEventIdentities(prev: CachedEvent[] | null, next: CachedEvent[]): CachedEvent[] {
   if (!prev) return next
   const prevById = new Map(prev.map((row) => [row.id, row]))
@@ -587,23 +393,6 @@ export function shareEventIdentities(prev: CachedEvent[] | null, next: CachedEve
   return allSame ? prev : shared
 }
 
-/**
- * Reactively read a single stream of one workspace.
- *
- * The row comes from the shared workspace-streams registry entry: a Map hit,
- * woken by a per-key listener, so a write to row X wakes only X's readers and
- * mounting a reader opens no Dexie subscription of its own. The reader holds
- * the entry itself, so an id the workspace has not written yet (a thread, a
- * socket write landing before bootstrap) resolves when the entry's whole-table
- * query picks it up. `undefined` means not in this workspace's rows, or the
- * entry's first read is still in flight — `resolveDecryptContext` reads it as
- * "hold, never attempt".
- *
- * `pick` narrows the read to the fields a caller uses: the row is rewritten on
- * every message in its stream, so a per-row reader holding the whole row
- * re-renders the entire timeline window each time. A picked read re-renders
- * only when a picked field changes, compared deeply.
- */
 export function useStreamFromStore(
   workspaceId: string | undefined,
   streamId: string | undefined
@@ -622,7 +411,6 @@ export function useStreamFromStore<T extends object>(
   const view = useCallback(
     (row: CachedStream): CachedStream | T => {
       if (!pick) return row
-      // Deep, not per-field: nested values (`e2eActors`) are fresh objects on every row rewrite.
       pickedRef.current = pickedRef.current ? replaceEqualDeep(pickedRef.current, pick(row)) : pick(row)
       return pickedRef.current
     },

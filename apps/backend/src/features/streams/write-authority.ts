@@ -3,7 +3,6 @@ import {
   STREAM_TYPE_CAPABILITIES,
   StreamErrorCodes,
   StreamReadOnlyReasons,
-  StreamTypes,
   isChannelLike,
   isOpenVisibility,
   type StreamReadOnlyReason,
@@ -42,7 +41,6 @@ export async function assertUserMayManageChannels(db: Querier, workspaceId: stri
   })
 }
 
-/** Bots and API keys pass: channel management is a restriction on user principals only. */
 export async function assertPrincipalMayManageChannel(
   db: Querier,
   workspaceId: string,
@@ -53,7 +51,6 @@ export async function assertPrincipalMayManageChannel(
   await assertUserMayManageChannels(db, workspaceId, principal.userId)
 }
 
-/** Which of the type's read-only reasons a write answers to: message writes, thread creation, stream settings, or neither (a doc's Yjs updates). */
 export type TypeReadOnlyRule = "messages" | "threads" | "settings" | "none"
 
 function typeReadOnlyReasonFor(
@@ -69,10 +66,8 @@ function typeReadOnlyReasonFor(
 
 export function deriveStreamViewerState(params: {
   target: Pick<AuthorityStream, "type" | "archivedAt" | "originWorkspaceId" | "disconnectedAt">
-  /** Whether any stream up the target's `parent_stream_id` chain is archived. */
   ancestorArchived: boolean
   participates: boolean
-  /** Whether the guest DM policy closes the target's DM root to writers. */
   guestDmClosed: boolean
   typeReadOnly?: TypeReadOnlyRule
 }): StreamViewerState {
@@ -114,11 +109,6 @@ export function assertViewerStreamWritable(state: StreamViewerState): void {
   if (state.readOnlyReason) throw createStreamReadOnlyError(state.readOnlyReason)
 }
 
-/**
- * An aside inherits its host's archive state through the parent chain, so a
- * read-only host can't take one. A shared channel's copy can, connected or not:
- * the aside lives in this workspace and nothing in it reaches the host.
- */
 export function canHostAside(state: StreamViewerState): boolean {
   return (
     !state.readOnlyReason ||
@@ -241,24 +231,11 @@ export interface LockedStreamAuthority {
 export interface LockedStreamFacts {
   target: Stream
   root: Stream
-  /** Whether any locked ancestor up `parent_stream_id` is archived. */
   ancestorArchived: boolean
 }
 
-/** A doc move racing every attempt is a bug or a storm, not a retry budget problem. */
 const MAX_CHAIN_LOCK_ATTEMPTS = 3
 
-/**
- * Locks each target, every ancestor up its `parent_stream_id` chain, and its
- * access root, plus `alsoLockIds`, in one id-ordered statement. The archived
- * state a write must respect lives anywhere on that chain (a thread under an
- * archived thread, an aside under an archived host), so the whole chain is
- * locked, not just the root. The chain is read unlocked first, and a doc move
- * re-parents and re-roots rows, so a locked row can point at a stream the read
- * did not find. Then the chain is read again and the grown set locked: rows
- * already held stay held, so the retry can lock out of id order, and the
- * deadlock that rarely opens is one withTransaction retries.
- */
 export async function lockEffectiveStreams(
   db: Querier,
   workspaceId: string,
@@ -271,7 +248,6 @@ export async function lockEffectiveStreams(
   for (let attempt = 0; attempt < MAX_CHAIN_LOCK_ATTEMPTS; attempt++) {
     const before = requested.size
     for (const id of await StreamRepository.listAncestorChainIds(db, workspaceId, targetIds)) requested.add(id)
-    // A re-read that finds nothing new means the missing link is gone, not moved.
     if (attempt > 0 && requested.size === before) throw inaccessibleStream()
     const locked = await StreamRepository.findByIdsForUpdateBlocking(db, workspaceId, [...requested])
     const facts = factsFromLockedChains(
@@ -287,7 +263,6 @@ export async function lockEffectiveStreams(
   )
 }
 
-/** Null when a locked row names a parent or root outside `requested`: the chain moved after it was read. */
 function factsFromLockedChains(
   workspaceId: string,
   targetIds: readonly string[],
@@ -328,16 +303,11 @@ function inaccessibleStream(): StreamNotFoundError {
   return new StreamNotFoundError()
 }
 
-/**
- * Transaction-only authority gate. All callers lock streams in id order first,
- * then participation rows in root-id order; lifecycle transitions use the same order.
- */
 export async function resolveLockedStreamAuthorities(
   db: Querier,
   params: {
     workspaceId: string
     streamIds: readonly string[]
-    /** Rows the caller writes later, locked in the same ordered statement and not resolved. */
     alsoLockIds?: readonly string[]
     principal: StreamWritePrincipal
     typeReadOnly?: TypeReadOnlyRule
@@ -368,12 +338,6 @@ export async function resolveLockedStreamAuthorities(
   for (const { target, root, ancestorArchived } of facts) {
     const participates = participatingRootIds.has(root.id)
     if (!participates && !readableWithoutParticipating.has(root.visibility)) {
-      // A bot that already reads this stream through its owner
-      // (`bots.reads_as_owner`) must not be told "not found" on write — it just
-      // read the stream, so the existence-hiding 404 reads as a transient error
-      // and invites a retry loop. Falling through yields the truthful terminal
-      // READ_ONLY/not_a_member 403. Existence hiding is kept everywhere the bot
-      // genuinely cannot read, so the predicate here is the read gate's own.
       const readableAsOwner =
         principal.kind === "bot" && (await isStreamReadableAsOwner(db, params.workspaceId, principal.botId, target.id))
       if (!readableAsOwner) throw inaccessibleStream()

@@ -6,10 +6,7 @@ describe("sliceLines", () => {
 
   it("truncates by line cap and reports nextStartLine", () => {
     const result = sliceLines(sample, { fromLine: 1, maxLines: 5, maxBytes: 10_000 })
-    expect(result.endLine).toBe(5)
-    expect(result.truncated).toBe(true)
-    expect(result.truncationReason).toBe("line_cap")
-    expect(result.nextStartLine).toBe(6)
+    expect(result).toMatchObject({ endLine: 5, truncated: true, truncationReason: "line_cap", nextStartLine: 6 })
   })
 
   it("truncates by byte cap and reports it", () => {
@@ -28,8 +25,6 @@ describe("truncateBytes", () => {
     const text = "a" + "ä".repeat(50) + "b"
     const result = truncateBytes(text, 11)
     expect(result.truncated).toBe(true)
-    // Byte 0 is 'a', then each 'ä' is 2 bytes; byte 11 would fall mid-character.
-    // We walk back to a valid boundary so the returned string always decodes cleanly.
     expect(Buffer.byteLength(result.text, "utf8")).toBeLessThanOrEqual(11)
     expect(() => Buffer.from(result.text, "utf8").toString("utf8")).not.toThrow()
   })

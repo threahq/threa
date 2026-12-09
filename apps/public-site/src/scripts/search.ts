@@ -51,9 +51,7 @@ function go(url: string): void {
   if (normalizePath(target.pathname) !== normalizePath(location.pathname)) {
     try {
       sessionStorage.setItem(HIT_KEY, target.hash)
-    } catch {
-      // Without storage the page still opens at the anchor, just without the highlight.
-    }
+    } catch {}
     location.href = target.href
     return
   }
@@ -330,8 +328,6 @@ function boot(): void {
     const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(document.activeElement)
     if (!cmdK && !slash) return
     e.preventDefault()
-    // Wide screens search in the header field itself; the dialog is for when
-    // that field is hidden.
     if (inline.getClientRects().length > 0) {
       inlineInput.focus()
       inlineInput.select()

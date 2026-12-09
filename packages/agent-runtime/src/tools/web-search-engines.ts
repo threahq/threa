@@ -7,12 +7,6 @@ export const WebSearchEngineNames = {
 
 export type WebSearchEngineName = (typeof WebSearchEngineNames)[keyof typeof WebSearchEngineNames]
 
-/**
- * Where a result's text came from. A `listed` result is Google's listing today:
- * the title is current, the snippet may not be. A `stored` result is a crawled
- * copy that can be weeks old. `both` is one page both kinds found. `fetched`
- * is the page itself, opened during the search.
- */
 export type WebPageSeen = "listed" | "stored" | "both" | "fetched"
 
 export interface WebPage {
@@ -94,11 +88,6 @@ export interface WebSearchEngineKeys {
   serper?: string
 }
 
-/**
- * One engine per key that is set. With neither key there is no `web_search`,
- * and with one the other is logged as missing: Serper alone has only snippets,
- * Exa alone only stored copies.
- */
 export function createWebSearchEngines(keys: WebSearchEngineKeys): WebSearchEngine[] {
   const engines = [
     ...(keys.exa ? [createExaEngine(keys.exa)] : []),
@@ -111,18 +100,10 @@ export function createWebSearchEngines(keys: WebSearchEngineKeys): WebSearchEngi
   return engines
 }
 
-// LinkedIn answers one profile at se.linkedin.com for Google and www.linkedin.com
-// for Exa, so a leading www. or two-letter label is dropped before comparing. The
-// two-letter label only goes when a path follows: ai.google.dev is not google.dev.
 function sameAddress(url: string): string {
   return url.replace(/^https?:\/\/(www\.|[a-z]{2}\.(?=[^/]+\.[^/]+\/[^?#]))?/, "").replace(/[/?#]+$/, "")
 }
 
-/**
- * Today's listings first, then stored copies. A page both kinds found becomes
- * one entry with today's title over the stored text: as two entries the stale
- * stored copy wins, because it has the detail.
- */
 export function combineWebPages(all: WebPage[]): WebPage[] {
   const pages: WebPage[] = []
   for (const page of all) {
@@ -144,7 +125,6 @@ export function combineWebPages(all: WebPage[]): WebPage[] {
     .sort((a, b) => rank[a.seen] - rank[b.seen])
 }
 
-/** How old a result's text may be, stated so the model can't read past it. */
 export function describeWebPageAge(page: WebPage, now: Date): string {
   const today = now.toISOString().slice(0, 10)
   if (page.seen === "listed") {
@@ -157,10 +137,6 @@ export function describeWebPageAge(page: WebPage, now: Date): string {
   return page.date ? `stored copy of the page, dated ${page.date}` : "stored copy of the page, age unknown"
 }
 
-/**
- * Runs every engine at once. One engine failing is logged and the rest carry
- * the search; every engine failing is the search failing.
- */
 export async function searchWebEngines(
   engines: WebSearchEngine[],
   query: string,

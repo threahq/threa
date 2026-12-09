@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod/v4"
 import { HttpError } from "@threahq/backend-common"
-import { WORKSPACE_INVITABLE_ROLES, WORKSPACE_ROLE_SLUGS } from "@threahq/types"
+import { INVITATION_STATUSES, WORKSPACE_INVITABLE_ROLES, WORKSPACE_ROLE_SLUGS } from "@threahq/types"
 import type { InvitationShadowService } from "./service"
 
 interface Dependencies {
@@ -17,7 +17,7 @@ const createShadowSchema = z
     maxUses: z.number().int().positive().nullable().optional(),
     useCount: z.number().int().nonnegative().optional(),
     revision: z.number().int().nonnegative().optional(),
-    status: z.enum(["pending", "accepted", "expired", "revoked"]).optional(),
+    status: z.enum(INVITATION_STATUSES).optional(),
     kind: z.enum(["email", "link"]).default("email"),
     email: z.string().email().nullable().optional(),
     tokenHash: z.string().min(1).nullable().optional(),
@@ -39,7 +39,7 @@ const updateShadowSchema = z.union([
     maxUses: z.number().int().positive().nullable(),
     useCount: z.number().int().nonnegative(),
     revision: z.number().int().nonnegative(),
-    status: z.enum(["pending", "accepted", "expired", "revoked"]),
+    status: z.enum(INVITATION_STATUSES),
   }),
   z.object({ status: z.literal("revoked") }),
 ])
@@ -67,7 +67,7 @@ const acceptedSchema = z.object({
   maxUses: z.number().int().positive().nullable().optional(),
   useCount: z.number().int().nonnegative().optional(),
   revision: z.number().int().nonnegative().optional(),
-  status: z.enum(["pending", "accepted", "expired", "revoked"]).optional(),
+  status: z.enum(INVITATION_STATUSES).optional(),
 })
 
 const notifyClaimSchema = z.object({
@@ -128,9 +128,8 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json({ ok: true })
     },
 
-    /** Public/unauthenticated: resolve a /join token to workspace metadata */
     async lookup(req: Request, res: Response) {
-      const parsed = lookupSchema.safeParse({ token: req.query.token })
+      const parsed = lookupSchema.safeParse(req.query)
       if (!parsed.success) {
         throw new HttpError("Missing token", { status: 400, code: "VALIDATION_ERROR" })
       }
@@ -138,7 +137,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json(result)
     },
 
-    /** Public/unauthenticated: claim a /join link by submitting an email */
     async claim(req: Request, res: Response) {
       const parsed = claimSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -148,7 +146,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json(result)
     },
 
-    /** Internal: regional notifies CP that a link was claimed; CP triggers WorkOS invite */
     async notifyClaim(req: Request, res: Response) {
       const parsed = notifyClaimSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -187,7 +184,6 @@ export function createInvitationShadowHandlers({ shadowService }: Dependencies) 
       res.json({ ok: true })
     },
 
-    /** User-facing: accept a pending invitation */
     async accept(req: Request, res: Response) {
       if (!req.authUser) {
         throw new HttpError("Not authenticated", { status: 401, code: "NOT_AUTHENTICATED" })

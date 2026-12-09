@@ -17,8 +17,6 @@ import {
   type SyntheticWorkspace,
 } from "../support/synthetic-workspace"
 
-// The one test that crosses apps: synthetic signed Slack events go through the bridge into the real memory service
-// (stub AI, no paid call), and the published `memory` CLI reads them back and signs in through the bridge.
 const MEMORY_BIN = join(import.meta.dir, "..", "..", "..", "..", "packages", "cli", "src", "memory-cli.ts")
 const MEMORY_TEST_DATABASE_URL =
   process.env.MEMORY_TEST_DATABASE_URL ?? "postgresql://threa:threa@localhost:5455/threa_memory_test"
@@ -39,10 +37,6 @@ interface ListedMemo {
   memo: { id: string; title: string }
 }
 
-/**
- * Two ports free at once. Memory and the bridge each name the other in their configuration (sign-in page, finish
- * origin), and memory names itself, so both ports are chosen before either service starts.
- */
 async function freePorts(): Promise<[number, number]> {
   const open = () =>
     new Promise<Server>((resolve) => {
@@ -55,7 +49,6 @@ async function freePorts(): Promise<[number, number]> {
   return [ports[0]!, ports[1]!]
 }
 
-/** Collects `stream` as text while it arrives: `read()` is the text so far, `done` all of it once the stream ends. */
 function collectText(stream: ReadableStream<Uint8Array>): { read: () => string; done: Promise<string> } {
   const decoder = new TextDecoder()
   let text = ""
@@ -127,7 +120,6 @@ describe("Slack to the memory CLI", () => {
     ;({ workspaceId, integrationKey } = await memoryApp.createWorkspace())
     fakeSlack = startFakeSlack()
     workspace = routeSyntheticWorkspace(fakeSlack)
-    // Cy is a full member here: memory gives guests no personal key, and the private channel's non-member needs one.
     workspace.users.set("U0SYNTHA3", { ...workspace.users.get("U0SYNTHA3"), is_restricted: false })
     bridge = await startBridgeTestApp("scenario", {
       target: new MemoryIngestClient({ baseUrl: memoryUrl, integrationKey }),

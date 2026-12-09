@@ -12,20 +12,8 @@ import { subscribeUploads, getUploadsVersion } from "@/lib/uploads/upload-manage
 import { resolveUploadChip, PendingAttachmentChip } from "./attachment-list"
 import { PillProgressBar } from "@/components/composer/attachment-pill"
 
-/**
- * Renders the attachments of an E2E message from their decrypted refs. E2E
- * attachments can't use the normal `AttachmentList`: the server stores opaque
- * ciphertext with no thumbnails, variants, or real metadata, so we fetch the
- * raw ciphertext, decrypt it in-memory with the per-file key/iv from the ref,
- * and render from a blob URL. Images preview inline; everything else is a
- * decrypt-on-click download. The fetched bytes live in the shared
- * `attachment-cache`, so an image re-mounting on scroll doesn't re-fetch and
- * re-decrypt. Real filename/size come from the ref, never the server's placeholder.
- */
-
 const PREFIX = "🔒 "
 
-/** Same footprint as E2eImageAttachment's decrypting box (h-40 max-w-sm). */
 function E2ePendingImageBox({
   state,
   progress,
@@ -92,7 +80,6 @@ async function downloadDecrypted(workspaceId: string, attachmentRef: AttachmentR
   }
 }
 
-/** Decrypts on first play; the session owns (and revokes) each blob URL it is handed. */
 function E2eAudioAttachment({ workspaceId, attachmentRef }: { workspaceId: string; attachmentRef: AttachmentRef }) {
   const resolveSrc = () => {
     const cached = getCachedAttachmentBytes(attachmentRef.attachmentId)?.value
@@ -145,13 +132,6 @@ export function E2eAttachmentList({
 }: {
   workspaceId: string
   refs: AttachmentRef[]
-  /**
-   * The message's plaintext attachment summaries (placeholder metadata, but
-   * live `safetyStatus`/`uploadStatus` via the socket patch + bootstrap
-   * overlay). Send-while-uploading means a ref can point at bytes that don't
-   * exist yet — attempting the decrypt then 403s and caches the failure, so
-   * a still-settling ref renders a status chip until the upload lands.
-   */
   attachments?: AttachmentSummary[]
 }) {
   useSyncExternalStore(subscribeUploads, getUploadsVersion, getUploadsVersion)
@@ -165,15 +145,6 @@ export function E2eAttachmentList({
           summary ?? { id: ref.attachmentId, filename: ref.filename, mimeType: ref.mimeType, sizeBytes: ref.sizeBytes }
         )
         if (chip) {
-          // Show the REAL name from the decrypted ref, not the server's
-          // "encrypted" placeholder the summary carries.
-          // In-flight images get an image-shaped placeholder for the same
-          // INV-21 reason as the plaintext list: the settle should swap a
-          // box's content, not replace a small chip with a full-size image.
-          // The box mirrors E2eImageAttachment's decrypting state exactly, so
-          // uploading → decrypting → image never reshapes until the final
-          // (pre-existing) natural-size reveal. The ref's mimeType is
-          // plaintext, so the split works while the summary says "encrypted".
           if ((chip.state === "uploading" || chip.state === "scanning") && ref.mimeType.startsWith("image/")) {
             return (
               <E2ePendingImageBox

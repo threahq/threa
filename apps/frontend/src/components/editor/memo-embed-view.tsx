@@ -5,13 +5,6 @@ import { MemoChip } from "@/components/memo-embed/memo-chip"
 import type { MemoEmbedAttrs } from "./memo-embed-extension"
 import { stampNodeAttrs } from "./stamp-node-attrs"
 
-/**
- * In-composer memo-embed chip (TipTap NodeView). Resolves the live memo from
- * the detail API and renders the shared inline `MemoChip`. When the node was
- * inserted without a cached title (e.g. pasted memo link), the resolved title
- * is written back to the node so serialization carries a real label instead of
- * the generic "Memo" fallback.
- */
 export function MemoEmbedView({ node, editor, getPos }: NodeViewProps) {
   const attrs = node.attrs as MemoEmbedAttrs
   const source = useMemoEmbedSource(attrs.memoId)

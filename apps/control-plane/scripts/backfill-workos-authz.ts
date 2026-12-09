@@ -1,19 +1,3 @@
-/**
- * Re-runnable WorkOS authz backfill.
- *
- * Reads workspace_registry.workos_organization_id rows, asks WorkOS for each
- * org's full membership list, and upserts every membership into
- * workos_organization_memberships. Idempotent. Stamps
- * workos_event_poller_state.last_backfill_at so first-boot logic in
- * server.ts knows backfill has happened at least once.
- *
- * Usage:
- *   bun apps/control-plane/scripts/backfill-workos-authz.ts
- *
- * Connects using the same env-driven config loader as the CP itself
- * (DATABASE_URL, WORKOS_API_KEY, USE_STUB_AUTH, ...).
- */
-
 import { createDatabasePool, runMigrations, WorkosOrgServiceImpl, StubWorkosOrgService } from "@threahq/backend-common"
 import path from "path"
 import { loadControlPlaneConfig } from "../src/config"
@@ -24,8 +8,6 @@ async function main() {
   const config = loadControlPlaneConfig()
   const pool = createDatabasePool(config.databaseUrl, { max: 4 })
 
-  // Make sure the schema is up to date so a freshly cloned DB can run this
-  // without first booting the CP.
   await runMigrations(pool, [path.join(import.meta.dirname, "../src/db/migrations")])
 
   const workosOrgService = config.useStubAuth ? new StubWorkosOrgService() : new WorkosOrgServiceImpl(config.workos)

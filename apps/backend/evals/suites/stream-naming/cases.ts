@@ -1,15 +1,7 @@
-/**
- * Stream Naming Test Cases
- *
- * Tests the stream naming service's ability to generate descriptive,
- * concise titles (2-5 words) for conversations.
- */
-
 import type { EvalCase } from "../../framework/types"
 import type { StreamNamingInput, StreamNamingExpected } from "./types"
 
 export const streamNamingCases: EvalCase<StreamNamingInput, StreamNamingExpected>[] = [
-  // Technical conversations
   {
     id: "technical-api-discussion-001",
     name: "Technical: API authentication discussion",
@@ -56,7 +48,6 @@ User: Thinking we need to lazy load the images and defer non-critical JS`,
     },
   },
 
-  // Casual conversations
   {
     id: "casual-lunch-plans-001",
     name: "Casual: Lunch planning",
@@ -89,7 +80,6 @@ User: Definitely recommend it if you haven't been`,
     },
   },
 
-  // Question-based conversations
   {
     id: "question-deployment-001",
     name: "Question: Deployment process",
@@ -119,7 +109,6 @@ User: How long do reviews usually take?`,
     },
   },
 
-  // Minimal context may defer only before the first forced checkpoint
   {
     id: "minimal-greeting-001",
     name: "Minimal: Just a greeting",
@@ -163,7 +152,6 @@ AI: Hello! How can I help you today?`,
     },
   },
 
-  // Duplicate avoidance
   {
     id: "duplicate-avoid-001",
     name: "Duplicate: Should avoid existing name",
@@ -198,7 +186,6 @@ User: Also considering the API v2 migration`,
     },
   },
 
-  // Edge cases
   {
     id: "edge-mixed-languages-001",
     name: "Edge: Mixed language content",
@@ -214,7 +201,6 @@ User: Can we hire a freelancer for this?`,
       wordCountRange: { min: 2, max: 5 },
     },
   },
-  // Language: title follows the conversation's language and drops preamble
   {
     id: "language-swedish-topic-001",
     name: "Language: Swedish conversation stays in Swedish",
@@ -225,9 +211,7 @@ User: Och hur ofta måste man vattna?`,
       category: "language",
     },
     expectedOutput: {
-      // Title must reuse the source conversation's Swedish wording, not translate to English
       nameContains: ["tomat", "balkong"],
-      // Should not label the language or use English framing words
       nameNotContains: ["swedish", "svenska", "discussion", "chat", "conversation", "about"],
       wordCountRange: { min: 2, max: 5 },
     },
@@ -242,7 +226,6 @@ User: Men exporten känns långsam`,
       category: "language",
     },
     expectedOutput: {
-      // Proper nouns must survive untranslated
       nameContains: ["lightroom", "photoshop"],
       nameNotContains: ["swedish", "svenska", "discussion", "chat", "conversation", "about"],
       wordCountRange: { min: 2, max: 5 },

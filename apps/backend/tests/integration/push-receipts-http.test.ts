@@ -1,11 +1,3 @@
-/**
- * Push receipt routes over real HTTP against the booted server: the token-only
- * receipt route (no cookie, its own capped parser ahead of the app-wide one,
- * Zod, no oracle) and the owner-only Send test poll.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/push-receipts-http.test.ts
- */
-
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import { createHash, randomBytes } from "node:crypto"
 import { Pool, type PoolClient } from "pg"
@@ -69,7 +61,6 @@ describe("push receipt routes", () => {
     )
   }
 
-  /** Arm an automatic delivery receipt for the owner under their current grant; return its raw token and row id. */
   async function armDelivery(streamId: string | null = channelId): Promise<{ token: string; id: string }> {
     const token = newToken()
     const deliveryId = pushDeliveryId()
@@ -90,7 +81,6 @@ describe("push receipt routes", () => {
     return { token, id: rows[0].id }
   }
 
-  /** A raw POST with no cookie, the way a service worker of a parked account reports. */
   async function postReceipt(body: string, ws = workspaceId, contentType = "application/json") {
     const response = await fetch(`${getBaseUrl()}/api/workspaces/${ws}/push/receipts`, {
       method: "POST",
@@ -100,7 +90,6 @@ describe("push receipt routes", () => {
     return { status: response.status, text: await response.text() }
   }
 
-  /** Whether some backend queues on a lock `holder` owns within a few seconds. */
   async function waitForLockWaiter(holder: PoolClient): Promise<boolean> {
     const { rows } = await holder.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
     for (let i = 0; i < 100; i++) {

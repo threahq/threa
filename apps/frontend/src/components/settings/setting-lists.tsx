@@ -16,9 +16,7 @@ export interface CheckboxListItem<T extends string> {
   label: ReactNode
   description?: ReactNode
   disabled?: boolean
-  /** Why it can't be picked, under its description; the checkbox is disabled and described by it. */
   reason?: ReactNode
-  /** Further ids describing its checkbox, such as a note about the list as a whole. */
   describedBy?: string
 }
 
@@ -29,12 +27,6 @@ const CHECKBOX_BLEED = {
 
 export type SettingCheckboxBleed = keyof typeof CHECKBOX_BLEED
 
-/**
- * A multi-select as a plain list of checkboxes, each with its label and an
- * optional note-size description; the whole item toggles it. In a row or
- * disclosure body its hover runs edge to edge of the card (`bleed="card"`);
- * in a padded panel outside a card it stays a rounded highlight (`"inset"`).
- */
 export function SettingCheckboxList<T extends string>({
   items,
   selected,
@@ -47,7 +39,6 @@ export function SettingCheckboxList<T extends string>({
   items: readonly CheckboxListItem<T>[]
   selected: ReadonlySet<T> | readonly T[]
   onCheckedChange: (value: T, checked: boolean) => void
-  /** Every item, such as while what it saves to is still loading. */
   disabled?: boolean
   bleed?: SettingCheckboxBleed
   "aria-labelledby": string
@@ -104,11 +95,6 @@ export function SettingCheckboxList<T extends string>({
   )
 }
 
-/**
- * One item of a fixed list of fields in a row or disclosure body: its name
- * left, its controls right, such as a `w-40` select. Goes in a `ul` with
- * `SETTING_ITEM_DIVIDERS`; name each control with `aria-label`.
- */
 export function SettingListItem({
   label,
   children,
@@ -116,7 +102,6 @@ export function SettingListItem({
 }: {
   label: ReactNode
   children: ReactNode
-  /** A {@link SettingFieldError} for one of its controls, on its own line under the item. */
   error?: ReactNode
 }) {
   return (
@@ -133,20 +118,11 @@ export interface OverrideListItem<V extends string> {
   label: string
   value: V
   onValueChange: (value: V) => void
-  /** Drops the override; omit for a fixed set of items. */
   onRemove?: () => void
-  /** After the select, such as a count for "First N". */
   trailing?: ReactNode
-  /** Why the trailing field wasn't saved, under the item. */
   error?: ReactNode
 }
 
-/**
- * Per-item exceptions to a default: the item's name left, a `w-40` select and
- * any `trailing` field right, and an X when the override can go. `add` puts a
- * select of the remaining items under the list. Selects are named by
- * `selectLabel(item label)`, remove buttons by `removeLabel(item label)`.
- */
 export function SettingOverrideList<V extends string>({
   items,
   options,

@@ -1,23 +1,3 @@
-/**
- * Doc Edit Evaluation Suite
- *
- * Measures whether Ariadne, asked in a scratchpad that hosts a doc, edits that
- * doc through the production doc tools: one scoped write when asked for a
- * change, none on chitchat or a read-only question. Runs the PRODUCTION
- * PersonaAgent.run() with `docAgent` wired to the production DocAgentService
- * (INV-45), then reads the doc's sections, update log and edit events back
- * from the database to grade the outcome.
- *
- * ## Usage
- *
- *   bun run eval -- -s doc-edit
- *   bun run eval -- -s doc-edit -c check-aws-task-001
- *
- * ## Gates
- *
- * - accuracy (run-level): >=80% of all cases pass every evaluator.
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { ulid } from "ulid"
 import * as Y from "yjs"
@@ -90,7 +70,6 @@ import { AuthorTypes, StreamTypes, type DocEditedEventPayload } from "@threahq/t
 import { streamId as generateStreamId } from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
 
-/** Fixed clock for the agent's temporal grounding so a run is reproducible. */
 const EVAL_CLOCK = new Date("2026-07-01T12:00:00Z")
 
 interface SeededCase {
@@ -109,7 +88,6 @@ interface SeedServices {
   userPreferencesService: UserPreferencesService
 }
 
-/** Host a titled doc on the scratchpad with its body written as a member's client update. */
 async function hostDoc(
   ctx: EvalContext,
   services: Pick<SeedServices, "docService" | "streamService">,
@@ -143,12 +121,6 @@ async function sectionsByBlockId(ctx: EvalContext, docId: string): Promise<Map<s
   return new Map(sections.map((section) => [section.blockId, section.markdown]))
 }
 
-/**
- * Seed a private scratchpad with companion mode on and the eval Ariadne
- * persona (as brief-correction does), host the "Rotation tracker" doc and any
- * decoy doc on it, report the user's open docs, then post the history and the
- * trigger message.
- */
 async function setupTestData(input: DocEditInput, ctx: EvalContext, services: SeedServices): Promise<SeededCase> {
   const pool = ctx.pool
 
@@ -186,7 +158,6 @@ async function setupTestData(input: DocEditInput, ctx: EvalContext, services: Se
   const baseline = await sectionsByBlockId(ctx, docId)
   const decoyBaseline = decoyDocId ? await sectionsByBlockId(ctx, decoyDocId) : new Map<string, string>()
 
-  // Cases share one fixture user, so a case without an open doc clears the previous case's report.
   if (input.openDoc) {
     const openDocId = input.openDoc === "seeded" ? docId : decoyDocId
     if (!openDocId) throw new Error('openDoc: "decoy" needs a decoyDoc')
@@ -511,5 +482,3 @@ export const docEditSuite: EvalSuite<DocEditInput, DocEditOutput, DocEditExpecte
     },
   ],
 }
-
-export default docEditSuite

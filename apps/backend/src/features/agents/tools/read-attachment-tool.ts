@@ -7,6 +7,8 @@ import {
   PdfPageExtractionRepository,
   EXCEL_MAX_ROWS_PER_REQUEST,
   exceedsExtractionCeiling,
+  extractExcel,
+  validateExcelFormat,
   type Attachment,
 } from "../../attachments"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
@@ -48,9 +50,6 @@ const ReadAttachmentSchema = z
         "Omit to read the whole attachment: extracted text, structured data, and metadata, plus the image itself for pictures/diagrams. Provide a section ONLY to page through a file too large to return in full — the metadata in the default read lists the available lines, pages, and sheets."
       ),
   })
-  // Static range guardrails (the dynamic bound — against the file's actual
-  // length — is checked in execute once the extraction is known). Lives on the
-  // outer object because z.discriminatedUnion forbids `.refine` on its members.
   .superRefine((value, ctx) => {
     const section = value.section
     if (!section) return
@@ -79,9 +78,6 @@ const ReadAttachmentSchema = z
         })
       }
     } else if (section.endRow !== undefined) {
-      // rows: startRow defaults to 0 when omitted, so an open-ended endRow is a
-      // request for [0, endRow). Validate that effective span — without this an
-      // omitted startRow would skip the bound and execute would silently clamp.
       const startRow = section.startRow ?? 0
       if (startRow >= section.endRow) {
         ctx.addIssue({ code: "custom", path: ["section", "startRow"], message: "startRow must be less than endRow" })
@@ -94,8 +90,6 @@ const ReadAttachmentSchema = z
       }
     }
   })
-
-export type ReadAttachmentInput = z.infer<typeof ReadAttachmentSchema>
 
 function errorOutput(error: string, attachmentId: string): AgentToolResult {
   return { output: JSON.stringify({ error, attachmentId }) }
@@ -129,9 +123,6 @@ async function readWhole(
       : null,
   })
 
-  // For a visual file on a vision-capable model, attach the bytes so the model
-  // can SEE the image, not just read its caption. Non-vision models still get
-  // the extraction text above — the read never hard-fails on missing vision.
   if (attachment.mimeType.startsWith("image/") && supportsVision) {
     if (exceedsExtractionCeiling(attachment.sizeBytes)) {
       return errorOutput("This image is too large to view", attachment.id)
@@ -223,8 +214,6 @@ async function readRows(
     return errorOutput(`Requested rows are out of range; the sheet has ${sheetInfo.rows} rows`, attachment.id)
   }
 
-  const { extractExcel } = await import("../../attachments/excel/extractor")
-  const { validateExcelFormat } = await import("../../attachments/excel/detector")
   const fileBuffer = await storage.getObject(attachment.storagePath)
   const extracted = extractExcel(fileBuffer, validateExcelFormat(fileBuffer))
   const sheet = extracted.sheets.find((s) => s.name === sheetName)
@@ -249,15 +238,6 @@ async function readRows(
   }
 }
 
-/**
- * The one attachment-reading tool: a single verb the model can't pick wrong,
- * dispatched by intent (whole file vs. a section) and file type — image vision,
- * document text/data, or paged text/PDF/spreadsheet.
- *
- * Access is enforced once through `attachmentService.getAccessibleVia` on every
- * path, section reads included, so `attachment_references` resends and the
- * sharing-safety status gate paged reads too, not just raw stream membership.
- */
 export function createReadAttachmentTool(deps: WorkspaceToolDeps, options: { supportsVision: boolean }) {
   const { db, workspaceId, accessibleStreamIds, attachmentService, storage } = deps
   const { supportsVision } = options

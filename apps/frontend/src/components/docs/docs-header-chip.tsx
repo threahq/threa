@@ -18,13 +18,8 @@ import { docListHref } from "./doc-list"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]
 
-/** Narrow on purpose: the selector's result keeps its identity only while these fields stay equal. */
 export type HostedDoc = Pick<CachedStream, "id" | "type" | "slug" | "displayName" | "createdAt">
 
-/**
- * The host stream's live docs, newest first. The pane reads this itself and mounts the chip only
- * while there are docs: a docless channel's header then costs no render on a stream switch.
- */
 export function useHostedDocs(workspaceId: string, hostId: string | null): HostedDoc[] {
   const selectDocs = useCallback(
     (streams: CachedStream[]): HostedDoc[] =>
@@ -76,7 +71,6 @@ function HostedDocItems({ docs, getPanelUrl, openPanelIds, onActivate }: HostedD
   ))
 }
 
-/** A count of the host's docs that opens a menu of them, each opening in a pane, and the docs page filtered to the host. */
 export const DocsHeaderChip = memo(function DocsHeaderChip({ workspaceId, hostId, docs }: DocsHeaderChipProps) {
   const { getPanelUrl, layout, markCurrentPane } = usePanel()
   return (

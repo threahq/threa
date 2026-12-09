@@ -8,8 +8,6 @@ import { serializeToMarkdown } from "@/components/editor/editor-markdown"
 import { StreamTypes, Visibilities, type JSONContent, type Stream } from "@threahq/types"
 import { DescriptionSection } from "./description-section"
 
-// Capture the controlled editor's props so the test can drive onChange without
-// mounting TipTap (and its auth/workspace provider chain).
 let lastOnChange: ((json: JSONContent) => void) | null = null
 
 type RichEditorMockProps = {
@@ -21,11 +19,8 @@ type RichEditorMockProps = {
 
 beforeEach(() => {
   lastOnChange = null
-  // RichEditor is a forwardRef export — swap via the
-  // getter accessor (vi.spyOn can't replace a non-function export).
   spyOnExport(editorModule, "RichEditor").mockReturnValue(((props: RichEditorMockProps) => {
     lastOnChange = props.onChange
-    // Render the seeded value as markdown so seeding is observable.
     return (
       <div data-testid="rich-editor" aria-disabled={props.disabled ?? false}>
         {serializeToMarkdown(props.value)}
@@ -138,9 +133,6 @@ describe("DescriptionSection", () => {
 
     act(() => lastOnChange?.(EDITED))
 
-    // An unrelated stream-cache write lands: a new stream object with a new
-    // descriptionJson identity, but the same (empty) description. The editor
-    // must NOT reset — re-seeding here would drop the edit.
     rerender(wrap(channel({ description: null, descriptionJson: { type: "doc", content: [{ type: "paragraph" }] } })))
 
     expect(screen.getByTestId("rich-editor")).toHaveTextContent("New blurb")

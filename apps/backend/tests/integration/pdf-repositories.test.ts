@@ -1,12 +1,3 @@
-/**
- * PDF Repository Integration Tests
- *
- * Tests verify:
- * 1. PdfPageExtractionRepository CRUD operations
- * 2. PdfProcessingJobRepository CRUD and atomic operations
- * 3. Coordination between repositories
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction, addTestMember } from "./setup"
@@ -177,7 +168,6 @@ describe("PDF Repositories", () => {
           processingStatus: "pending",
         })
 
-        // Update should succeed when status matches
         const updated = await PdfPageExtractionRepository.updateProcessingStatus(
           client,
           testWorkspaceId,
@@ -187,7 +177,6 @@ describe("PDF Repositories", () => {
         )
         expect(updated).toBe(true)
 
-        // Update should fail when status doesn't match
         const notUpdated = await PdfPageExtractionRepository.updateProcessingStatus(
           client,
           testWorkspaceId,
@@ -225,11 +214,8 @@ describe("PDF Repositories", () => {
           status: PdfJobStatuses.PROCESSING_PAGES,
         })
 
-        // Increment completed pages
         const result1 = await PdfProcessingJobRepository.incrementPagesCompleted(client, testWorkspaceId, jobId)
-        expect(result1.pagesCompleted).toBe(1)
-        expect(result1.pagesFailed).toBe(0)
-        expect(result1.totalPages).toBe(5)
+        expect(result1).toMatchObject({ pagesCompleted: 1, pagesFailed: 0, totalPages: 5 })
 
         const result2 = await PdfProcessingJobRepository.incrementPagesCompleted(client, testWorkspaceId, jobId)
         expect(result2.pagesCompleted).toBe(2)

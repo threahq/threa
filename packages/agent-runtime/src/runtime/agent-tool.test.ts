@@ -35,11 +35,6 @@ describe("tier resolution", () => {
     expect(tierOfBuiltTool(makeTool("enclave_local_reader"))).toBe(ToolTiers.UNCHECKED)
   })
 
-  // The point of resolving centrally: a definition site cannot claim a tier the
-  // table disagrees with. Declaring one at all is the mistake, so it throws
-  // rather than being quietly overwritten — a silently ignored `tier: 1` on a
-  // guarded tool would read, in review, exactly like a tool that skips the
-  // guardian.
   test("declaring a tier at the definition site throws", () => {
     expect(() =>
       defineAgentTool({
@@ -56,10 +51,6 @@ describe("tier resolution", () => {
 })
 
 describe("tier precedence", () => {
-  // `defineAgentTool` refuses a site-declared tier, but AgentTool is a
-  // structural type — a host can assemble the literal directly. If config.tier
-  // were preferred, `{ name: "delegate_task", tier: 1 }` would hand a guarded
-  // tool an unguarded path.
   test("ignores a literal's own tier for a registered name", () => {
     const literal: AgentTool = {
       name: AgentToolNames.DELEGATE_TASK,

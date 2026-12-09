@@ -41,13 +41,6 @@ export const LinkFaviconRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Whether the user can read an undeleted message or a doc that links to this host. A preview is on a
-   * host exactly when its normalized URL starts with `scheme://host/`: normalization keeps the host and
-   * the root slash. A doc links a host through its `link_origin` references (`scheme://host`). Access is
-   * checked once per linking stream or doc, not per message or block, so the cost follows the host's
-   * link count and never the size of the streams the user reads.
-   */
   async isHostLinkedInReadableStream(
     querier: Querier,
     workspaceId: string,
@@ -85,10 +78,6 @@ export const LinkFaviconRepository = {
     return result.rows[0].readable
   },
 
-  /**
-   * Hosts linked on the given doc blocks that have no unexpired icon or miss, each with the origin to fetch:
-   * https when the doc links the host under both schemes.
-   */
   async listUncachedDocLinkOrigins(
     querier: Querier,
     workspaceId: string,

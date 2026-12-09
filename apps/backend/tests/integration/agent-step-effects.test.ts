@@ -2,14 +2,9 @@ import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:tes
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { withClient, setupTestDatabase } from "./setup"
-import {
-  AgentSessionRepository,
-  SessionStatuses,
-  TraceEmitter,
-  createSessionTraceProjector,
-} from "../../src/features/agents"
+import { AgentSessionRepository, TraceEmitter, createSessionTraceProjector } from "../../src/features/agents"
 import { streamId, sessionId, personaId, messageId, stepId, workspaceId } from "../../src/lib/id"
-import { AgentStepTypes, AgentToolNames, type AgentToolEffect } from "@threahq/types"
+import { AgentStepTypes, AgentToolNames, type AgentToolEffect, AgentSessionStatuses } from "@threahq/types"
 
 const SETTINGS_EFFECTS: AgentToolEffect[] = [
   { kind: "settings", label: "Theme", target: "theme", before: "light", after: "dark" },
@@ -40,7 +35,7 @@ describe("agent step effects", () => {
       streamId: streamId(),
       personaId: personaId(),
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
   }
 
@@ -63,16 +58,11 @@ describe("agent step effects", () => {
       })
       expect(patched!.effects).toEqual(SETTINGS_EFFECTS)
 
-      // Read back through a fresh SELECT, not the RETURNING row — the column has
-      // to be in STEP_SELECT_FIELDS or the value exists but never loads.
       const [reloaded] = await AgentSessionRepository.findStepsBySession(client, testWorkspaceId, testSessionId)
       expect(reloaded!.effects).toEqual(SETTINGS_EFFECTS)
     })
   })
 
-  // The verification columns shipped with this exact bug class: a retry reuses
-  // step_number, so without an explicit reset attempt 2's step 1 inherits
-  // attempt 1's row state — here, claiming writes this attempt never made.
   test("a retry does not inherit the previous attempt's effects", async () => {
     const testSessionId = sessionId()
     const testStepId = stepId()

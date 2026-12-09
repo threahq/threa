@@ -2,21 +2,19 @@ import { parseArgs } from "node:util"
 
 export interface RunArgs {
   kind: "run"
-  /** The agent command and its arguments; each turn is piped to its stdin. */
+  /** Each turn's text is piped to this command's stdin. */
   command: string[]
   /** `scratchpad` links a scratchpad the command answers in; `mention` answers @mentions anywhere. */
   mode: "scratchpad" | "mention"
   /** Display-name prefix for the linked scratchpad. */
   name?: string
   /**
-   * Names this session, so several can run in the same directory: identity
-   * derives from host + directory + session, and re-running with the same
-   * name resumes the same scratchpad. Unset = the directory is the session.
+   * Identity derives from host + directory + session, so several sessions can share a directory and re-running
+   * with the same name resumes the same scratchpad. Unset = the directory is the session.
    */
   session?: string
   /** JSON config file merged under the environment. */
   config?: string
-  /** Kill a turn's command after this long. */
   timeoutMs?: number
 }
 
@@ -78,8 +76,6 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (values.help) return { kind: "help" }
   if (values.version) return { kind: "version" }
   const [subcommand, ...rest] = positionals
-  // Every option is parsed up front; the ones that belong to the other
-  // subcommand are rejected rather than silently dropped.
   const rejectOptions = (names: string[]) => {
     for (const name of names) {
       const value = values[name as keyof typeof values]
@@ -104,7 +100,6 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   let timeoutMs: number | undefined
   if (values.timeout !== undefined) {
     timeoutMs = Number(values.timeout)
-    // Above 2^31-1 ms Node's timers fire immediately.
     if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
       throw new Error("--timeout must be a positive integer of milliseconds up to 2147483647")
     }

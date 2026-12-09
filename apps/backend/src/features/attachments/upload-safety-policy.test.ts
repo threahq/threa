@@ -5,7 +5,6 @@ import { createMalwareScanner, isAttachmentSafeForSharing, storedContentType } f
 describe("attachment sharing safety", () => {
   it("allows clean and E2E-unscanned attachments, blocks pending and quarantined", () => {
     expect(isAttachmentSafeForSharing(AttachmentSafetyStatuses.CLEAN)).toBe(true)
-    // E2E ciphertext is unscannable but it's the owner's own bytes — downloadable.
     expect(isAttachmentSafeForSharing(AttachmentSafetyStatuses.E2E_UNSCANNED)).toBe(true)
     expect(isAttachmentSafeForSharing(AttachmentSafetyStatuses.PENDING_SCAN)).toBe(false)
     expect(isAttachmentSafeForSharing(AttachmentSafetyStatuses.QUARANTINED)).toBe(false)

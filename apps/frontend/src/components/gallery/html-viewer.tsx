@@ -6,28 +6,9 @@ interface HtmlViewerProps {
   url: string
   filename: string
   rawMode?: boolean
-  /** Layout chrome. `gallery` (default) is absolute-positioned with dark-chrome
-   *  loading states sized for the gallery dialog. `inline` is block-flow with a
-   *  height cap and muted chrome — used by surfaces like the attachment
-   *  explorer preview pane. */
   variant?: "gallery" | "inline"
 }
 
-/**
- * Renders an HTML attachment inside a hard-sandboxed iframe. We always fetch
- * the source ourselves and pass it via `srcDoc` rather than pointing the
- * iframe at the presigned S3 URL — that earlier setup produced a permanent
- * white iframe in real browsers because the strict sandbox + cross-origin S3
- * response combination tripped the browser's render path. With srcDoc the
- * iframe gets a literal HTML string under a null origin, no network hop, no
- * Content-Type guessing.
- *
- * `sandbox=""` means: render HTML + CSS, but no scripts, no same-origin, no
- * top-frame navigation. Safe for arbitrary user-uploaded HTML.
- *
- * In rawMode the same source is shown as a `<pre>` block, sharing the panel
- * surface with the markdown viewer.
- */
 export function HtmlViewer({ url, filename, rawMode = false, variant = "gallery" }: HtmlViewerProps) {
   const { content, error } = useTextContent(url || null)
   const isInline = variant === "inline"

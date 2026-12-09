@@ -1,6 +1,3 @@
-/**
- * HTTP client for control-plane E2E tests with cookie jar support.
- */
 import { INTERNAL_API_KEY_HEADER } from "@threahq/backend-common"
 
 function getBaseUrl(): string {
@@ -39,7 +36,6 @@ export class TestClient {
       redirect: "manual",
     })
 
-    // Parse Set-Cookie headers
     const setCookies = response.headers.getSetCookie?.() || []
     for (const cookie of setCookies) {
       const [pair] = cookie.split(";")
@@ -50,7 +46,6 @@ export class TestClient {
         if (trimmedValue) {
           this.cookies.set(name.trim(), trimmedValue)
         } else {
-          // Empty value means the cookie is being cleared
           this.cookies.delete(name.trim())
         }
       }
@@ -83,13 +78,11 @@ export class TestClient {
     return this.request<T>("DELETE", path)
   }
 
-  /** Convenience: POST /api/dev/login and return the user */
   internalRequest<T = unknown>(method: string, path: string, body?: unknown) {
     return this.request<T>(method, path, body, { [INTERNAL_API_KEY_HEADER]: getInternalApiKey() })
   }
 }
 
-/** Log in via stub auth and return user data */
 export async function loginAs(client: TestClient, email: string, name: string): Promise<{ id: string; email: string }> {
   const res = await client.post<{ user: { id: string; email: string } }>("/api/dev/login", { email, name })
   if (res.status !== 200) {
@@ -98,7 +91,6 @@ export async function loginAs(client: TestClient, email: string, name: string): 
   return res.data.user
 }
 
-/** Create a workspace via authenticated API */
 export async function createWorkspace(
   client: TestClient,
   name: string,
@@ -117,7 +109,6 @@ export async function createWorkspace(
   return res.data.workspace
 }
 
-/** Create an invitation shadow via internal API */
 export async function createShadow(
   client: TestClient,
   params: {

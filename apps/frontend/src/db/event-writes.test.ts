@@ -97,9 +97,6 @@ describe("live-query wake set (D1)", () => {
 
     await db.events.clear()
 
-    // Control: the same page through a single bulkPut is what trips Dexie's
-    // FULL_RANGE marking, so a 0 above means the slicing worked, not that the
-    // subscription was deaf.
     const singlePutEmissions = await countEmissions(async () => {
       await db.events.bulkPut(makePage("stream_b", 50))
     })

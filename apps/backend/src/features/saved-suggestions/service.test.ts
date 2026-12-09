@@ -56,13 +56,11 @@ describe("SavedSuggestionsService.accept", () => {
 
     const result = await service.accept({ workspaceId: WS, userId: "usr_1", suggestionId: "sugg_1" })
 
-    // Title + context + dueAt flow into the saved item.
     expect(createStandalone.mock.calls[0]![0]).toMatchObject({
       title: "Send the invoice",
       note: "Acme is waiting on it",
       remindAt: NOW,
     })
-    // updateStatus is guarded on the suggested→accepted transition (idempotent).
     expect(updateSpy.mock.calls[0]![4]).toMatchObject({
       status: SavedSuggestionStatuses.ACCEPTED,
       expectedStatus: SavedSuggestionStatuses.SUGGESTED,

@@ -48,8 +48,6 @@ function renderPage() {
         <PanelProvider>
           <Routes>
             <Route path="/w/:workspaceId/drafts" element={<DraftsPage />} />
-            {/* Any navigation away renders this, so a test can assert a click did
-                NOT route without reaching for a navigate spy. */}
             <Route path="*" element={<div data-testid="navigated-away" />} />
           </Routes>
         </PanelProvider>
@@ -74,7 +72,6 @@ describe("DraftsPage batch delete", () => {
     renderPage()
 
     await userEvent.click(screen.getByRole("button", { name: "Select drafts" }))
-    // Rows are now toggles (no navigation): tap two of them.
     await userEvent.click(screen.getByRole("option", { name: /Alpha/ }))
     await userEvent.click(screen.getByRole("option", { name: /Charlie/ }))
 
@@ -84,8 +81,6 @@ describe("DraftsPage batch delete", () => {
   })
 
   it("arrow nav follows visual render order when a group owns non-adjacent rows", async () => {
-    // Recency order interleaves group "Stream A" (rows 0 and 2) around "Stream B"
-    // (row 1); rows render grouped, so visually A-one is above A-two above Bravo.
     mockDrafts([
       draft({ id: "a1", displayName: "Alpha one", groupLabel: "Stream A" }),
       draft({ id: "b", displayName: "Bravo", groupLabel: "Stream B" }),
@@ -98,8 +93,6 @@ describe("DraftsPage batch delete", () => {
     const aTwo = screen.getByRole("option", { name: /Alpha two/ })
     aOne.focus()
 
-    // Down goes to the next row on screen (Alpha two, same group), not the
-    // next flat index (Bravo).
     await userEvent.keyboard("{ArrowDown}")
     expect(aTwo).toHaveFocus()
   })
@@ -111,7 +104,6 @@ describe("DraftsPage batch delete", () => {
     await userEvent.click(screen.getByRole("button", { name: "Select all" }))
     await userEvent.click(screen.getByRole("button", { name: "Delete selected drafts" }))
 
-    // Confirmation carries the count, not a singular string.
     const dialog = await screen.findByRole("alertdialog")
     expect(within(dialog).getByText("Delete 3 drafts?")).toBeInTheDocument()
 
@@ -119,7 +111,6 @@ describe("DraftsPage batch delete", () => {
 
     expect(deleteDraft).toHaveBeenCalledTimes(3)
     expect(deleteDraft.mock.calls.map((c) => c[0]).sort()).toEqual(["a", "b", "c"])
-    // Batch mode exits after the delete — the Select control returns.
     expect(await screen.findByRole("button", { name: "Select drafts" })).toBeInTheDocument()
   })
 })
@@ -209,16 +200,12 @@ describe("put-away annotation", () => {
     ])
     renderPage()
 
-    // The put-away row carries the annotation; the roamed control row does not
-    // — the two device-local/durable notions must not be conflated.
     expect(screen.getByText("Stashed")).toBeInTheDocument()
     const roamedRow = screen.getByText("roamed body").closest("a, button, li")
     expect(roamedRow?.textContent).not.toContain("Stashed")
   })
 
   it("paints no rows while the archived filter's caches are still landing", () => {
-    // Rows built before the filter can decide are provisional — showing them and
-    // retracting them a frame later is the cold-load flash (INV-21).
     mockDrafts([draft({ id: "a", displayName: "Alpha" }), draft({ id: "b", displayName: "Bravo" })], true)
     renderPage()
 

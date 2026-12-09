@@ -35,20 +35,10 @@ export function ErrorBoundary() {
     if (error !== undefined) captureException(error)
   }, [error])
 
-  // "checking" while the deploy probe runs, "reloading" once the reload is in
-  // flight (both render the spinner so the error card doesn't flash first).
-  // "declined_unverified" falls through to the ordinary error card;
-  // "declined_cap" to the update-needed copy.
   const [chunkRecovery, setChunkRecovery] = useState<"checking" | "reloading" | "declined_unverified" | "declined_cap">(
     "checking"
   )
 
-  // A lazy route's dynamic import fails with the same generic browser message
-  // whether a newer deploy replaced the chunk or the network dropped it, so
-  // reload only on a CONFIRMED newer deploy; otherwise fall through to the error
-  // card, whose plain reload serves from the intact cache. This path is a capped
-  // plain reload that keeps the worker registered and every cache intact —
-  // clearing caches happens only when the user picks it below.
   useEffect(() => {
     if (!chunkLoadFailed) return
     let cancelled = false
@@ -96,9 +86,6 @@ export function ErrorBoundary() {
 
   const errorText = formatError(error)
 
-  // A reload is imminent (or the deploy probe is still deciding) — show a
-  // lightweight status instead of the scary error UI, which would flash for a
-  // few hundred ms before the reload.
   if (chunkLoadFailed && (chunkRecovery === "checking" || chunkRecovery === "reloading")) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background p-4">

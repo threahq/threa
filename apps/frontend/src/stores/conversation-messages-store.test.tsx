@@ -3,7 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { db, type CachedConversationMessage } from "@/db"
 import type { BoardPostMessage } from "@threahq/types"
 import {
-  __resetConversationMessageSnapshots,
+  resetConversationMessageSnapshots,
   conversationMessagesPrimed,
   patchConversationMessage,
   primeConversationMessages,
@@ -32,15 +32,13 @@ function message(id: string, overrides: Partial<BoardPostMessage> = {}): BoardPo
   }
 }
 
-/** The persisted row minus its write-time cache stamp, so a whole-row comparison
- *  (INV-24) doesn't depend on the clock. */
 function rowsOf(rows: CachedConversationMessage[]): Omit<CachedConversationMessage, "_cachedAt">[] {
   return rows.map(({ _cachedAt: _ignored, ...row }) => row).sort((a, b) => (a.messageId < b.messageId ? -1 : 1))
 }
 
 beforeEach(async () => {
   await db.conversationMessages.clear()
-  __resetConversationMessageSnapshots()
+  resetConversationMessageSnapshots()
 })
 
 describe("seedConversationMessages", () => {
@@ -82,11 +80,7 @@ describe("patchConversationMessage", () => {
   })
 
   it("does not write when the resolved patch changes nothing — a duplicate reaction", async () => {
-    // A re-delivered reaction resolves to `{}`; writing it anyway would bump
-    // `_cachedAt` and wake every liveQuery watching this conversation.
     await seedConversationMessages(WS, CONV_A, [message("m1", { reactions: { "👍": ["usr_1"] } })])
-    // Age the stamp so any write is visible: seeding and patching can land in the
-    // same millisecond, which would make an identical `_cachedAt` prove nothing.
     await db.conversationMessages.update([WS, "m1"], { _cachedAt: 1 })
     const before = await db.conversationMessages.get([WS, "m1"])
 
@@ -113,9 +107,7 @@ describe("useConversationBackfillMessages", () => {
       return rows
     })
 
-    // The frame the board reveals in — no waiting, no second render.
     expect(renders[0]).toEqual(["a1", "a2"])
-    // The live query then takes ownership of the value.
     await waitFor(() => expect(result.current.map((row) => row.messageId)).toEqual(["a1", "a2"]))
   })
 })
@@ -124,8 +116,6 @@ describe("primeConversationMessages", () => {
   it("fills only ABSENT keys — a conversation the live query already owns is not clobbered", async () => {
     await seedConversationMessages(WS, CONV_A, [message("a1")])
     await primeConversationMessages(WS, [CONV_A])
-    // A later write that the primed snapshot must NOT pick up: the live query owns
-    // this conversation now, and a re-prime is always the older read.
     await seedConversationMessages(WS, CONV_A, [message("a1", { contentMarkdown: "edited" }), message("a2")])
 
     await primeConversationMessages(WS, [CONV_A, CONV_B])
@@ -136,9 +126,7 @@ describe("primeConversationMessages", () => {
       renders.push(rows.map((row) => row.contentMarkdown))
       return rows
     })
-    // First frame is the snapshot from the first prime, untouched by the second.
     expect(renders[0]).toEqual(["body a1"])
-    // And the conversation with no rows still counts as primed (read, not found).
     expect(conversationMessagesPrimed(WS, [CONV_A, CONV_B])).toBe(true)
   })
 })

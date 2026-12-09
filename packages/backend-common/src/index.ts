@@ -35,16 +35,21 @@ export {
 } from "./device-code"
 export { displayNameFromWorkos } from "./auth/display-name"
 export { decodeAndSanitizeRedirectState } from "./auth/redirect"
-export { renderLoginPage } from "./auth/stub-login-page"
+export { loginPageQuerySchema, renderLoginPage } from "./auth/stub-login-page"
 export type { WorkosConfig } from "./auth/types"
 
 export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
-export type { Querier, DatabasePools } from "./db/index"
+export type { Querier, DatabasePools, DatabasePoolSizes, TransactionOptions } from "./db/index"
 export { composeSql } from "./db/compose"
+export { advisoryLockKey, advisoryXactLock, advisoryXactLockKeys, type AdvisoryLockKey } from "./db/advisory-lock"
+export { assertNoHeldConnection, HeldConnectionError } from "./db/connection-hold"
 export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
+export { readPositiveInt, readNonNegativeInt } from "./env"
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"
+export { optionalQueryString, rawBodySchema, validateRequest, type RequestValidationError } from "./validation"
 export { encodeCursor, decodeCursor } from "./cursor"
+export { responseJsonOrNull, responseTextOrEmpty } from "./response-body"
 
 export { createErrorHandler, sanitizeRoutePath } from "./middleware/error-handler"
 export { createInternalAuthMiddleware, INTERNAL_API_KEY_HEADER } from "./middleware/internal-auth"
@@ -177,6 +182,19 @@ export {
   streamConnectionId,
   slackEventId,
   slackOAuthStateId,
+  serverInstanceId,
+  backfillRunId,
+  dynamicNamingStateId,
+  dynamicNamingClaimId,
+  callTransportPolicyId,
+  callTransferId,
+  callTransportSessionId,
+  callTransferObligationId,
+  stubWorkosOrganizationId,
+  stubWorkosInvitationId,
+  stubWorkosMembershipId,
+  stubWorkosEventId,
+  opaqueToken,
 } from "./id"
 export {
   parseCookies,
@@ -265,6 +283,8 @@ export type { OperationLease } from "./operation-leases/index"
 export {
   registerBackfill,
   getBackfill,
+  listBackfillNames,
+  enqueuedBackfillNames,
   BackfillQueues,
   chunkIds,
   DEFAULT_BACKFILL_CHUNK_SIZE,

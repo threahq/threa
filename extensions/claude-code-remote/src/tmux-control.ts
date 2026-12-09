@@ -1,16 +1,3 @@
-/**
- * Drive the Claude Code TUI from outside the process by sending keystrokes to the
- * tmux pane it runs in. Claude Code exposes no programmatic control to an MCP
- * server, so the pane is the only actuator: `Escape` interrupts the current turn;
- * literal text + `Enter` submits a prompt or a slash command (`/model`, `/compact`,
- * `/remote-control`, …).
- *
- * The target pane is discovered from `$TMUX_PANE`, which tmux sets inside the pane
- * and Claude Code inherits and passes to this MCP child. `THREA_TMUX_TARGET` is an
- * explicit override for tests or non-self-discovering launches. Both the env and
- * the target are read at call time so the value is never stale-captured.
- */
-
 import { spawnSync } from "node:child_process"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -112,7 +99,7 @@ export function captureTmuxPaneSnapshot(run: LocalCommandRunner = runLocalComman
   }
 }
 
-/** True only when we're inside tmux AND know which pane to drive. Gates whether the channel advertises session control at all (fail-safe: no control → no commands offered). */
+/** True only inside tmux with a known pane to drive; gates whether session control is advertised at all. */
 export function tmuxAvailable(): boolean {
   return Boolean(process.env.TMUX && paneTarget())
 }
@@ -133,17 +120,8 @@ export function interrupt(): boolean {
 }
 
 /**
- * Type literal text, then submit with Enter.
- *
- * Clears the input line first (Ctrl-U): an Esc-interrupt restores the interrupted
- * message back into Claude Code's input box, so a stale line would concatenate
- * with the command and get submitted as a plain prompt (the command silently
- * doesn't run).
- *
- * `-l` sends the text verbatim so `/`, spaces, and punctuation aren't parsed as
- * tmux key names. A short settle between the text and Enter lets the slash-command
- * autocomplete resolve, so `/model sonnet` submits instead of the menu eating the
- * Enter.
+ * Clears the input line, types the text verbatim, then presses Enter after a settle that lets slash-command
+ * autocomplete resolve.
  */
 export async function submitLine(
   text: string,
@@ -159,15 +137,6 @@ export async function submitLine(
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-// `/model <name>` sets directly only in a fresh session; any session with
-// history (i.e. every linked session in practice, v2.1.226) confirms behind a
-// "Switch model?" cache-invalidation dialog with no Enter-hint line — invisible
-// to the boot-dialog family, so it read as blocked until someone pressed Enter.
-// Anchored to the dialog's highlighted-option line, not its title: this repo's
-// docs and tests contain the literal "Switch model?", and transcript text on
-// screen must never trigger the answering Enter. An unknown alias errors
-// inline ("Model 'x' not found", verified v2.1.226) — surfaced instead of
-// acked as set.
 const MODEL_SWITCH_DIALOG_RE = /^\s*❯\s*1\.\s*Yes, switch/m
 const MODEL_CONFIRM_POLLS = 8
 const MODEL_CONFIRM_POLL_MS = 250
@@ -178,12 +147,7 @@ export interface ModelChangeResult {
   unknownAlias?: boolean
 }
 
-/**
- * Submit `/model <alias>` and, when the switch-confirmation dialog appears,
- * answer it — we initiated the switch, so the highlighted "Yes, switch" is the
- * caller's intent. No dialog within the poll window means the switch applied
- * directly; nothing is pressed blind.
- */
+/** Submit `/model <alias>` and confirm the switch dialog if it appears within the poll window; nothing is pressed blind. */
 export async function submitModelChange(
   alias: string,
   opts: { settleMs?: number; pollMs?: number; run?: LocalCommandRunner } = {}
@@ -193,8 +157,6 @@ export async function submitModelChange(
   const target = paneTarget()
   if (!target) return { ok: false, confirmed: false }
   const pollMs = opts.pollMs ?? MODEL_CONFIRM_POLL_MS
-  // Alias-specific so an older attempt's error line in the transcript cannot
-  // fail a later, valid switch.
   const notFound = new RegExp(`Model '${escapeRegExp(alias)}' not found`)
   for (let i = 0; i < MODEL_CONFIRM_POLLS; i++) {
     if (pollMs > 0) await sleep(pollMs)
@@ -208,9 +170,6 @@ export async function submitModelChange(
   return { ok: true, confirmed: false }
 }
 
-// Ported from harness-daemon's claude-boot.ts (published separately).
-// Line-anchored to a dialog's own chrome (its hint line or highlighted option),
-// never to prose: transcript text on screen must not read as a dialog.
 const IDLE_PROMPT_RE = /^❯\s*$/m
 const BOOT_DIALOG_RE = /^\s*(Press )?Enter to (confirm|continue)/m
 const MENU_PROMPT_RE = /^\s*❯\s*\d+\./m
@@ -237,9 +196,6 @@ function readPane(target: string, run: LocalCommandRunner): string | undefined {
   }
 }
 
-// Claude Code shows a short paste inline after `❯` and collapses a long one
-// into `[Pasted text #N …]`. Only the last `❯` line counts: a modal menu
-// below the transcript hides the composer and owns that line.
 function composerShowsPaste(screen: string, text: string): boolean {
   const composer = screen
     .split("\n")
@@ -251,19 +207,10 @@ function composerShowsPaste(screen: string, text: string): boolean {
 }
 
 /**
- * Fold text into the RUNNING turn without interrupting it — Claude Code's
- * native steering: a message submitted while it works is injected into the
- * current turn. Pasted as one bracketed block (load-buffer + paste-buffer -p)
- * rather than typed with `-l`, so newlines in the text don't submit
- * mid-message and a leading `/` can't open the slash menu. Clears the input
- * line first (Ctrl-U) so residue doesn't concatenate into the steer.
- *
- * Returns false instead of typing when the pane shows a modal or cannot be
- * read: the paste and its Enter would answer the modal. Enter is pressed only
- * once the composer shows the paste, since a modal can open during the settle.
- * A refusal after the paste clears the composer unless a modal is showing.
- * `refused` is asked again before Enter: a turn that ends during the settle
- * leaves an idle prompt, where Enter starts a new turn instead of steering.
+ * Fold text into the running turn without interrupting it, pasted as one block so newlines don't submit and a
+ * leading `/` can't open the slash menu. Returns false without typing when the pane shows a modal or cannot be
+ * read, and before Enter when the composer lacks the paste or `refused` returns true; a refusal then clears the
+ * composer unless a modal is showing.
  */
 export async function steerText(
   text: string,
@@ -281,8 +228,6 @@ export async function steerText(
   const after = readPane(target, run)
   if (after === undefined) return false
   if (composerShowsPaste(after, text) && !opts.refused?.()) return sendKeys(["Enter"], run)
-  // A refused steer is delivered with the next turn; text left in the composer
-  // would submit it a second time. Keys sent into a modal would answer it.
   if (!claudePaneShowsModal(after)) sendKeys(["C-u"], run)
   return false
 }

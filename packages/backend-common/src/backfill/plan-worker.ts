@@ -1,17 +1,11 @@
 import type { Pool } from "pg"
-import { ulid } from "ulid"
 import { sql, withTransaction } from "../db/index"
+import { backfillRunId } from "../id"
 import { logger } from "../logger"
 import type { JobHandler } from "../queue/job"
 import { QueueRepository } from "../queue/repository"
 import { getBackfill } from "./registry"
 
-/**
- * Generic backfill plan job. One per (backfill, workspace): the plan worker
- * runs the named backfill's `plan` to compute chunk descriptors, records a
- * `backfill_runs` row, and fans out one `backfill.chunk` job per descriptor.
- * `params` is opaque definition-specific input forwarded to `plan`.
- */
 export interface BackfillPlanJobData {
   workspaceId: string
   backfillName: string
@@ -23,14 +17,6 @@ export interface BackfillPlanWorkerDeps {
   chunkQueueName: string
 }
 
-/**
- * Runs a named backfill's `plan`, records/refreshes its `backfill_runs` row,
- * and fans out one `backfill.chunk` job per chunk descriptor.
- *
- * Re-plan is idempotent: the run row upserts on (backfill_name, workspace_id)
- * and chunk job ids are deterministic (`qbf_<runId>_<i>`), so re-enqueue hits
- * the queue PK and dedupes rather than double-dispatching.
- */
 export function createBackfillPlanWorker(deps: BackfillPlanWorkerDeps): JobHandler<BackfillPlanJobData> {
   const { pool, chunkQueueName } = deps
 
@@ -51,7 +37,7 @@ export function createBackfillPlanWorker(deps: BackfillPlanWorkerDeps): JobHandl
         sql`
           INSERT INTO backfill_runs (id, backfill_name, workspace_id, status, total_chunks, params, completed_at)
           VALUES (
-            ${`bfrun_${ulid()}`},
+            ${backfillRunId()},
             ${backfillName},
             ${workspaceId},
             ${status},

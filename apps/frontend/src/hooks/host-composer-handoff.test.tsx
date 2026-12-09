@@ -25,7 +25,6 @@ function Probe({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/** The hook inside a router parked on the board; `pathname` tracks where it sends the user. */
 function handoff() {
   return renderHook(() => useHostComposerHandoff("ws_1"), {
     wrapper: ({ children }) => (
@@ -38,7 +37,6 @@ function handoff() {
   }).result.current
 }
 
-/** A mounted host timeline: the scroller `StreamContent` stamps. */
 function mountHostScroller(hostStreamId: string): () => void {
   const el = document.createElement("div")
   el.setAttribute("data-stream-scroller", hostStreamId)

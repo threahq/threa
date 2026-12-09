@@ -1,9 +1,3 @@
-/**
- * The three layers that decide what a subagent may run on, and the catalog the
- * pickers offer. The layering rule is the product decision worth pinning: a
- * user narrows, never widens.
- */
-
 import { describe, expect, test } from "bun:test"
 import { createModelRegistry } from "@threahq/agent-runtime"
 import { SUBAGENT_MODEL_CATALOG } from "@threahq/types"

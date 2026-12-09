@@ -7,9 +7,7 @@ export type MediaKeyAction =
   | { type: "seek-fraction"; fraction: number }
   | { type: "step-rate"; direction: -1 | 1 }
 
-/** What a player hands a host that dispatches keys for it from outside the player's own subtree. */
 export interface MediaKeyHandle {
-  /** Applies a player shortcut; returns true when the key was consumed. */
   handleKeyDown(e: KeyboardEvent): boolean
 }
 
@@ -24,11 +22,6 @@ export interface MediaKeyEvent {
 const TYPING_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 const SELF_ACTIVATING_SELECTOR = 'button, [role="button"], [role="slider"], [role="menuitem"], [role="menuitemradio"]'
 
-/**
- * Maps a key press to a player action. `scrubSelector` names the seek slider:
- * Space and arrows on it act on the player, on any other slider (volume) they
- * stay with that slider.
- */
 export function mediaKeyAction(e: MediaKeyEvent, scrubSelector: string): MediaKeyAction | null {
   if (e.ctrlKey || e.metaKey || e.altKey) return null
   const target = e.target instanceof Element ? e.target : null

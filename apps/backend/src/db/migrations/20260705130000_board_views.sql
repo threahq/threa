@@ -1,19 +1,10 @@
--- User-saved board lenses (board-view-design.md § "Lenses" — the "save our own
--- lenses" ask). A saved view is a NAMED BOOKMARK of the board's URL state: a base
--- lens plus the stream (`?in=`) and stream-type (`?is=`) scopes. It round-trips
--- losslessly to `/board/:lens?in=…&is=…` — no new predicate, no new filter engine.
---
--- Unlike the per-(user) sidebar_configs, a view is an addressable, renamable
--- entity a picker lists, so it carries a surrogate prefixed-ULID id (INV-2), not a
--- composite PK. No FK (INV-1), no enum (INV-3, base_lens validated in code),
--- workspace_id scoped (INV-8).
 
 CREATE TABLE IF NOT EXISTS board_views (
-    id                 TEXT PRIMARY KEY,             -- boardview_<ulid>
+    id                 TEXT PRIMARY KEY,
     workspace_id       TEXT NOT NULL,
     user_id            TEXT NOT NULL,
     name               TEXT NOT NULL,
-    base_lens          TEXT NOT NULL,                -- one of BOARD_LENSES, validated in code
+    base_lens          TEXT NOT NULL,
     scope_stream_ids   TEXT[] NOT NULL DEFAULT '{}',
     scope_stream_types TEXT[] NOT NULL DEFAULT '{}',
     sort_order         INTEGER NOT NULL DEFAULT 0,

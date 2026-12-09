@@ -1,16 +1,3 @@
-/**
- * A viewer without browse sees themselves plus the members and authors of the streams they read; a
- * room viewer sees everyone when no reader of the room lacks browse, else the members and authors
- * of what every reader of the room reads; a viewer with browse sees everyone.
- *
- * m8 authored in a thread under `priv` without being a member, m5 authored only a deleted message in
- * `gp`, and loner is a guest with no membership. guest2 reads only `priv3`, where m6 writes without
- * being a member, plus the `guest_public` streams. A room another workspace reads (`sharedPub`, shared
- * out actively, and `copy`, a copy of another workspace's channel) sees only its own tree's people;
- * `revokedPub`'s share ended, so it reads like any public room. A second workspace holds rows under the same stream
- * ids that would leak m1 and m6 if a read dropped its workspace pin.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { Visibilities, type Visibility } from "@threahq/types"

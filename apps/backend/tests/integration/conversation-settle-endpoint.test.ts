@@ -1,10 +1,3 @@
-/**
- * "Keep here": the user confirms a provisionally-placed message belongs where
- * the extractor put it. Real schema (INV-68) — the settle flip, the from==to
- * feedback row, the `conversation:updated` event, and the endpoint's access
- * posture (which mirrors reassign, INV-62).
- */
-
 import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase, testMessageContent } from "./setup"
@@ -65,7 +58,6 @@ describe("settle message endpoint", () => {
     return id
   }
 
-  /** A conversation holding one message, whose placement is still settling. */
   const seedSettling = async (convStreamId: string, msgStreamId = convStreamId) => {
     const convId = conversationId()
     const msgId = await insertMessage(msgStreamId, "Provisionally placed")
@@ -132,9 +124,6 @@ describe("settle message endpoint", () => {
         createdBy: testUserId,
       })
       await StreamMemberRepository.insert(client, testWorkspaceId, testStreamId, testUserId)
-      // A thread under the private channel: access is inherited from the root
-      // (INV-62), so a channel member reaches it without a membership row of
-      // its own and an outsider reaches neither.
       await StreamRepository.insert(client, {
         id: threadStreamId,
         workspaceId: testWorkspaceId,
@@ -203,7 +192,6 @@ describe("settle message endpoint", () => {
       streamId: testStreamId,
     })
 
-    // INV-23: assert on the event's content, not a count.
     const events = await updatedEvents()
     const forConversation = events.map((r) => r.payload).filter((p) => p.conversationId === convId)
     expect(forConversation.length).toBe(1)

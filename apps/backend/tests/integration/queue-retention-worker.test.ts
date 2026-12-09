@@ -20,8 +20,6 @@ async function insertTerminal(db: Pool, id: string, category: QueueRetentionCate
     processAfter: timestamp,
     insertedAt: timestamp,
   })
-  // Match the production terminal shape: the retention column set, process_after
-  // nulled. Retention filters on the terminal column, not process_after.
   await db.query(`UPDATE queue_messages SET ${TERMINAL_COLUMN[category]} = $1, process_after = NULL WHERE id = $2`, [
     timestamp,
     id,
@@ -44,9 +42,6 @@ async function remainingIds(db: Pool): Promise<string[]> {
   return result.rows.map((r) => r.id)
 }
 
-// A private database so the retention deletes (which are intentionally global,
-// not workspace-scoped) run against a table only this suite writes to — the
-// shared test DB is churned by the preloaded server's queue workers.
 describe("QueueRetentionWorker", () => {
   let pool: Pool
   let cleanup: () => Promise<void>
@@ -73,7 +68,6 @@ describe("QueueRetentionWorker", () => {
       await insertTerminal(pool, "queue_ret_cancelled_new", "cancelled", new Date(now - 1 * DAY_MS))
       await insertTerminal(pool, "queue_ret_dlq_old", "dlq", new Date(now - 100 * DAY_MS))
       await insertTerminal(pool, "queue_ret_dlq_new", "dlq", new Date(now - 1 * DAY_MS))
-      // Pending, ancient — must survive every category sweep.
       await insertPending(pool, "queue_ret_pending", new Date(now - 365 * DAY_MS))
 
       const completedDeleted = await QueueRepository.deleteExpiredMessagesBatch(pool, {

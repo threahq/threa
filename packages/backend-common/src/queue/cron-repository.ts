@@ -141,7 +141,6 @@ export const CronRepository = {
     return mapRowToSchedule(result.rows[0])
   },
 
-  /** Atomic upsert (INSERT ... ON CONFLICT, INV-20); `created` is derived from `xmax = 0`. */
   async ensureSchedule(
     db: Querier,
     params: CreateScheduleParams
@@ -185,8 +184,8 @@ export const CronRepository = {
   async findSchedulesNeedingTicks(db: Querier, params: FindSchedulesNeedingTicksParams): Promise<CronSchedule[]> {
     const lookaheadInterval = `${params.lookaheadSeconds} seconds`
     const result = await db.query<CronScheduleRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- cron sweep across every workspace; system schedules have no workspace
       sql`
+        -- threa:cross-workspace cron_schedules -- cron sweep across every workspace; system schedules have no workspace
         SELECT
           id, queue_name, interval_seconds, payload, workspace_id,
           next_tick_needed_at, enabled, created_at, updated_at
@@ -200,7 +199,6 @@ export const CronRepository = {
     return result.rows.map(mapRowToSchedule)
   },
 
-  /** UNIQUE (schedule_id, execute_at) + ON CONFLICT DO NOTHING prevents duplicate ticks. */
   async createTicks(db: Querier, params: CreateTicksParams): Promise<CronTick[]> {
     if (params.schedules.length === 0) {
       return []
@@ -216,7 +214,6 @@ export const CronRepository = {
     const scheduleIds: string[] = []
 
     for (const sched of params.schedules) {
-      // Generate tick (jitter applied by caller)
       tickPlaceholders.push(
         `($${tickIdx++}, $${tickIdx++}, $${tickIdx++}, $${tickIdx++}::jsonb, $${tickIdx++}, ` +
           `$${tickIdx++}::timestamptz, NOW())`
@@ -248,8 +245,9 @@ export const CronRepository = {
 
     if (updateCases.length > 0) {
       await db.query(
-        // eslint-disable-next-line threa/workspace-scoped-sql -- cron row ids are minted by cron and never copied across workspaces
-        `UPDATE cron_schedules
+        `
+          -- threa:cross-workspace cron_schedules -- cron row ids are minted by cron and never copied across workspaces
+          UPDATE cron_schedules
         SET next_tick_needed_at = CASE ${updateCases.join(" ")} END,
             updated_at = NOW()
         WHERE id = ANY($${updateIdx})`,
@@ -260,11 +258,10 @@ export const CronRepository = {
     return tickResult.rows.map(mapRowToTick)
   },
 
-  /** FOR UPDATE SKIP LOCKED ensures only one worker leases each tick. */
   async batchLeaseTicks(db: Querier, params: BatchLeaseTicksParams): Promise<CronTick[]> {
     const result = await db.query<CronTickRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- cron sweep across every workspace; system schedules have no workspace
       sql`
+        -- threa:cross-workspace cron_ticks -- cron sweep across every workspace; system schedules have no workspace
         WITH available_ticks AS (
           SELECT
             id, schedule_id, queue_name, payload, workspace_id, execute_at
@@ -299,11 +296,10 @@ export const CronRepository = {
     return result.rows.map(mapRowToTick)
   },
 
-  /** Verifies leasedBy so a worker only deletes a tick it still owns. */
   async deleteTick(db: Querier, params: DeleteTickParams): Promise<void> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- cron row ids are minted by cron and never copied across workspaces
       sql`
+        -- threa:cross-workspace cron_ticks -- cron row ids are minted by cron and never copied across workspaces
         DELETE FROM cron_ticks
         WHERE id = ${params.tickId}
           AND leased_by = ${params.leasedBy}
@@ -317,8 +313,8 @@ export const CronRepository = {
 
   async deleteExpiredTicks(db: Querier, params: DeleteExpiredTicksParams): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- cron sweep across every workspace; system schedules have no workspace
       sql`
+        -- threa:cross-workspace cron_ticks -- cron sweep across every workspace; system schedules have no workspace
         DELETE FROM cron_ticks
         WHERE leased_until IS NOT NULL
           AND leased_until < ${params.expiredBefore}
@@ -328,11 +324,10 @@ export const CronRepository = {
     return result.rowCount ?? 0
   },
 
-  /** Deletes ticks whose schedule no longer exists. */
   async deleteOrphanedTicks(db: Querier): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- cron sweep across every workspace; system schedules have no workspace
       sql`
+        -- threa:cross-workspace cron_ticks, cron_schedules -- cron sweep across every workspace; system schedules have no workspace
         DELETE FROM cron_ticks
         WHERE schedule_id NOT IN (SELECT id FROM cron_schedules)
       `

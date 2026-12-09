@@ -21,23 +21,16 @@ import { importDoc, loadSharedTree, type BridgeCaller, type ImportedContent } fr
 import { enqueueProfileRefreshes } from "./profiles"
 import { StreamConnectionRepository } from "./repository"
 
-/** Past a caller's settle after a write: its pulls retry three times on 5 s requests. */
 const SETTLED_REFRESH_DELAY_MS = 30_000
 
 type WriteCaller = BridgeCaller & { streamId: string }
 type MessageCaller = WriteCaller & { messageId: string }
 
-/** What a write must hold before it is applied, checked and prepared in one transaction. */
 interface Admission {
-  /** The caller's user the write is made as. */
   authorId: string
-  /** The caller's users to copy here first: the author and anyone the content mentions. Empty when the copy must already exist. */
   profiles: BridgeWriteUser[]
-  /** Content to clean, which is returned cleaned. It keeps references to the files this write sends, or to the targeted message's own. */
   doc?: JSONContent
-  /** A send's files, copied here before it lands, and the id its retries repeat. */
   send?: { files: BridgeWriteAttachment[]; clientMessageId: string }
-  /** A message the write targets, which must be live in the stream and, when `ownedByAuthor`, written by the author. */
   message?: { id: string; ownedByAuthor: boolean }
 }
 
@@ -47,12 +40,6 @@ interface Dependencies {
   eventService: EventService
 }
 
-/**
- * Applies a partner's writes to a channel this workspace hosts, as the
- * partner's own users. Every write is admitted in one transaction that holds the
- * connection, then made through the same event service the host's own users
- * write through, so the host's members see it like any other message.
- */
 export class StreamConnectionWriteService {
   private readonly pool: Pool
   private readonly featureFlagService: FeatureFlagService
@@ -80,8 +67,6 @@ export class StreamConnectionWriteService {
       attachmentIds: caller.attachments.map((attachment) => attachment.id),
       clientMessageId: caller.clientMessageId,
     })
-    // The send is deduped on its id alone, so an id another user already sent under is not this author's to see,
-    // and a deleted message would never come back to the caller's copy.
     if (message.authorId !== caller.author.id || message.authorType !== AuthorTypes.USER || message.deletedAt) {
       throw writeRefused("Client message id is taken")
     }
@@ -157,11 +142,6 @@ export class StreamConnectionWriteService {
     if (!removed) throw writeRefused("Message not found")
   }
 
-  /**
-   * Holds the connection and checks the write against it, then returns the
-   * cleaned content. A connection that isn't the caller's active one is a 404,
-   * like every other bridge call; anything the connection can't reach is a refusal.
-   */
   private admit(caller: WriteCaller, admission: Admission & { doc: JSONContent }): Promise<ImportedContent>
   private admit(caller: WriteCaller, admission: Admission & { doc?: undefined }): Promise<null>
   private async admit(caller: WriteCaller, admission: Admission): Promise<ImportedContent | null> {
@@ -177,7 +157,6 @@ export class StreamConnectionWriteService {
       const origins = await UserRepository.findOrigins(client, caller.workspaceId, [
         ...new Set([admission.authorId, ...profiles.map((user) => user.id)]),
       ])
-      // An id the host already has must be a copy of the caller's own user, never a host user or another partner's.
       const foreign = [...origins.values()].some((origin) => origin !== caller.callerWorkspaceId)
       const authorKnown = origins.has(admission.authorId) || profiles.some((user) => user.id === admission.authorId)
       if (foreign || !authorKnown) throw writeRefused("Not a user of the caller's workspace")
@@ -193,8 +172,6 @@ export class StreamConnectionWriteService {
           users: profiles,
         })
         if (insertedCopies.length > 0) {
-          // The caller answers for its users only once its copy holds something they wrote, which this write
-          // reaches when the caller's settle pull commits, so a second refresh lands past that settle.
           const refs = [{ workspaceId: caller.workspaceId, connectionId: connection.id }]
           await enqueueProfileRefreshes(client, refs)
           await enqueueProfileRefreshes(client, refs, SETTLED_REFRESH_DELAY_MS)
@@ -237,11 +214,6 @@ export class StreamConnectionWriteService {
   }
 }
 
-/**
- * Copies a send's files here, unbound, for the send to bind. A retried send
- * finds its files already here, unbound or bound to the message it sent; an id
- * held for anyone else, or by another message, is not the author's to send.
- */
 async function admitFiles(
   client: PoolClient,
   caller: WriteCaller,

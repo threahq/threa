@@ -24,12 +24,7 @@ interface FakeSource {
   defaultBranch?: string
   trees?: Record<string, { tree: TreeEntry[]; truncated?: boolean }>
   blobs?: Record<string, Buffer>
-  /** Thrown by every request when set. */
   failWith?: number
-  /**
-   * The client the workspace gets, a real `GitHubClient` with only its requests faked. Default
-   * `authenticated`; `custom-api` is anonymous against a configured API host.
-   */
   client?: "authenticated" | "anonymous" | "custom-api"
 }
 
@@ -93,7 +88,6 @@ class FakeGithub {
   }
 }
 
-/** Serves each URL from `routes` (bytes, or a status) and records every URL read. */
 class FakeWeb {
   reads: string[] = []
 
@@ -197,12 +191,10 @@ describe("EmojiImportService", () => {
 
   type ConfirmParams = Parameters<EmojiImportService["confirm"]>[0]
 
-  /** A confirm that removes nothing, by someone who is no admin, unless it says otherwise. */
   function confirm(params: Omit<ConfirmParams, "isAdmin" | "remove"> & Partial<ConfirmParams>) {
     return service.confirm({ isAdmin: false, remove: [], ...params })
   }
 
-  /** An import of `files` with every image staged. */
   async function stagedImport(ws: string, files: string[]) {
     freshService({
       trees: { main: { tree: files.map((path) => blob(path)) } },
@@ -213,7 +205,6 @@ describe("EmojiImportService", () => {
     return service.get({ workspaceId: ws, userId: USER, importId: listed.import.id })
   }
 
-  /** Imports `files` from the pack and confirms each under its suggested name, except those in `leaveOut`. */
   async function importPack(ws: string, files: string[], leaveOut: string[] = []) {
     const staged = await stagedImport(ws, files)
     return confirm({
@@ -682,7 +673,6 @@ describe("EmojiImportService", () => {
   describe("reading a pack again", () => {
     const PACK = "https://github.com/acme/emoji-pack/tree/main"
 
-    /** Reads the pack as `tree` now lists it and stages what there is to stage. */
     async function readAgain(ws: string, tree: TreeEntry[]) {
       freshService({ trees: { main: { tree } }, blobs: Object.fromEntries(tree.map((entry) => [entry.sha, png])) })
       const listed = await startImport(ws, PACK)

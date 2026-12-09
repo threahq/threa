@@ -8,7 +8,6 @@ const modelAndTemperatureOverrideSchema = z.strictObject({
   temperature: z.number().min(0).max(2).optional(),
 })
 
-/** A temperature is accepted only on a path whose component reads one; anywhere else it would be ignored. */
 const modelOverridesSchema = z.strictObject(
   Object.fromEntries(
     Object.values(MEMORY_COMPONENT_PATHS).map((path) => [
@@ -23,7 +22,6 @@ const modelOverridesSchema = z.strictObject(
 
 export type ModelOverrides = z.infer<typeof modelOverridesSchema>
 
-/** The variable holding each provider's key, named when a component's model needs one that is unset. */
 export const PROVIDER_KEY_ENV: Readonly<Record<string, string>> = {
   openrouter: "OPENROUTER_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
@@ -34,7 +32,6 @@ export const PROVIDER_KEY_ENV: Readonly<Record<string, string>> = {
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"])
 
-/** A connect URL carries codes and keys, so it must be https; plain http only on this machine. */
 function secureUrl(options: { originOnly: boolean }) {
   return z.string().transform((value, ctx) => {
     let url: URL
@@ -102,14 +99,11 @@ export type MemoryAIConfig =
       openaiApiKey?: string
       typesafeApiKey?: string
       modelOverrides: ModelOverrides
-      /** Per workspace per UTC day; null means no cap. */
       dailyBudgetMicroUsd: number | null
     }
 
 export interface ConnectConfig {
-  /** This service's public origin: where `memory connect` sends the browser, and the token response's `base_url`. */
   publicUrl: string
-  /** The identity integration's sign-in page; the confirm page sends the browser there with `?link=` appended. */
   signInUrl: string
 }
 
@@ -117,7 +111,6 @@ export interface MemoryServiceConfig {
   databaseUrl: string
   port: number
   ai: MemoryAIConfig
-  /** Null when sign-in is not configured: the connect routes answer 404. */
   connect: ConnectConfig | null
 }
 

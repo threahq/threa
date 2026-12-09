@@ -1,6 +1,3 @@
-/**
- * File extensions supported by AWS MediaConvert as input.
- */
 export const VIDEO_EXTENSIONS = [
   ".3g2",
   ".3gp",
@@ -18,10 +15,6 @@ export const VIDEO_EXTENSIONS = [
   ".wmv",
 ] as const
 
-/**
- * Falls back to extension matching when the MIME type isn't video/*, since
- * browser/upload MIME detection is inconsistent across video formats.
- */
 export function isVideoAttachment(mimeType: string, filename: string): boolean {
   if (mimeType.startsWith("video/")) {
     return true
@@ -37,10 +30,8 @@ export function isVideoAttachment(mimeType: string, filename: string): boolean {
 const THIRTY_MINUTES_MS = 30 * 60 * 1000
 const ONE_GIB = 1024 * 1024 * 1024
 
-/** Age after which a transcode job is considered stuck: 30 min plus 30 min per GiB of source */
 export function videoTranscodeMaxAgeMs(sizeBytes: number): number {
   return THIRTY_MINUTES_MS + THIRTY_MINUTES_MS * (sizeBytes / ONE_GIB)
 }
 
-/** Delay between MediaConvert status check polls (10 seconds) */
 export const VIDEO_TRANSCODE_CHECK_DELAY_MS = 10_000

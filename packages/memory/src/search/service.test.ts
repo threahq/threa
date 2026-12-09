@@ -59,7 +59,6 @@ describe("fuseRankedLists", () => {
     const b = fakeResult("b")
     const c = fakeResult("c")
 
-    // "a" is rank 1 in both lists; "b" is rank 1 in only the second list.
     const fused = fuseRankedLists(
       [
         [a, c],
@@ -300,7 +299,6 @@ describe("SearchService refine", () => {
         context: { workspaceId: "ws_1", userId: "usr_1" },
       })
     )
-    // The memo lifts stream_2's row to the top; the refiner sees rows in that order.
     expect(refine.mock.calls[0]![0].clusters.map((cluster) => cluster.streamId)).toEqual([
       "stream_2",
       "stream_1",
@@ -308,7 +306,6 @@ describe("SearchService refine", () => {
     ])
     expect(response).toEqual({
       ...response,
-      // Flat results follow the refined row order, not the hybrid rank.
       results: [fakeResult("msg_3", { streamId: "stream_3" }), fakeResult("msg_2", { streamId: "stream_2" })],
       memos: [memo],
       clusters: [

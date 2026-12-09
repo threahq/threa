@@ -71,14 +71,14 @@ When you write or react on behalf of the key's owner, `threa emoji list --most-u
 
 A doc is a markdown document hosted by a stream. `threa docs list [<stream-ref>] [--query q]` (tool `list_docs`) finds docs across the workspace by title, or only the docs one stream hosts when given a stream ref; it pages with `--after` like other lists, and `--archived` includes archived docs. `threa docs read <doc-id>` (tool `read_doc`) prints the whole doc with a `<!-- blk_… -->` marker line before each block.
 
-- Read before you edit. Copy each `--old` verbatim from one block of the read output (never across a marker line); trailing whitespace and surrounding blank lines are ignored. `--block blk_…` (tool `block_id`) confines the edit to that block.
+- `threa docs edit <doc-id> --reason r --old a --new b [--block blk_…]` (tool `edit_doc`) changes text in place. Read before you edit. Copy each `--old` verbatim from one block of the read output (never across a marker line); trailing whitespace and surrounding blank lines are ignored. `--block blk_…` (tool `block_id`) confines the edit to that block.
 - `--old`/`--new` repeat and pair by position (tool `edits: [{ block_id?, old, new }]`). Every edit in a call applies together, or nothing is written. A value that starts with a dash, such as a list item, needs the `=` form: `--old="- AWS key is live"`. To tick a task: `--old "[ ] text" --new "[x] text"`.
 - `--reason` is one line shown to people on the stream's timeline: what changed and why.
 - A 409 (`DOC_EDIT_TEXT_NOT_FOUND`, `DOC_EDIT_TEXT_AMBIGUOUS`, `DOC_SECTION_NOT_FOUND`) means the text moved or matched twice. Re-read the doc (`details.scope.markdown` holds the current text) and retry with a tighter anchor.
-- `threa docs create <stream-ref> --title t --body - --reason r` (tool `create_doc`) starts one; `--reason` is required with a body.
+- `threa docs create [<stream-ref>] --title t --body - --reason r` (tool `create_doc`) starts one; `--reason` is required with a body. Without a stream ref the doc is top-level, private unless `--visibility` says otherwise, and only a user key can create it.
 - `threa docs check <doc-id> --item "<task text>" --reason r [--uncheck] [--block blk_…] [--nth N]` (tool `check_doc_task`) ticks or unticks one `- [ ]` item by its exact text, rewriting its whole block so `foo` never hits `foo bar`; `DOC_TASK_AMBIGUOUS` lists duplicates as `{blockId, nth, line}` for `--nth`/`--block`; needs `docs:read` and `docs:write`.
 - `threa docs comment <doc-id> --block blk_… --body <text|->` (tool `comment_on_doc`) posts a comment into that block's thread, starting the thread on the first comment; needs `docs:read` and `messages:write`. A 404 `DOC_SECTION_NOT_FOUND` means the block is gone: re-read for current ids.
-- `threa docs move <doc-id> --to <stream-ref>` (tool `move_doc`) rehosts a doc; only its creator or a workspace admin, so a bot key moves only docs its bot created (403 `DOC_MOVE_FORBIDDEN`). Needs `docs:write`.
+- `threa docs move <doc-id> (--to <stream-ref> | --top-level [--visibility v])` (tool `move_doc`, `to_stream_id: null` for top-level) rehosts a doc or lifts it out of its host; only a user key may lift one. Only its creator or a workspace admin can move it, so a bot key moves only docs its bot created (403 `DOC_MOVE_FORBIDDEN`). 400 `DOC_HOST_TYPE_INVALID` or `DOC_E2E_HOST_NOT_ALLOWED` means the target can't host docs; 400 `DOC_MOVE_CYCLE` means the target is the doc or a descendant. Needs `docs:write`.
 
 ## Conversation create and resume
 
@@ -132,4 +132,4 @@ Threa hides existence from a key that lacks a scope, so a missing scope returns 
 
 ## Pace bulk reads
 
-The limit is 60 requests per minute per key. The client already retries a 429 with backoff (2s, 4s, 8s) before giving up, but that burns wall-clock time. When walking many pages or fanning out searches, keep well under 60 calls per minute rather than sprinting into the limit. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed. Any other failure surfaces immediately, so handle transient errors yourself if a call matters.
+The limit is 60 requests per minute for a user key and 300 for a bot key. The client already retries a 429 with backoff (2s, 4s, 8s) before giving up, but that burns wall-clock time. When walking many pages or fanning out searches, keep well under the limit rather than sprinting into it. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed. Any other failure surfaces immediately, so handle transient errors yourself if a call matters.

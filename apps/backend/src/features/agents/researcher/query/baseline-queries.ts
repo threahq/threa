@@ -42,19 +42,3 @@ export function buildBaselineQueries(message: string): BaselineQuery[] {
 
   return baselineQueries
 }
-
-export function appendBaselineQueries<T extends BaselineQuery>(existing: T[], message: string): T[] {
-  const merged: T[] = [...existing]
-  const seen = new Set(merged.map((query) => `${query.target}|${query.type}|${query.query}`))
-
-  for (const query of buildBaselineQueries(message)) {
-    const key = `${query.target}|${query.type}|${query.query}`
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    merged.push(query as T)
-  }
-
-  return merged
-}

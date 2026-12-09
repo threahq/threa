@@ -1,13 +1,7 @@
-/*
- * The quickstart page's numbered rail under a pinned progress bar.
- * scripts/guide.ts fills the bar from scroll position and sets --docs-nav-h
- * from the top nav's measured height.
- */
 .guide {
   --guide-bar-h: 58px;
   margin: 0;
 }
-/* A fixed height, so status text changing never moves the rail under it. */
 .guide-bar {
   position: sticky;
   top: var(--docs-nav-h, 63px);
@@ -16,7 +10,6 @@
   height: var(--guide-bar-h);
   margin: 0 0 22px;
   padding: 12px 0 0;
-  /* Opaque: code blocks scrolling under a translucent bar smear through it. */
   background: hsl(var(--paper-sunk));
 }
 .docs-article .guide-status {
@@ -34,7 +27,6 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 2px -3px 0;
 }
-/* The link is a tall hit target around a thin bar. */
 .gm-seg {
   display: block;
   padding: 8px 3px;
@@ -132,7 +124,6 @@
   margin-bottom: 0;
 }
 
-/* What a working call returns. */
 .expect {
   margin: 4px 0 0;
 }

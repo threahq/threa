@@ -1,9 +1,3 @@
-/**
- * The conversation leg of search against the real schema: the `conversations`
- * HNSW lookup, the lateral opener/closer join over `messages`, the cosine gate,
- * the accessible-stream scope, and the participant filter (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupIsolatedTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -172,8 +166,6 @@ describe("Conversation search results", () => {
     })
     noMessagesId = noMessages.id
 
-    // Same direction as the query (distance 0) for the match, the hidden one and
-    // the emptied one; orthogonal (distance 1) for the lunch conversation.
     await ConversationRepository.updateEmbeddings(pool, wsId, [
       { id: matchId, embedding: unit(0), sourceHash: "h-match", expectedSourceHash: null },
       { id: hiddenId, embedding: unit(0), sourceHash: "h-hidden", expectedSourceHash: null },
@@ -261,9 +253,6 @@ describe("Conversation search results", () => {
   })
 
   test("fills the candidate limit past nearer conversations whose messages are all deleted", async () => {
-    // Three conversations sit exactly on the query vector but every message in
-    // them is deleted; the launch conversation is slightly further away. The
-    // survivor check has to run before the LIMIT, or these three would fill it.
     const query = unit(0)
     query[2] = 0.1
     for (let i = 0; i < 3; i++) {

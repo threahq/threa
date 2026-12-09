@@ -29,7 +29,6 @@ interface QueryCall {
   values: unknown[]
 }
 
-/** Records every query and returns a scripted row set for the UPDATE/INSERT. */
 function recordingPool(rows: Array<Record<string, unknown>>): { pool: Pool; calls: QueryCall[] } {
   const calls: QueryCall[] = []
   const pool = {
@@ -43,7 +42,6 @@ function recordingPool(rows: Array<Record<string, unknown>>): { pool: Pool; call
   return { pool, calls }
 }
 
-/** A pool whose UPDATE matches 0 rows (a concurrent disconnect / reconnect won). */
 function guardMissPool(selectRows: Array<Record<string, unknown>>): { pool: Pool; calls: QueryCall[] } {
   const calls: QueryCall[] = []
   const pool = {
@@ -133,7 +131,6 @@ describe("persistLinearCredentials refresh path (isInstall:false)", () => {
     const result = await persistLinear(service, linearRecord(), linearMetadata("org_123"), { isInstall: false })
 
     expect(result).toBeNull()
-    // A blind upsert would have INSERTed; the guarded path only ran an UPDATE.
     expect(calls.find((c) => c.text.includes("INSERT INTO workspace_integrations"))).toBeUndefined()
   })
 })
@@ -185,14 +182,12 @@ describe("updateLinearRateLimitMetadata guards", () => {
     const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
     expect(update?.text).toContain("version = version + 1")
     expect(update?.text).toContain("version = $10")
-    // $10 (expectedVersion) is the last positional param.
     expect(update?.values[9]).toBe(12)
   })
 })
 
 describe("disconnectLinearIntegration guard", () => {
   it("scopes to the org id column so a disconnect can't clobber a row reconnected to a different org", async () => {
-    // credentials {} → parseLinearCredentials throws → revoke skipped (no network).
     const { pool, calls } = recordingPool([{ ...linearRecordRow(), installation_id: "org_A" }])
     const service = makeService(pool)
 
@@ -201,8 +196,6 @@ describe("disconnectLinearIntegration guard", () => {
     const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
     expect(update).toBeDefined()
     expect(update?.values).toContain("inactive")
-    // installationScope ($3) is the column value read before the clear; a reconnect
-    // to org B shifts the column and this write matches 0 rows.
     expect(update?.values[2]).toBe("org_A")
   })
 })

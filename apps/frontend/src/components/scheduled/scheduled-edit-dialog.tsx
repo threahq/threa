@@ -48,29 +48,10 @@ interface ScheduledEditDialogProps {
   onClose: () => void
 }
 
-/**
- * Edit modal for scheduled messages.
- *
- * Concurrency: optimistic CAS on `version` + worker pause-while-editing.
- * The dialog opens immediately seeded from the row the caller already has
- * (IDB or socket-fresh). On mount it fires `lockForEdit` once (no await,
- * no heartbeat) which bumps `edit_active_until` for ~10 minutes — the
- * worker checks this fence and defers firing while it's in the future, so
- * we don't ship mid-edit content. On save the PATCH carries
- * `expectedVersion = scheduled.version`; server CAS rejects with 409
- * STALE_VERSION if the row moved on. First save wins, second save toasts
- * and refreshes.
- *
- * Past-time saves transition `pending → sending → sent` atomically inside
- * the same PATCH on the backend (Save = Send semantics).
- */
 export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: ScheduledEditDialogProps) {
   const isMobile = useIsMobile()
   const isMobileOrCoarse = useIsMobileOrCoarse()
   const { preferences } = usePreferences()
-  // Selection toolbar is a hover/mouse affordance, so it keys off the active
-  // input mode (a finger suppresses it) rather than viewport width — a mouse on
-  // a touchscreen laptop still gets it.
   const disableSelectionToolbar = useInputMode() === "touch"
   const updateMutation = useUpdateScheduled(workspaceId)
   const lockMutation = useLockScheduledForEdit(workspaceId)
@@ -123,20 +104,8 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   const open = scheduled !== null
   const isLocalRow = scheduled ? isLocalScheduledId(scheduled.id) : false
 
-  /**
-   * The `version` we'll send back as `expectedVersion`. Captured ONCE on
-   * dialog open (state, not a memo on the prop) so a concurrent socket
-   * update can't silently advance the version and let our save win where
-   * it should have 409'd. Refreshed exactly once from the lock response —
-   * that handles IDB rows that pre-date the version migration and don't
-   * carry a `version` field. Without this refresh, the save guard
-   * (`expectedVersion === null`) silently bails for those rows.
-   */
   const [expectedVersion, setExpectedVersion] = useState<number | null>(null)
 
-  // Seed editor state when the row id changes. Re-seeding mid-edit is
-  // intentionally not done — that would clobber the user's in-progress edits
-  // every time a socket event arrived.
   const previousIdRef = useRef<string | null>(null)
   useEffect(() => {
     const id = scheduled?.id ?? null
@@ -156,44 +125,26 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     }
 
     const at = new Date(scheduled.scheduledFor)
-    // Append a trailing paragraph if the doc ends in a block-level atom
-    // (quote-reply, shared-message). Without this, mobile users can't tap
-    // a position after the atom — the gap-cursor has no tap target.
     setContentJson(ensureTrailingParagraph(scheduled.contentJson || EMPTY_DOC))
     setSendDate(toDateInputValue(at))
     setSendTime(toTimeInputValue(at))
     setError(null)
     setFormatOpen(false)
     setMobileExpanded(false)
-    // Initial guess from the prop. May be undefined for IDB rows that
-    // pre-date the version migration; the lock response below corrects it.
     setExpectedVersion(scheduled.version ?? null)
     attachmentsHook.clear()
 
-    // Fire-and-forget pause + version refresh: pause the worker so it
-    // doesn't send mid-edit, and use the response to refresh
-    // `expectedVersion` (handles stale IDB rows missing `version`). Local
-    // placeholders haven't been persisted yet — skip both.
     if (!isLocalScheduledId(scheduled.id)) {
       lockMutation
         .mutateAsync(scheduled.id)
         .then((res) => {
           setExpectedVersion(res.scheduled.version)
         })
-        .catch(() => {
-          // Lock failed (probably 409 NOT_PENDING — worker beat us). The
-          // save will surface the same condition cleanly via STALE_VERSION
-          // or NOT_PENDING; nothing to do here.
-        })
+        .catch(() => {})
     }
   }, [scheduled, attachmentsHook, lockMutation])
 
   const handleClose = useCallback(() => {
-    // Fire-and-forget: drop the worker fence so the row can fire as soon
-    // as its scheduled time arrives. Without this, cancelling out of the
-    // dialog strands the row behind the 10-minute lock TTL — the worker
-    // defers and the message lands up to 10 minutes late. Skip for local
-    // rows (server doesn't know about them) and for terminal-state rows.
     if (scheduled && !isLocalScheduledId(scheduled.id) && scheduled.status === "pending") {
       releaseLockMutation.mutate(scheduled.id)
     }
@@ -205,12 +156,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   const isPending = scheduled?.status === "pending"
   const isFailed = scheduled?.status === "failed"
 
-  // Re-evaluate `isPast` on a 1s tick — without this, `isPast` is locked to
-  // whatever it was when sendAtDate last changed, so a user who opened the
-  // dialog 30s before the wire and kept editing past it would never see the
-  // dialog flip into "Send" mode (title, save label, hint all stay on the
-  // future-edit copy). The tick is gated behind `open` so the dialog
-  // doesn't keep ticking after it's closed.
   const [now, setNow] = useState<number>(() => Date.now())
   useEffect(() => {
     if (!open) return
@@ -248,8 +193,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       preferInput: isMobileOrCoarse,
     })
 
-  // Snapshot the live editor content + materialized attachments — shared by
-  // Save and Send now so both ship exactly what the user currently sees.
   const collectEditorContent = useCallback(() => {
     const editor = editorRef.current?.getEditor()
     editor?.commands.commitEmoticon()
@@ -263,7 +206,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
 
   const busy = updateMutation.isPending || sendNowMutation.isPending || cancelMutation.isPending
 
-  // The toast reruns the action the 409 refused, with the dialog's current send time.
   const [blockedSendNow, setBlockedSendNow] = useState(false)
   const { block: blockOnPrivacy, clear: clearPrivacyBlock } = useSharePrivacyConfirm({
     toastId: `share-privacy-scheduled-${scheduled?.id ?? ""}`,
@@ -272,19 +214,10 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     onConfirm: () => void persist(blockedSendNow, true),
   })
 
-  /**
-   * Persists the current editor content (so unsaved edits ship). With
-   * `sendNow`, then force-sends via `sendNow` — which claims the row regardless
-   * of its scheduled time — unless saving a past `scheduled_for` already sent
-   * it atomically.
-   */
   const persist = useCallback(
     async (sendNow: boolean, confirmedPrivacyWarning?: boolean) => {
       if (!scheduled || !sendAtDate || expectedVersion === null || busy) return
       if (isLocalRow) {
-        // Local-only rows haven't been confirmed by the server yet, so the
-        // update API would 404. The schedule_message op will land shortly;
-        // until then, surface a benign hint and bail.
         toast.info("Scheduling… try again in a moment")
         return
       }
@@ -337,7 +270,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       blockOnPrivacy,
     ]
   )
-  // Stable, so an answer given after a rerender persists the current send time and version.
   const save = useStableCallback((options?: ComposerSubmitOptions) => {
     void persist(false, options?.confirmedPrivacyWarning)
   })
@@ -352,8 +284,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     if (!busy) void submitAsking(sendNow, "Send")
   }, [busy, submitAsking, sendNow])
 
-  // Save's verb flips with the due state ("Save" sends once the time passes): drop a question or a Save
-  // still being decided under the old verb. Send now isn't offered once past, so a past "Send" is always Save's.
   useEffect(() => {
     cancelQuestion(isPast ? "Save" : "Send")
   }, [isPast, cancelQuestion])
@@ -363,8 +293,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     try {
       await cancelMutation.mutateAsync(scheduled.id)
     } catch (err: unknown) {
-      // Non-local rows enqueue a retry inside the mutation; surface anything
-      // that still bubbles so the user isn't left guessing.
       const message = err instanceof Error ? err.message : "Could not delete"
       toast.error(message)
     }
@@ -379,9 +307,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     return null
   })()
 
-  // Match the shared ScheduledActions verb ("Cancel"/"Remove") so the same
-  // useCancelScheduled mutation reads identically here and in the popover /
-  // drawer / /scheduled cluster.
   const deleteLabel = isFailed ? "Remove" : "Cancel"
   const title = isPast ? "Send scheduled message" : "Edit scheduled message"
 
@@ -441,9 +366,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     />
   )
 
-  // Mobile: Drawer with the editor filling its body. Padding lives INSIDE
-  // .tiptap so a tap anywhere on the visible editor area focuses it — no
-  // dead zone between the visual edge and the contenteditable.
   const canSubmit = !isLocalRow && sendAtDate !== null
   const trailingActions = (
     <ScheduledEditActions
@@ -506,10 +428,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
               density="compact"
             />
 
-            {/* Editor wrapper — the .tiptap inside fills the wrapper via
-                min-h-full and carries the typing padding. No border, no bg,
-                no inner padding on the wrapper itself, so visual edges and
-                the tap target line up exactly. */}
             <div
               data-inline-edit
               className="flex-1 min-h-0 overflow-y-auto rounded-modal border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
@@ -556,19 +474,10 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     )
   }
 
-  // Desktop: centered Dialog. Editor area uses internal .tiptap padding so
-  // a click anywhere within the visible editor focuses it.
   return (
     <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
       <DialogContent
         className="sm:max-w-lg"
-        // Radix's default focus management races TipTap's `autofocus: "end"`:
-        // Radix grabs the close-X on open while TipTap claims the editor, and
-        // the bounce can swallow the user's first click on the date/time
-        // inputs (especially on Chrome where `<input type="time">` requires a
-        // clean focus pass to enter spinner-edit mode). preventDefault here
-        // lets TipTap own initial focus uncontested; subsequent clicks then
-        // route normally.
         onOpenAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={handleEscapeKeyDown}
       >
@@ -615,15 +524,10 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
 }
 
 interface ScheduledEditActionsProps {
-  /** Send now + Save show only for pending rows; failed rows get the destructive action alone. */
   isPending: boolean
-  /** Send time already past — the primary button IS "Send", so the separate "Send now" is hidden as a duplicate. */
   isPast: boolean
-  /** Mobile: render "Send now" icon-only so [Cancel][Send now][Save] never pushes Save off a narrow footer. */
   compact: boolean
-  /** False for local placeholders or an empty send time — disables the writes. */
   canSubmit: boolean
-  /** Any mutation in flight — disables the whole cluster. */
   busy: boolean
   isSaving: boolean
   saveLabel: string
@@ -631,19 +535,9 @@ interface ScheduledEditActionsProps {
   onDelete: () => void
   onSendNow: () => void
   onSave: () => void
-  /** Marks the primary when the draft's refs reach readers who can't open them or would see them. */
   saveWarning?: SendButtonWarning | null
 }
 
-/**
- * Footer action cluster for the scheduled-message edit dialog, shared by the
- * mobile drawer and desktop dialog. Destructive action (icon-only), then
- * "Send now", then the primary Save/Send. "Send now" is hidden when the row is
- * already past-due (the primary is "Send" = the same thing) and collapses to an
- * icon on mobile so the primary button always fits. `onPointerDown`
- * preventDefault keeps focus on the editor so the mobile soft keyboard doesn't
- * tear down mid-tap.
- */
 export function ScheduledEditActions({
   isPending,
   isPast,

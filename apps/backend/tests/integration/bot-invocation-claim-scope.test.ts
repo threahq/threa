@@ -1,19 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import { streamId, workspaceId, userId } from "../../src/lib/id"
 
-/**
- * `claimOne`'s response-stream filter, against the real schema.
- *
- * A connector that folds several queued messages into one turn can only fold
- * messages sharing a response stream — the turn is delivered with one stream
- * id, so folding across streams answers one stream's question in another and
- * closes the rest unanswered. There is no way to release a claim, so the filter
- * has to keep the wrong invocation from being claimed at all rather than let
- * the client claim and inspect.
- */
 describe("BotInvocationRepository.claimOne response-stream scope", () => {
   let pool: Pool
   const ws = workspaceId()
@@ -49,25 +39,27 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
     sourceMessageId: string,
     trigger: "active-scratchpad" | "session-control" = "active-scratchpad"
   ): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: rootStream,
-      activeStreamId: responseStreamId,
-      sourceMessageId,
-      responseStreamId,
-      actorType: "bot",
-      actorId: botId,
-      trigger,
-      requiredCapability: trigger,
-      promptMarkdown: `prompt for ${responseStreamId}`,
-      sourceMessageRevision: 0,
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: rootStream,
+        activeStreamId: responseStreamId,
+        sourceMessageId,
+        responseStreamId,
+        actorType: "bot",
+        actorId: botId,
+        trigger,
+        requiredCapability: trigger,
+        promptMarkdown: `prompt for ${responseStreamId}`,
+        sourceMessageRevision: 0,
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
   }
 
   const claim = (responseStreamId?: string, excludeResponseStreamIds?: string[], invocationId?: string) =>
@@ -160,7 +152,6 @@ describe("BotInvocationRepository.claimOne response-stream scope", () => {
 
     expect(scoped?.id).toBe("binv_root_second")
     expect(scoped?.responseStreamId).toBe(rootStream)
-    // The thread's invocation is untouched — still claimable in its own stream.
     const remaining = await claim(threadStream)
     expect(remaining?.id).toBe("binv_thread_first")
   })

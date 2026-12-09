@@ -50,13 +50,10 @@ function makeState(overrides: Partial<UnreadCounterState> = {}): UnreadCounterSt
     latestOrdinals: {},
     ...overrides,
   }
-  // The count fields are a derived projection — keep them consistent with the
-  // held rows so a hand-built state is never internally contradictory.
   return { ...merged, ...deriveActivityCounts(merged.unreadActivities) }
 }
 
 describe("applyStreamActivityOrdinal", () => {
-  // Bootstrap seeded: 5 messages total, 1 unread → implied read position 4.
   const seeded = makeState({ unreadCounts: { s1: 1 }, latestOrdinals: { s1: 5 } })
 
   it("sets unread from the ordinal delta for others' messages", () => {
@@ -114,7 +111,6 @@ describe("applyStreamActivityOrdinal", () => {
 })
 
 describe("applyStreamReadOrdinal", () => {
-  // s1 has 2 unread mentions, s2 has 1 unread message; 3 unread messages on s1.
   const seeded = makeState({
     unreadCounts: { s1: 3 },
     unreadActivities: [act("a1", "s1", "mention"), act("a2", "s1", "mention"), act("a3", "s2")],
@@ -128,7 +124,7 @@ describe("applyStreamReadOrdinal", () => {
     expect(next.activityCounts.s1 ?? 0).toBe(0)
     expect(next.mentionCounts.s1 ?? 0).toBe(0)
     expect(next.activityCounts.s2).toBe(1)
-    expect(next.unreadActivityCount).toBe(1) // s2's row survives
+    expect(next.unreadActivityCount).toBe(1)
   })
 
   it("never regresses the read position on a stale read event", () => {
@@ -138,13 +134,10 @@ describe("applyStreamReadOrdinal", () => {
   })
 
   it("does not drop held activity on a strictly stale read (below the current position)", () => {
-    // Caught up at ordinal 8; a reaction then arrives. A stale read-to-3 (e.g.
-    // out-of-order delivery) must not wipe activity that arrived after the real read.
     let state = makeState({ unreadCounts: { s1: 0 }, latestOrdinals: { s1: 8 } })
     state = upsertActivity(state, act("a1", "s1", "mention"))
     expect(state.unreadActivityCount).toBe(1)
     expect(applyStreamReadOrdinal(state, "s1", 3).unreadActivityCount).toBe(1)
-    // A read at the current position (the D5 caught-up heal) still clears it.
     expect(applyStreamReadOrdinal(state, "s1", 8).unreadActivityCount).toBe(0)
   })
 
@@ -190,6 +183,19 @@ describe("applyStreamReadSet", () => {
   it("moves the pointer BACKWARD and raises unread (the mark-unread case)", () => {
     const next = applyStreamReadSet(seeded, "s1", 5)
     expect(next.unreadCounts.s1).toBe(3)
+  })
+
+  it("should keep the stream held activity when applyStreamReadSet moves the pointer backward", () => {
+    const mention = act("a_mention", "s1", "mention")
+    const state = makeState({ unreadCounts: { s1: 0 }, unreadActivities: [mention], latestOrdinals: { s1: 8 } })
+
+    const next = applyStreamReadSet(state, "s1", 5)
+
+    expect({
+      unreadActivities: next.unreadActivities,
+      mentionCounts: next.mentionCounts,
+      unreadCount: next.unreadCounts.s1,
+    }).toEqual({ unreadActivities: [mention], mentionCounts: { s1: 1 }, unreadCount: 3 })
   })
 })
 
@@ -265,7 +271,6 @@ describe("dropReactionActivity", () => {
 describe("rehomeActivities", () => {
   it("re-homes only the moved messages' rows, leaving the rest in the source stream", () => {
     const state = makeState({ unreadActivities: [act("a1", "s1"), act("a2", "s1"), act("a3", "s3")] })
-    // Only a1's message moved; a2 stays in s1.
     const next = rehomeActivities(state, "s1", "s2", ["msg_a1"])
     expect(next.activityCounts).toEqual({ s1: 1, s2: 1, s3: 1 })
     expect(next.unreadActivities.find((a) => a.id === "a1")?.streamId).toBe("s2")
@@ -276,13 +281,11 @@ describe("rehomeActivities", () => {
 describe("sparse read overlay invariant", () => {
   describe("applyStreamActivityOrdinal (overlay-aware)", () => {
     it("subtracts the overlay when reconstructing the read position", () => {
-      // latest 5, unread 1, overlay of 2 above the watermark → watermark = 5-1-2 = 2.
       const seeded = makeState({
         unreadCounts: { s1: 1 },
         latestOrdinals: { s1: 5 },
         readMessageIds: { s1: ["m8", "m9"] },
       })
-      // A new other-message arrives: unread rises by one, overlay unchanged.
       const next = applyStreamActivityOrdinal(seeded, "s1", 6, { isOwnMessage: false })
       expect(next.unreadCounts.s1).toBe(2)
       expect(next.latestOrdinals?.s1).toBe(6)
@@ -292,24 +295,20 @@ describe("sparse read overlay invariant", () => {
 
   describe("applyStreamReadMessages", () => {
     it("SETs the overlay, max-merges the watermark, and recomputes unread", () => {
-      // latest 10, watermark at 4 (unread 6), no overlay yet.
       const seeded = makeState({ unreadCounts: { s1: 6 }, latestOrdinals: { s1: 10 } })
-      // A conversation read covers 3 messages above the watermark; watermark unmoved.
       const next = applyStreamReadMessages(seeded, "s1", { readMessageIds: ["m5", "m7", "m9"], lastReadOrdinal: 4 })
       expect(next.readMessageIds?.s1).toEqual(["m5", "m7", "m9"])
-      expect(next.unreadCounts.s1).toBe(3) // 10 - 4 - 3
+      expect(next.unreadCounts.s1).toBe(3)
       expect(next.latestOrdinals?.s1).toBe(10)
     })
 
     it("converges under out-of-order snapshots (later snapshot wins the set)", () => {
       const seeded = makeState({ unreadCounts: { s1: 6 }, latestOrdinals: { s1: 10 } })
-      // Snapshot B (watermark 4, overlay 2) then stale snapshot A (watermark 2, overlay 1):
-      // the overlay SETs to A's set but the watermark max-merges, so it stays at 4.
       const b = applyStreamReadMessages(seeded, "s1", { readMessageIds: ["m6", "m8"], lastReadOrdinal: 4 })
       const then = applyStreamReadMessages(b, "s1", { readMessageIds: ["m6"], lastReadOrdinal: 2 })
       expect(then.latestOrdinals?.s1).toBe(10)
       expect(then.readMessageIds?.s1).toEqual(["m6"])
-      expect(then.unreadCounts.s1).toBe(5) // 10 - 4 - 1 (watermark held at 4)
+      expect(then.unreadCounts.s1).toBe(5)
     })
   })
 
@@ -318,7 +317,7 @@ describe("sparse read overlay invariant", () => {
       const seeded = makeState({ unreadCounts: { s1: 6 }, latestOrdinals: { s1: 10 } })
       const next = applyStreamReadOrdinal(seeded, "s1", 5, ["m8"])
       expect(next.readMessageIds?.s1).toEqual(["m8"])
-      expect(next.unreadCounts.s1).toBe(4) // 10 - 5 - 1
+      expect(next.unreadCounts.s1).toBe(4)
     })
   })
 
@@ -341,11 +340,10 @@ describe("sparse read overlay invariant", () => {
 
 describe("applyMovedSourceOrdinal", () => {
   it("SETs the source latest ordinal downward and keeps the read position stable", () => {
-    // latest 5, unread 2 → watermark 3. Move drops the source count to 4.
     const state = makeState({ unreadCounts: { s1: 2 }, latestOrdinals: { s1: 5 } })
     const next = applyMovedSourceOrdinal(state, "s1", 4)
     expect(next.latestOrdinals?.s1).toBe(4)
-    expect(next.unreadCounts.s1).toBe(1) // 4 - 3
+    expect(next.unreadCounts.s1).toBe(1)
   })
 
   it("heals the phantom-unread move sequence (activity 2 → move to 1 → read 1 → 0)", () => {
@@ -359,10 +357,6 @@ describe("applyMovedSourceOrdinal", () => {
   })
 
   it("drops moved ids from the source overlay so a stale entry can't hide genuine unread", () => {
-    // Messages 1..5, watermark at 1, m2 overlay-read → unread 3 ({m3,m4,m5}).
-    // m2 (overlay-read) + m3 (unread) move to a thread → source count 3.
-    // True post-move state: watermark 1, overlay empty, unread 2 ({m4,m5}).
-    // With a stale m2 entry the math yields 1 — hiding a genuinely unread row.
     const state = makeState({
       unreadCounts: { s1: 3 },
       latestOrdinals: { s1: 5 },
@@ -438,7 +432,6 @@ describe("mergeBootstrapUnreadFields", () => {
     const merged = mergeBootstrapUnreadFields(
       bootstrap,
       {
-        // Drifted local zero from before the fetch — must lose to the server.
         unreadCounts: { s1: 0 },
         latestOrdinals: { s1: 10 },
         mutedStreamIds: [],
@@ -480,8 +473,6 @@ describe("mergeBootstrapUnreadFields", () => {
     const merged = mergeBootstrapUnreadFields(
       bootstrap,
       {
-        // s1: drifted local zero + a mute toggle during the fetch. The mute
-        // must survive; the counters must still heal from the server.
         unreadCounts: { s1: 0 },
         latestOrdinals: { s1: 10 },
         mutedStreamIds: ["s1"],
@@ -491,7 +482,6 @@ describe("mergeBootstrapUnreadFields", () => {
     )
     expect(merged.unreadCounts).toEqual({ s1: 4, s2: 2 })
     expect(merged.mutedStreamIds.sort()).toEqual(["s1", "s9"])
-    // Counter-touched stream keeps counters but takes server mute membership.
     const counterOnly = mergeBootstrapUnreadFields(
       bootstrap,
       {
@@ -523,8 +513,6 @@ describe("mergeBootstrapUnreadFields", () => {
       },
       fetchStartedAt
     )
-    // s1 (touched): local hold wins over the server, which had no entry for it.
-    // s2 (untouched): server's hold stands even though it wasn't in local state.
     expect(merged.inboxHeldStreamIds.sort()).toEqual(["s1", "s2"])
   })
 })

@@ -1,8 +1,3 @@
--- Bridge for the workspace_id rollout. A replica that predates the column
--- inserts without it, so each table that gains workspace_id also gets a BEFORE
--- INSERT trigger that fills it from the row's parent. A missing parent leaves
--- NULL and the NOT NULL constraint rejects the insert (INV-11). The triggers
--- and these functions are dropped once no old replica is running.
 CREATE OR REPLACE FUNCTION workspace_id_from_stream()
 RETURNS TRIGGER
 LANGUAGE plpgsql

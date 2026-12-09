@@ -19,9 +19,7 @@ import { errorText, type T3TurnRunner } from "./run-bridge"
 import type { ModelOptionDescriptor, ModelSelection, ProviderInfo, T3Client } from "./t3-client"
 
 const MAX_AMBIGUOUS_CANDIDATES = 8
-/** Codex calls its effort setting `reasoningEffort`, Claude `effort`, Pi `thinking`. */
 const EFFORT_OPTION_IDS: ReadonlySet<string> = new Set(["reasoningEffort", "effort", "thinking"])
-/** `/spawn t3code` launches a T3 thread of its own; every other runtime is harnessd's. */
 const T3_SPAWN_RUNTIME = "t3code"
 
 type CommandResult = Awaited<ReturnType<SessionControlActuator["runCommand"]>>
@@ -36,7 +34,7 @@ export interface T3SessionControlOptions {
 }
 
 export interface T3SessionControl extends SessionControlActuator {
-  /** Load the model picker's options; rejects when they could not be loaded. */
+  /** Rejects when the picker's options could not be loaded. */
   loadOptions(): Promise<void>
 }
 
@@ -96,7 +94,6 @@ export function thinkingLevels(providers: readonly ProviderInfo[], selection: Mo
   return levelsOf(effortOptionOf(providers, selection))
 }
 
-/** The selection thinking at `level`, keeping its other options, or undefined when its model doesn't offer the level. */
 function withEffort(
   providers: readonly ProviderInfo[],
   selection: ModelSelection,
@@ -166,7 +163,6 @@ export function createT3SessionControl(
     return lines.map((line) => `- ${line}`).join("\n")
   }
 
-  // /model and /thinking move the scratchpad's thread and every later launch. The launch model is saved before this runs.
   async function configureThread(
     threadId: string | undefined,
     selection: ModelSelection,
@@ -191,7 +187,6 @@ export function createT3SessionControl(
       return { ok: false, message: `"${arg.trim()}" matches several models: ${candidates.join(", ")}${more}` }
     }
     const choice = matches[0]!
-    // The thinking level carries over when the new model offers it; otherwise the model's default applies.
     const effort = effortOf(runner.model)
     return { selection: (effort !== undefined && withEffort(providers, choice, effort)) || choice }
   }
@@ -227,8 +222,6 @@ export function createT3SessionControl(
     const picked = pickThinking(model, arg)
     if (!("selection" in picked)) return picked
     const { selection: launch, level } = picked
-    // A configure replaces the whole selection, and the thread may run another model than new threads launch on, like
-    // one switched in T3, so the level goes onto the thread's own selection.
     const threadId = runner.threadFor(rootStreamId)
     let thread: ModelSelection | undefined
     if (threadId) {
@@ -290,7 +283,6 @@ export function createT3SessionControl(
   }
 
   async function spawn(args: string, context: SessionControlInvocationContext): Promise<CommandResult> {
-    // The T3 Code row's thinking levels come from the models, so they must be current before the args are checked.
     const refreshFailure = await refreshProviders()
     const parsed = parseSpawnCommandArgs(args, { runtimes: runtimes(), defaultRuntime: T3_SPAWN_RUNTIME })
     if ("error" in parsed) return { ok: false, message: parsed.error }
@@ -301,13 +293,10 @@ export function createT3SessionControl(
       if (refreshFailure && (parsed.model || parsed.thinking)) return refreshFailure
       return await spawnT3(parsed, context.sourceMessageId)
     }
-    // harnessd launches the agent in a thread under the user's `/spawn` and closes the command there itself.
     return {
       ok: true,
       handoffKeepsSessionRunning: true,
       handoff: async (claim) => {
-        // Written on the handoff, so a handoff the session abandons leaves nothing behind. harnessd refuses a blank
-        // brief, so an empty prompt gets no file.
         const briefFile = parsed.prompt ? writeSpawnBrief(parsed.prompt) : undefined
         const claimFile = writeCommandClaim({ runtime: "t3code", ...threa, ...claim })
         try {
@@ -355,7 +344,6 @@ export function createT3SessionControl(
     try {
       await brief({ content: prompt, thread: { anchorId, displayName: name } })
     } catch (error) {
-      // A timeout or server error may come after the brief was stored, and its turn still needs the pending spawn.
       if (!(error instanceof ThreaApiError) || error.status >= 500) {
         return { ok: false, message: `Could not confirm ${name} started: ${errorText(error)}` }
       }
@@ -376,7 +364,6 @@ export function createT3SessionControl(
     try {
       await client.call("t3_thread_organize", { threadId, action: "archive" })
     } catch (error) {
-      // T3 refuses to archive a thread archived in its own app, which would leave it linked for good.
       if (!(await isArchived(threadId))) {
         return { ok: false, message: `Could not archive \`${threadId}\`: ${errorText(error)}` }
       }
@@ -430,7 +417,6 @@ export function createT3SessionControl(
           return await spawn(args, context)
         case "done":
           return await done(context.streamId, context.rootStreamId)
-        // The SDK runs /stop itself and routes only the advertised commands here.
         case "clear":
         default:
           return clear(context.streamId)

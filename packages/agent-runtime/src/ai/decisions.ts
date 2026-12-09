@@ -1,18 +1,3 @@
-/**
- * Typed decisions — TypeSafe's protocol, served by OpenRouter's
- * `/api/alpha/decisions` and by TypeSafe's own `/v1/systemone` with the same
- * request and response shape.
- *
- * A decisions model answers a fixed set of questions about one `state` object
- * and cannot emit prose. The questions are evaluated in parallel and in
- * isolation, so asking more of them costs little beyond the shared input.
- *
- * This is a different wire protocol from chat completions, not a different
- * model on the same one: `/api/v1/chat/completions` rejects these models with a
- * 400 pointing here. That is why it is dispatched by hand instead of through
- * the AI SDK provider.
- */
-
 import { z } from "zod"
 import type { UsageWithCost } from "./ai"
 
@@ -21,34 +6,21 @@ export const DECISIONS_ENDPOINTS = {
   typesafe: "https://api.typesafe.ai/v1/systemone",
 } as const
 
-/**
- * Whether a model string speaks this protocol rather than chat completions.
- * Sending one down `/api/v1/chat/completions` fails with a 400, so anything
- * that picks a path by model id — the eval runner's `-m`, most of all — has to
- * ask this rather than compare against one pinned id.
- */
 export function isDecisionsModel(model: string): boolean {
   return model.startsWith("typesafe:") || model.includes("typesafe/")
 }
 
-/** A yes/no question. */
 export interface NoulQuestion {
   type: "noul"
   instructions: string
 }
 
-/** A pick-one question. `criteria` maps each option key to what it means. */
 export interface ChoiceQuestion {
   type: "choice"
   instructions: string
   criteria: Record<string, string>
 }
 
-/**
- * A where-on-this-ladder question. `criteria` is ordered lowest to highest and
- * the returned score indexes into it, landing between levels when the model
- * splits its belief across them.
- */
 export interface ScoreQuestion {
   type: "score"
   instructions: string
@@ -72,10 +44,6 @@ const scoreAnswerSchema = z.object({
   confidence: z.number(),
 })
 
-/**
- * A yes/no belief in [0, 1]. It carries no separate confidence because the
- * value is the belief: 0.5 is maximal uncertainty, not a missing answer.
- */
 const noulAnswerSchema = z.object({
   type: z.literal("noul"),
   noul: z.number().min(0).max(1),
@@ -104,12 +72,6 @@ export interface DecisionsResult {
   usage: UsageWithCost
 }
 
-/**
- * Reads one answer by key and asserts its shape. A question key that never came
- * back, or came back as a different question type than the caller built, is a
- * mismatch between the request and the code reading it — it throws rather than
- * degrade to a default the caller cannot distinguish from a real answer.
- */
 export function choiceAnswer(result: DecisionsResult, key: string): ChoiceAnswer {
   return requireAnswer(result, key, "choice") as ChoiceAnswer
 }
@@ -118,7 +80,6 @@ export function scoreAnswer(result: DecisionsResult, key: string): ScoreAnswer {
   return requireAnswer(result, key, "score") as ScoreAnswer
 }
 
-/** The belief itself, in [0, 1]. */
 export function noulAnswer(result: DecisionsResult, key: string): number {
   return (requireAnswer(result, key, "noul") as NoulAnswer).noul
 }
@@ -134,10 +95,6 @@ function requireAnswer(result: DecisionsResult, key: string, type: DecisionAnswe
   return answer
 }
 
-/**
- * Rescales a score onto another range. The ladder's own scale is its index
- * range, so a four-level ladder answers in 0..3 whatever the domain's scale is.
- */
 export function rescaleScore(answer: ScoreAnswer, max: number): number {
   const levels = Object.keys(answer.legend).length
   if (levels < 2) return 0
@@ -152,15 +109,8 @@ function parseJson(raw: string): unknown {
   }
 }
 
-/**
- * A decisions call answers in well under a second, and every caller has an
- * inference path to fall back to. Failing fast is worth more than waiting out a
- * provider that has stopped answering.
- */
 export const DECISIONS_TIMEOUT_MS = 20_000
 
-// Statuses that turn away this request's content (a filter upstream of the
-// model, an oversized or malformed body) while the endpoint stays up.
 const CONTENT_REFUSALS = new Set([400, 403, 413, 422])
 
 export class DecisionsRequestError extends Error {
@@ -177,7 +127,6 @@ export class DecisionsRequestError extends Error {
   }
 }
 
-/** Dispatches one decisions request. Throws on a non-2xx, a timeout, or an unreadable body. */
 export async function requestDecisions(params: {
   endpoint: string
   apiKey: string

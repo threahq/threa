@@ -17,7 +17,6 @@ import {
   addStreamMember,
 } from "../client"
 
-/** Resolves once the server has handled every frame this socket emitted before it. */
 function serverHasProcessed(socket: Socket): Promise<void> {
   return new Promise((resolve) => socket.emit("health:ping", () => resolve()))
 }

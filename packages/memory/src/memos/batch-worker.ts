@@ -19,10 +19,6 @@ export interface MemoBatchWorkerDeps {
   jobQueue: MemoryJobSender
 }
 
-/**
- * Per-stream debounce: process at most every cap interval, or after a quiet
- * interval of no new items. Dispatches a batch process job per ready stream.
- */
 export function createMemoBatchCheckWorker(deps: MemoBatchWorkerDeps): JobHandler<MemoBatchCheckJobData> {
   const { pool, jobQueue } = deps
 

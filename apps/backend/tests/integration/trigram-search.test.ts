@@ -1,13 +1,3 @@
-/**
- * Trigram Search Integration Tests
- *
- * Tests verify:
- * 1. UserRepository.searchByNameOrSlug handles typos via trigram similarity
- * 2. StreamRepository.searchByName handles typos via trigram similarity
- * 3. Results are ordered by similarity score
- * 4. ILIKE fallback works for exact substring matches
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { withTestTransaction, withTransaction } from "./setup"
@@ -33,11 +23,9 @@ describe("Trigram Search", () => {
     testWorkosUserIds = [userId(), userId(), userId()]
     testStreamIds = [streamId(), streamId(), streamId()]
 
-    // Use unique suffix to avoid collisions with previous test runs
     const suffix = testWorkspaceId.slice(-8)
 
     await withTransaction(pool, async (client) => {
-      // Create workspace and seed workspace-scoped users for fuzzy matching tests.
       await WorkspaceRepository.insert(client, {
         id: testWorkspaceId,
         name: "Trigram Test Workspace",
@@ -74,7 +62,6 @@ describe("Trigram Search", () => {
         role: "member",
       })
 
-      // Create streams with various names
       await StreamRepository.insert(client, {
         id: testStreamIds[0],
         workspaceId: testWorkspaceId,
@@ -115,8 +102,6 @@ describe("Trigram Search", () => {
   describe("UserRepository.searchByNameOrSlug", () => {
     test("finds user with typo in name (trigram similarity)", async () => {
       await withTestTransaction(pool, async (client) => {
-        // "Jonh" (transposition typo) should match "John" via trigram similarity
-        // Note: very short strings like "jhon" vs "john" may not meet the 0.3 threshold
         const results = await UserRepository.searchByNameOrSlug(client, testWorkspaceId, "John Smth", 10, scope)
 
         expect(results.length).toBeGreaterThan(0)
@@ -128,8 +113,6 @@ describe("Trigram Search", () => {
   describe("StreamRepository.searchByName", () => {
     test("finds stream with typo in name (trigram similarity)", async () => {
       await withTestTransaction(pool, async (client) => {
-        // "generl" (missing 'a') should match "General" via trigram similarity
-        // Note: "genral" has similarity ~0.29 which is below the 0.3 threshold
         const results = await StreamRepository.searchByName(client, {
           archiveStatus: ["active"],
           workspaceId: testWorkspaceId,
@@ -144,12 +127,11 @@ describe("Trigram Search", () => {
 
     test("respects streamIds access control", async () => {
       await withTestTransaction(pool, async (client) => {
-        // Only pass first stream ID - should not find other streams
         const results = await StreamRepository.searchByName(client, {
           archiveStatus: ["active"],
           workspaceId: testWorkspaceId,
           streamIds: [testStreamIds[0]],
-          query: "Project", // This exists but in testStreamIds[1]
+          query: "Project",
         })
 
         expect(results.every((s) => s.id === testStreamIds[0])).toBe(true)

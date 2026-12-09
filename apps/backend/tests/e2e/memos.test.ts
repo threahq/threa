@@ -70,7 +70,6 @@ describe("Memo Explorer E2E Tests", () => {
     await loginAs(client, testEmail("scope"), "Memo Scope")
     const workspace = await createWorkspace(client, `Memo Scope ${testRunId}`)
 
-    // A private scratchpad holds knowledge the owner can reach from anywhere...
     const scratchpad = await createScratchpad(client, workspace.id, "off")
     const privateMessage = await sendMessage(client, workspace.id, scratchpad.id, "Secret roadmap note")
     const scopedPhrase = `scratchpad secret ${testRunId}`
@@ -83,18 +82,14 @@ describe("Memo Explorer E2E Tests", () => {
       abstract: `This ${scopedPhrase} lives in a private scratchpad.`,
     })
 
-    // ...and a public channel is the stream we compose `/memo` from.
     const publicChannel = await createChannel(client, workspace.id, `memo-scope-${testRunId}`, "public")
 
-    // Without a composing stream (the memory explorer) the owner sees the memo.
     const explorerResponse = await client.post<MemoSearchApiResponse>(`/api/workspaces/${workspace.id}/memos/search`, {
       query: `"${scopedPhrase}"`,
     })
     expect(explorerResponse.status).toBe(200)
     expect(explorerResponse.data.results.map((result) => result.memo.id)).toContain(scratchpadMemoId)
 
-    // Anchoring to a public channel scopes to public content only, so the
-    // private-scratchpad memo is excluded — no leak into the shared stream.
     const scopedResponse = await client.post<MemoSearchApiResponse>(`/api/workspaces/${workspace.id}/memos/search`, {
       query: `"${scopedPhrase}"`,
       anchorStreamId: publicChannel.id,
@@ -135,5 +130,37 @@ describe("Memo Explorer E2E Tests", () => {
 
     const detailResponse = await outsiderClient.get(`/api/workspaces/${workspace.id}/memos/${hiddenMemoId}`)
     expect(detailResponse.status).toBe(404)
+  })
+
+  test("should return no memos from a private channel when a non-member anchors the search to it", async () => {
+    const ownerClient = new TestClient()
+    await loginAs(ownerClient, testEmail("anchor-owner"), "Anchor Owner")
+    const workspace = await createWorkspace(ownerClient, `Memo Anchor ${testRunId}`)
+    const privateChannel = await createChannel(ownerClient, workspace.id, `memo-anchor-${testRunId}`, "private")
+    const message = await sendMessage(ownerClient, workspace.id, privateChannel.id, "Board-only numbers")
+
+    const hiddenPhrase = `anchored private memo ${testRunId}`
+    await insertMemo({
+      pool,
+      workspaceId: workspace.id,
+      sourceMessageId: message.id,
+      participantIds: [message.authorId],
+      title: "Anchored hidden memo",
+      abstract: `This ${hiddenPhrase} must stay in the private channel.`,
+    })
+
+    const outsiderClient = new TestClient()
+    await loginAs(outsiderClient, testEmail("anchor-outsider"), "Anchor Outsider")
+    await joinWorkspace(outsiderClient, workspace.id)
+
+    const searchResponse = await outsiderClient.post<MemoSearchApiResponse>(
+      `/api/workspaces/${workspace.id}/memos/search`,
+      { query: `"${hiddenPhrase}"`, anchorStreamId: privateChannel.id }
+    )
+
+    expect({ status: searchResponse.status, results: searchResponse.data.results }).toEqual({
+      status: 200,
+      results: [],
+    })
   })
 })

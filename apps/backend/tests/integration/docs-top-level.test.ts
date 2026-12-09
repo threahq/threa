@@ -1,9 +1,3 @@
-/**
- * Top-level docs against the real schema (INV-68): a doc with no host is its own root, like a channel. It
- * takes its own visibility and members, people join to edit, and a move lifts a hosted doc out or nests a
- * top-level doc under a host, its section threads re-rooting with it (INV-62).
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import * as Y from "yjs"

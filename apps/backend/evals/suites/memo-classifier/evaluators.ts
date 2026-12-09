@@ -1,21 +1,12 @@
-/**
- * Memo Classifier Evaluators
- */
-
 import { MEMO_GEM_CONFIDENCE_FLOOR } from "@threahq/memory"
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { MemoClassifierOutput, MemoClassifierExpected } from "./types"
 
-/**
- * What production acts on: a worthy call below the confidence floor captures
- * nothing, and with existing memos neither does one that revises nothing.
- */
 function captures(output: MemoClassifierOutput): boolean {
   const revises = !output.input.existingMemos?.length || output.shouldReviseExisting
   return output.isKnowledgeWorthy && output.confidence >= MEMO_GEM_CONFIDENCE_FLOOR && revises
 }
 
-/** Core gate: did the classifier make the right knowledge-worthiness call? */
 export const worthinessEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
   name: "worthiness",
   evaluate: (output, expected): EvaluatorResult => {
@@ -37,7 +28,6 @@ export const worthinessEvaluator: Evaluator<MemoClassifierOutput, MemoClassifier
   },
 }
 
-/** Revision gate, asserted only when the case defines it. */
 export const revisionEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
   name: "revision",
   evaluate: (output, expected): EvaluatorResult => {
@@ -59,11 +49,6 @@ export const revisionEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierEx
   },
 }
 
-/**
- * Whether the conversation settles one of the stream's open action items,
- * asserted only when the case defines it. The classifier has already applied
- * its own floor, so the field is what production acts on.
- */
 export const settlesEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
   name: "settles",
   evaluate: (output, expected): EvaluatorResult => {
@@ -94,10 +79,6 @@ export const accuracyEvaluator: RunEvaluator<MemoClassifierOutput, MemoClassifie
   },
 }
 
-/**
- * The production failure mode this suite exists for: chatter classified as
- * knowledge. Measures how much of the not-worthy set leaks through.
- */
 export const garbageLeakRateEvaluator: RunEvaluator<MemoClassifierOutput, MemoClassifierExpected> = {
   name: "garbage-leak-rate",
   evaluate: (cases: CaseResult<MemoClassifierOutput, MemoClassifierExpected>[]): EvaluatorResult => {

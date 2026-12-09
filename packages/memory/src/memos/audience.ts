@@ -3,16 +3,6 @@ import { AuthoredByKinds } from "@threahq/types"
 import { composeSql, sql, type Querier } from "@threahq/backend-common"
 import type { MemoryQueryHost } from "../host"
 
-/**
- * Who reads a memo's content once it leaves the repository. Every source stream of an agent-authored
- * memo must be readable by the whole audience:
- * - `users`: each listed user reads it, resolving threads to their roots.
- * - `room`: everyone in the room reads it, so a source is the room's own root or open to the whole
- *   room. A `QueryConfig` correlates the room to an outer row.
- * - `streams`: a principal with a fixed readable set and unknown downstream readers (bot keys,
- *   sandbox sessions); a source or its root is in the set. `browses` is whether the principal
- *   counts as a browsing workspace reader.
- */
 export type MemoAudience =
   | { kind: "users"; userIds: readonly string[] }
   | { kind: "room"; roomStreamId: string | QueryConfig }
@@ -25,7 +15,6 @@ function allOf(conditions: readonly QueryConfig[]): QueryConfig {
   return conditions.reduce<QueryConfig>((all, condition) => composeSql`${all} AND ${condition}`, ALWAYS)
 }
 
-/** Whether every reader the audience stands for browses the workspace. */
 function audienceBrowsesSql(host: MemoryQueryHost, workspaceId: string, audience: MemoAudience): QueryConfig {
   switch (audience.kind) {
     case "users":
@@ -54,12 +43,10 @@ export async function audienceBrowses(
   return rows[0].browses
 }
 
-/** Whether the audience can read what an agent memo without recorded sources was written from: unknown, so only people who browse the workspace. */
 function legacyAgentMemoVisibleSql(host: MemoryQueryHost, workspaceId: string, audience: MemoAudience): QueryConfig {
   return audience.kind === "streams" ? NEVER : audienceBrowsesSql(host, workspaceId, audience)
 }
 
-/** Whether the audience reads the source stream `prov.id`, whose row is `ps` and its effective root `pr`; NULL when the stream is missing. */
 function sourceReadableSql(host: MemoryQueryHost, workspaceId: string, audience: MemoAudience): QueryConfig {
   switch (audience.kind) {
     case "users":
@@ -95,13 +82,6 @@ function audienceVisibleSql(
   )`
 }
 
-/**
- * True when every audience may read the memo `memoAlias` names (a trusted SQL alias, never user
- * input). Memos with no recorded sources are governed by their location unless an agent wrote them:
- * those are legacy and visible only where every reader browses the workspace. An agent memo that
- * `requires_browse` is likewise visible only where every reader browses, and a source that matches
- * no stream hides the memo. No audiences means no gate.
- */
 export function memoAudienceVisibleSql(
   host: MemoryQueryHost,
   workspaceId: string,

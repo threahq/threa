@@ -1,13 +1,3 @@
-/**
- * Test server module - starts the control-plane with test configuration.
- *
- * Sets environment variables for:
- * - Separate test database (threa_control_plane_test)
- * - Random available port
- * - Stub auth enabled
- * - Mock regional backend
- */
-
 import { createServer } from "http"
 import { Pool } from "pg"
 import { startMockRegionalBackend, type MockRegionalBackend } from "./mock-regional-backend"
@@ -52,7 +42,6 @@ async function cleanupStaleData(): Promise<void> {
       CASCADE
     `)
   } catch {
-    // Ignore errors if tables don't exist yet (first run before migrations)
   } finally {
     await testPool.end()
   }
@@ -81,10 +70,8 @@ export async function startTestServer(): Promise<TestServer> {
   const port = await findAvailablePort()
   const internalApiKey = "test-internal-key"
 
-  // Start mock regional backend before control-plane (it needs the URL)
   const mockRegionalBackend = await startMockRegionalBackend()
 
-  // Configure environment for test server
   process.env.FAST_SHUTDOWN = "true"
   process.env.DATABASE_URL =
     process.env.TEST_DATABASE_URL || "postgresql://threa:threa@localhost:5454/threa_control_plane_test"
@@ -98,10 +85,8 @@ export async function startTestServer(): Promise<TestServer> {
   process.env.AUTH_RATE_LIMIT_MAX = "10000"
   process.env.WAITLIST_RATE_LIMIT_MAX = "10000"
   process.env.WORKSPACE_CREATION_SKIP_INVITE = "true"
-  // Exercise the per-host redirectUri override code path in e2e tests.
   process.env.WORKOS_DEDICATED_REDIRECT_HOSTS = "admin.threa.io"
 
-  // Import and start the server (must be after env vars are set)
   const { startServer } = await import("../src/server")
   const instance = await startServer()
 

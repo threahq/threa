@@ -5,17 +5,10 @@ import { logger } from "../../lib/logger"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { WorkspaceRepository } from "./repository"
 
-/**
- * Mirrors a rename or icon change into the control-plane registry, which serves the workspace list
- * and what other workspaces see. Pushes the name and icon read now, not the event's, so retries and
- * out-of-order replays all converge on the latest state.
- */
 export class WorkspaceIdentitySyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly controlPlaneClient: ControlPlaneClient
 
   constructor(db: Pool, controlPlaneClient: ControlPlaneClient) {
-    // Retries for ~28 minutes, so a control-plane deploy or short outage doesn't dead-letter a change.
-    // The listenerId predates icons and is the persisted cursor key; renaming it would replay or skip events.
     super(db, { listenerId: "workspace-name-sync", maxRetries: 12, baseBackoffMs: 2_000 })
     this.controlPlaneClient = controlPlaneClient
   }

@@ -19,7 +19,6 @@ import {
 let fake: ReturnType<typeof startFakeMemoryService>
 
 beforeAll(() => {
-  // Earlier files in the same run leave a reset spy on global fetch; these tests talk to a real server.
   mock.restore()
   fake = startFakeMemoryService()
 })
@@ -122,7 +121,7 @@ test("messages sends the query and every flag to /search, dates as UTC instants"
   })
 })
 
-test("--mine asks /me for the caller and filters on that owner, from both bins", async () => {
+test("should ask /me for the caller and filter on that owner under the owner-filter API version when --mine is given, from both bins", async () => {
   const threaConfig = { ...fake.config, output: "text" as const }
   const exits = [
     (await memory(["list", "--mine"])).exitCode,
@@ -135,15 +134,15 @@ test("--mine asks /me for the caller and filters on that owner, from both bins",
   expect({
     exits,
     meCalls: fake.requests.filter((request) => request.path.endsWith("/me")).length,
-    bodies: searches.map((request) => request.body),
+    searches: searches.map(({ body, threaVersion }) => ({ body, threaVersion })),
   }).toEqual({
     exits: [0, 0, 0, 0],
     meCalls: 4,
-    bodies: [
-      { ownerUserId: "usr_ada" },
-      { query: "launch", ownerUserId: "usr_ada" },
-      { ownerUserId: "usr_ada" },
-      { ownerUserId: "usr_ada" },
+    searches: [
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { query: "launch", ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
+      { body: { ownerUserId: "usr_ada" }, threaVersion: "2026-12-06" },
     ],
   })
 })
@@ -304,7 +303,6 @@ test("both bins write a get --json larger than a pipe buffer to a pipe in full",
     THREA_WORKSPACE_ID: fake.config.workspaceId,
   }
   const piped = async (bin: string, argv: string[]) => {
-    // Through `cat`: a shell pipe holds 64 KiB, which Bun's own stdout pipe would hide.
     const proc = Bun.spawn(
       ["sh", "-c", '"$@" | cat', "sh", process.execPath, join(import.meta.dir, "..", bin), ...argv],
       {

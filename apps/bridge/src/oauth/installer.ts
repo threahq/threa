@@ -6,25 +6,15 @@ import { mirroredUserFromSlack } from "../mirror/users"
 import type { SlackClient } from "../slack/client"
 import { sealSlackToken, SlackTokenRepository } from "../slack/tokens"
 
-/**
- * Installs a Slack user's token once it is in hand, from the OAuth callback or `install:token`: refuses another
- * tenant's, and anyone memory would give no key (a guest, someone from another organization, a deactivated account),
- * then stores the sealed token and the team URL and enqueues that user's backfill, in one transaction.
- */
 export class SlackTokenInstaller {
   constructor(private readonly deps: { pool: Pool; slack: SlackClient; tenantId: string; tokenSecret: string }) {}
 
-  /** `installedTenantId` is the token's enterprise under Enterprise Grid, else its team. */
   assertTenant(installedTenantId: string | null | undefined): void {
     if (installedTenantId === this.deps.tenantId) return
     logger.warn({ installedTenantId }, "An install came from a Slack tenant this bridge does not serve")
     throw new HttpError("This bridge serves a different Slack workspace", { status: 403, code: "WRONG_TENANT" })
   }
 
-  /**
-   * A reinstall replaces the user's token and queues another backfill. `teamUrl` is `auth.test`'s `url`. Answers
-   * `not_eligible`, storing nothing, for someone memory gives no key.
-   */
   async install(params: {
     slackUserId: string
     token: string

@@ -6,15 +6,10 @@ import { cn } from "@/lib/utils"
 interface WorkspaceIconProps {
   workspaceId: string
   iconKey: string | null | undefined
-  /** Pixels; the icon occupies exactly this square in every state. */
   size: number
   className?: string
 }
 
-/**
- * The workspace's icon, or the Threa logo when it has none or the image fails.
- * While the image loads the square stays empty: the logo never shows first.
- */
 export function WorkspaceIcon({ workspaceId, iconKey, size, className }: WorkspaceIconProps) {
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const src = getWorkspaceIconUrl(workspaceId, iconKey, workspaceIconTileFor(size))

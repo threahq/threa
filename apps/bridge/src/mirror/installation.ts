@@ -32,11 +32,9 @@ export const SlackInstallationRepository = {
   },
 }
 
-/** The tenant's Slack URL (`https://<team>.slack.com/`), the base of every permalink. */
 export class InstallationMirror {
   constructor(private readonly deps: { pool: Pool; slack: SlackClient; tenantId: string }) {}
 
-  /** The stored URL, else `auth.test`'s with any installed token, stored for next time; null with no usable token. */
   async teamUrl(session: SlackTokenSession): Promise<string | null> {
     const stored = await SlackInstallationRepository.findTeamUrl(this.deps.pool, this.deps.tenantId)
     if (stored) return stored

@@ -2,10 +2,6 @@ import type { Querier } from "../../db"
 import { sql } from "../../db"
 import { MAX_DRAFTS_PER_USER, type DraftCommand, type JSONContent } from "@threahq/types"
 
-/**
- * `uniqueness_key` of a scratchpad promoted from a client draft. Keyed per
- * owner so two users' client-minted ids never collide.
- */
 export function draftStreamUniquenessKey(userId: string, draftId: string): string {
   return `draft:${userId}:${draftId}`
 }
@@ -48,35 +44,16 @@ export interface Draft {
   ciphertext: string | null
   envelope: unknown | null
   e2eVersion: number | null
-  /**
-   * Optimistic-concurrency version. Starts at 1; every accepted CAS update
-   * increments it. The client pushes the version its edit was based on as
-   * `expectedVersion`; on mismatch the service SPLITS (keeps this row, inserts
-   * a fresh draft for the incoming content) rather than overwriting.
-   */
   version: number
-  /**
-   * Per-push idempotency key. A lost ack makes the client retry the same
-   * upsert; matching this lets the service short-circuit to the existing row
-   * so the retry doesn't read as drift and spuriously split.
-   */
   lastClientWriteId: string | null
-  /**
-   * Set on tombstones only: the authoring device's write ids that the resolve
-   * or discard superseded. A late upsert whose write lineage matches is a push
-   * of already-sent/discarded content and is dropped instead of split into a
-   * live zombie.
-   */
   supersededWriteIds: string[] | null
   clientUpdatedAt: Date
-  /** Set while the draft is stashed; null = active. Synced verbatim, cleared on restore. */
   stashedAt: Date | null
   createdAt: Date
   updatedAt: Date
   deletedAt: Date | null
 }
 
-/** Full composer payload for an insert (initial create or split). */
 export interface InsertDraftParams {
   id: string
   workspaceId: string
@@ -96,18 +73,11 @@ export interface InsertDraftParams {
   lastClientWriteId: string
 }
 
-/** Full-replacement update of a draft's content (drafts are whole-state). */
 export interface CasUpdateDraftParams {
   workspaceId: string
   userId: string
   id: string
   expectedVersion: number
-  /**
-   * The incoming write id plus this device's superseded prior write ids. A row
-   * whose `last_client_write_id` is any of them was last written by THIS device
-   * with no other writer since, so updating in place is safe even when
-   * `expectedVersion` trails (the ack of the prior write was lost).
-   */
   ownWriteIds: string[]
   scope: string
   rootStreamId: string | null
@@ -120,7 +90,6 @@ export interface CasUpdateDraftParams {
   envelope: unknown | null
   e2eVersion: number | null
   clientUpdatedAt: Date
-  /** undefined = preserve the row's current value (field absent on the wire — legacy client). */
   stashedAt: Date | null | undefined
   lastClientWriteId: string
 }
@@ -159,12 +128,6 @@ function jsonbOrNull(value: unknown): string | null {
 }
 
 export const DraftsRepository = {
-  /**
-   * Insert a draft, doing nothing on a primary-key collision. Returns the new
-   * row when it landed, `null` when the id already existed — the service reads
-   * that null as "row exists, go resolve it (idempotent retry / CAS / split)".
-   * Split inserts pass a freshly minted id, so they always land.
-   */
   async insertIfAbsent(db: Querier, params: InsertDraftParams): Promise<Draft | null> {
     const result = await db.query<DraftRow>(sql`
       INSERT INTO drafts (
@@ -198,12 +161,6 @@ export const DraftsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Lock a draft row by (workspace, user, id) for the rest of the transaction.
-   * Does NOT filter `deleted_at`, so a resolved tombstone is still locked and
-   * visible — the service serializes concurrent upserts on the same id and
-   * decides update-vs-split against a stable snapshot.
-   */
   async findByIdForUpdate(db: Querier, workspaceId: string, userId: string, id: string): Promise<Draft | null> {
     const result = await db.query<DraftRow>(sql`
       SELECT ${sql.raw(COLUMNS)}
@@ -214,18 +171,6 @@ export const DraftsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Optimistic-concurrency update (INV-20). Replaces the whole composer payload
-   * — a draft is full state, so a cleared field (removed attachment, emptied
-   * command) is honored rather than COALESCE-preserved. The CAS in the WHERE
-   * accepts either a `version` match or a row whose last accepted write is one
-   * of the caller's own (`ownWriteIds`): a lost ack leaves `expectedVersion`
-   * trailing, but if no other device wrote since, updating in place is exactly
-   * "update the one that is live" — splitting there would mint a same-device
-   * duplicate. Rejects otherwise (genuine drift); the service splits on a null
-   * return. The `deleted_at IS NULL` guard keeps a resolved tombstone from
-   * being revived through this path.
-   */
   async casUpdate(db: Querier, params: CasUpdateDraftParams): Promise<Draft | null> {
     const ownWriteIds = params.ownWriteIds
     const result = await db.query<DraftRow>(sql`
@@ -256,16 +201,6 @@ export const DraftsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * CAS soft-delete for resolve-on-send. Tombstones the row when `version` still
-   * matches, or when its last write id is one this device already superseded by
-   * sending the message. Unrelated drift survives as a stash entry instead of
-   * being collaterally destroyed. The superseded write ids are PERSISTED on the
-   * tombstone so a write from that lineage landing after this resolve (an
-   * in-flight push the client had already given up on) is dropped by the upsert
-   * path instead of split into a live zombie of sent content. Returns the
-   * tombstoned row on success, `null` on version drift.
-   */
   async softDeleteCas(
     db: Querier,
     params: {
@@ -294,15 +229,6 @@ export const DraftsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Merge write ids into an EXISTING tombstone's `superseded_write_ids`. Covers
-   * the second-tombstoner: when a resolve/discard loses the race (the row is
-   * already tombstoned, so `softDelete` / `softDeleteCas` no-op), its superseded
-   * lineage must still land on the tombstone — otherwise that device's own
-   * late-landing push has a lineage the tombstone doesn't know and splits into
-   * a zombie. Locks the row, merges + dedupes in code (INV-20: read is under
-   * FOR UPDATE), caps the stored set. No-op on live/absent rows.
-   */
   async mergeTombstoneSupersededWriteIds(
     db: Querier,
     params: { workspaceId: string; userId: string; id: string; supersededWriteIds: string[] }
@@ -331,23 +257,6 @@ export const DraftsRepository = {
     `)
   },
 
-  /**
-   * Re-scope every live draft from `fromScope` to `toScope` (thread re-pointing).
-   * When a not-yet-threaded message is converted to a thread, its reply drafts
-   * must follow the message into the new thread stream so they keep roaming.
-   *
-   * Multi-user by design (no `user_id` filter): a shared `thread:{messageId}`
-   * scope can hold reply drafts from several authors, and every owner's draft
-   * follows the message — drafts stay private (each is delivered only to its own
-   * `user:{userId}` room by the caller). Set-based single UPDATE (INV-56), no
-   * select-then-write (INV-20).
-   *
-   * Bumps `version` so the client's drift-aware apply accepts the new scope: a
-   * clean local row sees `version > baseVersion` and adopts it, while a row with
-   * unpushed edits ignores the echo and its queued push splits CAS-safely
-   * (expectedVersion now trails the server). Returns the re-scoped rows so the
-   * caller can emit one `draft:upserted` per owner.
-   */
   async rescopeByScope(
     db: Querier,
     params: { workspaceId: string; fromScope: string; toScope: string; rootStreamId: string | null }
@@ -366,16 +275,6 @@ export const DraftsRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Unconditional soft-delete for explicit discard and resolve-on-send of a
-   * never-confirmed draft (no CAS). Plants a negative tombstone when the id has
-   * not been seen yet, so a delete that reaches the server before the draft's
-   * first insert still wins the race. Like `softDeleteCas`, the discarding
-   * device's superseded write ids are persisted on the tombstone so its own
-   * late-landing push is dropped rather than split into a zombie. Returns the
-   * row when this call tombstoned it (live row transitioned, or negative marker
-   * inserted) and `null` when the row was already tombstoned.
-   */
   async softDelete(
     db: Querier,
     workspaceId: string,
@@ -400,16 +299,6 @@ export const DraftsRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * One owner's live drafts under a scope prefix, most recently edited first.
-   * The aside agent reads its own aside's drafts this way
-   * (`asideDraftScopePrefix`), so the cap is a prompt-size bound, not a
-   * pagination story: an aside holds a handful of drafts and the caller says
-   * how many of them it can afford to render.
-   *
-   * `starts_with` rather than `LIKE`: prefixed ids carry `_`, which LIKE reads
-   * as a single-character wildcard.
-   */
   async listByScopePrefix(
     db: Querier,
     params: { workspaceId: string; userId: string; scopePrefix: string; limit: number }
@@ -427,16 +316,6 @@ export const DraftsRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Bootstrap list for a user — every live draft, newest edit first. Powers the
-   * stash and the cross-device seed (INV-53). Tombstones are excluded; cleanup
-   * of old tombstones is out of scope for v1.
-   *
-   * The personal stash is a naturally bounded set, so this is a full read rather
-   * than a paginated one — but it carries a defensive `MAX_DRAFTS_PER_USER` cap
-   * so a pathological account can never return an unbounded result set on every
-   * bootstrap. Newest-first means the cap, if ever hit, keeps the freshest drafts.
-   */
   async listByUser(db: Querier, workspaceId: string, userId: string): Promise<Draft[]> {
     const result = await db.query<DraftRow>(sql`
       SELECT ${sql.raw(COLUMNS)}

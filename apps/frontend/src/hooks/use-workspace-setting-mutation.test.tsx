@@ -28,7 +28,6 @@ describe("useWorkspaceSettingMutation", () => {
   it("rolls back only its own key when a sibling setting changed mid-flight", async () => {
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     seed(queryClient, { billingTimezone: "UTC", maxPendingFollowUps: 10 })
-    // Held open so the sibling's change can land while this save is in flight.
     let fail: (e: Error) => void = () => {}
     vi.spyOn(workspaceSettingsApi, "update").mockReturnValue(
       new Promise((_resolve, reject) => {
@@ -42,20 +41,16 @@ describe("useWorkspaceSettingMutation", () => {
     result.current.mutate("Asia/Tokyo")
     await waitFor(() => expect(readSettings(queryClient).billingTimezone).toBe("Asia/Tokyo"))
 
-    // A concurrent admin's edit to a different key lands while our save is in flight.
     seed(queryClient, { billingTimezone: "Asia/Tokyo", maxPendingFollowUps: 25 })
     fail(new Error("nope"))
 
     await waitFor(() => expect(readSettings(queryClient).billingTimezone).toBe("UTC"))
-    // A whole-object restore would have dragged this back to 10.
     expect(readSettings(queryClient).maxPendingFollowUps).toBe(25)
   })
 
   it("takes only its own key from the response, leaving a sibling's in-flight value alone", async () => {
     const queryClient = new QueryClient()
     seed(queryClient, { billingTimezone: "UTC", maxPendingFollowUps: 10 })
-    // The server's view is authoritative for committed state, but a sibling
-    // mutation still in flight is not in it yet.
     vi.spyOn(workspaceSettingsApi, "update").mockResolvedValue({
       billingTimezone: "Asia/Tokyo",
       maxPendingFollowUps: 10,

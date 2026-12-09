@@ -148,7 +148,6 @@ describe("NotificationsSettings Send test", () => {
         attempted: 3,
         accepted: 1,
         failed: 2,
-        // Differs from `accepted` so the summary proves which field drives it.
         delivered: 3,
         devices: [
           {
@@ -187,7 +186,6 @@ describe("NotificationsSettings Send test", () => {
         "Safari on iPhoneCouldn't reach push service",
       ])
       expect(within(rows[0]!).getByText("This device")).toBeInTheDocument()
-      // Replay masks text but would still record each row's structure and tone icon.
       expect(screen.getByRole("list").closest(".ph-no-capture")).toContainElement(
         screen.getByText("Accepted by push service on 1 of 3 devices.")
       )
@@ -393,7 +391,6 @@ describe("NotificationsSettings Send test device reports", () => {
 
       await sendTest()
       const beforeSuspension = rows()
-      // Frozen: the wall clock runs on, the pending poll timer does not.
       vi.setSystemTime(Date.now() + SUSPENDED_MS)
       await flush(2_000)
       const resumed = { rows: rows(), polls: get.mock.calls.length, catchUp: catchUpOptions(get.mock.calls) }

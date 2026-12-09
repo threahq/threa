@@ -108,7 +108,6 @@ describe("createPersonaAgentWorker", () => {
     }
 
     it("enqueues an episode-summary job when a completed session replied", async () => {
-      // No unseen messages, so the follow-up nudge stays out of the way.
       const unseen = spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
       const send = mock((_q: unknown, _d: unknown) => Promise.resolve("queue_1"))
       const worker = createPersonaAgentWorker({

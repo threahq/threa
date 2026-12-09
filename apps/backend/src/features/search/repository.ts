@@ -8,9 +8,9 @@ import type { AgentAccessSpec } from "../agents"
 export interface GetAccessibleStreamsParams {
   workspaceId: string
   userId: string
-  userIds?: string[] // Can mix user IDs and persona IDs; prefix distinguishes
+  userIds?: string[]
   streamTypes?: StreamType[]
-  archiveStatus?: ArchiveStatus[] // ["active"] = active only, ["archived"] = archived only, ["active", "archived"] = all
+  archiveStatus?: ArchiveStatus[]
 }
 
 function getValidatedUserIntersectionUserIds(userIds: string[]): [string, string] {
@@ -23,24 +23,6 @@ function getValidatedUserIntersectionUserIds(userIds: string[]): [string, string
 }
 
 export const SearchRepository = {
-  /**
-   * Get stream IDs that a user can access, optionally filtered by required participants.
-   * Combines access control + participant filtering in ONE query.
-   *
-   * Access: the effective root (a thread resolves to its root) is readable
-   * without membership, or the user is a member of it (INV-62).
-   *
-   * Participant filtering (AND logic):
-   * - If userIds provided, stream must have ALL specified participants
-   * - Participants can be users (stream_members) or personas (stream_persona_participants)
-   * - Threads carry no member rows (INV-62), so a thread qualifies when its
-   *   root stream has all specified participants
-   *
-   * Archive status:
-   * - ["active"] (default) → only non-archived streams
-   * - ["archived"] → only archived streams
-   * - ["active", "archived"] → all streams
-   */
   async getAccessibleStreamsWithMembers(db: Querier, params: GetAccessibleStreamsParams): Promise<string[]> {
     const { workspaceId, userId, userIds, streamTypes, archiveStatus } = params
     const hasParticipantFilter = userIds && userIds.length > 0
@@ -60,7 +42,6 @@ export const SearchRepository = {
       return result.rows.map((r) => r.id)
     }
 
-    // With participant filter: combined query using UNION for users + personas
     const result = await db.query<{ id: string }>(composeSql`
       WITH accessible AS (
         SELECT s.id, s.root_stream_id
@@ -92,16 +73,6 @@ export const SearchRepository = {
     return result.rows.map((r) => r.id)
   },
 
-  /**
-   * Get public stream IDs in a workspace.
-   * Used by bot access.
-   *
-   * Openness is the ROOT's visibility (INV-62): threads copy the root's
-   * visibility at creation and are never re-synced, so a thread's own row can
-   * say "public" long after its root went private — trusting it leaked those
-   * threads into agent research and bot scopes. `public` and `guest_public`
-   * both count: a bot has no role to lack browse with.
-   */
   async getPublicStreams(
     db: Querier,
     workspaceId: string,
@@ -122,12 +93,6 @@ export const SearchRepository = {
     return result.rows.map((r) => r.id)
   },
 
-  /**
-   * Get the stream IDs every reader of `roomStreamId`'s room can read: the room's own tree (none
-   * when the room has no root row) plus what `roomReadableWithoutMembershipSql` lets through, unless
-   * another workspace reads the room (`roomSharedSql`). Used by agent access control: an agent answers to everyone in its room (INV-62: the root's
-   * visibility decides).
-   */
   async getRoomReadableStreams(db: Querier, workspaceId: string, roomStreamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(composeSql`
       SELECT s.id FROM streams s
@@ -143,11 +108,6 @@ export const SearchRepository = {
     return result.rows.map((r) => r.id)
   },
 
-  /**
-   * Expand stream IDs to include their thread descendants, scoped to the
-   * workspace. Used by the `in:` filter so "in this stream" covers replies
-   * living in thread streams under it.
-   */
   async expandStreamIdsWithThreads(db: Querier, workspaceId: string, streamIds: string[]): Promise<string[]> {
     if (streamIds.length === 0) {
       return []
@@ -162,19 +122,6 @@ export const SearchRepository = {
     return result.rows.map((r) => r.id)
   },
 
-  /**
-   * Get accessible streams for an agent based on its access spec.
-   *
-   * Unlike getAccessibleStreamsWithMembers (which determines what a USER can access),
-   * this determines what an AGENT can access based on invocation context.
-   *
-   * Access specs:
-   * - user_full_access: Everything the specified user can access
-   * - room_readable: Streams every reader of the room can read
-   * - user_intersection: Streams all specified users can access (for DMs)
-   *
-   * The agent set ignores archive state: archiving blocks writes, never reads.
-   */
   async getAccessibleStreamsForAgent(db: Querier, spec: AgentAccessSpec, workspaceId: string): Promise<string[]> {
     switch (spec.type) {
       case "user_full_access":

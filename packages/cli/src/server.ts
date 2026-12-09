@@ -56,7 +56,6 @@ const INSTRUCTIONS =
   "so rather than returning the placeholder the server stores."
 
 export interface ThreaMcpServerDeps {
-  /** Injectable so tests point the persistent claim-token store at a temp file. */
   tokenStore?: TokenStore
 }
 
@@ -69,8 +68,6 @@ export function createThreaMcpServer(config: ThreaConfig, deps: ThreaMcpServerDe
   })
   const resolver = new RefResolver({ client })
   const tokenStore = deps.tokenStore ?? new TokenStore()
-  // Resolves a key only once a sealed stream actually turns up, so a plaintext
-  // workspace never touches a key store.
   const sealed = sealedStreams({
     client,
     config,

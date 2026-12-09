@@ -3,12 +3,6 @@ import { AgentStepTypes, type TraceSource } from "@threahq/types"
 import { createSessionTraceProjector } from "./session-trace-sink"
 import type { ActiveStep, SessionTrace } from "../trace-emitter"
 
-/**
- * Lightweight stub for SessionTrace. Tracks calls to startStep, emitSubstep,
- * and the per-step complete/updateSubsteps methods so tests can assert on the
- * shared TraceProjector's tool:start → tool:progress → tool:complete flow as
- * it lands through the plaintext sink.
- */
 function createTraceStub() {
   const emitSubstep = mock((_params: { stepType: string; substep: string }) => {})
   const activeStepRegistry: Array<{
@@ -43,7 +37,6 @@ describe("session trace projector tool:progress handling", () => {
     const { trace, emitSubstep } = createTraceStub()
     const projector = createSessionTraceProjector(trace)
 
-    // Must create the step first via tool:start
     await projector.handle({
       type: "tool:start",
       toolCallId: "tc_1",
@@ -84,7 +77,6 @@ describe("session trace projector tool:start → progress → complete caching",
     expect(startStep).toHaveBeenCalledTimes(1)
     expect(startStep).toHaveBeenCalledWith({ stepType: AgentStepTypes.WORKSPACE_SEARCH })
 
-    // tool:complete should finalise the cached step (not create a second one)
     await projector.handle({
       type: "tool:complete",
       toolCallId: "tc_1",
@@ -98,7 +90,6 @@ describe("session trace projector tool:start → progress → complete caching",
       },
     })
 
-    // Still only one startStep call — the cached one was finalised
     expect(startStep).toHaveBeenCalledTimes(1)
     expect(activeStepRegistry).toHaveLength(1)
     expect(activeStepRegistry[0]!.complete).toHaveBeenCalledTimes(1)
@@ -124,7 +115,6 @@ describe("session trace projector tool:start → progress → complete caching",
       durationMs: 50,
     })
 
-    // Cached step was finalised — no second startStep
     expect(startStep).toHaveBeenCalledTimes(1)
     expect(activeStepRegistry[0]!.complete).toHaveBeenCalledTimes(1)
     const args = activeStepRegistry[0]!.complete.mock.calls[0]?.[0] as { content?: string }

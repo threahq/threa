@@ -1,11 +1,3 @@
-/**
- * Renaming a workspace against the real server and schema: only admins may, the name follows the
- * creation rule, the new name persists with its broadcast event, and the control-plane mirror
- * pushes the current name rather than the one an older event carried.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/workspace-rename.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { type Workspace } from "@threahq/types"

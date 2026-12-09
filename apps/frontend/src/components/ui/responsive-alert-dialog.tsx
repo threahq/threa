@@ -23,8 +23,6 @@ import {
 import { Button } from "./button"
 import { cn } from "@/lib/utils"
 
-// ── Root ────────────────────────────────────────────────────────────────
-
 interface ResponsiveAlertDialogProps {
   children?: React.ReactNode
   open?: boolean
@@ -34,14 +32,10 @@ interface ResponsiveAlertDialogProps {
 function ResponsiveAlertDialog({ children, ...props }: ResponsiveAlertDialogProps) {
   const isMobile = useIsMobile()
 
-  // Share the decision via context so the content and sub-parts can never
-  // disagree with the root mid-resize (see responsive-mode.tsx).
   const root = isMobile ? <Drawer {...props}>{children}</Drawer> : <AlertDialog {...props}>{children}</AlertDialog>
 
   return <ResponsiveModeProvider isMobile={isMobile}>{root}</ResponsiveModeProvider>
 }
-
-// ── Content ─────────────────────────────────────────────────────────────
 
 const ResponsiveAlertDialogContent = React.forwardRef<
   HTMLDivElement,
@@ -50,7 +44,6 @@ const ResponsiveAlertDialogContent = React.forwardRef<
   const isMobile = useResponsiveMode()
 
   if (isMobile) {
-    // DrawerContent already renders its own Portal + Overlay internally
     return (
       <DrawerContent
         ref={ref}
@@ -70,8 +63,6 @@ const ResponsiveAlertDialogContent = React.forwardRef<
 })
 ResponsiveAlertDialogContent.displayName = "ResponsiveAlertDialogContent"
 
-// ── Header ──────────────────────────────────────────────────────────────
-
 function ResponsiveAlertDialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const isMobile = useResponsiveMode()
 
@@ -83,8 +74,6 @@ function ResponsiveAlertDialogHeader({ className, ...props }: React.HTMLAttribut
 }
 ResponsiveAlertDialogHeader.displayName = "ResponsiveAlertDialogHeader"
 
-// ── Footer ──────────────────────────────────────────────────────────────
-
 function ResponsiveAlertDialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const isMobile = useResponsiveMode()
 
@@ -95,8 +84,6 @@ function ResponsiveAlertDialogFooter({ className, ...props }: React.HTMLAttribut
   return <AlertDialogFooter className={className} {...props} />
 }
 ResponsiveAlertDialogFooter.displayName = "ResponsiveAlertDialogFooter"
-
-// ── Title ───────────────────────────────────────────────────────────────
 
 const ResponsiveAlertDialogTitle = React.forwardRef<
   HTMLHeadingElement,
@@ -112,8 +99,6 @@ const ResponsiveAlertDialogTitle = React.forwardRef<
 })
 ResponsiveAlertDialogTitle.displayName = "ResponsiveAlertDialogTitle"
 
-// ── Description ─────────────────────────────────────────────────────────
-
 const ResponsiveAlertDialogDescription = React.forwardRef<
   HTMLParagraphElement,
   React.ComponentPropsWithoutRef<typeof AlertDialogDescription>
@@ -127,8 +112,6 @@ const ResponsiveAlertDialogDescription = React.forwardRef<
   return <AlertDialogDescription ref={ref} className={className} {...props} />
 })
 ResponsiveAlertDialogDescription.displayName = "ResponsiveAlertDialogDescription"
-
-// ── Action (confirm button) ─────────────────────────────────────────────
 
 const ResponsiveAlertDialogAction = React.forwardRef<
   HTMLButtonElement,
@@ -159,8 +142,6 @@ const ResponsiveAlertDialogAction = React.forwardRef<
 })
 ResponsiveAlertDialogAction.displayName = "ResponsiveAlertDialogAction"
 
-// ── Cancel (dismiss button) ─────────────────────────────────────────────
-
 const ResponsiveAlertDialogCancel = React.forwardRef<
   HTMLButtonElement,
   React.ComponentPropsWithoutRef<typeof AlertDialogCancel>
@@ -178,8 +159,6 @@ const ResponsiveAlertDialogCancel = React.forwardRef<
   return <AlertDialogCancel ref={ref} className={className} {...props} />
 })
 ResponsiveAlertDialogCancel.displayName = "ResponsiveAlertDialogCancel"
-
-// ── Exports ─────────────────────────────────────────────────────────────
 
 export {
   ResponsiveAlertDialog,

@@ -72,7 +72,6 @@ import {
   ConversationIntents,
   ProcessingStatuses,
   StreamTypes,
-  Visibilities,
   THREAD_ANCHORABLE_EVENT_TYPES,
   draftStreamScope,
   draftThreadScope,
@@ -99,57 +98,18 @@ export interface MessageCreatedPayload {
   messageId: string
   contentJson: JSONContent
   contentMarkdown: string
-  /**
-   * The revision `contentJson` is. `1` on emission; bootstrap enrichment
-   * overlays the projection's current value alongside the edited body, so a
-   * reference pinned from a rendered row pins what the viewer actually saw.
-   */
   revision: number
   attachments?: AttachmentSummary[]
   sources?: SourceItem[]
   sessionId?: string
-  /** Client-generated ID for deterministic optimistic→real event dedup on the frontend */
   clientMessageId?: string
-  /** Present when the message was sent through the API with a user or bot key: "api_key:<id>" */
   sentVia?: string
-  /** External references attached by the sender (string->string). Omitted when empty. */
   metadata?: Record<string, string>
-  /**
-   * The conversation this message declared at send time via an `existing`
-   * directive (a board/panel reply, or a future "reply in conversation" action).
-   * Lets the flat-timeline provenance chip render membership the instant the message
-   * arrives, without waiting for the async conversation list to load. Only the
-   * id is carried (messaging stays decoupled from conversation internals — no
-   * topic read here); the frontend resolves the topic label from the same-root
-   * conversation list the timeline already loads. Absent for `new`/thread-from-
-   * message declarations (a fresh topic is chip-less) and for messages the async
-   * extractor classifies later (Mechanism A's membership map still covers those).
-   */
   declaredConversationId?: string
-  /**
-   * Populated at bootstrap enrichment time when this message has at least one
-   * non-deleted reply. Not present on initial `message_created` emission (the
-   * outbox path carries no replies yet).
-   */
   threadSummary?: ThreadSummary
-  /**
-   * Set on messages originating in an E2E stream. When present,
-   * `contentJson` / `contentMarkdown` are placeholder values and consumers
-   * must decrypt the ciphertext via the matching recipient envelope entry to
-   * recover the real payload. Plaintext consumers (outbox handlers, search
-   * indexer) gate on `e2eStreams.isE2eStream` and short-circuit; the
-   * frontend branches on the presence of `ciphertext` to drive the decrypt.
-   */
   ciphertext?: string
   envelope?: unknown
   e2eVersion?: number
-  /**
-   * Card content for the memos this body references, so each embed card renders
-   * complete on its first frame instead of fetching (INV-21, and the rule it
-   * serves: content may change only when the memo changed). Omitted when the
-   * body cites none. Ids the room can't uniformly read are absent — those cards
-   * render the reference's own label and stay there.
-   */
   memoEmbeds?: MemoEmbedSummary[]
 }
 
@@ -157,14 +117,7 @@ export interface MessageEditedPayload {
   messageId: string
   contentJson: JSONContent
   contentMarkdown: string
-  /** The revision this edit produced (the pre-edit revision + 1). */
   revision: number
-  /**
-   * Always present, empty array included — unlike the create payload. The client
-   * applies an edit by spreading it over the stored payload, so an omitted key
-   * would leave the pre-edit summaries in place: a removed reference would keep
-   * its card content, and one swapped for another would show the wrong memo.
-   */
   memoEmbeds: MemoEmbedSummary[]
 }
 
@@ -181,11 +134,6 @@ export interface ReactionPayload {
 export interface CreateMessageParams {
   workspaceId: string
   streamId: string
-  /**
-   * Optional server-minted message id. Used by the enclave reply path, which
-   * must know the id before sealing (the SSK envelope's AAD binds to it).
-   * Omit for normal sends — a fresh id is generated.
-   */
   id?: string
   authorId: string
   authorType: AuthorType
@@ -194,48 +142,13 @@ export interface CreateMessageParams {
   attachmentIds?: string[]
   sources?: SourceItem[]
   sessionId?: string
-  /** Client-generated idempotency key to prevent duplicate sends on retry */
   clientMessageId?: string
-  /** Indicator for messages sent via API (e.g. "api" for user-scoped keys) */
   sentVia?: string
-  /** External references (string->string) attached to the message. Reserved prefix: `threa.*`. */
   metadata?: Record<string, string>
-  /**
-   * Declares the message's conversation, assigned synchronously in this send's
-   * transaction by the injected {@link ConversationAssigner} (the extractor then
-   * leaves it locked). Omit to let the async extractor infer the conversation.
-   */
   conversation?: ConversationDirective
-  /**
-   * Present when the sharer has acknowledged a privacy warning in the
-   * share modal. Backend still independently verifies whether the share
-   * crosses a privacy boundary before consulting this flag.
-   */
   confirmedPrivacyWarning?: boolean
-  /** Scheduled fire: pre-consented share sources; an exposing share outside the set, or one the author can't read, sends unrecorded instead of 409/400. */
   consentedShareSourceIds?: ReadonlySet<string>
-  /**
-   * Pre-computed access scope used to authorize inline-attachment
-   * references and cross-stream share/quote pointers. When omitted, the
-   * gate falls back to membership lookups keyed by `authorId`, which is
-   * correct for user-authored messages.
-   *
-   * Persona-authored messages MUST set this to the agent's
-   * `accessibleStreamIds` from `AgentAccessSpec` — *not* the invoking
-   * user's full reach. The spec is scope-restricted: from a channel the
-   * agent sees what every reader of the room can read, from a DM only the
-   * participants' intersection, etc.
-   * Using the user's full access would let agents resurface attachments
-   * the user never could have surfaced from this scope.
-   */
   accessibleStreamIds?: string[]
-  /**
-   * Set on messages bound for an E2E stream. Caller must have
-   * already verified that the target stream is E2E (the messaging handler
-   * does this via `E2eStreamsRepository.isE2eStream`); when present,
-   * `contentJson` / `contentMarkdown` are placeholder values and the
-   * canonical payload is the ciphertext + envelope blob below.
-   */
   ciphertext?: Buffer
   envelope?: unknown
   e2eVersion?: number
@@ -249,20 +162,8 @@ export interface EditMessageParams {
   contentMarkdown: string
   actorId: string
   actorType?: AuthorType
-  /**
-   * Inline-attachment ids referenced from the new content. Required to keep
-   * `attachment_references` in sync with `contentJson` (INV-7) — without this,
-   * an edit that adds or removes an `attachment:` link leaves the projection
-   * stale and download authorization stops matching the persisted body.
-   * Callers derive this from `contentJson` via
-   * `collectAttachmentReferenceIds`. Fresh uploads on edit are NOT supported
-   * — pass references only (`messageId !== null`); a fresh-upload id will
-   * fail the validation here loudly.
-   */
   attachmentIds?: string[]
-  /** Same semantics as `CreateMessageParams.confirmedPrivacyWarning`. */
   confirmedPrivacyWarning?: boolean
-  /** Same semantics as `CreateMessageParams.accessibleStreamIds`. */
   accessibleStreamIds?: string[]
 }
 
@@ -280,19 +181,11 @@ export interface AddReactionParams {
   streamId: string
   emoji: string
   userId: string
-  /**
-   * Actor type of the reactor. Defaults to "user" for human reactions sent
-   * through the HTTP API. Persona-authored reactions (the agent's
-   * `react_to_message` tool) pass "persona" so the stream event, outbox
-   * payload, and downstream activity/emoji handlers attribute the reaction
-   * correctly instead of treating the persona id as a workspace user.
-   */
   actorType?: AuthorType
 }
 
 export interface ReactionResult {
   message: Message
-  /** Stream sequence of the inserted reaction event; null when the reaction was already in that state. */
   sequence: bigint | null
 }
 
@@ -302,7 +195,6 @@ export interface RemoveReactionParams {
   streamId: string
   emoji: string
   userId: string
-  /** Same semantics as `AddReactionParams.actorType`. */
   actorType?: AuthorType
 }
 
@@ -331,16 +223,11 @@ export interface MoveMessagesToThreadResult {
   thread: import("../streams").Stream
   events: WireStreamEvent[]
   removedEventIds: string[]
-  /** The `messages:moved` tombstone inserted into the SOURCE stream. */
   sourceTombstoneEvent: WireStreamEvent
 }
 
 const MOVE_MESSAGES_TO_THREAD_OPERATION = "messages.move_to_thread"
 
-/**
- * A move re-sequences messages into another stream, which a partner's copy of
- * a shared channel cannot follow, so neither side of a share moves messages.
- */
 async function assertNotShared(client: PoolClient, workspaceId: string, stream: Stream): Promise<void> {
   const rootStreamId = stream.rootStreamId ?? stream.id
   const shared =
@@ -351,13 +238,6 @@ async function assertNotShared(client: PoolClient, workspaceId: string, stream: 
   }
 }
 
-/**
- * Cap each moved-message content excerpt embedded in a `messages:moved`
- * payload. Long messages are truncated server-side so the wire size is
- * bounded for big moves; the drill-in drawer shows a one-liner per
- * message anyway. We append `…` only when truncation actually happened
- * to avoid lying about completeness on already-short messages.
- */
 const MOVED_MESSAGE_PREVIEW_CHAR_CAP = 200
 
 function invalidAttachmentIds(reason: string): HttpError {
@@ -393,25 +273,12 @@ function payloadsEqual(left: Record<string, unknown>, right: Record<string, unkn
   return stableStringify(left) === stableStringify(right)
 }
 
-/** Sentinel thrown when ON CONFLICT DO NOTHING suppresses a duplicate messages INSERT.
- *  Carries the existing message so the caller can return it after the txn rolls back. */
 class DuplicateMessageError extends Error {
   constructor(readonly existingMessage: Message) {
     super("Duplicate clientMessageId detected via ON CONFLICT")
   }
 }
 
-/**
- * INV-E1: an E2E stream must carry a *complete* E2E payload (ciphertext +
- * envelope + e2eVersion), and a plaintext stream must carry none of them.
- * Either mismatch would persist a row that violates the encryption guarantee —
- * including a half-formed sealed row (ciphertext with no envelope is
- * undecryptable). The messaging create handler's Zod schema already requires
- * the three together; this sink backstops every other caller (scheduled-message
- * worker, public-API bot completion, future adapters) that bypasses it. Throws
- * the same error codes/copy the handler uses so the wire contract is identical
- * wherever the check fires.
- */
 function assertE2eContentMatch(params: {
   streamIsE2e: boolean
   ciphertext?: Buffer
@@ -423,7 +290,6 @@ function assertE2eContentMatch(params: {
   const hasE2eVersion = params.e2eVersion !== undefined
   const hasAnyE2ePayload = hasCiphertext || hasEnvelope || hasE2eVersion
 
-  // E2E stream: the full triple, or nothing valid. Plaintext stream: no E2E payload at all.
   if (params.streamIsE2e && hasCiphertext && hasEnvelope && hasE2eVersion) return
   if (!params.streamIsE2e && !hasAnyE2ePayload) return
 
@@ -438,39 +304,18 @@ function assertE2eContentMatch(params: {
   )
 }
 
-/**
- * Synchronous conversation assignment for a declared message, run inside the
- * send transaction. Implemented by the conversations feature and injected here
- * so messaging stays decoupled from conversation internals (the message just
- * carries a {@link ConversationDirective}; the assigner owns the conversation
- * row + its outbox events). Invoked only when a send declares a directive.
- */
 export interface ConversationAssigner {
-  /** Assigns the message to its declared conversation and returns that
-   *  conversation's id — minted (a `new` post) or joined (`existing`,
-   *  `threadFromMessage`, `newSubtopic`) — so the caller can surface it on the
-   *  send response for an optimistic board card. */
   assignInTransaction(
     client: PoolClient,
     params: {
       workspaceId: string
       message: Message
       directive: ConversationDirective
-      /** The send's stream, when the caller already holds it — a mint reads it to
-       *  record the parent of a card-anchored thread, and re-reading here would
-       *  add a query to every declared send. */
       stream?: Stream | null
-      /** Human who initiated this explicit structural assignment. */
       initiatingUserId?: string
     }
   ): Promise<string>
 
-  /** Attaches an UNDECLARED message so board viewers see it before the
-   *  debounced extractor runs: a user's reply in a message-anchored thread is
-   *  placed for good (minting when the thread has no conversation yet), anything
-   *  else extraction clusters joins a cheap candidate, marked settling. Returns
-   *  null when nothing suitable exists (the async pass assigns later) or the
-   *  send gets no send-time placement. */
   attachUndeclaredInTransaction(
     client: PoolClient,
     params: {
@@ -483,12 +328,6 @@ export interface ConversationAssigner {
   ): Promise<string | null>
 }
 
-/**
- * Only a thread's messages are replies on its anchor. An aside is anchored the
- * same way (`parentStreamId` + `parentAnchorId`) but is private to its creator:
- * bumping the anchor's reply stats or emitting `thread:updated` for it would
- * hand the host message the aside as its thread.
- */
 export function isThreadReplyStream(
   stream: { type: string; parentStreamId: string | null; parentAnchorId?: string | null } | null | undefined
 ): stream is { type: string; parentStreamId: string; parentAnchorId: string } {
@@ -502,18 +341,6 @@ export class EventService {
     private now: () => Date = () => new Date()
   ) {}
 
-  /**
-   * Emit the projection patch(es) for a thread whose reply stats just changed.
-   * The thread IS the stream its replies land in, so `threadStream` carries the
-   * post-mutation `replyCount` (read off `streams.reply_count` via the caller's
-   * `bumpThreadReplyCount`) and the anchor it hangs under.
-   *
-   * Emits `thread:updated` for EVERY anchor kind (message- or event-anchored),
-   * routed to the parent stream room. `includeReplyCount` (default true) carries
-   * the authoritative post-mutation count on that payload; the edit path passes
-   * false so it refreshes only `threadSummary` and never republishes an unlocked
-   * thread-stream count a concurrent create/delete already advanced (INV-20).
-   */
   private async emitThreadUpdate(
     client: PoolClient,
     threadStream: ThreadUpdatedSource | null,
@@ -538,6 +365,7 @@ export class EventService {
     }
 
     const [isMember, isPersona] = await Promise.all([
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: a member row is what makes the actor a user author
       StreamMemberRepository.isMember(client, workspaceId, streamId, actorId),
       StreamPersonaParticipantRepository.hasParticipated(client, workspaceId, streamId, actorId),
     ])
@@ -555,15 +383,6 @@ export class EventService {
     return (await this.createMessageReturningConversationInternal(params)).message
   }
 
-  /**
-   * Same send as {@link createMessage}, but also returns the id of the
-   * conversation a declared directive assigned the message to (minted for `new`,
-   * joined for `existing`/`threadFromMessage`/`newSubtopic`) — `undefined` when
-   * no directive was declared. The board composer surfaces it on the send
-   * response so it can write an optimistic board card keyed by the real
-   * conversation id (no temp-id swap), reconciled by the `conversation:*` echo.
-   * `onCreated` joins the same transaction and runs only for the winning insert.
-   */
   async createMessageReturningConversationInternal(
     params: CreateMessageParams,
     onCreated?: (client: PoolClient, message: Message) => Promise<void>
@@ -596,10 +415,6 @@ export class EventService {
       const result = await this._createMessageTxn(authority, params, onCreated)
       return { message: result.message, ...(result.conversationId && { conversationId: result.conversationId }) }
     } catch (error) {
-      // Concurrent duplicate: the txn rolled back (no orphaned stream_events/outbox),
-      // and we return the already-committed message from the winning transaction.
-      // No conversation id — the winner already surfaced its own; the loser's
-      // optimistic card would double the winner's, so leave it to the echo/refetch.
       if (error instanceof DuplicateMessageError) {
         if (authority.kind === "principal") {
           await withTransaction(this.pool, async (client) => {
@@ -666,9 +481,6 @@ export class EventService {
     params: CreateMessageParams,
     initiatingUserId?: string
   ): Promise<{ message: Message; conversationId?: string; created: boolean }> {
-    // Fast path for sequential retries: return the existing message without
-    // writes. No conversation id — the first send already surfaced it; a retry
-    // reconciles through the echo/refetch, not a fresh optimistic card.
     if (params.clientMessageId) {
       const existing = await MessageRepository.findByClientMessageId(
         client,
@@ -678,20 +490,11 @@ export class EventService {
       )
       if (existing) return { message: existing, created: false }
     }
-    // The enclave seals its E2E reply with the message AAD bound to a
-    // server-minted id, so the caller can pass that same id here to keep the
-    // stored row's id and the envelope's bound id identical (INV-E*). Defaults
-    // to a fresh id for every other caller.
     const msgId = params.id ?? messageId()
     const evtId = eventId()
 
     const stream = await StreamRepository.findById(client, params.workspaceId, params.streamId)
 
-    // INV-E1 backstop at the write sink: an E2E stream stores only ciphertext, a
-    // plaintext stream never carries an E2E envelope. The create handler checks
-    // this too, but the sink covers every other caller (scheduled-message worker,
-    // public-API bot completion). `findById` already LEFT JOINs `e2e_streams`, so
-    // `e2eEnabled` reads off the loaded row without a second SELECT.
     assertE2eContentMatch({
       streamIsE2e: stream?.e2eEnabled === true,
       ciphertext: params.ciphertext,
@@ -699,17 +502,10 @@ export class EventService {
       e2eVersion: params.e2eVersion,
     })
 
-    // Rewrite slug-only mention/channel ids to authoritative actor/stream ids
-    // (INV-64) before the body feeds projections, mention extraction, and the
-    // outbox payload. No-op when ids are already resolved (rich-client writes).
-    // When resolution changes an id, re-derive the markdown so the wire form
-    // (`[@slug](user:usr_x)`) stays consistent with the JSON.
     const resolvedCreate = await resolveMentionContent(
       client,
       params.workspaceId,
       params.contentJson,
-      // The author is the viewer: it scopes which users a bare slug can pick, and a
-      // personal persona resolves only for its owner.
       peopleViewerForActor(params.authorType, params.authorId)
     )
     if (resolvedCreate.changed) {
@@ -717,12 +513,6 @@ export class EventService {
       params.contentMarkdown = deriveContentMarkdown(resolvedCreate.contentJson)
     }
 
-    // Pin every quote/share node to a source revision + span and re-derive the
-    // quote bodies from it (the server is the sole writer of a quote snippet).
-    // Runs before the event, the projections and the outbox so they all read
-    // the pinned body, then gives every block its id. Skipped in E2E streams:
-    // the stored content is a placeholder there, with no references to pin and
-    // no blocks to anchor.
     if (stream?.e2eEnabled !== true) {
       const resolvedReferences = await resolveMessageReferences(client, {
         workspaceId: params.workspaceId,
@@ -743,15 +533,6 @@ export class EventService {
       params.contentJson = ensureBlockIds(params.contentJson, blockId)
     }
 
-    // Validate attachments before creating the event. Two flavors:
-    // - "new" (no message, and unbound or bound to this stream, e.g. sandbox
-    //   output): fresh upload, ownership anchored to this message via
-    //   `attachToMessage` below.
-    // - "referenced": body re-uses an attachment owned by a previous message or
-    //   by another stream (a doc's inline image); ownership stays put and an
-    //   `attachment_references` row records the pointer.
-    // Verifying the author can read a referenced attachment closes the abuse of
-    // submitting an arbitrary id to get it silently summarised on the wire.
     let attachmentSummaries: AttachmentSummary[] | undefined
     const attachmentsToAttach: string[] = []
     const attachmentsToReference: string[] = []
@@ -762,11 +543,6 @@ export class EventService {
       }
       for (const a of attachments) {
         const isFreshUpload = a.messageId === null && (a.streamId === null || a.streamId === params.streamId)
-        // Shareable = scanned-clean OR E2E ciphertext (unscannable, owner's own
-        // bytes). Single source of truth with the download path. One widening:
-        // the author's OWN still-settling reservation may bind (send-while-
-        // uploading) — it renders as an inert status chip and stays
-        // non-downloadable until the scan settles clean.
         if (!isAttachmentSafeForSharing(a.safetyStatus)) {
           const isPendingReservation =
             (a.safetyStatus === AttachmentSafetyStatuses.PENDING_UPLOAD ||
@@ -777,11 +553,6 @@ export class EventService {
             throw invalidAttachmentIds("must be malware-scan clean, E2E-encrypted, or this author's own pending upload")
           }
         }
-        // INV-E1 backstop, the attachment sibling of assertE2eContentMatch: a
-        // sealed message binds only E2E ciphertext rows (a plaintext row would
-        // surface its real filename in the E2E stream's event payload), and a
-        // plaintext message never binds an E2E row (its key/filename live only
-        // in a sealed payload no plaintext reader can open).
         if ((a.e2eOnly === true) !== (params.ciphertext !== undefined)) {
           throw invalidAttachmentIds(
             a.e2eOnly
@@ -793,12 +564,6 @@ export class EventService {
           attachmentsToAttach.push(a.id)
           continue
         }
-        // Gate on the author's read access via the same chain `getDownloadUrl`
-        // honours so the two paths can never disagree. User authors use
-        // membership lookups keyed by `authorId`; persona authors pass
-        // `accessibleStreamIds` from `AgentAccessSpec`, which is scope-restricted
-        // (NOT the invoking user's full reach) — bypassing it with a user-id check
-        // would let agents resurface attachments the user couldn't surface here.
         let accessible = false
         if (params.accessibleStreamIds) {
           const accessibleSet = new Set(params.accessibleStreamIds)
@@ -826,12 +591,6 @@ export class EventService {
         attachmentsToReference.push(a.id)
       }
 
-      // Bind fresh uploads BEFORE baking summaries into the event payload. The
-      // UPDATE takes the row locks a concurrent upload-settle or processing
-      // worker also takes, so re-reading unsettled rows afterwards observes
-      // whichever committed first — otherwise the payload freezes "uploading"
-      // or "processing" for work that already finished, and that work's status
-      // event went nowhere (the row was unbound then).
       if (attachmentsToAttach.length > 0) {
         const attached = await AttachmentRepository.attachToMessage(
           client,
@@ -841,10 +600,6 @@ export class EventService {
           params.streamId
         )
         if (attached !== attachmentsToAttach.length) {
-          // A concurrent send with the same clientMessageId may have won the
-          // bind: attach now runs BEFORE the message insert (whose ON CONFLICT
-          // is the usual duplicate detector), so the loser surfaces here.
-          // Route it to the duplicate-recovery path instead of a hard error.
           if (params.clientMessageId) {
             const winner = await MessageRepository.findByClientMessageId(
               client,
@@ -882,24 +637,11 @@ export class EventService {
       attachmentSummaries = summaryRows.map((a) => toAttachmentSummary(a, uploadsByAttachmentId.get(a.id)?.status))
     }
 
-    // Non-empty metadata only — keep payloads and projections clean of `{}`.
-    // The agent-block marker is derived here from the content itself: callers
-    // can't write `threa.*` (metadata-schema.ts rejects it), so attribution
-    // for agent-written text can't be spoofed or omitted.
     const metadata = withDerivedMessageMetadata(params.metadata, collectAgentBlockAuthorIds(params.contentJson))
 
-    // A message that declares an EXISTING conversation carries that id on its
-    // event payload so the flat-timeline provenance chip renders membership the
-    // instant the message lands (Mechanism C), instead of
-    // waiting for the async conversation list. The id is known here without any
-    // conversation read; the assigner below still row-locks + validates it (a
-    // cross-root/stale id rolls back the whole send). `new`/thread-from-message
-    // declarations are chip-less openers, so only `existing` is stamped.
     const declaredConversationId =
       params.conversation?.intent === ConversationIntents.EXISTING ? params.conversation.conversationId : undefined
 
-    // Resolved against the citing stream's ROOT: a thread inherits its root's
-    // audience (INV-62), and this payload is delivered to that whole room.
     const memoEmbeds = await resolveMemoEmbedSummaries(
       client,
       params.workspaceId,
@@ -907,7 +649,6 @@ export class EventService {
       stream?.rootStreamId ?? params.streamId
     )
 
-    // Before the sequence allocation: internal sends hold no stream lock yet.
     await adjustStreamMessageCount(client, params.workspaceId, params.streamId, 1)
 
     const event = await StreamEventRepository.insert(client, {
@@ -955,31 +696,19 @@ export class EventService {
       e2eVersion: params.e2eVersion,
     })
 
-    // Concurrent duplicate detected: ON CONFLICT DO NOTHING suppressed our INSERT,
-    // so the repository returned the existing message (different ID). Throw to
-    // rollback the transaction — this prevents orphaned stream_events and outbox
-    // entries that would reference our never-created msgId (INV-20).
     if (message.id !== msgId) {
       throw new DuplicateMessageError(message)
     }
 
-    // Increment only after confirming this transaction owns the new message,
-    // so concurrent duplicate losers (rolled back above) never overcount.
     messagesTotal.inc({
       workspace_id: params.workspaceId,
       stream_type: stream?.type || "unknown",
       author_type: params.authorType,
     })
 
-    // Advance the author's read position so their own message isn't counted unread.
-    // Read state is user-anchored: the born-read lands whether or not the author
-    // holds a membership row (membership ≠ access ≠ read state).
     if (params.authorType === "user") {
       const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, params.authorId)
       if (inboxClearMode === "interaction") {
-        // A send is engagement: it always releases an existing hold, and never
-        // starts a new one (unlike a plain read, which can hold on interleaved
-        // other-author messages up to this point).
         await ReadStateRepository.advance(client, params.workspaceId, params.streamId, params.authorId, evtId, {
           holdInInbox: false,
         })
@@ -1015,14 +744,6 @@ export class EventService {
       )
     }
 
-    // First-time attachments were linked (attachToMessage) before the event
-    // payload was built — see the summary re-read above. Re-referenced
-    // attachments keep their owning `message_id`/`stream_id`: overwriting them
-    // would orphan the original `attachment:` link.
-
-    // Record an attachment_references row for every attachment (newly-attached
-    // and re-referenced) so "is this visible to a viewer of stream X?" lookups
-    // consult one index regardless of original ownership.
     const attachmentReferenceIds = [...attachmentsToAttach, ...attachmentsToReference]
     if (attachmentReferenceIds.length > 0) {
       await AttachmentReferenceRepository.insertMany(
@@ -1037,9 +758,6 @@ export class EventService {
       )
     }
 
-    // "In this stream" projection (INV-7): links, media, files this message
-    // carries, keyed by the message's own created_at. Sealed streams are never
-    // indexed — the server can't read their content.
     if (stream?.e2eEnabled !== true) {
       await StreamContextRepository.insertMany(
         client,
@@ -1058,9 +776,6 @@ export class EventService {
       )
     }
 
-    // Validate and record cross-stream share references in contentJson, inside
-    // the transaction so the shared_messages access-projection commits atomically
-    // with the event + projection (INV-7).
     await ShareService.validateAndRecordShares({
       client,
       workspaceId: params.workspaceId,
@@ -1097,11 +812,6 @@ export class EventService {
       ...(slotMaps && { slots: slotMaps.slots, sharedMessages: slotMaps.sharedMessages }),
     })
 
-    // Stream activity for sidebar updates. sequence/messageOrdinal are absolute
-    // stream facts: clients derive unread as latestOrdinal - lastReadOrdinal
-    // rather than incrementing, so replayed/duplicated events converge. Exact
-    // under concurrency because the sequence allocator's row lock serializes
-    // message inserts per stream until commit.
     const messageOrdinal = await StreamEventRepository.countMessagesThrough(
       client,
       params.workspaceId,
@@ -1127,12 +837,6 @@ export class EventService {
       await this.emitThreadUpdate(client, updatedThread ?? stream)
     }
 
-    // A declared message assigns its conversation synchronously, in this same
-    // transaction (so the board sees it the instant the send returns and the
-    // async extractor leaves it locked). The assigner is injected to keep
-    // messaging decoupled from conversation internals; fail loud (INV-11) if a
-    // directive arrives without one wired rather than silently dropping it. Its
-    // returned id rides the send response for an optimistic board card.
     let conversationId: string | undefined
     if (params.conversation) {
       if (!this.conversationAssigner) {
@@ -1146,14 +850,6 @@ export class EventService {
         initiatingUserId,
       })
     } else if (this.conversationAssigner) {
-      // Undeclared: attach now so the board isn't blind to the message until
-      // the debounced extractor runs. A clustered guess is marked settling and
-      // the extractor still decides — `conversation_intent` stays NULL, so the
-      // pass evaluates the message and re-files it when it disagrees.
-      // The attach is an optimization; the send is the contract. A savepoint
-      // (`withTransaction` on the client) so a failure rolls back only the
-      // attach's writes — a bare try/catch would commit them half-done — and
-      // the send completes exactly as if no candidate existed.
       try {
         conversationId =
           (await withTransaction(client, (tx) =>
@@ -1275,9 +971,6 @@ export class EventService {
               principal: authority.principal,
             })
           }
-          // INV-E1: no sealed-edit path exists yet, so editing in an E2E stream would
-          // overwrite the sealed projection with plaintext and broadcast it. Refuse
-          // until a ciphertext edit payload exists (the frontend also hides Edit here).
           if (await E2eStreamsRepository.isE2eStream(client, params.workspaceId, params.streamId)) {
             throw new HttpError("Cannot edit a message in an end-to-end-encrypted stream", {
               status: 400,
@@ -1285,7 +978,6 @@ export class EventService {
             })
           }
 
-          // Returns null if the message was concurrently deleted — prevents phantom edits
           const existing = await MessageRepository.findByIdForUpdate(client, params.workspaceId, params.messageId)
           if (!existing || existing.deletedAt) return { kind: "done" as const, value: null }
           if (existing.streamId !== streamId) return { kind: "retry" as const, streamId: existing.streamId }
@@ -1298,7 +990,6 @@ export class EventService {
             }
           }
 
-          // No-op: content hasn't meaningfully changed
           if (params.contentMarkdown.trim() === existing.contentMarkdown.trim())
             return { kind: "done" as const, value: existing }
 
@@ -1311,14 +1002,10 @@ export class EventService {
             existing
           )
 
-          // Resolve slug-only mention/channel ids before the edited body feeds the
-          // event payload, projection, and outbox (INV-64). When resolution changes
-          // an id, re-derive the markdown so the stored wire form matches the JSON.
           const resolvedEdit = await resolveMentionContent(
             client,
             params.workspaceId,
             params.contentJson,
-            // The actor is the viewer, as on create.
             peopleViewerForActor(actorType, params.actorId)
           )
           if (resolvedEdit.changed) {
@@ -1326,11 +1013,6 @@ export class EventService {
             params.contentMarkdown = deriveContentMarkdown(resolvedEdit.contentJson)
           }
 
-          // Same pinning pass as the create path, before the version snapshot so
-          // the snapshot and the event agree. E2E streams reject edits above.
-          // `previousContentJson` marks which unpinned quotes were already there:
-          // one whose snippet no longer matches the (since-edited) source must not
-          // block the author from editing their own message.
           const resolvedEditReferences = await resolveMessageReferences(client, {
             workspaceId: params.workspaceId,
             contentJson: params.contentJson,
@@ -1392,11 +1074,6 @@ export class EventService {
           )
 
           if (message) {
-            // Re-validate share nodes: edits that add, remove, or swap share
-            // references rewrite the shared_messages row set so
-            // hydration/authorization reflects the new content. Without this, an
-            // author could edit in a sharedMessage pointing at an arbitrary id and
-            // leak its content past the create-time check.
             await ShareService.validateAndRecordShares({
               client,
               workspaceId: params.workspaceId,
@@ -1411,15 +1088,6 @@ export class EventService {
               confirmedPrivacyWarning: params.confirmedPrivacyWarning,
             })
 
-            // Refresh `attachment_references` projection to match the new
-            // contentJson (INV-7). Without this, an edit that adds or removes an
-            // `attachment:` link leaves stale rows behind and download
-            // authorization stops matching the persisted body. Reference-only —
-            // fresh uploads aren't supported on edit (a zero-`messageId`
-            // attachment id will fail the access validation here loudly).
-            // Full delete-then-insert per edit; the projection is small and this
-            // lets the helper share its access-check semantics with the create
-            // path verbatim.
             const validatedReferenceIds = await this._validateEditAttachmentReferences(client, params)
             await AttachmentReferenceRepository.deleteByMessageId(client, params.workspaceId, params.messageId)
             if (validatedReferenceIds.length > 0) {
@@ -1458,9 +1126,6 @@ export class EventService {
 
             const stream = await StreamRepository.findById(client, params.workspaceId, params.streamId)
 
-            // Rebuild the "In this stream" projection from the edited body. The
-            // landmark keeps the message's ORIGINAL created_at — an edit must not
-            // move it in the feed.
             const contextAttachments =
               validatedReferenceIds.length > 0
                 ? await AttachmentRepository.findByIds(client, params.workspaceId, validatedReferenceIds)
@@ -1484,9 +1149,6 @@ export class EventService {
             )
 
             if (isThreadReplyStream(stream)) {
-              // No count change on edit — refresh only the thread summary; omit
-              // replyCount so a stale unlocked read can't clobber a concurrent
-              // create/delete's authoritative count (INV-20).
               await this.emitThreadUpdate(client, stream, { includeReplyCount: false })
             }
           }
@@ -1500,27 +1162,6 @@ export class EventService {
     throw new Error(`Message ${params.messageId} placement changed too many times`)
   }
 
-  /**
-   * Validate edit-time inline attachment references against the same gate
-   * `_createMessageTxn` step 1 runs (workspace + safety + access). Only the
-   * "reference" branch is supported on edit — fresh uploads (`messageId ===
-   * null`) throw, since an existing message can't claim ownership of a fresh
-   * upload (that's a create-time operation). Returns the validated id list,
-   * which the caller passes straight into the `attachment_references` insert.
-   *
-   * Mirrors the create-step-1 access split:
-   * - `accessibleStreamIds` set (persona path) → set-membership against the
-   *   agent's `AgentAccessSpec` reach, plus reference-projection fallback.
-   * - Otherwise (user path) → `checkStreamAccess(... actorId)` plus
-   *   `isAttachmentReadableViaShareOrReference` for share-grant fallback.
-   */
-  /**
-   * Read gate for a reference's source stream, mirroring the split
-   * `ShareService` uses: an agent's precomputed reach when the caller passed
-   * one (personas hold no `stream_members` rows), the actor's own access
-   * otherwise. Thread sources resolve through their root inside
-   * `checkStreamAccess` (INV-62).
-   */
   private sourceStreamReader(
     client: PoolClient,
     workspaceId: string,
@@ -1550,28 +1191,17 @@ export class EventService {
 
     const validated: string[] = []
     for (const a of attachments) {
-      // The message's own files stay while still settling: keeping them grants
-      // nobody new access.
       if (a.messageId === params.messageId && a.e2eOnly !== true) {
         validated.push(a.id)
         continue
       }
-      // Shareable = scanned-clean OR E2E ciphertext (unscannable, owner's own
-      // bytes). Single source of truth with the download path.
       if (!isAttachmentSafeForSharing(a.safetyStatus)) {
         throw invalidAttachmentIds("must be malware-scan clean or E2E-encrypted")
       }
-      // INV-E1 backstop, mirroring the create path: only sealed messages may
-      // bind E2E rows, and edits are plaintext-only (E2E edits are blocked
-      // upstream), so an e2eOnly reference here is always wrong — it would
-      // render as an undecryptable placeholder chip.
       if (a.e2eOnly === true) {
         throw invalidAttachmentIds("an E2E attachment can only be bound to a sealed message")
       }
       if (a.messageId === null && a.streamId === null) {
-        // Fresh uploads aren't supported on edit — they'd need `attachToMessage`
-        // claiming the row, which would orphan any other message that already
-        // points at it (none today, but the invariant is worth preserving).
         throw invalidAttachmentIds("edits cannot attach fresh uploads — reference an existing attachment")
       }
 
@@ -1669,7 +1299,6 @@ export class EventService {
             existing
           )
 
-          // Stream row lock before the sequence allocator's, as on send.
           await adjustStreamMessageCount(client, params.workspaceId, existing.streamId, -1)
 
           await StreamEventRepository.insert(client, {
@@ -1790,6 +1419,7 @@ export class EventService {
       }
       await assertNotShared(client, params.workspaceId, sourceStream)
 
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: moving messages needs root membership, stricter than read access
       const isMember = await StreamMemberRepository.isMember(
         client,
         params.workspaceId,
@@ -1861,9 +1491,6 @@ export class EventService {
         throw new HttpError("Cannot move messages into an archived thread", { status: 403, code: "THREAD_ARCHIVED" })
       }
 
-      // insert is idempotent (DO NOTHING on conflict),
-      // so we can call it unconditionally for both the actor and the target
-      // message's author without a precheck round-trip.
       await StreamMemberRepository.insert(client, params.workspaceId, destinationThread.id, params.actorId)
       if (targetMessage.authorType === AuthorTypes.USER && targetMessage.authorId !== params.actorId) {
         await StreamMemberRepository.insert(client, params.workspaceId, destinationThread.id, targetMessage.authorId)
@@ -1909,13 +1536,9 @@ export class EventService {
         return left.event.id.localeCompare(right.event.id)
       })
 
-      // Before either stream's sequence allocation, the order sends take.
       await adjustStreamMessageCount(client, params.workspaceId, destinationThread.id, uniqueMessageIds.length)
       await adjustStreamMessageCount(client, params.workspaceId, params.sourceStreamId, -uniqueMessageIds.length)
 
-      // Every movable event is a broadcast timeline type (message_created /
-      // agent_session:*), so each gets a fresh (sequence, broadcastSequence)
-      // pair at the destination — the destination chain stays dense (INV-61).
       const nextSequencePairs = await StreamEventRepository.getNextSequencePairs(
         client,
         params.workspaceId,
@@ -1941,22 +1564,11 @@ export class EventService {
         }
       })
 
-      // The slots these events occupied in the SOURCE stream's broadcast
-      // chain are vacated by the move. Declare them on the source tombstone
-      // so clients can tell "moved away" apart from "missed" (INV-61).
-      // movableEvents is already in ascending source-sequence order, and
-      // broadcast order matches global order, so no re-sort is needed.
       const vacatedBroadcastSequences = movableEvents
         .map((entry) => entry.event.broadcastSequence)
         .filter((value): value is bigint => value !== null)
         .map((value) => value.toString())
 
-      // Pre-generate the destination tombstone's event ID so it can be
-      // stamped onto each relocated `message_created` payload via
-      // `movedFrom.moveTombstoneId`. The destination side relies on the
-      // per-message origin badge + a context-menu drill-in (rather than an
-      // inline tombstone row) — that drill-in needs to look up the
-      // tombstone in IDB by ID, so the message has to know which one.
       const destinationTombstoneId = eventId()
 
       const movedAt = new Date()
@@ -1980,20 +1592,12 @@ export class EventService {
       })
       await MessageRepository.moveToStream(client, params.workspaceId, destinationThread.id, updates)
 
-      // Sparse-read follow-through, run AFTER
-      // the events are relocated so the destination sequences are readable:
-      //  - rehome every member's overlay rows for the moved messages to the
-      //    destination (stream_id/event_id/sequence refreshed), and
-      //  - A3: repoint any SOURCE membership whose watermark was one of the moved
-      //    events to the nearest surviving prior source event — otherwise it counts
-      //    unread against a foreign thread-space sequence (survives reload).
       await SparseReadRepository.rehomeReads(client, {
         workspaceId: params.workspaceId,
         sourceStreamId: params.sourceStreamId,
         destinationStreamId: destinationThread.id,
         messageIds: uniqueMessageIds,
       })
-      // A3: repoint any read-state row whose watermark was a moved event.
       await ReadStateRepository.repointForMovedEvents(
         client,
         params.workspaceId,
@@ -2001,13 +1605,6 @@ export class EventService {
         movableEvents.map((entry) => ({ eventId: entry.event.id, sequence: entry.event.sequence }))
       )
 
-      // Thread re-pointing: the target message just became a thread, so any reply
-      // draft composed against it (scope `thread:{targetMessageId}`) follows the
-      // message into the new thread stream (`stream:{destinationThread.id}`).
-      // Drafts are private per author but a shared target can hold several
-      // authors' reply drafts, so this re-scopes every owner's draft and emits
-      // one user-scoped `draft:upserted` each — in this same transaction so the
-      // re-point and the move commit together (INV-4/7).
       const rescopedDrafts = await DraftsRepository.rescopeByScope(client, {
         workspaceId: params.workspaceId,
         fromScope: draftThreadScope(params.targetMessageId),
@@ -2028,9 +1625,6 @@ export class EventService {
         )
       }
 
-      // The moved messages' context rows follow them into the destination
-      // thread; the thread inherits the source's root, so the tree-scoped feed
-      // is unchanged while the stream-scoped one now attributes them correctly.
       await StreamContextRepository.reparentMessages(
         client,
         params.workspaceId,
@@ -2039,9 +1633,6 @@ export class EventService {
         destinationThread.rootStreamId ?? rootStreamId
       )
 
-      // A move that MINTS the thread is a thread-creation site too: the same
-      // landmark `createThreadOn` writes on the parent, anchored at the target
-      // message (which stays in the source stream).
       if (created && sourceStream.e2eEnabled !== true) {
         await StreamContextRepository.insertMany(client, [
           {
@@ -2085,12 +1676,6 @@ export class EventService {
       const projectedDestinationThread = updatedDestThread ?? destinationThread
       await this.emitThreadUpdate(client, projectedDestinationThread)
 
-      // Snapshot the post-move reply count + thread summary so we can ship them
-      // inside `messages:moved` itself. Without this, source clients depend on
-      // the sibling `thread:updated` event arriving before the card is
-      // rendered — and any delay there produces a visible regression where the
-      // new thread doesn't appear until the next bootstrap. The count lives on
-      // the destination thread row (the target message's anchor).
       const parentReplyCount = updatedDestThread?.replyCount ?? uniqueMessageIds.length
       const parentThreadSummary = await StreamRepository.findThreadSummaryByParentMessage(
         client,
@@ -2117,16 +1702,6 @@ export class EventService {
         })
       }
 
-      // Insert "messages:moved" tombstones in BOTH streams so each side of
-      // the move keeps a visible trace. Each row collapses in the timeline
-      // to "Actor moved N messages" and opens a drill-in drawer with the
-      // per-message list. Same payload shape on both sides; the renderer
-      // infers role from `event.streamId === sourceStreamId` (outbound)
-      // vs `=== destinationStreamId` (inbound).
-      // Sort by sequence so the drill-in drawer shows messages in the
-      // chronological order they were originally sent — not the order the
-      // user happened to tick checkboxes in. Sequences come from the source
-      // stream's monotonic counter, so ascending sort = oldest first.
       const orderedSelectedMessages = [...selectedMessages].sort((a, b) => {
         if (a.sequence < b.sequence) return -1
         if (a.sequence > b.sequence) return 1
@@ -2148,20 +1723,12 @@ export class EventService {
         destinationStreamDisplayName: destinationThread.displayName,
         messages: movedMessagePreviews,
       }
-      // Locks the source's sequence row; keep it after the destination's allocation
-      // above, the order every move takes both rows in.
       await StreamEventRepository.removeFromMessageOrdinal(
         client,
         params.workspaceId,
         params.sourceStreamId,
         sourceEvents.length
       )
-      // Pin both tombstones AND the per-message `movedFrom.movedAt` to the
-      // same `movedAt` value so the badge tooltip and the tombstone summary
-      // line render identical timestamps for the same move (otherwise app
-      // clock vs DB NOW() can drift visibly under slow transactions).
-      // Only the source side carries `vacatedBroadcastSequences` — the
-      // destination gained dense fresh slots and has nothing to account for.
       const sourceTombstone = await StreamEventRepository.insert(client, {
         id: eventId(),
         workspaceId: params.workspaceId,
@@ -2183,10 +1750,6 @@ export class EventService {
         createdAt: movedAt,
       })
 
-      // Order the wire events that will be applied to the destination
-      // stream's IDB cache. The destination tombstone slots in by sequence
-      // alongside the relocated messages (it always sorts last since its
-      // sequence was allocated after the moves).
       const orderedDestinationEvents = [...movedEvents, ...movedAgentSessionEvents, destinationTombstone].sort(
         (a, b) => {
           if (a.sequence < b.sequence) return -1
@@ -2195,11 +1758,6 @@ export class EventService {
         }
       )
 
-      // Stored message payloads snapshot their memo summaries at send time; the
-      // destination bulkPut would repaint a memo:updated patch backwards with
-      // that snapshot. Re-resolve against the destination root at move time —
-      // the same room-uniform shape as the share hydration below. Must run
-      // BEFORE serializeBigInt, which deep-copies the payloads.
       const movedMemoIdsByMessage = new Map(selectedMessages.map((m) => [m.id, collectMemoEmbedIds(m.contentJson)]))
       const movedMemoIds = [...new Set([...movedMemoIdsByMessage.values()].flat())]
       if (movedMemoIds.length > 0) {
@@ -2224,26 +1782,14 @@ export class EventService {
       const serializedDestinationEvents = orderedDestinationEvents.map(
         (event) => serializeBigInt(event) as unknown as WireStreamEvent
       )
-      // `removedEventIds` is what the SOURCE stream cache must drop — only
-      // the relocated rows, not the source tombstone (which we want to
-      // keep visible there).
       const removedEventIds = [...movedEvents, ...movedAgentSessionEvents].map((event) => event.id)
       const serializedSourceTombstone = serializeBigInt(sourceTombstone) as unknown as WireStreamEvent
 
-      // A1 (sparse-read design): the move dropped the source's true message count.
-      // Ship the post-move source ordinal so the client SETs `latestOrdinals` down
-      // (no applier corrects it downward otherwise → sticky phantom unread).
       const sourceMessageCounts = await StreamEventRepository.countMessagesByStreamBatch(client, params.workspaceId, [
         params.sourceStreamId,
       ])
       const sourceMessageOrdinal = sourceMessageCounts.get(params.sourceStreamId) ?? 0
 
-      // B3: hydrate the moved messages' share refs room-uniform for the
-      // destination thread. Pointer cards in the moved messages would skeleton
-      // in the destination panel otherwise — the cross-stream sources are not
-      // in the destination's local event cache and this path has no D-Fallback.
-      // Where the grant doesn't reach the destination room, entries resolve
-      // `private` (room-uniform is conservative — never a leak).
       const movedShareRefs = new Map<string, SharedMessageRef>()
       for (const message of selectedMessages) {
         collectSharedMessageRefs(message.contentJson, movedShareRefs)
@@ -2311,6 +1857,7 @@ export class EventService {
       }
       await assertNotShared(client, params.workspaceId, sourceStream)
 
+      // eslint-disable-next-line threa/stream-membership-calls -- membership, not access: moving messages needs root membership, stricter than read access
       const isMember = await StreamMemberRepository.isMember(
         client,
         params.workspaceId,
@@ -2357,9 +1904,6 @@ export class EventService {
         params.sourceStreamId,
         params.targetMessageId
       )
-      // Mirror the message-move guard so validate doesn't hand out
-      // leases the move endpoint will reject — keeps the two-step contract
-      // honest about what's actually movable.
       if (existingThread?.archivedAt) {
         throw new HttpError("Cannot move messages into an archived thread", {
           status: 403,
@@ -2448,15 +1992,8 @@ export class EventService {
             : null
 
           if (message && actorType === AuthorTypes.USER) {
-            // Reacting is engagement: a provisional conversation placement the
-            // reader just acknowledged stops being provisional (same transaction,
-            // INV-4/7).
             await settleMessagesOnEngagement(client, params.workspaceId, [params.messageId])
 
-            // Interaction mode: reacting clears the hold (no read advance — the
-            // stream can stay in the Inbox if it's still unread). `streamId` here
-            // is the locked row's stream (the retry loop above guarantees
-            // existing.streamId === streamId).
             const inboxClearMode = await resolveInboxClearMode(client, params.workspaceId, params.userId)
             if (inboxClearMode === "interaction") {
               await releaseInboxHold(client, params.workspaceId, params.userId, [streamId])
@@ -2586,11 +2123,6 @@ export class EventService {
     }))
   }
 
-  /**
-   * Grant the shares a scheduled send went out without. Re-records every
-   * reference the message carries with the author's consent, so readers of
-   * its current stream can open the sources. No-op when nothing is unshared.
-   */
   async shareUnsharedReferences(params: { workspaceId: string; messageId: string; userId: string }): Promise<void> {
     await withTransaction(this.pool, async (client) => {
       const message = await MessageRepository.findByIdForUpdate(client, params.workspaceId, params.messageId)
@@ -2633,10 +2165,6 @@ export class EventService {
     return StreamEventRepository.list(this.pool, workspaceId, streamId, filters)
   }
 
-  /**
-   * Fetch events surrounding a target. Accepts either an event ID or a message ID
-   * (search results return message IDs, not event IDs).
-   */
   async listEventsAround(
     workspaceId: string,
     streamId: string,
@@ -2659,12 +2187,6 @@ export class EventService {
     })
   }
 
-  /**
-   * Fetch events surrounding the message nearest a calendar instant
-   * (jump-to-date): the first at or after it, else the last before it.
-   * `anchorMessageId` is the message the client scrolls to — null only when
-   * the stream has no messages, with an empty window.
-   */
   async listEventsAroundDate(
     workspaceId: string,
     streamId: string,
@@ -2690,10 +2212,6 @@ export class EventService {
     return withClient(this.pool, (client) => MessageRepository.findByIds(client, workspaceId, messageIds))
   }
 
-  /**
-   * Find non-deleted messages matching a metadata filter (AND-containment),
-   * scoped to the caller's accessible streams. See {@link MessageRepository.findByMetadata}.
-   */
   async findByMetadata(params: {
     workspaceId: string
     streamIds: string[]
@@ -2708,11 +2226,6 @@ export class EventService {
     return StreamEventRepository.getLatestSequence(this.pool, workspaceId, streamId)
   }
 
-  /**
-   * Memo-embed summaries for the edited messages in a bootstrap window, keyed by
-   * message id — one batch for the whole window (INV-56), and nothing at all when
-   * no message in it was edited.
-   */
   private async refreshMemoEmbeds(
     messagesMap: Map<string, Message>,
     messageIdsWithKey: Set<string>,
@@ -2721,17 +2234,6 @@ export class EventService {
   ): Promise<Map<string, MemoEmbedSummary[]>> {
     const refreshed = new Map<string, MemoEmbedSummary[]>()
 
-    // Every citing message is re-resolved against the predicate AS OF THIS
-    // read, never trusted from its stored payload. The stored summary is a
-    // snapshot of a past access decision: serving it after the memo's source
-    // went private would be a fresh delivery of withheld content, not
-    // tolerable staleness. Who gets the key set:
-    // - edited: always, even empty — an edit that dropped the last reference
-    //   must clear the stale card, and the stored payload predates the edit.
-    // - citing with a stored key: always, even empty — empty RETRACTS a
-    //   summary the room may no longer see.
-    // - citing without a key: only when something resolves — the created
-    //   payload omits the key when empty, and there is nothing to retract.
     const edited = [...messagesMap.values()].filter((m) => m.editedAt && !m.deletedAt)
     const citing = [...messagesMap.values()]
       .filter((m) => !m.editedAt && !m.deletedAt)
@@ -2741,9 +2243,6 @@ export class EventService {
 
     const byMessage = new Map([...edited.map((m) => [m.id, collectMemoEmbedIds(m.contentJson)] as const), ...citing])
     const editedIds = new Set(edited.map((m) => m.id))
-    // The citing stream is the creation EVENT's, never the message projection's
-    // (a move rewrites that). The scope is what the caller authorized, so an
-    // event from outside it is a caller bug, not something to resolve.
     const scopeStreamIds = new Set("streamIds" in scope ? scope.streamIds : [scope.streamId])
     const memoIdsByStream = new Map<string, Set<string>>()
     for (const [messageId, ids] of byMessage) {
@@ -2767,13 +2266,6 @@ export class EventService {
     return refreshed
   }
 
-  /**
-   * Event payloads snapshot attachment state at send time, and processing and
-   * upload settling finish later without writing a stream event. The socket
-   * patch only reaches clients connected at that moment, so every read that
-   * serves stored events overlays current state from the attachments
-   * projection. The returned function answers undefined when nothing changed.
-   */
   private async loadAttachmentRefresh(
     messageCreatedEvents: StreamEvent[],
     workspaceId: string
@@ -2834,7 +2326,6 @@ export class EventService {
           const safetyStatus = isAttachmentSafeForSharing(row.safetyStatus) ? undefined : row.safetyStatus
           const uploadStatus = uploadRowByAttachmentId.get(a.id)?.status
           if (safetyStatus !== a.safetyStatus || uploadStatus !== a.uploadStatus) {
-            // Settled fields are removed, not overwritten: absence means "safe, render normally".
             const { safetyStatus: _staleSafety, uploadStatus: _staleUpload, ...rest } = next
             next = { ...rest, ...(safetyStatus && { safetyStatus }), ...(uploadStatus && { uploadStatus }) }
           }
@@ -2845,7 +2336,6 @@ export class EventService {
     }
   }
 
-  /** Stored events with current attachment state: the overlay for reads that enrich nothing else. */
   async refreshAttachmentState(workspaceId: string, events: StreamEvent[]): Promise<StreamEvent[]> {
     const refresh = await this.loadAttachmentRefresh(
       events.filter((e) => e.eventType === "message_created"),
@@ -2859,15 +2349,6 @@ export class EventService {
     })
   }
 
-  /**
-   * Enrich bootstrap events with projection state for display.
-   *
-   * Filters out operational events (message_edited, message_deleted) that are
-   * redundant after enrichment, then injects editedAt/deletedAt/contentJson/contentMarkdown
-   * from the messages projection, threadId/replyCount from the thread data map,
-   * and threadSummary (latest-reply preview + participants) into each
-   * message_created event's payload.
-   */
   async enrichBootstrapEvents(
     events: StreamEvent[],
     threadDataMap: Map<string, { threadId: string; replyCount: number }>,
@@ -2877,9 +2358,6 @@ export class EventService {
     const messageCreatedEvents = events.filter((e) => e.eventType === "message_created")
     const messageIds = messageCreatedEvents.map((e) => (e.payload as MessageCreatedPayload).messageId)
 
-    // Reactions live on the messages projection (not in events), so we must always
-    // fetch when message_created events exist — the extra query is the cost of
-    // real-time reaction enrichment on bootstrap.
     const messagesMap =
       messageIds.length > 0 ? await this.getMessagesByIds(scope.workspaceId, messageIds) : new Map<string, Message>()
 
@@ -2894,14 +2372,6 @@ export class EventService {
         ? await AgentSessionRepository.findProgressSnapshotsByIds(this.pool, scope.workspaceId, startedSessionIds)
         : new Map()
 
-    // Stored payloads snapshot a PAST access decision and a past memo state:
-    // an edit can change what the body cites, the memo's source can go private
-    // after the citation (serving the old summary then would be a fresh
-    // delivery of withheld content), a retitle can land between the create and
-    // this read, and a pre-summaries row has no key at all. Every citing
-    // message is therefore re-resolved here in one batch, against the same
-    // root the write path used; the stored key only decides whether an empty
-    // resolution must be pushed to retract.
     const messageIdsWithKey = new Set(
       messageCreatedEvents
         .filter((e) => (e.payload as MessageCreatedPayload).memoEmbeds !== undefined)
@@ -2935,9 +2405,6 @@ export class EventService {
               }
             : event
         }
-        // Threadable card events (delegation:created, call_started) anchor by
-        // their event id — inject the same thread projection so a fresh-load
-        // card renders its thread affordance without a second fetch.
         if (event.eventType !== "message_created" && THREAD_ANCHORABLE_EVENT_TYPES.includes(event.eventType)) {
           const threadData = threadDataMap.get(event.id)
           if (!threadData) return event
@@ -2976,9 +2443,6 @@ export class EventService {
           enrichments.contentJson = message.contentJson
           enrichments.contentMarkdown = message.contentMarkdown
         }
-        // Edited entries may be empty (an edit that dropped the last reference
-        // must clear the create-time card); legacy entries are only ever
-        // non-empty. Deleted messages never enter the map.
         const refreshedMemoEmbeds = memoEmbedsByMessageId.get(payload.messageId)
         if (refreshedMemoEmbeds) enrichments.memoEmbeds = refreshedMemoEmbeds
         if (message?.reactions && Object.keys(message.reactions).length > 0) {

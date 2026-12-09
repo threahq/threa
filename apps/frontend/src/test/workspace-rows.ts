@@ -1,11 +1,5 @@
 import { db, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
 
-/**
- * Shared workspace-row seeding for component tests. `workspaceUsersTable()`
- * resolves the table at call time — `db` is an account-scoped proxy, so binding
- * it at module load would pin whichever account was active then. A test spies
- * its `where` to count reads ("one per workspace, not one per row").
- */
 export function workspaceUsersTable(): typeof db.workspaceUsers {
   return db.workspaceUsers
 }
@@ -50,7 +44,6 @@ export async function clearStreamConnections(): Promise<void> {
   await db.streamConnections.clear()
 }
 
-/** Resolved at call time for the same reason as `workspaceUsersTable`. */
 export function streamsTable(): typeof db.streams {
   return db.streams
 }
@@ -89,7 +82,6 @@ export async function seedStream(
   await db.streams.put(makeCachedStream(workspaceId, id, overrides))
 }
 
-/** The viewer's membership of a stream, as the bootstrap caches it. */
 export async function seedStreamMembership(
   workspaceId: string,
   streamId: string,

@@ -31,12 +31,9 @@ interface LinkPreviewListProps {
   renderBeforePreviews?: (items: GalleryItem[]) => ReactNode
   messageId: string
   workspaceId: string
-  /** Previews provided from stream event payload (real-time) */
   previews?: LinkPreviewSummary[]
-  /** Currently hovered link URL from inline text */
   hoveredUrl?: string | null
   className?: string
-  /** Whether to hydrate preview dismiss state/details from the API */
   hydrateFromApi?: boolean
 }
 
@@ -70,14 +67,11 @@ export function LinkPreviewList({
   const [isExpanded, setIsExpanded] = useState(false)
   const { preferences } = usePreferences()
 
-  // An explicit empty array (edited message that removed URLs, or backend
-  // dismissal filtering) clears stale previews; undefined leaves them intact.
   useEffect(() => {
     if (initialPreviews === undefined) return
     setPreviews(initialPreviews)
   }, [initialPreviews])
 
-  // Sync dismissals from other views/tabs via a single shared socket listener
   useLinkPreviewDismissal(messageId, (linkPreviewId: string) => {
     setDismissedIds((prev) => {
       if (prev.has(linkPreviewId)) return prev
@@ -101,12 +95,6 @@ export function LinkPreviewList({
     [workspaceId, messageId]
   )
 
-  // A stream link is a bare "#channel" reference, fully said by its inline chip,
-  // so its card is suppressed. A message link keeps its card: the inline chip is
-  // a compact named reference in the body, and the card carries the rich preview
-  // (author face, snippet) below. A `/go/<place>` link is a chip too, and its
-  // card would only show the app's own page title. Memo and web previews keep
-  // their card.
   const visiblePreviews = useMemo(
     () =>
       previews.filter(
@@ -133,8 +121,6 @@ export function LinkPreviewList({
       {visiblePreviews.length > 0 && (
         <div className={cn("flex flex-wrap items-start gap-2 mt-2", className)}>
           {displayedPreviews.map(({ preview, defaultOpen }) => {
-            // In-app links (message / stream / memo / conversation) use a specialized card with
-            // permission-checked resolve instead of a network-fetched web card.
             if (isInAppLinkContentType(preview.contentType)) {
               return (
                 <PreviewRenderBoundary key={preview.id}>
@@ -216,7 +202,6 @@ function WebPreviewItem({
   return open ? <div className="basis-full min-w-0">{card}</div> : card
 }
 
-/** Normalize URL for hover comparison (strip trailing slash, lowercase) */
 function normalizeForCompare(url: string): string {
   try {
     const u = new URL(url)

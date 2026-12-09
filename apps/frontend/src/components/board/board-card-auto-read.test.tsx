@@ -75,9 +75,6 @@ class FakeIntersectionObserver {
   }
 }
 
-// The card's ledger wants the whole conversation window, so it arms the backfill
-// whenever the local rail is short — the harness answers it (an absent method
-// would throw inside the query, off the test's own await path).
 const getBoardMessages = vi.fn().mockResolvedValue([])
 const markRead = vi.fn().mockResolvedValue({ streams: [] })
 const markUnread = vi.fn().mockResolvedValue({ streams: [] })
@@ -106,11 +103,8 @@ beforeEach(() => {
   markRead.mockClear()
   markUnread.mockClear()
   __clearBoardRailRegistry()
-  // Focused, visible desktop page.
   vi.spyOn(document, "hasFocus").mockReturnValue(true)
 
-  // REAL controller derivation: the stream has unread (count 2), the viewer's
-  // watermark timestamp predates the opening message, no overlay.
   vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue({
     workspaceId: WS,
     unreadCounts: { [STREAM]: 2 },
@@ -141,8 +135,6 @@ beforeEach(() => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
-  // BoardCard hosts the inline branch composer, whose queue hook needs the
-  // pending-messages provider — stub the hook so the harness stays lean.
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage: vi.fn().mockResolvedValue({ clientId: "client_1" }),
     currentUserId: "usr_me",
@@ -163,9 +155,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // Unmount BEFORE the mocks are restored: the card's backfill settles
-  // asynchronously, and a still-mounted card re-rendering against restored (real)
-  // hooks blows up on the hook-count difference.
   cleanup()
   vi.runOnlyPendingTimers()
   vi.useRealTimers()
@@ -181,8 +170,6 @@ describe("BoardCard viewport auto-read (full wiring: real card, real controller,
 
     const rowEl = document.querySelector('[data-message-row][data-message-id="m_open"]')
     expect(rowEl, "the opening row should carry data-message-row").toBeTruthy()
-    // The card constructs several observers (auto-read rows, visible-streams
-    // viewport gate) — pick the one actually watching the opening row.
     const io = FakeIntersectionObserver.instances.find((instance) => instance.observed.has(rowEl!))
     expect(io, "an IntersectionObserver should be observing the opening row").toBeTruthy()
 
@@ -190,10 +177,10 @@ describe("BoardCard viewport auto-read (full wiring: real card, real controller,
       io!.fire([{ target: rowEl!, isIntersecting: true }])
     })
     act(() => {
-      vi.advanceTimersByTime(1_100) // dwell
+      vi.advanceTimersByTime(1_100)
     })
     act(() => {
-      vi.advanceTimersByTime(2_100) // debounce
+      vi.advanceTimersByTime(2_100)
     })
 
     expect(markRead).toHaveBeenCalledWith(WS, "conv_1", "m_open")

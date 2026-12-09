@@ -1,11 +1,3 @@
-/**
- * Clean up duplicate WorkOS organizations.
- *
- * Lists all orgs, groups by name, and deletes duplicates — keeping the one
- * with an externalId (if any), otherwise the most recently created.
- *
- * Usage: bun scripts/workos-cleanup-orgs.ts [--dry-run]
- */
 import { WorkOS } from "@workos-inc/node"
 
 const apiKey = process.env.WORKOS_API_KEY
@@ -22,7 +14,6 @@ const allOrgs = await workos.organizations.listOrganizations({ limit: 100 }).the
 
 console.log(`Found ${allOrgs.length} total organizations\n`)
 
-// Group by name
 const byName = new Map<string, typeof allOrgs>()
 for (const org of allOrgs) {
   const group = byName.get(org.name) ?? []
@@ -37,7 +28,6 @@ for (const [name, orgs] of byName) {
 
   console.log(`"${name}" — ${orgs.length} organizations:`)
 
-  // Prefer the one with an externalId, otherwise the newest
   const sorted = orgs.sort((a, b) => {
     if (a.externalId && !b.externalId) return -1
     if (!a.externalId && b.externalId) return 1

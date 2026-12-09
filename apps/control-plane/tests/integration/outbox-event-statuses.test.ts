@@ -76,8 +76,6 @@ describe("OutboxRepository.getEventStatuses", () => {
     const id1 = await insertEvent(pool)
     const id2 = await insertEvent(pool)
     await ensureListener(pool)
-    // Cursor stalled at id1 due to a gap, but id2 was processed and parked
-    // in the sliding window. Status should reflect that.
     await setListenerState(pool, id1, { [id2.toString()]: new Date().toISOString() })
 
     const result = await OutboxRepository.getEventStatuses(pool, LISTENER, [id2])
@@ -95,10 +93,6 @@ describe("OutboxRepository.getEventStatuses", () => {
   })
 
   test("dead-lettered events surface as dead_lettered even if the cursor moved past", async () => {
-    // Mirrors CursorLock.moveFirstEventToDLQ: it advances the cursor past
-    // the poison event while also writing to outbox_dead_letters. Without
-    // the DLQ check, getEventStatuses would falsely report the event as
-    // processed.
     const id1 = await insertEvent(pool)
     await ensureListener(pool)
     await setListenerState(pool, id1, {})

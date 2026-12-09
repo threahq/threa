@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act } from "@testing-library/react"
 import { useConversationAutoRead } from "./use-conversation-auto-read"
 import * as autoMarkModule from "@/hooks/use-auto-mark-as-read"
+import * as panesModule from "@/components/panes"
 import type { RowReadState } from "@/components/timeline/read-frontier-context"
 import type { RenderableMessage } from "@/components/message/message-item"
 
@@ -20,9 +21,6 @@ function msg(id: string, minute: number, sequence?: string): RenderableMessage {
   }
 }
 
-/** A fresh function per call — the hook's pin effect keys on `rowState` identity,
- * exactly as the production controller hands out a new callback when the
- * overlay/watermark caches change. */
 function makeRowState(states: Record<string, RowReadState>) {
   return (_streamId: string, messageId: string): RowReadState => states[messageId] ?? "ungated"
 }
@@ -43,7 +41,8 @@ class FakeIntersectionObserver {
     this.observed.clear()
   }
   fire(entries: Array<{ target: Element; isIntersecting: boolean }>) {
-    this.callback(entries as unknown as IntersectionObserverEntry[], this as unknown as IntersectionObserver)
+    const delivered = entries.filter((entry) => this.observed.has(entry.target))
+    this.callback(delivered as unknown as IntersectionObserverEntry[], this as unknown as IntersectionObserver)
   }
 }
 
@@ -83,7 +82,6 @@ function advance(ms: number) {
   })
 }
 
-/** Dwell (1s) + trailing debounce (2s), with margin. */
 function settle() {
   advance(1_100)
   advance(2_100)
@@ -91,16 +89,11 @@ function settle() {
 
 const markRead = vi.fn<(messageId: string) => Promise<void>>()
 
-/** Captures the pin the hook registers, standing in for the controller's
- * `setExplicitUnreadListener`; tests invoke it to simulate the menu action. */
 let explicitUnreadPin: (() => void) | null = null
 const registerExplicitUnread = (listener: (() => void) | null) => {
   explicitUnreadPin = listener
 }
 
-/** Mutable raw read truth per stream, standing in for the controller's
- * `getReadTruth`; the hook's cross-device pin arm diffs this — never derived
- * row state. Tests mutate it then rerender to deliver the change. */
 let readTruth: Record<string, { lastReadSequence: string | null; readMessageIds: string[] }> = {}
 const getReadTruth = (streamId: string) => readTruth[streamId] ?? { lastReadSequence: null, readMessageIds: [] }
 
@@ -182,8 +175,6 @@ describe("useConversationAutoRead", () => {
   })
 
   it("never targets an optimistic temp_ row and ignores rendered rows outside the eligible run", () => {
-    // temp_ is filtered from eligibility; m_x is in the DOM (e.g. a trailing
-    // preview past a collapsed gap) but not in `messages`, so it is not observed.
     const messages = [msg("m_a", 0), msg("temp_b", 1)]
     addRow("m_a")
     addRow("temp_b")
@@ -210,20 +201,14 @@ describe("useConversationAutoRead", () => {
     settle()
     expect(markRead).toHaveBeenCalledTimes(1)
 
-    // The mark lands and compacts: watermark at m_c, everything read.
     readTruth[ROOT] = { lastReadSequence: "3", readMessageIds: [] }
     rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "read", m_c: "read" }) })
-    // Another device marks unread from m_b: the watermark REGRESSES to just
-    // before it, and the exposed rows derive unread.
     readTruth[ROOT] = { lastReadSequence: "1", readMessageIds: [] }
     rerender({ messages, rowState: makeRowState({ m_a: "read", m_b: "unread", m_c: "unread" }) })
 
-    // Rows are still on screen — pinned, nothing re-marks.
     advance(10_000)
     expect(markRead).toHaveBeenCalledTimes(1)
 
-    // A new unread reply dwelling while pinned must NOT cutoff-mark over the
-    // explicit unread.
     const withNew = [...messages, msg("m_d", 3, "4")]
     addRow("m_d")
     rerender({
@@ -234,7 +219,6 @@ describe("useConversationAutoRead", () => {
     advance(10_000)
     expect(markRead).toHaveBeenCalledTimes(1)
 
-    // Leaving releases the pin row-by-row; coming back re-reads deliberately.
     leave("m_a", "m_b", "m_c", "m_d")
     enter("m_a", "m_b", "m_c", "m_d")
     settle()
@@ -243,9 +227,6 @@ describe("useConversationAutoRead", () => {
   })
 
   it("does not pin on derived-state flapping while raw read truth is unchanged (staging board-wedge regression)", () => {
-    // The dogfood failure: a count leaving zero (own send) re-derives rows
-    // from a stale frontier — read → unread with NO change to the watermark
-    // or overlay. Auto-read must keep working, not wedge.
     const messages = [msg("m_a", 0, "1"), msg("m_b", 1, "2")]
     messages.forEach((m) => addRow(m.id))
     readTruth[ROOT] = { lastReadSequence: "0", readMessageIds: [] }
@@ -265,14 +246,11 @@ describe("useConversationAutoRead", () => {
     mount(messages, { m_a: "read", m_b: "unread" })
 
     enter("m_a", "m_b")
-    advance(1_100) // dwell done, debounce pending
-    // The user marks m_a unread; the controller invokes the registered pin
-    // before its request departs — the pending debounce must not fire.
+    advance(1_100)
     act(() => explicitUnreadPin!())
     advance(10_000)
     expect(markRead).not.toHaveBeenCalled()
 
-    // Leave-and-return releases the pin and re-reads deliberately.
     leave("m_a", "m_b")
     enter("m_a", "m_b")
     settle()
@@ -285,7 +263,7 @@ describe("useConversationAutoRead", () => {
     const { unmount } = mount(messages, { m_a: "unread" })
 
     enter("m_a")
-    advance(1_100) // dwell done, debounce still pending
+    advance(1_100)
     expect(markRead).not.toHaveBeenCalled()
 
     act(() => unmount())
@@ -297,23 +275,17 @@ describe("useConversationAutoRead", () => {
     messages.forEach((m) => addRow(m.id))
     const { rerender } = mount(messages, { m_a: "unread", m_b: "unread" })
 
-    // Rows are on screen; the viewer marks the card unread while attentive.
     enter("m_a", "m_b")
     act(() => explicitUnreadPin!())
 
-    // Static board, attention never drops: the pin sticks, nothing re-reads —
-    // the exact wedge that used to persist forever.
     advance(60_000)
     expect(markRead).not.toHaveBeenCalled()
 
-    // The viewer tabs away and back: a genuine re-attention boundary.
     attention = false
     rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
     attention = true
     rerender({ messages, rowState: makeRowState({ m_a: "unread", m_b: "unread" }) })
 
-    // The rebuilt observer sees the rows still on screen; the pin has released,
-    // so they dwell and auto-read.
     enter("m_a", "m_b")
     settle()
     expect(markRead).toHaveBeenCalledTimes(1)
@@ -329,11 +301,41 @@ describe("useConversationAutoRead", () => {
     enter("m_a")
     settle()
     expect(markRead).toHaveBeenCalledTimes(1)
-    await act(async () => {}) // let the rejection settle and clear the dedup
+    await act(async () => {})
 
     enter("m_b")
     settle()
     expect(markRead).toHaveBeenCalledTimes(2)
     expect(markRead).toHaveBeenLastCalledWith("m_b")
+  })
+
+  it("should not observe a quoted message node when it carries data-message-id but no data-message-row", () => {
+    const quote = document.createElement("div")
+    quote.dataset.messageId = "m_a"
+    container.appendChild(quote)
+    mount([msg("m_a", 0)], { m_a: "unread" })
+
+    expect([...io().observed]).toEqual([])
+  })
+
+  it("should not arm the observer when the pane is covered", () => {
+    vi.spyOn(panesModule, "usePaneCovered").mockReturnValue(true)
+    addRow("m_a")
+    mount([msg("m_a", 0)], { m_a: "unread" })
+
+    expect(FakeIntersectionObserver.instances).toEqual([])
+  })
+
+  it("should dwell and mark a row mounted after the observer armed when the surface virtualizes", async () => {
+    const messages = [msg("m_a", 0), msg("m_b", 1)]
+    addRow("m_a")
+    mount(messages, { m_a: "read", m_b: "unread" })
+
+    addRow("m_b")
+    await act(async () => {})
+    enter("m_b")
+    settle()
+
+    expect(markRead.mock.calls).toEqual([["m_b"]])
   })
 })

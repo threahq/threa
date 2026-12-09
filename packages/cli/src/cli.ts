@@ -52,7 +52,6 @@ const NOUNS: NounSpec[] = [
 const FLAT_REGISTRY = new Map(FLAT_COMMANDS.map((c) => [c.name, c]))
 const NOUN_REGISTRY = new Map(NOUNS.map((n) => [n.name, n]))
 
-/** Every top-level name, in a stable presentation order, with what it does. */
 const TOP_ENTRIES: Array<{ name: string; summary: string; verbs?: string }> = [
   { name: whoamiCommand.name, summary: whoamiCommand.summary },
   ...NOUNS.map((n) => ({ name: n.name, summary: n.summary, verbs: n.verbs.map((v) => v.name).join(", ") })),

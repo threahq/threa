@@ -14,7 +14,6 @@ export function storyboardLayout(durationMs: number): StoryboardLayout {
   return { tileCount, intervalMs, columns, rows: Math.ceil(tileCount / columns) }
 }
 
-/** Seconds into the source for tile `index`: the start of the span it stands for, so tile 0 is the first frame. */
 export function tileTimeSeconds(layout: StoryboardLayout, index: number): number {
   return (index * layout.intervalMs) / 1000
 }

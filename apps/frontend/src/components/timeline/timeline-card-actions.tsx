@@ -35,7 +35,6 @@ export interface TimelineCardAction {
   disabled?: boolean
   disabledReason?: string
   loading?: boolean
-  /** Show as an icon in the desktop hover toolbar before the overflow menu. */
   quick?: boolean
 }
 
@@ -298,9 +297,6 @@ export function TimelineCardQuickActions({ actions }: { actions: TimelineCardAct
               <QuickAction action={action} />
             </span>
           ))}
-          {/* Invisible for ordinary touch input, but still focusable: keyboard
-              focus reveals this toolbar through `.reveal-actions-hover-only`,
-              giving assistive input the same complete list as long-press. */}
           <TimelineCardActionMenu actions={actions} />
         </div>
       </div>

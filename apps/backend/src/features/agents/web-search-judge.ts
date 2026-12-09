@@ -36,12 +36,6 @@ const KIND: Record<WebPage["seen"], string> = {
   fetched: "the page itself, read now",
 }
 
-/**
- * Reads web_search results against the query in one decisions call: whether
- * they are about the thing searched for, whether they are namesakes, and which
- * stored copies a current title contradicts. A workspace that pinned its AI
- * residency gets the results unjudged.
- */
 export class WebSearchJudge {
   private readonly ai: AI
   private readonly residency: AIResidencyPolicy

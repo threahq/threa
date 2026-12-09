@@ -5,7 +5,6 @@ export interface QueryScope {
   count: number
 }
 
-/** Counts the queries its instrumented pools run inside each `run` scope. */
 export class QueryCounter {
   private readonly activeScope = new AsyncLocalStorage<QueryScope>()
 
@@ -14,11 +13,6 @@ export class QueryCounter {
     return this.activeScope.run(scope, () => fn(scope))
   }
 
-  /**
-   * pg-pool runs a queued checkout's callback in the async context of the
-   * caller that released the connection; binding it to the requesting caller
-   * keeps `pool.query` counting into its own scope.
-   */
   instrument(pool: Pool): void {
     const connect = pool.connect.bind(pool) as (cb?: ConnectCallback) => Promise<PoolClient> | void
     pool.connect = ((cb?: ConnectCallback) => (cb ? connect(AsyncResource.bind(cb)) : connect())) as Pool["connect"]

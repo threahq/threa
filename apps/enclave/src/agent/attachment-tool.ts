@@ -3,12 +3,6 @@ import { AgentStepTypes } from "@threahq/types"
 import { base64ToBytes, bytesToBase64, decryptAttachmentBytes, type AttachmentRef } from "@threahq/crypto"
 import { defineAgentTool, type AgentTool, type AgentToolResult } from "@threahq/agent-runtime/runtime"
 
-/**
- * Everything the enclave holds about this turn's attachments: the refs
- * (per-file key/iv/filename/mime, decrypted out of each message's sealed
- * payload) and the opaque ciphertext the backend shipped inline (the enclave
- * can't reach S3 — egress is backend + OpenRouter only).
- */
 export interface EnclaveAttachmentStore {
   refsById: Map<string, AttachmentRef>
   ciphertextById: Map<string, string>
@@ -18,26 +12,12 @@ const ReadAttachmentSchema = z.object({
   attachmentId: z.string().describe("The attachment id from an [Attached: …] note in the conversation"),
 })
 
-/**
- * The enclave's `read_attachment`: same tool name the main-app agent has, but
- * sourced entirely in-process — ref + ciphertext travel with the turn, and the
- * decrypt happens next to the model call, so plaintext never leaves the
- * enclave. History messages carry `[Attached: "name" (id)]` notes instead of
- * auto-fed bytes; the model calls this when it actually needs a file, which
- * keeps multi-turn token cost proportional to use.
- *
- * Deliberately NOT gated by the stream's tool-privacy policy: these files are
- * the conversation's own content (their refs already ride the messages the
- * model reads), not workspace reads or web egress.
- */
 export function createEnclaveReadAttachmentTool(store: EnclaveAttachmentStore): AgentTool {
   return defineAgentTool({
     name: "read_attachment",
     description: `Read a file attached to this conversation. Use the attachment id from the [Attached: "filename" (attachment id)] note on the message that shared it.
 
 Works for any attached file: images and PDFs are loaded for direct viewing; text files (markdown, code, CSV, logs) return their contents.`,
-    // Empty = conversation-local (see the doc comment above): the per-stream
-    // tool-privacy filter in buildEnclaveTools never drops this tool.
     categories: [],
     promptBlock: `## Reading Attachments
 
@@ -84,10 +64,6 @@ Images and PDFs are returned for direct viewing; text-readable files return thei
         }
       }
 
-      // Anything else: valid UTF-8 (markdown, code, CSV — browsers report no
-      // MIME for most of these, so the ref often says octet-stream) returns its
-      // contents; true binary is an honest error instead of a request the
-      // provider would reject.
       const text = decodeUtf8(bytes)
       if (text !== null) {
         return { output: `Contents of "${ref.filename}":\n\n${text}` }
@@ -112,7 +88,6 @@ Images and PDFs are returned for direct viewing; text-readable files return thei
   })
 }
 
-/** Strict UTF-8 decode: returns null for bytes that aren't valid UTF-8 (binary). */
 export function decodeUtf8(bytes: Uint8Array): string | null {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes)

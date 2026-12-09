@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { Editor, type JSONContent } from "@tiptap/core"
 import { createEditorExtensions } from "./editor-extensions"
 import { EditorBehaviors } from "./editor-behaviors"
@@ -119,6 +119,23 @@ describe("composer task lists", () => {
     checkbox.dispatchEvent(new Event("change", { bubbles: true }))
 
     expect(editor.getJSON()).toEqual(doc(taskList(taskItem(true, paragraph("buy milk")))))
+  })
+
+  it("should leave editor focus unchanged when the checkbox is toggled", async () => {
+    const { editor } = createTestEditor()
+    typeText(editor, "[ ] buy milk")
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    editor.view.hasFocus = () => false
+    const focus = vi.spyOn(editor.view, "focus")
+    const checkbox = editor.view.dom.querySelector<HTMLInputElement>('ul[data-type="taskList"] > li input')!
+    checkbox.checked = true
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+
+    expect({ json: editor.getJSON(), focusCalls: focus.mock.calls.length }).toEqual({
+      json: doc(taskList(taskItem(true, paragraph("buy milk")))),
+      focusCalls: 0,
+    })
   })
 
   it("serializes to GFM task list markdown", () => {

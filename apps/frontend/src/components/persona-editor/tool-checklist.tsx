@@ -12,12 +12,6 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
-/**
- * Plain-language help for tools whose behavior isn't obvious from the name.
- * `general_research` especially — it's the retrieval path that replaced direct
- * repo/message search, so an admin deciding whether to also enable the raw
- * search tools needs to know what it already does.
- */
 const TOOL_HELP: Partial<Record<AgentToolName, string>> = {
   [AgentToolNames.GENERAL_RESEARCH]:
     "Runs a multi-step research loop over the workspace — hybrid semantic + keyword search across messages and memory, gathering and synthesizing sources into an answer. This is the assistant's main retrieval path (it replaced immediate repo search); the raw search tools below are lower-level, per-turn lookups that are usually unnecessary when this is on.",
@@ -33,16 +27,9 @@ const TOOL_HELP: Partial<Record<AgentToolName, string>> = {
   [AgentToolNames.CREATE_DOC]: "Creates a new doc on this stream.",
 }
 
-/**
- * Tools grouped by their primary privacy category (the first of the tool's
- * categories) so a 30-tool list reads as a handful of scannable sections. Built
- * once — the catalog is static.
- */
 const TOOLS_BY_CATEGORY: { category: ToolPrivacyCategory; tools: AgentToolName[] }[] = TOOL_PRIVACY_CATEGORIES.map(
   (category) => ({
     category,
-    // `report_back` is bound by the runtime inside a subagent thread, never by
-    // persona choice — a checkbox for it would toggle nothing.
     tools: AGENT_TOOL_NAMES.filter(
       (tool) => tool !== AgentToolNames.REPORT_BACK && TOOL_CATEGORIES_BY_NAME[tool][0] === category
     ),
@@ -68,11 +55,6 @@ interface ToolChecklistProps {
   disabled?: boolean
 }
 
-/**
- * Per-tool enable checkboxes grouped by privacy category. A dot marks a tool
- * whose enabled state diverges from the built-in default so the admin can see
- * what they changed at a glance.
- */
 export function ToolChecklist({ value, defaults, onChange, disabled }: ToolChecklistProps) {
   const enabled = useMemo(() => new Set(value), [value])
   const defaultEnabled = useMemo(() => new Set(defaults), [defaults])

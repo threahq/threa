@@ -9,16 +9,6 @@ interface MessagesMovedEventProps {
   workspaceId: string
 }
 
-/**
- * Source-side `messages:moved` tombstone. Renders as a single line —
- * "Actor moved N messages" — that opens the move drill-in drawer.
- *
- * Destination-side rows are filtered out one level up in
- * `event-item.tsx`, so this component is only mounted on the source
- * stream. At the destination the user reaches the same drawer via the
- * per-message origin badge or the "Show move details" context-menu
- * entry on each moved message.
- */
 export function MessagesMovedEvent({ event, workspaceId }: MessagesMovedEventProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const actors = useActors(workspaceId)

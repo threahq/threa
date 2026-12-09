@@ -30,7 +30,6 @@ function makeRow(overrides: Partial<AgentOutcomeRow> = {}): AgentOutcomeRow {
   }
 }
 
-/** A pool whose one statement returns `rows`, then the count. */
 function makePool(rows: AgentOutcomeRow[], count = 0) {
   let call = 0
   const query = mock(async () => {

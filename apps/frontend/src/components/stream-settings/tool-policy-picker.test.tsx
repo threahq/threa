@@ -72,8 +72,6 @@ describe("ToolPolicyPicker", () => {
   it("still shows a granted category the workspace no longer configures, so it can be revoked", async () => {
     renderPicker(["web", "github"], { configuredCategories: ["web", "workspace"] })
 
-    // GitHub is no longer configured but remains granted — it must stay visible
-    // and checked so the owner can turn it off.
     const github = screen.getByRole("checkbox", { name: /github/i })
     expect(github).toBeInTheDocument()
     expect(github).toBeChecked()

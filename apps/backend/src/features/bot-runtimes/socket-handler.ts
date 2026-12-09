@@ -10,21 +10,22 @@ import {
 } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
 import type { BotRuntimeService } from "./service"
-import { botRuntimeManifestSchema } from "./manifest-schema"
 import type { BotInvocation, BotInvocationCancellation, BotRuntimeSessionLink, StreamActiveActor } from "./repository"
 import type { BotRuntimeWriteOps } from "./runtime-write-ops"
 import type { BotApiKeyService } from "../public-api"
 import type { AccessLogService, AuditSubjectRef } from "../access-log"
-import { botE2eKeyringFields, botIdentityKeyFields, bothOrNeitherBotIdentityKey } from "../../lib/schemas"
+import {
+  botE2eKeyringFields,
+  botIdentityKeyFields,
+  bothOrNeitherBotIdentityKey,
+  botRuntimeManifestSchema,
+} from "../../lib/schemas"
 import { socketConnectionId } from "../../lib/id"
 import { socketHandshakeIp } from "../../lib/socket-ip"
 import { createBotSocketAuthMiddleware, readSocketToken, type BotSocketData } from "./socket-auth"
 import { BotSocketRegistry } from "./bot-socket-registry"
 import { logger } from "../../lib/logger"
 
-// Identifier chars only — these become Socket.IO room name segments
-// (`bot:{ws}:bot:{botId}:instance:{instanceId}`), so anything outside the
-// safe set risks ambiguous room matching or trips other parsers.
 const instanceIdSchema = z
   .string()
   .min(1)
@@ -44,21 +45,10 @@ export const helloSchema = z
     displayName: z.string().max(256).optional().nullable(),
     capabilities: z.record(z.string(), z.unknown()).optional(),
     supportedCapabilities: z.array(z.enum(BOT_INVOCATION_CAPABILITIES)).min(1),
-    // Declared-output manifest (Phase 2.3b). Optional and additive — a runtime
-    // that sends none keeps the legacy default profile and stays unenforced.
-    // Once present, the verb boundary rejects any output it didn't declare. The
-    // `output` object's fields default (reply+trace on, sources off), so sending
-    // `manifest: { output: {} }` opts into enforcement at the default profile.
     manifest: botRuntimeManifestSchema.nullable().optional(),
-    // ISO timestamp — server echoes the next cursor in the ack and the runtime
-    // sends it back on the following hello so we only replay events the
-    // runtime hasn't already seen.
     sinceCursor: z.iso.datetime({ offset: true }).optional(),
     status: z.enum(BOT_RUNTIME_STATUSES).optional(),
     acceptingInvocations: z.boolean().optional(),
-    // BIK — the runtime registers a fresh per-session public key here so the
-    // SSK can be wrapped to it once invited into an E2E scratchpad. Shared
-    // definition with the HTTP presence schema (INV-31) so they can't drift.
     ...botIdentityKeyFields,
     ...botE2eKeyringFields,
   })
@@ -67,22 +57,11 @@ export const helloSchema = z
     path: ["publicKey"],
   })
 
-export type BotHelloPayload = z.infer<typeof helloSchema>
-
-// Bot invocation ids are prefixed ULIDs; bound loosely, the claim-token CAS is
-// the real authorization (the socket identity proves the bot, not the claim).
 const invocationIdSchema = z.string().min(1).max(64)
 const claimTokenSchema = z.string().min(1).max(256)
 const claimTtlSecondsSchema = z.number().int().min(15).max(300).optional().default(60)
 const statusTextSchema = z.string().max(200).optional()
 
-// WS frame for `bot:presence:update` — the socket-borne equivalent of
-// POST /bot-runtime/presence. Mirrors `upsertPresenceSchema` (INV-31 keeps the
-// HTTP body and the WS frame in lockstep; the duplication is deliberate to
-// avoid a runtime import edge from bot-runtimes back into public-api).
-// Exported so a parity test can assert these stay in lockstep with their HTTP
-// counterparts (the duplication is deliberate — see above — so a test is the
-// guard against field-level drift).
 export const presenceUpdateSchema = z
   .object({
     runtimeKind: z.enum(BOT_RUNTIME_KINDS),
@@ -102,8 +81,6 @@ export const presenceUpdateSchema = z
     path: ["publicKey"],
   })
 
-// WS frame for `bot:invocation:renew` — POST /bot-invocations/:id/renew, with
-// the invocation id moved from the path into the frame.
 export const invocationRenewSchema = z.object({
   invocationId: invocationIdSchema,
   instanceId: instanceIdSchema,
@@ -113,14 +90,10 @@ export const invocationRenewSchema = z.object({
   restartRequiredRevision: z.number().int().min(0).optional(),
 })
 
-// WS frame for `bot:invocation:steps` — the batched form of
-// POST /bot-invocations/:id/steps. A single step is a one-element array, so the
-// noisy per-tool-call fan-out coalesces into one frame + one ack.
 export const invocationStepFrameSchema = z
   .object({
     stepType: z.enum(AGENT_STEP_TYPES),
     content: z.string().min(1).max(10_000),
-    // Client idempotency key: a step re-sent under the same id dedups server-side.
     clientStepId: z.string().min(1).max(128).optional(),
     phase: z.enum(STEP_FRAME_PHASES).optional(),
     durationMs: z.number().int().min(0).optional(),
@@ -144,15 +117,6 @@ const invocationStepsSchema = z.object({
   statusText: statusTextSchema,
 })
 
-// WS frame for `bot:invocation:sealed-steps` — the batched form of
-// POST /bot-invocations/:id/sealed-steps. Auth is the per-claim callback token
-// (model A), not instanceId/claimToken, mirroring the HTTP header model; the
-// content is ciphertext the server never reads (INV-E7), so there is no
-// statusText (a plaintext status derived from sealed content would leak).
-// `stepId` is client-minted and doubles as the idempotency key. No plaintext
-// content cap applies — the envelope schema mirrors public-api's
-// `sealedStreamEnvelopeSchema` (the duplication is deliberate, see above; the
-// ws-http parity test guards field-level drift).
 export const sealedStepFrameSchema = z.object({
   stepId: z.string().min(1).max(128),
   stepType: z.enum(AGENT_STEP_TYPES),
@@ -172,13 +136,6 @@ const invocationSealedStepsSchema = z.object({
   steps: z.array(sealedStepFrameSchema).min(1).max(50),
 })
 
-/**
- * Ack for the `/bot` write events. `ok: true` carries the same payload the REST
- * route returns; `ok: false` carries a `code` (the `HttpError` code, or
- * `INVALID_PAYLOAD` / `INTERNAL_ERROR`) so the client can tell terminal from
- * transient. A client treats any ack — ok or not — as "the server handled it";
- * only a missing ack or a dead socket triggers the HTTP fallback.
- */
 export type BotWriteAck = { ok: true; data?: Record<string, unknown> } | { ok: false; code: string; message: string }
 export type BotSupervisorSubscribeResponse = { ok: true } | { ok: false; error: string }
 
@@ -189,12 +146,6 @@ interface BotSocketHandlerDeps {
   botApiKeyService: BotApiKeyService
   botSocketRegistry: BotSocketRegistry
   accessLogService: AccessLogService
-  /**
-   * How often (ms) to re-check that the connecting key is still valid.
-   * `BotApiKeyService.validateKey` has no cache, so HTTP revocation is
-   * immediate on the next request — but a long-lived WS would otherwise
-   * keep receiving pushes until the engine ping timeout. Default 60s.
-   */
   keyRevalidationIntervalMs?: number
 }
 
@@ -204,16 +155,6 @@ interface JoinedRoomState {
   runtimeSessionId: string | null
 }
 
-/**
- * Mounts the `/bot` Socket.IO namespace. Runtime bots authenticate with their
- * `threa_bk_*` key (see `socket-auth`), send a single `bot:hello` to register
- * their instance + capabilities, and get back a bootstrap snapshot of
- * available invocations + claims they already own.
- *
- * After bootstrap the runtime stops polling — it learns about new work via
- * `bot_invocation:available` / `:claimed` events dispatched by
- * `BroadcastHandler` to the rooms joined here.
- */
 export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
   const { io, botRuntimeService, botRuntimeWriteOps, botApiKeyService, botSocketRegistry, accessLogService } = deps
   const keyRevalidationIntervalMs = deps.keyRevalidationIntervalMs ?? 60_000
@@ -224,9 +165,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
   namespace.on("connection", (socket) => {
     const auth = socket.data.bot as BotSocketData | undefined
     if (!auth) {
-      // Belt-and-braces: middleware should reject anything without `bot`, but
-      // if we somehow reached `connection` without it, drop the socket rather
-      // than try to derive identity from an untrusted handshake.
       socket.disconnect(true)
       return
     }
@@ -234,12 +172,7 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
 
     const ip = socketHandshakeIp(socket.handshake)
     const userAgent = socket.handshake.headers["user-agent"] ?? null
-    // Per-connection id correlating this socket's subscribe/unsubscribe rows
-    // (design §4). Distinct from `auth.keyId`, which a multi-instance runtime
-    // shares across concurrent connections — the connection id disambiguates them.
     const sconnId = socketConnectionId()
-    // Subject refs for each subscribe row this socket wrote, replayed as
-    // unsubscribe rows on disconnect so the intervals pair (design §3).
     const auditSubscriptions: AuditSubjectRef[][] = []
     const recordBotSubscribe = (subjects: AuditSubjectRef[]): void => {
       auditSubscriptions.push(subjects)
@@ -252,26 +185,13 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
         accessKind: "subscribe",
         outcome: "success",
         subjects,
-        // The bak_ credential: auth_ref carries the per-connection sconn for
-        // interval pairing, so the key a leaked-key investigation needs lives
-        // in detail (a bot may rotate keys between connections).
         detail: { keyId: auth.keyId },
-        // Stamped at the join instant, not at insert time — insert lag must not
-        // shrink the interval (under-approximation is the wrong direction).
         occurredAt: new Date(),
         ip,
         userAgent,
       })
     }
 
-    // The bot WS verbs are socket-borne twins of annotated REST routes
-    // (INV-35: same write ops) — without these rows a stolen key's invocation
-    // reads/writes over the socket would be invisible to the access log.
-    // Success rows are recorded only for bot:hello (a real bootstrap read):
-    // presence beats, claim renewals, and step appends are protocol cadence,
-    // not data access — logging each buried the log in machine noise
-    // (2026-07-19 volume reckoning). Their denied/error outcomes stay: a
-    // failing verb against a stolen key IS signal.
     const recordBotVerb = (params: {
       operation: Parameters<typeof accessLogService.record>[0]["operation"]
       accessKind: "read" | "write"
@@ -297,24 +217,13 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
     const verbOutcome = (err: unknown): "denied" | "error" =>
       err instanceof HttpError && err.status < 500 ? "denied" : "error"
 
-    // Workspace-wide room is always safe — `bot:resync` with no botId fans
-    // out to every bot socket in the workspace. The per-bot/instance rooms
-    // are joined after `bot:hello` registers the instance identity.
     socket.join(`bot:${workspaceId}`)
     recordBotSubscribe([{ type: "workspace", id: workspaceId }])
 
     let joined: JoinedRoomState | null = null
-    // Synchronous guard against a runtime that sends two `bot:hello` frames
-    // before the first chain settles. The `joined` flag is only assigned
-    // after three awaits, so checking it alone leaks both hellos through and
-    // we'd double-upsert presence + send two acks. This flag flips to `true`
-    // BEFORE the first await and clears in both success and catch paths.
     let helloInFlight = false
     let supervisorJoined = false
 
-    // Periodic key revalidation. validateKey hits the DB every time so HTTP
-    // revocation takes effect on the next tick (default 60s) instead of
-    // having to wait for the engine's ping timeout.
     const token = readSocketToken(socket)
     const revalidationTimer: ReturnType<typeof setInterval> | null = token
       ? setInterval(async () => {
@@ -361,11 +270,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
       }
 
       if (joined || helloInFlight) {
-        // One hello per connection. A runtime that wants to change its
-        // capabilities should reconnect — otherwise the room set would
-        // drift from the registry entry. `helloInFlight` covers the
-        // synchronous race where two frames arrive before the first chain
-        // completes; `joined` covers any hello after a successful one.
         ack?.({ ok: false, error: "bot:hello already received on this connection" })
         return
       }
@@ -378,14 +282,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
       const sessionRoom = runtimeSessionId ? `bot:${workspaceId}:bot:${botId}:session:${runtimeSessionId}` : null
 
       try {
-        // Order matters: presence upsert → join rooms → bootstrap SELECT → register.
-        // Joining BEFORE the bootstrap read closes the event-loss window. Anything
-        // that lands between bootstrap-read and rooms-joined would otherwise be
-        // dispatched into a room the socket isn't in yet. With join-first, the
-        // socket sees overlap events twice (once via room push, once via the read)
-        // and the runtime dedupes by invocation id — but never loses an event.
-        // On error we leave the rooms so a retried hello on the same connection
-        // re-enters with a clean state.
         await botRuntimeService.upsertPresenceFromBotKey({
           workspaceId,
           botId,
@@ -450,9 +346,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
         socket.leave(botRoom)
         socket.leave(instanceRoom)
         if (sessionRoom) socket.leave(sessionRoom)
-        // Reset the in-flight flag so a retried hello on the same connection
-        // can re-enter. `joined` stays null on the error path so the next
-        // hello sees a clean slate.
         helloInFlight = false
         logger.error({ err, workspaceId, botId, instanceId: data.instanceId }, "bot:hello bootstrap failed")
         ack?.({ ok: false, error: "Internal error during bootstrap" })
@@ -465,14 +358,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
       return true
     }
 
-    // Background-write events. These move the noisy runtime chatter
-    // (presence/heartbeat, claim renewal, trace steps) off the HTTP path — every
-    // HTTP POST is a billed edge request, while these frames ride the already-open
-    // socket. They persist through the SAME `botRuntimeWriteOps` the REST routes
-    // call (INV-35), so the two transports can never diverge. Authorization is the
-    // socket's validated `threa_bk_*` key (workspace + bot + scope) plus the
-    // per-claim `claimToken` carried in the frame — the socket identity alone does
-    // not authorize a specific claim's writes.
     socket.on("bot:presence:update", async (payload: unknown, ack?: (response: BotWriteAck) => void): Promise<void> => {
       if (rejectSupervisorWrite(ack)) return
       const parsed = presenceUpdateSchema.safeParse(payload)
@@ -641,12 +526,6 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
   })
 }
 
-/**
- * Map a thrown write-op error to a `BotWriteAck`. `HttpError` (claim-not-found,
- * manifest-rejected, stream-inaccessible) carries a definitive `code` the client
- * trusts as terminal — it will not retry over HTTP. Anything else is logged and
- * surfaced as `INTERNAL_ERROR`.
- */
 function toWriteErrorAck(
   err: unknown,
   ctx: { workspaceId: string; botId: string; event: string }
@@ -679,13 +558,6 @@ export interface SerializedBotInvocation {
   targetRuntimeSessionId: string | null
   metadata: Record<string, unknown>
   status: string
-  // `claimToken` and `claimedByInstanceId` are intentionally omitted:
-  // `claimToken` is the credential the complete/renew/fail endpoints
-  // authorize on, and the bootstrap filters `ownedClaims` only by the
-  // attacker-supplied `instanceId`. Echoing them back would let any holder
-  // of the bot's API key impersonate a sibling instance via `bot:hello`
-  // and sabotage that instance's in-flight claims. The runtime already
-  // owns the token it was handed at claim time.
   claimExpiresAt: string | null
   attempts: number
   errorMessage: string | null
@@ -712,10 +584,6 @@ export interface SerializedBotSessionLink {
 export type BotHelloResponse =
   | {
       ok: true
-      /**
-       * The authenticated bot's own id. A sealed decision's AAD names its
-       * requester, so a runtime has to know who it is before it can seal one.
-       */
       botId: string
       serverGeneratedAt: string
       availableInvocations: SerializedBotInvocation[]
@@ -723,7 +591,6 @@ export type BotHelloResponse =
       recentCancellations: BotInvocationCancellation[]
       activeActorByStream: SerializedStreamActiveActor[]
       activeSessionLinks: SerializedBotSessionLink[]
-      /** Sealed scratchpads this bot is an actor on — see `bot:e2e_grant`. */
       e2eGrantedStreamIds: string[]
     }
   | {
@@ -781,5 +648,3 @@ function serializeInvocation(inv: BotInvocation): SerializedBotInvocation {
     completedAt: inv.completedAt?.toISOString() ?? null,
   }
 }
-
-export { BotSocketRegistry } from "./bot-socket-registry"

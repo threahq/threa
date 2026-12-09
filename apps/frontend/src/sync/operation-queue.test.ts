@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import * as Y from "yjs"
-import { bytesToBase64 } from "@threahq/crypto"
+import { base64ToBytes, bytesToBase64 } from "@threahq/crypto"
 import { db, getActiveDb, ThreaDatabase, accountDbName, type CachedScheduledMessage } from "@/db"
 import { setActiveDb } from "@/db/database"
 import * as apiModule from "@/api"
@@ -140,6 +140,41 @@ describe("doc_update operations", () => {
     postUpdate.mockRestore()
   })
 
+  it("should post bytes merged into a doc row after the drain first read it", async () => {
+    const laterEdit = (() => {
+      const doc = new Y.Doc()
+      doc.getText("t").insert(0, "later")
+      return bytesToBase64(Y.encodeStateAsUpdate(doc))
+    })()
+    const postUpdate = vi
+      .spyOn(docsApiModule.docsApi, "postUpdate")
+      .mockResolvedValue({ seq: 1, applied: true, touchedBlockIds: [] })
+    await enqueueDocUpdate(workspaceId, "stream_doc", typedEdit)
+    const table = getActiveDb().pendingOperations
+    const update = table.update.bind(table)
+    let merged = false
+    vi.spyOn(table, "update").mockImplementation((async (...args: Parameters<typeof table.update>) => {
+      if (!merged) {
+        merged = true
+        await enqueueDocUpdate(workspaceId, "stream_doc", laterEdit)
+      }
+      return update(...args)
+    }) as typeof table.update)
+
+    await process(scheduledServiceRejectingWith(new Error("unused")))
+
+    expect({ calls: postUpdate.mock.calls, ops: await db.pendingOperations.toArray() }).toEqual({
+      calls: [
+        [
+          workspaceId,
+          "stream_doc",
+          bytesToBase64(Y.mergeUpdates([base64ToBytes(typedEdit), base64ToBytes(laterEdit)])),
+        ],
+      ],
+      ops: [],
+    })
+  })
+
   it("should remove the doc's local copy when the server refuses a queued update", async () => {
     const copy = { state: new Uint8Array([0, 0]), seq: 1, unsent: null, _cachedAt: 1 }
     await db.docStates.bulkPut([
@@ -186,9 +221,6 @@ describe("doc_update operations", () => {
 })
 
 describe("processOperationQueue permanent-4xx handling", () => {
-  // The prod 2026-07-19 send-now loop: 11 IDB ops replaying a 409 on every
-  // queue kick, forever. A permanent 4xx must kill the op AND the stale row
-  // that keeps inviting the user to re-tap.
   it("drops a send_scheduled_now op on 409 and evicts the stale local row", async () => {
     await db.scheduledMessages.put(cachedScheduledRow())
     await enqueueOperation(workspaceId, "send_scheduled_now", { id: schedId })
@@ -201,7 +233,6 @@ describe("processOperationQueue permanent-4xx handling", () => {
     expect(await db.pendingOperations.toArray()).toEqual([])
     expect(await db.scheduledMessages.get(schedId)).toBeUndefined()
 
-    // A later kick must not replay the dropped op.
     await process(scheduledService)
     expect(scheduledService.sendNow).toHaveBeenCalledTimes(1)
   })
@@ -267,8 +298,6 @@ describe("processOperationQueue account ownership", () => {
     await retired
     await draining
 
-    // The op stays exactly as the outgoing account left it — neither deleted
-    // nor re-attempted under the account that replaced it.
     const [op] = await db.pendingOperations.toArray()
     expect(op).toMatchObject({ type: "send_scheduled_now", retryCount: 0 })
     expect(scheduledService.sendNow).toHaveBeenCalledTimes(1)
@@ -277,9 +306,6 @@ describe("processOperationQueue account ownership", () => {
 
 describe("processOperationQueue database capture", () => {
   it("should bookkeep a command dispatch in the database it claimed the op from", async () => {
-    // The dispatch's round-trip can outlive the account that queued it: past
-    // the retire budget the `db` proxy already points at the replacement
-    // account, and `bumpLaterOptimisticAnchors` defaults to that pointer.
     const claimedDb = getActiveDb()
     const optimisticEventId = "evt_optimistic_dispatch"
     await claimedDb.events.put({
@@ -305,7 +331,6 @@ describe("processOperationQueue database capture", () => {
     const bump = vi.spyOn(streamSyncModule, "bumpLaterOptimisticAnchors").mockResolvedValue(undefined)
     const replacementDb = new ThreaDatabase(accountDbName("user_replacement"))
     vi.spyOn(apiModule.commandsApi, "dispatch").mockImplementation(async () => {
-      // The switch lands while the dispatch is on the wire.
       setActiveDb(replacementDb)
       return {
         success: true,
@@ -341,10 +366,6 @@ describe("processOperationQueue database capture", () => {
   })
 
   it("should reconcile a split draft push entirely in the database it claimed the op from", async () => {
-    // The split path is the deepest tail in the queue: an id migration, a
-    // cancel, a re-enqueue and a kept-row seed, each its own await. Passing the
-    // captured handle to `executeDraftUpsert` alone would still leave every one
-    // of those resolving the *active* database — the replacement account's.
     const claimedDb = getActiveDb()
     await claimedDb.drafts.put({
       id: "draft_x",
@@ -362,7 +383,6 @@ describe("processOperationQueue database capture", () => {
     const replacementDb = new ThreaDatabase(accountDbName("user_replacement_draft"))
     const draftsService = {
       upsert: vi.fn(async (_w: string, id: string) => {
-        // The switch lands while the push is on the wire.
         setActiveDb(replacementDb)
         if (id !== "draft_x") return { draft: wireDraftRow(id, 6), split: false } as unknown as never
         return {
@@ -389,18 +409,13 @@ describe("processOperationQueue database capture", () => {
       setActiveDb(claimedDb)
     }
 
-    // Not one row, pointer or queued op in the arriving account's storage.
     expect(await replacementDb.drafts.toArray()).toEqual([])
     expect(await replacementDb.composerLoaded.toArray()).toEqual([])
     expect(await replacementDb.pendingOperations.toArray()).toEqual([])
 
-    // All of it in the account that queued the push: our content under the
-    // server-minted id (composer following it) and the kept copy seeded back.
     expect(await claimedDb.drafts.get("draft_new")).toMatchObject({ id: "draft_new", baseVersion: 6 })
     expect(await claimedDb.drafts.get("draft_x")).toMatchObject({ id: "draft_x", baseVersion: 7 })
     expect((await claimedDb.composerLoaded.get([workspaceId, "stream:stream_1"]))?.draftId).toBe("draft_new")
-    // The re-enqueued push for the migrated id was queued in — and drained
-    // from — the claimed database, so it actually reached the server.
     expect(draftsService.upsert.mock.calls.map((call) => call[1])).toEqual(["draft_x", "draft_new"])
   })
 })

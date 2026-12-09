@@ -14,7 +14,6 @@ require_bun() {
   fi
 }
 
-# Refresh the dev env on resumed cached containers.
 if [ ! -f "$ENV_TEMPLATE" ]; then
   echo "Missing $ENV_TEMPLATE. Restore the shared remote-dev env template, then rerun maintenance." >&2
   exit 1
@@ -27,7 +26,6 @@ echo "==> Skipping Docker startup in Codex Cloud; Docker-backed tests should run
 
 require_bun
 
-# Reconcile dependencies in case the branch changed lockfiles or package manifests.
 echo "==> Syncing bun dependencies"
 bun install
 

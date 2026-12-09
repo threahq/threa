@@ -21,7 +21,6 @@ describe("User Preferences - Sparse Override Pattern", () => {
   })
 
   beforeEach(async () => {
-    // Clean up and generate fresh IDs
     await pool.query("DELETE FROM user_preference_overrides")
     await pool.query("DELETE FROM outbox")
     testWorkspaceId = workspaceId()
@@ -55,7 +54,6 @@ describe("User Preferences - Sparse Override Pattern", () => {
 
   describe("updatePreferences - sparse storage", () => {
     test("should delete override when value reverts to default", async () => {
-      // First set to non-default
       await service.updatePreferences(testWorkspaceId, testUserId, {
         theme: "dark",
       })
@@ -63,7 +61,6 @@ describe("User Preferences - Sparse Override Pattern", () => {
       let overrides = await UserPreferencesRepository.findOverrides(pool, testWorkspaceId, testUserId)
       expect(overrides).toHaveLength(1)
 
-      // Revert to default
       await service.updatePreferences(testWorkspaceId, testUserId, {
         theme: "system",
       })
@@ -79,7 +76,6 @@ describe("User Preferences - Sparse Override Pattern", () => {
         })
       ).rejects.toMatchObject({ status: 400, code: "PERSONA_NOT_AVAILABLE" })
 
-      // Nothing was stored on the rejected write.
       expect(await UserPreferencesRepository.findOverrides(pool, testWorkspaceId, testUserId)).toHaveLength(0)
     })
   })

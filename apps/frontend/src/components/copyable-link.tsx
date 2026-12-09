@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button"
 
 const COPY_CONFIRMATION_MS = 2_000
 
-/** A one-time link the user must copy before leaving: the field selects on focus, the button confirms in place. */
 export function CopyableLink({ url, label }: { url: string; label: string }) {
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)

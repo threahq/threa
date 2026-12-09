@@ -120,7 +120,6 @@ describe("DiagnosticsSettings under dev-only arming", () => {
     const capture = new PerfCapture()
     capture.mark("liveQuery.rerun", 1)
     armPerfCapture(capture)
-    // No consent source — the dev query-param/localStorage switch is not consent.
     mountSettings(true)
 
     expect(screen.getByRole("button", { name: /send diagnostics/i })).toBeDisabled()

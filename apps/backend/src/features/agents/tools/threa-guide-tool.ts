@@ -7,8 +7,6 @@ const ThreaGuideSchema = z.object({
   article: z.string().describe("Slug from the guide index, e.g. meet-ariadne"),
 })
 
-export type ThreaGuideInput = z.infer<typeof ThreaGuideSchema>
-
 function buildPromptBlock(articles: readonly GuideArticle[]): string {
   const sections = groupGuideArticles(articles).flatMap((section) => [
     `**${section.title}**`,
@@ -25,7 +23,6 @@ The guide is a rough draft: if no article covers the question, say so rather tha
 ${sections.join("\n")}`
 }
 
-/** The article index goes in the promptBlock (stable text) so it stays in the cached system prompt. */
 export function createThreaGuideTool({ articles }: { articles: readonly GuideArticle[] }) {
   return defineAgentTool({
     name: AgentToolNames.THREA_GUIDE,
@@ -43,7 +40,6 @@ export function createThreaGuideTool({ articles }: { articles: readonly GuideArt
         output: JSON.stringify({
           title: article.title,
           url: `${GUIDE_URL}/${article.slug}`,
-          // Article links are site-relative; the reader is not on the site.
           markdown: article.body.replaceAll("](/", `](${new URL(GUIDE_URL).origin}/`),
         }),
       }

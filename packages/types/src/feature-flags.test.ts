@@ -1,9 +1,6 @@
 import { describe, test, expect } from "bun:test"
 import { defineFlag, isFeatureFlagKey, resolveAgainstRegistry, type FeatureFlagRegistry } from "./feature-flags"
 
-// Stand-in for a registry mid-rollout; the shipped one is empty between rollouts.
-// `defaultOn` defaults to "on", which is NOT its first value — the case that
-// distinguishes an explicit default from the old first-value-wins behaviour.
 const registry = {
   wsOnly: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "off" }),
   userOnly: defineFlag({ values: ["off", "on"], scopes: ["user"], default: "off" }),
@@ -11,10 +8,6 @@ const registry = {
   defaultOn: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "on" }),
 } as const satisfies FeatureFlagRegistry
 
-/**
- * Overrides as they actually arrive — parsed from a wire body, where `__proto__`
- * IS an own property. An object literal would instead set the prototype and test nothing.
- */
 function polluted(): Record<string, string> {
   return JSON.parse('{"__proto__":"active","constructor":"active","toString":"active","hasOwnProperty":"active"}')
 }

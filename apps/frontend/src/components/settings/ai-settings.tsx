@@ -41,19 +41,11 @@ import {
 import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useRouteStreamId, useStreamSettingsScope } from "./use-stream-settings-scope"
 
-/**
- * The viewer's personal default agent for scratchpads with no explicit pick.
- * A leading row following the workspace default round-trips as null (inherit
- * the workspace tier); any persona pick stores that concrete id, which wins
- * over the workspace default.
- */
 export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: string }) {
   const { preferences, updatePreference, isLoading } = usePreferences()
   const personas = useCompanionRoster(workspaceId)
   const { workspaceDefault } = useDefaultCompanionPersona(workspaceId)
 
-  // An override that no longer resolves (archived persona) degrades to the
-  // synthetic "workspace default" rather than showing an empty trigger.
   const value = companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
 
   const onChange = (next: string) => {
@@ -87,12 +79,6 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
   )
 }
 
-/**
- * Where an existing scratchpad's agent changes: the scratchpad in view's Agent
- * page, else a pick of scratchpad. From another stream the window would read
- * a bare stream page as that stream's, so the pick opens over the workspace
- * home, a new history entry Back returns from.
- */
 function ExistingScratchpadAgentLink({ workspaceId }: { workspaceId: string }) {
   const settings = useOptionalSettings()
   const routeStreamId = useRouteStreamId()
@@ -126,12 +112,6 @@ function ExistingScratchpadAgentLink({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-/**
- * The viewer's own personal personas, the personal counterpart to the admin
- * `PersonasTab`. The server scopes personal rows to their owner, so
- * `managedBy === "user"` here is kind placement, not a security filter. "New
- * agent" forks any agent the viewer can see, or a blank one.
- */
 export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
   const storePersonas = useWorkspacePersonas(workspaceId)
   const { data: archivedAll } = useArchivedPersonas(workspaceId)
@@ -150,8 +130,6 @@ export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
     [storePersonas]
   )
 
-  // `GET /personas/archived` returns workspace customs too (for admins); this
-  // list only shows the caller's own archived personal personas.
   const archived = archivedAll?.filter((p) => p.kind === "personal")
 
   return (
@@ -216,7 +194,6 @@ export function MyPersonasSection({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-/** Where your instructions stop applying, and where the per-stream equivalent lives. */
 function InstructionsScope() {
   const streamId = useRouteStreamId()
   const settings = useOptionalSettings()
@@ -240,8 +217,6 @@ const INSTRUCTIONS_ERROR_ID = settingIds("ai-instructions").error
 export function AISettings() {
   const { preferences, updatePreference } = usePreferences()
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  // Selection toolbar is a hover/mouse affordance — suppress it only when a
-  // finger is the active input, so a mouse on a touchscreen laptop keeps it.
   const disableSelectionToolbar = useInputMode() === "touch"
   const editorRef = useRef<RichEditorHandle>(null)
   const savedPrompt = (preferences?.scratchpadCustomPrompt ?? "").trim()
@@ -252,8 +227,6 @@ export function AISettings() {
     failureMessage: "Couldn't save your instructions",
   })
 
-  // The editor holds rich content and the draft its markdown. When the draft moves without
-  // the editor (Escape, a change from another device), the editor follows.
   const editorText = useRef(savedPrompt)
   useEffect(() => {
     if (instructions.value.trim() === editorText.current.trim()) return

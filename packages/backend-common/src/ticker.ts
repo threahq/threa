@@ -1,18 +1,9 @@
 import { logger } from "./logger"
 
-/**
- * Ticker - Generic interval runner with concurrency control
- *
- * A fancy setInterval that:
- * - Skips ticks if callback is still running (unless < maxConcurrency)
- * - Provides drain() to wait for in-flight callbacks
- * - Provides stop() for immediate shutdown
- */
-
 export interface TickerConfig {
-  name: string // For observability
-  intervalMs: number // Tick frequency
-  maxConcurrency: number // Max parallel executions
+  name: string
+  intervalMs: number
+  maxConcurrency: number
 }
 
 export class Ticker {
@@ -25,17 +16,12 @@ export class Ticker {
     this.config = config
   }
 
-  /**
-   * Start ticking. Callback is called every intervalMs.
-   * If callback is still running, tick is skipped (unless < maxConcurrency).
-   */
   start(callback: () => Promise<void>): void {
     if (this.timer) {
       throw new Error(`Ticker ${this.config.name} already started`)
     }
 
     this.timer = setInterval(() => {
-      // Skip if at max concurrency
       if (this.inFlightCount >= this.config.maxConcurrency) {
         return
       }
@@ -55,9 +41,6 @@ export class Ticker {
     }, this.config.intervalMs)
   }
 
-  /**
-   * Stop ticking. Does NOT wait for in-flight callbacks.
-   */
   stop(): void {
     if (this.timer) {
       clearInterval(this.timer)
@@ -65,10 +48,6 @@ export class Ticker {
     }
   }
 
-  /**
-   * Wait for all in-flight callbacks to complete.
-   * Resolves immediately if no callbacks running.
-   */
   async drain(): Promise<void> {
     if (this.inFlightPromises.size === 0) {
       return

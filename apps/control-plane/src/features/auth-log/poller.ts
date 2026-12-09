@@ -7,21 +7,10 @@ interface Dependencies {
   workosOrgService: WorkosOrgService
   authLogService: AuthLogService
   lock: WorkosEventPollerLock
-  /** Time between ticks when there is no work and we hold no lease. */
   pollIntervalMs: number
-  /** Per-page event batch size. */
   batchSize: number
 }
 
-/**
- * Second WorkOS-event cursor consumer, beside {@link WorkosAuthzPoller}: drains
- * the authentication-surface event set into `auth_log`. Same lease → page →
- * process → advance loop and multi-instance safety (one lease holder at a time;
- * losers no-op) — see `features/workos-authz/poller.ts` for the shared shape.
- *
- * Idempotency lives in the repository (`ON CONFLICT (workos_event_id)`), so a
- * replayed page after a mid-tick crash inserts nothing new.
- */
 export class AuthLogPoller {
   private readonly workosOrgService: WorkosOrgService
   private readonly authLogService: AuthLogService
@@ -57,7 +46,7 @@ export class AuthLogPoller {
       try {
         await this.currentTick
       } catch {
-        // already logged
+        // INV-11-allow: the tick logs its own failure, stopping only waits for it to end
       }
     }
   }
@@ -72,8 +61,6 @@ export class AuthLogPoller {
       let drained = false
       while (!drained) {
         const page = await this.workosOrgService.listEvents({
-          // Cast: `api_key.revoked` is valid on the live Events API but absent
-          // from the SDK 7.82.0 EventName union (see constants.ts).
           events: [...AUTH_LOG_EVENT_TYPES] as WorkosEventName[],
           ...(cursor ? { after: cursor } : {}),
           limit: this.batchSize,
@@ -86,10 +73,6 @@ export class AuthLogPoller {
           try {
             await this.authLogService.ingestEvent(event)
           } catch (err) {
-            // A single un-ingestible event (malformed payload field, etc.) must
-            // not stall the cursor and halt the whole auth trail — the event
-            // stays fetchable from WorkOS for 90 days if a fix wants to
-            // re-ingest it. Log loudly and advance.
             logger.error({ err, eventId: event.id, eventType: event.event }, "auth_log event ingest failed — skipping")
           }
           await this.lock.advance(event.id, new Date(event.createdAt))

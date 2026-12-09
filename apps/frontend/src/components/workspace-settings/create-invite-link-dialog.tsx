@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Link as LinkIcon } from "lucide-react"
 import {
   ResponsiveDialog,
@@ -52,7 +52,7 @@ export function CreateInviteLinkDialog({
   const [createdToken, setCreatedToken] = useState<string | null>(null)
   const generationRef = useRef(0)
 
-  const createMutation = useMutation({
+  const createMutation = useActionMutation({
     mutationFn: () =>
       invitationsApi.createLink(workspaceId, {
         role: WORKSPACE_ROLE_SLUGS.MEMBER,
@@ -60,6 +60,7 @@ export function CreateInviteLinkDialog({
         maxUses: settings.unlimited ? null : Number(settings.maxUses),
         expiresAt: settings.neverExpires ? null : localDateTimeToIso(settings.expiresAt),
       }),
+    resultShownBy: "the caller shows the created link from the answer; the parent refetches the invitations list",
     onSuccess: (data) => {
       onTokenCreated?.(data.invitation.id, data.token)
       onSuccess()

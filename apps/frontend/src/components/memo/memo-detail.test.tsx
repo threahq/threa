@@ -86,8 +86,6 @@ describe("MemoDetailContent edit controls (roadmap 6.1)", () => {
     await user.type(titleInput, "Launch decision v2")
     await user.click(screen.getByRole("button", { name: /save/i }))
 
-    // Only the changed field is sent — untouched fields are omitted so they
-    // aren't re-embedded/overwritten.
     await waitFor(() => expect(controls.onSave).toHaveBeenCalledTimes(1))
     expect(controls.onSave).toHaveBeenCalledWith({ title: "Launch decision v2" })
   })
@@ -179,9 +177,31 @@ describe("MemoDetailContent — user scope (roadmap 6.4)", () => {
 
     expect(screen.getByText(/about you/i)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: /delete/i }))
-    // Destructive + irreversible, so it confirms before deleting.
     await user.click(screen.getByRole("button", { name: /^delete$/i }))
     await waitFor(() => expect(controls.onDelete).toHaveBeenCalledTimes(1))
+  })
+
+  it("should leave edit mode and close the delete confirm when the memo changes", async () => {
+    const user = userEvent.setup()
+    const controls = buildControls({ onDelete: vi.fn().mockResolvedValue(undefined) })
+    const memo = (id: string, title: string) => (
+      <MemoryRouter>
+        <MemoDetailContent
+          data={buildDetail({ id, title, scope: "user", scopeUserId: "usr_owner" })}
+          workspaceId="ws_1"
+          isLoading={false}
+          edit={controls}
+        />
+      </MemoryRouter>
+    )
+    const { rerender } = render(memo("memo_1", "Launch decision"))
+    await user.click(screen.getByRole("button", { name: /edit/i }))
+    rerender(memo("memo_2", "Pricing decision"))
+    const afterEdit = screen.queryByRole("button", { name: /save/i })
+    await user.click(screen.getByRole("button", { name: /delete/i }))
+    rerender(memo("memo_3", "Hiring decision"))
+
+    expect({ afterEdit, confirm: screen.queryByText("Delete this memo?") }).toEqual({ afterEdit: null, confirm: null })
   })
 
   it("offers no Delete on a workspace-scoped memo (archive is the path there)", () => {
@@ -218,7 +238,6 @@ describe("MemoDetailContent action item owner and due date", () => {
   })
 
   beforeEach(() => {
-    // Earlier blocks stub RelativeTime; this one asserts the real due-date text.
     vi.restoreAllMocks()
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 10, 9, 0) })
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)

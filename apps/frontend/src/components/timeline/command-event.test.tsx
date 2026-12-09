@@ -46,7 +46,6 @@ function renderChip(events: StreamEvent[]) {
   )
 }
 
-/** The mounted host timeline: the scroller `StreamContent` stamps. */
 function mountHostScroller(streamId: string): () => void {
   const el = document.createElement("div")
   el.setAttribute("data-stream-scroller", streamId)

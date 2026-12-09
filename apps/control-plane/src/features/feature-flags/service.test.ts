@@ -10,10 +10,6 @@ import type { RegionalClient } from "../../lib/regional-client"
 const WORKSPACE_ID = "ws_1"
 const WORKOS_USER_ID = "workos_user_1"
 
-// The shipped FEATURE_FLAGS is empty between rollouts, so inject a stand-in
-// registry (visible to the code-bound predicates, which read
-// FEATURE_FLAG_DEFINITIONS dynamically) and clear it after each test rather
-// than committing a fake flag to @threahq/types.
 const STANDIN_REGISTRY = {
   wsOnly: { values: ["off", "on"], scopes: ["workspace"], default: "off" },
   userOnly: { values: ["off", "on"], scopes: ["user"], default: "off" },
@@ -132,9 +128,7 @@ describe("ControlPlaneFeatureFlagService.syncToRegion", () => {
     spyOn(WorkspaceRegistryRepository, "findById").mockResolvedValue({ id: WORKSPACE_ID, region: "eu" } as any)
     spyOn(FeatureFlagOverrideRepository, "listForSubject").mockResolvedValue([
       { subjectType: "workspace", subjectId: WORKSPACE_ID, flagKey: "wsOnly", value: "on", updatedAt: new Date() },
-      // userOnly is user-scoped, so a workspace row for it is inert.
       { subjectType: "workspace", subjectId: WORKSPACE_ID, flagKey: "userOnly", value: "on", updatedAt: new Date() },
-      // retired key: no longer in the registry.
       { subjectType: "workspace", subjectId: WORKSPACE_ID, flagKey: "retired", value: "on", updatedAt: new Date() },
     ])
     const sync = mock(() => Promise.resolve())

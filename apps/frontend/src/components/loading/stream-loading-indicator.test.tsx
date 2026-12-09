@@ -48,20 +48,16 @@ describe("StreamLoadingIndicator", () => {
       vi.advanceTimersByTime(150)
     })
 
-    // Stop loading before indicator shows
     rerender(<StreamLoadingIndicator isLoading={false} />)
 
-    // Start loading again
     rerender(<StreamLoadingIndicator isLoading={true} />)
 
-    // 150ms into new loading cycle - should still not show
     act(() => {
       vi.advanceTimersByTime(150)
     })
 
     expect(screen.queryByTestId("stream-loading-indicator")).not.toBeInTheDocument()
 
-    // Complete the 200ms delay
     act(() => {
       vi.advanceTimersByTime(50)
     })

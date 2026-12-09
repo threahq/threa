@@ -32,9 +32,6 @@ export class WorkosApiKeyService implements ApiKeyService {
         permissions: new Set(apiKey.permissions),
       }
     } catch (error: unknown) {
-      // WorkOS SDK throws structured exceptions with a `status` property for HTTP errors.
-      // Client errors (400, 401, 404, 422) mean the key is invalid/revoked → return null.
-      // Server errors (5xx) or network failures (no status) → re-throw for 500.
       const status = (error as { status?: number }).status
       if (status && status >= 400 && status < 500) {
         logger.debug({ error, status }, "API key validation rejected")

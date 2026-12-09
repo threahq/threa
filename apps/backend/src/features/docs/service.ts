@@ -66,7 +66,6 @@ async function loadStoredState(db: Querier, workspaceId: string, docId: string) 
   return { ydoc, seq: updates.at(-1)?.seq ?? snapshot?.seq ?? 0 }
 }
 
-/** Takes the stream-chain lock, then the doc head's row lock. */
 async function lockWritableDoc(
   db: Querier,
   params: { workspaceId: string; docId: string; principal: StreamWritePrincipal }
@@ -102,14 +101,12 @@ function applyOrRefuse(...args: Parameters<typeof applyClientWrite>): ReturnType
   }
 }
 
-/** `title` is the doc's display name as read under the lock. */
 export type DocAgentRewriteResult =
   | { status: "applied"; title: string | null; seq: number; touchedBlockIds: string[]; sections: DocSection[] }
   | { status: "unchanged"; title: string | null; seq: number }
   | { status: "edit_refused"; refusal: DocAgentEditRefusal }
   | { status: "invalid" }
 
-/** `DocState` before serialization: the stream still carries `Date`s. */
 type LoadedDocState = Omit<DocState, "stream"> & { stream: Stream }
 
 export class DocService {
@@ -119,7 +116,6 @@ export class DocService {
     this.pool = deps.pool
   }
 
-  /** With `stateVector` (base64), `state` holds only what that vector lacks. */
   async get(params: {
     workspaceId: string
     userId: string
@@ -141,10 +137,6 @@ export class DocService {
     })
   }
 
-  /**
-   * Pages of the log after `after`, so a client far behind still replays row by row: one merged
-   * diff would hide which of its local edits the server already holds.
-   */
   async listUpdates(params: {
     workspaceId: string
     userId: string
@@ -168,12 +160,6 @@ export class DocService {
     })
   }
 
-  /**
-   * Applies a client Yjs update under the doc's row lock. When reading the
-   * merged state repairs schema-invalid content or stamps block ids, that
-   * server write is stored as its own system update, so the log alone replays
-   * to the projected doc.
-   */
   async postUpdate(params: {
     workspaceId: string
     userId: string
@@ -208,12 +194,6 @@ export class DocService {
     })
   }
 
-  /**
-   * Rewrites the doc as the server on an agent's behalf, under the same lock
-   * and log as `postUpdate`: authorized as `principal`, stored as one
-   * update attributed to `actor`. `rewrite` receives the current sections, read
-   * under the lock; when it refuses, nothing is written.
-   */
   async applyAgentRewrite(params: {
     workspaceId: string
     docId: string
@@ -233,7 +213,6 @@ export class DocService {
 
         const { ydoc } = await loadStoredState(client, workspaceId, docId)
         ydoc.clientID = DOC_SERVER_CLIENT_ID
-        // INV-64: an agent or API writes markdown, whose bare @slug and #slug must land as ids.
         const { contentJson: json } = await resolveMentionContent(
           client,
           workspaceId,
@@ -266,11 +245,6 @@ export class DocService {
     }
   }
 
-  /**
-   * Persists a write already applied to `ydoc` (the doc's next head after
-   * `head`) and returns the new seq. `repair`, the server's read-time fix-up,
-   * is stored after it as the system's, touching no blocks.
-   */
   private async commitWrite(
     client: Querier,
     params: {

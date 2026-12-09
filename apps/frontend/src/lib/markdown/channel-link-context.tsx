@@ -4,15 +4,7 @@ import { isLinkableStreamType, streamLabel } from "@/lib/streams"
 
 interface ChannelLinkContextValue {
   getChannelUrl: (slug: string) => string | null
-  /** Resolve a stream URL from a `stream_` id (the authoritative pointer-link
-   *  reference, INV-64). Returns null for anything outside the viewer's cached
-   *  linkable streams, so an inaccessible or non-linkable target renders as
-   *  plain text, not a dead link. */
   getChannelUrlById: (id: string) => string | null
-  /** The target's current chip identity — live name plus stream type, so a
-   *  renamed channel or scratchpad reads under its new name (and its own glyph)
-   *  instead of the slug frozen into the link at authoring time. Null for
-   *  uncached ids — the caller then keeps the authored label. */
   getChannelChipById: (id: string) => { type: StreamType; label: string } | null
 }
 
@@ -24,10 +16,6 @@ interface ChannelLinkProviderProps {
   children: ReactNode
 }
 
-/**
- * Provider that supplies channel slug → URL lookup for rendered messages.
- * Wraps content to enable clickable #channel mentions.
- */
 export function ChannelLinkProvider({ workspaceId, streams, children }: ChannelLinkProviderProps) {
   const value = useMemo<ChannelLinkContextValue>(() => {
     const slugToUrl = new Map<string, string>()
@@ -51,10 +39,6 @@ export function ChannelLinkProvider({ workspaceId, streams, children }: ChannelL
   return <ChannelLinkContext.Provider value={value}>{children}</ChannelLinkContext.Provider>
 }
 
-/**
- * Hook to get channel URL from slug.
- * Returns null resolver if not within ChannelLinkProvider.
- */
 export function useChannelUrl(): (slug: string) => string | null {
   const context = useContext(ChannelLinkContext)
   if (!context) {
@@ -63,10 +47,6 @@ export function useChannelUrl(): (slug: string) => string | null {
   return context.getChannelUrl
 }
 
-/**
- * Hook to get channel URL from a `stream_` id (pointer-link mentions).
- * Returns null resolver if not within ChannelLinkProvider.
- */
 export function useChannelUrlById(): (id: string) => string | null {
   const context = useContext(ChannelLinkContext)
   if (!context) {
@@ -75,10 +55,6 @@ export function useChannelUrlById(): (id: string) => string | null {
   return context.getChannelUrlById
 }
 
-/**
- * Hook to get a channel/scratchpad's current chip identity from its `stream_` id.
- * Returns null resolver if not within ChannelLinkProvider.
- */
 export function useChannelChipById(): (id: string) => { type: StreamType; label: string } | null {
   const context = useContext(ChannelLinkContext)
   if (!context) {

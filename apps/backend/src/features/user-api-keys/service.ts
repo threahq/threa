@@ -4,13 +4,14 @@ import { hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-commo
 import { withTransaction, sql } from "../../db"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
+import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { API_KEY_ELIGIBLE_SCOPES } from "@threahq/types"
-import type { ApiVersion } from "../public-api/versions"
+import type { ApiVersion } from "../public-api"
 
 const KEY_PREFIX = "threa_uk_"
-const KEY_BYTE_LENGTH = 32 // 256-bit random key
+const KEY_BYTE_LENGTH = 32
 
 const ELIGIBLE_SCOPES = new Set<WorkspacePermissionSlug>(API_KEY_ELIGIBLE_SCOPES)
 const MAX_ACTIVE_KEYS_PER_USER = 25
@@ -37,7 +38,6 @@ export interface ValidatedUserApiKey {
   userId: string
   name: string
   scopes: Set<string>
-  /** Pinned wire version, or null when unpinned — the version gate then resolves to the current version. */
   apiVersion: ApiVersion | null
 }
 
@@ -62,9 +62,6 @@ export class UserApiKeyService {
     const keyHash = hashApiKey(value)
     const keyPrefix = splitKeyPrefix(value, KEY_PREFIX)
 
-    // Atomic count-check + insert in a transaction with FOR UPDATE to prevent
-    // concurrent creates from exceeding the key limit (INV-20).
-    // Note: SELECT id (not COUNT(*)) because FOR UPDATE is invalid with aggregates.
     const row = await withTransaction(this.pool, async (client) => {
       const { rows: lockedRows } = await client.query<{ id: string }>(sql`
         SELECT id
@@ -125,7 +122,6 @@ export class UserApiKeyService {
     workspaceId: string
     userId: string
     keyId: string
-    /** A supported version to pin to, or null to unpin (the key then tracks the current version). */
     apiVersion: ApiVersion | null
   }): Promise<UserApiKeyRow> {
     const row = await UserApiKeyRepository.updateApiVersionOwned(
@@ -151,10 +147,6 @@ export class UserApiKeyService {
     }
   }
 
-  /**
-   * Validate a user API key value. Returns the key context if valid, null otherwise.
-   * Also updates last_used_at as a fire-and-forget side effect.
-   */
   async validateKey(value: string): Promise<ValidatedUserApiKey | null> {
     if (!value.startsWith(KEY_PREFIX)) return null
 
@@ -164,8 +156,9 @@ export class UserApiKeyService {
     const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
-    // Fire-and-forget last_used_at update — non-critical, don't block response
-    UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch(() => {})
+    UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
+      logger.warn({ err, keyId: match.id }, "API key last-used update failed")
+    )
 
     return {
       id: match.id,

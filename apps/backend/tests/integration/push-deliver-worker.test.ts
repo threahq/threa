@@ -81,12 +81,10 @@ describe("durable push delivery", () => {
   let pool: Pool
   let cleanupDatabase: () => Promise<void>
   let sendSpy: ReturnType<typeof spyOn>
-  /** Scripted push-service answers per endpoint; an endpoint without a script accepts. */
   const scripts = new Map<string, Send[]>()
   let nextEventId = BigInt(Date.now()) * 1000n
 
   beforeAll(async () => {
-    // Own database: receipt retention and the lock-wait probe are global, not workspace-scoped.
     const isolated = await setupIsolatedTestDatabase("push_deliver_worker")
     pool = isolated.pool
     cleanupDatabase = isolated.cleanup
@@ -158,7 +156,6 @@ describe("durable push delivery", () => {
     return result.rows[0].n
   }
 
-  /** Seconds from now, rounded, for asserting scheduled times without clock flakiness. */
   function secondsFromNow(at: Date | null): number | null {
     return at === null ? null : Math.round((at.getTime() - Date.now()) / SECOND_MS)
   }
@@ -169,7 +166,6 @@ describe("durable push delivery", () => {
       paused: boolean
       quietOutsideWorkingHours: boolean
       outsideWorkingHours: boolean
-      /** An Error is thrown once, then the source reads valid again, unless `activityKeepsFailing`. */
       activity: ActivityPushResolution | Error
       activityKeepsFailing: boolean
       activityReads: number
@@ -177,7 +173,6 @@ describe("durable push delivery", () => {
       onReadPreferences: (() => void) | null
       reminder: FiredReminderSource | null
       rewrapOutstanding: boolean
-      /** The user's current consent grant (a value generation), null when not granted. */
       consent: string | null | Error
       consentReads: Array<{ workspaceId: string; userId: string }>
       onConsent: (() => Promise<void>) | null
@@ -330,7 +325,6 @@ describe("durable push delivery", () => {
       }
     }
 
-    /** Run every open job, lapsing claims and schedules first, the way queue retries eventually would. */
     async function runUntilQuiet(service: PushService): Promise<void> {
       for (let round = 0; round < 30; round++) {
         const open = (await listPushJobs(pool, ws)).filter((j) => j.completedAt === null && !j.deadLettered)
@@ -375,7 +369,6 @@ describe("durable push delivery", () => {
       await service.planActivityPush(source, payload)
       await drainDuePushJobs(pool, service, ws)
       const [firstJob] = await listPushJobs(pool, ws)
-      // An operator re-drives the finished job.
       await pool.query(`UPDATE queue_messages SET completed_at = NULL, process_after = NOW() WHERE id = $1`, [
         firstJob!.id,
       ])
@@ -529,7 +522,6 @@ describe("durable push delivery", () => {
       }
       expect((await deliveries(ws))[0]).toMatchObject({ status: "pending", attempts: 0 })
 
-      // The queue's infrastructure retry reruns the same job; no other job exists for the attempt.
       await runPushJob(pool, service, job!)
 
       expect({
@@ -578,7 +570,6 @@ describe("durable push delivery", () => {
       const staleRun = runPushDeliverUnder(service, job!, stale!)
       await waitFor(() => sendsTo(sub.endpoint).length === 1)
 
-      // The claim lapses; a new owner runs the attempt and schedules its retry.
       await makeDeliveryDue(pool, (await deliveries(ws))[0]!.id)
       await runPushJob(pool, service, job!)
       releaseStale()
@@ -669,7 +660,6 @@ describe("durable push delivery", () => {
         await drainDuePushJobs(pool, service, ws)
         sent[name] = sendsTo(sub.endpoint).map(({ data, options }) => ({
           data,
-          // The TTL is what is left of the event's 24h; allow the milliseconds the test itself took.
           options: { ...options, TTL: Math.abs((options.TTL as number) - 86_400) <= 5 ? 86_400 : options.TTL },
         }))
       }
@@ -794,7 +784,6 @@ describe("durable push delivery", () => {
 
     describe("receipt capabilities", () => {
       const hashOf = (token: string) => createHash("sha256").update(token).digest("hex")
-      /** A consent grant's value generation, as the preferences table would hand it out. */
       const GRANT = "9001"
       const REGRANT = "9002"
       const tokensSentTo = (endpoint: string) => sendsTo(endpoint).map((s) => s.receipt?.token ?? null)
@@ -807,7 +796,6 @@ describe("durable push delivery", () => {
         return rows[0] ?? null
       }
 
-      /** "blocked" once the backend `pid` of this suite's own database waits on a lock, within a few seconds. */
       async function waitForBlockedBackend(pid: number): Promise<"blocked" | "never"> {
         for (let i = 0; i < 150; i++) {
           const { rowCount } = await pool.query(
@@ -820,7 +808,6 @@ describe("durable push delivery", () => {
         return "never"
       }
 
-      /** What the ledger says the accepted attempt sent, checked against what the provider stub actually got. */
       async function recordedSend(deliveryId: string, endpoint: string) {
         const { rows } = await pool.query(
           `SELECT sent_topic, sent_with_receipt, sent_claim_version = version - 1 AS by_accepting_claim, sent_at,
@@ -838,7 +825,6 @@ describe("durable push delivery", () => {
         }
       }
 
-      /** The armed row's stream and its capability and retention windows, measured from the delivery's expiry. */
       async function armedRow(deliveryId: string) {
         const { rows } = await pool.query(
           `SELECT r.stream_id, r.consent_generation::text AS consent_generation,
@@ -1027,7 +1013,6 @@ describe("durable push delivery", () => {
 
         const refused = {
           tokens: [true, false],
-          // Revocation erases the stage the old grant allowed; the row stays in its old lineage.
           receipt: { token_hash: null, consent_generation: GRANT, received: false, outcome: null, revoked: true },
           withReceipt: false,
         }

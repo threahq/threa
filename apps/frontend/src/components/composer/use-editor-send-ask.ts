@@ -5,17 +5,11 @@ import { convertForAlternative } from "@/components/editor/reference-conversions
 import type { ComposerSendWarning, SendTone } from "@/lib/reference-audience"
 import { useSendAsk } from "./use-send-ask"
 
-/** What the primary button shows before anyone asks: the tint, and the reason for its label. */
 export interface SendButtonWarning {
   tone: SendTone
   short: string
 }
 
-/**
- * `useSendAsk` for a surface that owns a rich editor: answering, dismissing and
- * taking the alternative hand focus back to it, since on desktop the question
- * held focus on a button that unmounts once answered.
- */
 export function useEditorSendAsk({
   sendWarning,
   awaitSendWarning,
@@ -30,7 +24,6 @@ export function useEditorSendAsk({
   content: JSONContent
   editorRef: RefObject<RichEditorHandle | null>
   workspaceId: string | undefined
-  /** Touch surfaces leave focus alone: refocusing would raise the keyboard. */
   compact: boolean
   sentReferenceKeys?: ReadonlySet<string>
 }) {
@@ -54,7 +47,6 @@ export function useEditorSendAsk({
     refocusEditor()
   }, [dismiss, refocusEditor])
 
-  /** Escape's first press only takes the question away; true when it did. */
   const escapeQuestion = useCallback(
     (event: { preventDefault(): void }) => {
       if (!question) return false

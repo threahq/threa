@@ -1,6 +1,5 @@
 import { sql, type Querier } from "../../db"
 
-/** How far a partner workspace has applied each host stream of a connection, by host event sequence. */
 export const StreamConnectionCursorRepository = {
   async findForStream(db: Querier, workspaceId: string, connectionId: string, streamId: string): Promise<bigint> {
     const result = await db.query<{ host_sequence: string }>(sql`

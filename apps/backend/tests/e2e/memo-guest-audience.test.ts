@@ -175,7 +175,6 @@ describe("memo audience over HTTP", () => {
     }
     nonexistentMemoId = memoId()
 
-    // User-key auth 401s OWNER_INACTIVE without a mirror row; the e2e harness has no control plane to write one.
     const principals: [WorkspaceUser, string][] = [
       [memberUser, WORKSPACE_ROLE_SLUGS.MEMBER],
       [guestUser, WORKSPACE_ROLE_SLUGS.GUEST],
@@ -199,7 +198,6 @@ describe("memo audience over HTTP", () => {
     }
     userKeys = { member: await mintKey(clients.member), guest: await mintKey(clients.guest) }
 
-    // A bot reads every public channel plus its grants, never the private `secret` channel.
     const bot = await createBot(owner.client, workspaceId, {
       type: "shared",
       name: `Memo Audience Bot ${testRunId}`,

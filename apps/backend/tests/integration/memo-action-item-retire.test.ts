@@ -23,7 +23,6 @@ import { addTestMember, setupTestDatabase, testMessageContent, withTransaction }
 
 const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
-/** A unit vector along `axis`, or the zero vector, which is near nothing. */
 function vectorAlong(axis: number | null): number[] {
   return Array.from({ length: 1536 }, (_, i) => (i === axis ? 1 : 0))
 }
@@ -153,7 +152,6 @@ describe("memo capture: a conversation showing an action item done retires it wi
     return rows.map((row) => row.title)
   }
 
-  /** The production memorizer, behind a model that writes no memo and names `retiresMemoIds`. */
   function serviceRetiring(retiresMemoIds: string[], whileModelRuns?: () => Promise<void>): MemoService {
     return serviceAnswering(async () => {
       await whileModelRuns?.()
@@ -161,7 +159,6 @@ describe("memo capture: a conversation showing an action item done retires it wi
     })
   }
 
-  /** The production memorizer, behind a model that answers each conversation by its id. */
   function serviceAnswering(
     answer: (conversationId: string) => Promise<unknown>,
     embed: (text: string) => number[] = () => vectorAlong(null),
@@ -219,6 +216,48 @@ describe("memo capture: a conversation showing an action item done retires it wi
       decision: "active",
       memoCount: 2,
     })
+  })
+
+  test("should retire an open action item older than the newest twenty memos when a conversation settles it", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const todo = await seedMemo(ws, author, channel, "Kim renews the staging certificate", "action_item")
+    for (let i = 0; i < 20; i++) await seedMemo(ws, author, channel, `Staging decision ${i}`, "decision")
+    await queueConversation(ws, author, channel)
+
+    await serviceAnswering(async () => ({ memos: [], retiresMemoIds: [todo] }), undefined, {
+      classifyConversation: async () => ({ ...worthy, settlesOpenActionItem: true }),
+    }).processBatch(ws, channel)
+
+    expect(await memoStatus(ws, todo)).toBe("superseded")
+  })
+
+  test("should retire the conversation's own memo when the classification is not worthy but revises it", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const conversation = await queueConversation(ws, author, channel)
+    const own = memoId()
+    await MemoRepository.insert(pool, {
+      id: own,
+      workspaceId: ws,
+      memoType: "conversation",
+      sourceConversationId: conversation.id,
+      title: "Kim renews the staging certificate",
+      abstract: "Kim renews the staging certificate",
+      sourceMessageIds: conversation.messages,
+      participantIds: [],
+      knowledgeType: "action_item",
+      tags: [],
+    })
+
+    await serviceAnswering(async () => ({ memos: [], retiresMemoIds: [own] }), undefined, {
+      classifyConversation: async () => ({
+        ...worthy,
+        isKnowledgeWorthy: false,
+        confidence: 0.2,
+        shouldReviseExisting: true,
+      }),
+    }).processBatch(ws, channel)
+
+    expect(await memoStatus(ws, own)).toBe("superseded")
   })
 
   test("should keep the action item and requeue the conversation when a message it read is deleted while the model runs", async () => {

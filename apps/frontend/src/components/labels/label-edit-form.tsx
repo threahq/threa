@@ -10,8 +10,6 @@ import { cn } from "@/lib/utils"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { useUpdateLabel, type CachedLabel } from "@/hooks"
 
-// A curated palette of saturated, distinct colors that read well as full-bleed
-// swatches. Users can override via hex input; these are the suggestions.
 export const PRESET_COLORS = [
   "#E04F3E",
   "#F0A030",
@@ -133,13 +131,6 @@ export function EmojiField({
   )
 }
 
-/**
- * Edit a label's name, color, emoji, and description. Shared by the catalog
- * (rendered as a card flip, `variant="card"`) and the label landing page
- * (rendered inside a dialog, `variant="dialog"`) so both edit surfaces stay one
- * implementation. The card variant carries a left rail that tracks the live
- * color pick; the dialog variant is plain and lets the dialog provide chrome.
- */
 export function LabelEditForm({
   workspaceId,
   label,

@@ -121,7 +121,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
   let session: RemoteSession
   const runner = new T3TurnRunner({
     client: t3,
-    // The session is constructed below; the runner only reaches it once a turn runs.
     session: {
       get rootStreamId() {
         return session.rootStreamId
@@ -156,7 +155,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
   })
   let presence: RuntimePresenceReport | undefined
 
-  // Run as a unit, an archived scratchpad stops it: the waker starts it again, and nothing stays resident meanwhile.
   const hibernation = config.systemdUnit
     ? unitHibernation(
         options.hibernation ?? new Hibernation(hibernationDir(), systemctlUser, log),
@@ -165,7 +163,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
         log
       )
     : undefined
-  // Wait rather than replace: an archive landing before the link must not mint a new scratchpad.
   const linkOnly = (rootStreamId: string) => ({
     coldStartIfArchived: "wait" as const,
     expectedRootStreamId: rootStreamId,
@@ -176,9 +173,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     dormant.sleep(rootStreamId)
   }
 
-  // An archived scratchpad that could not hibernate, or 90 minutes without a turn, ends the session. The process stays
-  // up and links it again once the scratchpad is restored or a message arrives, holding the session's presence
-  // meanwhile when it went idle.
   const dormant = new DormantLink({
     runtimeSessionId: config.runtimeSessionId,
     watch: (nudge) => {
@@ -206,7 +200,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
       }
     },
     isBusy: () => runner.busy || session.busy,
-    // Without the presence the session last published there is nothing honest to hold, so it stays up (INV-11).
     windDownTarget: () => (presence ? session.rootStreamId : undefined),
     windDown: async () => {
       runner.shutdown()
@@ -220,7 +213,6 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     log,
   })
   const idleTimer = setInterval(() => void dormant.tick(), IDLE_TICK_MS)
-  // Background discovery wakes idle links before adopting work.
   const watchTimer = setInterval(() => {
     if (!dormant.archived) void runner.watch()
   }, WATCH_TICK_MS)
@@ -250,12 +242,10 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
       log,
       ...(options.archiveGraceMs === undefined ? {} : { archiveGraceMs: options.archiveGraceMs }),
     })
-  // A woken unit links only the scratchpad it hibernated on.
   session = createSession(hibernation?.root ? linkOnly(hibernation.root) : {})
 
   return {
     start: async () => {
-      // Fails before linking when there is no token and auto-login is off.
       await auth.token()
       await session.start()
     },

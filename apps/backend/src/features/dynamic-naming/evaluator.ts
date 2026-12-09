@@ -1,3 +1,4 @@
+import { assertNoHeldConnection } from "@threahq/backend-common"
 import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS } from "../../lib/ai/config-resolver"
 import { DynamicNamingDecisionResponseSchema, DynamicNamingDecisionSchema } from "./types"
@@ -74,6 +75,7 @@ const STUB_DOC_TITLE = "Generated doc title"
 
 export class StubDynamicNamingEvaluator implements DynamicNamingDecisionProvider {
   async decide(input: DynamicNamingEvaluationInput): Promise<DynamicNamingDecision> {
+    assertNoHeldConnection("stub:dynamic-naming.decide")
     if (input.targetKind === "doc") {
       return input.currentTitle === STUB_DOC_TITLE ? { action: "keep" } : { action: "rename", title: STUB_DOC_TITLE }
     }

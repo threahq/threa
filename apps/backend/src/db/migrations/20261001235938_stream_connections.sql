@@ -1,8 +1,3 @@
--- Threa Connect: this region's view of a shared channel, one row per connection
--- for each workspace here that takes part in it: the host, the connection's
--- partner, or a peer (another partner in the same channel). Written only from
--- control-plane snapshots, and only when the snapshot's revision is newer than
--- the stored one (INV-66).
 CREATE TABLE stream_connections (
     workspace_id TEXT NOT NULL,
     id TEXT NOT NULL,

@@ -15,7 +15,6 @@ function resolveLocal(from: string, specifier: string): string | null {
   return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? null
 }
 
-/** Local modules the worker bundle holds: static imports and dynamic ones, which the build inlines. */
 function serviceWorkerModules(): string[] {
   const seen = new Set<string>()
   const pending = [join(SRC, "sw.ts")]
@@ -32,9 +31,6 @@ function serviceWorkerModules(): string[] {
 }
 
 describe("service worker module graph", () => {
-  // A component module touches `document` at module scope; inside the worker
-  // that throws while `sw.js` evaluates, the install fails, and the app loses
-  // offline reload and `navigator.serviceWorker.ready` never resolves.
   it("should hold no React component modules (checks import shape, not evaluation)", () => {
     expect(serviceWorkerModules().filter((file) => file.endsWith(".tsx"))).toEqual([])
   })

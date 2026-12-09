@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { PI_TOOL_TRACE_FORMAT, PiToolTraceSectionLabels } from "@threahq/types"
 import { sanitizeInvocationStepContent } from "./sanitize"
+import { plaintextMessageBody } from "./handlers"
 
 function parse(content: string) {
   return JSON.parse(content) as Record<string, unknown>
@@ -35,11 +36,12 @@ describe("sanitizeInvocationStepContent", () => {
     })
 
     const result = parse(sanitizeInvocationStepContent(payload))
-    const sections = result.sections as Array<Record<string, unknown>>
 
-    expect(sections[0]!.body).toBe("Tool arguments omitted for safety.")
-    expect(sections[1]!.body).toBe("Tool output omitted for safety.")
-    expect(sections[2]!.body).toBe("Tool output omitted for safety.")
+    expect(result.sections).toMatchObject([
+      { body: "Tool arguments omitted for safety." },
+      { body: "Tool output omitted for safety." },
+      { body: "Tool output omitted for safety." },
+    ])
     expect(JSON.stringify(result)).not.toContain("AKIA")
     expect(JSON.stringify(result)).not.toContain("ghs_")
     expect(JSON.stringify(result)).not.toContain("secret")
@@ -79,5 +81,11 @@ describe("sanitizeInvocationStepContent", () => {
     const result = sanitizeInvocationStepContent("token=AKIAABCDEFGHIJKLMNOP")
     expect(result).not.toContain("AKIA")
     expect(result).toContain("[REDACTED]")
+  })
+})
+
+describe("plaintextMessageBody", () => {
+  test("should list inline attachment references for the access gate when a markdown send cites them", () => {
+    expect(plaintextMessageBody("see [plan.png](attachment:attach_inline)").attachmentIds).toEqual(["attach_inline"])
   })
 })

@@ -38,7 +38,6 @@ describe("dynamic conversation naming", () => {
     count: number
     title?: string
     streamType?: "channel" | "scratchpad"
-    /** Records the title as written while the stream was shared. */
     sharedTitle?: boolean
   }): Promise<Fixture> {
     const ws = workspaceId()

@@ -6,15 +6,6 @@ import { MemoryOutboxRepository } from "../outbox"
 import { addStalenessFields } from "./staleness"
 import { resolveConversationDelivery } from "./conversation-delivery"
 
-/**
- * A human engaged with a provisionally-placed message (reacted to it, saved it),
- * which is the signal that the placement is now theirs to live with: settle it
- * and re-broadcast the affected conversations so every board card drops the
- * message from its settling set. Flip + events commit in the caller's
- * transaction (INV-4/7), so callers pass the transaction client.
- *
- * No-op when none of the messages were settling — the common case.
- */
 export async function settleMessagesOnEngagement(
   client: PoolClient,
   workspaceId: string,
@@ -25,12 +16,6 @@ export async function settleMessagesOnEngagement(
   await emitSettledConversationUpdates(client, workspaceId, settled)
 }
 
-/**
- * Re-broadcast every conversation whose settling set just changed, so boards
- * drop the settled messages without waiting for an unrelated refetch. Every
- * settle path that isn't already emitting `conversation:updated` must call this
- * in its own transaction (INV-4/7).
- */
 export async function emitSettledConversationUpdates(
   client: PoolClient,
   workspaceId: string,

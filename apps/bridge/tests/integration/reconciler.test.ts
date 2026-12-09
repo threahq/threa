@@ -50,13 +50,9 @@ describe("Slack reconciler", () => {
   let fakeIngest: FakeIngest
   let workspace: SyntheticWorkspace
   let reconciler: Reconciler
-  /** A planner and reconciler over the shared database and fakes, reading only what `channelAllowlist` allows. */
   let compose: (channelAllowlist: ChannelAllowlist) => { planner: IngestPlanner; reconciler: Reconciler }
-  /** Runs before each batch reaches the fake ingest; a test sets it to fail or race a batch. */
   let beforeBatch: ((ops: IngestOp[]) => Promise<void>) | null = null
 
-  // One channel's history: a message older than the backfill reaches, a thread whose parent is older than a day and
-  // whose last reply is not, and two recent messages.
   let m1: SyntheticMessage
   let m2: SyntheticMessage
   let m3: SyntheticMessage
@@ -243,7 +239,6 @@ describe("Slack reconciler", () => {
 
       expect(await walkTwice()).toEqual({
         outcome: "finished",
-        // The refused page goes out again one message at a time, which finds the refused one.
         firstWalk: [id(m2), id(m3), id(m2), id(m3), id(r1), id(r2), id(m4), id(m5)],
         nextPass: [],
         cursor: { history_ts: m5.ts, backfill_done: true, version: 3 },
@@ -269,7 +264,6 @@ describe("Slack reconciler", () => {
     fakeIngest.reset()
     await reconciler.backfill("U0SYNTHA1")
 
-    // No walk over the 30 days has finished yet, so the next one reads them all again and drops m2 and m3 as unchanged.
     expect({ crashed, interrupted, firstRun, resumed: sentMessageIds(), final: await cursor() }).toEqual({
       crashed: "Backfill of U0SYNTHA1 failed in 1 of 1 conversations",
       interrupted: { history_ts: m3.ts, backfill_done: false, version: 2 },

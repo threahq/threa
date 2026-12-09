@@ -23,8 +23,6 @@ import { useWithSettingsUrl } from "@/hooks/use-setting-href"
 interface MessageContextMenuProps {
   context: MessageActionContext
   saved?: SavedMessageView | null
-  /** Drive the menu from outside (the ledger row opens it on right-click).
-   *  Omitted ⇒ the trigger owns the state, as every existing caller expects. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
@@ -69,11 +67,9 @@ export const MessageContextMenu = memo(function MessageContextMenu({
       <DropdownMenuContent
         align="end"
         className="min-w-[200px]"
-        // A closing menu still hears Escape until its exit ends: one meant for the inline edit it opened is not ours.
         onEscapeKeyDown={() => {
           if (openRef.current) restoreReminderFocus.current = true
         }}
-        // Selecting "Edit message" focuses the editor, so prevent Radix from stealing that focus.
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           if (restoreReminderFocus.current) {
@@ -111,7 +107,6 @@ export const MessageContextMenu = memo(function MessageContextMenu({
   )
 })
 
-/** Rendered only while the menu is open, so only an open menu subscribes to the settings url. */
 function MessageMenuItems({
   context,
   onClose,
@@ -158,7 +153,6 @@ function ReminderActionSubmenu({
         className="w-72 p-0"
         sideOffset={-8}
         onEscapeKeyDown={onEscape}
-        // Keep Radix's menu focus handling from dismissing the inline editor or blocking Tab between its controls.
         onFocusOutside={(event) => {
           if (event.target instanceof Element && event.target.closest('[role="menuitem"]')) return
           event.preventDefault()

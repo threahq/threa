@@ -12,21 +12,13 @@ import type { QuickSwitcherItem } from "./types"
 interface UseSettingItemsParams {
   workspaceId: string
   query: string
-  /** The stream in view, whose own settings join the results. */
   currentStreamId: string | null | undefined
   limit: number
   closeDialog: () => void
   openSettings: (tab: SettingsTab, setting: string) => void
-  /** Without a stream the window asks which one. */
   openStreamSettings: (streamId: string | null, tab: StreamSettingsTab, setting: string) => void
 }
 
-/**
- * Individual settings as palette rows, from the same index as the settings
- * window's search. Pages and rows this viewer can't see (admin-only,
- * rollout-gated) stay out rather than opening the window on a fallback.
- * Stream settings show with no stream in view too, and ask for one.
- */
 export function useSettingItems({
   workspaceId,
   query,

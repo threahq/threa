@@ -32,18 +32,14 @@ interface RemoteWorkspaceRow {
 const COLUMNS = `id, role, state, stream_id, remote_workspace_id, remote_workspace_name, remote_workspace_icon_key,
   partner_visibility, invited_by, accepted_by, expires_at, revision`
 
-/** A projected row this apply wrote, with the workspace that holds it. */
 export interface AppliedStreamConnection {
   workspaceId: string
   connection: StreamConnection
-  /** The row is new, or now names a different remote workspace, name or icon than it did before this apply. */
   remoteIdentityChanged: boolean
 }
 
 export interface ApplySnapshotsResult {
-  /** Rows of workspaces in this region, written or not. Zero means none of the snapshots' workspaces live here. */
   localRows: number
-  /** Rows the apply inserted or moved to a newer revision. */
   changed: AppliedStreamConnection[]
 }
 
@@ -57,7 +53,6 @@ export interface ConnectionRef {
   connectionId: string
 }
 
-/** A host or partner connection with the workspace at its other end. */
 export interface LinkedConnectionRef extends ConnectionRef {
   remoteWorkspaceId: string
 }
@@ -86,14 +81,6 @@ function mapRow(row: StreamConnectionRow): StreamConnection {
 }
 
 export const StreamConnectionRepository = {
-  /**
-   * Projects each snapshot onto every workspace in this region that takes part
-   * in it (the host, the partner, and each peer), keeping a stored row when it
-   * already holds that revision or a newer one. Counts the local rows, so a
-   * snapshot sent to the wrong region is caught rather than dropped. Each user
-   * id is a user of one workspace and the partner's visibility is that
-   * workspace's own choice, so only that workspace's row keeps them.
-   */
   async applySnapshots(db: Querier, snapshots: StreamConnectionSnapshot[]): Promise<ApplySnapshotsResult> {
     if (snapshots.length === 0) return { localRows: 0, changed: [] }
     const result = await db.query<
@@ -197,7 +184,6 @@ export const StreamConnectionRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Locks the row, so writes driven by one connection run one at a time. */
   async findByIdForUpdate(db: Querier, workspaceId: string, id: string): Promise<StreamConnection | null> {
     const result = await db.query<StreamConnectionRow>(sql`
       SELECT ${sql.raw(COLUMNS)}
@@ -208,11 +194,6 @@ export const StreamConnectionRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * The channel's connections and invite links that still work, newest first.
-   * A peer counts only while this workspace is itself connected: once it leaves,
-   * nothing tells it about the partners that stayed.
-   */
   async listLiveForStream(db: Querier, workspaceId: string, streamId: string): Promise<StreamConnection[]> {
     const result = await db.query<StreamConnectionRow>(sql`
       SELECT ${sql.raw(COLUMNS)}
@@ -229,12 +210,6 @@ export const StreamConnectionRepository = {
     return result.rows.map(mapRow)
   },
 
-  /**
-   * Drops the peer rows of each channel a workspace no longer holds an active
-   * share of. Nothing tells it about a partner that leaves while it is away, so
-   * a kept row would list that partner again on a reconnect, which resends the
-   * partners still there.
-   */
   async deletePeersOfEndedShares(db: Querier, roots: { workspaceId: string; streamId: string }[]): Promise<void> {
     if (roots.length === 0) return
     await db.query(sql`
@@ -250,7 +225,6 @@ export const StreamConnectionRepository = {
     `)
   },
 
-  /** The workspaces this channel is actively shared with, seen from either side: the host's partners, or a partner's host. */
   async listConnectedWorkspaces(db: Querier, workspaceId: string, rootStreamId: string): Promise<ConnectedWorkspace[]> {
     const result = await db.query<RemoteWorkspaceRow>(sql`
       SELECT DISTINCT ON (remote_workspace_id) remote_workspace_id, remote_workspace_name, remote_workspace_icon_key
@@ -267,12 +241,6 @@ export const StreamConnectionRepository = {
     })
   },
 
-  /**
-   * Every workspace this one shares or once shared a channel with, in any role, each named as its
-   * freshest row has it. Only active connections receive identity re-syncs, so an active row wins,
-   * then the most recently written; revisions count per connection and don't compare across them.
-   * Only the given remote workspaces, when given.
-   */
   async listOtherWorkspaces(
     db: Querier,
     workspaceId: string,
@@ -292,7 +260,6 @@ export const StreamConnectionRepository = {
     }))
   },
 
-  /** The active connections whose shared tree holds any of these streams, seen from each host workspace. */
   async listActiveHostConnectionsForStreams(db: Querier, refs: StreamRef[]): Promise<HostConnectionRef[]> {
     if (refs.length === 0) return []
     const result = await db.query<{ workspace_id: string; id: string; remote_workspace_id: string }>(sql`
@@ -311,20 +278,18 @@ export const StreamConnectionRepository = {
     }))
   },
 
-  /** Every active connection a workspace of this region joined as a partner. */
   async listActivePartnerConnections(db: Querier): Promise<ConnectionRef[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- every partner connection in the region, across workspaces by design
     const result = await db.query<{ workspace_id: string; id: string }>(sql`
+      -- threa:cross-workspace stream_connections -- every partner connection in the region, across workspaces by design
       SELECT workspace_id, id FROM stream_connections WHERE role = 'partner' AND state = 'active'
     `)
     return result.rows.map((row) => ({ workspaceId: row.workspace_id, connectionId: row.id }))
   },
 
-  /** The active host and partner connections of the given workspaces, or of every workspace in the region without them. */
   async listActiveLinkedConnections(db: Querier, workspaceIds?: string[]): Promise<LinkedConnectionRef[]> {
     if (workspaceIds?.length === 0) return []
-    // eslint-disable-next-line threa/workspace-scoped-sql -- without workspaceIds, every connection in the region by design
     const result = await db.query<{ workspace_id: string; id: string; remote_workspace_id: string }>(sql`
+      -- threa:cross-workspace stream_connections -- without workspaceIds, every connection in the region by design
       SELECT workspace_id, id, remote_workspace_id FROM stream_connections
       WHERE (${workspaceIds ?? null}::text[] IS NULL OR workspace_id = ANY(${workspaceIds ?? null}::text[]))
         AND role IN ('host', 'partner') AND state = 'active' AND remote_workspace_id IS NOT NULL

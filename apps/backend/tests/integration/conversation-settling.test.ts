@@ -1,9 +1,3 @@
-/**
- * Settling state: a low-confidence DERIVED conversation assignment is
- * provisional until a human engages with the message or the extraction window
- * moves past it. Runs against the real schema (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase, testMessageContent } from "./setup"
@@ -34,7 +28,6 @@ class StubExtractor implements BoundaryExtractor {
     confidence: 0.9,
   }
   lastContext: ExtractionContext | null = null
-  /** Runs between Phase 1's snapshot and Phase 3 — the seam a concurrent pass writes through. */
   onExtract: (() => Promise<void>) | null = null
   async extract(context: ExtractionContext): Promise<ExtractionResult> {
     this.lastContext = context
@@ -156,6 +149,22 @@ describe("conversation settling", () => {
     })
   })
 
+  test("should keep a user-settled row settled when a re-delivered pass records the message as settling", async () => {
+    const msgId = await insertMessage("Low confidence message, then filed by hand")
+    extractor.next = {
+      assignments: [{ conversationId: null, isPrimary: true }],
+      newConversationTopic: "Uncertain",
+      confidence: SETTLING_CONFIDENCE_THRESHOLD - 0.1,
+    }
+    await service.processMessage(msgId, testStreamId, testWorkspaceId)
+    await MessageConversationStateRepository.settle(pool, testWorkspaceId, [msgId], "user")
+
+    await service.processMessage(msgId, testStreamId, testWorkspaceId)
+
+    const row = await settlingRow(msgId)
+    expect({ state: row?.state, settledBy: row?.settled_by }).toEqual({ state: "settled", settledBy: "user" })
+  })
+
   test("a later pass settles out-of-window rows and leaves in-window ones settling", async () => {
     const oldMsgId = await insertMessage("Old uncertain message")
     extractor.next = {
@@ -165,7 +174,6 @@ describe("conversation settling", () => {
     }
     const oldConversation = await service.processMessage(oldMsgId, testStreamId, testWorkspaceId)
 
-    // A message just after it is still inside the surrounding-message window.
     const nearMsgId = await insertMessage("Near uncertain message")
     extractor.next = {
       assignments: [{ conversationId: null, isPrimary: true }],
@@ -176,7 +184,6 @@ describe("conversation settling", () => {
 
     expect((await settlingRow(oldMsgId))?.state).toBe("settling")
 
-    // Push the old message far out of the window (MESSAGES_BEFORE = 5).
     for (let i = 0; i < 8; i++) await insertMessage(`Filler ${i}`)
     await pool.query("DELETE FROM outbox")
     const farMsgId = await insertMessage("Far later message")
@@ -193,8 +200,6 @@ describe("conversation settling", () => {
       settledBy: "llm-window",
     })
 
-    // The settled-only conversation is re-broadcast, so the board drops the
-    // message from its settling set without an unrelated refetch.
     const events = await pool.query<{ payload: { conversationId: string; settlingMessageIds: string[] } }>(sql`
       SELECT payload FROM outbox WHERE event_type = 'conversation:updated'
     `)
@@ -205,7 +210,6 @@ describe("conversation settling", () => {
       }))
     ).toContainEqual({ conversationId: oldConversation!.id, settlingMessageIds: [] })
 
-    // ...without falsely reviving it: a settle is not activity.
     const bumped = await pool.query<{ last_activity_at: Date }>(sql`
       SELECT last_activity_at FROM conversations WHERE id = ${oldConversation!.id}
     `)
@@ -225,7 +229,6 @@ describe("conversation settling", () => {
 
     const msgId = await insertMessage("Pass A trigger")
     let concurrentMsgId = ""
-    // Pass B lands between pass A's Phase 1 snapshot and its Phase 3 settle.
     extractor.onExtract = async () => {
       concurrentMsgId = await insertMessage("Pass B message")
       await withTransaction(pool, async (client) => {
@@ -307,7 +310,6 @@ describe("conversation settling", () => {
       settledBy: "user",
       conversationId: targetConvId,
     })
-    // The emptied source is left holding no settling row (it was moved first).
     const stranded = await pool.query(sql`
       SELECT message_id FROM message_conversation_state
       WHERE conversation_id = ${source!.id} AND state = 'settling'
@@ -324,7 +326,6 @@ describe("conversation settling", () => {
     }
     const conversation = await service.processMessage(msgId, testStreamId, testWorkspaceId)
 
-    // Derived from the constant so raising the threshold keeps this test honest.
     await pool.query(sql`
       UPDATE message_conversation_state
       SET created_at = NOW() - make_interval(secs => ${SETTLING_MAX_AGE_SECONDS + 60})

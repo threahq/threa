@@ -30,11 +30,6 @@ export class OnboardingService {
     return stream?.id ?? null
   }
 
-  /**
-   * Find or create the user's Ariadne scratchpad. Only the call that mints the
-   * stream enqueues the greeting turn, in the same transaction, so a second
-   * click or a concurrent one returns the same stream with no second greeting.
-   */
   async meetAriadne(params: { workspaceId: string; userId: string }): Promise<{ streamId: string }> {
     const { workspaceId, userId } = params
 

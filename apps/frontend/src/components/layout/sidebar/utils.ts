@@ -15,18 +15,12 @@ import { getStreamName } from "@/lib/streams"
 import { isPickableUser } from "@/stores/workspace-store"
 import type { SectionKey, SortType, StreamItemData, UrgencyLevel } from "./types"
 
-/** Minimal workspace-user shape needed to synthesize a DM draft row. */
 interface VirtualDmUser {
   id: string
   name: string
   originWorkspaceId?: string | null
 }
 
-/**
- * Synthesize "virtual DM draft" rows for workspace members the viewer has no DM
- * stream with yet. Returns `[]` in board mode: a nonexistent DM has no
- * conversations, so the row would be dead weight on the board.
- */
 export function buildVirtualDmDrafts(args: {
   isBoardMode: boolean
   workspaceId: string
@@ -73,7 +67,6 @@ export function buildVirtualDmDrafts(args: {
     .sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? ""))
 }
 
-/** Minimal stream shape for the sidebar visibility filter. */
 interface SidebarVisibilityStream {
   id: string
   archivedAt: string | null
@@ -81,15 +74,6 @@ interface SidebarVisibilityStream {
   visibility: Visibility
 }
 
-/**
- * Whether a stream should appear in the sidebar. A stream is hidden when it
- * never lists (`hiddenStreamIds`: an aside, or a thread rooted in one — the
- * row's own type is not enough to tell), when it is archived, or when it is
- * sealed by an archived ancestor (`sealedStreamIds`, from
- * `collectSealedStreamIds`). Non-public streams are otherwise always visible
- * (bootstrap only includes them when the viewer has access); public ones
- * require explicit membership.
- */
 export function isSidebarStreamVisible(
   stream: SidebarVisibilityStream,
   memberStreamIds: ReadonlySet<string>,
@@ -102,12 +86,10 @@ export function isSidebarStreamVisible(
   return memberStreamIds.has(stream.id)
 }
 
-/** Minimal stream shape needed for urgency calculation */
 interface StreamWithOptionalPreview {
   lastMessagePreview?: { authorType: AuthorType } | null
 }
 
-/** Calculate urgency level for a stream based on unread, mention, and activity state */
 export function calculateUrgency(
   stream: StreamWithOptionalPreview,
   unreadCount: number,
@@ -119,13 +101,6 @@ export function calculateUrgency(
 
   if (mentionCount > 0) return "mentions"
 
-  // Unread messages or unread activity both light the row; color either case by
-  // the last author so a persona reads gold, a bot green, a human (or unknown)
-  // blue. activityCount counts on its own because a notification can reach the
-  // always-joined per-user room (activity:created) before the per-stream
-  // stream:activity that drives unreadCount — e.g. before the stream-room join
-  // lands, or while briefly disconnected — so the row never stays quiet for
-  // something the Activity feed is already showing.
   if (unreadCount > 0 || activityCount > 0) {
     const authorType = stream.lastMessagePreview?.authorType
     if (authorType === AuthorTypes.PERSONA) return "ai"
@@ -136,17 +111,10 @@ export function calculateUrgency(
   return "quiet"
 }
 
-/**
- * Whether a stream counts as unread for the dedicated Unread section: it has
- * unread messages and isn't muted. A muted stream reads as "quiet" urgency even
- * with unread messages (see {@link calculateUrgency}) and must not resurface —
- * the same rule {@link categorizeStream} uses to keep muted unreads out of Recent.
- */
 export function isUnreadStream(stream: { urgency: UrgencyLevel }, unreadCount: number): boolean {
   return unreadCount > 0 && stream.urgency !== "quiet"
 }
 
-/** Categorize stream into smart section */
 export function categorizeStream(
   stream: StreamWithPreview,
   unreadCount: number,
@@ -157,14 +125,6 @@ export function categorizeStream(
     return "important"
   }
 
-  // A stream the user is still catching up on stays in Recent regardless of age
-  // or whether a preview has been cached yet — it should never sink into
-  // "Everything else". This covers unread messages and activity-only streams. The
-  // activity signal is read from activityCount, not urgency: an activity-only row
-  // now carries its actor's color (gold/green/blue), so urgency no longer spells
-  // "activity". Muted streams (urgency "quiet") are excluded — muting is an
-  // explicit deprioritization signal, so unread messages in a muted stream should
-  // not resurface.
   if (urgency !== "quiet" && (unreadCount > 0 || activityCount > 0)) {
     return "recent"
   }
@@ -180,10 +140,6 @@ export function categorizeStream(
   return "other"
 }
 
-/**
- * Truncate content for preview display. Accepts either JSONContent or plain markdown string.
- * Pass `toEmoji` to resolve `:shortcode:` sequences into emoji characters.
- */
 export function truncateContent(
   content: JSONContent | string,
   maxLength: number = 50,
@@ -194,12 +150,10 @@ export function truncateContent(
   return truncateInline(stripped, maxLength, "...")
 }
 
-/** Get display name for sorting (handles channels, scratchpads, DMs) */
 export function getStreamSortName(stream: StreamWithPreview): string {
   return (getStreamName(stream) ?? "").toLowerCase()
 }
 
-/** Get activity timestamp for sorting (most recent message or creation) */
 export function getActivityTime(stream: {
   lastMessagePreview?: { createdAt: string } | null
   createdAt: string
@@ -208,12 +162,6 @@ export function getActivityTime(stream: {
   return new Date(timestamp).getTime()
 }
 
-/**
- * Sort streams by the specified sort type.
- * @param streams - Array of streams to sort (mutates in place for efficiency)
- * @param sortType - Sorting strategy to use
- * @param getUnreadCount - Function to get unread count for a stream
- */
 export function sortStreams(
   streams: StreamItemData[],
   sortType: SortType,
@@ -224,7 +172,6 @@ export function sortStreams(
       return streams.sort((a, b) => getActivityTime(b) - getActivityTime(a))
 
     case "importance":
-      // Mentions first, then AI activity, then by unread count
       return streams.sort((a, b) => {
         if (a.urgency === "mentions" && b.urgency !== "mentions") return -1
         if (a.urgency !== "mentions" && b.urgency === "mentions") return 1
@@ -235,13 +182,6 @@ export function sortStreams(
   }
 }
 
-/**
- * Static section order, independent of unread/activity state: non-channel
- * streams first, newest-joined first (falling back to `createdAt` for a
- * stream with no membership row — a virtual DM draft, or a channel-turned
- * type the viewer was never separately added to); then channels, alphabetical.
- * Never mutates the input array.
- */
 export function sortStreamsStatic(
   streams: StreamItemData[],
   joinedAtByStreamId: ReadonlyMap<string, string>

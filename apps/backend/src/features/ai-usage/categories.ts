@@ -1,17 +1,11 @@
 import type { AISpendStage, AIUsageByDay, AIUsageCategory } from "@threahq/types"
 import type { DayFunctionBreakdown } from "./usage-repository"
 
-/**
- * The order AI work stops in as a workspace approaches its limit: agents first,
- * embeddings last, so search and memory keep working longest.
- */
-
 interface AIFunction {
   category: AIUsageCategory
   stage: AISpendStage
 }
 
-/** Every `telemetry.functionId` a production AI call can carry. */
 export const AI_FUNCTIONS: Record<string, AIFunction> = {
   "agent-loop": { category: "agents", stage: "agents" },
   "companion-response": { category: "agents", stage: "agents" },

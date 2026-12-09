@@ -10,18 +10,6 @@ import { useReferenceExposed } from "./reference-audience-context"
 import { AUDIENCE_TONE } from "./reference-audience-tone"
 import { stampNodeAttrs } from "./stamp-node-attrs"
 
-/**
- * Live pointer to a message in another stream. Resolves the preview content
- * from the server-provided hydration map first, falls back to the viewer's
- * local IndexedDB cache, and shows a staggered skeleton only if neither has
- * landed within the usual 300ms loading threshold.
- *
- * The body / status rendering is shared with `SharedMessagePointerBlock`
- * (the markdown-renderer counterpart) via `SharedMessageCardBody`. This
- * file only owns the NodeView frame: wrapper styling, the trailing
- * remove-button, and selection highlighting — not the per-state body
- * rendering.
- */
 export function SharedMessageView({ node, deleteNode, selected, editor, getPos }: NodeViewProps) {
   const attrs = node.attrs as SharedMessageAttrs
   const { workspaceId } = useParams<{ workspaceId: string }>()
@@ -32,8 +20,6 @@ export function SharedMessageView({ node, deleteNode, selected, editor, getPos }
     version: attrs.version ?? null,
     range: attrs.range ?? null,
   })
-  // A share converted from a link carries no author; stamp it once resolved so
-  // the sent node names the author like one shared from a timeline row.
   const resolved = source.status === "resolved" ? source : null
   const resolvedName = resolved?.authorName
   const resolvedId = resolved?.authorId
@@ -76,8 +62,6 @@ export function SharedMessageView({ node, deleteNode, selected, editor, getPos }
         type="button"
         onClick={deleteNode}
         className={cn(
-          // 24x24 minimum tap target (p-1 + h-4 icon = 24px) so the
-          // hit-zone meets WCAG 2.1 AA on touch.
           "reveal-actions shrink-0 rounded-sm p-1 text-muted-foreground hover:text-foreground",
           "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
         )}

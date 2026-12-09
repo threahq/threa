@@ -57,21 +57,10 @@ function makeScrollableDiv(initial: { scrollHeight: number; clientHeight: number
 
 type HookApi = ReturnType<typeof useScrollBehavior>
 
-/**
- * Mounts useScrollBehavior with `element` pre-attached to its scroll container
- * ref. Direct-assigning the ref in the render body — rather than after
- * renderHook returns — guarantees the hook's `useEffect` sees a populated ref
- * on mount, which is what happens in production when JSX attaches the ref to a
- * DOM element. Without this, the resize observer effect short-circuits on
- * `if (!el) return` and the test exercises the wrong branch.
- */
 function renderHookWithElement(
   options: Parameters<typeof useScrollBehavior>[0],
   element: HTMLDivElement
 ): { current: HookApi } {
-  // Box the latest hook return through a stable wrapper so callers always see
-  // the post-update value after React re-renders — the local snapshot stays
-  // stale and reads like `isScrolledFarFromBottom` would never flip.
   const ref: { current: HookApi | undefined } = { current: undefined }
   function Probe() {
     const api = useScrollBehavior(options)
@@ -85,10 +74,7 @@ function renderHookWithElement(
 }
 
 describe("useScrollBehavior", () => {
-  afterEach(() => {
-    // installManualResizeObserver returns a restore() function — tests that
-    // need cleanup call it directly so this hook stays defensive only.
-  })
+  afterEach(() => {})
 
   it("clears the jump-to-latest state when force-scrolling to the bottom", () => {
     const { result } = renderHook(() =>
@@ -135,26 +121,16 @@ describe("useScrollBehavior", () => {
   })
 
   it("shifts scrollTop by the height delta when the container shrinks and user is not at bottom", async () => {
-    // Captures the keyboard-open scenario: container goes 800→500, user was
-    // scrolled away from the bottom. Without compensation the previously-
-    // visible bottom row would drift up by the 300px the container lost;
-    // the resize handler adds the delta to scrollTop so the bottom anchor
-    // tracks the same content.
     const { trigger, restore } = installManualResizeObserver()
     try {
       const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
       const apiRef = renderHookWithElement({ isLoading: false, itemCount: 100 }, scrollable.el)
 
-      // Initial mount triggers the auto-scroll useLayoutEffect, which pins
-      // scrollTop to scrollHeight (5000) and starts a 150ms grace period
-      // during which handleScroll won't clear shouldAutoScroll. Wait it out,
-      // then place the user mid-list and let handleScroll flip the flag.
       await new Promise((r) => setTimeout(r, 200))
       scrollable.el.scrollTop = 1000
       act(() => apiRef.current.handleScroll())
       expect(apiRef.current.isScrolledFarFromBottom).toBe(true)
 
-      // Container shrinks (keyboard opened): clientHeight 800 → 500.
       scrollable.setClientHeight(500)
       act(() => trigger())
 
@@ -186,8 +162,6 @@ describe("useScrollBehavior", () => {
       const scrollable = makeScrollableDiv({ scrollHeight: 5000, clientHeight: 800 })
       const api = renderHookWithElement({ isLoading: false, itemCount: 100, bottomThreshold: 4 }, scrollable.el)
 
-      // Still inside the grace window of the opening pin: the reader wheels up
-      // while rows keep growing in under the tail.
       scrollable.setScrollHeight(5400)
       act(() => trigger())
       act(() => {
@@ -207,13 +181,10 @@ describe("useScrollBehavior", () => {
   describe("rows arriving while detached", () => {
     type Rows = { itemCount: number; firstItemKey: string; isFetchingOlder?: boolean }
 
-    // jsdom has no CSS.supports, which the hook reads as "no scroll anchoring".
     afterEach(() => {
       delete (CSS as Partial<typeof CSS>).supports
     })
 
-    // A thread landed on its unread marker: 50 rows, reader 1056px above the
-    // tail. The older page's rows land a render after the fetch flag clears.
     function landDetached() {
       const scrollable = makeScrollableDiv({ scrollHeight: 4362, clientHeight: 752 })
       const ref: { current: HookApi | undefined } = { current: undefined }
@@ -244,8 +215,6 @@ describe("useScrollBehavior", () => {
       CSS.supports = () => true
       const { scrollable, rerender } = landDetached()
 
-      // Chromium's scroll anchoring has shifted scrollTop by the prepended
-      // 1931px by the time the layout effect reads it.
       scrollable.setScrollHeight(6293)
       scrollable.el.scrollTop = 4485
       rerender({ itemCount: 89, firstItemKey: "event_11" })
@@ -273,8 +242,6 @@ describe("useScrollBehavior", () => {
     rerender(<Probe itemCount={11} />)
     const following = scrollable.scrollTop
 
-    // A landing whose target is the last row detaches without leaving the
-    // bottom; the next append re-arms follow.
     act(() => ref.current?.disableAutoScroll())
     scrollable.setScrollHeight(1400)
     rerender(<Probe itemCount={12} />)

@@ -8,10 +8,6 @@ interface FollowUpLimitSectionProps {
   workspaceId: string
 }
 
-/**
- * Workspace cap on an agent's pending follow-ups per stream. The tool's
- * self-reported limit reflects this the next time the agent schedules.
- */
 export function FollowUpLimitSection({ workspaceId }: FollowUpLimitSectionProps) {
   const access = useWorkspaceAccess(workspaceId)
   const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null

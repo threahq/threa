@@ -1,11 +1,3 @@
-/**
- * Device-timezone refresh (socket heartbeat → users.timezone).
- *
- * The conditional single-statement update is what makes concurrent reporters
- * safe (INV-20): a write only happens when the value actually changed, so the
- * outbox event upstream fires only on real changes.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction, addTestMember } from "./setup"
@@ -38,7 +30,6 @@ describe("UserRepository.updateTimezoneIfChanged", () => {
       const updated = await UserRepository.updateTimezoneIfChanged(client, wsId, member.id, "Europe/Stockholm")
       expect(updated).toMatchObject({ id: member.id, timezone: "Europe/Stockholm" })
 
-      // Same value again → no row updated, caller skips the outbox event.
       const unchanged = await UserRepository.updateTimezoneIfChanged(client, wsId, member.id, "Europe/Stockholm")
       expect(unchanged).toBeNull()
 

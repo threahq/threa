@@ -59,7 +59,6 @@ function previewButtons(): string[] {
     .map((node) => node.textContent ?? "")
 }
 
-/** The row while the buttons can't show: its trigger's state and name, and the controls still reachable. */
 function unavailableRow() {
   const trigger = screen.getByRole("button", { name: /^Notification buttons/ })
   return {

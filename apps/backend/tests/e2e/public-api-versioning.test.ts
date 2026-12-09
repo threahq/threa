@@ -1,13 +1,3 @@
-/**
- * E2E tests for public API header versioning (Phase 1).
- *
- * Verifies the `Threa-Version` echo header, header-override-beats-pin
- * precedence, the 400 on an unknown version, and that freshly minted keys
- * carry the epoch pin in the database.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-versioning.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { TestClient, createChannel, createWorkspace, loginAs } from "../client"
@@ -42,10 +32,6 @@ async function setup(): Promise<Ctx> {
   const workosUser = await loginAs(client, `ver-${testRunId}@test.com`, `VerUser ${testRunId}`)
   const workspace = await createWorkspace(client, `Ver WS ${testRunId}`)
 
-  // User-key auth clamps scopes against the owner's live workspace permissions
-  // (workspace_user_permissions, synced from the control-plane in production).
-  // The e2e harness has no control-plane, so seed the owner's mirror row —
-  // without it every user-key request 401s OWNER_INACTIVE.
   await pool.query(
     `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
      VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,

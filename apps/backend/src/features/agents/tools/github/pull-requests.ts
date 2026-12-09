@@ -20,9 +20,7 @@ const PullsSchema = z
       ),
     owner: z.string().min(1).describe("Repository owner"),
     repo: z.string().min(1).describe("Repository name"),
-    // get / files target
     number: z.number().int().min(1).optional().describe("Pull request number. Required for mode=get and mode=files."),
-    // list filters
     state: z.enum(["open", "closed", "all"]).optional().default("open").describe("list: filter by PR state"),
     base: z.string().optional().describe("list: filter by base branch (e.g. main)"),
     head: z.string().optional().describe("list: filter by head user:branch"),
@@ -32,7 +30,6 @@ const PullsSchema = z
       .default("created")
       .describe("list: sort field"),
     direction: z.enum(["asc", "desc"]).optional().default("desc").describe("list: sort direction"),
-    // files options
     includePatches: z
       .boolean()
       .optional()
@@ -47,8 +44,6 @@ const PullsSchema = z
       .describe("list/files: items per page. Defaults to 20 for list, 30 for files."),
     page: z.number().int().min(1).optional().default(1).describe("list/files: 1-indexed page number"),
   })
-  // number identifies the PR for get/files; list enumerates instead, so it's
-  // optional at the schema level and required for the two single-PR modes here.
   .superRefine((value, ctx) => {
     if ((value.mode === "get" || value.mode === "files") && value.number === undefined) {
       ctx.addIssue({ code: "custom", path: ["number"], message: `number is required when mode=${value.mode}` })
@@ -158,11 +153,6 @@ async function getPullRequest(deps: GitHubToolDeps, input: PullsInput): Promise<
       mergeCommitSha: pull.merge_commit_sha ?? null,
       htmlUrl: typeof pull.html_url === "string" ? pull.html_url : null,
       reviews: summarizeReviews(reviews, pull),
-      // Commits come back oldest-first. Only surface them when we have the
-      // full list — for PRs with >100 commits, page 1 doesn't contain the
-      // most recent ones, and returning "recent commits" that aren't actually
-      // the most recent would mislead the model. In that case suggest
-      // github_commits (mode=list) for enumeration.
       recentCommits: commitsComplete(pull, commits)
         ? commits.slice(-10).map((c: any) => ({
             sha: c.sha,

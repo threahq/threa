@@ -1,13 +1,3 @@
-/**
- * E2E test for the bot-runtime `/bot` Socket.IO namespace.
- *
- * Boots a real Socket.IO connection against the running backend, exercises the
- * hello handshake, asserts a live push lands on the wire, and verifies that
- * reconnecting with a `sinceCursor` replays invocations that were dispatched
- * while the socket was down. This is the transport-level coverage the
- * unit-level handler tests can't give us — they all mock the namespace.
- */
-
 import { describe, test, expect, setDefaultTimeout } from "bun:test"
 import { BotInvocationCapabilities, BotTraits, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { io, type Socket } from "socket.io-client"
@@ -81,7 +71,6 @@ function openBotSocket(apiKey: string): Socket {
     transports: ["websocket"],
     autoConnect: false,
     reconnection: false,
-    // A cached multiplexed manager would hand later "/" sockets in this process its cookie-less headers.
     forceNew: true,
   })
 }
@@ -127,12 +116,6 @@ function sendHello(
           BotInvocationCapabilities.MENTIONABLE,
           BotInvocationCapabilities.SESSION_CONTROL,
         ],
-        // Mirror what the real Pi runtime (`buildBotHelloPayload`) sends. The
-        // hello handler unconditionally re-upserts presence, so without these
-        // fields the prior `/bot-runtime/presence` capability advertisement
-        // (sessionControlCommands etc.) gets wiped and `/thinking` disappears
-        // from the command surface — making `dispatchCommand` fail with
-        // "Unknown command: thinking".
         capabilities: {
           runtimeSessionId: params.runtimeSessionId,
           supportsActiveScratchpad: true,
@@ -209,7 +192,6 @@ describe("bot-runtime /bot WebSocket transport (e2e)", () => {
     const workspace = await createWorkspace(client, `WS Replay WS ${testRunId}`)
     const linked = await createLinkedPi(client, workspace.id, `replay-${testRunId}`)
 
-    // First connection: hello, capture cursor, disconnect.
     const first = openBotSocket(linked.apiKey)
     let cursor: string
     try {
@@ -223,17 +205,9 @@ describe("bot-runtime /bot WebSocket transport (e2e)", () => {
       first.disconnect()
     }
 
-    // Dispatch after the captured cursor. `first.disconnect()` is best-effort
-    // (the server-side close may not have landed yet), but the assertion below
-    // depends only on cursor monotonicity: the dispatched invocation's
-    // created_at > cursor, so the replay on `second` must surface it
-    // regardless of whether `first` was fully torn down before dispatch.
     const dispatched = await dispatchCommand(client, workspace.id, linked.streamId, "/thinking high")
     expect(dispatched.success).toBe(true)
 
-    // Reconnect with the captured cursor. The dispatched invocation must
-    // surface in availableInvocations (nothing else holds a claim, so
-    // ownedClaims is the wrong bucket — assert on the specific one).
     const second = openBotSocket(linked.apiKey)
     try {
       await connect(second)

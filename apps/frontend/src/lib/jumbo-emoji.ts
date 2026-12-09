@@ -32,7 +32,6 @@ function countNativeEmoji(text: string): number | null {
   return count
 }
 
-/** Offsets of each run of adjacent emoji in the text. */
 export function emojiRuns(text: string): Array<{ from: number; to: number }> {
   const runs: Array<{ from: number; to: number }> = []
   for (const { segment, index } of segmentGraphemes(text) ?? []) {
@@ -44,11 +43,6 @@ export function emojiRuns(text: string): Array<{ from: number; to: number }> {
   return runs
 }
 
-/**
- * Offsets of each emoji grapheme that shows as an emoji rather than text. A sent message stores every emoji as its
- * shortcode whether or not it was typed with U+FE0F, so a bare `❤` or `©` is an emoji here too, and text being
- * written looks as it will once sent. A digit alone is no emoji, and U+FE0E asks for the text form.
- */
 export function presentedEmoji(text: string): Array<{ from: number; to: number }> {
   const found: Array<{ from: number; to: number }> = []
   for (const { segment, index } of segmentGraphemes(text) ?? []) {
@@ -59,7 +53,6 @@ export function presentedEmoji(text: string): Array<{ from: number; to: number }
   return found
 }
 
-/** Emoji count when the markdown is only emoji and whitespace, else null. */
 export function countEmojiOnly(markdown: string, toEmoji: ToEmoji): number | null {
   const text = markdown.trim()
   if (!text) return null
@@ -77,7 +70,6 @@ export function countEmojiOnly(markdown: string, toEmoji: ToEmoji): number | nul
   return rest === null ? null : count + rest
 }
 
-/** The most emoji a message may hold and still show large, or null when the user turned large emoji off. */
 export function useJumboEmojiMax(): number | null {
   const preferences = usePreferencesOptional()?.preferences
   const enabled = preferences?.jumboEmojiEnabled ?? DEFAULT_USER_PREFERENCES.jumboEmojiEnabled

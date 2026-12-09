@@ -60,7 +60,7 @@ describe("share handoff store", () => {
     vi.setSystemTime(new Date("2026-04-23T12:00:00Z"))
     queueShareHandoff("ws_1", "stream_a", sampleAttrs)
 
-    vi.setSystemTime(new Date("2026-04-23T12:10:00Z")) // 10 minutes later, past 5m TTL
+    vi.setSystemTime(new Date("2026-04-23T12:10:00Z"))
     expect(consumeShareHandoff("ws_1", "stream_a")).toBeNull()
   })
 

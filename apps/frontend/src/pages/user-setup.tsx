@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
 import limax from "limax"
 import { Button } from "@/components/ui/button"
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { TimezonePicker } from "@/components/ui/timezone-picker"
 import { LocalePicker } from "@/components/ui/locale-picker"
+import { deviceTimezone } from "@/lib/dates"
 import { useUser } from "@/auth"
 import { workspacesApi } from "@/api/workspaces"
 
@@ -22,7 +23,7 @@ export function UserSetupPage() {
   const navigate = useNavigate()
   const user = useUser()
 
-  const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const browserTimezone = deviceTimezone()
   const browserLocale = navigator.language
 
   const [name, setName] = useState(() => user?.name ?? "")
@@ -37,7 +38,6 @@ export function UserSetupPage() {
 
   const checkSlug = useCallback(
     (slugToCheck: string) => {
-      // Always invalidate the previous check so stale responses cannot overwrite newer input state.
       slugCheckAbort.current?.abort()
 
       if (!workspaceId || slugToCheck.length === 0) {
@@ -99,7 +99,6 @@ export function UserSetupPage() {
     debouncedCheckSlug(newSlug)
   }
 
-  // Check initial slug on mount
   useEffect(() => {
     if (slug.length > 0) {
       debouncedCheckSlug(slug)
@@ -111,7 +110,7 @@ export function UserSetupPage() {
   }, [])
 
   const trimmedSlug = slug.trim()
-  const setupMutation = useMutation({
+  const setupMutation = useActionMutation({
     mutationFn: () =>
       workspacesApi.completeUserSetup(workspaceId!, {
         name: name || undefined,
@@ -119,6 +118,7 @@ export function UserSetupPage() {
         timezone,
         locale,
       }),
+    resultShownBy: "navigation into the workspace the setup completed",
     onSuccess: () => {
       navigate(`/w/${workspaceId}`, { replace: true })
     },

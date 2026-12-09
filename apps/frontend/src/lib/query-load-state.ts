@@ -10,10 +10,6 @@ export const QUERY_LOAD_STATE = {
 
 export type QueryLoadState = (typeof QUERY_LOAD_STATE)[keyof typeof QUERY_LOAD_STATE]
 
-/**
- * Normalize TanStack Query status/fetchStatus into a single load state.
- * This avoids spreading brittle boolean combinations (`isLoading`, `isPending`) across call sites.
- */
 export function getQueryLoadState(status: QueryStatus, fetchStatus: FetchStatus): QueryLoadState {
   if (status === "error") return QUERY_LOAD_STATE.ERROR
   if (status === "success") return QUERY_LOAD_STATE.READY

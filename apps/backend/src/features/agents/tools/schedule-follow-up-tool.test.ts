@@ -44,8 +44,6 @@ describe("schedule_follow_up tool", () => {
 
   it("validates future/horizon against the injected currentTime, not wall-clock", async () => {
     const scheduleFollowUp = mock(async () => okResult())
-    // Inject a "now" in 2027 so a 2026 target is in the past for the tool even
-    // though it is still in the future for the real wall clock.
     const tool = createScheduleFollowUpTool({ scheduleFollowUp }, { currentTime: "2027-01-01T00:00:00.000Z" })
 
     const result = await tool.config.execute({ note: "n", scheduledFor: "2026-07-03T12:00:00.000Z" }, EXEC_OPTS)

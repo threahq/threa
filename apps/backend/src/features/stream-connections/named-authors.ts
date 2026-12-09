@@ -6,10 +6,6 @@ interface NamedAuthors {
   botIds: Set<string>
 }
 
-/**
- * The users, personas and bots the messages name as author or reactor. Bucketed
- * by id prefix, never by `authorType`, so a mistyped author still meets its check.
- */
 export function namedAuthors(messages: Iterable<Pick<BridgeMessage, "authorId" | "reactions">>): NamedAuthors {
   const named: NamedAuthors = { userIds: new Set(), personaIds: new Set(), botIds: new Set() }
   const add = (id: string) => {

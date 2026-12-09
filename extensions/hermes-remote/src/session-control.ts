@@ -91,7 +91,6 @@ export function createHermesSessionControl(
     const choice = matches[0]!
     const failure = await lockModel(runner.conversationFor(rootStreamId), choice)
     if (failure) return { ok: false, message: failure }
-    // Threads run in forks of the scratchpad conversation, each with its own lock.
     const unlocked: string[] = []
     for (const forkId of runner.forkedConversations()) {
       const forkFailure = await lockModel(forkId, choice)
@@ -111,7 +110,6 @@ export function createHermesSessionControl(
     try {
       await client.createSession(conversationId)
     } catch (error) {
-      // The conversation already exists once a turn has run in it.
       if (!(error instanceof HermesApiError && error.status === 409)) {
         return `Could not create the Hermes session: ${errorText(error)}`
       }
@@ -127,8 +125,6 @@ export function createHermesSessionControl(
     return undefined
   }
 
-  // Commands act on the root conversation: the SDK hands a command only its root
-  // stream, so a /clear typed in a thread clears the scratchpad's conversation.
   async function clear(rootStreamId: string): Promise<{ ok: boolean; summary?: string; message?: string }> {
     if (runner.hasOpenTurns(rootStreamId)) {
       return { ok: false, message: "Stop the running turn first (/stop)." }
@@ -160,7 +156,6 @@ export function createHermesSessionControl(
       if (failure) log(`thread conversation ${forkId} runs on the gateway default model: ${failure}`)
     },
     loadOptions: async () => {
-      // Bounded so a gateway that accepts and never answers still fails into the SDK's retry.
       suggestions = suggestionsFrom(await client.listModelOptions(AbortSignal.timeout(MODEL_OPTIONS_TIMEOUT_MS)))
     },
     runCommand: async (name, args, context) => {

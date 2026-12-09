@@ -49,13 +49,6 @@ export interface InsertLabelParams {
   description: string | null
 }
 
-/**
- * Upsert-by-name params (public API ergonomics). The insert columns are used
- * when the owner has no active label for `slug`; on conflict the existing row is
- * reused, and each appearance field is overwritten only when its `overwrite*`
- * flag is set (the caller explicitly provided it), so a bare assign-by-name
- * never clobbers a label's existing color/emoji/description.
- */
 export interface UpsertLabelByNameParams extends InsertLabelParams {
   overwriteColor: boolean
   overwriteEmoji: boolean
@@ -64,7 +57,6 @@ export interface UpsertLabelByNameParams extends InsertLabelParams {
 
 export interface UpsertLabelByNameResult {
   label: Label
-  /** True when this call created the row (vs. matched an existing one). */
   inserted: boolean
 }
 
@@ -98,13 +90,6 @@ export const LabelRepository = {
     return mapRow(result.rows[0]!)
   },
 
-  /**
-   * Find-or-create the owner's label for `slug` in one race-safe statement
-   * (INV-20). The owner's active labels are unique on `(workspace_id,
-   * creator_user_id, slug)`, so the partial unique index is the conflict target.
-   * `xmax = 0` distinguishes an inserted row from a matched one without a second
-   * read.
-   */
   async upsertByName(db: Querier, params: UpsertLabelByNameParams): Promise<UpsertLabelByNameResult> {
     const result = await db.query<LabelRow & { inserted: boolean }>(sql`
       INSERT INTO labels (
@@ -149,7 +134,6 @@ export const LabelRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Resolve an owner's active label by slug — the name-based lookup path. */
   async findByOwnerSlug(db: Querier, workspaceId: string, ownerId: string, slug: string): Promise<Label | null> {
     const result = await db.query<LabelRow>(sql`
       SELECT ${sql.raw(LABEL_COLUMNS)}
@@ -162,7 +146,6 @@ export const LabelRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** The actor's own active labels, newest first. */
   async listForActor(db: Querier, workspaceId: string, actorId: string): Promise<Label[]> {
     const result = await db.query<LabelRow>(sql`
       SELECT ${sql.raw(LABEL_COLUMNS)}
@@ -175,7 +158,6 @@ export const LabelRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Per-owner slug-existence check for the create path. `excludeLabelId` skips the row being updated. */
   async slugExists(
     db: Querier,
     workspaceId: string,
@@ -213,7 +195,6 @@ export const LabelRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Soft-archive. Returns true if a row was archived (false if already archived or missing). */
   async archive(db: Querier, workspaceId: string, labelId: string): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE labels SET
@@ -264,11 +245,6 @@ export interface InsertAssignmentParams extends AssignmentKey {
 }
 
 export const LabelAssignmentRepository = {
-  /**
-   * Idempotent assign (INV-20). ON CONFLICT keeps the original `assigned_at` so
-   * re-applying the same label doesn't churn the timestamp, and still returns
-   * the row.
-   */
   async assign(db: Querier, params: InsertAssignmentParams): Promise<LabelAssignment> {
     const result = await db.query<LabelAssignmentRow>(sql`
       INSERT INTO label_assignments (label_id, resource_type, resource_id, actor_type, user_id, workspace_id)
@@ -287,7 +263,6 @@ export const LabelAssignmentRepository = {
     return mapAssignmentRow(result.rows[0]!)
   },
 
-  /** Remove one assignment. Returns true if a row was deleted. */
   async unassign(db: Querier, params: AssignmentKey): Promise<boolean> {
     const result = await db.query(sql`
       DELETE FROM label_assignments
@@ -300,11 +275,6 @@ export const LabelAssignmentRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * The actor's own assignments (labels are owner-scoped), excluding rows whose
-   * label is archived. Joined to `labels` so the archived filter is a single
-   * query; the caller applies any actor-specific resource-access gate.
-   */
   async listForActor(db: Querier, workspaceId: string, actorId: string): Promise<LabelAssignment[]> {
     const result = await db.query<LabelAssignmentRow>(sql`
       SELECT ${sql.raw(
@@ -321,12 +291,6 @@ export const LabelAssignmentRepository = {
     return result.rows.map(mapAssignmentRow)
   },
 
-  /**
-   * The actor's assignments of one label to one resource type, newest-stowed
-   * first. Backs the label landing page's per-type sections (e.g. its Messages
-   * list); ordering by `assigned_at DESC` surfaces the most recently filed item
-   * on top. Owner-scoped + archived-label filtered, like {@link listForActor}.
-   */
   async listForLabelAndResourceType(
     db: Querier,
     params: { workspaceId: string; actorId: string; labelId: string; resourceType: LabelableResourceType }
@@ -349,14 +313,6 @@ export const LabelAssignmentRepository = {
     return result.rows.map(mapAssignmentRow)
   },
 
-  /**
-   * Copy every live assignment on one resource onto another, one row per
-   * (label, actor), so each actor's own grouping carries over. Archived labels
-   * are skipped and an assignment the target already has is left untouched
-   * (INV-20). The share lock on the label row makes a concurrent archive wait
-   * for this copy, so its assignment sweep also removes the copied rows.
-   * Returns only the rows this call inserted.
-   */
   async copyForResource(
     db: Querier,
     params: {
@@ -381,10 +337,6 @@ export const LabelAssignmentRepository = {
     return result.rows.map(mapAssignmentRow)
   },
 
-  /**
-   * Drop every assignment of a label across all resources. Callers run this
-   * inside the label-archive transaction so no chip outlives its label.
-   */
   async deleteAllForLabel(db: Querier, workspaceId: string, labelId: string): Promise<void> {
     await db.query(sql`
       DELETE FROM label_assignments

@@ -1,8 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
 
-// The entry module is `/src/main.tsx` under the dev server and a hashed
-// `/assets/index-*.js` under `vite preview` (CI); both end up as the one
-// `<script type="module">` in index.html.
 const ENTRY_MODULE = /\/(src\/main\.tsx|assets\/index-[^/]+\.js)(\?.*)?$/
 const POSTHOG_HOST = "https://posthog.test"
 

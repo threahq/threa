@@ -5,7 +5,6 @@ import { stringFlag, UsageError } from "../output"
 import type { MemoryCommand } from "./commands"
 import { memoryEnvOverrides, readSavedMemoryConfig, writeMemoryConfig, type MemoryConfig } from "./config"
 
-/** The outside world `memory connect` touches, injectable so tests run against a fake service with no real time. */
 export interface MemoryIo {
   fetch: (url: string, init: RequestInit) => Promise<Response>
   sleep: (ms: number) => Promise<void>
@@ -37,9 +36,7 @@ export interface ConnectResult {
 const CLIENT_ID = "memory-cli"
 const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 const REQUEST_TIMEOUT_MS = 30_000
-/** RFC 8628 §3.5: `slow_down` adds five seconds to the polling interval; a transient failure backs off the same way. */
 const BACK_OFF_MS = 5_000
-/** RFC 8628 §3.2: with no usable `interval`, poll every five seconds. */
 const DEFAULT_INTERVAL_MS = 5_000
 const HOST_MAX_LENGTH = 100
 
@@ -59,7 +56,6 @@ type TokenResponse =
   | { error: string }
   | { access_token: string; token_type: string; base_url: string; workspace_id: string; user_id: string }
 
-/** A dropped connection, a timeout, a 429 or a 5xx: worth polling again after a back-off. */
 class Transient extends Error {}
 
 const AGAIN = "Run `memory connect` again."
@@ -108,7 +104,6 @@ async function postForm<T>(io: MemoryIo, url: string, fields: Record<string, str
     throw new Error(`The memory service answered ${response.status} without a JSON body`)
   }
   const errorBody = body as { error?: unknown; code?: unknown }
-  // RFC 8628 token errors are 400s with an `error` code the caller reads; anything else not ok is a failure.
   if (!response.ok && !(response.status === 400 && typeof errorBody.error === "string")) {
     const detail = typeof errorBody.error === "string" ? `: ${errorBody.error}` : ""
     const code = typeof errorBody.code === "string" ? ` (${errorBody.code})` : ""
@@ -122,13 +117,11 @@ function isTokenGrant(result: TokenResponse): result is Exclude<TokenResponse, {
   return ["access_token", "base_url", "workspace_id", "user_id"].every((key) => typeof grant[key] === "string")
 }
 
-/** Best effort: the key the file held before is revoked at its own service, and a failure only warns. */
 async function revokePreviousKey(io: MemoryIo, previous: MemoryConfig): Promise<void> {
   try {
     assertSafeBaseUrl(previous.baseUrl, "[memory] the previous baseUrl")
     await new ThreaApiClient({ ...previous, product: MEMORY_API, sleep: io.sleep }).delete("/keys/current")
   } catch (error) {
-    // 401: the key is already revoked or refused, so nothing is left to revoke.
     if (error instanceof ThreaApiError && error.status === 401) return
     const reason = error instanceof Error ? error.message : String(error)
     io.stderr(`Could not revoke the previous key at ${previous.baseUrl} (${reason}); it stays valid until revoked.\n`)
@@ -196,7 +189,6 @@ export async function connectMemory(rawUrl: string | undefined, io: MemoryIo): P
       throw new Error(TOKEN_ERRORS[result.error] ?? `The sign-in failed (${result.error}). ${AGAIN}`)
     }
     if (!isTokenGrant(result)) throw new Error("The memory service answered the sign-in without a key")
-    // The key must only ever be sent to the service the user named: a response cannot repoint it.
     if (new URL(result.base_url).origin !== origin) {
       throw new Error(
         `The memory service named ${result.base_url} as its address, not ${origin}; the key was not saved`

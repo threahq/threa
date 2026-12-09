@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { keepEditorFocusProps } from "./keep-editor-focus"
 
-/** Build a mousedown-like event whose target/currentTarget we control. */
 function mouseEvent(target: Element, currentTarget: Element) {
   return {
     target,
@@ -32,5 +31,17 @@ describe("keepEditorFocusProps", () => {
     keepEditorFocusProps(true).onMouseDown?.(event)
 
     expect(event.preventDefault).toHaveBeenCalledOnce()
+  })
+
+  it("should let a native input inside the popover take focus when enabled", () => {
+    const content = document.createElement("div")
+    const dateInput = document.createElement("input")
+    dateInput.type = "date"
+    content.appendChild(dateInput)
+
+    const event = mouseEvent(dateInput, content)
+    keepEditorFocusProps(true).onMouseDown?.(event)
+
+    expect(event.preventDefault).not.toHaveBeenCalled()
   })
 })

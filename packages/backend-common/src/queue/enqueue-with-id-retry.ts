@@ -9,25 +9,12 @@ export interface EnqueueQueuedJobParams<M extends QueueJobMap<M>, Q extends keyo
   workspaceId: string
   payload: M[Q]
   processAfter: Date
-  /** Generates a fresh queue id on each attempt — should yield a new ULID each call. */
   generateId: () => string
-  /** Optional retry budget for cosmically-improbable PK collisions. Default 5. */
   maxRetries?: number
 }
 
 const DEFAULT_MAX_RETRIES = 5
 
-/**
- * Insert a `queue_messages` row with retry-on-PK-collision. Both the saved-
- * message reminder enqueue and the scheduled-message send enqueue need this
- * shape — generate a ULID, insert, regenerate-and-retry on the rare PK
- * collision, give up after a small budget so a runaway generator doesn't
- * spin forever.
- *
- * Returns the queue id that was successfully inserted. Caller is responsible
- * for writing it back onto the parent domain row (table-specific) — this
- * helper stays scoped to the queue insert.
- */
 export async function enqueueQueuedJob<M extends QueueJobMap<M>, Q extends keyof M & string>(
   client: PoolClient,
   params: EnqueueQueuedJobParams<M, Q>
@@ -58,6 +45,5 @@ export async function enqueueQueuedJob<M extends QueueJobMap<M>, Q extends keyof
     }
   }
 
-  // Unreachable — the loop either returns the id or throws.
   throw new Error(`Failed to insert ${params.queueName} queue row after ${max} retries`)
 }

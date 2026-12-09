@@ -43,7 +43,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
   let pool: Pool
   let nextSequence = 1n
   let nextAxis = 100
-  let contextEmbeddings = 0
 
   async function seedChannel(): Promise<Channel> {
     const ws = workspaceId()
@@ -108,7 +107,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
     return id
   }
 
-  /** The topic memo, buried under twenty newer unrelated ones. */
   async function seedBuriedPrice(c: Channel, stream?: string): Promise<string> {
     const price = await seedMemo(c, "Price is $9", axis(TOPIC_AXIS), { stream })
     for (let i = 1; i <= 20; i++) await seedMemo(c, `Unrelated ${i}`, axis(i))
@@ -133,7 +131,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
     })
   }
 
-  /** Captures "Price is $12", superseding `target` whenever it was shown. */
   async function capture(
     c: Channel,
     target: string,
@@ -173,7 +170,6 @@ describe("memo capture: the memorizer is shown older stream memos near the conve
         embedBatch: async (texts: string[], opts: { functionId: string }) => {
           if (texts.some((text) => !text.trim())) throw new Error("embedding input is empty")
           if (opts.functionId === "memo-context-embedding") {
-            contextEmbeddings++
             if (contextEmbedError) throw contextEmbedError
           }
           return texts.map(() => (opts.functionId === "memo-context-embedding" ? axis(TOPIC_AXIS) : axis(nextAxis++)))

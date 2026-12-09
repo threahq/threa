@@ -1,8 +1,5 @@
 ---
 ---
-<!-- Shared SVG symbol library: brand mark, Ariadne icon, status
-     and composer icons. Rendered once (hidden) and referenced via
-     <use href="#id"/> throughout the page. Ported from v10. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="threa-mark" viewBox="0 0 100 100">
@@ -19,8 +16,6 @@
       <path d="M 6 8 L 6 14 C 6 16 4 17 4 17 L 5 18 C 8 17 10 15 10 11 L 10 8 Z M 15 8 L 15 14 C 15 16 13 17 13 17 L 14 18 C 17 17 19 15 19 11 L 19 8 Z"
             fill="currentColor"/>
     </symbol>
-    <!-- Knowledge-type icons (lucide), matching the app's memo display:
-         decision = Compass, context = BookOpen. Used in memo embed cards. -->
     <symbol id="icon-compass" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
       <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
@@ -36,7 +31,6 @@
       <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-opacity="0.25" />
       <path d="M 12 4 A 8 8 0 0 1 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
     </symbol>
-    <!-- composer action-bar icons (Lucide-style) -->
     <symbol id="icon-maximize" viewBox="0 0 24 24">
       <polyline points="15 3 21 3 21 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <polyline points="9 21 3 21 3 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -47,19 +41,15 @@
       <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
       <path d="M 16 8 V 13 A 3 3 0 0 0 22 13 V 12 A 10 10 0 1 0 18.08 19.94" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
-    <!-- Slash (Lucide) — the slash-command trigger. A plain "/" stroke,
-         NOT a circle/ban sign. -->
     <symbol id="icon-slash" viewBox="0 0 24 24">
       <line x1="22" y1="2" x2="2" y2="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
     <symbol id="icon-paperclip" viewBox="0 0 24 24">
       <path d="M 21.44 11.05 L 12.25 20.24 A 6 6 0 0 1 3.76 11.75 L 12.33 3.18 A 4 4 0 0 1 17.99 8.84 L 9.41 17.41 A 2 2 0 0 1 6.58 14.58 L 15.07 6.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <!-- Plus (Lucide) — the phone composer's "More" menu: attach, aside, schedule, drafts. -->
     <symbol id="icon-plus" viewBox="0 0 24 24">
       <path d="M 5 12 H 19 M 12 5 V 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
-    <!-- Bot (Lucide) — avatar for a connected bot in the agent demo. -->
     <symbol id="icon-bot" viewBox="0 0 24 24">
       <path d="M 12 8 V 4 H 8 M 2 14 H 4 M 20 14 H 22 M 15 13 V 15 M 9 13 V 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <rect x="4" y="8" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -68,13 +58,11 @@
       <rect x="9" y="2" width="6" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>
       <path d="M 19 10 V 12 A 7 7 0 0 1 5 12 V 10 M 12 19 V 23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
-    <!-- FileEdit (Lucide) — stashed-drafts trigger in the real composer. -->
     <symbol id="icon-fileedit" viewBox="0 0 24 24">
       <path d="M 4 13.5 V 4 A 2 2 0 0 1 6 2 H 14.5 L 20 7.5 V 20 A 2 2 0 0 1 18 22 H 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M 10.42 12.61 A 2.1 2.1 0 1 1 13.39 15.58 L 7.95 21 L 4 22 L 4.99 18.05 L 10.42 12.61 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <!-- CalendarClock (Lucide) — scheduled-messages trigger. -->
     <symbol id="icon-calendarclock" viewBox="0 0 24 24">
       <path d="M 21 7.5 V 6 A 2 2 0 0 0 19 4 H 5 A 2 2 0 0 0 3 6 V 20 A 2 2 0 0 0 5 22 H 8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M 16 2 V 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -83,9 +71,6 @@
       <circle cx="16" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
       <path d="M 17.5 17.5 L 16 16.25 V 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <!-- Board-section icons (Lucide) — stream-type glyph, card chrome, the
-         conversation-provenance Layers mark, the swap badge, and the
-         per-message hover pill (react + overflow). -->
     <symbol id="icon-hash" viewBox="0 0 24 24">
       <line x1="4" y1="9" x2="20" y2="9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       <line x1="4" y1="15" x2="20" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -138,8 +123,6 @@
       <rect x="8" y="8" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <!-- Recipe scenes (Lucide): search, encrypted-stream lock, decision card,
-         delegation card, memo source line. -->
     <symbol id="icon-search" viewBox="0 0 24 24">
       <circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="m21 21-4.3-4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -166,7 +149,6 @@
     <symbol id="icon-chevronright" viewBox="0 0 24 24">
       <path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <!-- App sidebar / memory icons (Lucide), for the hero app window. -->
     <symbol id="icon-sparkles" viewBox="0 0 24 24">
       <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M20 3v4M22 5h-4M4 17v2M5 18H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>

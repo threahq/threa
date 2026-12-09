@@ -1,18 +1,3 @@
-/**
- * Shared attachment category definitions.
- *
- * Maps the open-ended `mime_type` column on attachments to a small,
- * user-meaningful set of buckets. Used by:
- *   - the backend `attachments.search` repo to translate a `type:image,pdf`
- *     filter into a list of mime prefixes
- *   - the frontend explorer to render category icons / accent colors and
- *     to expose `type:` chips with stable labels
- *
- * The mapping is intentionally coarse — Office variants and OpenDocument
- * variants collapse into one category each. Anything we don't recognise
- * falls into "other".
- */
-
 export const ATTACHMENT_CATEGORIES = [
   "image",
   "video",
@@ -87,11 +72,6 @@ const CODE_TEXT_SUFFIXES = [
   "markdown",
 ]
 
-/**
- * Resolve a mime type string to an attachment category.
- * Comparison is case-insensitive on the type + subtype; parameters
- * (e.g. `; charset=utf-8`) are ignored.
- */
 export function categoryFromMime(mime: string | null | undefined): AttachmentCategory {
   if (!mime) return "other"
   const normalized = mime.split(";")[0].trim().toLowerCase()
@@ -113,13 +93,6 @@ export function categoryFromMime(mime: string | null | undefined): AttachmentCat
   return "other"
 }
 
-/**
- * Mime prefixes used by SQL LIKE queries to match a category. Built once
- * from `EXACT_MIME_TO_CATEGORY` plus a small per-category set of "extras"
- * — wildcard prefixes for media (`image/%`, etc.) and the `text/*` mimes
- * that `categoryFromMime` resolves via fallback rules. Single source of
- * truth keeps SQL filtering aligned with frontend categorisation.
- */
 const CATEGORY_PREFIX_EXTRAS: Record<AttachmentCategory, string[]> = {
   image: ["image/%"],
   video: ["video/%"],
@@ -168,12 +141,6 @@ const AUDIO_EXTENSION_MIME_TYPES: Record<string, string> = {
   mka: "audio/x-matroska",
 }
 
-/**
- * The audio mime an attachment should be treated and served as, or null when
- * it is not audio. Mime wins when it names audio; an empty or generic
- * octet-stream mime falls back to the extension, since some clients upload
- * audio without a type.
- */
 export function audioMimeType(mimeType: string | null | undefined, filename: string): string | null {
   const stored = (mimeType ?? "").trim()
   const normalized = stored.split(";")[0].trim().toLowerCase()

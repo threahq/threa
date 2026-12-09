@@ -18,12 +18,6 @@ import {
   sealingState as makeSealingState,
 } from "./threa-remote.test-helpers"
 
-// The full-vs-redacted trace policy for sealed (E2EE) turns. The crypto itself
-// (BIK, claim hydration, seal/open) is covered by @threahq/bot-runtime-client's
-// suite; these tests pin the harness-side policy: full detail is emitted ONLY
-// when the turn is sealed, and the config toggle can only opt a sealed turn
-// back to redacted — never unlock full detail for plaintext.
-
 type SealedInvocation = Parameters<typeof __testing.shouldEmitFullTrace>[0]
 
 const BASE_CONFIG = { baseUrl: "https://x", workspaceId: "ws_1", apiKey: "k" }
@@ -172,10 +166,8 @@ describe("sealed attachments (outbound)", () => {
       fetchSpy.mockRestore()
     }
 
-    // Ciphertext-only upload under the placeholder name, flagged e2e.
     expect(uploads).toEqual([expect.objectContaining({ e2e: "true", filename: "encrypted" })])
     expect(Array.from(uploads[0]!.bytes)).not.toEqual(Array.from(plaintext))
-    // The completion binds the row and the sealed payload carries the ref.
     expect(completions).toEqual([expect.objectContaining({ sourceRevision: 1 })])
     const reply = (
       completions[0] as {
@@ -335,5 +327,118 @@ describe("full trace detail (sealed turns)", () => {
     }
     expect(redacted.sections[0]!.body).toContain("omitted for safety")
     expect(JSON.stringify(redacted)).not.toContain("secrets.txt")
+  })
+})
+
+describe("sealed turns put no plaintext on the wire", () => {
+  const SECRET = "decrypted secret from the owner"
+
+  function captureFetch() {
+    const requests: Array<{ url: string; body: string }> = []
+    const spy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      requests.push({ url, body: typeof init?.body === "string" ? init.body : "" })
+      const data = url.endsWith("/bot-invocations/claim") ? claimResponse : {}
+      return jsonResponse({ data })
+    }) as typeof fetch)
+    return { requests, spy }
+  }
+  let claimResponse: unknown = null
+
+  test("should send no statusText when a sealed trace step records over the socket or HTTP", async () => {
+    __testing.setConfigForTesting(BASE_CONFIG)
+    const sealed = invocation({ sealing: sealingState })
+    const socketCalls: unknown[][] = []
+    __testing.setTransportForTesting({
+      recordSealedSteps: async (...args: unknown[]) => {
+        socketCalls.push(args)
+        return true
+      },
+      disconnect: () => {},
+    })
+    await __testing.recordInvocationTraceStep(sealed as never, "thinking", "thinking it over", SECRET)
+    __testing.setTransportForTesting(undefined)
+    const { requests, spy } = captureFetch()
+    try {
+      await __testing.recordInvocationTraceStep(sealed as never, "thinking", "thinking it over", SECRET)
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect({
+      socketArgs: socketCalls.map((args) => args.length),
+      httpFrameKeys: requests.map((request) => Object.keys(JSON.parse(request.body)).sort()),
+      leaked: JSON.stringify([socketCalls, requests]).includes(SECRET),
+    }).toEqual({
+      socketArgs: [3],
+      httpFrameKeys: [["ciphertext", "envelope", "stepId", "stepType"]],
+      leaked: false,
+    })
+  })
+
+  test("should fail an unopenable sealed claim with only the error class name when hydration throws", async () => {
+    __testing.setConfigForTesting(BASE_CONFIG)
+    claimResponse = {
+      ...invocation(),
+      sealedContext: {
+        callbackToken: "cb",
+        wraps: [],
+        prompt: { ciphertext: "AAAA", envelope: { v: 1, keyGeneration: 1, iv: "AAAA", aad: "AAAA" } },
+        reply: { keyGeneration: 1, senderId: "bot_1" },
+      },
+    }
+    const { requests, spy } = captureFetch()
+    const ctx = {
+      sessionManager: { getSessionId: () => "runtime_sealed" },
+      isIdle: () => true,
+      cwd: "/tmp",
+      ui: { setStatus: () => {}, notify: () => {} },
+    } as never
+    try {
+      const claimed = await __testing.claimNextInvocation(ctx)
+      const failures = requests
+        .filter((request) => request.url.endsWith("/bot-invocations/binv_1/fail"))
+        .map((request) => JSON.parse(request.body).errorMessage)
+      expect({ claimed, failures }).toEqual({ claimed: null, failures: ["Sealed turn failed: Error"] })
+    } finally {
+      spy.mockRestore()
+      claimResponse = null
+    }
+  })
+
+  test("should build the prompt from the decrypted context without a messages-API fetch when the turn is sealed", async () => {
+    __testing.setConfigForTesting(BASE_CONFIG)
+    const { requests, spy } = captureFetch()
+    const ctx = {
+      sessionManager: { getSessionId: () => "runtime_sealed" },
+      isIdle: () => true,
+      cwd: "/tmp",
+      ui: { setStatus: () => {}, notify: () => {} },
+    } as never
+    try {
+      const built = await __testing.buildInvocationPrompt(
+        invocation({ sealing: sealingState, sealedContextText: "Recent sealed context" }) as never,
+        ctx
+      )
+      expect({ requests, context: built.context }).toEqual({ requests: [], context: "Recent sealed context" })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test("should send only the error class name when a sealed turn fails", async () => {
+    __testing.setConfigForTesting(BASE_CONFIG)
+    const { requests, spy } = captureFetch()
+    try {
+      await __testing.failInvocation(invocation({ sealing: sealingState }) as never, new TypeError(SECRET))
+      expect(requests.map((request) => JSON.parse(request.body).errorMessage)).toEqual([
+        "Sealed turn failed: TypeError",
+      ])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

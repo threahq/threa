@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
+import { parseMarkdown } from "@threahq/prosemirror"
 import type { OutboxEvent } from "../../lib/outbox"
 import { E2eStreamsRepository } from "../e2e-streams"
 import { StreamRepository } from "../streams"
@@ -28,7 +29,11 @@ const messageCreated = {
     event: {
       actorType: "user",
       actorId: "usr_author",
-      payload: { messageId: "msg_test", contentMarkdown: "see https://example.com" },
+      payload: {
+        messageId: "msg_test",
+        contentMarkdown: "see https://example.com",
+        contentJson: parseMarkdown("see https://example.com"),
+      },
     },
   },
   createdAt: new Date(),

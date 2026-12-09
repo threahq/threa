@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils"
 
 const MAX_SHOWN = 3
 
-/** A 2px ring around the 20px xs avatar; its 7px radius is the avatar's 5px plus the ring, so the corners stay concentric. */
 const RING_CLASS = "rounded-[7px] border-2"
 
 interface DocPresenceAvatarsProps {
@@ -14,7 +13,6 @@ interface DocPresenceAvatarsProps {
   presence: DocPresence
 }
 
-/** The other people in this doc right now, one avatar per person however many tabs they have open. */
 export function DocPresenceAvatars({ workspaceId, presence }: DocPresenceAvatarsProps) {
   const peers = useSyncExternalStore(presence.subscribe, presence.peers)
   const { openUserProfile } = useUserProfile()

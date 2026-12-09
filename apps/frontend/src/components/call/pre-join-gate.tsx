@@ -5,8 +5,6 @@ import { useCallLaunch } from "./call-launch-context"
 import { CALL_SURFACE_PROTECTED_ATTR } from "./call-surface-geometry"
 import type { MediaPermissionErrorKind } from "@/calls/media-permissions"
 
-// Distinct copy per permission-taxonomy class (plan §Permission UX). Each states
-// what happened and the concrete next step, so the retry affordance is honest.
 const PERMISSION_COPY: Record<MediaPermissionErrorKind, { title: string; body: string; retry: string }> = {
   blocked_by_policy: {
     title: "Calls are blocked here",
@@ -40,7 +38,6 @@ const PERMISSION_COPY: Record<MediaPermissionErrorKind, { title: string; body: s
   },
 }
 
-/** Shared desktop joining body so floating and sidebar surfaces keep one phase UI. */
 export function CallJoiningBody() {
   const { state } = useCallLaunch()
   return (
@@ -56,17 +53,8 @@ export function CallJoiningBody() {
   )
 }
 
-/**
- * The joining phase of the dock: a spinner while the join runs, or the
- * taxonomy-specific permission error with retry/cancel. There is no separate
- * permission probe — the taxonomy derives from the start path's own typed
- * capture failure. Rendered by the dock whenever a launch is in flight or has
- * failed pre-connection.
- */
 export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
   const { state, retry, takeOver, cancel } = useCallLaunch()
-  // On the mobile island the gate sits on the dark call surface, so subdue text to
-  // white-wash and give the ghost Cancel a dark hover — keeps joining → error one shape.
   const subtle = onDark ? "text-white/70" : "text-muted-foreground"
   const cancelClass = onDark ? "text-white hover:bg-white/10 hover:text-white" : undefined
 
@@ -99,8 +87,6 @@ export function PreJoinGate({ onDark = false }: { onDark?: boolean } = {}) {
     )
   }
 
-  // The user's own other device (or tab) is already in this call. A choice, not a
-  // failure — so no "Try again", and the primary action says where the call ends up.
   if (state.status === "takeover_prompt") {
     return (
       <div {...{ [CALL_SURFACE_PROTECTED_ATTR]: "" }} className="flex flex-col items-center gap-3 py-6 text-center">

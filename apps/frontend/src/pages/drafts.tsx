@@ -21,13 +21,6 @@ const TYPE_ICONS: Record<DraftType, React.ComponentType<{ className?: string }>>
   thread: MessageSquare,
 }
 
-/**
- * The put-away annotation ("Stashed"). Gated on BOTH flags: `putAway` alone can
- * coexist with a locally checked-out row (another device stashed while this one
- * holds the composer pointer — the board resolves that in favor of checked-out),
- * and annotating an active-looking row "Stashed" while its preview is discarded
- * reads as a contradiction. Only a row that is put away AND detached here says so.
- */
 function stashedRowDescription(draft: UnifiedDraft): string | null {
   return draft.putAway && draft.isStashed ? "Stashed" : null
 }
@@ -38,19 +31,12 @@ export function DraftsPage() {
   const { drafts, isLoading, deleteDraft } = useAllDrafts(workspaceId ?? "")
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [draftToDelete, setDraftToDelete] = useState<UnifiedDraft | null>(null)
-  // Long-press target: one drawer for the whole list, holding the row that was
-  // pressed. Read back out of `drafts` so a synced edit/delete can't leave the
-  // sheet acting on a stale copy.
   const [drawerDraftId, setDrawerDraftId] = useState<string | null>(null)
 
-  // Batch-select mode: the whole list becomes tappable toggles (desktop + mobile)
-  // with a single bulk-delete action, mirroring the message timeline's selection.
   const [batchMode, setBatchMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
 
-  // Drop selections whose draft has since disappeared (sync delete on another
-  // device) so the count and select-all state stay truthful.
   useEffect(() => {
     setSelectedIds((prev) => {
       if (prev.size === 0) return prev
@@ -61,10 +47,6 @@ export function DraftsPage() {
     })
   }, [drafts])
 
-  // Keep the roving-tabindex anchor in range when the list shrinks. If
-  // selectedIndex pointed past the new end, no option would be the tab stop and
-  // (since <main> is not a tab stop in batch mode) the list would be
-  // unreachable by keyboard until a mouse click.
   useEffect(() => {
     setSelectedIndex((prev) => (drafts.length === 0 ? 0 : Math.min(prev, drafts.length - 1)))
   }, [drafts.length])
@@ -110,12 +92,6 @@ export function DraftsPage() {
     setSelectedIds(new Set())
   }, [])
 
-  // Escape exits batch mode from anywhere. A document listener (not <main>'s
-  // onKeyDown) so it fires no matter where focus landed — clicking the header
-  // "Select" button moves focus to <body>, outside <main>'s subtree. Suspended
-  // while the confirm dialog is open: Radix closes it on Escape via a
-  // capture-phase preventDefault without stopPropagation, so an unguarded
-  // listener here would also fire and drop the whole selection.
   useEffect(() => {
     if (!batchMode || bulkConfirmOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -136,19 +112,11 @@ export function DraftsPage() {
     const ids = drafts.filter((draft) => selectedIds.has(draft.id)).map((draft) => draft.id)
     setBulkConfirmOpen(false)
     exitBatchMode()
-    // allSettled, not a for-await loop: one failing delete must not abort the
-    // rest, and the toast reports the real failed count (INV-11, fail loudly).
     const results = await Promise.allSettled(ids.map((id) => deleteDraft(id)))
     const failed = results.filter((result) => result.status === "rejected").length
     if (failed > 0) toast.error(`Failed to delete ${failed} of ${ids.length} drafts`)
   }, [drafts, selectedIds, deleteDraft, exitBatchMode])
 
-  // Convert drafts to QuickSwitcherItem format. Stashed rows render under the
-  // same per-stream `group` as their ambient-draft sibling, so the explorer
-  // reads as "one section per conversation" instead of a flat dump. Stashed
-  // rows surface a small bookmark icon inline (in front of the preview) so
-  // they're distinguishable at a glance without stealing the stream's own
-  // icon from the section header.
   const draftActionContext = useCallback(
     (draft: UnifiedDraft): DraftActionContext => ({
       contentMarkdown: draft.contentMarkdown,
@@ -181,8 +149,6 @@ export function DraftsPage() {
       return {
         id: draft.id,
         label,
-        // A put-away row says so (INV-46: structured flag, formatted here) — a
-        // merely-roamed row shows nothing, exactly like before.
         description: stashedRowDescription(draft) ?? (draft.isStashed ? undefined : description),
         icon,
         href: draft.href ?? undefined,
@@ -235,8 +201,6 @@ export function DraftsPage() {
               <X className="h-4 w-4" />
             </Button>
             {countPill}
-            {/* Label hidden on phones to keep the control row from overflowing
-                narrow viewports — mirrors the timeline's BatchSelectionBar. */}
             <span className="hidden text-sm font-medium sm:inline">selected</span>
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -279,10 +243,6 @@ export function DraftsPage() {
         <main
           className="flex-1 overflow-hidden"
           onKeyDown={(e) => {
-            // Batch mode is driven entirely by row focus — each option is
-            // focusable and handles Enter/Space itself, so the highlight is
-            // always the focused row. The page-level arrow/Enter nav below is
-            // the browse-and-open model, active only when not selecting.
             if (drafts.length === 0 || batchMode) return
 
             const isMod = e.metaKey || e.ctrlKey
@@ -304,9 +264,6 @@ export function DraftsPage() {
               }
             }
           }}
-          // Not a tab stop in batch mode — the option list owns keyboard focus
-          // there (roving tabindex), so <main> shouldn't sit between the header
-          // controls and the first row.
           tabIndex={batchMode ? -1 : 0}
         >
           <ItemList

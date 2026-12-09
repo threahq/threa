@@ -16,8 +16,6 @@ import { useInviteActor, useRevokeActor, canInviteActor, E2E_ACTOR_LABELS } from
 import type { E2eActorKind } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
-// `shrink-0` + nowrap: these pills live in the header's scrollable chip strip —
-// they must keep their size and let the strip scroll, not squish or wrap.
 const pillBase =
   "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold"
 
@@ -27,11 +25,6 @@ interface InviteActorButtonProps {
   kind: E2eActorKind
 }
 
-/**
- * Header affordance for inviting a non-human actor (e.g. the enclave agent
- * Ariadne) into an encrypted scratchpad, and for taking that grant back. Only
- * shown for E2E scratchpads.
- */
 export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButtonProps) {
   const { invite, isInviting } = useInviteActor(workspaceId, stream.id)
   const { revoke, isRevoking } = useRevokeActor(workspaceId, stream.id)
@@ -40,8 +33,6 @@ export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButt
 
   if (!stream.e2eEnabled) return null
 
-  // Revoke names the actor row as listed, so read the pinned id off the stream
-  // rather than assuming the kind's sentinel.
   const invitedActor = stream.e2eActors?.find((a) => a.kind === kind)
 
   if (invitedActor) {

@@ -10,7 +10,6 @@ import type { DocBlockThreads } from "./use-doc-block-threads"
 interface MeasuredBlock {
   index: number
   blockId: string | null
-  /** From the gutter's container, which scrolls with the editor. */
   top: number
   bottom: number
 }
@@ -41,7 +40,6 @@ function measureBlocks(editor: Editor, container: HTMLElement): MeasuredBlock[] 
   return blocks
 }
 
-/** The block a pointer at `y` is over: each block owns the gap down to the next one. */
 function blockAt(blocks: MeasuredBlock[], y: number): number | null {
   for (let i = 0; i < blocks.length; i++) {
     const end = i + 1 < blocks.length ? blocks[i + 1].top : blocks[i].bottom
@@ -58,14 +56,12 @@ function commentsLabel(count: number): string {
 
 interface DocBlockGutterProps {
   editor: Editor | null
-  /** The positioned editor column the overlay sits in; blocks are measured from its top. */
   container: HTMLElement | null
   docId: string
   threads: DocBlockThreads
   canComment: boolean
 }
 
-/** Comment counts beside the doc's top-level blocks, and Comment on the hovered block, else the caret's. */
 export function DocBlockGutter({ editor, container, docId, threads, canComment }: DocBlockGutterProps) {
   const { getPanelUrl } = usePanel()
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -103,7 +99,6 @@ export function DocBlockGutter({ editor, container, docId, threads, canComment }
       focused = false
       trackCaret()
     }
-    // A tap must not leave a hover behind that outranks the caret.
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return
       const y = event.clientY - container.getBoundingClientRect().top
@@ -172,7 +167,6 @@ export function DocBlockGutter({ editor, container, docId, threads, canComment }
             className="pointer-events-auto absolute right-0.5 h-6 w-6 text-muted-foreground"
             style={{ top }}
           >
-            {/* Keeps the editor's focus, so the caret's block stays active through the tap. */}
             <Link
               to={getPanelUrl(createDraftPanelId(docId, blockId))}
               aria-label="Comment on this block"

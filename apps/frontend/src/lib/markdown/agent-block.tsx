@@ -12,11 +12,6 @@ interface AgentBlockProps {
   children: ReactNode
 }
 
-/**
- * A received agent block: the gold frame that says a person sent you text an
- * agent wrote. The attribution is the whole point, so it renders from the
- * stored `agent:` pointer even when the actor is no longer in the workspace.
- */
 export function AgentBlock({ authorId, authorName, children }: AgentBlockProps) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const actorType = authorId.startsWith("bot_") ? "bot" : "persona"

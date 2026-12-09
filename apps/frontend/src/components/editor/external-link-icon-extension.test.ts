@@ -13,7 +13,6 @@ beforeEach(() => {
   vi.useFakeTimers()
   resetLinkFaviconsForTests()
   faviconRequests = []
-  // jsdom never loads images, so the test settles each favicon request itself.
   vi.stubGlobal("Image", function () {
     const image = document.createElement("img")
     faviconRequests.push(image)

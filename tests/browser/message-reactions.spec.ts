@@ -7,24 +7,12 @@ import {
   waitForWorkspaceProvisioned,
 } from "./helpers"
 
-/**
- * Message reaction E2E tests.
- *
- * Tests:
- * 1. Add a reaction via the emoji picker in the message toolbar
- * 2. Reaction pill appears below the message with count
- * 3. Toggle reaction off by clicking the pill
- * 4. Multi-user: User B sees User A's reaction in real-time via socket
- * 5. Emoji picker search filters results
- */
-
 const SEARCH_EMOJI_PLACEHOLDER = "Search emoji..."
 
 function getTimelineMessage(page: Page, messageText: string) {
   return page.getByRole("main").locator(".message-item").filter({ hasText: messageText }).first()
 }
 
-/** The message's reaction pill for an emoji, which draws as an image named by its character. */
 function reactionPillOf(messageContainer: ReturnType<typeof getTimelineMessage>, emoji: string) {
   return messageContainer
     .locator("button")
@@ -52,7 +40,6 @@ async function waitForTimelineMessage(page: Page, messageText: string, timeout =
 
 async function openReactionPicker(page: Page, messageContainer: ReturnType<typeof getTimelineMessage>) {
   const searchInput = getReactionSearchInput(page)
-  // An open picker can cover the message, so hovering it again would wait forever.
   if (await searchInput.isVisible()) return searchInput
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -139,10 +126,8 @@ test.describe("Message Reactions", () => {
     const messageText = `Reaction test ${testId}`
     const { messageContainer } = await setupSingleUserReactionMessage(page, "react", messageText)
 
-    // Emoji picker popover should open with a visible grid
     const { emojiButtons } = await openReactionPickerGrid(page, messageContainer)
 
-    // Click the first visible emoji result
     const emojiButton = emojiButtons.first()
     const emoji = await emojiButton.getByRole("img").getAttribute("aria-label")
     if (!emoji) {
@@ -150,10 +135,8 @@ test.describe("Message Reactions", () => {
     }
     await emojiButton.click()
 
-    // Popover should close
     await expect(getReactionSearchInput(page)).not.toBeVisible()
 
-    // Reaction pill should appear below the message with count "1"
     const reactionPill = reactionPillOf(messageContainer, emoji)
     await expect(reactionPill).toBeVisible({ timeout: 5000 })
     await expect(reactionPill).toContainText("1")
@@ -207,7 +190,6 @@ test.describe("Message Reactions", () => {
     const userBEmail = `reactor-b-${testId}@example.com`
     const userBName = `Reactor B ${testId}`
 
-    // User A: create workspace + channel via API
     const ctxA = await loginInNewContext(browser, userAEmail, userAName)
     let ctxB: { context: BrowserContext; page: Page } | undefined
 
@@ -228,7 +210,6 @@ test.describe("Message Reactions", () => {
       const { stream } = (await createStreamRes.json()) as { stream: { id: string } }
       const streamId = stream.id
 
-      // User B: join workspace + channel, open in browser
       ctxB = await loginInNewContext(browser, userBEmail, userBName)
       const joinWsRes = await ctxB.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
         data: { role: "member" },
@@ -237,7 +218,6 @@ test.describe("Message Reactions", () => {
 
       await devJoinStream(ctxB.page, workspaceId, streamId)
 
-      // User A: send a message via API
       const messageContent = `React this ${testId}`
       const sendRes = await ctxA.page.request.post(`/api/workspaces/${workspaceId}/messages`, {
         data: { streamId, content: messageContent },
@@ -245,17 +225,14 @@ test.describe("Message Reactions", () => {
       expect(sendRes.ok()).toBeTruthy()
       const { message } = (await sendRes.json()) as { message: { id: string } }
 
-      // User B: open the channel in browser
       await ctxB.page.goto(`/w/${workspaceId}/s/${streamId}`)
       const messageContainer = await waitForTimelineMessage(ctxB.page, messageContent)
 
-      // User A: add a reaction via API
       const reactRes = await ctxA.page.request.post(`/api/workspaces/${workspaceId}/messages/${message.id}/reactions`, {
         data: { emoji: "👍" },
       })
       expect(reactRes.ok()).toBeTruthy()
 
-      // User B: should see the reaction pill appear in real-time
       const reactionPill = reactionPillOf(messageContainer, "👍")
       await expect(reactionPill).toBeVisible({ timeout: 10000 })
       await expect(reactionPill).toContainText("1")
@@ -278,7 +255,6 @@ test.describe("Message Reactions", () => {
     let ctxB: { context: BrowserContext; page: Page } | undefined
 
     try {
-      // User A: create workspace + channel
       const createWsRes = await ctxA.page.request.post("/api/workspaces", {
         data: { name: `Unread Test ${testId}`, slug: `unread-${testId}` },
       })
@@ -295,7 +271,6 @@ test.describe("Message Reactions", () => {
       const { stream } = (await createStreamRes.json()) as { stream: { id: string } }
       const streamId = stream.id
 
-      // User B: join workspace + channel
       ctxB = await loginInNewContext(browser, userBEmail, userBName)
       const joinWsRes = await ctxB.page.request.post(`/api/dev/workspaces/${workspaceId}/join`, {
         data: { role: "member" },
@@ -303,12 +278,6 @@ test.describe("Message Reactions", () => {
       expect(joinWsRes.ok()).toBeTruthy()
       await devJoinStream(ctxB.page, workspaceId, streamId)
 
-      // User B: send the message. A message you authored is never "unread" to
-      // you, so it can't latch a divider on its own — which keeps this test
-      // about the one thing it guards: a reaction is an invisible event and must
-      // not anchor the divider. (Using another user's message would latch a
-      // real, now-persistent divider for that message regardless of the
-      // reaction, and reading it across a full reload is racy.)
       const messageContent = `Unread divider test ${testId}`
       const sendRes = await ctxB.page.request.post(`/api/workspaces/${workspaceId}/messages`, {
         data: { streamId, content: messageContent },
@@ -316,7 +285,6 @@ test.describe("Message Reactions", () => {
       expect(sendRes.ok()).toBeTruthy()
       const { message } = (await sendRes.json()) as { message: { id: string } }
 
-      // User B: open the channel and see the message.
       await ctxB.page.goto(`/w/${workspaceId}/s/${streamId}`)
       const timelineMessage = ctxB.page
         .getByRole("main")
@@ -325,29 +293,20 @@ test.describe("Message Reactions", () => {
         .first()
       await expect(timelineMessage).toBeVisible({ timeout: 10000 })
 
-      // User B: navigate away from the stream
       await ctxB.page.goto(`/w/${workspaceId}`)
       await ctxB.page.waitForURL(`**/w/${workspaceId}`, { timeout: 10000 })
 
-      // User A: react to B's message while B is away
       const reactRes = await ctxA.page.request.post(`/api/workspaces/${workspaceId}/messages/${message.id}/reactions`, {
         data: { emoji: "👍" },
       })
       expect(reactRes.ok()).toBeTruthy()
 
-      // User B: navigate back to the channel
       await ctxB.page.goto(`/w/${workspaceId}/s/${streamId}`)
       await expect(timelineMessage).toBeVisible({ timeout: 10000 })
 
-      // The "New" unread divider must NOT appear: a reaction is an invisible
-      // event that never anchors the divider, and B's own message is never
-      // unread to B. If reactions ever stopped being skipped, A's reaction would
-      // be the first unread event here and the divider would show — so this
-      // still guards the invariant.
       const unreadDivider = ctxB.page.getByRole("main").getByText("New", { exact: true })
       await expect(unreadDivider).not.toBeVisible({ timeout: 3000 })
 
-      // The reaction should be visible
       const messageContainer = ctxB.page.getByRole("main").locator(".group").filter({ hasText: messageContent }).first()
       await expect(reactionPillOf(messageContainer, "👍")).toBeVisible({ timeout: 10000 })
     } finally {

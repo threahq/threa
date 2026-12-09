@@ -1,11 +1,3 @@
-/**
- * E2E coverage for the two halves of a thread-scoped runtime session:
- * `attachTo` on session-create (a thread under an existing scratchpad instead
- * of a fresh one) and `POST /bot-runtime/sessions/end` (winding that thread's
- * session down on purpose). Both are the public surface `/spawn` and `/done`
- * drive from harnessd.
- */
-
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { BotTraits, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import {
@@ -74,17 +66,12 @@ describe("POST /bot-runtime/sessions with attachTo", () => {
       attachTo: { rootStreamId: root, anchorId: anchor.id },
     })
     expect(attached.status).toBe(200)
-    // A thread under the desk's scratchpad, not a scratchpad of its own.
     expect(attached.data.data.rootStreamId).toBe(root)
     expect(attached.data.data.activeStreamId).not.toBe(root)
 
-    // The session name titles the thread. Nothing else ever will: no user
-    // message lands in an agent's own thread, so dynamic naming never fires.
     const thread = await getStream(client, workspaceId, attached.data.data.activeStreamId)
     expect(thread.displayName).toBe("fix the sidebar")
 
-    // Repeating the create resumes the same thread session (every channel
-    // restart in the same directory does this).
     const again = await botApiPost<{ data: SessionLinkData }>(client, workspaceId, "/bot-runtime/sessions", apiKey, {
       ...identity,
       displayName: "fix the sidebar",
@@ -100,9 +87,6 @@ describe("POST /bot-runtime/sessions with attachTo", () => {
     })
     expect(ended.status).toBe(200)
 
-    // `/done` retires the identity (it suffixes `runtime_session_id`), so the
-    // same channel restarting on the same directory gets a new thread rather
-    // than reviving the finished one.
     const secondAnchor = await sendMessage(client, workspaceId, root, "/spawn claude fix the header")
     const afterDone = await botApiPost<{ data: SessionLinkData }>(
       client,

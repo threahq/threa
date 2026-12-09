@@ -85,6 +85,23 @@ describe("errorHandler", () => {
     })
   })
 
+  test("serializes an HttpError body as error, code, then details, byte for byte", () => {
+    const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })
+    const wire = (err: HttpError) => {
+      const res = makeRes()
+      errorHandler(err, req, res, next)
+      return JSON.stringify(res.body)
+    }
+
+    expect({
+      bare: wire(new HttpError("Stream not found", { status: 404, code: "STREAM_NOT_FOUND" })),
+      detailed: wire(new HttpError("Validation failed", { status: 400, code: "VALIDATION_ERROR", details: { a: 1 } })),
+    }).toEqual({
+      bare: '{"error":"Stream not found","code":"STREAM_NOT_FOUND"}',
+      detailed: '{"error":"Validation failed","code":"VALIDATION_ERROR","details":{"a":1}}',
+    })
+  })
+
   test("surfaces unknown errors as a 500", () => {
     const res = makeRes()
     const errorHandler = createErrorHandler({ analyticsReporter: makeRecordingReporter() })
@@ -100,7 +117,7 @@ describe("errorHandler", () => {
     const reporter = makeRecordingReporter()
     const errorHandler = createErrorHandler({ analyticsReporter: reporter })
 
-    errorHandler(new HttpError("Nope", { status: 404 }), req, res, next)
+    errorHandler(new HttpError("Nope", { status: 404, code: "NOT_FOUND" }), req, res, next)
 
     expect(reporter.calls).toEqual([])
   })

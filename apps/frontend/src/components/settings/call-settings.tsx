@@ -11,8 +11,6 @@ import {
   type DesktopCallSurface,
 } from "@/stores/call-prefs-store"
 
-// Picking an explicit surface in settings also seeds `lastDesktopSurface`, so a later
-// switch to "Where you left it" resolves to what the user actually chose, not the stale default.
 function chooseDesktopSurface(value: DesktopCallSurface): void {
   setDesktopCallSurface(value)
   if (value !== "keep_last") setLastDesktopSurface(value)
@@ -42,10 +40,6 @@ export const DESKTOP_SURFACE_OPTIONS: ChoiceOption<DesktopCallSurface>[] = [
   { value: "fullscreen", label: DESKTOP_SURFACE_LABELS.fullscreen, description: "Fills the space beside navigation." },
 ]
 
-/**
- * Call preferences (the persisted {@link import("@/stores/call-prefs-store").CallPrefs}).
- * The in-call device menu carries a quick mirror toggle; this is the canonical home.
- */
 export function CallSettings() {
   const { selfMirror, layout, desktopCallSurface } = useCallPrefs()
   return (

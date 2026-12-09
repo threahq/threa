@@ -15,7 +15,6 @@ import { getPerfCapture } from "@/lib/perf/capture"
 import { SW_MSG_PREFETCH_INBOX } from "@/lib/sw-messages"
 import { writeSlotCarrier } from "@/stores/slot-store"
 
-/** Find the most recent message_created event. Bootstrap events are ordered oldest → newest. */
 function findLatestMessageEvent(events: StreamEvent[]): StreamEvent | null {
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].eventType === "message_created") return events[i]
@@ -33,7 +32,6 @@ function buildPreviewFromEvent(event: StreamEvent): LastMessagePreview {
   }
 }
 
-/** Writes one prefetch in one transaction. Applying it again, as a drain interrupted after the commit does, changes nothing. */
 export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPayload): Promise<void> {
   const { workspaceId, streamId, fetchedAt: cachedAt } = payload
   const { sequenceToNum } = await import("@/db/database")
@@ -46,8 +44,6 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
     const { around } = payload
     await transactionWithPendingReactions(database, workspaceId, [database.events, database.slots], async (pending) => {
       await putEventsBounded(database.events, toCached(around.events, pending))
-      // Warm the pointer slots this prefetch exists to preserve; an
-      // events-around window merges (it is not an authoritative snapshot).
       await writeSlotCarrier({ database, workspaceId, streamId, carrier: around, mode: "merge", cachedAt })
     })
     return
@@ -58,11 +54,6 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
   const latestMessageEvent = findLatestMessageEvent(events)
   const derivedPreview = latestMessageEvent ? buildPreviewFromEvent(latestMessageEvent) : null
 
-  // The stream bootstrap endpoint returns a plain Stream without
-  // lastMessagePreview — a blind put would wipe the sidebar preview and
-  // sink the stream into "Other". Merge via update() so lastMessagePreview
-  // and membership-derived fields (notificationLevel) from
-  // applyWorkspaceBootstrap survive.
   await transactionWithPendingReactions(
     database,
     workspaceId,
@@ -70,11 +61,6 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
     async (pending) => {
       await putEventsBounded(database.events, toCached(events, pending))
 
-      // Warm the bootstrap's pointer slots in the same transaction; a cold
-      // notification tap otherwise persists events but discards the pointer
-      // state this store exists to preserve (Amendment A2). A replace prefetch
-      // can land against a live scrolled-up session, so it scopes its delete
-      // to the fetched window's events (B2) — out-of-window keys survive.
       await writeSlotCarrier(
         bootstrap.syncMode === "append"
           ? { database, workspaceId, streamId, carrier: bootstrap, mode: "merge", cachedAt }
@@ -94,14 +80,8 @@ export async function applyPrefetch(database: ThreaDatabase, payload: PrefetchPa
   )
 }
 
-/**
- * How long an open waits to read the inbox. IndexedDB can stall for seconds
- * while SQLite answers at once; a read answering later finds the open gone on
- * and drops what it read, as the boot's own sync is fresher.
- */
 const OPEN_INBOX_WAIT_MS = 300
 
-/** Applies `entries` oldest first through `database`'s own write path, so they reach SQLite under read-write storage and IndexedDB otherwise. */
 async function applyPrefetches(database: ThreaDatabase, entries: readonly InboxEntry[], now: () => number) {
   for (const { payload } of entries) {
     if (payload.kind !== "streamBootstrap" && payload.kind !== "eventsAround") {
@@ -117,7 +97,6 @@ async function withDrainLock(dbName: string, drain: () => Promise<void>): Promis
   await navigator.locks.request(prefetchInboxLockName(dbName), drain)
 }
 
-/** Applies `database`'s prefetches oldest first; they leave the inbox only once every write committed. */
 export function drainPrefetchInbox(database: ThreaDatabase, now: () => number = Date.now): Promise<void> {
   return withDrainLock(database.name, async () => {
     const entries = await queuedPrefetches(database.name)
@@ -126,17 +105,10 @@ export function drainPrefetchInbox(database: ThreaDatabase, now: () => number = 
   })
 }
 
-/**
- * Drains the inbox on every open, after the storage mode routes requests and
- * before Dexie admits any of the app's transactions, so a prefetch never lands
- * over a write made after it. A drain that fails discards what is left rather
- * than holding the open or landing later over newer rows.
- */
 export function drainPrefetchesOnOpen(database: ThreaDatabase): void {
   database.on(
     "ready",
     (vip) =>
-      // `vip` passes Dexie's open gate, which holds every other transaction until `admit` runs.
       new Promise<void>((admit) => {
         const startedAt = performance.now()
         let waiting = true
@@ -163,12 +135,6 @@ export function drainPrefetchesOnOpen(database: ThreaDatabase): void {
   )
 }
 
-/**
- * Drains on each worker announcement for `database` and whenever the page
- * becomes visible; returns the unsubscribe. An open in progress drains on its
- * own first: a drain holding the inbox lock while its write waits for the open
- * would hold the open's drain, and so the open, forever.
- */
 export function watchPrefetchInbox(database: ThreaDatabase): () => void {
   let draining = Promise.resolve()
   const drain = () => {

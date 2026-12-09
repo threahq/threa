@@ -1,10 +1,3 @@
-/**
- * The board feed's recent-reply window. The card's tail is measured in
- * author-runs, so the projection has to ship enough rows for the client to cut
- * — `BOARD_TAIL_MAX_ROWS`, not three. Verified against the real schema
- * (INV-68): seed rows, run the real projection, assert on what comes back.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { BOARD_TAIL_MAX_ROWS } from "@threahq/types"
@@ -56,7 +49,6 @@ describe("board feed recent window", () => {
         streamId: testStreamId,
         workspaceId: testWorkspaceId,
       })
-      // One opening message plus eight replies — comfortably past any cap.
       for (let i = 0; i < 9; i++) {
         const id = messageId()
         orderedIds.push(id)

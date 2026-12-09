@@ -1,16 +1,9 @@
-/**
- * Plain Text Parser
- *
- * Fallback parser for all text files that don't match a specialized format.
- * Handles: .txt, .log, .cfg, .ini, .env, and any unrecognized text files.
- */
-
 import type { TextSection } from "@threahq/types"
 import type { ParseResult, TextParser } from "./types"
 import { buildPreview } from "./preview"
 
 const PREVIEW_LINES = 100
-const SECTION_SIZE = 100 // Lines per section for large files
+const SECTION_SIZE = 100
 
 export const plainTextParser: TextParser = {
   parse(content: string, _filename: string): ParseResult {

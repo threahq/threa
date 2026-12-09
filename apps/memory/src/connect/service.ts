@@ -18,18 +18,13 @@ import { DeviceAuthorizationRepository } from "./repository"
 
 export const DEVICE_GRANT_TTL_MS = 15 * 60 * 1000
 export const DEVICE_GRANT_POLL_INTERVAL_SECONDS = 3
-/** RFC 8628 §3.5: each `slow_down` adds five seconds to the interval the device must keep. */
 export const SLOW_DOWN_SECONDS = 5
-/** The query parameter that carries the link token to the sign-in page. */
 export const SIGN_IN_LINK_PARAM = "link"
 const USER_CODE_ATTEMPTS = 5
 
-// The link token, browser binding and finish nonce are secrets of the device code's kind: 32 random bytes, stored
-// only as their SHA-256.
 const mintSecret = mintDeviceCode
 const hashSecret = hashDeviceCode
 
-/** RFC 8628 §3.2 device authorization response. */
 export interface DeviceAuthorization {
   device_code: string
   user_code: string
@@ -39,7 +34,6 @@ export interface DeviceAuthorization {
   interval: number
 }
 
-/** RFC 8628 §3.5 token response, or one of its error codes. The token is a `mem_pk_` personal key; no refresh token. */
 export type DeviceTokenResult =
   | { error: "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant" }
   | { access_token: string; token_type: "Bearer"; base_url: string; workspace_id: string; user_id: string }
@@ -70,7 +64,6 @@ export class ConnectService {
     return this.config.publicUrl
   }
 
-  /** Purging expired grants here keeps the table bounded by the grants of the last TTL: rows are only ever added here. */
   async authorize(input: { clientId: string; requestedHost: string | null }): Promise<DeviceAuthorization> {
     const now = this.now()
     await DeviceAuthorizationRepository.purgeExpired(this.pool, now)
@@ -108,7 +101,6 @@ export class ConnectService {
     return grant ? { userCode: formatUserCode(grant.userCode), requestedHost: grant.requestedHost } : null
   }
 
-  /** Binds the grant to this browser and mints the link it takes to the sign-in page; null when the code is not confirmable. */
   async confirm(rawCode: string): Promise<ConfirmedGrant | null> {
     const code = normalizeUserCode(rawCode)
     if (code.length !== USER_CODE_LENGTH) return null
@@ -126,11 +118,6 @@ export class ConnectService {
     return { grantId: confirmed.id, signInUrl: signInUrl.toString(), browserBinding, expiresAt: confirmed.expiresAt }
   }
 
-  /**
-   * An identity integration vouches that the browser holding `linkToken` signed in as this external user of its source.
-   * The user is resolved only within the key's workspace and source. Refusing the user denies the grant, so the
-   * device's poll ends with `access_denied` instead of running out the TTL.
-   */
   async vouch(
     principal: IntegrationPrincipal,
     input: { linkToken: string; externalUserId: string; externalTeamId: string }
@@ -164,10 +151,6 @@ export class ConnectService {
     throw notEligible()
   }
 
-  /**
-   * The grant's id when one of this browser's bindings is the one that confirmed the vouched grant. A browser holding
-   * none of them denies it.
-   */
   async finish(nonce: string, browserBindings: string[]): Promise<string | null> {
     const finished = await DeviceAuthorizationRepository.finish(this.pool, {
       finishNonceHash: hashSecret(nonce),
@@ -185,8 +168,6 @@ export class ConnectService {
       slowDownSeconds: SLOW_DOWN_SECONDS,
       now,
     })
-    // An unknown code, a code redeemed by a different client than the one that asked, and a spent grant all read the
-    // same: the grant is not valid (RFC 8628 §3.4 binds the grant to the client).
     if (!grant || grant.status === "claimed") return { error: "invalid_grant" }
     if (grant.status === "denied") return { error: "access_denied" }
     if (grant.expired) return { error: "expired_token" }

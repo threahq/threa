@@ -22,8 +22,6 @@ const mockStream: Stream = {
 
 describe("createOptimisticBootstrap", () => {
   it("should use temp_ prefix for event ID to enable WebSocket deduplication", () => {
-    // This is critical - without temp_ prefix, the WebSocket handler cannot
-    // dedupe by content matching, causing duplicate messages to appear
     const result = createOptimisticBootstrap({
       stream: mockStream,
       message: { id: "msg_01TEST", createdAt: "2024-01-01T00:00:00Z" },
@@ -47,7 +45,6 @@ describe("createOptimisticBootstrap", () => {
       joinedAt: "2024-01-01T00:00:00Z",
     })
     expect(result.members).toHaveLength(1)
-    // The creator's own message is born-read.
     expect(result.readState).toEqual({
       lastReadEventId: result.events[0].id,
       lastReadSequence: "1",

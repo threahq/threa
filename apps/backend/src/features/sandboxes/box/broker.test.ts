@@ -23,8 +23,6 @@ function listening(server: http.Server): Promise<number> {
   })
 }
 
-// URL parsing (fetch, and Bun's node:http) normalizes dot segments and
-// backslashes, so the request line is written by hand.
 function rawStatus(base: string, path: string): Promise<number> {
   const { hostname, port } = new URL(base)
   return new Promise((resolve, reject) => {

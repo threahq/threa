@@ -19,7 +19,6 @@ function event<T extends OutboxEventType>(eventType: T, payload: Record<string, 
 const MEMBERS_WRITE_GROUP = permissionGroup(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
 const WORKSPACE_ADMIN_GROUP = permissionGroup(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
 
-/** The workspace-wide groups an open stream's events reach, by the stream's visibility. */
 const OPEN_AUDIENCE = {
   [Visibilities.PUBLIC]: [BROWSE_GROUP],
   [Visibilities.GUEST_PUBLIC]: [WORKSPACE_GROUP],
@@ -329,7 +328,6 @@ describe("resolveDeliveryGroups — call lifecycle (roadmap 1.4)", () => {
         })
       )
       expect(new Set(groups)).toEqual(new Set([streamGroup("stream_dm"), userGroup("usr_a"), userGroup("usr_b")]))
-      // A private stream name/call must never leak to the whole workspace.
       expect(groups).not.toContain(WORKSPACE_GROUP)
     })
   }
@@ -377,13 +375,6 @@ describe("resolveDeliveryGroups — stream archive lifecycle", () => {
 })
 
 describe("resolveDeliveryGroups — memo:updated", () => {
-  // The event carries a memo's card content to the streams that cite it, and
-  // the server decided per room which of those may see it. Routing is driven by
-  // the STREAM_SCOPED_EVENTS list, not by the payload's shape, so an event whose
-  // type is missing from that list falls through to the whole-workspace group —
-  // handing the content to every member regardless of stream access, and
-  // undoing the per-room gate at the point of delivery. The outbox-row tests
-  // cannot see this: the rows are correct either way.
   it("delivers only to the citing stream, never the whole workspace", () => {
     const groups = resolveDeliveryGroups(
       event("memo:updated", {
@@ -407,11 +398,6 @@ describe("resolveDeliveryGroups — memo:updated", () => {
 })
 
 describe("resolveDeliveryGroups — memo:created", () => {
-  // Same blindness as memo:updated above, one event earlier: this one announces
-  // that a memo exists at all, and every payload is copied into `sync_log` and
-  // replayed on catch-up for weeks — so a workspace group here is a standing
-  // record of every capture, readable by members with no access to the stream
-  // it came from. The outbox row is identical either way.
   it("delivers only to the memo's source stream, never the whole workspace", () => {
     const groups = resolveDeliveryGroups(
       event("memo:created", { workspaceId: "ws_1", streamId: "stream_source", memoId: "memo_1" })
@@ -421,8 +407,6 @@ describe("resolveDeliveryGroups — memo:created", () => {
     expect(groups).not.toContain(WORKSPACE_GROUP)
   })
 
-  // save_memo can file a `user`-scoped memo from a shared stream. Its owner is
-  // the only one who will ever see it, so the room must not even learn it exists.
   it("delivers a user-scoped memo to its owner instead of the source stream", () => {
     const groups = resolveDeliveryGroups(
       event("memo:created", {
@@ -434,5 +418,13 @@ describe("resolveDeliveryGroups — memo:created", () => {
     )
 
     expect(groups).toEqual([userGroup("usr_owner")])
+  })
+})
+
+describe("resolveDeliveryGroups — fallthrough", () => {
+  it("should route to browsers only when an event type has no explicit branch", () => {
+    expect(resolveDeliveryGroups(event("unrouted:test" as OutboxEventType, { workspaceId: "ws_1" }))).toEqual([
+      BROWSE_GROUP,
+    ])
   })
 })

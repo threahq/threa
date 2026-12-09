@@ -12,19 +12,12 @@ interface OutcomesFiltersProps {
   onUpdate: (next: Partial<OutcomesFiltersValue>) => void
 }
 
-/**
- * Chips, not tabs: state and kind are independent narrowings of one interleaved
- * list, so Outstanding has to be able to show a running delegation next to a
- * follow-up firing tonight.
- */
 const STATE_CHIPS: Array<{ value: AgentOutcomeState; label: string }> = [
   { value: "outstanding", label: "Outstanding" },
   { value: "settled", label: "Settled" },
   { value: "all", label: "All" },
 ]
 
-// Derived, never listed: a kind added to the constant gets its chip for free
-// instead of silently becoming unfilterable (INV-31/33).
 const KIND_CHIPS: Array<{ value: AgentOutcomeKind; label: string }> = AGENT_OUTCOME_KINDS.map((value) => ({
   value,
   label: OUTCOME_KIND_PLURAL[value],

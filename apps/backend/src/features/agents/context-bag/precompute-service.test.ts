@@ -25,9 +25,6 @@ function makeAi(generateImpl?: () => Promise<{ value: string }>) {
 }
 
 function stubWithClient() {
-  // `withClient` acquires a PoolClient and releases on return. For tests we
-  // just pass the pool through — resolvers call `db.query(...)` which
-  // pg.Pool and pg.PoolClient both implement.
   spyOn(dbModule, "withClient").mockImplementation(async (pool: any, fn: any) => fn(pool))
 }
 
@@ -61,11 +58,9 @@ describe("precomputeRefSummaries", () => {
       { workspaceId: "ws_1", userId: "usr_1", intent: ContextIntents.DISCUSS_THREAD, refs }
     )
 
-    expect(results).toHaveLength(1)
-    expect(results[0].status).toBe("inline")
-    expect(results[0].refKey).toBe("thread:stream_src")
-    expect(results[0].fingerprint).toBe("fp_small")
-    expect(results[0].itemCount).toBe(2)
+    expect(results).toMatchObject([
+      { status: "inline", refKey: "thread:stream_src", fingerprint: "fp_small", itemCount: 2 },
+    ])
     expect(upsert).not.toHaveBeenCalled()
     expect(find).not.toHaveBeenCalled()
     expect(ai.generateText).not.toHaveBeenCalled()

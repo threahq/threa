@@ -1,17 +1,3 @@
-/**
- * The CLI's half of end-to-end encryption: your own identity key, unlocked
- * from your passphrase and kept on this machine.
- *
- * The web app mints the key, wraps its private half under an Argon2id key
- * derived from a passphrase, and hands the server only the ciphertext. A CLI
- * that has never run the web app fetches that bundle, repeats the derivation
- * locally, and files the opened key where the bot runtimes already keep theirs
- * (`~/.threa/e2e-keys`, in the OS keychain or a `0600` file) so sealed reads
- * and sends work without asking for the passphrase again.
- *
- * Nothing here ever sends the passphrase or the private key anywhere.
- */
-
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
 import {
@@ -106,11 +92,8 @@ export const NO_USER_KEY_HINT =
   'threa: this stream is end-to-end encrypted, and no key is unlocked on this machine — run "threa e2e unlock"'
 
 /**
- * Which key this invocation reads sealed streams with. A person reads with the
- * identity key `threa e2e unlock` filed for them; a bot key reads with the key
- * its runtime holds, under the scope that runtime was configured with — so a
- * CLI launched beside a connector addresses the same account the connector
- * advertised to the workspace.
+ * A person reads with the identity key `threa e2e unlock` filed; a bot key reads with its runtime's key under that
+ * runtime's configured scope, so the CLI addresses the same account as the connector beside it.
  */
 export async function resolveSealedKeyAccounts(params: {
   client: ThreaApiClient
@@ -170,9 +153,6 @@ export async function unlockE2eKey(params: {
   const account = await accountForKey(params.client, params.workspaceId)
   const key = (await params.client.get<{ data: ServerUserKey }>("/me/e2e-key")).data
 
-  // The GCM tag is the only check there is: a wrong passphrase derives a wrong
-  // key and fails here, never later as garbled plaintext. Anything else the
-  // unlock throws is a real fault and keeps its own message.
   const privateKey = await unlockUserKey({
     passphrase: params.passphrase,
     encryptedPrivateBundle: base64ToBytes(key.encryptedPrivateBundle),
@@ -229,7 +209,6 @@ export async function e2eKeyStatus(params: {
     .get<{ data: ServerUserKey }>("/me/e2e-key")
     .then((response) => response.data.keyId)
     .catch((error: unknown) => {
-      // No key set up yet is a state to report, not a failure to read one.
       if (error instanceof ThreaApiError && error.status === 404) return undefined
       throw error
     })

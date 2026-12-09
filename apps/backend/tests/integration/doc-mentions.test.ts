@@ -85,7 +85,6 @@ async function createDoc(visibility: "public" | "private" = "public", memberIds:
   return streamService.create({ workspaceId: wsId, type: "doc", parentStreamId: host.id, createdBy: owner })
 }
 
-/** "quiet": the doc's edits so far are moved back past the quiet window first; "typing": they stay fresh. */
 type Clock = "quiet" | "typing"
 
 async function ageEdits(docId: string): Promise<void> {
@@ -190,6 +189,22 @@ describe("doc mention settle", () => {
       ],
       rows: [],
     })
+  })
+
+  test("should mint a settle id distinct from the hop-0 id when a requeue lands in the same quiet window", async () => {
+    const doc = await createDoc()
+    await write(doc.id, [block(blockId(), text("Ping "), mention(peer))])
+    const edit = await lastEdit(doc.id)
+    const { service, sent } = buildService()
+
+    await service.settle({ workspaceId: wsId, docId: doc.id, actorId: owner })
+    const processAfter = new Date(edit.createdAt.getTime() + DOC_MENTION_QUIET_MS)
+    const requeuedId = (sent[0]?.[2] as { messageId?: string } | undefined)?.messageId
+
+    expect({
+      requeued: requeuedId !== undefined,
+      sameAsHop0: requeuedId === docMentionSettleJobId(doc.id, owner, processAfter),
+    }).toEqual({ requeued: true, sameAsHop0: false })
   })
 
   test("should not notify a mentioned user who cannot read the doc", async () => {

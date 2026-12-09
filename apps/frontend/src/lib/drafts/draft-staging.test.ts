@@ -39,8 +39,6 @@ describe("stageDraftContent / readStagedDraft", () => {
     const huge = makeDoc("x".repeat(300 * 1024))
     stageDraftContent(workspaceId, scope, huge)
 
-    // Too large to stage cheaply — the debounce still carries it to IDB, but the
-    // smaller stale buffer must not survive (it would recover the wrong body).
     expect(readStagedDraft(workspaceId, scope)).toBeNull()
   })
 })

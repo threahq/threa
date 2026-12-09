@@ -12,20 +12,12 @@ interface SpawnCommandArgs {
   thinking?: string
 }
 
-/**
- * Overrides accept Threa's own slash spelling and the CLI's dashes, so
- * `/spawn pi /model gpt-5.6-luna /thinking high fix-the-thing` and
- * `--model`/`--thinking` both land. Either flag left out keeps whatever the
- * runtime itself last defaulted to.
- */
 const MODEL_FLAGS = ["/model", "--model"]
 const THINKING_FLAGS = ["/thinking", "--thinking"]
 const OVERRIDE_FLAGS = [...MODEL_FLAGS, ...THINKING_FLAGS]
 
 interface ParseSpawnCommandOptions {
-  /** harnessd's catalog: a known runtime that is not installed is refused, never folded into the name. */
   runtimes: readonly SpawnRuntimeOption[]
-  /** Used when the first token is not a runtime; must itself be installed. */
   defaultRuntime: string
 }
 
@@ -63,7 +55,6 @@ export function parseSpawnCommandArgs(
       else thinking = value.toLowerCase()
       continue
     }
-    // A leading dash would reach harnessd as a flag, which dies with a parser error instead of this usage.
     if (token.startsWith("-")) return { error: usage }
     nameTokens.push(token)
   }
@@ -93,7 +84,5 @@ export function discardSpawnBrief(path: string | undefined): void {
   if (!path) return
   try {
     unlinkSync(path)
-  } catch {
-    // Already gone, or never written; the caller is on a failure path already.
-  }
+  } catch {}
 }

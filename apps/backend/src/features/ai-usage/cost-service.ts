@@ -47,7 +47,6 @@ export class AICostService implements AICostServiceLike {
     await withTransaction(this.pool, (client) => this.recordUsageInTransaction(client, params))
   }
 
-  /** For callers whose usage must commit atomically with their own domain write. */
   async recordUsageInTransaction(client: PoolClient, params: RecordUsageParams): Promise<void> {
     if (isEmptyUsage(params)) return
     const cost = params.usage.cost ?? 0
@@ -69,7 +68,6 @@ export class AICostService implements AICostServiceLike {
       metadata: params.metadata,
     })
 
-    // Same transaction as the usage insert so the alert event commits atomically with it.
     await this.checkAndFireAlerts(client, params.workspaceId)
 
     logger.debug(
@@ -104,7 +102,6 @@ export class AICostService implements AICostServiceLike {
       }
 
       if (percentUsed >= threshold.percent) {
-        // One alert per threshold per period — skip if already recorded.
         const existingAlert = await AIBudgetRepository.findAlert(client, workspaceId, threshold.type, periodStart)
 
         if (existingAlert) {
@@ -157,12 +154,4 @@ function isEmptyUsage(params: RecordUsageParams): boolean {
   if ((params.usage.cost ?? 0) !== 0 || params.usage.totalTokens !== 0) return false
   logger.debug({ functionId: params.functionId, model: params.model }, "Skipping usage record with no cost or tokens")
   return true
-}
-
-export function createNoOpCostService(): AICostServiceLike {
-  return {
-    async recordUsage() {
-      // No-op
-    },
-  }
 }

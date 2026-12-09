@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import { usePushNotifications } from "./use-push-notifications"
+import { getDeviceKey, usePushNotifications } from "./use-push-notifications"
 import { api } from "@/api/client"
 
 const swDescriptor = Object.getOwnPropertyDescriptor(navigator, "serviceWorker")
@@ -18,7 +18,6 @@ function fakeSubscription(
   }
 }
 
-/** Stubs the browser push surface: granted permission, ready SW, given existing subscription. */
 function installBrowserPush(existingSubscription: ReturnType<typeof fakeSubscription> | null) {
   const pushManager = {
     getSubscription: vi.fn().mockResolvedValue(existingSubscription),
@@ -53,22 +52,17 @@ afterEach(() => {
 describe("usePushNotifications", () => {
   it("reflects an existing browser subscription before the backend handshake completes", async () => {
     installBrowserPush(fakeSubscription())
-    // Hold the VAPID config fetch open — the regression was isSubscribed
-    // staying false (unchecked checklist task) for the seconds this
-    // round-trip takes on app start.
     vi.spyOn(api, "get").mockReturnValue(new Promise(() => {}))
     const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
 
     const { result } = renderHook(() => usePushNotifications("ws_1"))
 
     await waitFor(() => expect(result.current.isSubscribed).toBe(true))
-    // The handshake is still in flight — the early flip didn't come from it.
     expect(result.current.status).toBe("subscribing")
     expect(post).not.toHaveBeenCalled()
   })
 
   describe("when a background refresh fails", () => {
-    // base64url of the fake subscription's applicationServerKey, so the browser subscription is reused.
     const MATCHING_VAPID = { vapidPublicKey: "AQID", enabled: true }
 
     async function subscribedThenRefreshFailing(refreshedBinding: ReturnType<typeof fakeSubscription>) {
@@ -166,5 +160,76 @@ describe("usePushNotifications", () => {
 
     await waitFor(() => expect(result.current.status).toBe("error"))
     expect(result.current.isSubscribed).toBe(false)
+  })
+
+  it("should re-subscribe when the liveness check finds the browser subscription gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const pushManager = installBrowserPush(fakeSubscription())
+      vi.spyOn(api, "get").mockResolvedValue({ vapidPublicKey: "AQID", enabled: true })
+      const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
+      const { result } = renderHook(() => usePushNotifications("ws_1"))
+      await waitFor(() => expect(result.current.status).toBe("subscribed"))
+
+      pushManager.getSubscription.mockResolvedValue(null)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+      })
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+
+      expect({ browserSubscribes: pushManager.subscribe.mock.calls.length, status: result.current.status }).toEqual({
+        browserSubscribes: 1,
+        status: "subscribed",
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("should keep the old browser subscription when subscribing with a rotated VAPID key fails", async () => {
+    const stale = fakeSubscription()
+    const pushManager = installBrowserPush(stale)
+    pushManager.subscribe.mockRejectedValue(new DOMException("push service unreachable", "AbortError"))
+    vi.spyOn(api, "get").mockResolvedValue({ vapidPublicKey: "BAUG", enabled: true })
+    vi.spyOn(api, "post").mockResolvedValue(undefined)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const { result } = renderHook(() => usePushNotifications("ws_1"))
+    await waitFor(() => expect(result.current.status).toBe("error"))
+
+    expect({
+      browserSubscribes: pushManager.subscribe.mock.calls.length,
+      staleUnsubscribes: stale.unsubscribe.mock.calls.length,
+    }).toEqual({
+      browserSubscribes: 1,
+      staleUnsubscribes: 0,
+    })
+  })
+
+  it("should leave the browser push subscription alive when unsubscribing one workspace", async () => {
+    const subscription = fakeSubscription()
+    installBrowserPush(subscription)
+    vi.spyOn(api, "get").mockResolvedValue({ vapidPublicKey: "AQID", enabled: true })
+    const post = vi.spyOn(api, "post").mockResolvedValue(undefined)
+    const { result } = renderHook(() => usePushNotifications("ws_1"))
+    await waitFor(() => expect(result.current.status).toBe("subscribed"))
+
+    await act(() => result.current.unsubscribe())
+
+    expect({
+      lastPost: post.mock.calls.at(-1),
+      browserUnsubscribes: subscription.unsubscribe.mock.calls.length,
+    }).toEqual({
+      lastPost: ["/api/workspaces/ws_1/push/unsubscribe", { endpoint: "https://push.example/sub-1" }],
+      browserUnsubscribes: 0,
+    })
+  })
+})
+
+describe("getDeviceKey", () => {
+  it("should derive the same key as the backend's deriveDeviceKey when given the shared test vector", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (device-key test vector)")
+
+    expect(await getDeviceKey()).toBe("bce14e5cab2a4adb")
   })
 })

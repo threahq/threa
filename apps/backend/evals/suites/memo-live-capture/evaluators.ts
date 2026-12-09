@@ -26,7 +26,6 @@ const lastStep = (output: LiveCaptureOutput): CaptureStep | undefined => output.
 const seededActionItems = (output: LiveCaptureOutput) =>
   output.seededActive.filter((memo) => memo.knowledgeType === "action_item")
 
-/** A step capture never got through, still queued or given up on, says nothing about what capture decides. */
 const drainedEvaluator: LiveEvaluator = {
   name: "drained",
   evaluate: (output) =>
@@ -38,7 +37,6 @@ const drainedEvaluator: LiveEvaluator = {
     ]),
 }
 
-/** Fails loudly when the seeds left no single open action item, so the case cannot pass vacuously. */
 const seedPreconditionEvaluator: LiveEvaluator = {
   name: "seed-precondition",
   evaluate: (output, expected) => {
@@ -74,7 +72,6 @@ const seededItemEvaluator: LiveEvaluator = {
   },
 }
 
-/** Fails when the conversation never held an action item, so a case cannot pass by never capturing one. */
 const ownItemSettledEvaluator: LiveEvaluator = {
   name: "own-item-settled",
   evaluate: (output, expected) => {
@@ -165,7 +162,6 @@ const supersededByEndEvaluator: LiveEvaluator = {
   },
 }
 
-/** LLM-judged over the live conversation's memos active at the end. */
 const conclusionEvaluator: LiveEvaluator = {
   name: "conclusion-direction",
   evaluate: async (output, expected, ctx) => {
@@ -187,7 +183,6 @@ export const liveCaptureEvaluators: LiveEvaluator[] = [
   conclusionEvaluator,
 ]
 
-/** Share of cases passing every check, with the capture work behind it so cost per step can be read off the run's cost. */
 export const liveCaptureRunEvaluator: RunEvaluator<LiveCaptureOutput, LiveCaptureExpected> = {
   name: "live-capture",
   evaluate: (cases) => {

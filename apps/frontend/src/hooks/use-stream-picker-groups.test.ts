@@ -28,7 +28,6 @@ const allStreams = [general, random, dm, scratch, archived, thread, aside, doc]
 
 beforeEach(() => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue(allStreams as never)
-  // Member of every stream so the baseline (public-or-member) access filter passes.
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreamMemberships").mockReturnValue(
     allStreams.map((s) => ({ streamId: s.id })) as never
   )

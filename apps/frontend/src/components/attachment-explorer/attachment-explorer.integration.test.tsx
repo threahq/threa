@@ -114,12 +114,6 @@ describe("AttachmentExplorer", () => {
   })
 
   it("autocorrect-style word replacement substitutes the word, not concatenates it", async () => {
-    // Mobile autocorrect (iOS Safari, Android Chrome) replaces the misspelled
-    // word in a single input event with `inputType: "insertReplacementText"`,
-    // emitted as one onChange that swaps the whole value. Seed the input
-    // with "gurl", then fire one change to "girl" — the same shape the
-    // browser produces — and assert the local-state contract: the input
-    // shows exactly the corrected word, not the concatenated "Guelirl".
     vi.spyOn(attachmentsApiModule.attachmentsApi, "search").mockResolvedValue({ items: [], nextCursor: null })
 
     renderExplorer("/w/ws_1?explorer=")

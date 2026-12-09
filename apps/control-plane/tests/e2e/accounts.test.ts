@@ -5,10 +5,6 @@ import { TestClient, loginAs, createWorkspace } from "../client"
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL || "postgresql://threa:threa@localhost:5454/threa_control_plane_test"
 
-// Add an extra member to a workspace directly. The control plane has no public
-// "add arbitrary member" route (membership is created by workspace creation /
-// invitation accept), so the multi-member resolve cases seed the source-of-
-// truth table the same way the harness itself opens a short-lived pool.
 async function addMembership(workspaceId: string, workosUserId: string): Promise<void> {
   const pool = new Pool({ connectionString: TEST_DB_URL })
   try {
@@ -22,10 +18,6 @@ async function addMembership(workspaceId: string, workosUserId: string): Promise
   }
 }
 
-// The shared test server runs one StubAuthService for the whole suite, so its
-// user map and revoked-session set persist across tests. Every account uses a
-// unique email (=> unique WorkOS id => unique sealed token) so a revoke in one
-// test can never make another test's session look dead.
 let seq = 0
 function uniqueEmail(prefix: string): string {
   seq += 1
@@ -43,16 +35,6 @@ interface AccountsResponse {
   maxAccounts: number
 }
 
-/**
- * Drive the OAuth add-account flow for `main` through the WorkOS callback. A
- * throwaway client registers the user in the shared stub (devLogin), then we
- * hit `/api/auth/callback` directly with an `add|`-prefixed state. The
- * interactive stub login form (`/test-auth-login`) runs the identical
- * park/coalesce sequence — that path is covered separately by
- * "interactive stub add-account form parks the previous account".
- * Returns the registered user, the registering client (its jar still holds that
- * user's real sealed session — used to prove revoke), and the callback response.
- */
 async function addAccount(
   main: TestClient,
   email: string,
@@ -122,18 +104,41 @@ describe("Multi-account /api/accounts", () => {
     expect(missing.status).toBe(404)
   })
 
+  test("should land on /workspaces?accountAdded=1 when an add completes from a deep state path", async () => {
+    const deepState = Buffer.from("add|/w/ws_previous/s/stream_previous?panel=thread").toString("base64")
+    const viaCallback = new TestClient()
+    await loginAs(viaCallback, uniqueEmail("acc-deep-callback-a"), "Deep Callback A")
+    const addedViaCallback = await loginAs(new TestClient(), uniqueEmail("acc-deep-callback-b"), "Deep Callback B")
+    const callback = await viaCallback.get(
+      `/api/auth/callback?code=test_code_${addedViaCallback.id}&state=${deepState}`
+    )
+
+    const viaStubForm = new TestClient()
+    await loginAs(viaStubForm, uniqueEmail("acc-deep-form-a"), "Deep Form A")
+    const stubForm = await viaStubForm.post("/test-auth-login", {
+      email: uniqueEmail("acc-deep-form-b"),
+      name: "Deep Form B",
+      state: deepState,
+    })
+
+    expect({
+      callback: { status: callback.status, location: callback.headers.get("location") },
+      stubForm: { status: stubForm.status, location: stubForm.headers.get("location") },
+    }).toEqual({
+      callback: { status: 302, location: "/workspaces?accountAdded=1" },
+      stubForm: { status: 302, location: "/workspaces?accountAdded=1" },
+    })
+  })
+
   test("reaching MAX_ACCOUNTS refuses the add gracefully (302, no error page)", async () => {
     const client = new TestClient()
     const first = await loginAs(client, uniqueEmail("acc-cap-0"), "Cap 0")
-    // Fill every slot: 1 active + (MAX_ACCOUNTS - 1) parked alts. The last
-    // account added stays active and must survive the refused overflow add.
     let lastActiveId = first.id
     for (let i = 1; i < MAX_ACCOUNTS; i++) {
       const { user } = await addAccount(client, uniqueEmail(`acc-cap-${i}`), `Cap ${i}`)
       lastActiveId = user.id
     }
 
-    // Every slot occupied by a distinct account.
     const before = await client.get<AccountsResponse>("/api/accounts")
     expect(before.data.accounts).toHaveLength(MAX_ACCOUNTS)
 
@@ -141,7 +146,6 @@ describe("Multi-account /api/accounts", () => {
     expect(overflow.res.status).toBe(302)
     expect(overflow.res.headers.get("location")).toContain("accountError=MAX_ACCOUNTS_REACHED")
 
-    // The pre-add account is still active and no extra account leaked in.
     const me = await client.get<MeResponse>("/api/auth/me")
     expect(me.data.id).toBe(lastActiveId)
     const after = await client.get<AccountsResponse>("/api/accounts")
@@ -156,10 +160,8 @@ describe("Multi-account /api/accounts", () => {
     const a = await loginAs(client, aEmail, "Remove A")
     const { user: b, client: subB } = await addAccount(client, bEmail, "Remove B")
 
-    // Make A active so B is the parked target.
     await client.post("/api/accounts/switch", { targetUserId: a.id })
 
-    // subB independently holds B's sealed session and was never cookie-cleared.
     const beforeMe = await subB.get("/api/auth/me")
     expect(beforeMe.status).toBe(200)
 
@@ -169,7 +171,6 @@ describe("Multi-account /api/accounts", () => {
     expect(removed.status).toBe(200)
     expect(removed.data).toEqual({ removedId: b.id })
 
-    // The session is dead at the auth provider, not merely cookie-cleared.
     const afterMe = await subB.get("/api/auth/me")
     expect(afterMe.status).toBe(401)
 
@@ -187,7 +188,6 @@ describe("Multi-account /api/accounts", () => {
     const a = await loginAs(client, aEmail, "RmActive A")
     const { user: b, client: subB } = await addAccount(client, bEmail, "RmActive B")
 
-    // B is currently active, A is parked.
     const removed = await client.post<{ removedId: string }>("/api/accounts/remove", {
       targetUserId: b.id,
     })
@@ -222,7 +222,6 @@ describe("Cross-account /api/accounts/resolve", () => {
     const a = await loginAs(client, uniqueEmail("res-parked-a"), "ResParkedA")
     const { user: b } = await addAccount(client, uniqueEmail("res-parked-b"), "ResParkedB")
 
-    // B is active, A is parked. Asking for A by id must resolve to A.
     const r = await client.get<{ ownerUserId: string }>(`/api/accounts/resolve?userId=${a.id}`)
     expect(r.status).toBe(200)
     expect(r.data).toEqual({ ownerUserId: a.id })
@@ -235,9 +234,6 @@ describe("Cross-account /api/accounts/resolve", () => {
     const ws = await createWorkspace(client, "ResSub WS")
     const { user: b } = await addAccount(client, uniqueEmail("res-sub-b"), "ResSubB")
 
-    // C exists and can read the workspace, but is NOT signed in on this
-    // browser. A and B are signed in and can also read W — the resolver must
-    // still refuse rather than fall back to either of them.
     const cClient = new TestClient()
     const c = await loginAs(cClient, uniqueEmail("res-sub-c"), "ResSubC")
     await addMembership(ws.id, c.id)

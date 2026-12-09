@@ -2,11 +2,6 @@ import { test, expect, type Locator, type Page } from "@playwright/test"
 import { createChannelViaApi, expectApiOk, joinWorkspace, loginAndCreateWorkspaceViaApi } from "./helpers"
 import { FAKE_GITHUB_PACK, fakeGithubMovingPack } from "./fake-github"
 
-/**
- * Emoji pack import end to end against a stand-in GitHub (`fake-github.ts`): the review grid is server state the
- * socket keeps live, and confirming announces the new emoji to the whole workspace.
- */
-
 const LOADING = '[data-slot="pending-emoji-image-loading"]'
 const FILL_TIMEOUT = 20_000
 

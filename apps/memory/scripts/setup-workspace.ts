@@ -1,8 +1,3 @@
-/**
- * Mints a workspace and its integration key for one source, named by the integration that will hold the key.
- * Run after the service has booted once (it migrates).
- * Usage: DATABASE_URL=… bun run setup:workspace --source slack
- */
 import { parseArgs } from "node:util"
 import { KeyService } from "../src/auth/key-service"
 import { withDatabase } from "./with-database"

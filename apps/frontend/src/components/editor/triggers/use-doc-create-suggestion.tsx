@@ -10,7 +10,6 @@ import { takeOverNewDoc, type DocCreateOptions } from "./doc-create-extension"
 
 type DocCreateItem = DocSuggestionItem | NewDocItem
 
-/** Existing docs offered under "New doc", so a title already taken is one Enter from being linked instead. */
 const MATCHING_DOC_LIMIT = 3
 
 const pickDocHost = (row: CachedStream) => ({
@@ -23,11 +22,6 @@ const pickDocHost = (row: CachedStream) => ({
   rootStreamId: row.rootStreamId,
 })
 
-/**
- * Manages the inline `/doc [title]` picker: "New doc" first, creating the doc under `hostStreamId` and linking it in
- * place of the typed trigger, then the docs whose title already matches. `canCreate` is false where `hostStreamId` can't host a doc; the
- * picker then only links.
- */
 export function useDocCreateSuggestion(hostStreamId?: string, excludeDocId?: string) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const docs = useWorkspaceStreamsSelect(workspaceId, selectActiveDocs)
@@ -72,7 +66,6 @@ export function useDocCreateSuggestion(hostStreamId?: string, excludeDocId?: str
     rendersEmptyState: true,
   })
 
-  // Stable, so a create flipping `pending` doesn't hand the editor new extension options mid-create.
   const takeOver = useStableCallback(takeOverNewDoc(createDoc.create, createDoc.open))
   const docCreateOptions = useMemo<DocCreateOptions>(
     () => ({ suggestion: suggestionConfig, takeOver }),

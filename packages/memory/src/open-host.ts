@@ -19,13 +19,13 @@ import type {
   WriteAuthority,
 } from "./host"
 
-/** Public roots read by every workspace user, others by members. */
 export const openStreamAccessPolicy: StreamAccessPolicy<RecordStream, never> = {
   streams: RecordStreamRepository,
   viewerLacksOpenReadSql: () => sql`FALSE`,
   anyUserLacksOpenReadSql: () => sql`FALSE`,
   findUsersLackingOpenRead: async () => new Set<string>(),
   extraReadLegSql: () => sql`FALSE`,
+  boundAliases: [],
 }
 
 export const openStreamAccess = createStreamAccess(openStreamAccessPolicy)
@@ -70,7 +70,6 @@ export const nullSessionSql: MemorySqlExtensions = {
   sessionStartedAtSql: () => sql`NULL::timestamptz`,
 }
 
-/** A user writes memos into the streams they can read under `access`; the open host has no bots. */
 export function openWriteAuthorityFor(access: MemoryHost["access"]): WriteAuthority {
   return {
     async assertWritable(tx, { workspaceId, streamId, principal }) {
@@ -87,10 +86,6 @@ export const openWriteAuthority = openWriteAuthorityFor(openStreamAccess)
 
 export const unpinnedResidency: AIResidencyPolicy = { isPinned: async () => false }
 
-/**
- * A host with none of the product parts: the record access rule alone (public roots read by every workspace user,
- * others by members), no sessions, no timeline, nothing pinned.
- */
 export const openMemoryHost: MemoryHost = {
   access: openStreamAccess,
   streams: openStreamGate,

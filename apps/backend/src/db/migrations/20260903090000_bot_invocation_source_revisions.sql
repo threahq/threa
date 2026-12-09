@@ -1,7 +1,3 @@
--- messages.revision itself landed in 20260821120000_messages_revision.sql.
--- Deletion is a canonical source mutation just like an edit. Historical
--- tombstones therefore consume one revision even though the legacy delete path
--- did not write a message_versions row.
 UPDATE messages
 SET revision = revision + 1
 WHERE deleted_at IS NOT NULL;

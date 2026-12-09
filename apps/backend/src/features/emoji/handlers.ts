@@ -2,7 +2,9 @@ import type { Request, Response } from "express"
 import { z } from "zod"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
+import { validateRequest } from "@threahq/backend-common"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import type { CustomEmojiService } from "./custom-emoji-service"
 import { getEmojiList } from "./emoji"
@@ -70,12 +72,12 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
           if (!res.headersSent) {
             res.set("Cache-Control", "no-store").status(500).end()
           } else {
-            // Aborting keeps a truncated body from reading as a complete, immutably cached file.
             res.destroy()
           }
         })
         stream.pipe(res)
-      } catch {
+      } catch (err) {
+        if (!isMissingObjectError(err)) logger.error({ err, ...parsed.data }, "Custom emoji file could not be opened")
         res.status(404).end()
       }
     },

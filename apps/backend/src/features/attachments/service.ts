@@ -31,13 +31,8 @@ import {
 import { attachmentUploadId, extractionId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 
-/**
- * Builds a Content-Disposition header value with both ASCII fallback and
- * RFC 5987 filename* parameter for non-ASCII filenames.
- */
 export function buildContentDisposition(filename: string): string {
   const asciiFallback = filename.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, '\\"')
-  // RFC 5987 filename* parameter, percent-encoded per UTF-8.
   const encoded = encodeURIComponent(filename).replace(/'/g, "%27")
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`
 }
@@ -53,21 +48,13 @@ export interface CreateAttachmentParams {
   mimeType: string
   sizeBytes: number
   storagePath: string
-  /** Binds the file to a stream before any message references it (sandbox output). */
   streamId?: string
-  /**
-   * The bytes in S3 are client-side ciphertext. Skips the malware scan (it can't
-   * read ciphertext) and emits no processor work; the row is marked
-   * `e2e_unscanned` + `skipped`. Caller passes placeholder filename/mime.
-   */
   e2e?: boolean
 }
 
-/** Server-forced metadata for E2E uploads — the real values ride encrypted. */
 export const E2E_PLACEHOLDER_FILENAME = "encrypted"
 export const E2E_PLACEHOLDER_MIME_TYPE = "application/octet-stream"
 
-/** The raw facts an upload entry point knows after multer streams a file to S3. */
 export interface UploadedFileFacts {
   id: string
   workspaceId: string
@@ -78,14 +65,6 @@ export interface UploadedFileFacts {
   storagePath: string
 }
 
-/**
- * Derive the create params from an uploaded file and the caller's E2E intent —
- * the single chokepoint every upload entry point (first-party + public API)
- * routes through, so the threat-model rule "E2E ⇒ the server keeps no real
- * filename/mime" can't drift between them. For E2E we overwrite the client's
- * metadata with placeholders by construction; the real values ride encrypted in
- * the message's attachmentRefs.
- */
 export function buildUploadParams(file: UploadedFileFacts, e2e: boolean): CreateAttachmentParams {
   return {
     ...file,
@@ -95,18 +74,10 @@ export function buildUploadParams(file: UploadedFileFacts, e2e: boolean): Create
   }
 }
 
-/**
- * Parse the multipart `e2e` flag. Form fields arrive as the string `"true"`;
- * JSON callers may send a real boolean. Anything else (absent/other) is false.
- */
-const e2eUploadFlagSchema = z
-  .object({ e2e: z.union([z.literal("true"), z.boolean()]).optional() })
+export const e2eUploadFlagSchema = z
+  .object({ e2e: z.unknown() })
+  .catch({ e2e: undefined })
   .transform((body) => body.e2e === "true" || body.e2e === true)
-
-export function parseE2eUploadFlag(body: unknown): boolean {
-  const parsed = e2eUploadFlagSchema.safeParse(body)
-  return parsed.success ? parsed.data : false
-}
 
 export type CreateAttachmentForUploadResult =
   | { status: "created"; attachment: Attachment }
@@ -162,12 +133,9 @@ export type CopyOutcome = "clean" | "quarantined" | "failed"
 
 export type ReportUploadFailureResult = "reported" | "already_settled" | "not_found" | "forbidden"
 
-/** Reserved/uploading rows idle this long flip to `failed` (dead client). */
 const STALE_UPLOAD_FAIL_AFTER_MS = 4 * 60 * 60 * 1000
-/** Failed rows idle this long flip to `abandoned`; unbound ones are deleted. */
 const STALE_UPLOAD_ABANDON_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 const STALE_UPLOAD_SWEEP_BATCH_SIZE = 200
-/** The scan window is an 8 KB read, a HEAD and one transaction: about a second. */
 const SCAN_WINDOW_WAIT_MS = 10_000
 const SCAN_WINDOW_POLL_MS = 250
 
@@ -185,13 +153,6 @@ export class AttachmentService {
     private malwareScanner: MalwareScanner
   ) {}
 
-  /**
-   * Create the attachment row BEFORE its bytes exist so the id can bind to a
-   * message while the upload continues (send-while-uploading). The row is
-   * `pending_upload` — bindable by its uploader, never downloadable — and an
-   * `attachment_uploads` tracking row (INV-57) carries the transient workflow
-   * state until the upload settles.
-   */
   async reserve(params: ReserveAttachmentParams): Promise<ReserveAttachmentResult> {
     const filename = params.e2e ? E2E_PLACEHOLDER_FILENAME : params.filename
     const storagePath = `${params.workspaceId}/${params.id}/${filename}`
@@ -225,43 +186,20 @@ export class AttachmentService {
     })
   }
 
-  /**
-   * Settle a reserved upload after multer streamed the bytes to the reserved
-   * storage path. Runs the malware scan (E2E ciphertext skips it), flips
-   * `safety_status` off `pending_upload`, deletes the tracking row on success,
-   * and — when the attachment is already bound to a message — emits
-   * `attachment:upload_status_changed` so every viewer's chip settles.
-   *
-   * The route's validation middleware already checked ownership/state before
-   * any byte reached S3; reaching here without a tracking row means either a
-   * wiring bug or a concurrent duplicate completion (two tabs resuming the
-   * same persisted job) whose winner already settled — the latter is treated
-   * as idempotent success.
-   */
   async completeReservedUpload(params: { attachment: Attachment }): Promise<CompleteReservedUploadResult> {
     const { attachment } = params
     const upload = await AttachmentUploadRepository.findByAttachmentId(this.pool, attachment.workspaceId, attachment.id)
     if (!upload) {
       const settled = await this.settledDuplicate(attachment.workspaceId, attachment.id)
       if (settled) return settled
-      // Deleted while the bytes were landing: the delete ran before the object existed, and
-      // nothing else removes an object that has no row.
       if (!(await AttachmentRepository.findById(this.pool, attachment.workspaceId, attachment.id))) {
         await this.storage.delete(attachment.storagePath)
       }
       throw new Error(`No upload reservation found for attachment ${attachment.id}`)
     }
 
-    // What actually landed, from a HeadObject on the stored object. Multer's
-    // reported size can NOT be trusted here: for bodies large enough that
-    // lib-storage goes multipart (>5MB) it reports 0 (`total` is never emitted
-    // for streams), which would fail every large upload. The stat's ETag also
-    // anchors the settle-time write-race check below.
     const storedStat = await this.storage.getObjectStat(attachment.storagePath)
 
-    // The reservation declared its byte count. A mismatch means a truncated
-    // transfer or a caller lying about size — mark failed (retryable, the
-    // next attempt overwrites the same key).
     if (storedStat.sizeBytes !== upload.expectedSizeBytes) {
       await withTransaction(this.pool, async (client) => {
         const failed = await AttachmentUploadRepository.markFailed(client, attachment.workspaceId, attachment.id, {
@@ -282,12 +220,10 @@ export class AttachmentService {
 
     if (attachment.e2eOnly) {
       const settled = await withTransaction(this.pool, async (client) => {
-        // Lock the row so this settle serializes with a concurrent
-        // send binding the id — whichever commits second sees the other.
         const current = await AttachmentRepository.findByIdForUpdate(client, attachment.workspaceId, attachment.id)
         if (!current) throw new Error(`Attachment row missing for reservation ${attachment.id}`)
         const marked = await AttachmentUploadRepository.markUploaded(client, attachment.workspaceId, attachment.id)
-        if (!marked) return null // concurrent duplicate — resolved below
+        if (!marked) return null
         await this.transitionReservedSafety(client, current, AttachmentSafetyStatuses.E2E_UNSCANNED)
         await AttachmentRepository.updateProcessingStatus(
           client,
@@ -309,13 +245,11 @@ export class AttachmentService {
       return { status: "created", attachment: settled }
     }
 
-    // Bytes exist now — enter the scan window. Scan runs outside any
-    // transaction (INV-41), then the settle transaction applies the verdict.
     const enteredScan = await withTransaction(this.pool, async (client) => {
       const current = await AttachmentRepository.findByIdForUpdate(client, attachment.workspaceId, attachment.id)
       if (!current) throw new Error(`Attachment row missing for reservation ${attachment.id}`)
       const marked = await AttachmentUploadRepository.markUploaded(client, attachment.workspaceId, attachment.id)
-      if (!marked) return false // concurrent duplicate — resolved below
+      if (!marked) return false
       await this.transitionReservedSafety(client, current, AttachmentSafetyStatuses.PENDING_SCAN)
       return true
     })
@@ -331,13 +265,6 @@ export class AttachmentService {
       mimeType: attachment.mimeType,
     })
 
-    // The scan read bytes at a PATH; verify the object is still the exact
-    // version this request validated (the entry stat's ETag) before blessing
-    // the verdict — a concurrent POST to the same reservation could otherwise
-    // land different bytes between the scan read and the verdict commit. The
-    // HEAD runs BEFORE the settle transaction (INV-41: no network I/O while
-    // holding a connection + row lock); the residual HEAD→commit window is a
-    // few milliseconds, versus the whole scan duration without the check.
     const settleStat = await this.storage.getObjectStat(attachment.storagePath)
     if (settleStat.etag !== storedStat.etag) {
       await withTransaction(this.pool, async (client) => {
@@ -360,8 +287,6 @@ export class AttachmentService {
       await this.transitionReservedSafety(client, current, scanResult.status)
 
       if (scanResult.status === AttachmentSafetyStatuses.CLEAN) {
-        // Same worker trigger the synchronous upload path emits — caption,
-        // thumbnail, extraction, and transcode dispatch from this event.
         await OutboxRepository.insert(client, "attachment:uploaded", {
           workspaceId: attachment.workspaceId,
           attachmentId: attachment.id,
@@ -393,9 +318,6 @@ export class AttachmentService {
     const blockReason = this.getSharingBlockReason(settled)
     if (!blockReason) return { status: "created", attachment: settled }
 
-    // Quarantined: never keep the bytes. An unbound row is deleted outright
-    // (mirrors createForUpload); a bound one stays as a blocked tombstone the
-    // message renders, minus its S3 object.
     if (!settled.messageId) {
       try {
         await this.delete(attachment.workspaceId, settled.id)
@@ -412,12 +334,6 @@ export class AttachmentService {
     return { status: "blocked", reason: blockReason }
   }
 
-  /**
-   * Ownership/state gate for every route that writes a reservation's bytes.
-   * Marks the tracking row `uploading` (also what lets a retry restart a
-   * failed or swept-abandoned transfer and keeps a long upload from being
-   * swept as idle), and rejects settled uploads.
-   */
   async claimReservedUpload(params: {
     workspaceId: string
     attachmentId: string
@@ -433,8 +349,6 @@ export class AttachmentService {
     if (params.multipart && upload.multipartPartSizeBytes === null) return { status: "not_multipart" }
     const marked = await AttachmentUploadRepository.markUploading(this.pool, workspaceId, attachmentId)
     if (marked) return { status: "claimed", attachment, upload: marked }
-    // The upload is in its scan window. A retry whose first answer was lost lands here, so it
-    // waits for the settle and gets what a call after the window gets.
     const settled = await this.waitForScanWindow(workspaceId, attachmentId)
     return { status: settled ? "reservation_not_found" : "already_complete" }
   }
@@ -449,11 +363,6 @@ export class AttachmentService {
     return false
   }
 
-  /**
-   * Presign the requested parts of a multipart reservation, creating the S3
-   * multipart upload on first use. Also reports the parts S3 already holds so
-   * a resuming client skips them.
-   */
   async signUploadParts(params: {
     attachment: Attachment
     upload: AttachmentUpload
@@ -495,7 +404,6 @@ export class AttachmentService {
     return {
       status: "signed",
       parts,
-      // A wrong-size part fails completion, so it must be re-uploaded, not skipped.
       uploaded: uploaded
         .filter((p) => p.sizeBytes === expectedPart(p.partNumber).sizeBytes)
         .map(({ partNumber, sizeBytes }) => ({ partNumber, sizeBytes })),
@@ -503,12 +411,6 @@ export class AttachmentService {
     }
   }
 
-  /**
-   * Assemble the uploaded parts into the reserved object, then settle it
-   * through `completeReservedUpload`. An upload S3 no longer knows falls
-   * through to the settle: a retry after a successful assemble finds the
-   * object already in place.
-   */
   async completeMultipartUpload(params: {
     attachment: Attachment
     upload: AttachmentUpload
@@ -538,8 +440,6 @@ export class AttachmentService {
         expected.map((p) => byNumber.get(p.partNumber)!)
       ))
     }
-    // Gone with no object: aborted out from under us (lifecycle rule, sweep).
-    // Forget it so the next sign starts a fresh upload.
     if (uploadGone && !(await this.storage.objectExists(attachment.storagePath))) {
       await AttachmentUploadRepository.clearMultipartUploadId(
         this.pool,
@@ -552,10 +452,6 @@ export class AttachmentService {
     return this.completeReservedUpload({ attachment })
   }
 
-  /**
-   * Claim and complete a multipart reservation for its uploader. A repeated
-   * completion finds no tracking row and resolves to the first one's result.
-   */
   async completeMultipartReservation(params: {
     workspaceId: string
     attachmentId: string
@@ -578,8 +474,6 @@ export class AttachmentService {
     if (upload.multipartUploadId) {
       const parts = await this.storage.listUploadedParts(storagePath, upload.multipartUploadId)
       if (parts) return { uploadId: upload.multipartUploadId, parts }
-      // Storage forgets an upload once it is assembled. The object is then what completion
-      // settles, and a fresh upload would make the client send every part again.
       if (await this.storage.objectExists(storagePath)) return "assembled"
       await AttachmentUploadRepository.clearMultipartUploadId(this.pool, workspaceId, id, upload.multipartUploadId)
     }
@@ -593,11 +487,6 @@ export class AttachmentService {
     return { uploadId: stored, parts: (await this.storage.listUploadedParts(storagePath, stored)) ?? [] }
   }
 
-  /**
-   * Client-reported terminal upload failure (retries exhausted, tab closing).
-   * Without this, a dead upload keeps every viewer's chip on "Uploading…"
-   * until the staleness sweep catches it hours later.
-   */
   async reportUploadFailure(params: {
     workspaceId: string
     attachmentId: string
@@ -617,8 +506,6 @@ export class AttachmentService {
         code: "client_reported",
         message: params.errorMessage?.slice(0, 500) ?? null,
       })
-      // CAS miss: already failed (idempotent re-report) or already settled —
-      // a late report must not clobber an upload that actually completed.
       if (!failed) return upload.status === AttachmentUploadStatuses.FAILED ? "reported" : "already_settled"
       const row = await AttachmentRepository.findById(client, params.workspaceId, params.attachmentId)
       if (row) await this.publishUploadStatusChanged(client, row, AttachmentUploadStatuses.FAILED)
@@ -626,20 +513,12 @@ export class AttachmentService {
     })
   }
 
-  /**
-   * Settles a shared channel's copy of a host attachment: its bytes landed
-   * (`clean`), the host blocked it (`quarantined`), or the copy gave up
-   * (`failed`). A copy never emits `attachment:uploaded`: the host already
-   * scanned it, and nothing in the partner reads host files. Idempotent: a row
-   * that is no longer awaiting its copy is left as it is.
-   */
   async settleCopy(workspaceId: string, attachmentId: string, outcome: CopyOutcome): Promise<void> {
     await withTransaction(this.pool, (client) =>
       this.settleCopyInTransaction(client, workspaceId, attachmentId, outcome)
     )
   }
 
-  /** `settleCopy` inside a caller's open transaction, such as a queue's dead-letter move. */
   async settleCopyInTransaction(
     client: Querier,
     workspaceId: string,
@@ -668,12 +547,6 @@ export class AttachmentService {
     await this.publishUploadStatusChanged(client, settled, AttachmentUploadStatuses.UPLOADED)
   }
 
-  /**
-   * Cron sweep for uploads whose client died without reporting: idle
-   * reserved/uploading rows flip to `failed` (viewers see it), long-failed
-   * rows flip to `abandoned` — deleting never-bound zombie attachment rows and
-   * their S3 objects — and orphaned scan-window rows are dropped.
-   */
   async sweepStaleUploads(options?: {
     failAfterMs?: number
     abandonAfterMs?: number
@@ -695,10 +568,6 @@ export class AttachmentService {
           limit: batchSize,
         })
 
-        // Scan-window orphans (settle crashed after markUploaded): drop the
-        // tracking row and quarantine any attachment still stuck pending_scan —
-        // the boot-time stale-scan recovery deliberately skips rows this sweep
-        // owns, so nothing else would ever settle them.
         const scanOrphans = await AttachmentUploadRepository.deleteStaleUploaded(client, {
           olderThan: new Date(Date.now() - failAfterMs),
           limit: batchSize,
@@ -744,9 +613,6 @@ export class AttachmentService {
           )
         }
 
-        // Abandoned and never bound: nothing references the row — delete it (and
-        // its tracking row) so zombies don't accumulate; S3 objects go after
-        // commit (partial uploads may have left bytes at the reserved key).
         const orphans = abandoned.filter((u) => !u.messageId)
         if (orphans.length > 0) {
           const orphanIdsByWorkspace = new Map<string, string[]>()
@@ -794,12 +660,6 @@ export class AttachmentService {
     return { failed, abandoned, deleted: orphanStoragePaths.length }
   }
 
-  /**
-   * A duplicate completion lost its CAS (or found no tracking row) because a
-   * concurrent request already settled the upload — two tabs resuming the same
-   * persisted job both stream the same bytes, so the loser gets the winner's
-   * result. Returns null when the state is genuinely wrong.
-   */
   private async settledDuplicate(
     workspaceId: string,
     attachmentId: string
@@ -813,11 +673,6 @@ export class AttachmentService {
     return null
   }
 
-  /**
-   * CAS the safety status off its expected reserved-flow predecessor,
-   * tolerating an idempotent replay (already at the target) but failing loudly
-   * on any other divergence.
-   */
   private async transitionReservedSafety(
     client: Querier,
     current: Attachment,
@@ -834,13 +689,6 @@ export class AttachmentService {
     }
   }
 
-  /**
-   * Viewers only render upload state for attachments bound to a message —
-   * unbound reservations live in the uploader's own composer, which tracks
-   * them locally. Callers pass the row as read inside their transaction, so
-   * the bound-ness check serializes with a concurrent send (both take the
-   * row lock).
-   */
   private async publishUploadStatusChanged(
     client: Querier,
     attachment: Attachment,
@@ -857,31 +705,18 @@ export class AttachmentService {
     })
   }
 
-  /**
-   * Records attachment metadata after file has been uploaded to S3.
-   * The upload itself is handled by multer-s3 middleware (streaming, no temp files).
-   * File is uploaded to workspace-level; streamId is set when attached to a message.
-   * Malware scan runs before attachment processing workers are dispatched.
-   */
   async create(params: CreateAttachmentParams): Promise<Attachment> {
     const sizeBytes =
       Number.isFinite(params.sizeBytes) && params.sizeBytes > 0
         ? params.sizeBytes
         : await this.storage.getObjectSize(params.storagePath)
 
-    // E2E: the bytes are ciphertext the scanner can't read and processors can't
-    // parse. Insert as unscanned + skipped and emit no `attachment:uploaded`
-    // event — no caption/extract/transcode/embedding work is dispatched.
     if (params.e2e) {
       return withTransaction(this.pool, async (client) =>
         AttachmentRepository.insert(client, {
           id: params.id,
           workspaceId: params.workspaceId,
           uploadedBy: params.uploadedBy,
-          // Force placeholders at the persistence boundary too, not only in
-          // buildUploadParams — the threat-model rule "server keeps no real
-          // filename/mime for E2E" then holds even for a caller that reaches
-          // create() without going through that helper.
           filename: E2E_PLACEHOLDER_FILENAME,
           mimeType: E2E_PLACEHOLDER_MIME_TYPE,
           sizeBytes,
@@ -934,7 +769,6 @@ export class AttachmentService {
       }
 
       if (scanResult.status === AttachmentSafetyStatuses.CLEAN) {
-        // Emit outbox event for workers only after malware scan is clean.
         await OutboxRepository.insert(client, "attachment:uploaded", {
           workspaceId: params.workspaceId,
           attachmentId: params.id,
@@ -969,10 +803,6 @@ export class AttachmentService {
     })
   }
 
-  /**
-   * Creates an attachment for upload response flows.
-   * Unsafe attachments are cleaned up immediately and return a blocked result.
-   */
   async createForUpload(params: CreateAttachmentParams): Promise<CreateAttachmentForUploadResult> {
     const attachment = await this.create(params)
     const blockReason = this.getSharingBlockReason(attachment)
@@ -995,36 +825,11 @@ export class AttachmentService {
     return { status: "blocked", reason: blockReason }
   }
 
-  /**
-   * Copy an existing CLEAN attachment's bytes + extraction into a fresh
-   * uploader-owned, message-unbound row (persona knowledge-by-reference,
-   * copy-on-attach). The result is an INDEPENDENT copy the persona owns
-   * outright: a server-side S3 copy of the object (and its thumbnail when
-   * present — persona-eligible mimes never carry one, but honour it), an
-   * `attachments` row with `stream_id`/`message_id` NULL and `safety_status`
-   * CLEAN, and either a copied `attachment_extractions` row — carrying
-   * `summary_embedding` natively, no re-embed — or, when the source has no
-   * extraction yet (still processing / failed), an `attachment:uploaded` outbox
-   * event so the normal pipeline extracts the copy (INV-4, same transaction).
-   *
-   * `pdf_page_extractions` are deliberately NOT copied: the persona knowledge
-   * path reads only `attachment_extractions`, and `read_attachment` (the only
-   * per-page reader) is message-scoped, so a persona copy can never surface a
-   * per-page read.
-   *
-   * The S3 copy runs BEFORE the row insert so an `attachments` row never points
-   * at bytes that failed to land; a best-effort object cleanup runs if the
-   * insert transaction throws so a copied object is never orphaned. Eligibility
-   * (CLEAN / not e2e / mime / size) is the caller's gate — this assumes a
-   * validated source.
-   */
   async copyForPersona(params: { source: Attachment; newId: string; uploadedBy: string }): Promise<Attachment> {
     const { source, newId, uploadedBy } = params
     const newStoragePath = `${source.workspaceId}/${newId}/${source.filename}`
     let newThumbnailStoragePath: string | null = null
 
-    // The cleanup guard starts BEFORE the first copy: a thumbnail copy that
-    // rejects after the primary landed must still reap the primary object.
     try {
       await this.storage.copyObject(source.storagePath, newStoragePath)
 
@@ -1060,8 +865,6 @@ export class AttachmentService {
           workspaceId: source.workspaceId,
         })
         if (!extractionCopied) {
-          // No extraction on the source yet — kick the normal pipeline for the
-          // copy in the same transaction (INV-4), mirroring create()'s emit.
           await OutboxRepository.insert(client, "attachment:uploaded", {
             workspaceId: source.workspaceId,
             attachmentId: newId,
@@ -1075,8 +878,6 @@ export class AttachmentService {
         return attachment
       })
     } catch (err) {
-      // Never leave a copied object without its row. Best-effort — the caller
-      // surfaces the original error.
       await this.storage.delete(newStoragePath).catch((cleanupErr) => {
         logger.error({ cleanupErr, storagePath: newStoragePath }, "Failed to clean up persona copy object after error")
       })
@@ -1099,7 +900,6 @@ export class AttachmentService {
     return safetyStatusBlockReason(attachment.safetyStatus)
   }
 
-  /** A file the other side of a shared channel sent stops loading once the share ends; its bytes stay for a reconnect. */
   async isFromEndedShare(attachment: Pick<Attachment, "id" | "workspaceId" | "streamId">): Promise<boolean> {
     if (!attachment.streamId) return false
     return (await AttachmentRepository.listFromEndedShare(this.pool, attachment.workspaceId, [attachment.id])).size > 0
@@ -1109,17 +909,6 @@ export class AttachmentService {
     return AttachmentRepository.findById(this.pool, workspaceId, id)
   }
 
-  /**
-   * Fetch an attachment and enforce workspace, stream-access, and sharing-safety
-   * boundaries in one call. Returns null when any check fails so callers never
-   * need to replicate the access-control logic inline.
-   *
-   * Stream-access check is satisfied either by the attachment's owning stream
-   * being in `accessibleStreamIds`, or by an `attachment_references` row that
-   * points at any accessible stream — keeping this consistent with the
-   * `getDownloadUrl` chain so agent tools and public-api handlers honour
-   * resends/Ariadne re-surfacings.
-   */
   async getAccessible(
     id: string,
     scope: { workspaceId: string; accessibleStreamIds: string[] }
@@ -1127,7 +916,6 @@ export class AttachmentService {
     return (await this.getAccessibleVia(id, scope))?.attachment ?? null
   }
 
-  /** `getAccessible`, plus the accessible streams that grant the access. */
   async getAccessibleVia(
     id: string,
     { workspaceId, accessibleStreamIds }: { workspaceId: string; accessibleStreamIds: string[] }
@@ -1172,14 +960,6 @@ export class AttachmentService {
     return this.storage.getSignedDownloadUrl(attachment.storagePath, { responseContentDisposition })
   }
 
-  /**
-   * No FKs (INV-1): whoever deletes the attachments row owns the cascade to its
-   * child rows — extraction, upload tracking, and any persona context-attachment
-   * binding (else a dangling row eats a persona cap slot forever). One helper for
-   * every row-delete path so a new child table can't get cascaded in one deleter
-   * but not the other. Returns the deleted tracking row's multipart upload id
-   * for the caller to abort after commit.
-   */
   private async cascadeChildRows(client: PoolClient, workspaceId: string, id: string): Promise<string | null> {
     await AttachmentExtractionRepository.deleteByAttachmentId(client, workspaceId, id)
     const multipartUploadId = await AttachmentUploadRepository.deleteByAttachmentId(client, workspaceId, id)
@@ -1221,14 +1001,6 @@ export class AttachmentService {
     return true
   }
 
-  /**
-   * Hard-delete an attachment ONLY while it is still free-floating (unbound to a
-   * message and a stream), race-safe against a concurrent `attachToMessage` or
-   * `attachToStream` (INV-20 — the predicate rides the DELETE). Used by the
-   * persona context-attachment paths, where the file must never be destroyed
-   * once a message or a doc has claimed it. Returns `{ deleted }`: `false` (extraction/upload
-   * rows and the S3 object left intact) when the row was already claimed or gone.
-   */
   async deleteIfUnbound(workspaceId: string, id: string): Promise<{ deleted: boolean }> {
     const removed = await withTransaction(this.pool, async (client) => {
       const storagePath = await AttachmentRepository.deleteIfUnbound(client, workspaceId, id)

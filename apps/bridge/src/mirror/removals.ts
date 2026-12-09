@@ -5,7 +5,6 @@ import { bridgeClockVersion } from "../normalize/ops"
 import type { ChannelAllowlist } from "../slack/allowlist"
 import type { PlanDelivery } from "../target/deliver"
 
-/** How long memory keeps a conversation taken off the allowlist hidden before its data is deleted: the undo window. */
 export const CHANNEL_REMOVAL_DELAY_MS = 24 * 60 * 60 * 1000
 
 export interface ChannelRemoval {
@@ -14,7 +13,6 @@ export interface ChannelRemoval {
 }
 
 export const ChannelRemovalRepository = {
-  /** Every conversation the mirror holds, whatever its kind: memory has a container for each. */
   async listMirroredChannelIds(db: Querier, tenantId: string): Promise<string[]> {
     const result = await db.query<{ channel_id: string }>(sql`
       SELECT channel_id FROM slack_channels WHERE tenant_id = ${tenantId} ORDER BY channel_id
@@ -22,7 +20,6 @@ export const ChannelRemovalRepository = {
     return result.rows.map((row) => row.channel_id)
   },
 
-  /** Marks each conversation for removal; one already marked keeps its due time. Answers the newly marked ones. */
   async mark(db: Querier, tenantId: string, channelIds: string[], purgeAfter: Date): Promise<string[]> {
     if (channelIds.length === 0) return []
     const result = await db.query<{ channel_id: string }>(sql`
@@ -49,11 +46,6 @@ export const ChannelRemovalRepository = {
     `)
   },
 
-  /**
-   * Everything the bridge holds of each conversation: its mirror row, its cursors, its removal mark, and the stored
-   * events naming it (a settled event keeps no payload, so this matches the received and dead ones, by the fields
-   * `ChannelAllowlist.allowsEvent` reads).
-   */
   async deleteChannels(db: Querier, tenantId: string, channelIds: string[]): Promise<void> {
     if (channelIds.length === 0) return
     await db.query(sql`
@@ -81,18 +73,11 @@ export const ChannelRemovalRepository = {
   },
 }
 
-/**
- * Takes the conversations off the allowlist out of memory: hidden at once, deleted once `CHANNEL_REMOVAL_DELAY_MS`
- * has passed since the bridge first saw them off it. A conversation put back on the list before then is shown again.
- * Every pass repeats each mark's hide, so memory converges on the marks after a crash; a mark is dropped only once
- * memory acknowledged the show or the purge it stands for.
- */
 export class ChannelRemovals {
   constructor(
     private readonly deps: { pool: Pool; tenantId: string; channelAllowlist: ChannelAllowlist; delivery: PlanDelivery }
   ) {}
 
-  /** One pass; a failure is logged and leaves the marks and the bridge's rows for the next pass. */
   async run(now: Date = new Date()): Promise<void> {
     try {
       await this.pass(now)
@@ -133,9 +118,6 @@ export class ChannelRemovals {
       )
     }
 
-    // Memory no longer having a conversation it is asked to show means a purge landed and the bridge's delete did
-    // not; deleting the bridge's rows now makes the conversation backfill fresh.
-    // A refused or stale show keeps its mark, so the next pass sends it again with a newer version.
     const appliedShows = applied.flatMap(({ op, recordId }) =>
       op.op === "container.hidden.set" && !op.hidden ? [{ channelId: op.externalId, recordId }] : []
     )

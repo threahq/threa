@@ -15,11 +15,6 @@ const COMPLETE = {
   WAITLIST_NOTIFY_STREAM_ID: "stream_1",
 }
 
-/**
- * The boot guard behind the announcement. A half-set group is a deploy mistake
- * that would otherwise only surface as a swallowed error at the first signup,
- * so it has to fail loudly at boot (INV-11).
- */
 describe("loadWaitlistNotify", () => {
   const original = Object.fromEntries(VARS.map((name) => [name, process.env[name]]))
 

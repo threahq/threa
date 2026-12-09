@@ -33,10 +33,6 @@ import { stripMarkdownToInline } from "@/lib/markdown"
 import { useCreateLabel, useDeleteLabel, useLabelsSync, useLabelsView, type CachedLabel } from "@/hooks"
 import { ColorRow, EmojiField, Field, LabelEditForm, PRESET_COLORS } from "@/components/labels/label-edit-form"
 
-/**
- * Route is `/w/:workspaceId/labels`. A single "Your labels" catalog — every
- * label is private to you. Creating happens in an overlay, not a separate page.
- */
 export function LabelsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
 
@@ -295,8 +291,6 @@ function LabelSwatchCard({
       style={{ borderLeft: `3px solid ${label.color}` }}
     >
       <div className="flex flex-1 flex-col p-3.5">
-        {/* The identity block opens the label's landing page (INV-40: navigation
-            is a link); the action buttons below stay outside it as buttons. */}
         <Link to={`/w/${workspaceId}/labels/${label.id}`} className="group flex flex-1 flex-col rounded-md">
           <div className="flex items-start gap-2.5">
             <div

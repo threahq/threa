@@ -22,14 +22,12 @@ const NON_QUICK_LINK_PAGE_LABELS: Record<Exclude<AppLinkPage, SidebarQuickLinkKe
   "app-status": "App status",
 }
 
-/** The `app:` href a same-origin `/go/<place>` path stands for, or null for any other path. */
 export function appLinkHrefFromGoPath(path: string): string | null {
   const prefix = `${APP_LINK_GO_ROUTE}/`
   if (!path.startsWith(prefix)) return null
   return `${APP_LINK_SCHEME}${path.slice(prefix.length).split(/[?#]/)[0]}`
 }
 
-/** The destination's name as the app shows it, for a link that carries no label of its own. */
 export function appLinkDestinationLabel(destination: AppLinkDestination): string {
   if (destination.kind === "settings") return `Settings: ${SETTINGS_PAGE_CONFIG[destination.tab].label}`
   const { page } = destination
@@ -45,12 +43,6 @@ function resolveAppLinkPath(
   return getSettingsUrl?.(destination.tab) ?? null
 }
 
-/**
- * An `app:` href from an agent or the user guide, as a chip that opens the
- * destination. Settings open over the current view, the way every other
- * settings entry point does. An href outside the registry, or one rendered
- * outside a workspace, stays inert text rather than a dead link.
- */
 export function AppLink({ href, label }: { href: string; label: ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const settings = useOptionalSettings()

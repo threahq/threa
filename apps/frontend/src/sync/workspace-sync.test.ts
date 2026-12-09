@@ -193,9 +193,8 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
   })
 
   it("removes stale streams not in bootstrap", async () => {
-    const fetchStartedAt = Date.now() - 1000 // fetch started 1s ago
+    const fetchStartedAt = Date.now() - 1000
 
-    // Pre-existing stale stream from a previous environment (before fetch started)
     await db.streams.put({
       id: "stream_stale",
       workspaceId: "ws_1",
@@ -212,7 +211,7 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       archivedAt: null,
-      _cachedAt: fetchStartedAt - 86400000, // well before fetch started
+      _cachedAt: fetchStartedAt - 86400000,
     })
 
     const bootstrap = makeBootstrap({
@@ -240,16 +239,13 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
 
     await applyWorkspaceBootstrap("ws_1", bootstrap, fetchStartedAt)
 
-    // Stale stream should be gone
     expect(await db.streams.get(["ws_1", "stream_stale"])).toBeUndefined()
-    // Current stream should exist
     expect(await db.streams.get(["ws_1", "stream_current"])).toBeDefined()
   })
 
   it("preserves streams written by socket handlers DURING the fetch (race condition)", async () => {
-    const fetchStartedAt = Date.now() - 500 // fetch started 500ms ago
+    const fetchStartedAt = Date.now() - 500
 
-    // Stream created via socket AFTER fetch started (during the fetch window)
     await db.streams.put({
       id: "stream_socket",
       workspaceId: "ws_1",
@@ -266,13 +262,11 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       archivedAt: null,
-      _cachedAt: fetchStartedAt + 100, // written 100ms after fetch started
+      _cachedAt: fetchStartedAt + 100,
     })
 
-    // Bootstrap doesn't include this stream (snapshot taken before it existed)
     await applyWorkspaceBootstrap("ws_1", makeBootstrap(), fetchStartedAt)
 
-    // Socket-handler stream MUST survive — _cachedAt > fetchStartedAt
     expect(await db.streams.get(["ws_1", "stream_socket"])).toBeDefined()
   })
 
@@ -287,7 +281,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
       })
     )
 
-    // A null watermark is an authoritative explicit frontier — the row exists.
     expect(await db.streamReadState.get("ws_1:stream_a")).toMatchObject({
       workspaceId: "ws_1",
       streamId: "stream_a",
@@ -315,8 +308,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
         _cachedAt: fetchStartedAt - 500,
       },
       {
-        // A nonmember thread's lazy frontier — the member-only bootstrap map
-        // never enumerates it, so the apply must not touch it.
         id: "ws_1:stream_thread",
         workspaceId: "ws_1",
         streamId: "stream_thread",
@@ -350,7 +341,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
   it("an in-flight bootstrap never restores a stale frontier over a live read (snapshot E50, local E100)", async () => {
     const fetchStartedAt = Date.now() - 500
 
-    // A live read landed during the fetch window — the snapshot predates it.
     await db.streamReadState.put({
       id: "ws_1:stream_1",
       workspaceId: "ws_1",
@@ -375,10 +365,59 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
       lastReadEventId: "evt_100",
       lastReadSequence: "100",
     })
-    // The query cache the caller writes from the return value can't regress either.
     expect(returned.streamReadState?.stream_1?.lastReadEventId).toBe("evt_100")
     expect(returned.streamReadState?.stream_1?.lastReadSequence).toBe("100")
   })
+
+  it("should keep a lower local frontier touched during the fetch window over a higher snapshot when it was an explicit unread", async () => {
+    const fetchStartedAt = Date.now() - 500
+    await db.streamReadState.put({
+      id: "ws_1:stream_1",
+      workspaceId: "ws_1",
+      streamId: "stream_1",
+      lastReadEventId: "evt_30",
+      lastReadSequence: "30",
+      lastReadAt: null,
+      _cachedAt: fetchStartedAt + 100,
+    })
+
+    const { bootstrap: returned } = await applyWorkspaceBootstrap(
+      "ws_1",
+      makeBootstrap({
+        streamReadState: {
+          stream_1: { lastReadEventId: "evt_50", lastReadSequence: "50", lastReadAt: null },
+        },
+      }),
+      fetchStartedAt
+    )
+
+    const stored = await db.streamReadState.get("ws_1:stream_1")
+    expect({
+      stored: { lastReadEventId: stored?.lastReadEventId, lastReadSequence: stored?.lastReadSequence },
+      returned: returned.streamReadState?.stream_1?.lastReadSequence,
+    }).toEqual({ stored: { lastReadEventId: "evt_30", lastReadSequence: "30" }, returned: "30" })
+  })
+
+  it.each([
+    {
+      path: "applyWorkspaceBootstrap",
+      apply: (bootstrap: WorkspaceBootstrap) => applyWorkspaceBootstrap("ws_1", bootstrap, Date.now()),
+    },
+    {
+      path: "applyReconnectBootstrapBatch",
+      apply: (bootstrap: WorkspaceBootstrap) =>
+        applyReconnectBootstrapBatch("ws_1", bootstrap, new Map(), new Set(), new Set(), Date.now()),
+    },
+  ])(
+    "should keep onboardingStreamId when a bootstrap fetched before the onboarding stream:created carries null via $path",
+    async ({ apply }) => {
+      await applyWorkspaceBootstrap("ws_1", makeBootstrap({ onboardingStreamId: "stream_onboarding" }), Date.now())
+
+      await apply(makeBootstrap({ onboardingStreamId: null }))
+
+      expect((await db.workspaceMetadata.get("ws_1"))?.onboardingStreamId).toBe("stream_onboarding")
+    }
+  )
 
   it("an untouched stream applies the server snapshot over an older local row", async () => {
     const fetchStartedAt = Date.now() - 500
@@ -414,8 +453,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
     const fetchStartedAt = Date.now()
     const archivedRoot = makeStream("stream_arch_root", { archivedAt: "2026-01-01T00:00:00Z" })
 
-    // A root live-archived in a prior session, now stale in IDB and absent from
-    // the active `streams` snapshot — old behaviour swept it on reload.
     await db.streams.put({ ...archivedRoot, _cachedAt: fetchStartedAt - 86400000 })
 
     await applyWorkspaceBootstrap("ws_1", makeBootstrap({ archivedStreams: [archivedRoot] }), fetchStartedAt)
@@ -567,8 +604,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
 
     await db.streamReadState.bulkPut([
       {
-        // Written after the fetch started (e.g. a stream:read arrived mid-fetch)
-        // for a stream NOT in successfulStreamBootstraps — must survive.
         id: "ws_1:stream_live",
         workspaceId: "ws_1",
         streamId: "stream_live",
@@ -587,12 +622,11 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
         },
       }),
       new Map(),
-      new Set(), // stream_live NOT in successfulStreamBootstraps
+      new Set(),
       new Set(),
       fetchStartedAt
     )
 
-    // The locally-written frontier survives untouched.
     expect(await db.streamReadState.get("ws_1:stream_live")).toMatchObject({
       lastReadEventId: "evt_live",
       lastReadSequence: "99",
@@ -813,8 +847,6 @@ describe("applyWorkspaceBootstrap (real IndexedDB)", () => {
 
       expect(notifications).toBe(1)
       expect(await db.streams.get(["ws_1", "stream_d2"])).toBeUndefined()
-      // The value sync-engine's setQueryData gate consults: false here would
-      // leave the swept stream in the cached bootstrap forever.
       expect(applied.anyChanged).toBe(true)
       expect(getCachedWorkspaceTables("ws_1").streams?.map((s) => s.id)).toEqual(["stream_d1"])
     })
@@ -910,6 +942,68 @@ describe("mergeReconnectWorkspaceBootstrap", () => {
     expect(merged.streams.map((s) => s.id)).toEqual(["stream_active_fresh"])
   })
 
+  it("should keep an archived local row out of the active streams list when its stream is stale on reconnect", () => {
+    const merged = mergeReconnectWorkspaceBootstrap({
+      workspaceBootstrap: makeBootstrap({ streams: [] }),
+      successfulStreamBootstraps: new Map(),
+      staleStreamIds: new Set(["stream_archived_stale", "stream_active_stale"]),
+      terminalStreamIds: new Set(),
+      localStreams: [
+        { ...makeStream("stream_archived_stale", { archivedAt: new Date().toISOString() }), _cachedAt: 0 },
+        { ...makeStream("stream_active_stale"), _cachedAt: 0 },
+      ],
+      localMemberships: [],
+      localReadStates: [],
+    })
+
+    expect(merged.streams.map((s) => s.id)).toEqual(["stream_active_stale"])
+  })
+
+  it("should pair a touched stream's read overlay with its local counters and keep server counters for a mute-only touch", () => {
+    const fetchStartedAt = Date.now() - 1000
+    const merged = mergeReconnectWorkspaceBootstrap({
+      workspaceBootstrap: makeBootstrap({
+        unreadCounts: { stream_fresh: 9, stream_muted: 9 },
+        messageCounts: { stream_fresh: 9, stream_muted: 9 },
+        readMessageIds: { stream_fresh: ["msg_server"] },
+      }),
+      successfulStreamBootstraps: new Map(),
+      staleStreamIds: new Set(),
+      terminalStreamIds: new Set(),
+      localStreams: [],
+      localMemberships: [],
+      localReadStates: [],
+      localUnreadState: {
+        id: "ws_1",
+        workspaceId: "ws_1",
+        unreadCounts: { stream_fresh: 2, stream_muted: 1 },
+        mentionCounts: {},
+        activityCounts: {},
+        unreadActivityCount: 0,
+        unreadActivities: [],
+        latestOrdinals: { stream_fresh: 11, stream_muted: 4 },
+        readMessageIds: { stream_fresh: ["msg_a", "msg_b"] },
+        mutedStreamIds: ["stream_muted"],
+        counterTouchedAt: { stream_fresh: fetchStartedAt + 500 },
+        mutedTouchedAt: { stream_muted: fetchStartedAt + 500 },
+        _cachedAt: fetchStartedAt + 500,
+      },
+      fetchStartedAt,
+    })
+
+    expect({
+      unreadCounts: merged.unreadCounts,
+      messageCounts: merged.messageCounts,
+      readMessageIds: merged.readMessageIds,
+      mutedStreamIds: merged.mutedStreamIds,
+    }).toEqual({
+      unreadCounts: { stream_fresh: 2, stream_muted: 9 },
+      messageCounts: { stream_fresh: 11, stream_muted: 9 },
+      readMessageIds: { stream_fresh: ["msg_a", "msg_b"] },
+      mutedStreamIds: ["stream_muted"],
+    })
+  })
+
   it("preserves prior local state for visible streams that fail reconnect bootstrap", () => {
     const workspaceBootstrap = makeBootstrap({
       streams: [],
@@ -984,8 +1078,6 @@ describe("mergeReconnectWorkspaceBootstrap", () => {
     })
 
     expect(merged.streams.map((stream) => stream.id)).toContain("stream_failed")
-    // The board-card sequence frontier must survive the cached→bootstrap
-    // conversion — dropping it silently degrades card rows to the time fallback.
     expect(merged.streamReadState?.stream_failed).toMatchObject({
       lastReadEventId: "evt_cached",
       lastReadSequence: "77",
@@ -1170,16 +1262,16 @@ describe("mergeReconnectWorkspaceBootstrap", () => {
           lastReadEventId: "evt_local",
           lastReadSequence: "20",
           lastReadAt: null,
-          // Written during the fetch window — fresher than the snapshot.
           _cachedAt: fetchStartedAt + 100,
         },
       ],
       fetchStartedAt,
     })
 
-    expect(merged.streamReadState?.stream_server?.lastReadEventId).toBe("evt_server")
-    expect(merged.streamReadState?.stream_touched?.lastReadEventId).toBe("evt_local")
-    expect(merged.streamReadState?.stream_touched?.lastReadSequence).toBe("20")
+    expect(merged.streamReadState).toMatchObject({
+      stream_server: { lastReadEventId: "evt_server" },
+      stream_touched: { lastReadEventId: "evt_local", lastReadSequence: "20" },
+    })
     expect(merged.streamReadState?.stream_terminal).toBeUndefined()
   })
 })
@@ -1699,7 +1791,7 @@ describe("registerWorkspaceSocketHandlers", () => {
     await vi.waitFor(async () => {
       const state = await db.unreadState.get("ws_1")
       expect(state?.readMessageIds?.stream_1).toEqual(["msg_5", "msg_7"])
-      expect(state?.unreadCounts.stream_1).toBe(4) // 10 - 4 - 2
+      expect(state?.unreadCounts.stream_1).toBe(4)
       const readState = await db.streamReadState.get("ws_1:stream_1")
       expect(readState?.lastReadSequence).toBe("40")
       expect(readState?.lastReadEventId).toBe("evt_4")
@@ -1751,8 +1843,6 @@ describe("registerWorkspaceSocketHandlers", () => {
         const readState = await db.streamReadState.get("ws_1:stream_1")
         expect(readState?.lastReadEventId).toBe("evt_10")
         expect(readState?.lastReadSequence).toBe("100")
-        // The bootstrap cache (the divider's reload source) reflects the
-        // frontier — published only after the IDB transaction commits.
         const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
         expect(bootstrap?.streamReadState?.stream_1).toMatchObject({
           lastReadEventId: "evt_10",
@@ -1783,7 +1873,6 @@ describe("registerWorkspaceSocketHandlers", () => {
       const { socket, emit } = createTestSocket()
       const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-      // Stale/replayed snapshot (sequence 100 < local 200).
       emit("stream:read_all", {
         workspaceId: "ws_1",
         authorId: "member_1",
@@ -1792,7 +1881,6 @@ describe("registerWorkspaceSocketHandlers", () => {
         frontiers: [FRONTIER],
       })
 
-      // The counter still clears, but the frontier must not move backward.
       await vi.waitFor(async () => {
         const state = await db.unreadState.get("ws_1")
         expect(state?.unreadCounts.stream_1).toBe(0)
@@ -1847,10 +1935,6 @@ describe("registerWorkspaceSocketHandlers", () => {
   })
 
   it("applies gate-dispatched saved/scheduled catch-up replays to IDB", async () => {
-    // The coverage the engine-gated `refetchOnReconnect` is traded for: these
-    // handlers register on the engine's event gate, so a catch-up replay
-    // (gate.dispatch, never the raw socket) writes the rows through the same
-    // code path as a live emit.
     await Promise.all([db.savedMessages.clear(), db.scheduledMessages.clear()])
     const queryClient = new QueryClient()
     const gate = new SocketEventGate("ws_1")
@@ -1899,7 +1983,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     await gate.dispatch("saved:upserted", { workspaceId: "ws_1", saved })
     await gate.dispatch("scheduled_message:upserted", { workspaceId: "ws_1", scheduled })
 
-    // The handlers persist fire-and-forget, so poll IDB for the rows.
     await vi.waitFor(async () => {
       expect(await db.savedMessages.get("saved_replay")).toBeTruthy()
       expect(await db.scheduledMessages.get("sched_replay")).toBeTruthy()
@@ -1910,11 +1993,6 @@ describe("registerWorkspaceSocketHandlers", () => {
   })
 
   it("applies a gate-dispatched notification-level catch-up replay to IDB", async () => {
-    // A mute/notify change made in another session reaches this one as either a
-    // live emit or a catch-up replay (gate.dispatch); both share this handler.
-    // It writes the new level into the streamMemberships mirror AND the derived
-    // unreadState.mutedStreamIds set — the latter is what the sidebar / quick-
-    // switcher / share badges actually render from, so both must move.
     const queryClient = new QueryClient()
     const gate = new SocketEventGate("ws_1")
     const cleanup = registerWorkspaceSocketHandlers(gate, "ws_1", queryClient, handlerRefs)
@@ -1967,11 +2045,9 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     await vi.waitFor(async () => {
       expect((await db.streamMemberships.get("ws_1:stream_1"))?.notificationLevel).toBe("muted")
-      // The badge source: muting the channel adds it to the muted set.
       expect((await db.unreadState.get("ws_1"))?.mutedStreamIds).toContain("stream_1")
     })
 
-    // Unmuting (back to the channel default) removes it from the set again.
     await gate.dispatch("stream:notification_level_updated", {
       workspaceId: "ws_1",
       authorId: "member_1",
@@ -2064,9 +2140,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     gate.dispose()
   })
 
-  // The event is delivered to the memo's source stream room, not the workspace
-  // room — but registration is per event type on the one workspace socket, so
-  // the handler must still fire on the room-delivered payload.
   it("invalidates the memo search queries when a memo:created event lands", () => {
     const queryClient = new QueryClient()
     const invalidate = vi.spyOn(queryClient, "invalidateQueries")
@@ -2105,7 +2178,6 @@ describe("registerWorkspaceSocketHandlers", () => {
       const row = await db.conversations.get(["ws_1", "conv_1"])
       expect(row?._lastActivityMs).toBe(Date.parse("2026-06-22T12:00:00.000Z"))
     })
-    // A cached card merges in place — no refetch of the board head.
     expect(invalidate).not.toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: [...conversationKeys.all, "workspaceList", "ws_1"] })
     )
@@ -2262,7 +2334,6 @@ describe("registerWorkspaceSocketHandlers", () => {
         rootStreamId: null,
         companionMode: "on",
         companionPersonaId: "persona_system_ariadne",
-        // The workbench marker — the creator would otherwise get it in the sidebar.
         purpose: "persona_test",
         createdBy: "member_1",
         createdAt: new Date().toISOString(),
@@ -2273,8 +2344,6 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     await Promise.resolve()
 
-    // Not listed, not persisted, not subscribed — it is mounted directly by the
-    // editor, which runs its own subscribe+bootstrap.
     const cached = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(cached?.streams.some((s) => s.id === "stream_persona_test")).toBe(false)
     expect(await db.streamMemberships.get("ws_1:stream_persona_test")).toBeUndefined()
@@ -2308,6 +2377,66 @@ describe("registerWorkspaceSocketHandlers", () => {
     const cached = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(cached?.featureFlags).toEqual({ workspace: { calls: "off" }, user: { newComposer: "on" } })
 
+    cleanup()
+  })
+
+  it("should invalidate the workspace bootstrap when feature_flags:updated arrives before the bootstrap is cached", async () => {
+    const queryClient = new QueryClient()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
+      getCurrentStreamId: () => undefined,
+      getCurrentUser: () => ({ id: "workos_1" }),
+      subscribeStream: vi.fn(),
+      refreshWorkspace: vi.fn(),
+    })
+
+    await emitAsync("feature_flags:updated", {
+      workspaceId: "ws_1",
+      targetUserId: "member_1",
+      overrides: { newComposer: "on" },
+    })
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: workspaceKeys.bootstrap("ws_1") })
+    cleanup()
+  })
+
+  it("should keep a persona-test scratchpad out of the sidebar cache and IDB when stream:member_added lands", async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({ users: [makeWorkspaceUser()], streams: [], streamMemberships: [] })
+    )
+    const subscribeStream = vi.fn()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, {
+      getCurrentStreamId: () => undefined,
+      getCurrentUser: () => ({ id: "workos_1" }),
+      subscribeStream,
+      refreshWorkspace: vi.fn(),
+    })
+
+    await emitAsync("stream:member_added", {
+      workspaceId: "ws_1",
+      streamId: "stream_persona_test",
+      memberId: "member_1",
+      stream: makeStream("stream_persona_test", {
+        type: "scratchpad",
+        visibility: "private",
+        purpose: "persona_test",
+        createdBy: "member_1",
+      }),
+      event: { actorType: "user" },
+    })
+
+    expect({
+      cachedIds: queryClient
+        .getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
+        ?.streams.map((s) => s.id),
+      membership: await db.streamMemberships.get("ws_1:stream_persona_test"),
+      stream: await db.streams.get(["ws_1", "stream_persona_test"]),
+      subscribed: subscribeStream.mock.calls,
+    }).toEqual({ cachedIds: [], membership: undefined, stream: undefined, subscribed: [] })
     cleanup()
   })
 
@@ -2657,8 +2786,6 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     await Promise.resolve()
 
-    // The frontier lands in stream_read_state: IDB row + bootstrap map.
-    // Membership is never written on a read.
     await vi.waitFor(async () => {
       expect(await db.streamReadState.get("ws_1:stream_1")).toMatchObject({
         workspaceId: "ws_1",
@@ -2702,7 +2829,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     const { socket, emit } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-    // A replayed/stale advance from catch-up, below the stored frontier.
     emit("stream:read", {
       workspaceId: "ws_1",
       authorId: "member_1",
@@ -2714,7 +2840,6 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     await Promise.resolve()
 
-    // The monotonic store keeps the higher frontier (cache + IDB).
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.streamReadState?.stream_1?.lastReadEventId).toBe("event_new")
     expect(bootstrap?.streamReadState?.stream_1?.lastReadSequence).toBe("20")
@@ -2761,8 +2886,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     const { socket, emit } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-    // Legacy payload: no lastReadSequence. Event ids are not order-comparable,
-    // so the frontier must not be touched — the next bootstrap reconciles.
     emit("stream:read", {
       workspaceId: "ws_1",
       authorId: "member_1",
@@ -2812,8 +2935,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     const { socket, emit } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-    // Mark-unread-to-zero: the pointer parks before the first message. The
-    // present null must beat the stored non-null frontier.
     emit("stream:read_set", {
       workspaceId: "ws_1",
       authorId: "member_1",
@@ -2843,7 +2964,6 @@ describe("registerWorkspaceSocketHandlers", () => {
     const { socket, emit } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
 
-    // No pre-existing row — a bare .update() would no-op and silently lose it.
     emit("stream:unarchived", {
       workspaceId: "ws_1",
       streamId: "stream_unarch",
@@ -2975,6 +3095,41 @@ describe("registerWorkspaceSocketHandlers", () => {
 
     cleanup()
   })
+
+  it("should keep board rootArchived and descendant archivedAncestor when stream:unarchived lands under a still-archived cached ancestor", async () => {
+    await db.conversations.clear()
+    await db.streams.clear()
+    await db.streams.put({ ...makeStream("chan_root", { archivedAt: "2026-01-01T00:00:00Z" }), _cachedAt: Date.now() })
+    await seedBoardRow("conv_in_thread", "ws_1", "thread_mid", "chan_root")
+    await db.conversations.update(["ws_1", "conv_in_thread"], { rootArchived: true })
+    const sealed = { streamId: "thread_mid", archivedAt: "2026-02-01T00:00:00Z" }
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(
+      streamKeys.bootstrap("ws_1", "thread_deep"),
+      makeStreamBootstrap("thread_deep", { archivedAncestor: sealed })
+    )
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("stream:unarchived", {
+      workspaceId: "ws_1",
+      streamId: "thread_mid",
+      stream: makeStream("thread_mid", {
+        type: "thread",
+        parentStreamId: "chan_root",
+        rootStreamId: "chan_root",
+        archivedAt: null,
+      }),
+      threadStreamIds: ["thread_deep"],
+    })
+
+    expect({
+      rootArchived: (await db.conversations.get(["ws_1", "conv_in_thread"]))?.rootArchived,
+      archivedAncestor: queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap("ws_1", "thread_deep"))
+        ?.archivedAncestor,
+    }).toEqual({ rootArchived: true, archivedAncestor: sealed })
+    cleanup()
+  })
 })
 
 describe("unread counter events (absolute payloads, sync phase 2c)", () => {
@@ -2994,10 +3149,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     }
   }
 
-  /**
-   * Fixture: stream_1 has 5 messages, 1 unread (implied read position 4),
-   * 1 mention + 1 activity; stream_2 contributes 1 activity to the total.
-   */
   function fixtureActivity(id: string, streamId: string, activityType: string): Activity {
     return {
       id,
@@ -3017,8 +3168,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
   }
 
   async function seedCounterFixture(queryClient: QueryClient) {
-    // The held set is the source of truth: stream_1 has one unread mention,
-    // stream_2 one unread message. The count fields below are their projection.
     const unreadActivities = [
       fixtureActivity("act_s1", "stream_1", "mention"),
       fixtureActivity("act_s2", "stream_2", "message"),
@@ -3125,8 +3274,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
       lastMessagePreview: preview,
     })
 
-    // The server auto-advances the author's read pointer in the send
-    // transaction, so the prior unread message clears too.
     const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.unreadCounts.stream_1).toBe(0)
 
@@ -3166,7 +3313,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     await seedCounterFixture(queryClient)
     const { emit, cleanup } = register(queryClient)
 
-    // 7 messages now exist; the read position covers 6 of them.
     emit("stream:activity", {
       workspaceId: "ws_1",
       streamId: "stream_1",
@@ -3188,7 +3334,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     expect(bootstrap?.unreadCounts.stream_1).toBe(1)
     expect(bootstrap?.mentionCounts.stream_1 ?? 0).toBe(0)
     expect(bootstrap?.activityCounts.stream_1 ?? 0).toBe(0)
-    // stream_1's rows dropped on read (coupling); stream_2's activity survives.
     expect(bootstrap?.unreadActivityCount).toBe(1)
 
     await vi.waitFor(async () => {
@@ -3274,23 +3419,21 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
         emoji: null,
       },
     }
-    // A duplicate (sync-log replay) must upsert by id, never double-count.
     emit("activity:created", payload)
     emit("activity:created", payload)
 
     let bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
-    // Fixture seeded stream_1 with one mention (act_s1); act_1 adds a second.
-    expect(bootstrap?.mentionCounts.stream_1).toBe(2)
-    expect(bootstrap?.activityCounts.stream_1).toBe(2)
-    expect(bootstrap?.unreadActivityCount).toBe(3) // stream_1: 2, stream_2: 1
+    expect(bootstrap).toMatchObject({
+      mentionCounts: { stream_1: 2 },
+      activityCounts: { stream_1: 2 },
+      unreadActivityCount: 3,
+    })
 
-    // A distinct id adds another held row.
     emit("activity:created", { ...payload, activity: { ...payload.activity, id: "act_2", messageId: "msg_2" } })
     bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))
     expect(bootstrap?.activityCounts.stream_1).toBe(3)
     expect(bootstrap?.unreadActivityCount).toBe(4)
 
-    // A self row is never held (it doesn't count as unread).
     emit("activity:created", {
       ...payload,
       activity: { ...payload.activity, id: "act_self", messageId: "msg_self", isSelf: true },
@@ -3312,8 +3455,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     await seedCounterFixture(queryClient)
     const { emit, cleanup } = register(queryClient)
 
-    // A read performed on another device drops exactly the listed ids;
-    // unknown ids (already dropped, or outside the capped held set) no-op.
     emit("activity:read", {
       workspaceId: "ws_1",
       targetUserId: "member_1",
@@ -3327,7 +3468,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
     expect(bootstrap?.mentionCounts).toEqual({})
     expect(bootstrap?.unreadActivityCount).toBe(1)
 
-    // Duplicate/replayed event is a no-op.
     emit("activity:read", {
       workspaceId: "ws_1",
       targetUserId: "member_1",
@@ -3376,8 +3516,6 @@ describe("unread counter events (absolute payloads, sync phase 2c)", () => {
   })
 
   it("catch-up ordering: a creation replayed after a read settles held (snapshot semantics)", async () => {
-    // A row created after the read (its id absent from the delta) stays unread:
-    // replay applies the read first (unknown-id no-op), then the creation.
     const queryClient = new QueryClient()
     await seedCounterFixture(queryClient)
     const { emit, cleanup } = register(queryClient)
@@ -3423,8 +3561,6 @@ describe("latest ordinal seeding and reconnect merge (sync phase 2c)", () => {
     await db.unreadState.put({
       id: "ws_1",
       workspaceId: "ws_1",
-      // stream_drifted: stale local zero (server says 3 unread). stream_busy:
-      // touched during the fetch window, its local count must survive.
       unreadCounts: { stream_drifted: 0, stream_busy: 5 },
       mentionCounts: {},
       activityCounts: {},
@@ -3448,8 +3584,6 @@ describe("latest ordinal seeding and reconnect merge (sync phase 2c)", () => {
     const row = await db.unreadState.get("ws_1")
     expect(row?.unreadCounts).toEqual({ stream_drifted: 3, stream_busy: 5 })
     expect(row?.latestOrdinals).toEqual({ stream_drifted: 8, stream_busy: 12 })
-    // The returned bootstrap (written to the query cache by callers) carries
-    // the same merged counters as IDB.
     expect(effective.unreadCounts).toEqual({ stream_drifted: 3, stream_busy: 5 })
     expect(effective.messageCounts).toEqual({ stream_drifted: 8, stream_busy: 12 })
   })
@@ -3470,10 +3604,6 @@ describe("latest ordinal seeding and reconnect merge (sync phase 2c)", () => {
       localUnreadState: {
         id: "ws_1",
         workspaceId: "ws_1",
-        // stream_fresh was TOUCHED during the fetch window, so its local pair
-        // wins; stream_stale rides the failed-catch-up branch and keeps its
-        // local unread but has NO local ordinal — its baseline must drop
-        // rather than pair the server ordinal with the local unread.
         unreadCounts: { stream_fresh: 2, stream_stale: 1 },
         mentionCounts: {},
         activityCounts: {},
@@ -3507,8 +3637,6 @@ describe("latest ordinal seeding and reconnect merge (sync phase 2c)", () => {
       localUnreadState: {
         id: "ws_1",
         workspaceId: "ws_1",
-        // stream_held was cleared locally after the server snapshot was taken;
-        // the touched-set must win so the stale snapshot can't reinstate it.
         unreadCounts: { stream_held: 0 },
         mentionCounts: {},
         activityCounts: {},
@@ -3561,7 +3689,7 @@ describe("agent-activity sidebar socket handlers", () => {
     await db.streams.clear()
   })
 
-  it("upserts on started (wrapped outbox shape), resolving the channel root, and removes on the flat session-room completed shape", async () => {
+  it("upserts on started, resolving the channel root, and removes on completed", async () => {
     await putStream("stream_ch", null)
     const queryClient = new QueryClient()
     const { socket, emitAsync } = createTestSocket()
@@ -3575,8 +3703,11 @@ describe("agent-activity sidebar socket handlers", () => {
 
     expect(getAgentActivityForStream("ws_1", "stream_ch").map((s) => s.sessionId)).toEqual(["sess_1"])
 
-    // Flat session-room shape (trace dialog open on the shared socket).
-    await emitAsync("agent_session:completed", { sessionId: "sess_1" })
+    await emitAsync("agent_session:completed", {
+      workspaceId: "ws_1",
+      streamId: "stream_ch",
+      event: { payload: { sessionId: "sess_1" } },
+    })
     expect(getAgentActivityForStream("ws_1", "stream_ch")).toEqual([])
 
     cleanup()
@@ -3622,6 +3753,52 @@ describe("agent-activity sidebar socket handlers", () => {
     cleanup()
   })
 
+  it.each([
+    {
+      event: "agent_session:activity_started",
+      payload: {
+        sessionId: "sess_early",
+        triggerMessageId: "msg_trigger",
+        personaName: "Ariadne",
+        threadStreamId: "stream_thr_missing",
+        parentMessageId: "msg_parent",
+      },
+    },
+    {
+      event: "agent_session:progress",
+      payload: {
+        workspaceId: "ws_1",
+        streamId: "stream_thr_missing",
+        sessionId: "sess_early",
+        triggerMessageId: "msg_trigger",
+        personaName: "Ariadne",
+        stepCount: 1,
+        messageCount: 0,
+        currentStepType: "thinking",
+        parentMessageId: "msg_parent",
+      },
+    },
+  ])(
+    "should light the parent anchor when $event arrives before the thread row is in IDB",
+    async ({ event, payload }) => {
+      const queryClient = new QueryClient()
+      const { socket, emitAsync } = createTestSocket()
+      const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+      await emitAsync(event, payload)
+
+      expect(
+        getAgentActivityForAnchor("ws_1", "msg_parent").map((s) => ({
+          sessionId: s.sessionId,
+          streamId: s.streamId,
+          rootStreamId: s.rootStreamId,
+        }))
+      ).toEqual([{ sessionId: "sess_early", streamId: "stream_thr_missing", rootStreamId: "stream_thr_missing" }])
+
+      cleanup()
+    }
+  )
+
   it("preserves lifecycle order when a terminal event arrives during started root resolution", async () => {
     await putStream("stream_ch", null)
     const queryClient = new QueryClient()
@@ -3666,8 +3843,6 @@ describe("agent-activity sidebar socket handlers", () => {
     })
     expect(getAgentSession("ws_1", "sess_e")).toMatchObject({ substep: "Planning queries…" })
 
-    // Locked session (or a failed open): the helper returns null and the ephemeral
-    // substep is skipped rather than blanking the applied one.
     decrypt.mockResolvedValue(null)
     await emitAsync("agent_session:substep", {
       workspaceId: "ws_1",
@@ -3679,7 +3854,6 @@ describe("agent-activity sidebar socket handlers", () => {
     })
     expect(getAgentSession("ws_1", "sess_e")).toMatchObject({ substep: "Planning queries…" })
 
-    // A redelivery of the older substep (stream room + parent room) is dropped.
     decrypt.mockResolvedValue("Evaluating results…")
     await emitAsync("agent_session:substep", {
       workspaceId: "ws_1",
@@ -3722,7 +3896,6 @@ describe("agent-activity sidebar socket handlers", () => {
       updatedAt: "2026-07-16T00:00:02.000Z",
     })
 
-    // The decrypt is still open; the terminal event must not queue behind it.
     await emitAsync("agent_session:completed", {
       workspaceId: "ws_1",
       streamId: "stream_ch",
@@ -3730,7 +3903,6 @@ describe("agent-activity sidebar socket handlers", () => {
     })
     expect(getAgentSession("ws_1", "sess_slow")).toBeUndefined()
 
-    // The late decrypt lands on a removed session and is a no-op.
     resolveDecrypt("Planning queries…")
     await pending
     await Promise.resolve()
@@ -3741,7 +3913,6 @@ describe("agent-activity sidebar socket handlers", () => {
   })
 })
 
-/** A board row anchored in `streamId` under `rootStreamId`, as the board store writes it. */
 async function seedBoardRow(id: string, workspaceId: string, streamId: string, rootStreamId: string) {
   await db.conversations.put({
     id,
@@ -3805,7 +3976,6 @@ describe("stream:member_removed board cleanup", () => {
       makeStream("thread_t2", { type: "thread", parentStreamId: "thread_t", rootStreamId: "chan_x" }),
       makeStream("thread_other", { type: "thread", parentStreamId: "chan_y", rootStreamId: "chan_y" }),
     ]
-    // Archived rows ride only IndexedDB and `archivedStreams`, never the active streams cache.
     const archived = makeStream("thread_archived", {
       type: "thread",
       parentStreamId: "chan_x",

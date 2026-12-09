@@ -24,9 +24,7 @@ export interface EmojiExtensionOptions {
       onKeyDown: (props: SuggestionKeyDownProps) => boolean
     }
   }
-  /** Look up emoji by shortcode - used for input rule auto-convert */
   toEmoji: (shortcode: string) => string | null
-  /** Full entry by shortcode — a custom emoji inserts as an atom, having no character */
   getEmoji: (shortcode: string) => EmojiEntry | undefined
 }
 
@@ -38,14 +36,6 @@ function emojiContent(entry: EmojiEntry | undefined, emoji: string, marks: MarkJ
     : { type: "text", text: emoji, marks }
 }
 
-/**
- * TipTap extension for :emoji: shortcuts.
- *
- * Features:
- * - Suggestion popup when typing ":" followed by query
- * - Input rule to auto-convert :shortcode: to editable emoji text
- * - Renders legacy emoji atom nodes from older message JSON
- */
 export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
   addStorage() {
     return { popupVisible: false }
@@ -67,8 +57,6 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
     }
   },
 
-  // Match trigger atoms' text-like inline layout; Firefox Android handles
-  // adjacent contenteditable=false inline-block emoji spans poorly.
   renderHTML(props) {
     return withClassName(this.parent!(props), "inline")
   },
@@ -84,9 +72,6 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
   addInputRules() {
     const { toEmoji, getEmoji } = this.options
 
-    // Auto-convert :shortcode: when the closing colon is typed: built-in emoji
-    // become text so mobile browsers delete them natively; a custom emoji has
-    // no character, so it becomes an atom.
     return [
       new InputRule({
         find: /:([a-z0-9_+-]+):$/,
@@ -95,18 +80,14 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
           const emoji = toEmoji(shortcode)
           if (!emoji) return null
 
-          // Suppress inside an unclosed inline-code word (see markdown-guards).
           if (isInBacktickWord(state, range.from)) return null
 
-          // A custom emoji atom reads as `:name:` to the rule, so `word:` typed after it
-          // borrows its closing colon and the range would swallow the atom.
           let spansAtom = false
           state.doc.nodesBetween(range.from, range.to, (node) => {
             if (node.isLeaf && !node.isText) spansAtom = true
           })
           if (spansAtom) return null
 
-          // Preserve marks at the caret so the converted emoji keeps surrounding styling.
           const $from = state.doc.resolve(range.from)
           const { storedMarks } = state
           const currentMarks = storedMarks || $from.marks()
@@ -155,7 +136,6 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
             return false
           }
 
-          // Suppress inside an unclosed inline-code word (see markdown-guards).
           if (currentWordContainsBacktick($from)) {
             return false
           }
@@ -167,7 +147,6 @@ export const EmojiExtension = EmojiNode.extend<EmojiExtensionOptions>({
           const item = props as EmojiEntry
           const liveRange = currentSuggestionRange(EmojiPluginKey, editor, range)
 
-          // Preserve marks at the caret so the inserted emoji keeps surrounding styling.
           const { $from } = editor.state.selection
           const { storedMarks } = editor.state
           const currentMarks = storedMarks || $from.marks()

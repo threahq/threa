@@ -91,7 +91,7 @@ export interface HermesRunsClientOptions {
   baseUrl: string
   apiKey: string
   fetch?: FetchLike
-  /** Injectable for tests; the subscribe retry that covers the admission race. */
+  /** Paces the subscribe retry that covers the admission race. */
   sleep?: (ms: number) => Promise<void>
 }
 
@@ -252,11 +252,7 @@ export class HermesRunsClient {
     }
   }
 
-  /**
-   * The events SSE stream. Hermes admits a subscribe slightly before the run is
-   * registered, but not always in time: a `run_not_found` right after admission
-   * is the race, not a missing run, so it is retried before it becomes an error.
-   */
+  /** A `run_not_found` right after admission is a registration race, so it is retried before it throws. */
   async *streamEvents(runId: string, signal?: AbortSignal): AsyncIterable<HermesRunEvent> {
     let response: Response | undefined
     for (let attempt = 1; attempt <= SUBSCRIBE_ATTEMPTS; attempt += 1) {
@@ -307,9 +303,7 @@ async function toApiError(response: Response): Promise<HermesApiError> {
     const parsed = JSON.parse(body) as { error?: { code?: unknown; message?: unknown } }
     code = str(parsed.error?.code)
     message = str(parsed.error?.message) ?? message
-  } catch {
-    // A non-JSON body is kept verbatim on `body`.
-  }
+  } catch {}
   return new HermesApiError(message, {
     status: response.status,
     ...(code === undefined ? {} : { code }),
@@ -317,11 +311,7 @@ async function toApiError(response: Response): Promise<HermesApiError> {
   })
 }
 
-/**
- * Hermes frames are `data: <json>\n\n` with no `event:` line; `:` comment lines
- * are keepalives and the end-of-stream marker. Chunk boundaries fall anywhere,
- * so lines are assembled from a carry buffer rather than per chunk.
- */
+/** Parses Hermes `data: <json>\n\n` frames; `:` comment lines are keepalives, except the end-of-stream marker. */
 export async function* parseSseEvents(body: ReadableStream<Uint8Array>): AsyncIterable<HermesRunEvent> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
@@ -335,9 +325,7 @@ export async function* parseSseEvents(body: ReadableStream<Uint8Array>): AsyncIt
     try {
       const parsed = JSON.parse(raw) as unknown
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as HermesRunEvent
-    } catch {
-      // A frame we cannot parse is dropped; the run's own terminal event still governs.
-    }
+    } catch {}
     return undefined
   }
 

@@ -19,7 +19,6 @@ describe("EvalConfigResolver", () => {
     const config = await resolver.resolve(COMPONENT_PATHS.BOUNDARY_EXTRACTION)
     expect(config.modelId).toBe("openrouter:anthropic/claude-haiku-4.5")
     expect(config.temperature).toBe(0.1)
-    // systemPrompt should still come from base
     expect(config.systemPrompt).toBeDefined()
   })
 })

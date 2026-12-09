@@ -30,9 +30,6 @@ const AlertDialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(({ className, ...props }, ref) => (
   <AlertDialogPortal>
-    {/* Content is nested inside Overlay so react-remove-scroll tracks the full
-        React tree including portalled children like Popover.
-        See: https://github.com/radix-ui/primitives/issues/1159 */}
     <AlertDialogOverlay>
       <AlertDialogPrimitive.Content
         ref={ref}

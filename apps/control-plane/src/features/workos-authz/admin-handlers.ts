@@ -51,9 +51,6 @@ function requireParam(value: string | undefined, name: string): string {
   return value
 }
 
-// `isPlatformAdmin` is hard-coded `false` here: the platform-admin bypass is
-// only reachable via the backoffice surface, which gates on
-// `requirePlatformAdmin`.
 export function createInternalAuthzAdminHandlers({ pool, adminService }: Dependencies) {
   return {
     async changeRole(req: Request, res: Response): Promise<void> {
@@ -93,9 +90,6 @@ export function createInternalAuthzAdminHandlers({ pool, adminService }: Depende
   }
 }
 
-// Platform admin is set true here, but the admin service still applies
-// last-owner / self-demote guards so a platform admin can't orphan a
-// workspace.
 export function createBackofficeAuthzAdminHandlers({ pool, adminService }: Dependencies) {
   return {
     async assignMember(req: Request, res: Response): Promise<void> {

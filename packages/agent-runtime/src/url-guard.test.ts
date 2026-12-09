@@ -18,7 +18,6 @@ describe("url-guard", () => {
     dnsResolve6Spy.mockRestore()
   })
 
-  /** Answers each URL from `routes` and records every request made. */
   function routeFetch(routes: Record<string, () => Response>): string[] {
     const requested: string[] = []
     globalThis.fetch = mock((url: string) => {

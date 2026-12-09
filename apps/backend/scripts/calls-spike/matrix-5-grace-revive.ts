@@ -1,16 +1,3 @@
-/**
- * Matrix 5 — empty-grace + revive + sweep correctness.
- *
- * Last participant leaves ⇒ call enters `empty_grace` (reason `completed`). A join
- * during grace revives it to `active`; the grace sweeper must NOT end a revived
- * call (join-vs-reap write-skew guard). When grace genuinely expires, the sweeper
- * ends the call with the reason recorded at grace entry.
- *
- * Service-driven against real Postgres (no backend instance): the grace/revive
- * transitions and the sweep are exactly the production `CallService` code paths.
- * Knob: CALLS_SPIKE_DB_URL.
- */
-
 import {
   preflight,
   makePool,
@@ -42,11 +29,9 @@ async function run() {
     wsId = ctx.workspaceId
     const [a, b] = ctx.users
 
-    // A starts + is joined with a leased endpoint.
     const start = await svc.startCall({ workspaceId: wsId, streamId: ctx.streamId, userId: a.id, mode: "audio_only" })
     const callId = start.call.id
 
-    // A leaves (its only endpoint) ⇒ last leave ⇒ empty_grace(completed).
     await svc.leaveCall({ workspaceId: wsId, callId, userId: a.id, endpointId: start.endpoint.id })
     const afterLeave = await callRow(pool, callId)
     checks.push({
@@ -55,7 +40,6 @@ async function run() {
       detail: `status=${afterLeave?.status} reason=${afterLeave?.ended_reason}`,
     })
 
-    // B joins DURING grace ⇒ revive to active, grace cleared.
     const join = await svc.joinCall({ workspaceId: wsId, callId, userId: b.id })
     const afterRevive = await callRow(pool, callId)
     checks.push({
@@ -64,8 +48,7 @@ async function run() {
       detail: `status=${afterRevive?.status} reason=${afterRevive?.ended_reason}`,
     })
 
-    // Sweeper must NOT end a revived (active) call — even though we push "time" forward.
-    await fastForwardGrace(pool, callId) // no-op on an active row (grace_deadline is null), belt-and-suspenders
+    await fastForwardGrace(pool, callId)
     const ended1 = await svc.endGraceExpiredCalls(new Date())
     const afterSweep = await callRow(pool, callId)
     const joinedNow = await countJoinedParticipants(pool, callId)
@@ -75,7 +58,6 @@ async function run() {
       detail: `status=${afterSweep?.status} sweptEnded=${ended1.ended} joined=${joinedNow}`,
     })
 
-    // B leaves ⇒ empty_grace again; fast-forward the deadline; sweep ends it.
     await svc.leaveCall({ workspaceId: wsId, callId, userId: b.id, endpointId: join.endpoint.id })
     const afterSecondLeave = await callRow(pool, callId)
     await fastForwardGrace(pool, callId)

@@ -32,7 +32,6 @@ export type BackfillDisposition =
   | "refused unsafe id"
 
 export interface BackfillOutcome {
-  /** The canonical worktree: the key every store agrees on. */
   subject: string
   disposition: BackfillDisposition
   detail?: string
@@ -49,7 +48,6 @@ export interface BackfillDeps {
   write: (record: MintedIdentity) => WriteMintedIdentityResult
   now: () => Date
   log: (message: string) => void
-  /** The profile these rows were spawned under, from their recorded command. */
   profileFor: (rows: ManagedAgent[]) => Profile | undefined
 }
 
@@ -75,14 +73,11 @@ interface Evidence {
   attestor: Attestor
   runtimeSessionId: string
   instanceId?: string
-  /** Set only by the launch attestor: the live process this evidence came from. */
   panePid?: number
 }
 
-/** ledger over launch over inventory: the inventory row is immutable per launch and stale by construction. */
 const ATTESTOR_RANK: Attestor[] = ["ledger", "launch", "inventory"]
 
-/** Memoized including the throw: `listLocalTmuxPanes` raises when there is no tmux server, and every subject must see that same answer. */
 function once<T>(read: () => T): () => T {
   let value: T
   let thrown: unknown
@@ -101,13 +96,6 @@ function once<T>(read: () => T): () => T {
   }
 }
 
-/**
- * The profile a row was spawned under, read back off its recorded command.
- *
- * Best-effort by design: a profile that has since been renamed away must not
- * make the backfill die, and no profile is a truthful answer — it resolves to
- * the built-in default, which is what a row with no `--profile` had anyway.
- */
 export function recordedProfile(rows: ManagedAgent[]): Profile | undefined {
   for (const row of rows) {
     const at = row.command.indexOf("--profile")
@@ -140,8 +128,6 @@ function launchEvidence(worktree: string, deps: BackfillDeps): Evidence[] {
   try {
     panes = deps.panes()
   } catch {
-    // No tmux server is the ordinary state on a cold boot. A missing rung is a
-    // missing rung, never a corroboration: the subject falls to single source.
     return []
   }
   const evidence: Evidence[] = []
@@ -167,8 +153,6 @@ function decide(
   claimed: Map<string, string>
 ): BackfillOutcome {
   const records = deps.identities()
-  // The backfill records Claude identities, so only the Claude namespace can
-  // corroborate or contradict it; a coexisting Pi's record is neither.
   const recorded = identityRecordsFor(worktree, records, deps.canonicalPath, "claude-code-channel")
   const attested = attestedRuntimes(deps.links(), deps.canonicalPath)
 
@@ -219,8 +203,6 @@ function decide(
     ...attested.map((entry) => entry.runtimeSessionId),
     ...ids,
   ])
-  // A live Claude whose own launch declares the identity being recorded is not
-  // an unidentified occupant — it is the session this evidence came from.
   const accounted = new Set(
     evidence.filter((item) => item.panePid !== undefined && ids.has(item.runtimeSessionId)).map((item) => item.panePid!)
   )
@@ -240,9 +222,6 @@ function decide(
     }
   }
 
-  // Decided BEFORE the write, and against ids claimed earlier in this same pass,
-  // so a dry run reaches the identical branch. Leaving it to the write's EEXIST
-  // reports `recorded` in a preview that then refuses.
   const priorWorktree =
     claimed.get(winner.runtimeSessionId) ??
     records.find((record) => record.runtimeSessionId === winner.runtimeSessionId)?.worktree
@@ -255,11 +234,6 @@ function decide(
   }
   claimed.set(winner.runtimeSessionId, worktree)
 
-  // Carried forward from the row's own spawn command. A reap deletes the
-  // snapshot with the worktree, so a directory that comes back through an
-  // unarchive is re-recorded here — and without this it is re-recorded with NO
-  // profile, which resolves to the built-in default and silently stops running
-  // the teardown the operator declared.
   const profile = deps.profileFor(rows)
 
   if (dryRun) {
@@ -290,30 +264,9 @@ function decide(
   return { subject: worktree, disposition: "refused unsafe id", detail: written.reason }
 }
 
-/**
- * Write down the identity every store already agrees on, so a session stops
- * depending on `deriveClaudeRuntimeIdentity` — which hashes `os.hostname()` and
- * changes with the wifi network.
- *
- * Two independent sources must agree before anything is written: a lone
- * inventory row is reported as `refused single source`, never recorded. Every
- * subject appears in the returned list with a disposition — a refusal is a
- * reported reason, never a skipped iteration, because a backfill that silently
- * does nothing looks exactly like one that worked (INV-11).
- *
- * The identity store is the only write target. The reaper reads `links/`, so a
- * link record minted here is how a backfill bug becomes a deleted worktree.
- */
 export function backfillIdentities(deps: BackfillDeps, dryRun: boolean): BackfillOutcome[] {
-  // Read once per pass, not once per subject. Nothing in this pass writes a link
-  // record or a pane, and at fleet scale the per-subject reads meant one `tmux
-  // list-panes` per subject in `launchEvidence` and a second inside the veto —
-  // all of it while the startup path holds the shared lock. `identities` stays
-  // per-subject: the wet run's own writes have to be visible to later subjects.
   const passDeps: BackfillDeps = { ...deps, links: once(deps.links), panes: once(deps.panes) }
   const subjects = subjectsOf(deps.inventory(), deps.canonicalPath)
-  // Ids claimed earlier in THIS pass: without it a dry run and a wet run diverge
-  // whenever two subjects resolve to one id.
   const claimed = new Map<string, string>()
   return [...subjects].map(([worktree, rows]) => decide(worktree, rows, passDeps, dryRun, claimed))
 }

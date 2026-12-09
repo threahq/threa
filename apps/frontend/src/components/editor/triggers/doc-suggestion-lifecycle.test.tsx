@@ -17,7 +17,6 @@ const workspaceId = "ws_doc_suggestion_lifecycle"
 let editor: Editor | null = null
 let suggestionConfig: ReturnType<typeof useDocSuggestion>["suggestionConfig"] | null = null
 
-// focus() scrolls the selection into view on the next frame, which replaces editor.state.
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 function Harness() {

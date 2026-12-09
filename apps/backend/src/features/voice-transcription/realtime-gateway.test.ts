@@ -159,14 +159,11 @@ describe("registerVoiceGateway voice:start", () => {
     expect(transcription.open).toHaveBeenCalledWith({
       model: "elevenlabs:scribe-v2-realtime",
       language: undefined,
-      // No user steering words → the baked-in product terms still bias the model.
       vocabulary: ["Threa", "Ariadne"],
     })
 
     upstream.fireDelta({ text: "hi", isFinal: true })
     upstream.fireError({ code: "INPUT_ERROR", message: "bad audio" })
-    // The error emit awaits the polish drain (microtask) before propagating,
-    // even when polish is off, so wait one tick before asserting.
     await new Promise((r) => setTimeout(r, 0))
 
     expect(socket.emitted).toContainEqual({
@@ -183,7 +180,6 @@ describe("registerVoiceGateway voice:start", () => {
     const seenSteering: Array<string[] | undefined> = []
     const { socket, upstream, transcription } = setup({
       voicePolishLevel: "opinionated",
-      // "Ariadne" duplicates a baked-in term (case-insensitively) and must collapse.
       voiceSteeringWords: ["ariadne", "Langfuse"],
       polishTranscript: async (args) => {
         seenSteering.push(args.steeringTerms)
@@ -347,8 +343,6 @@ describe("registerVoiceGateway lifecycle", () => {
       mock(() => {})
     ) as Promise<void>
     await finalStarted
-    // A provider may deliver this after its flush timeout has already resolved.
-    // The promoted interim is now the terminal source of truth.
     upstream.fireDelta({ text: "the visible tail", isFinal: true })
     resolveFinal("The visible tail.")
 
@@ -495,7 +489,6 @@ describe("registerVoiceGateway polish", () => {
     )
 
     upstream.fireDelta({ text: "hello world", isFinal: true })
-    // Polish resolves async; flush queued microtasks.
     await new Promise((r) => setTimeout(r, 0))
 
     expect(polishTranscript).toHaveBeenCalledTimes(1)
@@ -534,15 +527,12 @@ describe("registerVoiceGateway polish", () => {
     )
 
     upstream.fireDelta({ text: "hello world", isFinal: true })
-    // Polish is now in flight (hung on the unresolved promise above).
     await Promise.resolve()
     upstream.fireError({ code: "UPSTREAM_CLOSED", message: "10s ElevenLabs disconnect" })
 
-    // The error must not have shipped yet — polish hasn't resolved.
     await Promise.resolve()
     expect(socket.emitted.find((e) => e.event === "voice:transcription:error")).toBeDefined()
 
-    // Resolve the polish. The drain awaits it, then emits the error.
     resolvePolish!()
     await new Promise((r) => setTimeout(r, 0))
     await new Promise((r) => setTimeout(r, 0))
@@ -554,10 +544,6 @@ describe("registerVoiceGateway polish", () => {
   })
 
   it("promotes the pending interim to a synthetic polished final when the upstream errors before committing it", async () => {
-    // ElevenLabs' spurious "insufficient funds" close fires before
-    // committed_transcript lands, so the speech since the last commit lives
-    // only as interim text. Without promotion the client's flushInterim
-    // would land that text in the editor as raw, unpolished words.
     const { socket, upstream, polishTranscript } = setup({ voicePolishLevel: "opinionated" })
     await socket.trigger(
       "voice:start",
@@ -569,8 +555,6 @@ describe("registerVoiceGateway polish", () => {
     upstream.fireDelta({ text: "let me start at nine no sorry eight", isFinal: false })
     upstream.fireError({ code: "UPSTREAM_CLOSED", message: "10s ElevenLabs disconnect" })
 
-    // Two micro-ticks: one for the polish promise to resolve, one for the
-    // drain .then() to run after it.
     await new Promise((r) => setTimeout(r, 0))
     await new Promise((r) => setTimeout(r, 0))
 

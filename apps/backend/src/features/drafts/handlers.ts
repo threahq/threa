@@ -14,12 +14,6 @@ const commandSchema = z.object({
   clientActionId: z.string().nullable(),
 })
 
-// PUT body. `expectedVersion` is the version the edit was based on (0 when the
-// client has never seen a server confirmation). `writeId` is the per-push
-// idempotency key. Exactly one content shape: plaintext (`contentJson`) or the
-// E2E `ciphertext` triple — never both, which would be ambiguous.
-// Write ids are client-minted (`write_{ts}_{rand}`, ~30 chars); the length cap
-// keeps arbitrary payloads out of the tombstone's persisted JSONB.
 const writeIdSchema = z.string().min(1).max(128)
 
 const upsertSchema = z
@@ -28,8 +22,6 @@ const upsertSchema = z
     rootStreamId: z.string().min(1).nullable().optional(),
     expectedVersion: z.number().int().min(0),
     writeId: writeIdSchema,
-    // The device's superseded write lineage (bounded — the client caps the
-    // chain; the schema bound is a defensive backstop, not a protocol limit).
     priorWriteIds: z.array(writeIdSchema).max(64).optional(),
     clientUpdatedAt: z.string().datetime(),
     contentJson: contentJsonSchema.nullable().optional(),
@@ -39,9 +31,6 @@ const upsertSchema = z
     ciphertext: z.string().min(1).nullable().optional(),
     envelope: z.unknown().optional(),
     e2eVersion: z.number().int().nullable().optional(),
-    // Absent means PRESERVE: a client that predates this field (or a stale PWA
-    // bundle) must not erase a stash set elsewhere with its next autosave. New
-    // clients always send the value — explicit null clears, a timestamp sets.
     stashedAt: z.string().datetime().nullable().optional(),
   })
   .refine((d) => !(d.contentJson && d.ciphertext), {
@@ -53,13 +42,10 @@ const resolveSchema = z.object({
   supersededWriteIds: z.array(writeIdSchema).max(64).optional(),
 })
 
-// DELETE body is optional (legacy clients send none); when present it carries
-// the discarding device's in-flight write ids for the tombstone.
 const deleteSchema = z.object({
   supersededWriteIds: z.array(writeIdSchema).max(64).optional(),
 })
 
-/** undefined = absent on the wire (preserve), null = clear, string = set. */
 function parseStashedAt(value: string | null | undefined): Date | null | undefined {
   if (value === undefined) return undefined
   return value ? new Date(value) : null
@@ -90,8 +76,6 @@ export function createDraftsHandlers({ draftsService }: Dependencies) {
       }
       const data = parsed.data
 
-      // Markdown moves with the JSON: derive it at the boundary (INV-58) when the
-      // draft is plaintext; E2E drafts carry no plaintext to derive from.
       const contentJson = data.contentJson ?? null
       const result = await draftsService.upsert({
         workspaceId,

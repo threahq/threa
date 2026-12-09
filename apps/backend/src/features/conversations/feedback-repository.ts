@@ -5,20 +5,11 @@ export interface InsertConversationFeedbackParams {
   workspaceId: string
   streamId: string
   messageId: string
-  /** Null when the message had no primary conversation at correction time. */
   fromConversationId: string | null
   toConversationId: string
   userId: string
 }
 
-/**
- * Durable record of user corrections to conversation membership. Write-only
- * from the product surface; read offline (scripts/analyze-conversation-
- * boundaries.ts and future extractor evals) as ground truth for where the
- * boundary extractor drew the wrong line. Not every row is an error: a row whose
- * `from_conversation_id` equals its `to_conversation_id` is written by
- * `settleMessage` and means the user CONFIRMED the placement.
- */
 export const ConversationFeedbackRepository = {
   async insert(db: Querier, params: InsertConversationFeedbackParams): Promise<void> {
     await db.query(sql`
@@ -38,11 +29,6 @@ export const ConversationFeedbackRepository = {
     `)
   },
 
-  /**
-   * Batch variant (INV-56): one multi-row insert for a correction that moves
-   * several messages at once (the thread-split flow records a feedback row per
-   * moved message). `from_conversation_id` may be null per row.
-   */
   async insertMany(db: Querier, rows: InsertConversationFeedbackParams[]): Promise<void> {
     if (rows.length === 0) return
     await db.query(sql`

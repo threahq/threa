@@ -1,10 +1,4 @@
--- =============================================================================
--- Reactions Table: Separate table to fix race condition in JSONB updates
--- =============================================================================
 
--- -----------------------------------------------------------------------------
--- Reactions: Normalized storage for message reactions
--- -----------------------------------------------------------------------------
 CREATE TABLE reactions (
     message_id TEXT NOT NULL,
     user_id TEXT NOT NULL,
@@ -15,9 +9,6 @@ CREATE TABLE reactions (
 
 CREATE INDEX idx_reactions_message ON reactions (message_id);
 
--- -----------------------------------------------------------------------------
--- Migrate existing data from messages.reactions JSONB
--- -----------------------------------------------------------------------------
 INSERT INTO reactions (message_id, user_id, emoji, created_at)
 SELECT
     m.id as message_id,
@@ -30,9 +21,3 @@ FROM messages m,
 WHERE m.reactions IS NOT NULL AND m.reactions != '{}'::jsonb
 ON CONFLICT DO NOTHING;
 
--- -----------------------------------------------------------------------------
--- Remove reactions column from messages (keep as computed for now)
--- We'll remove this in a future migration after verifying the change works
--- -----------------------------------------------------------------------------
--- For now, we keep the column but it's no longer the source of truth.
--- The repository will aggregate from the reactions table.

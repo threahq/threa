@@ -1,13 +1,3 @@
-/**
- * Archiving writes one row; every stream nested beneath it inherits the seal
- * on read, down any depth of `parent_stream_id`, and releases the moment the
- * ancestor is unarchived. Chain under test:
- *
- *   A (channel) > B > C > D          B is archived in most cases
- *   A > E                            sibling that never seals
- *   A > F (archived itself) > G      an own-archived branch the cascade stops at
- */
-
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
@@ -126,8 +116,6 @@ describe("thread archival chain", () => {
     )
     await pool.query("DELETE FROM streams WHERE workspace_id = $1 AND id <> $2", [workspace, ids.A])
     await pool.query("UPDATE streams SET archived_at = NULL WHERE id = $1", [ids.A])
-    // The preloaded server's outbox handler can still be ending session links for
-    // the previous test's archive cascade; fresh ids keep it off this test's rows.
     for (const key of ["B", "C", "D", "E", "F", "G"] as const) ids[key] = streamId()
     await insertThread(ids.B, ids.A, author)
     await insertThread(ids.C, ids.B, author)

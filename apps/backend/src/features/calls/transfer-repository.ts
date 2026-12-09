@@ -242,8 +242,9 @@ export const CallTransferRepository = {
   },
   async listExpired(db: Querier, now: Date): Promise<CallTransportTransferRow[]> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- transfer-deadline sweep covers every workspace
-      composeSql`SELECT ${transferColumnsSql} FROM call_transport_transfers
+      composeSql`
+        -- threa:cross-workspace call_transport_transfers -- transfer-deadline sweep covers every workspace
+        SELECT ${transferColumnsSql} FROM call_transport_transfers
       WHERE ${expiredTransfer(now)} ORDER BY call_id, generation`
     )
     return result.rows.map(transfer)

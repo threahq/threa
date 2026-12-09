@@ -27,14 +27,10 @@ function configError(message: string): UsageError {
 
 /** The file named by MEMORY_CONFIG, else `~/.threa/memory.json`. */
 export function memoryConfigPath(env: NodeJS.ProcessEnv = process.env): string {
-  // env.HOME first: Bun's homedir() ignores a runtime HOME override.
   return env.MEMORY_CONFIG || join(env.HOME ?? homedir(), ".threa", "memory.json")
 }
 
-/**
- * Writes the config file, replacing any existing one: a new directory 0700, the file 0600, through a temp file and a
- * rename so a reader never sees a partial file. Returns the path written.
- */
+/** Atomically replaces the config file (directory 0700, file 0600) and returns its path. */
 export function writeMemoryConfig(config: MemoryConfig, env: NodeJS.ProcessEnv = process.env): string {
   const path = memoryConfigPath(env)
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -49,7 +45,6 @@ export function writeMemoryConfig(config: MemoryConfig, env: NodeJS.ProcessEnv =
   return path
 }
 
-/** Reads the config file and its mode; a missing default file is empty, a missing MEMORY_CONFIG file is refused. */
 function readMemoryConfigFile(path: string, explicit: boolean): { values: Partial<MemoryConfig>; mode: number } {
   let mode: number
   try {
@@ -115,7 +110,6 @@ export function loadMemoryConfig(
     else missing.push(name)
   }
   if (missing.length > 0) throw configError(`Missing required config: ${missing.join(", ")}.`)
-  // Windows reports every file as 0o666 and chmod cannot narrow it.
   if (fromFile && platform !== "win32" && (fromFile.mode & 0o077) !== 0) {
     throw configError(
       `Config file ${path} holds an API key and is readable by other users (mode ${(fromFile.mode & 0o777).toString(8)}). ` +

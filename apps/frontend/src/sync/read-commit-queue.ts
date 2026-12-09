@@ -10,11 +10,6 @@ export const READ_COMMIT_RETRY_MS = 1_000
 export const READ_COMMIT_MAX_RETRIES = 3
 export const READ_COMMIT_PARKED_RETRY_MS = 30_000
 
-/**
- * Resolves with whether the server actually moved the frontier. `applied:
- * false` is a clean no-op (the server ignored the read pointer), not a failure:
- * the frontier stays uncommitted so the same mark can be reported again.
- */
 export interface ReadCommitOutcome {
   applied: boolean
 }
@@ -38,12 +33,6 @@ interface ExplicitUnread {
   postOperationPointerChanged: boolean
 }
 
-/**
- * Workspace-scoped owner of outbound read commits. A mark becomes committed
- * only after the request and its local reconciliation succeed. Failed requests
- * retry here rather than depending on a React render to report the same
- * frontier again.
- */
 export class ReadCommitQueue {
   readonly commitRef: { current: CommitRead }
   private readonly debounceMs: number
@@ -112,10 +101,6 @@ export class ReadCommitQueue {
     this.committed.delete(streamId)
   }
 
-  /**
-   * Serialize an explicit unread behind any older read request, then hold new
-   * read reports until the operation's locally reconciled pointer is observed.
-   */
   async runExplicitUnread(
     streamId: string,
     initialReadEventId: string | null | undefined,
@@ -200,8 +185,6 @@ export class ReadCommitQueue {
         operation = Promise.reject(error)
       }
       const outcome = await operation
-      // A no-op commit is clean but NOT committed: recording it would let dedup
-      // block re-reporting a frontier the server never took.
       if (outcome.applied) this.committed.set(streamId, { lastEventId: mark.lastEventId, partial: mark.partial })
       this.failed.delete(streamId)
     } catch {

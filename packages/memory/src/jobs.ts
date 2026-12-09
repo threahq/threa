@@ -15,7 +15,7 @@ export const memoryCronSchedules = [
 ] as const
 
 export interface MemoBatchCheckJobData {
-  workspaceId: string // Use "system" for system-wide cron job
+  workspaceId: string
 }
 
 export interface MemoBatchProcessJobData {
@@ -30,14 +30,9 @@ export interface BoundaryExtractionJobData {
 }
 
 export interface ConversationStalenessSweepJobData {
-  workspaceId: string // Use "system" for system-wide cron job
+  workspaceId: string
 }
 
-/**
- * Embed a conversation's topic summary, summary and opening message so it can
- * be found as a search unit of its own. Idempotent: the worker skips when the
- * embedded text's hash is unchanged.
- */
 export interface ConversationEmbeddingJobData {
   conversationId: string
   workspaceId: string
@@ -48,7 +43,6 @@ export interface MessageEmbeddingJobData {
   workspaceId: string
 }
 
-/** The jobs memory enqueues and handles. A host's job map extends this one. */
 export interface MemoryJobDataMap {
   [MemoryJobQueues.BOUNDARY_EXTRACT]: BoundaryExtractionJobData
   [MemoryJobQueues.CONVERSATION_STALENESS_SWEEP]: ConversationStalenessSweepJobData

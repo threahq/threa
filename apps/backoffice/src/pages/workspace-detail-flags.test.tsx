@@ -9,9 +9,6 @@ import type { WorkspaceFeatureFlags, WorkspaceMember } from "@/api/backoffice"
 const WORKSPACE_ID = "ws_abc"
 const MEMBER_ID = "workos_user_1"
 
-// A flag whose explicit default is NOT its first declared value — the case the
-// backoffice reconstructed wrongly as values[0] before the wire type carried
-// `default` (chunk-5 `calls` is exactly this shape).
 function callsFlags(overrides: WorkspaceFeatureFlags["overrides"] = []): WorkspaceFeatureFlags {
   return {
     flags: [{ key: "calls", values: ["off", "on"], default: "on", scopes: ["workspace", "user"] }],

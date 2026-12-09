@@ -34,8 +34,6 @@ describe("rebinding a bot runtime session to a new instance", () => {
       linkedBy: author,
     })
 
-    // The connector reconnects under a fresh instance id and advertises its
-    // own capability set in bot:hello before it rebinds the link.
     await BotRuntimeInstanceRepository.upsertPresence(pool, {
       id: botRuntimeInstanceId(),
       workspaceId: workspace,

@@ -44,29 +44,19 @@ export interface SidebarActionItem {
   id: string
   label: string
   icon: ComponentType<{ className?: string }>
-  /** Emoji glyph rendered in place of `icon` (e.g. the user's current status). */
   emoji?: string | null
-  /** Optional muted second line under the label (e.g. "Clears in 2 hours"). */
   description?: string | null
   href?: string
-  /** Render `href` as a plain anchor opening in a new tab (cross-origin destinations). */
   external?: boolean
   onSelect?: () => void | Promise<void>
   variant?: "default" | "destructive"
   separatorBefore?: boolean
-  /** Trailing checkmark — for entries that pick one of a set (theme, sort order). */
   checked?: boolean
-  /**
-   * Collapses adjacent same-`groupId` entries into one split row: the first is
-   * the row itself, the rest sit behind its chevron (a sub-menu on desktop, a
-   * dropdown on touch). Same grouping helper the message action menus use.
-   */
   groupId?: string
 }
 
 const BROWSE_LABELS = { all: "Browse streams", scratchpads: "Browse scratchpads" } as const
 
-/** The stream explorer entry every sidebar menu carries, so the explorer is one right-click away. */
 export function browseStreamsAction(
   workspaceId: string,
   onSelect: () => void,
@@ -81,7 +71,6 @@ export function browseStreamsAction(
   }
 }
 
-/** Opens the explorer's Threads tab narrowed to this stream's threads. */
 export function streamThreadsAction(workspaceId: string, streamId: string, onSelect: () => void): SidebarActionItem {
   return {
     id: "stream-threads",
@@ -102,15 +91,12 @@ type SidebarMenuTrigger = ComponentProps<typeof LazyDropdownMenu>["trigger"]
 
 interface SidebarActionMenuProps {
   actions: SidebarActionItem[]
-  /** Must forward props and a ref to its DOM node, as `DropdownMenuTrigger asChild` requires. */
   trigger?: SidebarMenuTrigger
   ariaLabel?: string
   align?: ComponentProps<typeof DropdownMenuContent>["align"]
   side?: ComponentProps<typeof DropdownMenuContent>["side"]
   contentClassName?: string
-  /** Non-item node rendered at the top of the menu (e.g. an identity/status card). */
   header?: ReactNode
-  /** Controlled open state — omit for Radix's uncontrolled behavior. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
@@ -175,8 +161,6 @@ function SidebarActionMenuRow({
   const isDestructive = action.variant === "destructive"
   const content = <SidebarActionContent action={action} iconClassName="mr-2 h-4 w-4" />
   const itemClassName = cn(isDestructive && "text-destructive focus:text-destructive", className)
-  // A `checked` entry picks one of a set, so the trailing glyph needs a state a
-  // screen reader can read, not just a rendered checkmark.
   const checkedProps =
     action.checked === undefined ? {} : { role: "menuitemradio" as const, "aria-checked": action.checked }
   const run = () => {
@@ -212,11 +196,6 @@ function SidebarActionMenuRow({
   return item
 }
 
-/**
- * A split row: the group's first entry is the row itself, the rest sit behind a
- * chevron sub-menu. Mirrors the message action menu's split-button rows, over
- * this menu's own item type.
- */
 function SidebarActionMenuGroup({ members }: { members: SidebarActionItem[] }) {
   const [primary, ...rest] = members
   return (
@@ -242,7 +221,6 @@ function SidebarActionMenuGroup({ members }: { members: SidebarActionItem[] }) {
   )
 }
 
-/** Holds `close` registered with the sidebar while `open`, so a sidebar close dismisses the menu. */
 function useSidebarMenu(open: boolean, close: () => void) {
   const registerOpenMenu = useOptionalSidebarControls()?.registerOpenMenu
   const closeRef = useRef(close)
@@ -256,18 +234,10 @@ function useSidebarMenu(open: boolean, close: () => void) {
 interface SidebarDropdownMenuProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** Must forward props and a ref to its DOM node, as `DropdownMenuTrigger asChild` requires. */
   trigger: SidebarMenuTrigger
-  /** The `DropdownMenuContent`. */
   children: ReactNode
 }
 
-/**
- * The dropdown root for every menu inside the sidebar: registers itself while
- * open so closing the sidebar (swipe, shortcut, backdrop) closes the menu too.
- * The sidebar re-renders on every incoming message, so a menu mounts its Radix
- * root only once it is first used.
- */
 export function SidebarDropdownMenu({ open, onOpenChange, trigger, children }: SidebarDropdownMenuProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const isOpen = open ?? uncontrolledOpen
@@ -301,9 +271,6 @@ export function SidebarActionMenu({
     <Button
       variant="ghost"
       size="icon"
-      // Hidden on touch (long-press + right-click cover it there); mouse hover/
-      // focus/open reveal via reveal-actions-hover-only. The host is the row's
-      // `group relative` wrapper in stream-item / scratchpad-item.
       className="reveal-actions-hover-only absolute right-1 top-1 flex h-6 w-6"
       aria-label={ariaLabel}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
@@ -321,9 +288,6 @@ export function SidebarActionMenu({
         side={side}
         align={align}
         className={cn("w-40", contentClassName)}
-        // Runs once the exit animation ends. An action that already moved focus
-        // (a new draft's composer) keeps it; the trigger only catches focus the
-        // closing menu would otherwise drop.
         onCloseAutoFocus={(event) => {
           const active = document.activeElement
           if (active && active !== document.body) event.preventDefault()
@@ -400,30 +364,12 @@ function SidebarActionContextMenuEntry({ action }: { action: SidebarActionItem }
 interface SidebarActionContextMenuProps {
   actions: SidebarActionItem[]
   children: ReactNode
-  /**
-   * Suppress the right-click menu. Used on mobile, where a long-press already
-   * opens the {@link SidebarActionDrawer} — Radix's context menu would otherwise
-   * hijack the same long-press gesture.
-   */
   disabled?: boolean
-  /**
-   * The row's focusable element (its `<Link>`). On close Radix would otherwise
-   * restore focus to the trigger — here a non-focusable wrapper `<div>` — which
-   * drops focus to `<body>`. Returning it to the row keeps keyboard navigation
-   * where the user left it.
-   */
   focusRef?: RefObject<HTMLElement | null>
 }
 
-/**
- * Wraps a sidebar row so a desktop right-click opens the same actions exposed by
- * the hover "…" {@link SidebarActionMenu}. Both menus render the same
- * `SidebarActionItem[]`, so they never drift. Renders `children` untouched when
- * there are no actions or the menu is disabled.
- */
 export function SidebarActionContextMenu({ actions, children, disabled, focusRef }: SidebarActionContextMenuProps) {
   const [open, setOpen] = useState(false)
-  // Radix ContextMenu has no controlled `open`; remounting the root is the only way to close it from outside.
   const [mountKey, setMountKey] = useState(0)
   useSidebarMenu(open, () => {
     setOpen(false)
@@ -460,7 +406,6 @@ interface SidebarActionDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   actions: SidebarActionItem[]
-  /** Full stream name shown as the drawer's visible title — wraps rather than truncating so long names stay readable on the cramped sidebar. */
   streamName?: string
   title?: string
   description?: string
@@ -507,8 +452,6 @@ export function SidebarActionDrawer({
         <DrawerTitle className="sr-only">{title}</DrawerTitle>
         <DrawerDescription className="sr-only">{description}</DrawerDescription>
 
-        {/* min-h-0 so a tall header + action list scrolls within the 85dvh cap
-            instead of overflowing past the sheet's bottom edge. */}
         <div className="min-h-0 overflow-y-auto">
           {streamName && (
             <div className="px-4 pt-2 pb-1">
@@ -556,7 +499,6 @@ function SidebarActionDrawerEntry({ action, onClose }: { action: SidebarActionIt
   )
 }
 
-/** Split row on touch: the chevron opens the group's remaining entries. */
 function SidebarActionDrawerGroup({ members, onClose }: { members: SidebarActionItem[]; onClose: () => void }) {
   const [primary, ...rest] = members
   return (

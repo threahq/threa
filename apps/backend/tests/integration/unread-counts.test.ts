@@ -58,7 +58,6 @@ describe("Unread Counts", () => {
         await StreamMemberRepository.insert(client, testWorkspaceId, testStreamId, testUserId)
       })
 
-      // Create 3 messages
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: testStreamId,
@@ -83,11 +82,9 @@ describe("Unread Counts", () => {
         ...testMessageContent("Message 3"),
       })
 
-      // Get the first event as last read
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
       const firstEventId = events[0].id
 
-      // Should have 2 unread (messages 2 and 3)
       const counts = await streamService.getUnreadCounts(testWorkspaceId, [
         { streamId: testStreamId, memberId: testUserId, lastReadEventId: firstEventId },
       ])
@@ -101,7 +98,6 @@ describe("Unread Counts", () => {
       const authorId = userId()
       const otherUserId = userId()
 
-      // Create a stream with two members
       await withTransaction(pool, async (client) => {
         await client.query(
           `INSERT INTO streams (id, workspace_id, type, visibility, created_by) VALUES ($1, $2, 'channel', 'private', $3)`,
@@ -111,7 +107,6 @@ describe("Unread Counts", () => {
         await StreamMemberRepository.insert(client, testWorkspaceId, testStreamId, otherUserId)
       })
 
-      // Author sends a message
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: testStreamId,
@@ -120,17 +115,14 @@ describe("Unread Counts", () => {
         ...testMessageContent("Hello from author"),
       })
 
-      // The author's read frontier should have advanced to include their own message
       const authorReadState = await ReadStateRepository.get(pool, testWorkspaceId, testStreamId, authorId)
       expect(authorReadState?.lastReadEventId).not.toBeNull()
 
-      // Author should have 0 unread
       const authorCounts = await streamService.getUnreadCounts(testWorkspaceId, [
         { streamId: testStreamId, memberId: authorId, lastReadEventId: authorReadState!.lastReadEventId },
       ])
       expect(authorCounts.get(testStreamId)).toEqual({ unreadCount: 0, totalCount: 1 })
 
-      // Other user should have 1 unread (no read-state row yet = never read)
       const otherReadState = await ReadStateRepository.get(pool, testWorkspaceId, testStreamId, otherUserId)
       expect(otherReadState).toBeNull()
 
@@ -159,7 +151,6 @@ describe("Unread Counts", () => {
         await StreamMemberRepository.insert(client, testWorkspaceId, stream2, testUserId)
       })
 
-      // Stream 1: 2 messages
       await eventService.createMessage({
         workspaceId: testWorkspaceId,
         streamId: stream1,
@@ -175,7 +166,6 @@ describe("Unread Counts", () => {
         ...testMessageContent("Stream 1 - Message 2"),
       })
 
-      // Stream 2: 3 messages
       for (let i = 1; i <= 3; i++) {
         await eventService.createMessage({
           workspaceId: testWorkspaceId,
@@ -186,13 +176,12 @@ describe("Unread Counts", () => {
         })
       }
 
-      // Get first event from stream1, read all of stream2
       const events1 = await StreamEventRepository.list(pool, testWorkspaceId, stream1)
       const events2 = await StreamEventRepository.list(pool, testWorkspaceId, stream2)
 
       const counts = await streamService.getUnreadCounts(testWorkspaceId, [
-        { streamId: stream1, memberId: testUserId, lastReadEventId: events1[0].id }, // Read 1, unread 1
-        { streamId: stream2, memberId: testUserId, lastReadEventId: events2[2].id }, // Read all 3, unread 0
+        { streamId: stream1, memberId: testUserId, lastReadEventId: events1[0].id },
+        { streamId: stream2, memberId: testUserId, lastReadEventId: events2[2].id },
       ])
 
       expect(counts.get(stream1)).toEqual({ unreadCount: 1, totalCount: 2 })
@@ -224,7 +213,6 @@ describe("Unread Counts", () => {
         await StreamMemberRepository.insert(client, workspace2, stream2, otherUserId)
       })
 
-      // Add messages from another user so testUserId has unread messages
       await eventService.createMessage({
         workspaceId: workspace1,
         streamId: stream1,
@@ -240,14 +228,12 @@ describe("Unread Counts", () => {
         ...testMessageContent("Workspace 2 message"),
       })
 
-      // Mark all as read in workspace1 only
       const { updatedStreamIds } = await streamService.markAllAsRead(workspace1, testUserId)
 
       expect(updatedStreamIds).toHaveLength(1)
       expect(updatedStreamIds).toContain(stream1)
       expect(updatedStreamIds).not.toContain(stream2)
 
-      // Stream2 should still have unread (otherUserId sent a message that testUserId hasn't read)
       const readState2 = await ReadStateRepository.get(pool, workspace2, stream2, testUserId)
       expect(readState2).toBeNull()
     })
@@ -273,7 +259,6 @@ describe("Unread Counts", () => {
         }
       })
 
-      // Three message events; the middle one is the target whose activity we'd born-read.
       for (const body of ["first", "target", "third"]) {
         await eventService.createMessage({
           workspaceId: testWorkspaceId,
@@ -292,7 +277,6 @@ describe("Unread Counts", () => {
         await ReadStateRepository.set(client, testWorkspaceId, testStreamId, past, thirdEvent.id)
         await ReadStateRepository.set(client, testWorkspaceId, testStreamId, behind, firstEvent.id)
         await ReadStateRepository.set(client, testWorkspaceId, testStreamId, dangling, "evt_does_not_exist")
-        // `unread` keeps no row (never read).
       })
 
       const result = await usersReadThroughEffective(
@@ -303,16 +287,10 @@ describe("Unread Counts", () => {
         targetEvent.sequence
       )
 
-      // `atTarget` proves the >= boundary — a `>` would wrongly drop a reader sitting
-      // exactly on the message; behind / unread / dangling are all excluded.
       expect(result).toEqual(new Set([atTarget, past]))
     })
   })
 
-  // End-to-end coverage for the born-read insert path: a message notification
-  // for a message the recipient has ALREADY read must land already read
-  // (read_at set), so the read-time clear can't race ahead of the async row and
-  // leave it stuck unread. Exercises the real service → repository UNNEST insert.
   describe("born-read activity insert", () => {
     async function setupDmWithMembers(): Promise<{
       testStreamId: string
@@ -360,7 +338,6 @@ describe("Unread Counts", () => {
       const events = await StreamEventRepository.list(pool, testWorkspaceId, testStreamId)
       await streamService.markAsRead(testWorkspaceId, testStreamId, readerId, events[0].id)
 
-      // A notification worker that resolved before the read can commit its stale unread insert afterward.
       await ActivityRepository.insertBatch(pool, {
         workspaceId: testWorkspaceId,
         userIds: [readerId],

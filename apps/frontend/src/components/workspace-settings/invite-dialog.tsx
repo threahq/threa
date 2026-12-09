@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -32,7 +32,7 @@ export function InviteDialog({ workspaceId, open, onOpenChange, onSuccess }: Inv
   const [role, setRole] = useState<WorkspaceInvitableRole>(WORKSPACE_ROLE_SLUGS.MEMBER)
   const [result, setResult] = useState<SendInvitationsResponse | null>(null)
 
-  const sendMutation = useMutation({
+  const sendMutation = useActionMutation({
     mutationFn: () => {
       const emails = emailsText
         .split(/[,\n]/)
@@ -41,7 +41,7 @@ export function InviteDialog({ workspaceId, open, onOpenChange, onSuccess }: Inv
 
       return invitationsApi.send(workspaceId, { emails, role })
     },
-    onSuccess: (data) => {
+    showResult: (data) => {
       setResult(data)
       onSuccess()
     },

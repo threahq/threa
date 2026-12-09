@@ -26,7 +26,6 @@ export interface BotProfileValues {
 interface BotProfileDialogProps {
   open: boolean
   onClose: () => void
-  /** `create` derives the slug from the name until the slug is edited. */
   mode: "create" | "edit"
   initial?: BotProfileValues
   namePlaceholder?: string
@@ -35,7 +34,6 @@ interface BotProfileDialogProps {
   onSubmit: (values: BotProfileValues) => void
 }
 
-/** Create a bot or edit its profile: name, slug, description and capabilities. */
 export function BotProfileDialog({ open, onClose, isPending, ...form }: BotProfileDialogProps) {
   return (
     <ResponsiveDialog

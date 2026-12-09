@@ -1,14 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Document, Page, pdfjs } from "react-pdf"
 import { FileText } from "lucide-react"
-// Vite bundles the worker as a static asset and gives us its URL. Pinning
-// pdfjs-dist to the version react-pdf depends on keeps the worker API in sync
-// with the core — version mismatches surface as cryptic "Cannot read property
-// of undefined" errors deep inside the worker.
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url"
-// react-pdf positions the canvas behind a transparent text layer for selection
-// and an annotation layer for links. Without these stylesheets the layers
-// stack on top of the canvas and the document looks empty.
 import "react-pdf/dist/Page/AnnotationLayer.css"
 import "react-pdf/dist/Page/TextLayer.css"
 
@@ -17,31 +10,15 @@ pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker
 interface PdfPagesRendererProps {
   url: string
   filename: string
-  /** `gallery` paints on a dark surface (lightbox); `inline` paints on the
-   *  app's card surface (attachment explorer). */
   variant: "gallery" | "inline"
 }
 
-/**
- * Renders a PDF by streaming pages through PDF.js into <canvas> elements. We
- * fall back to this on mobile because iOS Safari (and Android WebView, and
- * older Android Chrome) won't render a PDF inside an <iframe> — they either
- * download the file or open it in the system viewer. Desktop keeps using the
- * browser-native PDF viewer via PdfViewer's iframe path because its toolbar,
- * search, and printing are better than anything we'd ship.
- *
- * Lazy-loaded by `PdfViewer` so the ~300KB PDF.js bundle only ships when the
- * user actually opens a PDF preview.
- */
 export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRendererProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [containerWidth, setContainerWidth] = useState<number | null>(null)
   const [pageCount, setPageCount] = useState<number | null>(null)
   const [errored, setErrored] = useState(false)
 
-  // Re-measure on resize so rotating the device or resizing the panel
-  // re-renders pages at the new width. <Page width> drives canvas size, so
-  // this is what makes the document responsive.
   useLayoutEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -57,8 +34,6 @@ export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRen
     setErrored(false)
   }, [url])
 
-  // Keep the {url} prop stable across renders — react-pdf re-fetches when the
-  // file reference changes by identity, even if the URL string is the same.
   const file = useMemo(() => ({ url }), [url])
 
   const isGallery = variant === "gallery"

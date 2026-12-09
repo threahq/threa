@@ -33,12 +33,6 @@ interface QueryCall {
   values: unknown[]
 }
 
-// A PoolClient-like double (it has `release`, so `withTransaction` treats it as
-// an existing client and runs the callback against it via a savepoint — no
-// `connect()`). It records every query and returns a scripted row set. Route
-// (un)registration is now a `github_route:*` outbox event committed in the same
-// transaction; `OutboxRepository.insert` is spied, so those writes never reach
-// this double.
 function recordingPool(rows: Array<Record<string, unknown>>): { pool: Pool; calls: QueryCall[] } {
   const calls: QueryCall[] = []
   const pool = {
@@ -72,7 +66,6 @@ function outboxSpy() {
   return spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
 }
 
-/** Route-event inserts recorded on the spy, as {eventType, payload} tuples. */
 function routeEvents(
   spy: ReturnType<typeof outboxSpy>
 ): Array<{ eventType: string; payload: Record<string, unknown> }> {
@@ -96,7 +89,6 @@ function encryptedGithubCredentials(installationId: number): Record<string, unkn
   )
 }
 
-/** An active install row with decryptable, non-expiring credentials and metadata. */
 function activeGithubInstall(installationId: string, metadata: Record<string, unknown> = {}): Record<string, unknown> {
   return githubRow({
     id: `wsi_${installationId}`,
@@ -111,7 +103,6 @@ const NEAR_LIMIT = { rateLimitRemaining: 5, rateLimitResetAt: FUTURE_ISO }
 
 describe("getGithubClient owner-aware resolution", () => {
   function serviceWithInstalls(rows: Array<Record<string, unknown>>): WorkspaceIntegrationService {
-    // recordingPool returns the same rows for the listByWorkspaceAndProvider SELECT.
     return new WorkspaceIntegrationService({
       pool: recordingPool(rows).pool,
       github: githubEnabled,
@@ -194,8 +185,6 @@ describe("disconnectGithubIntegration route unregistration", () => {
 
 describe("GitHub installation route lifecycle (additive)", () => {
   it("serializes on the workspace lock and registers the new install WITHOUT unregistering siblings", async () => {
-    // Installs are additive (N rows per workspace): connecting installation 77
-    // must not unregister an existing installation 42. Only a register event fires.
     const { pool } = recordingPool([])
     const install: UpsertWorkspaceIntegrationParams = {
       id: "wsi_2",
@@ -241,7 +230,6 @@ describe("GitHub installation route lifecycle (additive)", () => {
     ).persistGithubIntegration(install, null, "77")
 
     expect(lockSpy).toHaveBeenCalledWith(pool, "ws_1")
-    // The lifecycle branch no longer looks up the previous row to unregister it.
     expect(findSpy).not.toHaveBeenCalled()
     expect(routeEvents(spy)).toEqual([
       {
@@ -272,20 +260,11 @@ describe("backfillGithubRoute", () => {
         payload: { workspaceId: "ws_1", installationId: "42", region: "eu-north-1" },
       },
     ])
-    // The persist is guarded on status='active' AND on the installation id being
-    // NULL-or-this-value (finding #2), so neither a concurrent disconnect nor a
-    // reconnect-to-B is clobbered.
     const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
     expect(update).toBeDefined()
     expect(update?.values).toContain("active")
     expect(update?.values).toContain("42")
   })
-
-  // NOTE: the former "undoes the route when a disconnect interleaves between the
-  // guarded update and register" test is deleted. The register is now committed in
-  // the same transaction as the guarded update and outbox events are ordered, so a
-  // later disconnect's unregister event is applied after this register — the
-  // post-register re-read + compensating unregister no longer exists.
 })
 
 describe("syncGithubRepositories version-CAS retry (INV-66)", () => {
@@ -303,9 +282,6 @@ describe("syncGithubRepositories version-CAS retry (INV-66)", () => {
     )
   }
 
-  // Fake the app octokit (token mint) so no JWT is signed, and stub fetch so the
-  // `GET /installation/repositories` Octokit inside `listInstallationRepositories`
-  // resolves to an empty list — no real network.
   function stubGithubNetwork(service: WorkspaceIntegrationService): void {
     spyOn(service as unknown as { getAppOctokit: () => unknown }, "getAppOctokit").mockReturnValue({
       request: async () => ({
@@ -320,8 +296,6 @@ describe("syncGithubRepositories version-CAS retry (INV-66)", () => {
   }
 
   it("re-reads and retries once, then throws the 409 conflict when the second CAS also loses", async () => {
-    // Every UPDATE misses (version advanced concurrently). SELECTs return an
-    // active row. Expect exactly two UPDATE attempts (initial + one retry), then throw.
     let updateCount = 0
     const calls: QueryCall[] = []
     const pool = {
@@ -367,11 +341,6 @@ describe("GitHub repository reconfiguration", () => {
     globalThis.fetch = originalFetch
   })
 
-  /**
-   * Stub both app-JWT routes distinctly: the installation read (identity +
-   * repository grant, what a reconfigure on GitHub changes) and the token mint.
-   * `fetch` serves the installation-token Octokit's repository listing.
-   */
   function stubReconfiguredInstallation(
     service: WorkspaceIntegrationService,
     installation: Record<string, unknown>,
@@ -480,8 +449,6 @@ describe("deactivateInstallation", () => {
     expect(result).toEqual({ deactivatedWorkspaceIds: ["ws_1"] })
     const update = calls.find((c) => c.text.includes("UPDATE workspace_integrations"))
     expect(update?.values).toContain("inactive")
-    // Guarded on active AND the exact installation id (finding #2) so a concurrent
-    // reconnect-to-B isn't clobbered.
     expect(update?.values).toContain("active")
     expect(update?.values).toContain("42")
     expect(routeEvents(spy)).toEqual([
@@ -493,9 +460,6 @@ describe("deactivateInstallation", () => {
   })
 
   it("does not deactivate or emit when the guarded update no-ops (row now on installation B)", async () => {
-    // listActiveByInstallationId returned an A row, but the guarded UPDATE (exact
-    // installation-id match) matches zero rows — the row disconnected + reconnected
-    // to B in between. Deleting A must not touch B: no flip, no unregister event.
     const calls: QueryCall[] = []
     const pool = {
       query: async (query: unknown, values: unknown[] = []) => {
@@ -547,15 +511,12 @@ describe("GitHub metadata write guards", () => {
     const result = await service.updateGithubRateLimitMetadata("ws_1", metadata, "42", 100, null, 7)
 
     expect(result.metadata.rateLimitRemaining).toBe(100)
-    // A win returns the row's new version so a reused client can advance its cached
-    // generation instead of self-colliding on the frozen one.
     expect(result.version).toBe(8)
     const update = calls.find((call) => call.text.includes("UPDATE workspace_integrations"))
     expect(update?.text).toContain("version = version + 1")
     expect(update?.text).toContain("version = $10")
     expect(update?.values).toContain("active")
     expect(update?.values).toContain("42")
-    // Version-CAS: the observed generation is the last positional param ($10).
     expect(update?.values[9]).toBe(7)
   })
 })
@@ -591,8 +552,6 @@ describe("persistGithubIntegration token-refresh path (non-route)", () => {
   }
 
   it("returns null (does not resurrect) when a concurrent disconnect wins the guarded update", async () => {
-    // The row is mid-disconnect: the guarded UPDATE (status='active') matches 0 rows,
-    // so the refresh must NOT re-INSERT an ACTIVE row with no CP route.
     const calls: QueryCall[] = []
     const pool = {
       query: async (query: unknown, values: unknown[] = []) => {
@@ -612,7 +571,6 @@ describe("persistGithubIntegration token-refresh path (non-route)", () => {
     const result = await persist(service, refreshParams)
 
     expect(result).toBeNull()
-    // A blind upsert would have INSERTed; the guarded path only ran an UPDATE.
     expect(calls.find((c) => c.text.includes("INSERT INTO workspace_integrations"))).toBeUndefined()
   })
 })

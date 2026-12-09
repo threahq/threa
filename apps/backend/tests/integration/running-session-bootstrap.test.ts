@@ -1,8 +1,8 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
-import { AgentStepTypes } from "@threahq/types"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentStepTypes, AgentSessionStatuses } from "@threahq/types"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { messageId, sessionId, stepId, streamId, workspaceId } from "../../src/lib/id"
 
 describe("running-session bootstrap reads for a batch of joined streams", () => {
@@ -18,7 +18,11 @@ describe("running-session bootstrap reads for a batch of joined streams", () => 
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    const seed = async (id: string, stream: string, status: (typeof SessionStatuses)[keyof typeof SessionStatuses]) =>
+    const seed = async (
+      id: string,
+      stream: string,
+      status: (typeof AgentSessionStatuses)[keyof typeof AgentSessionStatuses]
+    ) =>
       AgentSessionRepository.insert(pool, {
         id,
         workspaceId: testWorkspaceId,
@@ -27,9 +31,9 @@ describe("running-session bootstrap reads for a batch of joined streams", () => 
         triggerMessageId: messageId(),
         status,
       })
-    await seed(running, runningStream, SessionStatuses.RUNNING)
-    await seed(busy, busyStream, SessionStatuses.RUNNING)
-    await seed(sessionId(), doneStream, SessionStatuses.COMPLETED)
+    await seed(running, runningStream, AgentSessionStatuses.RUNNING)
+    await seed(busy, busyStream, AgentSessionStatuses.RUNNING)
+    await seed(sessionId(), doneStream, AgentSessionStatuses.COMPLETED)
 
     const steps = [AgentStepTypes.TOOL_CALL, AgentStepTypes.MESSAGE_SENT, AgentStepTypes.MESSAGE_EDITED]
     for (const stepType of steps) {

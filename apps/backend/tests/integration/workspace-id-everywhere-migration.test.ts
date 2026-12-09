@@ -6,7 +6,6 @@ import { setupIsolatedTestDatabase, withTestTransaction } from "./setup"
 
 const MIGRATIONS_DIR = resolve(import.meta.dir, "../../src/db/migrations")
 
-/** The workspace_id rollout's files, in the order the migrator runs them. */
 const ROLLOUT_MIGRATIONS = readdirSync(MIGRATIONS_DIR)
   .filter((file) => /^20261001230\d{3}_workspace_id_/.test(file))
   .sort()
@@ -20,7 +19,6 @@ interface Child {
   values: string
 }
 
-/** One row per table, parents before children: messages feed reactions, agent_sessions feed their steps. */
 const CHILDREN: Child[] = [
   {
     table: "messages",
@@ -90,10 +88,6 @@ function allWorkspaceIds(workspaceId: string): Record<string, string> {
   return Object.fromEntries(CHILDREN.map((child) => [child.table, workspaceId]))
 }
 
-/**
- * The backfill UPDATEs run against a fresh migrated database with no rows, so
- * only seeded rows here prove the join columns are right.
- */
 describe("workspace_id rollout migrations", () => {
   let pool: Pool
   let cleanup: () => Promise<void>

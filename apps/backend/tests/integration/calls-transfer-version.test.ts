@@ -161,11 +161,9 @@ describe("call transfer version ordering", () => {
     }).toEqual({
       readyOnce: { phase: "preparing", version: transfer.version + 1 },
       readyReplayed: { phase: "preparing", version: transfer.version + 1 },
-      // B's ready touch plus preparing → committing; A's concurrent replay adds nothing
       committed: { phase: "committing", version: transfer.version + 3 },
       firstSwitchedResponse: { phase: "committing", version: transfer.version + 4 },
       afterFirstSwitched: { phase: "committing", version: transfer.version + 4 },
-      // B's switched touch plus committing → draining → completed; A's concurrent replay adds nothing
       completed: { phase: "completed", version: transfer.version + 7 },
       terminalReplay: { phase: "completed", version: transfer.version + 7 },
       afterTerminalReplay: { phase: "completed", version: transfer.version + 7 },

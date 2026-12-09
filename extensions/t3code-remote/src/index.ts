@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { hostname } from "node:os"
 import { readConfigFile, wireLifecycle } from "@threahq/remote-session"
 import { T3Auth } from "./auth"
-import { loadT3Config, loadT3Settings, t3Install, type T3RawConfig, type T3RemoteConfig } from "./config"
+import { loadT3Config, loadT3Settings, t3Install, type T3RawConfig } from "./config"
 import { createT3Connector } from "./connector"
 import { createWakeService } from "./waker"
 
@@ -13,7 +13,6 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-/** `threa-t3code login [code]`: exchange a pairing code (minted with the local `t3` CLI when omitted) for a saved token. */
 async function login(code: string | undefined, file: T3RawConfig): Promise<void> {
   const install = t3Install()
   const result = loadT3Settings(process.env, file)
@@ -35,7 +34,6 @@ async function main(): Promise<void> {
     fail(`Unknown command "${command}". Usage: threa-t3code [login [pairing-code] | wake]`)
   }
 
-  // The identity and downloaded attachments both follow the cwd, so a manual run and the service share one scratchpad.
   mkdirSync(install.workDir, { recursive: true, mode: 0o700 })
   process.chdir(install.workDir)
   const result = loadT3Config({ env: process.env, cwd: install.workDir, hostname: hostname(), install, file })

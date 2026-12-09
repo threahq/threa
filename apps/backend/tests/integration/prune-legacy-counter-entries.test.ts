@@ -2,14 +2,8 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import path from "path"
 import { setupTestDatabase } from "./setup"
-import { SyncLogRepository, type SyncLogEntryInput } from "../../src/features/sync"
+import { appendToSyncLog, type SyncLogEntryInput } from "../../src/features/sync"
 
-// Exercises the real migration artifact (the same SQL that ships) against
-// seeded sync_log rows: the content-based sweep must delete exactly the legacy
-// counter entries the client guard `isLegacyUnreadCounterEntry` skips, leave
-// every non-legacy and non-counter row intact, and never advance the retention
-// floor (the deleted set is sparse, so a floor advance would falsely mark
-// surviving lower-id rows as pruned).
 const MIGRATION_PATH = path.join(
   import.meta.dir,
   "../../src/db/migrations/20260613083239_prune_legacy_counter_entries.sql"
@@ -46,7 +40,7 @@ describe("prune_legacy_counter_entries migration", () => {
   ): Promise<bigint[]> {
     const outboxIds = await reserveOutboxIds(entries.length)
     const withIds = entries.map((e, i) => ({ ...e, outboxEventId: outboxIds[i] }))
-    const assigned = await SyncLogRepository.appendForWorkspace(pool, workspaceId, withIds)
+    const assigned = await appendToSyncLog(pool, workspaceId, withIds)
     return outboxIds.map((id) => assigned.get(id)!.syncId)
   }
 
@@ -63,8 +57,6 @@ describe("prune_legacy_counter_entries migration", () => {
     const streamId = uniqueId("stream")
     const group = `stream:${streamId}`
 
-    // Legacy: the four counter types missing their absolute fields (and a
-    // wrong-typed variant), exactly what isLegacyUnreadCounterEntry returns true on.
     const legacyIds = await append(workspaceId, [
       { eventType: "stream:activity", groups: [group], payload: { streamId } },
       { eventType: "stream:activity", groups: [group], payload: { streamId, messageOrdinal: "5" } },
@@ -74,8 +66,6 @@ describe("prune_legacy_counter_entries migration", () => {
       { eventType: "activity:created", groups: [group], payload: { streamId, counts: { mentionCount: 1 } } },
     ])
 
-    // Survivors: non-legacy counter entries (absolute fields present) plus a
-    // non-counter entry, all interleaved so the deleted set is sparse.
     const survivorIds = await append(workspaceId, [
       { eventType: "stream:activity", groups: [group], payload: { streamId, messageOrdinal: 5 } },
       { eventType: "stream:read", groups: [group], payload: { streamId, lastReadOrdinal: 3 } },
@@ -92,7 +82,6 @@ describe("prune_legacy_counter_entries migration", () => {
       { eventType: "message:created", groups: [group], payload: { messageId: uniqueId("msg") } },
     ])
 
-    // Seed a retention floor to prove the sweep leaves it untouched.
     await pool.query(`INSERT INTO sync_log_retention_state (workspace_id, retained_from) VALUES ($1, $2)`, [
       workspaceId,
       "7",

@@ -58,7 +58,6 @@ export function useDraftScratchpads(workspaceId: string) {
     async (id: string) => {
       await db.draftScratchpads.delete(id)
       deleteDraftScratchpadFromCache(workspaceId, id)
-      // Drop the scratchpad scope's drafts (loaded + any stashes) and pointer.
       await purgeScopeDrafts(workspaceId, `stream:${id}`)
     },
     [workspaceId]

@@ -57,9 +57,6 @@ describe("reconcileLabels", () => {
 
   it("preserves a row written after the fetch started (socket race)", async () => {
     const fetchStartedAt = Date.now()
-    // A `label:*` socket handler wrote this row while the HTTP snapshot was in
-    // flight, so the snapshot can't know about it — its _cachedAt is newer than
-    // the fetch start and it must survive the prune.
     await db.labels.put({ ...makeLabel({ id: "lbl_socket", name: "Socket" }), _cachedAt: fetchStartedAt + 5_000 })
 
     await reconcileLabels(WORKSPACE_ID, [makeLabel({ id: "lbl_snapshot" })], [], fetchStartedAt)
@@ -69,8 +66,6 @@ describe("reconcileLabels", () => {
   })
 
   it("only touches the targeted workspace", async () => {
-    // Seed an unrelated workspace's row — it should survive reconciliation
-    // for WORKSPACE_ID.
     await db.labels.put({
       ...makeLabel({ id: "lbl_other_ws", workspaceId: "ws_other" }),
       _cachedAt: Date.now(),
@@ -83,7 +78,6 @@ describe("reconcileLabels", () => {
   })
 
   it("upserts assignments and prunes ones missing from the server response", async () => {
-    // A stale assignment cached from before — the server no longer reports it.
     await db.labelAssignments.put({
       id: `${WORKSPACE_ID}:stream:strm_stale:lbl_1:user_me`,
       workspaceId: WORKSPACE_ID,
@@ -179,6 +173,16 @@ describe("selectLabelStreams", () => {
     const streams = [cachedStream("stream_keep"), cachedStream("stream_aside", { type: "aside" })]
 
     expect(selectLabelStreams(assignments, streams, "label_a").map((s) => s.id)).toEqual(["stream_keep"])
+  })
+
+  it("should list a labeled hosted doc on the label page when docs are hidden from the sidebar", () => {
+    const assignments = [cachedAssignment("label_a", "stream_doc")]
+    const streams = [
+      cachedStream("stream_host"),
+      cachedStream("stream_doc", { type: "doc", parentStreamId: "stream_host" }),
+    ]
+
+    expect(selectLabelStreams(assignments, streams, "label_a").map((s) => s.id)).toEqual(["stream_doc"])
   })
 })
 

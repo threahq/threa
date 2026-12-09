@@ -11,6 +11,7 @@ function setBaseEnv() {
   process.env.DATABASE_URL = "postgres://localhost:5432/threa_control_plane_test"
   process.env.INTERNAL_API_KEY = "test-internal-key"
   process.env.USE_STUB_AUTH = "true"
+  process.env.SESSION_COOKIE_NAME = "wos_session_test"
   delete process.env.NODE_ENV
   delete process.env.POSTHOG_PROJECT_TOKEN
   delete process.env.POSTHOG_HOST

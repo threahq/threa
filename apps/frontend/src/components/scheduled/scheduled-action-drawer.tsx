@@ -13,11 +13,6 @@ interface ScheduledActionDrawerProps {
   onCancel?: (id: string) => void
 }
 
-/**
- * Mobile action sheet opened via long-press on a scheduled-message row. The
- * preview header echoes the row content so the user knows which message
- * they're acting on; `ScheduledActions` renders the gated triplet.
- */
 export function ScheduledActionDrawer({
   open,
   onOpenChange,

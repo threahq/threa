@@ -1,16 +1,9 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace } from "./helpers"
 
-/**
- * In the open key dialog: the distinct left and right edges of every level
- * control, the distinct right edges of the row chevrons, and any segment or
- * area label cut short.
- */
 async function columns(page: Page) {
-  // A chevron mid-rotation has a wider box than at rest.
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"))
   return page.getByRole("dialog").evaluate((dialog) => {
-    // Half-pixel layout rounds either way, so only a spread past a pixel is a second edge.
     const spread = (xs: number[]) =>
       Math.max(...xs) - Math.min(...xs) > 1 ? [...new Set(xs.map((x) => Math.round(x)))] : [Math.round(xs[0])]
     const levels = [...dialog.querySelectorAll<HTMLElement>("[role=radiogroup]")].filter((group) =>
@@ -47,7 +40,6 @@ for (const viewport of [
       .evaluateAll((chips) => new Set(chips.map((chip) => Math.round(chip.getBoundingClientRect().top))).size)
     expect(presets).toBe(1)
 
-    // Three group headers plus eleven areas.
     const aligned = {
       levelControls: 14,
       lefts: [expect.any(Number)],
@@ -63,7 +55,6 @@ for (const viewport of [
 
     const messages = dialog.getByRole("radiogroup", { name: "Messages" })
     await messages.getByRole("radio", { name: "None" }).focus()
-    // Radix moves focus a task after keydown and selects only while the arrow is still held, as it is in a real keypress.
     await page.keyboard.down("ArrowRight")
     await expect(messages.getByRole("radio", { name: "Read" })).toBeFocused()
     await page.keyboard.up("ArrowRight")

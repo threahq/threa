@@ -6,21 +6,16 @@ import type {
   StreamContextScope,
 } from "@threahq/types"
 
-/** The narrowing filters both routes accept. `from` is an author **id** — the
- *  panel resolves `from:@slug` against workspace users before calling. */
 export interface StreamContextFilters {
   q?: string
   from?: string
-  /** ISO datetime. */
   before?: string
-  /** ISO datetime. */
   after?: string
 }
 
 export interface ListStreamContextRequest extends StreamContextFilters {
   scope?: StreamContextScope
   category?: ContextCategory
-  /** Serialized comma-separated; for a chip standing for more than one category. */
   categories?: ContextCategory[]
   cursor?: string
   limit?: number
@@ -49,9 +44,6 @@ function toQueryString(params: Record<string, string | number | string[] | undef
 }
 
 export const streamContextApi = {
-  /** One page of the "In this stream" feed, newest first. `counts` rides only
-   *  on the first page; `mode: "client"` means the stream is sealed and the
-   *  server holds no index for it. */
   list(
     workspaceId: string,
     streamId: string,
@@ -62,8 +54,6 @@ export const streamContextApi = {
     )
   },
 
-  /** Every occurrence of one collapsed group, under the same active filters
-   *  the collapsed row's `occurrenceCount` was counted with. */
   occurrences(
     workspaceId: string,
     streamId: string,

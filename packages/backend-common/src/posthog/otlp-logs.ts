@@ -11,12 +11,8 @@ const RETRY_DELAY_MS = 500
 const REQUEST_TIMEOUT_MS = 10_000
 const SHUTDOWN_TIMEOUT_MS = 5000
 
-// `level`, `time` and `msg` become OTLP log-record fields; `pid` and `hostname`
-// are dropped — the resource already carries service.name and cloud.region.
 const PINO_RECORD_FIELDS = new Set(["level", "time", "msg", "pid", "hostname"])
 
-// Descending by pino level: pinoLevelToSeverity walks down and clamps to the
-// nearest lower band, so a level between two entries maps to the lower one.
 const SEVERITY_BANDS: ReadonlyArray<{ level: number; number: number; text: string }> = [
   { level: 60, number: 21, text: "FATAL" },
   { level: 50, number: 17, text: "ERROR" },
@@ -103,11 +99,6 @@ export interface PostHogLogShipperParams {
   flushIntervalMs?: number
 }
 
-/**
- * Ships pino log lines to PostHog over OTLP/HTTP. Never logs through pino:
- * every pino line flows through here, so a pino call from inside would recurse.
- * Diagnostics go to `process.stderr`, rate-limited to one line a minute.
- */
 export class PostHogLogShipper {
   private readonly endpoint: string
   private readonly service: string
@@ -144,8 +135,6 @@ export class PostHogLogShipper {
   }
 
   write(line: string): void {
-    // pino's multistream has no remove, so this destination outlives shutdown.
-    // Without the guard a shut-down shipper would queue every later log line.
     if (this.closed) return
     let parsed: unknown
     try {
@@ -259,6 +248,7 @@ export class PostHogLogShipper {
       })
       return response.ok
     } catch {
+      // INV-11-allow: the log shipper cannot log its own failure without recursing, false reports the batch unsent
       return false
     } finally {
       clearTimeout(timer)
@@ -273,10 +263,6 @@ export class PostHogLogShipper {
   }
 }
 
-/**
- * Start shipping this process's pino output to PostHog Logs, or return null when
- * `POSTHOG_LOGS_LEVEL` is unset. The caller owns the returned shipper's shutdown.
- */
 export function attachPostHogLogShipping(params: PostHogLogShipperParams): PostHogLogShipper | null {
   if (params.config.logsLevel === null) return null
   const shipper = new PostHogLogShipper(params)

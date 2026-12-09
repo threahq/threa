@@ -10,14 +10,6 @@ import * as inputModeModule from "@/hooks/use-input-mode"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 import { InviteBotButton } from "./invite-bot-button"
 
-// The invited-bot pills carry a security claim ("can read this encrypted
-// scratchpad") and, on a phone-width header, fold into a "+N" overflow. Both are
-// exercised here: the copy must track wrap state (a bot invited while locked is
-// pending, not yet a reader), and the overflow must be reachable by keyboard /
-// touch (a focusable button + a tap drawer), not a hover-only tooltip.
-// The bot list is the bootstrap-synced store (shared + the viewer's own
-// personal bots), so a personal harness bot must reach the picker too.
-
 const BOTS = [
   { id: "bot_wrapped", name: "Pi", type: "personal", archivedAt: null, avatarEmoji: "🤖" },
   { id: "bot_pending", name: "Claude", type: "personal", archivedAt: null, avatarEmoji: "🤖" },
@@ -38,8 +30,6 @@ function arrange(inputMode: "mouse" | "touch") {
     type: StreamTypes.SCRATCHPAD,
     isDraft: false,
     e2eEnabled: true,
-    // bot_wrapped has a wrap (keyId set → can read); bot_pending was invited
-    // while locked (keyId null → pending); bot_overflow is the 3rd, folded.
     e2eActors: [
       { kind: "bot", actorId: "bot_wrapped", keyId: "bik_1" },
       { kind: "bot", actorId: "bot_pending", keyId: null },
@@ -62,17 +52,13 @@ describe("InviteBotButton", () => {
 
   it("labels a wrapped bot as a reader and a locked-invited bot as pending", async () => {
     arrange("mouse")
-    // Wrapped bot: the strong "can read" claim, which is now true.
     expect(await screen.findByLabelText("Pi can read this encrypted scratchpad")).toBeInTheDocument()
-    // Invited-while-locked bot: pending copy, not the false "can read" claim.
     expect(screen.getByLabelText("Claude is invited; unlock to grant it access")).toBeInTheDocument()
   })
 
   it("offers the un-invited bot in the picker, including a personal one", async () => {
     arrange("mouse")
     const trigger = await screen.findByRole("button", { name: "Invite an agent to this scratchpad" })
-    // Scout is a PERSONAL bot — the regression was the picker querying the
-    // shared-only bots endpoint, which hid an owner's own harness bots.
     await userEvent.click(trigger)
     expect(await screen.findByRole("menuitem", { name: /Scout/ })).toBeInTheDocument()
   })

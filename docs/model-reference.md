@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-07
 
-This document provides a comprehensive reference for AI models including capabilities, pricing, and usage guidelines. Always verify against this file when working with AI integration.
+The models Threa may use (INV-16), their prices, and why each is or isn't used.
 
 ## Price table
 
@@ -37,7 +37,7 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 | `openai/text-embedding-3-small` | $0.02 | —      | —          | —           | —       |
 | `subq:subq-savant-1.4`          | $0.10 | $0.50  | $0.01      | $0.10       | 4M      |
 
-The inference registry holds current models from Anthropic, Google and OpenAI, which can be run regionally through OpenRouter or direct with the provider, plus models marked `singleRegion: true` in `models.yaml`, which run in one region only. A single-region model is offered and accepted only for workspaces that have not pinned AI residency, and only on deployments that have its provider's key. [Decision Models](#decision-models) sit outside the registry and give the regional option up in exchange for price and latency.
+`packages/agent-runtime/src/ai/models.yaml` is the inference registry (capabilities, single-region models); its header owns the scope. [Decision Models](#decision-models) sit outside it.
 
 **Cache columns are not a footnote — they change which model is cheapest.**
 
@@ -46,30 +46,13 @@ The inference registry holds current models from Anthropic, Google and OpenAI, w
 - **Anthropic and Google need an explicit breakpoint** (`applyCacheBreakpoints`, `packages/agent-runtime/src/ai/ai.ts`); the OpenAI family needs only prefix stability.
 - **A prefix only caches if it is genuinely a prefix.** Interpolating a date, a language rule, or a message list _above_ the static block truncates the cacheable span to whatever precedes the first variable — commonly a few dozen tokens, under the 1024-token floor, so nothing caches at all.
 
-## Model Capabilities Registry
-
-The source of truth for model input/output modalities is `packages/agent-runtime/src/ai/models.yaml`. This file defines which models support vision, text, and other modalities. The `ModelRegistry` class loads this at startup and provides capability checks:
-
-```typescript
-import { createModelRegistry } from "./lib/ai/model-registry"
-
-const modelRegistry = createModelRegistry()
-
-// Check if a model supports vision (image input)
-if (modelRegistry.supportsVision("openrouter:anthropic/claude-sonnet-5")) {
-  // Model can process images
-}
-```
-
-When adding new models, update `models.yaml` with their capabilities.
-
 ## Model Format
 
 All models use `provider:modelPath` format:
 
 - `openrouter:anthropic/claude-sonnet-5`
 - `openrouter:openai/gpt-5.4-mini`
-- `anthropic:claude-haiku-5-5` — the Anthropic API directly, language models only. Optional: `ANTHROPIC_API_KEY` enables it for evals and local runs, prod leaves it unset and offers Claude models as `openrouter:anthropic/...`. These ids never go in `models.yaml` (the picker would offer a model prod cannot run; `model-registry.test.ts` enforces it), so they are reachable only by explicit per-call model id. Anthropic returns no dollar cost, so `createAI` prices these from `ANTHROPIC_PRICES` (`packages/agent-runtime/src/ai/ai.ts`) and refuses a model that table does not list. Anthropic ids use hyphens where OpenRouter uses dots: `claude-haiku-5-5`, not `claude-haiku-5.5`.
+- `anthropic:claude-haiku-5-5` — the Anthropic API directly, language models only. Optional: `ANTHROPIC_API_KEY` enables it for evals and local runs, prod leaves it unset and offers Claude models as `openrouter:anthropic/...`. These ids never go in `models.yaml` (the picker would offer a model prod cannot run; `bun run check:model-ids` enforces it), so they are reachable only by explicit per-call model id. Anthropic returns no dollar cost, so `createAI` prices these from `ANTHROPIC_PRICES` (`packages/agent-runtime/src/ai/ai.ts`) and refuses a model that table does not list. Anthropic ids use hyphens where OpenRouter uses dots: `claude-haiku-5-5`, not `claude-haiku-5.5`.
 - `typesafe:jev-1.13.0`: Jev from TypeSafe directly (`POST https://api.typesafe.ai/v1/systemone`), decisions only, through `ai.generateDecisions()`. Needs `TYPESAFE_API_KEY`. TypeSafe returns token counts and no cost, so `createAI` prices it from `TYPESAFE_PRICES`: $0.042 per 1M input tokens, output free. The direct id carries the patch version: `jev-1.13.0`, not `jev-1.13`.
 - `openai:text-embedding-3-small`: OpenAI directly. Needs `OPENAI_API_KEY`. Priced from `OPENAI_EMBEDDING_PRICES` at $0.02 per 1M tokens. Same model and 1536 dimensions as `openrouter:openai/text-embedding-3-small`.
 - `openai:gpt-6-luna`: OpenAI directly, through Chat Completions. Needs `OPENAI_API_KEY`. Priced from `OPENAI_LANGUAGE_PRICES`: $0.125 per 1M uncached input tokens, $0.50 output, $0.01 cache read. Past 1024 prompt tokens OpenAI bills uncached input as a cache write at $0.125 (observed 2026-12-07: a 4022-token prompt reported 4019 `cache_write_tokens`), and the SDK drops that count, so all uncached input is priced at the write rate. A prompt under 1024 tokens bills $0.10 and is over-counted by a quarter. `gpt-6-luna` rejects any temperature but the default on Chat Completions (HTTP 400 `unsupported_value`), so `createAI` sends none to `openai:` models.
@@ -89,8 +72,6 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Anthropic's flagship, successor to Opus 5. 1M context, image and file input, tool calling and structured output.
 
-**Typical cost:** ~$4.00 / ~$20.00 per 1M (cache read $0.20, cache write $5.00), verified 2026-10-10.
-
 **When to use:** explicit selection only. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
 
 ---
@@ -100,8 +81,6 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 **Name:** Claude Opus 5
 
 **Description:** Anthropic's flagship, for demanding reasoning, coding and long-horizon agentic work. 1M context. Same per-token price as the Opus 4.x line it replaces, with a larger context window than Opus 4.5.
-
-**Typical cost:** ~$5.00 / ~$25.00 per 1M (cache read $0.50, cache write $6.25)
 
 **When to use:**
 
@@ -118,8 +97,6 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Anthropic's mid tier, successor to Sonnet 5. 1M context, image and file input, tool calling and structured output.
 
-**Typical cost:** ~$2.00 / ~$10.00 per 1M (cache read $0.10, cache write $2.50), verified 2026-10-10.
-
 **When to use:** explicit selection only. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
 
 ---
@@ -130,7 +107,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Near-Opus quality on agentic and coding work at Sonnet cost. Adaptive thinking on by default; the tokenizer produces ~30% more tokens for the same text than Sonnet 4.6, so per-request cost is roughly a wash despite the lower per-token price. 1M context.
 
-**Typical cost:** ~$2.00 / ~$10.00 per 1M (introductory through 2026-08-31; $3.00/$15.00 after). Cache read $0.20, cache write $2.50.
+**Pricing:** introductory through 2026-08-31; $3.00 / $15.00 after.
 
 **When to use:**
 
@@ -147,8 +124,6 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** The prior Sonnet generation. Kept so personas already pinned to it keep resolving, and because the July 2026 companion eval measured it directly against Sonnet 5, so the comparison is real rather than assumed.
 
-**Typical cost:** ~$3.00 / ~$15.00 per 1M (cache read $0.30, cache write $3.75)
-
 **When to use:** nothing new. Prefer `claude-sonnet-5` — cheaper and it won the eval.
 
 The general researcher (`general_research`) pinned 4.6 until 2026-08-31. It now inherits the calling turn's model: on a backend persona turn that is the resolved turn model, escalation included; an enclave turn always forwards the persona's base model, since enclave turns never escalate. `gpt-6-luna` is the fallback where there is no calling turn, and an eval's `general:researcher` override outranks both. No code path selects 4.6 by default any more.
@@ -163,7 +138,7 @@ Research cost now follows the turn: a persona pinned to Opus 5 researches at Opu
 
 **Description:** Anthropic's small tier, successor to Haiku 4.5. 1M context, image and file input, tool calling and structured output. OpenRouter lists EU endpoints (Vertex `europe`, Bedrock `eu-west-1`) at 10% above the global rate. Regional routing has not been verified for Threa.
 
-**Typical cost:** ~$0.10 / ~$0.50 per 1M (cache read $0.01, cache **write** $0.125), verified 2026-10-10. The same price sheet as `gpt-6-luna` up to 100K prompt tokens. Above 100K prompt tokens it bills 5×: $0.50 / $2.50, cache read $0.05, cache write $0.625. Luna's long-context step is 2× and starts at 272K.
+**Pricing:** above 100K prompt tokens it bills 5×: $0.50 / $2.50, cache read $0.05, cache write $0.625. Luna's long-context step is 2× and starts at 272K.
 
 **When to use:**
 
@@ -190,8 +165,6 @@ An Ariadne turn above 100K prompt tokens bills at the 5× rate above. The defaul
 
 **Description:** Fast, but **not the cheap tier** — the most expensive small model here, above `gpt-5.4-mini` on both axes and 5× `gpt-5.4-nano` on input.
 
-**Typical cost:** ~$1.00 / ~$5.00 per 1M (cache read $0.10, cache **write** $1.25)
-
 **When to use:** nothing. No production component selects it.
 
 This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On the strength of that number five components were pinned to haiku "for cost" (companion summary, workspace-agent plan/eval, turn digest, supersede validator, the Empty Agent shell). All five now use Luna. Left in the registry so a persona deliberately pinned to it keeps resolving.
@@ -206,8 +179,6 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 **Description:** Cheapest model here. Designed for classification, extraction and ranking. 400K context.
 
-**Typical cost:** ~$0.20 / ~$1.25 per 1M (cache read $0.02, writes free)
-
 **When to use:** nothing new. Luna is cheaper at its undiscounted price and stronger on the evaluated classification suites.
 
 **Caution:** re-tested July 2026 on the memo-classifier and boundary-extraction suites and rejected for both — it classified real knowledge as not-worthy 6/9 with the same three misses every round (silent knowledge loss) and failed sandwich-split/gap-resume every round (30–33/35 against mini's 33–35/35). Cheap, but not for anything where a miss is invisible.
@@ -220,8 +191,6 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 **Description:** The workhorse. Structured output and abstractive writing at a small-model price, ~2s per call, no cache-write premium. 400K context.
 
-**Typical cost:** ~$0.75 / ~$4.50 per 1M (cache read $0.075, writes free)
-
 **When to use:** nothing new. Production text components moved to Luna after its July 2026 price cut.
 
 ---
@@ -231,8 +200,6 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 **Name:** GPT-6 Luna
 
 **Description:** Fast tier of the GPT-6 series. 1.05M context, image and file input, tool calling and structured output. Available through OpenRouter's OpenAI and Amazon Bedrock providers. Regional routing has not yet been verified for Threa.
-
-**Typical cost:** ~$0.125 / ~$0.50 per 1M on a cache miss, ~$0.01 per 1M on a cache hit. Below the 1024-token cache floor, input costs $0.10 per 1M. Long-context pricing begins at 272K tokens ($0.20/$0.75).
 
 **When to use:** Production defaults formerly pinned to GPT-5.6 Luna: classification, extraction, summarization, most attachment processing and the no-turn general-research fallback. It was Ariadne's default from 2026-09-22 to 2026-10-10; see the `claude-haiku-5.5` entry. Image captioning remains on GPT-5.6 Luna after GPT-6 missed OCR text in the image-caption suite. Existing explicit GPT-5.6 Luna selections remain valid. This is a product trial, not a Threa eval result; compare production behavior and task suites before claiming quality parity.
 
@@ -244,7 +211,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 **Description:** The same weights as `gpt-6-luna`, served with `reasoning.mode: pro`. 1.05M context.
 
-**Typical cost:** the `gpt-6-luna` price sheet per token, verified 2026-10-10. Pro mode spends more reasoning tokens per call, so a call costs more than the same call on `gpt-6-luna`.
+**Pricing:** the `gpt-6-luna` sheet per token. Pro mode spends more reasoning tokens per call, so a call costs more than the same call on `gpt-6-luna`.
 
 **When to use:** explicit selection only. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
 
@@ -256,7 +223,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 **Description:** Fast, high-volume tier of the GPT-5.6 series. 1.05M context. Available EU-pinned. A `gpt-5.6-luna-pro` variant (same price) serves the same weights with `reasoning.mode: pro`.
 
-**Typical cost:** ~$0.25 / ~$1.20 per 1M **on a cache miss**, ~$0.02 per 1M on a hit. The $0.20 headline input rate applies below the 1024-token cache floor. Long-context pricing begins at 272K tokens ($0.40/$1.80). Prices exclude temporary OpenRouter discounts.
+**Pricing:** $0.25 per 1M on a cache miss; the $0.20 headline input rate applies below the 1024-token cache floor. Long-context pricing begins at 272K tokens ($0.40/$1.80).
 
 **When to use:**
 
@@ -293,8 +260,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Balanced tier of the GPT-5.6 series, between Sol and Luna. Everyday coding, reasoning and agentic work. 1.05M context.
 
-**Typical cost:** ~$2.50 / ~$15.00 per 1M (cache read $0.25, cache write $3.125)
-
 **When to use:**
 
 - Default `escalationModel` for Ariadne since 2026-08-31 — persona turns whose previous attempt failed response validation run here. A product decision, not an eval result: the companion eval has never run against Terra, and nothing here measures it against `claude-opus-5`, the escalation it replaced.
@@ -308,8 +273,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Flagship of the GPT-5.6 series. Complex reasoning, coding and agentic workflows, strongest on multi-step command-line work. 1.05M context.
 
-**Typical cost:** ~$5.00 / ~$30.00 per 1M (cache read $0.50, cache write $6.25)
-
 **When to use:** not evaluated here yet. Offered in the picker; nothing selects it by default.
 
 ---
@@ -320,8 +283,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Cheapest vision-capable model here — 3× cheaper input and 6× cheaper output than 2.5 Flash. 1M context.
 
-**Typical cost:** ~$0.10 / ~$0.40 per 1M (cache read $0.01, cache write $0.083)
-
 **When to use:** a candidate for `image-caption`, which runs `gpt-5.6-luna` in production. Measure it with `evals/suites/image-caption` — the captioner's own suite, which calls `analyzeImage` — not `evals/suites/multimodal-vision`, which drives `PersonaAgent.run()` and never touches the captioner. Captions feed boundary extraction, memo extraction and agent context, so an unmeasured regression there is silent.
 
 ---
@@ -331,8 +292,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 **Name:** Gemini 2.5 Flash
 
 **Description:** Fast multimodal model, 1M context. Vision quality is why it is here — it reads screenshots, charts and scanned documents well enough to drive downstream extraction.
-
-**Typical cost:** ~$0.30 / ~$2.50 per 1M (cache read $0.03, cache write $0.083)
 
 **When to use:** nothing new. It drove `image-caption` and every attachment summarizer until 2026-09-07; those moved to `gpt-5.6-luna`, which is cheaper on both axes and scored 5/5 against its 3/5 on `evals/suites/image-caption` at less than half the cost. Its two failures were translating a Swedish invoice into English and dropping the invoice total from the summary.
 
@@ -346,8 +305,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** GA high-efficiency multimodal model for low-latency, high-volume work. 1M context. Cheaper on output than 2.5 Flash while being a newer generation.
 
-**Typical cost:** ~$0.25 / ~$1.50 per 1M (cache read $0.025, cache write $0.083)
-
 **When to use:** not evaluated here yet. A candidate for `image-caption` alongside 2.5 Flash Lite — run `evals/suites/image-caption` against it before switching.
 
 ---
@@ -357,8 +314,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 **Name:** Gemini 3.5 Flash Lite
 
 **Description:** High-efficiency model with upgraded agentic behaviour, aimed at subagents running focused tasks. 1M context. Same price as 2.5 Flash, newer generation.
-
-**Typical cost:** ~$0.30 / ~$2.50 per 1M (cache read $0.03, cache write $0.083)
 
 **When to use:** not evaluated here yet.
 
@@ -370,8 +325,6 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Google's current high-efficiency model for coding and agentic workflows. 1M context.
 
-**Typical cost:** ~$1.50 / ~$7.50 per 1M (cache read $0.15, cache write $0.083)
-
 **When to use:** not evaluated here yet. Note the cache-write rate is far below the read-heavy Anthropic/OpenAI premium tiers, so a stable prefix pays back quickly here.
 
 ---
@@ -382,7 +335,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** SubQ's long-context model, called direct through SubQ's OpenAI-compatible API at `https://api.subq.ai/v1`. 4M context. Single-region: offered only to workspaces that have not pinned AI residency, and only when `SUBQ_API_KEY` is set. Public since 2026-12-02; SubQ's docs still label it a preview.
 
-**Typical cost:** $0.10 input, $0.01 cached input, $0.50 output per 1M tokens, at any prompt length. Reasoning tokens bill as output. SubQ returns token counts without a dollar amount, so `createAI` prices usage from `SUBQ_PRICES` (`packages/agent-runtime/src/ai/ai.ts`).
+**Pricing:** flat at any prompt length; reasoning tokens bill as output. SubQ returns token counts without a dollar amount, so `createAI` prices usage from `SUBQ_PRICES` (`packages/agent-runtime/src/ai/ai.ts`).
 
 **When to use:** explicit selection only, as a persona's main model. No production component defaults to it. Offered in the subagent catalog, off by default, so a workspace can allow it for delegation and escalation. Evaluated 2026-11-21 to 2026-11-22 on GroupMemBench Technology (213 questions, Sonnet 5.5 as judge). Re-asking with identical settings flipped about 20% of individual verdicts, so a gap under about 13 of 213 is not established.
 
@@ -408,7 +361,7 @@ These models are deliberately absent from `models.yaml`. That registry is what t
 
 **Description:** TypeSafe's "System One" classifier, trained with RLCD rather than as a language model. It classifies, scores and judges; it cannot write a sentence, so any surface that also needs a topic or a summary needs a second call to an inference model.
 
-**Typical cost:** $0.04 per 1M input. Output tokens bill at $0.00.
+**Typical cost:** $0.042 per 1M input. Output tokens bill at $0.00.
 
 **Residency:** US only. It cannot be run regionally at all, which is the one thing every model in the inference registry above can do.
 
@@ -434,8 +387,6 @@ The boundary figure for Jev includes 19 `gpt-5.6-luna` calls to name new convers
 **Name:** Text Embedding 3 Small
 
 **Description:** Standard embedding model from OpenAI for semantic search and similarity tasks.
-
-**Typical cost:** ~$0.02 per 1M tokens
 
 **When to use:**
 
@@ -495,15 +446,7 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 
 Anything not listed under [Inference Models](#inference-models) is deprecated. It was removed from `models.yaml` on 2026-07-27, so it is no longer offered in the persona picker.
 
-| Removed                                                                        | Use instead                          |
-| ------------------------------------------------------------------------------ | ------------------------------------ |
-| `claude-opus-4.5`, `claude-opus-4.8`, any Opus 4.x                             | `claude-opus-5`                      |
-| `claude-sonnet-4.5`, `claude-sonnet-4`, `claude-3.5-sonnet`, `claude-3-sonnet` | `claude-sonnet-5`                    |
-| `claude-3-haiku`, `claude-3.5-haiku`                                           | `gpt-5.4-mini` (see the haiku entry) |
-| `gpt-5`, `gpt-5-mini`, `gpt-4o`, `gpt-4-turbo`                                 | `gpt-5.4-mini`                       |
-| `gpt-5-nano`, `gpt-4o-mini`, `gpt-3.5-turbo`                                   | `gpt-5.4-nano`                       |
-| `gemini-2.5-pro`                                                               | `gemini-3.6-flash`                   |
-| `gpt-oss-120b`, any open-weight model                                          | `gpt-5.4-nano`                       |
+**Before removing an entry from `models.yaml`**, check `personas.model`, `personas.escalation_model` and `agent_config_overrides.patch->>'model'` in production. `supportsVision` is false for an unknown id, so a persona still pinned to a removed model silently stops receiving image attachments. An entry's `inputModalities` lists only what a code path feeds the model, not everything the provider accepts: adding `audio` makes `supportsAudioInput` true and offers the model to voice transcription.
 
 **On open-weight models.** `gpt-oss-120b` originally ran memo classification, memorization and the researcher agent, and was replaced in spring 2026 for unreliable tail latency on OpenRouter's patchwork provider backing. It was re-tested in July 2026 and rejected again on quality. A July 2026 sweep reached the same conclusion for the DeepSeek line: `deepseek-v4-pro` matched mini on quality (106/107 calls passing) at almost half the price but averaged **15.9s per call** against mini's ~2s; `deepseek-v4-flash` scored 0.976 and dropped the classic sandwich-split and gap-resume cases; `z-ai/glm-5.2` scored 0.919; `qwen3.5-flash` passed 24% with calls up to 8.9 minutes. Open-weight quality can be there; OpenRouter's provider latency is not. That, plus the regional-execution constraint, is why the registry is Anthropic/Google/OpenAI only.
 

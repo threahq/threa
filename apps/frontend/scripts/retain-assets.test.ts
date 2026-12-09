@@ -31,7 +31,6 @@ describe("retainAssets", () => {
   }
 
   it("revives a chunk that dropped out of the new build", async () => {
-    // Previous build retained an old chunk; the new build no longer ships it.
     await writeAsset(retainDir, "old-AAA.js", "old-chunk")
     await writeAsset(distAssetsDir, "index-BBB.js", "new-entry")
 
@@ -62,7 +61,6 @@ describe("retainAssets", () => {
     const result = await retainAssets({ distAssetsDir, retainDir, now, maxRetained: 4 })
 
     expect(result).toMatchObject({ revived: 3, pruned: 3, retained: 4 })
-    // The current build keeps its slot, the newest three old chunks fill the rest.
     expect((await readdir(retainDir)).sort()).toEqual(["index-BBB.js", "old-0.js", "old-1.js", "old-2.js"])
   })
 

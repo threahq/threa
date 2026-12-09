@@ -41,8 +41,6 @@ function buildAttachment(safetyStatus: (typeof AttachmentSafetyStatuses)[keyof t
 }
 
 describe("attachment handlers safety gating", () => {
-  // Suite-level cleanup so spies don't leak into later tests if an
-  // assertion fails before an inline `mockRestore()` runs.
   afterEach(() => {
     mock.restore()
   })
@@ -213,7 +211,7 @@ describe("attachment handlers safety gating", () => {
     const streamService = {
       tryAccess: mock(() => Promise.resolve(null)),
     } as any
-    const grantSpy = spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
+    spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set())
     const refSpy = spyOn(AttachmentReferenceRepository, "hasViewerAccessByReference").mockResolvedValue(true)
 
     const handlers = createAttachmentHandlers({
@@ -282,11 +280,6 @@ describe("attachment handlers safety gating", () => {
     expect(attachmentService.getDownloadUrl).toHaveBeenCalled()
     expect(res.body).toEqual({ url: "https://download", expiresIn: 900 })
   })
-
-  // persona-context-attachments: a persona file keeps stream_id NULL forever, so
-  // the generic serving path must not hand it to anyone but its uploader — else
-  // any workspace member holding the id could read another user's private
-  // knowledge (or its extracted text). buildAttachment is uploadedBy usr_1.
 
   it("getDownloadUrl 403s a non-uploader on an unbound (null-stream) attachment", async () => {
     const attachmentService = {
@@ -398,16 +391,11 @@ describe("attachment search handler", () => {
   })
 })
 
-/**
- * Response double for the streaming content handler: a real Writable so
- * `stream.pipe(res)` works, with the Express helpers the handler touches.
- */
 function createStreamingResponse() {
   const chunks: Buffer[] = []
   const res: any = new Writable({
     write(chunk, _encoding, callback) {
       chunks.push(Buffer.from(chunk))
-      // Mirror http.ServerResponse: the first body write flushes the headers.
       res.headersSent = true
       callback()
     },
@@ -561,6 +549,33 @@ describe("attachment content handler", () => {
     expect(res.statusCode).toBe(403)
     expect(res.body).toEqual({ error: "Access denied" })
     expect(storage.getObjectContent).not.toHaveBeenCalled()
+  })
+
+  it("should destroy the response when the object stream errors after headers are sent", async () => {
+    let reads = 0
+    const failingStream = new Readable({
+      read() {
+        reads += 1
+        if (reads === 1) this.push(Buffer.from("image"))
+        else this.destroy(new Error("storage connection reset"))
+      },
+    })
+    const storage = {
+      getObjectContent: mock(async () => ({ stream: failingStream, contentLength: 11, contentRange: undefined })),
+    } as any
+    const { handlers } = makeHandlers({ storage })
+    const res = createStreamingResponse()
+    res.on("error", () => {})
+    const closed = new Promise((resolve) => res.on("close", resolve))
+
+    await handlers.getContent(contentRequest(), res)
+    await closed
+
+    expect({
+      sent: res.sentBytes().toString(),
+      statusCode: res.statusCode,
+      erroredWith: res.errored?.message,
+    }).toEqual({ sent: "image", statusCode: 200, erroredWith: "storage connection reset" })
   })
 
   it("serves E2E ciphertext with its placeholder mime type", async () => {

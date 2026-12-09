@@ -30,19 +30,11 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
   const messageContext = useMarkdownBlockContext()
   const nested = useIsInsideCollapsibleBlock()
   const depth = useQuoteNestingDepth()
-  // Whether folding is even possible here is a synchronous fact (is there a
-  // message to persist against, and are we the outermost block?). Branching
-  // the DOM on this — not on the async measurement — keeps the measured node
-  // at a stable position so it isn't remounted when it flips to collapsible.
   const foldable = Boolean(messageContext) && !nested
 
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const measured = useMeasuredLineCount(bodyRef, [text])
   const lineCount = measured.lineCount
-  // "More than threshold" measured by rendered line-height (handles soft
-  // wrapping) rather than paragraph/char estimates. The extra half line is
-  // exactly what the collapsed view reveals as the "there's more" hint, so a
-  // barely-over quote never gets a useless toggle.
   const collapsible = foldable && foldsLong && lineCount !== null && lineCount > threshold + 0.5
   const displayLineCount = lineCount !== null ? Math.max(1, Math.round(lineCount)) : 0
 
@@ -52,17 +44,11 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
     collapsible,
   })
 
-  // Rendered without a message context or nested inside another foldable
-  // block: a plain bordered quote. Nothing to persist to, and the fold chrome
-  // would be dead UI. This branch is measurement-independent so it never
-  // swaps with the foldable structure mid-life.
   if (!foldable) {
     return (
       <blockquote
         className={cn(
           "border-l-2 border-primary/50 text-muted-foreground italic",
-          // Nested quotes use a tighter inset so depth doesn't march the text
-          // off the right edge on mobile; top-level keeps the roomier pl-4.
           depth > 0 ? "my-1.5 pl-3" : "my-2 pl-4"
         )}
       >

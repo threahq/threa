@@ -54,13 +54,6 @@ function readQuery(req: DBCoreQueryRequest, store: string): ReadRequest<"query">
   }
 }
 
-/**
- * Runs below every other DBCore middleware, so it sees exactly what would
- * reach IndexedDB. While SQLite serves, every transaction over mirrored
- * stores is emulated, its writes included, and never reaches IndexedDB;
- * stores SQLite never holds stay on IndexedDB. Otherwise every request goes
- * to IndexedDB as it is.
- */
 export function createSqliteMirrorMiddleware(currentMirror: () => SqliteMirror | null): Middleware<DBCore> {
   return {
     stack: "dbcore",
@@ -71,7 +64,6 @@ export function createSqliteMirrorMiddleware(currentMirror: () => SqliteMirror |
         return tx.run(() => tx.mirror.read({ ...request(), tx: tx.id }).then((r) => decode(r as never)))
       }
 
-      /** IndexedDB's outcome for each entry: an `add` over an existing key fails alone, the rest still apply. */
       function emulatedMutate(
         tx: EmulatedTransaction,
         table: DBCoreTable,

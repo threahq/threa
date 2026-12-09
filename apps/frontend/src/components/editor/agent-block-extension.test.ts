@@ -27,8 +27,6 @@ function createEditor(content: JSONContent): Editor {
 describe("agentBlock in the composer", () => {
   it("keeps the node and its attribution when the text inside is rewritten", () => {
     const editor = createEditor(agentDoc())
-    // Select the body text and type over it — the edit a user makes when they
-    // reword what the agent wrote before sending it.
     editor.commands.setTextSelection({ from: 2, to: editor.state.doc.content.size - 2 })
     editor.commands.insertContent("My own wording.")
 

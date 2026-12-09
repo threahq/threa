@@ -48,8 +48,6 @@ describe("createOpsAccessMiddleware", () => {
 
   test("uses TCP peer address, not req.ip (which trusts X-Forwarded-For via trust proxy)", () => {
     const middleware = createOpsAccessMiddleware()
-    // socket.remoteAddress is the real TCP peer (public IP),
-    // even if req.ip is spoofed to loopback via X-Forwarded-For
     const req = createReq("8.8.8.8", { "x-forwarded-for": "127.0.0.1" } as Request["headers"])
     const res = createRes()
     let nextCalled = false

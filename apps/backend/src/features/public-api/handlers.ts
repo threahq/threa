@@ -4,7 +4,7 @@ import type { Pool, PoolClient } from "pg"
 import type { Server } from "socket.io"
 import { setAuditSubjects } from "../access-log"
 import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
-import { BotChannelAccessRepository, type BotChannelService } from "../api-keys"
+import { type BotChannelService } from "../api-keys"
 import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
 import {
   resolveDeliveryVerdict,
@@ -55,7 +55,7 @@ import {
   AttachmentRepository,
   buildContentDisposition,
   buildUploadParams,
-  parseE2eUploadFlag,
+  e2eUploadFlagSchema,
   maxReservableSizeBytes,
   type Attachment,
   type ClaimRefusal,
@@ -75,7 +75,6 @@ import {
   type Label,
   type LabelActor,
   type LabelAssignment,
-  BotInvocationCapabilities,
   BotInvocationTriggers,
   MemoryModes,
   StreamTypes,
@@ -90,7 +89,6 @@ import {
 } from "@threahq/types"
 import {
   BotRuntimeService,
-  BotRuntimeInstanceRepository,
   RuntimeE2eKeysRepository,
   assertManifestAllows,
   type BotInvocation,
@@ -103,9 +101,8 @@ import {
   insertCommandProgressEvent,
   parseRuntimeCommandInvocationMetadata,
 } from "../commands"
-import { decodeCursor, encodeCursor, HttpError, isUniqueViolation } from "@threahq/backend-common"
+import { decodeCursor, encodeCursor, HttpError, isUniqueViolation, validateRequest } from "@threahq/backend-common"
 import { invocationClaimNotFound, invocationInputStale } from "./errors"
-import { validateRequest } from "../../lib/validation"
 import {
   EmojiUsageRepository,
   getEmojiList,
@@ -118,7 +115,7 @@ import {
 } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { randomUUID } from "crypto"
-import { attachmentId as generateAttachmentId, botId, eventId } from "../../lib/id"
+import { attachmentId as generateAttachmentId, eventId } from "../../lib/id"
 import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
@@ -126,7 +123,6 @@ import { setUntrustedContentHeaders } from "../../lib/untrusted-content"
 import {
   AgentSessionRepository,
   hashCallbackToken,
-  assertSessionRunning,
   assertSessionRunningOrCompleted,
   assertSessionRunningOrFailed,
   verifyCallbackToken,
@@ -155,7 +151,6 @@ import type {
   WireUser,
   WireEmoji,
   WireMember,
-  WirePrincipal,
   WireAttachmentSearchResult,
   WireAttachmentDetails,
   WireAttachmentUrl,
@@ -209,9 +204,6 @@ import {
   labelIdParamSchema,
 } from "./schemas"
 
-// Same opaque placeholder the enclave reply path and the user-send path store for
-// E2E rows (INV-E1: the canonical payload is the ciphertext; plaintext consumers
-// see this). Mirrors the local const in the enclave session-handlers.
 const E2E_PLACEHOLDER_CONTENT_JSON: JSONContent = {
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text: E2E_PLACEHOLDER_CONTENT_MARKDOWN }] }],
@@ -240,12 +232,6 @@ function serializeStream(stream: Stream, archived: boolean, context?: DisplayNam
   }
 }
 
-/**
- * The legacy v1 envelope: a per-message key fanned out to a recipient list,
- * carrying its own inline ciphertext. Structurally disjoint from v2, which
- * names an SSK generation and no recipients — the same shape test the web
- * client routes on.
- */
 function isFanoutEnvelope(envelope: unknown): boolean {
   return (
     typeof envelope === "object" &&
@@ -254,19 +240,6 @@ function isFanoutEnvelope(envelope: unknown): boolean {
   )
 }
 
-/**
- * The sealed body of an E2E message, or undefined for a plaintext row.
- *
- * `sealed` describes the v2 (per-stream key) envelope only. A v1 fan-out row —
- * the pre-SSK shape, still readable by the web client — ships as the
- * placeholder alone rather than as a body no documented schema covers.
- *
- * Any other row with ciphertext is corruption, not a shape this API can serve:
- * the two columns are written together on every sealed path and no DB
- * constraint enforces both-or-neither, and decrypting needs the generation and
- * IV the envelope names, so a caller handed ciphertext alone could never open
- * it. Fail loudly rather than return a permanently unreadable body (INV-11).
- */
 function parseSealedMessage(message: {
   id: string
   ciphertext?: Buffer | null
@@ -304,9 +277,6 @@ function serializeMessage(
   },
   opts?: { authorDisplayName?: string | null; threadStreamId?: string | null; attachments?: Attachment[] }
 ): WireMessage {
-  // An E2E row carries the real body as ciphertext; `content` is the stored
-  // placeholder. Both ship, so a caller with no key still reads the timeline
-  // shape and a caller with one decrypts without a second request.
   const sealed = parseSealedMessage(message)
   return {
     id: message.id,
@@ -320,7 +290,6 @@ function serializeMessage(
     ...(opts?.threadStreamId != null && { threadStreamId: opts.threadStreamId }),
     ...(message.clientMessageId != null && { clientMessageId: message.clientMessageId }),
     ...(message.sentVia != null && { sentVia: message.sentVia }),
-    // Always present (possibly empty) so consumers can rely on the shape.
     metadata: message.metadata ?? {},
     ...(opts?.attachments &&
       opts.attachments.length > 0 && { attachments: opts.attachments.map((a) => toAttachmentSummary(a)) }),
@@ -336,26 +305,13 @@ export type KeyMessageBody = Pick<
   "contentJson" | "contentMarkdown" | "attachmentIds" | "ciphertext" | "envelope" | "e2eVersion"
 >
 
-/** A plaintext public-API body: normalized markdown, its contentJson, and the inline attachments it references. */
 export function plaintextMessageBody(content: string): KeyMessageBody {
   const contentMarkdown = normalizeMessage(content)
   const contentJson = parseMarkdown(contentMarkdown, undefined, toEmoji)
-  // Derive inline `attachment:` ids from the parsed contentJson so the
-  // create-time access gate runs and the attachment_references projection
-  // gets written. Public-API senders can post markdown like `[Image
-  // #1](attachment:att_x)`; without this they'd persist a message that
-  // references an attachment without ever validating read access. The
-  // schema doesn't accept fresh-upload ids today, so this list IS the
-  // full set.
   const attachmentIds = collectAttachmentReferenceIds(contentJson)
   return { contentJson, contentMarkdown, attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined }
 }
 
-/**
- * Create a message as the key's principal: user keys as the user, bot keys as
- * the bot entity; both record the key in sentVia. A retry with the same
- * `clientMessageId` on the same stream returns the first message.
- */
 export async function createMessageAsKey(
   { pool, eventService }: { pool: Pool; eventService: EventService },
   req: Request,
@@ -390,13 +346,6 @@ export async function createMessageAsKey(
       throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
     }
 
-    // Stamp the message with the bot's running session so it deep-links to
-    // the trace (parity with the enclave path). Bot invocations register the
-    // session on `responseStreamId` under `personaId = bot.id` — a plaintext
-    // send with no active invocation stays unstamped (bots CAN post without a
-    // claim). Known limitation: if a prior invocation's session sticks at
-    // status='running' (missed terminal event), a later unrelated plaintext
-    // send by the same bot on this stream mis-stamps to that stale session.
     const runningSession = await AgentSessionRepository.findRunningByStream(pool, workspaceId, streamId, bot.id)
 
     const { message, conversationId } = await eventService.createMessageForPrincipalReturningConversation(
@@ -444,10 +393,6 @@ function serializeConversation(
   }
 }
 
-/**
- * Map each conversation's anchor stream to its effective root
- * (`COALESCE(root_stream_id, id)`, INV-62) for the wire `rootStreamId`.
- */
 async function resolveConversationStreams(
   pool: Pool,
   workspaceId: string,
@@ -481,9 +426,6 @@ function serializeInvocationClaim(invocation: BotInvocation, bot: Pick<Bot, "slu
   }
 }
 
-// Label domain dates are already ISO strings on the wire shape; the only
-// translation is exposing the actor with explicit `actorType`/`actorId` field
-// names (the persisted column carries the actor id under the legacy `userId`).
 function serializeLabel(label: Label): WireLabel {
   return {
     id: label.id,
@@ -513,21 +455,6 @@ function serializeLabelAssignment(assignment: LabelAssignment): WireLabelAssignm
   }
 }
 
-/**
- * The label actor behind the request: the owning user for a user-scoped key, or
- * the bot for a bot-scoped key. Labels created/applied this way are attributed
- * to that actor (a shared bot has no owning user, so it can't be reduced to a
- * UserId — INV-50).
- */
-/**
- * The user who owns labels for this request. A user key owns its own labels; a
- * personal bot key (the Pi-remote path) owns labels *for its owner* — a bot
- * never owns labels itself, so the human always sees what the bot tags, and a
- * personal bot can only ever label for its owner (it has no way to name anyone
- * else). Mirrors the runtime-session flow, which likewise requires a personal
- * bot and acts as `ownerUserId`. Shared bots have no owner, so they can't apply
- * labels.
- */
 async function resolveLabelActor(req: Request, pool: Pool): Promise<LabelActor> {
   if (req.userApiKey) return { type: LabelActorTypes.USER, id: req.user!.id }
   if (req.botApiKey) {
@@ -630,10 +557,6 @@ function serializeAttachmentDetail(
   }
 }
 
-/**
- * Batch-fetch parent streams for threads that need display name context.
- * Only fetches when there are unnamed threads in the result set.
- */
 async function resolveParentStreams(pool: Pool, workspaceId: string, streams: Stream[]): Promise<Map<string, Stream>> {
   const parentIds = [
     ...new Set(
@@ -659,7 +582,6 @@ async function resolveAuthorDisplayNames(
     if (m.authorType === "user") byType.user.add(m.authorId)
     else if (m.authorType === "bot") byType.bot.add(m.authorId)
     else if (m.authorType === "persona") byType.persona.add(m.authorId)
-    // System messages have no display name; clients format from authorType.
   }
 
   const fetches: Promise<void>[] = []
@@ -690,31 +612,8 @@ async function resolveAuthorDisplayNames(
   return nameMap
 }
 
-/** Mirrors the enclave assignment's history cap (`MAX_HISTORY_MESSAGES`, enclave claim-service). */
 const CLAIM_CONTEXT_MAX_MESSAGES = 30
 
-/**
- * Hydrate the inline context handle for a freshly claimed invocation (N-4):
- * the last messages preceding the trigger, from the invocation's own stream,
- * oldest → newest. The trigger itself already travels as `promptMarkdown`.
- *
- * Scoping is per-location (INV-62): the invocation's location is the grant —
- * an agent's access derives from WHERE it was invoked, and every surface's
- * access spec includes the surface itself. So no `stream_members` or
- * bot-channel-grant filter applies here: either would silently drop thread
- * context (threads carry no membership of their own; access resolves through
- * the root), and standing grants are the wrong axis anyway.
- *
- * Returns `undefined` when context is WITHHELD (stream not found in the workspace,
- * or any non-plaintext verdict — plaintext history never leaves the enclave/
- * sealed path). An empty conversation instead yields an explicit empty inline
- * handle, so the runner can tell "nothing came before" from "context unavailable".
- *
- * The `verdict` is resolved once by the caller and shared with the sealed branch
- * so the two can't disagree; the plaintext self-guard here is kept as
- * defense-in-depth (a future caller must still never leak plaintext into a sealed
- * stream).
- */
 async function buildClaimContext(
   pool: Pool,
   invocation: { workspaceId: string; activeStreamId: string; sourceMessageId: string; actorId: string },
@@ -740,8 +639,6 @@ async function buildClaimContext(
       const authorDisplayName = authorNames.get(m.authorId)
       return {
         messageId: m.id,
-        // "assistant" = this runner's own prior replies; other bots and
-        // personas are conversational input like any other participant.
         role: m.authorType === AuthorTypes.BOT && m.authorId === invocation.actorId ? "assistant" : "user",
         authorId: m.authorId,
         authorType: m.authorType,
@@ -753,26 +650,6 @@ async function buildClaimContext(
   }
 }
 
-/**
- * Builds the sealed assignment for a claimed invocation when the delivery
- * verdict is `sealed` — the external analog of the enclave's
- * `buildEnclaveSessionAssignment`. The backend never decrypts: it ships the
- * SSK wraps addressed to the claiming bot's BIK plus the sealed history/prompt
- * ciphertext, and the bot opens them with its identity private key.
- *
- * Key material resolves against the root (`rootStreamId`): a thread shares the
- * root's SSK and carries no wraps of its own, and the root's `e2e_streams` row
- * is authoritative for `currentKeyGeneration` (a roll lands there). The
- * conversation window and trigger are read from the invocation's own
- * `activeStreamId`, mirroring `buildClaimContext` and the enclave claim.
- *
- * Throws (INV-11) rather than returning a context the bot can't open: the
- * claim gate (`BotInvocationRepository.claimOne`) already proved this instance's
- * BIK covers the prompt's and reply's generations, so a missing key id or a
- * coverage miss here is a revoke/rotation race between claim and build. Failing
- * loudly leaves the row claimed; its TTL hands it back to a still-qualifying
- * instance.
- */
 async function buildSealedClaimContext(
   pool: Pool,
   invocation: BotInvocation,
@@ -840,16 +717,6 @@ async function buildSealedClaimContext(
   return context
 }
 
-/**
- * The minimal sealed material a session-control invocation needs to seal its ack
- * on an E2E scratchpad. Unlike {@link buildSealedClaimContext} there is no
- * trigger/history to open (the command name is cleartext dispatch metadata, not
- * a sealed message) — only the current-generation SSK wraps addressed to the
- * claiming bot's BIK plus the `reply` binding. Returns `undefined` when the bot
- * can't seal (no registered BIK, or no wrap for the current generation): the
- * harness then falls back to a silent close, so a key-race never wedges the
- * command.
- */
 async function buildSessionControlSealedAck(
   pool: Pool,
   invocation: BotInvocation,
@@ -889,22 +756,10 @@ export interface PublicApiDeps {
   attachmentService: AttachmentService
   botChannelService: BotChannelService
   botRuntimeService: BotRuntimeService
-  /**
-   * The shared presence/renew/steps write path. Production wires the single
-   * instance also handed to the `/bot` socket (INV-13); when omitted (tests,
-   * standalone handler construction) it is built from the deps below so the
-   * REST handlers behave identically without every caller threading it.
-   */
   botRuntimeWriteOps?: BotRuntimeWriteOps
-  /** Production shares one resolver with the doc handlers (INV-13); omitted, it is built from `pool`. */
   getAccessibleStreamIds?: (req: Request) => Promise<string[]>
   streamService: StreamService
   eventService: EventService
-  /**
-   * Production wires the shared instance from `registerRoutes` (INV-13); when
-   * omitted (tests, standalone construction) one is built from `pool`, which is
-   * its only dependency.
-   */
   conversationService?: ConversationService
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
@@ -912,7 +767,6 @@ export interface PublicApiDeps {
   io: Server
 }
 
-/** The streams the current key can read. Archiving blocks writes, so archive state never narrows this. */
 export function createAccessibleStreamIdsResolver({
   pool,
   botChannelService,
@@ -974,11 +828,6 @@ export function createPublicApiHandlers({
       : { kind: "streams", streamIds: accessibleStreamIds, browses: !req.sandboxSession }
   }
 
-  /**
-   * Resolve the response-level `slots` map for a page of returned messages.
-   * Lazy — no access query runs when no returned message references a shared
-   * source.
-   */
   async function resolveSlots(
     req: Request,
     contentJsons: Iterable<JSONContent | null | undefined>
@@ -996,7 +845,6 @@ export function createPublicApiHandlers({
     return slots
   }
 
-  /** Check if a single stream is readable by the current key. */
   async function assertStreamAccessible(req: Request, streamId: string): Promise<void> {
     if (req.sandboxSession) {
       if (!(await isSandboxStreamReadable(pool, req.sandboxSession, streamId))) {
@@ -1025,13 +873,11 @@ export function createPublicApiHandlers({
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
 
-  /** Whether `stream` is archived itself or sealed by an archived ancestor. */
   async function isEffectivelyArchived(stream: Stream): Promise<boolean> {
     if (stream.archivedAt != null) return true
     return StreamRepository.isEffectivelyArchived(pool, stream.workspaceId, stream.id)
   }
 
-  /** The effectively archived ids on one list page. A page listed without archived rows has none to mark. */
   async function archivedStreamIdsOnPage(
     workspaceId: string,
     streamIds: string[],
@@ -1041,17 +887,12 @@ export function createPublicApiHandlers({
     return new Set(await StreamRepository.filterEffectivelyArchivedIds(pool, workspaceId, streamIds))
   }
 
-  /** A nameless thread borrows its parent's name on the wire, so serializing one needs the parent row. */
   async function displayNameContext(stream: Stream): Promise<DisplayNameContext | undefined> {
     if (stream.type !== StreamTypes.THREAD || stream.displayName !== null || !stream.parentStreamId) return undefined
     const parent = await StreamRepository.findById(pool, stream.workspaceId, stream.parentStreamId)
     return parent ? { parentStream: parent } : undefined
   }
 
-  /**
-   * The service flip carries the authority check under lock, so the gate here
-   * only hides streams the key cannot read at all.
-   */
   function setStreamArchived(archived: boolean) {
     return async function archiveHandler(req: Request, res: Response) {
       const streamId = req.params.streamId
@@ -1062,14 +903,6 @@ export function createPublicApiHandlers({
     }
   }
 
-  /**
-   * Reject a plaintext write into an end-to-end-encrypted stream. Used by the
-   * write paths that still carry plaintext only (message edits, the invocation
-   * response callback): a row there would break the encryption guarantee — the
-   * same INV-E1 mismatch the first-party handler blocks. We fail before any
-   * insert. `sendMessage` uses the symmetric gate below instead, since it can
-   * carry a sealed body.
-   */
   async function assertNotE2eStream(workspaceId: string, streamId: string): Promise<void> {
     if (await E2eStreamsRepository.isE2eStream(pool, workspaceId, streamId)) {
       throw new HttpError("Stream is end-to-end encrypted; the public API cannot post plaintext to it", {
@@ -1079,12 +912,6 @@ export function createPublicApiHandlers({
     }
   }
 
-  /**
-   * INV-E1 both ways: a plaintext body must not land in a sealed stream and a
-   * sealed body must not land in a plaintext one. Same codes as the first-party
-   * handler, so a client that seals for one door reads the same failures at the
-   * other.
-   */
   async function assertE2eMatchesStream(workspaceId: string, streamId: string, isSealedBody: boolean): Promise<void> {
     const isE2eStream = await E2eStreamsRepository.isE2eStream(pool, workspaceId, streamId)
     if (isE2eStream === isSealedBody) return
@@ -1096,14 +923,6 @@ export function createPublicApiHandlers({
     )
   }
 
-  /**
-   * Resolve and authorize a sealed bot session callback — the HTTP adapter over
-   * the transport-neutral `authorizeSealedCallback` core (shared with the
-   * `bot:invocation:sealed-steps` WS frame via `recordSealedSteps`). The verified
-   * token IS the per-claim claim token (model A); it is returned so the
-   * `/sealed-complete` claim flip scopes by it without re-reading the header,
-   * keeping that security dependency explicit rather than an implicit `!`.
-   */
   async function authorizeSealedInvocationCallback(
     req: Request,
     opts: { acceptCompletedSession?: boolean; acceptFailedSession?: boolean } = {}
@@ -1121,7 +940,6 @@ export function createPublicApiHandlers({
     )
   }
 
-  /** Bind completed writes to the runtime identity from the current claim generation (INV-20). */
   async function assertCompletedClaimStillLinked(
     tx: PoolClient,
     params: { workspaceId: string; botId: string; invocation: BotInvocation }
@@ -1158,7 +976,6 @@ export function createPublicApiHandlers({
     }
   }
 
-  /** Bind idempotent replay to the bot, create-event actor, and session that made the request. */
   async function findOwnTurnMessageByClientId(
     tx: PoolClient,
     params: {
@@ -1236,9 +1053,6 @@ export function createPublicApiHandlers({
       return failSessionWithLifecycleInTransaction(client, params.session, params.stream, terminalError)
     })
     if (won) {
-      io.to(`ws:${params.stream.workspaceId}:agent_session:${params.session.id}`).emit("agent_session:failed", {
-        sessionId: params.session.id,
-      })
       emitAgentActivityEnded(io, {
         workspaceId: params.stream.workspaceId,
         streamId: params.stream.id,
@@ -1302,7 +1116,6 @@ export function createPublicApiHandlers({
     return loadCompletedInvocationReplay(client, invocation, params.botId, params.claimToken)
   }
 
-  /** The emoji is validated before the actor lookup so a malformed request never reveals whether the message exists. */
   async function resolveMessageReaction(req: Request, intent: "add" | "remove") {
     const { messageId, emoji } = validateRequest(messageReactionParamsSchema, req.params)
     const shortcode =
@@ -1320,7 +1133,6 @@ export function createPublicApiHandlers({
     }
   }
 
-  /** Resolve mutation actor independently; message snapshot is only a placement hint. */
   async function resolveMessageMutation(messageId: string, req: Request) {
     const message = await eventService.getMessageById(req.workspaceId!, messageId)
     if (req.userApiKey) {
@@ -1336,11 +1148,6 @@ export function createPublicApiHandlers({
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
 
-  /**
-   * Find a conversation and verify the key can read it. Access is the anchor
-   * stream's (a thread anchor resolves through its root, INV-62); a missing or
-   * cross-workspace id is a 404.
-   */
   async function resolveAccessibleConversation(req: Request, conversationId: string): Promise<Conversation> {
     const conversation = await ConversationRepository.findById(pool, req.workspaceId!, conversationId)
     if (!conversation) {
@@ -1350,7 +1157,6 @@ export function createPublicApiHandlers({
     return conversation
   }
 
-  /** A sandbox command's output carries the streams it read, so its turn digest stays access-checked. */
   async function noteSandboxReads(req: Request, streamIds: Iterable<string | null>): Promise<void> {
     if (!req.sandboxSession) return
     const ids = [...new Set(streamIds)].filter((id): id is string => id !== null)
@@ -1498,13 +1304,7 @@ export function createPublicApiHandlers({
         throw new HttpError("Attachment id was not generated", { status: 500, code: "INTERNAL_ERROR" })
       }
 
-      // E2E uploads are bot-only: a sealed harness turn binds the ciphertext row
-      // via the sealed-messages/sealed-complete `attachmentIds` and seals the
-      // per-file key into the payload's `attachmentRefs`, exactly like the
-      // first-party client. User API keys have no sealed message-write path on
-      // the public API, so an accepted E2E row could never be referenced by a
-      // matching message — keep rejecting those loudly.
-      const e2e = parseE2eUploadFlag(req.body)
+      const e2e = validateRequest(e2eUploadFlagSchema, req.body)
       if (e2e && !req.botApiKey) {
         throw new HttpError("E2E attachment uploads require a bot API key on the public API", {
           status: 400,
@@ -1525,8 +1325,6 @@ export function createPublicApiHandlers({
           },
           e2e
         ),
-        // Sandbox output belongs to the agent's stream from the start, so the
-        // reply that links it passes the send path's accessible-stream check.
         streamId: req.sandboxSession?.streamId,
       })
 
@@ -1580,9 +1378,6 @@ export function createPublicApiHandlers({
           code: "PERSONAL_BOT_REQUIRED",
         })
       }
-      // An E2E session wraps the stream key to the bot OWNER's identity key, so
-      // the declared key must be the owner's CURRENT one — wrapping to a stale
-      // or foreign key would create a scratchpad the owner can never open.
       if (data.e2e) {
         const ownerKey = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, bot.ownerUserId)
         if (!ownerKey || ownerKey.keyId !== data.e2e.ownerKeyId) {
@@ -1616,22 +1411,13 @@ export function createPublicApiHandlers({
             activeStreamId: link.activeStreamId,
             runtimeSessionId: link.runtimeSessionId,
             streamUrlPath: `/w/${req.workspaceId!}/s/${link.activeStreamId}`,
-            // The resumed scratchpad's actual encryption state — a harness that
-            // asked for e2e can detect a plaintext resume (and vice versa).
             e2eEnabled: await E2eStreamsRepository.isE2eStream(pool, req.workspaceId!, link.rootStreamId),
           },
         })
       }
-      // Unique violation on the runtime-session identity: another writer (the
-      // unarchive consumer, a concurrent create for the same identity) linked
-      // it between our reads above and the insert. The whole create rolled
-      // back (no orphan stream) — resume that link instead of surfacing a 500.
       const resumeAfterIdentityConflict = async (error: unknown) => {
         if (!isUniqueViolation(error)) throw error
         const revived = await botRuntimeService.findActivePiRemoteSession(identity)
-        // An archive-ended link keeps its runtime_session_id (only `/done`
-        // retires it), so that identity attached to a different scratchpad
-        // lands here with nothing to resume. Typed so it is not a 500 (INV-32).
         if (!revived) {
           throw new HttpError("A conflicting runtime session link already exists for this identity", {
             status: 409,
@@ -1676,11 +1462,6 @@ export function createPublicApiHandlers({
         })
       }
 
-      // Archive→unarchive reattach: the runtime re-issues session-create with
-      // the same identity after its link was archive-ended. Revive that link
-      // (same scratchpad) rather than minting a duplicate; while the scratchpad
-      // is still archived, refuse loudly so a self-healing client can tell
-      // "wait" apart from "create" (INV-11).
       const reattachParams = {
         workspaceId: req.workspaceId!,
         botId: bot.id,
@@ -1690,10 +1471,6 @@ export function createPublicApiHandlers({
       }
       let reattach = await botRuntimeService.reattachArchivedRuntimeSession(reattachParams)
       if (reattach.status === "archived_stream" && data.ifArchived === "replace") {
-        // A cold start doesn't wait on an archived scratchpad the user is done
-        // with: retire its link (frees the identity) and fall through to a
-        // fresh create. Nothing to retire means a concurrent unarchive won the
-        // row — re-run the reattach so that revived link is resumed instead.
         const retired = await botRuntimeService.retireArchivedRuntimeSession(reattachParams)
         reattach = retired ? { status: "none" } : await botRuntimeService.reattachArchivedRuntimeSession(reattachParams)
       }
@@ -1746,13 +1523,6 @@ export function createPublicApiHandlers({
       })
     },
 
-    /**
-     * The bot OWNER's active encryption key (public half + key id). A sealed
-     * harness fetches this before creating an E2E session so it can declare the
-     * owner key at create time and wrap the generation-0 stream key to it.
-     * Public-key material only — never secret. 404 tells the harness the owner
-     * has not set up encryption yet (the actionable next step for the user).
-     */
     async getBotOwnerE2eKey(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
@@ -1770,15 +1540,6 @@ export function createPublicApiHandlers({
       res.json({ data: { keyId: key.keyId, publicKey: key.publicKey.toString("base64") } })
     },
 
-    /**
-     * Store the generation-0 SSK wraps for a harness-created E2E scratchpad —
-     * phase two of the two-phase creation (the wrap AAD binds to the stream id
-     * minted in phase one). Only the stream's own bot actor may provision, only
-     * at the current generation, and only while the generation has NO wraps:
-     * slots are immutable (INV-20 upsert semantics), so a partial or replayed
-     * provision can never splice wraps of two different keys together — the
-     * whole batch lands in one transaction or the state stays empty.
-     */
     async provisionStreamE2eKeyWraps(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const data = validateRequest(provisionSessionKeyWrapsSchema, req.body)
@@ -1796,8 +1557,6 @@ export function createPublicApiHandlers({
           { status: 400, code: "E2E_WRONG_KEY_GENERATION" }
         )
       }
-      // The user slot is pinned to the declared owner key: a wrap for any other
-      // user key would plant an unopenable owner slot.
       for (const wrap of data.wraps) {
         if (wrap.recipientKind === "user" && wrap.recipientKeyId !== e2e.ownerUserKeyId) {
           throw new HttpError("A user wrap must target the stream owner's key", {
@@ -1807,17 +1566,12 @@ export function createPublicApiHandlers({
         }
       }
       await withTransaction(pool, async (client) => {
-        // Serialize concurrent provisions on the stream's e2e row (INV-20):
-        // without the lock, two racers could each see zero wraps and interleave
-        // wraps of two DIFFERENT keys into the immutable slots — an unopenable
-        // splice. With it, the loser re-reads after commit and 409s cleanly.
         await client.query(`SELECT 1 FROM e2e_streams WHERE workspace_id = $1 AND stream_id = $2 FOR UPDATE`, [
           workspaceId,
           streamId,
         ])
         const existing = await StreamE2eKeyWrapsRepository.listForStream(client, workspaceId, streamId)
         if (existing.some((wrap) => wrap.keyGeneration === data.keyGeneration)) {
-          // A replay after success lands here; the harness treats it as done.
           throw new HttpError("This generation already has wraps", { status: 409, code: "E2E_ALREADY_PROVISIONED" })
         }
         await StreamE2eKeyWrapsRepository.insertMany(
@@ -1969,9 +1723,6 @@ export function createPublicApiHandlers({
     async claimBotInvocation(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const data = validateRequest(claimInvocationSchema, req.body)
-      // Claim doubles as a heartbeat: refresh presence as "available" on every
-      // poll so Pi does not need a separate /presence call per tick. If a claim
-      // lands we'll overwrite to "busy" right after.
       await botRuntimeWriteOps.touchPresence({
         workspaceId: req.workspaceId!,
         botId: req.botApiKey.botId,
@@ -1994,10 +1745,6 @@ export function createPublicApiHandlers({
         invocationId: data.invocationId,
         claimToken: randomUUID(),
       })
-      // An empty claim poll read nothing — runtimes poll every few seconds
-      // forever, and logging each empty poll buries the log in heartbeat
-      // cadence (2026-07-19 volume reckoning). A claim that hands over an
-      // invocation is a real read and records with the invocation subject.
       if (!invocation) {
         res.locals.auditSkip = true
         return res.json({ data: null })
@@ -2015,10 +1762,6 @@ export function createPublicApiHandlers({
       const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
       const isSessionControl = invocation.trigger === BotInvocationTriggers.SESSION_CONTROL
 
-      // One delivery verdict per claim (Phase 2.4) drives both the sealed
-      // assignment and the plaintext context so they can't disagree. The sealed
-      // assignment is built BEFORE the session insert because it supplies the
-      // callback binding (token hash + reply generation) the session row stores.
       const sealing = await resolveSealingContext(pool, {
         workspaceId: invocation.workspaceId,
         streamId: invocation.activeStreamId,
@@ -2035,16 +1778,10 @@ export function createPublicApiHandlers({
           replyKeyGeneration: sealedContext.reply.keyGeneration,
         }
       } else if (isSessionControl && verdict.delivery === "sealed") {
-        // Session-control (e.g. /model) on an E2E scratchpad: no sealed turn, but
-        // hand the harness the current-generation SSK wraps so it can seal the
-        // command ack. Undefined when the bot can't seal (no BIK / wrap race) —
-        // the harness then closes silently, exactly as before this shipped.
         sealedAck = await buildSessionControlSealedAck(pool, invocation, data.instanceId)
       }
 
       let claimValidForSession = true
-      // Set only when this claim actually inserted the session row, so a replayed
-      // claim doesn't re-light the parent timeline's indicator.
       let startedInThread: ParentActivityTarget | null = null
       if (!isSessionControl && bot && !bot.archivedAt) {
         await withTransaction(pool, async (client) => {
@@ -2207,13 +1944,11 @@ export function createPublicApiHandlers({
         ) {
           denialSession = callbackSession
         }
-        // Keep stream, invocation, and session lock order aligned with completion to avoid ABBA deadlocks.
         await resolveLockedStreamAuthorities(tx, {
           workspaceId,
           streamIds: [snapshot.responseStreamId],
           principal: { kind: "bot", botId },
         })
-        // A committed idempotent retry performs no new authorized write.
         if (data.clientMessageId) {
           const existing = await findOwnTurnMessageByClientId(tx, {
             workspaceId,
@@ -2229,8 +1964,6 @@ export function createPublicApiHandlers({
         if (!invocation || invocation.responseStreamId !== snapshot.responseStreamId) {
           throw invocationClaimNotFound()
         }
-        // INV-E1/INV-E7: cleartext must never land in an E2E stream — a sealed
-        // harness posts through `/sealed-messages` instead.
         if (await E2eStreamsRepository.isE2eStream(tx, workspaceId, invocation.responseStreamId)) {
           throw new HttpError("Stream is end-to-end encrypted; use the sealed-messages endpoint", {
             status: 400,
@@ -2291,21 +2024,11 @@ export function createPublicApiHandlers({
       })
     },
 
-    /**
-     * Open one in-flight sealed trace step the moment the bot's loop starts it —
-     * the external sibling of the enclave's `/steps/started`. Content is sealed
-     * when already known (reasoning/reply) and absent for tools (no result yet);
-     * only `stepType` is clear. A later sealed `/steps` finalizes this `stepId` in
-     * place. The whole sealed path is dark until `externalSealedDelivery` flips.
-     */
     async startBotInvocationSealedStep(req: Request, res: Response) {
       const data = validateRequest(startSealedInvocationStepSchema, req.body)
       const { session, stream, bot, callbackToken } = await authorizeSealedInvocationCallback(req)
       assertReplyKeyGeneration(session, data.envelope)
 
-      // Insert the in-flight row (no completed_at) + current_step_type in one
-      // transaction (INV-6) so a reader never sees the step without its type;
-      // step_number is computed atomically in the INSERT (INV-20).
       let persisted: AgentSessionStep
       try {
         persisted = await withTransaction(pool, async (tx) => {
@@ -2360,13 +2083,6 @@ export function createPublicApiHandlers({
       res.json({ data: { invocationId: session.id, sessionId: session.id, stepId: persisted.id } })
     },
 
-    /**
-     * Finalize one sealed trace step in place when it completes — the HTTP
-     * adapter over the shared `recordSealedSteps` write-op (the WS
-     * `bot:invocation:sealed-steps` frame drives the same op, so the two
-     * transports can never diverge). The external sibling of the enclave's
-     * `/steps`.
-     */
     async recordBotInvocationSealedStep(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const data = validateRequest(recordSealedInvocationStepSchema, req.body)
@@ -2421,7 +2137,6 @@ export function createPublicApiHandlers({
             throw invocationClaimNotFound()
           }
           assertViewerStreamWritable(authority.state)
-          // Keep stream, invocation, and session lock order aligned with completion.
           const activeClaim = await botRuntimeService.findActiveClaimForUpdateByToken(tx, callbackParams)
           const claim = activeClaim ?? (await botRuntimeService.findCompletedInvocationForReplay(tx, callbackParams))
           if (!claim || claim.responseStreamId !== snapshot.responseStreamId) {
@@ -2457,8 +2172,6 @@ export function createPublicApiHandlers({
                 ciphertext: Buffer.from(data.ciphertext, "base64"),
                 envelope: data.envelope,
                 e2eVersion: 2,
-                // Restrict the bot's reach to this scratchpad, mirroring the sealed
-                // completion reply; the client-minted id dedupes a redelivered post.
                 accessibleStreamIds: [locked.streamId],
                 clientMessageId: data.messageId,
                 ...(data.attachmentIds && data.attachmentIds.length > 0 && { attachmentIds: data.attachmentIds }),
@@ -2474,28 +2187,6 @@ export function createPublicApiHandlers({
       res.json({ data: { messageId: message.id } })
     },
 
-    /**
-     * Complete a sealed bot turn — the external sibling of the enclave's
-     * `/complete` and the sealed variant of the plaintext `completeBotInvocation`.
-     * Unlike the enclave (which streams each reply to `/messages` and acks here),
-     * the bot path delivers its single sealed reply inline, exactly as the
-     * plaintext bot complete does — only the body is ciphertext the server can't
-     * read (INV-E7). In one transaction (INV-7): persist the sealed reply (when
-     * present), flip the `bot_invocations` claim, and finalize the session
-     * lifecycle (status + the `agent_session:completed` event/outbox), so the
-     * claimable set, the message, and the lifecycle event can never diverge. No
-     * reply-only trace synthesis (the plaintext floor needs cleartext we don't
-     * have); the trace is whatever sealed steps the harness already POSTed. The
-     * whole path is dark until `externalSealedDelivery` flips.
-     *
-     * Two things the plaintext sibling does are deliberately absent: the
-     * runtime-command `command:completed` event (a runtime command requires the
-     * SESSION_CONTROL capability, and the claim path never seals a session-control
-     * invocation — so a sealed completion is never a runtime command), and the
-     * `assertManifestAllows` reject-undeclared gate (it keys off the runtime's
-     * declared manifest, looked up by `instanceId`, which the header-auth model
-     * omits — the sealed grant is the capability proof here).
-     */
     async completeBotInvocationSealed(req: Request, res: Response) {
       const data = validateRequest(completeSealedInvocationSchema, req.body)
       let callbackContext: Awaited<ReturnType<typeof authorizeSealedInvocationCallback>>
@@ -2570,7 +2261,6 @@ export function createPublicApiHandlers({
             authorityLocked = true
           }
 
-          // FAILED reaches the write path only after this active claim lock succeeds.
           const claim = await botRuntimeService.findActiveClaimForUpdateByToken(client, callbackParams)
           if (
             claim &&
@@ -2615,8 +2305,6 @@ export function createPublicApiHandlers({
                     ciphertext: Buffer.from(reply.ciphertext, "base64"),
                     envelope: reply.envelope,
                     e2eVersion: 2,
-                    // Restrict the bot's reach to this scratchpad and dedupe a redelivered
-                    // completion (one reply per invocation), mirroring the enclave reply.
                     accessibleStreamIds: [session.streamId],
                     clientMessageId: `bot-invocation:${session.id}`,
                     ...(reply.attachmentIds &&
@@ -2634,9 +2322,6 @@ export function createPublicApiHandlers({
           })
           if (!completed) throw invocationClaimNotFound()
 
-          // Finalize the session lifecycle in the same transaction (INV-7), gated on
-          // winning the RUNNING→COMPLETED transition so a raced redelivery can't
-          // double-emit. Plaintext-free: counts + timing only.
           const latestSequence = await eventService.getLatestSequence(stream.workspaceId, session.streamId)
           const finalized = await AgentSessionRepository.completeSession(client, req.workspaceId!, session.id, {
             lastSeenSequence: latestSequence ?? 0n,
@@ -2689,13 +2374,7 @@ export function createPublicApiHandlers({
       }
 
       const { message, sessionFinalized } = completion
-      // Live-update an open trace dialog (session room) the way the enclave/in-process
-      // completes do — the outbox broadcast does not reach the session room, so the
-      // dialog wouldn't otherwise transition until a refetch.
       if (sessionFinalized) {
-        io.to(`ws:${stream.workspaceId}:agent_session:${session.id}`).emit("agent_session:completed", {
-          sessionId: session.id,
-        })
         emitAgentActivityEnded(io, {
           workspaceId: stream.workspaceId,
           streamId: stream.id,
@@ -2724,8 +2403,6 @@ export function createPublicApiHandlers({
       if (!bot || (bot.archivedAt && (contentMarkdown || data.sealedReply))) {
         throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
       }
-      // Reject-undeclared (INV-11): a runtime that declared a manifest may only
-      // emit what it declared. Unenforced for legacy (null-manifest) runtimes.
       const manifest = runtimePresence?.manifest ?? null
       if (contentMarkdown) assertManifestAllows(manifest, "reply")
       if (data.sources && data.sources.length > 0) assertManifestAllows(manifest, "sources")
@@ -2797,18 +2474,9 @@ export function createPublicApiHandlers({
           if (claim.responseStreamId !== snapshot.responseStreamId) {
             throw invocationClaimNotFound()
           }
-          // E2EE-2: a plaintext completion MESSAGE into an E2E stream would break
-          // the sealed timeline (sealed replies go to /sealed-complete instead),
-          // so reject it loudly — but only when there is content to persist. A
-          // `noResponse` completion writes no message row and must work on E2E
-          // streams: session-control invocations (e.g. /model acks) are
-          // dispatched there with plaintext claims, and blocking their close
-          // would strand every one of them in a TTL-recycle loop.
           if (contentMarkdown) await assertNotE2eStream(req.workspaceId!, claim.responseStreamId)
           let message: Message | null = null
           if (data.sealedReply) {
-            // Sealed session-control ack: the stream MUST be E2E and the seal MUST
-            // bind the current generation, or the row is permanently undecryptable.
             const e2e = await E2eStreamsRepository.getByStreamId(client, req.workspaceId!, claim.responseStreamId)
             if (!e2e) {
               throw new HttpError("A sealed reply requires an E2E stream", {
@@ -2872,8 +2540,6 @@ export function createPublicApiHandlers({
           })
           if (!completed) throw invocationClaimNotFound()
           const runtimeCommand = parseRuntimeCommandInvocationMetadata(completed.metadata)
-          // A summary has nowhere to render without a command chip; dropping it
-          // would lose the only account of a reply-less turn (INV-11).
           if (data.summary && !runtimeCommand) {
             throw new HttpError("A summary requires a slash-command invocation", {
               status: 400,
@@ -2902,12 +2568,6 @@ export function createPublicApiHandlers({
           }
           const session =
             denialSession ?? (await AgentSessionRepository.findById(client, req.workspaceId!, completed.id))
-          // RUNNING is the happy path; FAILED is recoverable here. Reaching this
-          // point means the claim was still valid (findActiveClaimForUpdate above
-          // succeeded), so the only way the session is FAILED is an orphan
-          // false-positive from cleanup's stale-heartbeat scan — the turn really
-          // did finish and send its reply, so finalize it COMPLETED rather than
-          // leaving the trace stuck red.
           if (session?.status === AgentSessionStatuses.RUNNING || session?.status === AgentSessionStatuses.FAILED) {
             const latestSequence = await eventService.getLatestSequence(req.workspaceId!, completed.responseStreamId)
             const finalizedSession = await AgentSessionRepository.completeSession(
@@ -2923,10 +2583,6 @@ export function createPublicApiHandlers({
             )
             if (finalizedSession) {
               let steps = await AgentSessionRepository.findStepsBySession(client, req.workspaceId!, completed.id)
-              // Synthesized-trace floor (N-6): a reply-only harness never POSTed
-              // /steps, so reconstruct the minimal context_received → message_sent
-              // trace in the same transaction — the completed event's stepCount
-              // and the rows land together (INV-7).
               let synthesizedSteps: AgentSessionStep[] = []
               if (steps.length === 0 && message && completed.trigger !== "runtime-origin") {
                 const author = await UserRepository.findById(client, req.workspaceId!, completed.authorUserId)
@@ -3003,10 +2659,6 @@ export function createPublicApiHandlers({
         })
         return
       }
-      // Best-effort live frames for an open trace dialog, emitted after the
-      // transaction releases its connection (INV-41) — the durable record is
-      // the rows + outbox event committed above. Synthesized steps first, then
-      // the terminal status, mirroring a reported run's ordering.
       if (sessionFinalized) {
         try {
           for (const step of synthesizedSteps) {
@@ -3015,9 +2667,6 @@ export function createPublicApiHandlers({
               step: serializeTraceStep(step),
             })
           }
-          io.to(`ws:${req.workspaceId!}:agent_session:${completed.id}`).emit("agent_session:completed", {
-            sessionId: completed.id,
-          })
           emitAgentActivityEnded(io, {
             workspaceId: req.workspaceId!,
             streamId: completed.responseStreamId,
@@ -3041,7 +2690,7 @@ export function createPublicApiHandlers({
     async failBotInvocation(req: Request, res: Response) {
       if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
       const data = validateRequest(failInvocationSchema, req.body)
-      const { failed, sessionFailed } = await withTransaction(pool, async (client) => {
+      const failed = await withTransaction(pool, async (client) => {
         const failed = await botRuntimeService.failInvocationInTransaction(client, {
           workspaceId: req.workspaceId!,
           botId: req.botApiKey!.botId,
@@ -3064,16 +2713,12 @@ export function createPublicApiHandlers({
         }
 
         const session = await AgentSessionRepository.findById(client, req.workspaceId!, failed.id)
-        if (!session || session.status !== AgentSessionStatuses.RUNNING) return { failed, sessionFailed: false }
-        const stream = await StreamRepository.findById(client, session.workspaceId, session.streamId)
-        const sessionFailed = await failSessionWithLifecycleInTransaction(client, session, stream, data.errorMessage)
-        return { failed, sessionFailed }
+        if (session?.status === AgentSessionStatuses.RUNNING) {
+          const stream = await StreamRepository.findById(client, session.workspaceId, session.streamId)
+          await failSessionWithLifecycleInTransaction(client, session, stream, data.errorMessage)
+        }
+        return failed
       })
-      if (sessionFailed) {
-        io.to(`ws:${req.workspaceId!}:agent_session:${failed.id}`).emit("agent_session:failed", {
-          sessionId: failed.id,
-        })
-      }
       emitAgentActivityEnded(io, {
         workspaceId: req.workspaceId!,
         streamId: failed.responseStreamId,
@@ -3098,9 +2743,6 @@ export function createPublicApiHandlers({
         return res.json({ data: [], slots: {} })
       }
 
-      // Replies live in thread streams under the requested streams (INV-62); an
-      // unexpanded filter would silently exclude them. A filter that resolves to
-      // nothing must return empty, not fall back to an unfiltered search.
       let filterStreamIds: string[] | undefined
       if (streams && streams.length > 0) {
         filterStreamIds = await SearchRepository.expandStreamIdsWithThreads(pool, workspaceId, streams)
@@ -3163,8 +2805,6 @@ export function createPublicApiHandlers({
         return res.json({ data: [] })
       }
 
-      // Same expansion as searchMessages: memos captured from thread
-      // conversations carry the thread's stream id (INV-62).
       let memoFilterStreamIds: string[] | undefined
       if (streams && streams.length > 0) {
         memoFilterStreamIds = await SearchRepository.expandStreamIdsWithThreads(pool, workspaceId, streams)
@@ -3175,8 +2815,6 @@ export function createPublicApiHandlers({
 
       const results = await memoExplorerService.search({
         workspaceId,
-        // A user API key's principal owns its user-scoped memos; a bot key has no
-        // user, so user-scoped memos stay invisible to it (roadmap 6.4).
         permissions: {
           accessibleStreamIds,
           userId: req.userApiKey ? req.user!.id : undefined,
@@ -3208,8 +2846,6 @@ export function createPublicApiHandlers({
       const workspaceId = req.workspaceId!
       const { query } = validateRequest(recallMemosSchema, req.body)
       const accessibleStreamIds = await getAccessibleStreamIds(req)
-      // Same principal rule as searchMemos: a bot key has no user, so user-scoped
-      // memos stay invisible to it.
       const userId = req.userApiKey ? req.user!.id : undefined
 
       const recalled = await preparedRecall.recall({
@@ -3257,7 +2893,6 @@ export function createPublicApiHandlers({
         return res.json({ data: [] })
       }
 
-      // Expand to thread descendants (INV-62) before intersecting with access.
       const requestedStreamIds = streams?.length
         ? await SearchRepository.expandStreamIdsWithThreads(pool, workspaceId, streams)
         : null
@@ -3321,17 +2956,13 @@ export function createPublicApiHandlers({
       res.set("Cache-Control", "private, no-store")
       if (object.contentLength !== undefined) res.set("Content-Length", String(object.contentLength))
 
-      // pipe() leaves the storage stream open when the client goes away, holding a storage socket.
       res.on("close", () => object.stream.destroy())
       object.stream.on("error", (err) => {
         if (!res.headersSent) {
-          // A Content-Length left on an empty 500 keeps the client waiting for the file's bytes.
           res.removeHeader("Content-Length")
           res.removeHeader("Content-Disposition")
           res.status(500).end()
         } else {
-          // Content-Length is already on the wire: abort so the client sees a
-          // failed transfer, not a truncated 200.
           res.destroy(err)
         }
       })
@@ -3401,10 +3032,6 @@ export function createPublicApiHandlers({
       const { description } = validateRequest(updateStreamSchema, req.body)
       await assertStreamAccessible(req, streamId)
 
-      // Attribute the change (drives the `description_set` timeline event):
-      // user keys act as the key owner, workspace keys as the bot. Descriptions
-      // are plaintext metadata (never sealed), so unlike message send there's no
-      // E2E gate — a description carries no ciphertext.
       let actorId: string
       let actorType: AuthorType
       if (req.userApiKey) {
@@ -3430,7 +3057,6 @@ export function createPublicApiHandlers({
         throw new HttpError("Stream not found", { status: 404, code: "NOT_FOUND" })
       }
 
-      // The service refuses the update unless the stream is writable, so the row it returns is never archived.
       res.json({ data: serializeStream(updated, false, await displayNameContext(updated)) })
     },
 
@@ -3441,9 +3067,6 @@ export function createPublicApiHandlers({
       const streamId = req.params.streamId
       await assertStreamAccessible(req, streamId)
 
-      // Threads inherit the root's key and hold no e2e_streams row of their
-      // own (INV-62), so a thread id lands on STREAM_NOT_E2E from the service.
-      // The stream's `rootStreamId` is what a caller asks for instead.
       const { currentKeyGeneration, ownerUserId, wraps } = await streamService.listE2eKeyWraps(
         req.workspaceId!,
         streamId
@@ -3521,8 +3144,6 @@ export function createPublicApiHandlers({
 
       const hasMore = messages.length > limit
       if (messages.length > 0) await noteSandboxReads(req, [streamId])
-      // afterSequence returns ASC from DB — extra probe is at the tail.
-      // beforeSequence/default return DESC then reverse to ASC — extra probe is at the head.
       let page = messages
       if (hasMore) {
         page = after ? messages.slice(0, limit) : messages.slice(-limit)
@@ -3565,11 +3186,6 @@ export function createPublicApiHandlers({
       })
     },
 
-    /**
-     * Cursor-paginated conversation feed. User keys reuse the board feed's
-     * SQL access predicate (INV-62); bot keys filter by the bot's readable
-     * roots (public streams + channel grants).
-     */
     async listConversations(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { streamId, status, after, limit, includeArchived } = validateRequest(listConversationsSchema, req.query)
@@ -3637,11 +3253,6 @@ export function createPublicApiHandlers({
       res.json({ data: serializeConversation(conversation, stream, archived) })
     },
 
-    /**
-     * The conversation's member messages, chronological, cursor-paginated.
-     * Membership is bounded (one conversation's `message_ids`), so the page is
-     * cut in memory after one batch fetch rather than paginated in SQL.
-     */
     async listConversationMessages(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const { after, limit } = validateRequest(listConversationMessagesSchema, req.query)
@@ -3663,8 +3274,6 @@ export function createPublicApiHandlers({
       const page = remaining.slice(0, limit)
       const hasMore = remaining.length > limit
 
-      // A conversation can span its root and that root's threads, so thread
-      // lookups group by each message's own stream.
       const byStream = new Map<string, string[]>()
       for (const m of page) {
         const ids = byStream.get(m.streamId) ?? []
@@ -3702,11 +3311,6 @@ export function createPublicApiHandlers({
       })
     },
 
-    /**
-     * Find messages by metadata (AND-containment), scoped to streams accessible
-     * to this API key. Intended for dedup flows — e.g. "has a message already
-     * been posted for this GitHub PR event?".
-     */
     async findMessagesByMetadata(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
 
@@ -3747,11 +3351,6 @@ export function createPublicApiHandlers({
       })
     },
 
-    /**
-     * Send a message. User-scoped keys send as the user, bot keys as the bot entity;
-     * both record the key in sentVia. A body may be plaintext `content` or a
-     * client-sealed `sealed` payload; which one the stream demands is INV-E1.
-     */
     async sendMessage(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const streamId = req.params.streamId
@@ -3761,10 +3360,6 @@ export function createPublicApiHandlers({
       await eventService.assertStreamWritableForPrincipal(apiKeyPrincipal(req), workspaceId, streamId)
       await assertE2eMatchesStream(workspaceId, streamId, sealed != null)
 
-      // A sealed body is opaque: nothing to normalize, no inline references to
-      // gate, and the stored projection is the placeholder plaintext consumers
-      // short-circuit on. `e2eVersion` comes off the envelope rather than a
-      // third wire field that could disagree with it (INV-33).
       const body: KeyMessageBody = sealed
         ? {
             contentJson: E2E_PLACEHOLDER_CONTENT_JSON,
@@ -3807,8 +3402,6 @@ export function createPublicApiHandlers({
 
       const contentMarkdown = normalizeMessage(content)
       const contentJson = parseMarkdown(contentMarkdown, undefined, toEmoji)
-      // Refresh attachment_references projection to match the new contentJson
-      // (INV-7) — same derivation as the user UI handler and the agent adapter.
       const attachmentIds = collectAttachmentReferenceIds(contentJson)
 
       const updated = await eventService.editMessageForPrincipal(
@@ -3889,7 +3482,6 @@ export function createPublicApiHandlers({
 
       const { query, after: afterCursor, limit } = validateRequest(listUsersSchema, req.query)
 
-      // Cursor pagination disabled when query is provided (relevance ordering)
       const cursor = !query && afterCursor ? decodeCursor(afterCursor) : undefined
 
       const users = await UserRepository.listByWorkspace(
@@ -3920,8 +3512,6 @@ export function createPublicApiHandlers({
 
     async listEmojis(req: Request, res: Response) {
       const { type, query, after, limit } = validateRequest(listEmojisSchema, req.query)
-      // The cursor is the last returned shortcode: shortcodes are unique across
-      // native and custom emoji, so they order the combined list totally.
       const cursor = after && stripEmojiColons(after)
 
       const matches = (await findEmoji(req.workspaceId!, type, query))
@@ -3950,7 +3540,6 @@ export function createPublicApiHandlers({
         EmojiUsageRepository.getWeights(pool, req.workspaceId!, req.user.id),
         findEmoji(req.workspaceId!, type, query),
       ])
-      // Usage is recorded under the shortcode as written, and `aliases` lists every shortcode of an entry.
       const weightOf = (entry: EmojiEntry) => entry.aliases.reduce((sum, alias) => sum + (weights[alias] ?? 0), 0)
       const ranked = entries
         .filter((entry) => weightOf(entry) > 0)
@@ -3959,17 +3548,9 @@ export function createPublicApiHandlers({
       res.json({ data: ranked.slice(0, limit).map(serializeEmoji) })
     },
 
-    /**
-     * Returns the authenticated principal. Used by clients (e.g. the OpenClaw
-     * channel plugin) to verify their key and discover their identity after
-     * pairing. No scope required — being authenticated is sufficient.
-     */
     async getMe(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
 
-      // Version introspection for agents: the key's pin (null = unpinned,
-      // tracks current), what this request resolved to (req.apiVersion, set by
-      // the version gate), and the full supported list.
       const apiVersion = {
         pinned: req.userApiKey ? req.userApiKey.apiVersion : (req.botApiKey?.apiVersion ?? null),
         resolved: req.apiVersion ?? CURRENT_API_VERSION,
@@ -4012,13 +3593,6 @@ export function createPublicApiHandlers({
       throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
     },
 
-    /**
-     * For user-scoped keys: returns the authenticated user's personal bots,
-     * optionally filtered by trait. Frontend uses this to enumerate
-     * "New scratchpad with <bot>" quick-switcher commands.
-     *
-     * Bot-scoped keys get 403 — bots don't own bots.
-     */
     async listMyBots(req: Request, res: Response) {
       if (req.botApiKey) {
         throw new HttpError("Bot keys cannot list personal bots", { status: 403, code: "FORBIDDEN" })
@@ -4037,16 +3611,6 @@ export function createPublicApiHandlers({
       res.json({ data: bots.map(serializeBot) })
     },
 
-    /**
-     * The calling user's own active key, private half included. The bundle is
-     * sealed under the user's passphrase and the server has never held the KEK,
-     * so this is the one route that lets a client holding only an API key and a
-     * passphrase recover the private key on a machine that has never run the
-     * web app.
-     *
-     * Bot-scoped keys get 403 — a bot has its own BIK and reaches an owner's
-     * public half through the bot-runtime route, never the sealed private one.
-     */
     async getMyE2eKey(req: Request, res: Response) {
       if (req.botApiKey) {
         throw new HttpError("Bot keys have no user encryption key", { status: 403, code: "FORBIDDEN" })

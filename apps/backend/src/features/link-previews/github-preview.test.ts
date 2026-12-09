@@ -227,8 +227,6 @@ describe("fetchGitHubPreview", () => {
 
     const preview = await fetchGitHubPreview(
       "ws_123",
-      // 9 segments after `blob/` — none of the candidate splits resolve, so the
-      // loop must bail out at the cap rather than issuing one request per segment.
       "https://github.com/octocat/hello-world/blob/a/b/c/d/e/f/g/h/i.ts",
       {
         async getGithubClient() {
@@ -258,7 +256,6 @@ describe("fetchGitHubPreview", () => {
 
     expect(preview).toBeNull()
     const contentsCalls = requests.filter((r) => r.route === "GET /repos/{owner}/{repo}/contents/{path}")
-    // Cap is 5 attempts; without the cap this URL would issue 8.
     expect(contentsCalls).toHaveLength(5)
     expect(contentsCalls.map((r) => r.params?.ref)).toEqual(["a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e"])
   })

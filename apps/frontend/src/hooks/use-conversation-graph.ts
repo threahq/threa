@@ -10,25 +10,6 @@ import type { RenderableMessage } from "@/components/message/message-item"
 import type { BranchConversationView } from "@/lib/board/branch-grouping"
 import { applySettlingAll } from "@/hooks/use-board-card-messages"
 
-/**
- * The board's cross-conversation lookups, derived once per workspace from the
- * cached conversations and shared across every card:
- *
- * - `conversationByAnchorStreamId` — the conversation anchored to a **thread**
- *   stream. Only thread-anchored conversations are indexed (a channel/DM anchor
- *   is shared by many conversations), so a parent card can resolve the child
- *   conversation a fork thread hosts. `rootStreamId !== anchor` marks the thread
- *   anchor (a top-level anchor is its own root).
- * - `conversationIdByMemberMessageId` — the conversation each message is a primary
- *   member of, so a child card can find the parent conversation its opener thread
- *   forked from.
- * - `conversationById` — resolve a looked-up id back to its post (topic/anchor).
- * - `storedParentConversationId` / `storedChildConversationIds` — the parent the
- *   SERVER wrote down, both ways round, for the branches the graph cannot
- *   derive: a thread anchored on a card event has no member message to look the
- *   fork up by, so neither suppression (child → parent) nor nested discovery
- *   (parent → children) can walk to it. Written for subagent threads.
- */
 export interface ConversationGraph {
   conversationByAnchorStreamId: Map<string, CachedBoardPost>
   conversationIdByMemberMessageId: Map<string, string>
@@ -81,28 +62,15 @@ function buildGraph(posts: CachedBoardPost[]): ConversationGraph {
 
 interface GraphEntry {
   graph: ConversationGraph
-  /** False until the first IDB read emits — the board's reveal gate holds first
-   *  paint on it so branch nesting is present from the very first frame. */
   resolved: boolean
   listeners: Set<() => void>
   subscription: Subscription
   refCount: number
 }
 
-// INV-9 exception: one shared `db.conversations` liveQuery per workspace,
-// ref-counted across every board card. The board renders hundreds of cards over
-// hundreds of conversations; a per-card scan for "which conversation anchors this
-// thread / owns this message" would be O(cards × conversations). This collapses
-// it to one liveQuery per workspace whose derived index every card reads, torn
-// down when the last card unmounts (adjustment E). Mirrors `threadIndexRegistry`,
-// account scoping included: two accounts share a workspace id but never a
-// conversation graph, and a snapshot left keyed by that id alone was readable by
-// the next account's first render, before the outgoing cards had unmounted.
 const graphRegistry = createDbScopedRegistry<GraphEntry>()
 
 function subscribeConversationGraph(workspaceId: string, listener: () => void): () => void {
-  // Captured for this subscription's whole life — the query, the emission and
-  // the teardown act on the (database, entry) pair that was live at attach.
   const { database, entry, isNew } = graphRegistry.acquire(workspaceId, () => ({
     graph: EMPTY_GRAPH,
     resolved: false,
@@ -135,7 +103,6 @@ function subscribeConversationGraph(workspaceId: string, listener: () => void): 
   }
 }
 
-/** The shared conversation graph for a workspace, live from `db.conversations`. */
 export function useConversationGraph(workspaceId: string): ConversationGraph {
   const subscribe = useCallback(
     (onChange: () => void) => subscribeConversationGraph(workspaceId, onChange),
@@ -145,9 +112,6 @@ export function useConversationGraph(workspaceId: string): ConversationGraph {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/** Whether the shared graph's first IDB read has landed. Part of the board's
- *  coordinated reveal: cards must not take their first paint against
- *  `EMPTY_GRAPH`, or branch nesting pops in a frame later. */
 export function useConversationGraphReady(workspaceId: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => subscribeConversationGraph(workspaceId, onChange),
@@ -157,21 +121,11 @@ export function useConversationGraphReady(workspaceId: string): boolean {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/** The board's structural stream index — parent pointers (for depth/branch
- *  grouping) and threads keyed by their fork message (for stub discovery). */
 export interface StreamStructuralIndex {
   streamsById: Map<string, CachedStream>
-  /**
-   * Threads keyed by their anchor id (`parentAnchorId ?? parentMessageId`). Board
-   * branches fork off MESSAGES, so event-anchored (card) threads are excluded — a
-   * card's discussion is never a board branch. Keeping the map free of card
-   * anchors makes the board's message-only assumption explicit at the build site.
-   */
   threadsByAnchorId: Map<string, CachedStream>
 }
 
-// Cached by the raw streams array identity so every card shares one build; the
-// raw array reference is stable across cards until `db.streams` changes.
 const structuralIndexCache = new WeakMap<CachedStream[], StreamStructuralIndex>()
 
 function computeStructuralIndex(streams: CachedStream[]): StreamStructuralIndex {
@@ -183,8 +137,6 @@ function computeStructuralIndex(streams: CachedStream[]): StreamStructuralIndex 
     streamsById.set(stream.id, stream)
     if (stream.type !== StreamTypes.THREAD) continue
     const anchorId = stream.parentAnchorId ?? stream.parentMessageId
-    // Board branches fork off MESSAGES; exclude event-anchored (card) threads so
-    // the board's message-only assumption is explicit at the index build site.
     if (anchorId && !anchorId.startsWith("event_")) threadsByAnchorId.set(anchorId, stream)
   }
   const index = { streamsById, threadsByAnchorId }
@@ -197,14 +149,6 @@ export function useStreamStructuralIndex(workspaceId: string): StreamStructuralI
   return computeStructuralIndex(streams)
 }
 
-/**
- * The branch relationship: the parent conversation
- * a `conversationId`'s anchor thread forks off, or `null` when it isn't a branch
- * (anchor isn't a thread, its fork message belongs to no conversation, or that
- * conversation is empty/itself). The single walk primitive shared by the child
- * card's "branched from" provenance, the parent card's nested discovery, and the
- * board list's one-card-per-root suppression — so all three read the same rule.
- */
 export function resolveParentConversationId(params: {
   conversationId: string
   anchorStreamId: string
@@ -213,13 +157,8 @@ export function resolveParentConversationId(params: {
 }): string | null {
   const { conversationId, anchorStreamId, index, graph } = params
   const anchor = index.streamsById.get(anchorStreamId)
-  // The fork the branch hangs off is this thread's anchor. A card anchor
-  // (`event_`) never matches a message-keyed membership, so those threads resolve
-  // through the server-written parent below instead.
   const anchorId = anchor?.parentAnchorId ?? anchor?.parentMessageId
   if (!anchor || anchor.type !== StreamTypes.THREAD || !anchorId) return null
-  // Graph derivation stays primary; the stored id covers only what it cannot
-  // see — a card-anchored thread, whose fork is an event, not a message.
   const parentId =
     graph.conversationIdByMemberMessageId.get(anchorId) ?? graph.storedParentConversationId.get(conversationId)
   if (!parentId || parentId === conversationId) return null
@@ -228,9 +167,6 @@ export function resolveParentConversationId(params: {
   return parentId
 }
 
-/** {@link resolveParentConversationId} keyed by id alone — the board list
- *  suppression's transitive walk resolves ancestors it holds no post object for
- *  (a middle parent filtered out of the current lens) straight off the graph. */
 export function branchParentConversationId(
   conversationId: string,
   index: StreamStructuralIndex,
@@ -244,22 +180,9 @@ export function branchParentConversationId(
 interface BranchCandidate {
   thread: CachedStream
   childPost: CachedBoardPost
-  /** The parent-conversation row this branch is placed beside: a member message,
-   *  or the card event a card-anchored thread hangs under. */
   forkMessageId: string
 }
 
-/**
- * The branch conversations directly under a parent, from BOTH sources the board
- * has: the threads forking off its member messages (derivation), and the
- * conversations the server recorded a parent for (a card-anchored thread, whose
- * fork is an event and therefore invisible to the message-keyed index).
- *
- * One function so discovery, the overflow probe and the subscription collector
- * cannot disagree about what a branch is — a card-anchored child that only one
- * of them can see would be suppressed from the board list and absent from the
- * parent card, which is how it disappears entirely.
- */
 function branchCandidates(
   conversationId: string,
   forkCandidateIds: string[],
@@ -298,9 +221,6 @@ function branchCandidates(
   return out
 }
 
-/** Whether a conversation opens a further non-empty branch — the depth-cap
- *  overflow signal (a grandchild that itself branches links out instead of
- *  nesting a third level). */
 function hasDeeperBranch(
   conversationId: string,
   memberMessageIds: string[],
@@ -311,19 +231,6 @@ function hasDeeperBranch(
   return branchCandidates(conversationId, memberMessageIds, index, graph, seenConversationIds).length > 0
 }
 
-/**
- * The branch conversations nested inside a parent card, discovered recursively
- * from the stream graph (Kris dogfood ruling 2026-07-05):
- * for each of the parent's member messages, the thread forking off it that
- * anchors another non-empty conversation becomes a branch; that child's own
- * member messages are walked for grandchildren, capped at `maxDepth` (deeper
- * subtrees collapse to a `continue in panel` link via the `overflow` flag).
- *
- * Structure comes from the graph (server-known `messageIds`); message BODIES come
- * from `resolveMessages`, which reads the parent card's merged rail (and slices to
- * the collapsed window, returning `hiddenCount`). `seenConversationIds` guards
- * against a cycle re-nesting a conversation already on the path.
- */
 export function deriveBranchConversations(params: {
   conversationId: string
   memberMessageIds: string[]
@@ -333,8 +240,6 @@ export function deriveBranchConversations(params: {
     conversationId: string,
     memberMessageIds: string[]
   ) => { messages: RenderableMessage[]; hiddenCount: number }
-  /** Threads the parent conversation itself occupies — those render inline
-   *  (soft/spanning nodes), never doubled as a branch group (mixed membership). */
   excludeThreadStreamIds?: Set<string>
   maxDepth?: number
 }): BranchConversationView[] {
@@ -366,10 +271,6 @@ export function deriveBranchConversations(params: {
       const nextSeen = new Set(seen).add(childConversationId)
       const childMemberIds = childPost.conversation.messageIds
       const { messages, hiddenCount } = resolveMessages(childConversationId, childMemberIds)
-      // The rail's rows carry no settling state (it's board-post scoped), and the
-      // parent's set doesn't cover a child's members — so the mark is stamped
-      // here, from the child post in hand. Without it the same message reads
-      // settled inside the parent's card and settling on its own card.
       const settlingMessageIds = childPost.settlingMessageIds ?? []
       const markedMessages = settlingMessageIds.length
         ? applySettlingAll(messages, new Set(settlingMessageIds))
@@ -396,9 +297,6 @@ export function deriveBranchConversations(params: {
   return walk(conversationId, memberMessageIds, 1, new Set([conversationId]))
 }
 
-/** Every branch thread stream a parent card renders, flattened from the graph
- *  alone (no rail) so the card can subscribe to them ahead of resolving their
- *  bodies. Mirrors {@link deriveBranchConversations}' walk. */
 export function collectBranchThreadStreamIds(params: {
   conversationId: string
   memberMessageIds: string[]
@@ -420,11 +318,6 @@ export function collectBranchThreadStreamIds(params: {
   return [...out]
 }
 
-/**
- * "Branched from …" provenance for a child card: present iff the conversation's
- * opener stream is a thread whose fork message is a member of another non-empty
- * conversation.
- */
 export function deriveBranchProvenance(params: {
   conversationId: string
   anchorStreamId: string
@@ -441,8 +334,6 @@ export function deriveBranchProvenance(params: {
   return { parentConversationId: parentId, title }
 }
 
-/** Tear down every shared conversation-graph subscription — for tests, so a
- *  module-level registry can't leak a liveQuery (or a snapshot) across cases. */
 export function __clearConversationGraphRegistry(): void {
   for (const entry of graphRegistry.all()) entry.subscription.unsubscribe()
   graphRegistry.clear()

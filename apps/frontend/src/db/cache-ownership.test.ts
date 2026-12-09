@@ -57,6 +57,18 @@ describe("cache ownership", () => {
     })
   })
 
+  it("should leave a legacy threa_<id> database in place when its account opens threa_v2_<id>", async () => {
+    const legacy = open(`threa_${ACCOUNT_A}`)
+    await legacy.workspaces.put(workspaceRow("workspace_legacy"))
+    legacy.close()
+
+    const current = open(accountDbName(ACCOUNT_A), ACCOUNT_A)
+    await current.workspaces.put(workspaceRow("workspace_1"))
+    current.close()
+
+    expect(await Dexie.exists(`threa_${ACCOUNT_A}`)).toBe(true)
+  })
+
   it("should rebuild cold rather than hand one account the data another account's marker claims", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     const shared = "threa_v2_collided"

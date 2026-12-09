@@ -14,7 +14,6 @@ function sh(cwd: string, command: string): string {
   return result.stdout.toString().trim()
 }
 
-/** A main repo on a feature branch with a bare `origin`, plus a linked worktree. */
 function makeFixture(): { main: string; worktree: string; origin: string } {
   const root = mkdtempSync(join(tmpdir(), "archive-wind-down-"))
   const origin = join(root, "origin.git")
@@ -42,9 +41,6 @@ function originHasBranch(origin: string, branch: string): boolean {
 
 describe("pushBranchAndRemoveWorktree", () => {
   test("commits dirty work, pushes the branch, and removes the linked worktree before returning", () => {
-    // Synchronous by contract: the caller holds `resume-active.lock`, so a
-    // removal that outlived the return could delete a worktree a revive had
-    // already recreated under the lock.
     const { worktree, origin } = makeFixture()
     writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
 
@@ -67,7 +63,6 @@ describe("pushBranchAndRemoveWorktree", () => {
     expect(report.pushed).toBe(false)
     expect(report.removed).toBe(false)
     expect(report.reason).toContain("push failed")
-    // Committed (preserving the work) but still on disk.
     expect(existsSync(join(worktree, "wip.txt"))).toBe(true)
   })
 
@@ -90,13 +85,8 @@ describe("pushBranchAndRemoveWorktree", () => {
   })
 
   test("a blocking pre-commit hook does not stop the work being preserved", () => {
-    // Threa's own hook runs a monorepo lint + typecheck that takes minutes;
-    // without --no-verify every dirty worktree failed to commit and the
-    // "nothing dies with the worktree" promise silently never happened.
     const { worktree, origin } = makeFixture()
     writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
-    // A linked worktree reads hooks from the repo's COMMON dir, not its own
-    // gitdir — putting them in the gitdir is a hook that never runs.
     const commonDir = sh(worktree, "git rev-parse --path-format=absolute --git-common-dir")
     const hooks = join(commonDir, "hooks")
     mkdirSync(hooks, { recursive: true })
@@ -111,9 +101,6 @@ describe("pushBranchAndRemoveWorktree", () => {
   })
 
   test("a git status that cannot run is not proof of a clean tree", () => {
-    // A corrupt index makes `status --porcelain` exit non-zero with empty
-    // stdout. Reading that as "clean" would skip the commit, push the old
-    // HEAD, and let --force delete work that was never saved.
     const { worktree, origin } = makeFixture()
     writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
     const gitDir = sh(worktree, "git rev-parse --path-format=absolute --git-dir")
@@ -128,12 +115,6 @@ describe("pushBranchAndRemoveWorktree", () => {
   })
 })
 
-/**
- * The rung is an ordinal CEILING on the one fixed sequence, so a policy can only
- * stop earlier. Every test above runs with no third argument — that is the
- * regression guard proving the default is byte-identical to the pre-profile
- * behaviour, and it is deliberately not restated here.
- */
 describe("pushBranchAndRemoveWorktree under a preserve ceiling", () => {
   test("preserve: none leaves the branch unpushed and the worktree on disk, with a reason", () => {
     const { worktree, origin } = makeFixture()
@@ -160,9 +141,6 @@ describe("pushBranchAndRemoveWorktree under a preserve ceiling", () => {
   })
 
   test("reclaim never runs without a successful push, whatever the rung", () => {
-    // {preserve: "commit", reclaim: true} is unrepresentable in a Profile and
-    // rejected at config time; the ladder is the second line of defence, and it
-    // returns before `push` ever runs, so the removal block is unreachable.
     const { worktree, origin } = makeFixture()
     writeFileSync(join(worktree, "wip.txt"), "unsaved work\n")
 

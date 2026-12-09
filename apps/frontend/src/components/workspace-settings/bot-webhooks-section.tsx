@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { StreamTypes, type IncomingWebhook, type WorkspaceBootstrap } from "@threahq/types"
 import { botsApi } from "@/api/bots"
@@ -21,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { workspaceHydrationFallback } from "@/sync/bootstrap-contract"
 import { useFormattedDate } from "@/hooks/use-formatted-date"
 import { resolveStreamName, streamLabel } from "@/lib/streams"
 import { buildIncomingWebhookUrls } from "@/lib/webhook-url"
@@ -98,7 +100,6 @@ interface WebhookFormProps {
   streams: TargetStream[]
   initialName: string
   initialStreamId: string | null
-  /** The saved target when it can no longer be picked (archived, encrypted): shown in its place, kept on save. */
   unselectableStreamName?: string
   submitLabel: string
   pendingLabel: string
@@ -176,7 +177,7 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
   const queryClient = useQueryClient()
   const webhooksQueryKey = ["bot-webhooks", workspaceId, botId]
   const { formatDate } = useFormattedDate()
-  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId)
+  const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId, workspaceHydrationFallback(["streams"]))
 
   const {
     data: webhooks = [],
@@ -202,13 +203,12 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
       .sort((a, b) => streamLabel(a).localeCompare(streamLabel(b)))
   }, [wsBootstrap])
 
-  // Webhooks only ever target channels and scratchpads, so DM peer resolution has nothing to do.
   const streamNameFor = (id: string) =>
     resolveStreamName(id, { streams: wsBootstrap?.streams ?? [], users: [], dmPeers: [] }) ?? id
 
-  const createMutation = useMutation({
+  const createMutation = useActionMutation({
     mutationFn: (values: { name: string; streamId: string }) => botsApi.createWebhook(workspaceId, botId, values),
-    onSuccess: (data) => {
+    showResult: (data) => {
       setCreated({ hookId: data.webhook.id, secret: data.secret })
       setShowForm(false)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })
@@ -216,9 +216,10 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not create the webhook."),
   })
 
-  const updateMutation = useMutation({
+  const updateMutation = useActionMutation({
     mutationFn: ({ hookId, ...changes }: { hookId: string; name?: string; streamId?: string }) =>
       botsApi.updateWebhook(workspaceId, botId, hookId, changes),
+    resultShownBy: "refetch: onSuccess invalidates the webhooks",
     onSuccess: () => {
       setEditingHookId(null)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })
@@ -226,8 +227,9 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update the webhook."),
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (hookId: string) => botsApi.revokeWebhook(workspaceId, botId, hookId),
+    resultShownBy: "refetch: onSuccess invalidates the webhooks",
     onSuccess: () => {
       setRevokeTarget(null)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })

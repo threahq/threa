@@ -9,18 +9,6 @@ interface CommandOutcome {
   failed: boolean
 }
 
-/**
- * Gives a dispatched command's content back to the composer that sent it when
- * the command fails. Tracking is component state, so the restore only ever
- * lands in the still-mounted sender; leaving the composer drops the claim.
- *
- * @param workspaceId - Workspace that owns the stream.
- * @param streamId - Stream whose commands this composer dispatches.
- * @returns `remember`, called with the optimistic event id and the doc that was sent.
- * @example
- * const remember = useCommandFailureRestore(workspaceId, streamId)
- * remember(await queueCommand(params), content)
- */
 export function useCommandFailureRestore(
   workspaceId: string,
   streamId: string

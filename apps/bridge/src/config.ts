@@ -56,7 +56,6 @@ const envSchema = envFields.refine(
   {
     path: ["SLACK_SIGNING_SECRET"],
     message: "required unless SLACK_APP_TOKEN is set",
-    // Runs alongside other variables' issues, so one boot names every missing variable.
     when: (payload) =>
       !payload.issues.some((issue) => ["SLACK_SIGNING_SECRET", "SLACK_APP_TOKEN"].includes(String(issue.path?.[0]))),
   }
@@ -72,26 +71,20 @@ function parseEnv<T extends z.ZodType>(schema: T, env: Record<string, string | u
 }
 
 export interface SlackAppConfig {
-  /** The one Slack tenant this bridge serves: the enterprise id under Enterprise Grid, else the team id. */
   tenantId: string
   clientId: string
   clientSecret: string
-  /** Null in Socket Mode without a signing secret: `POST /slack/events` is then not served. */
   signingSecret: string | null
-  /** The app-level token (`xapp-…`); set, events arrive over a Socket Mode connection. */
   appToken: string | null
-  /** Seals stored user tokens. */
   tokenSecret: string
 }
 
 export interface BridgeConfig {
   databaseUrl: string
   port: number
-  /** This service's public origin, where Slack sends events and OAuth redirects. */
   publicUrl: string
   slack: SlackAppConfig
   channelAllowlist: ChannelAllowlist
-  /** `publicUrl` is null when `memory connect` sign-in through this bridge is off. */
   memory: { baseUrl: string; integrationKey: string; publicUrl: string | null }
 }
 
@@ -118,7 +111,6 @@ export function loadConfig(env: Record<string, string | undefined>): BridgeConfi
   }
 }
 
-/** What `install:token` needs: the database, the tenant it refuses others than, and the key it seals tokens with. */
 export function loadInstallTokenConfig(env: Record<string, string | undefined>): {
   databaseUrl: string
   tenantId: string
@@ -128,7 +120,6 @@ export function loadInstallTokenConfig(env: Record<string, string | undefined>):
   return { databaseUrl: values.DATABASE_URL, tenantId: values.SLACK_TENANT_ID, tokenSecret: values.SLACK_TOKEN_SECRET }
 }
 
-/** What `preview` needs: only the allowlist. */
 export function loadPreviewConfig(env: Record<string, string | undefined>): { channelAllowlist: ChannelAllowlist } {
   const values = parseEnv(envFields.pick({ SLACK_CHANNEL_ALLOWLIST: true }), env)
   return { channelAllowlist: values.SLACK_CHANNEL_ALLOWLIST }

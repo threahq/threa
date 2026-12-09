@@ -17,10 +17,13 @@ import {
   useReplyToBoardPost,
   useSettleConversationMessage,
   usePersistStreamConversations,
+  useConversationBoardPost,
+  useUpdateConversation,
   conversationKeys,
 } from "./use-conversations"
 import { db } from "@/db"
 import { planBoardReply } from "@/lib/board/reply-plan"
+import { ApiError } from "@/api/client"
 
 const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_1"
@@ -94,8 +97,6 @@ describe("useConversations event registration", () => {
 
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: listKey() })
 
-    // The replay path the deleted healing is traded for: a gate-dispatched
-    // catch-up entry still lands in the list cache.
     await act(async () => {
       await gate.dispatch("conversation:created", {
         workspaceId: WORKSPACE_ID,
@@ -142,12 +143,10 @@ describe("useConversations event registration", () => {
     })
 
     const afterAssign = queryClient.getQueryData<ConversationWithStaleness[]>(listKey())!
-    // Appends to the matching conversation's primary membership; others untouched.
     expect(afterAssign.find((c) => c.id === "conv_1")!.messageIds).toEqual(["msg_1", "msg_2"])
     expect(afterAssign.find((c) => c.id === "conv_2")!.messageIds).toEqual(["msg_x"])
     expect(invalidate).toHaveBeenCalledWith({ queryKey: conversationKeys.messages(WORKSPACE_ID, "conv_1") })
 
-    // Idempotent: re-emitting the same assignment adds no duplicate.
     act(() => {
       emit("conversation:message_assigned", {
         workspaceId: WORKSPACE_ID,
@@ -196,7 +195,6 @@ describe("useConversations event registration", () => {
       settlingMessageIds: ["msg_2"],
     })
 
-    // An update that omits the set leaves it alone; one that carries it replaces it.
     act(() => {
       emit("conversation:updated", {
         workspaceId: WORKSPACE_ID,
@@ -351,7 +349,6 @@ describe("useCreateBoardPost", () => {
       message: {
         id: "msg_1",
         createdAt: "2026-06-22T12:00:00.000Z",
-        // Server-resolved markdown (mentions → ids, INV-64), not the client input.
         contentMarkdown: "hey [@ana](user:usr_ana)",
       },
       conversationId: "conv_new",
@@ -400,8 +397,6 @@ describe("useCreateBoardPost", () => {
 
     expect(create).not.toHaveBeenCalled()
     expect(createScratchpad).toHaveBeenCalledWith("on")
-    // The directive carries a client-minted `conv_` id so the send honors it and
-    // the card can reconcile by the same id.
     const directive = queueDraftMessage.mock.calls[0][1].conversation
     expect(directive.intent).toBe("new")
     expect(directive.conversationId).toMatch(/^conv_/)
@@ -415,9 +410,6 @@ describe("useCreateBoardPost", () => {
       })
     )
 
-    // The card is seeded at composer-clear — keyed by the SAME minted id, a stub
-    // under the draft stream id (messageId = the optimistic clientId), so it lands
-    // before the promote+send round-trips complete.
     expect(putOptimistic).toHaveBeenCalledWith(
       WORKSPACE_ID,
       expect.objectContaining({
@@ -494,9 +486,6 @@ describe("useReplyToBoardPost", () => {
       })
     })
 
-    // The reply rides the durable queue with THREAD stream-creation (keyed on the
-    // draft panel id) AND the threadFromMessage directive, which attaches the reply
-    // to the same source conversation `conv_1` (one conversation, no card swap).
     expect(queueDraftMessage).toHaveBeenCalledWith(
       expect.objectContaining({ contentJson: DOC }),
       expect.objectContaining({
@@ -515,8 +504,6 @@ describe("useReplyToBoardPost", () => {
     const { wrapper } = createWrapper()
     const { result } = renderHook(() => useReplyToBoardPost(WORKSPACE_ID), { wrapper })
 
-    // A channel-anchored conversation that has moved into a thread: the
-    // continuation must follow it into the thread, not re-interleave the channel.
     await act(async () => {
       await result.current.mutateAsync({
         conversation: { id: "conv_1", streamId: "chan_1" },
@@ -612,5 +599,54 @@ describe("useSettleConversationMessage", () => {
       own: queryClient.getQueryData(conversationKeys.boardPost(WORKSPACE_ID, "conv_1")),
       other: queryClient.getQueryData(conversationKeys.boardPost("ws_other", "conv_1")),
     }).toEqual({ own: postFor(["m_2"]), other: postFor(["m_1", "m_2"]) })
+  })
+})
+
+describe("useConversationBoardPost", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(boardStoreModule, "useBoardPost").mockReturnValue(null)
+  })
+
+  it.each([
+    { status: 502, expected: { notFound: false, loadFailed: true } },
+    { status: 404, expected: { notFound: true, loadFailed: false } },
+  ])("should report $expected when the by-id board post fetch fails with a $status", async ({ status, expected }) => {
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      getBoardPost: vi.fn().mockRejectedValue(new ApiError(status, "ERR", "failed")),
+    } as unknown as contextsModule.ConversationService)
+    const { wrapper } = createWrapper()
+
+    const { result } = renderHook(() => useConversationBoardPost(WORKSPACE_ID, "conv_1"), { wrapper })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect({ notFound: result.current.notFound, loadFailed: result.current.loadFailed }).toEqual(expected)
+  })
+})
+
+describe("useUpdateConversation", () => {
+  beforeEach(async () => {
+    vi.restoreAllMocks()
+    await db.conversations.clear()
+  })
+
+  it("should show a renamed topic on the by-id boardPost cache from the response when no conversation:updated arrives", async () => {
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      updateConversation: vi.fn().mockResolvedValue({ conversation: { id: "conv_1", topicSummary: "renamed" } }),
+    } as unknown as contextsModule.ConversationService)
+    vi.spyOn(boardStoreModule, "mergeBoardConversation").mockResolvedValue(true)
+    const { queryClient, wrapper } = createWrapper()
+    const boardPostKey = conversationKeys.boardPost(WORKSPACE_ID, "conv_1")
+    queryClient.setQueryData(boardPostKey, { conversation: { id: "conv_1", topicSummary: "old" }, recentMessages: [] })
+
+    const { result } = renderHook(() => useUpdateConversation(WORKSPACE_ID), { wrapper })
+    await act(async () => {
+      await result.current.mutateAsync({ conversationId: "conv_1", topicSummary: "renamed" })
+    })
+
+    expect(queryClient.getQueryData(boardPostKey)).toEqual({
+      conversation: { id: "conv_1", topicSummary: "renamed" },
+      recentMessages: [],
+    })
   })
 })

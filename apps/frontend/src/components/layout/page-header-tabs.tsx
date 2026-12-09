@@ -8,37 +8,21 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
 export interface PageHeaderTab {
-  /** Matches the active `value` to drive the selected styling. */
   value: string
   label: string
-  /** Destination URL — tabs are navigation, so each trigger renders an <a> (INV-40). */
   href: string
-  /** Optional trailing adornment (e.g. an unread count pill). */
   badge?: ReactNode
 }
 
 interface PageHeaderTabsProps {
-  /** Back-arrow destination (the workspace home). */
   backTo: string
   icon: LucideIcon
   title: string
-  /** The active tab's `value`. */
   value: string
   tabs: PageHeaderTab[]
-  /** Optional right-aligned actions (e.g. a "Mark all read" button). */
   actions?: ReactNode
 }
 
-/**
- * Shared header for the list pages (Saved, Activity, Scheduled, Streams): the
- * page pane's header with an icon + title and a chip-style tab strip.
- *
- * The title and the tab strip share one row while the pane has room for both.
- * On a phone, and in a pane too narrow for them — the non-shrinking chips
- * would otherwise swallow the title — the strip gets its own full-width row
- * below. The strip scrolls horizontally rather than wrapping, so adding tabs
- * never pushes the title off-screen.
- */
 export function PageHeaderTabs({ backTo, icon: Icon, title, value, tabs, actions }: PageHeaderTabsProps) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const isMobile = useIsMobile()

@@ -14,7 +14,6 @@ import {
 } from "@threahq/types"
 import type { UpdateLinkPreviewParams } from "./repository"
 import { parseLinearUrl, type LinearUrlMatch } from "./url-utils"
-import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import type { LinearClient } from "../workspace-integrations"
 
 const log = logger.child({ module: "linear-link-preview" })
@@ -31,11 +30,6 @@ interface ServiceLike {
   getLinearClient(workspaceId: string): Promise<LinearClientLike | null>
 }
 
-/**
- * Returns null for non-Linear URLs, a workspace-slug mismatch against the connected org, no active
- * integration, or any not-found/API error. A null return makes the worker fall back to the generic
- * HTML fetcher, which hits Linear's login wall and correctly yields no preview.
- */
 export async function fetchLinearPreview(
   workspaceId: string,
   url: string,
@@ -562,6 +556,7 @@ async function fetchCommentById(
     })
     return comment
   } catch {
+    // INV-11-allow: best-effort preview fetch, the link renders without a preview
     return null
   }
 }
@@ -572,8 +567,7 @@ async function fetchProjectNode(client: LinearClientLike, slugId: string): Promi
       const { project } = await client.request<{ project: LinearProjectNode | null }>(PROJECT_QUERY, { id })
       if (project) return project
     } catch {
-      // Linear accepts project short IDs in `project(id:)`; some full URL slug
-      // forms may be rejected before returning null. Try the next candidate.
+      // INV-11-allow: Linear rejects some URL slug forms outright, so a failed candidate falls through to the next
     }
   }
   return null
@@ -624,7 +618,6 @@ function toLinearIssueState(node: LinearStateNode): LinearIssueState {
   }
 }
 
-/** Normalize a Linear color value — keeps leading `#`, strips whitespace. */
 function normalizeColor(value: unknown): string {
   if (typeof value !== "string") return "#95A2B3"
   const trimmed = value.trim()

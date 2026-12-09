@@ -38,7 +38,6 @@ describe("validateDelegationContextRefs", () => {
       { ref: "shared-message:stream_1/msg_elsewhere", reason: "stream-mismatch" },
       { ref: "shared-message:stream_secret/msg_private", reason: "stream-out-of-scope" },
     ])
-    // Batched per kind (the strip-inaccessible-refs shape) — never one round trip per ref.
     expect(findByIds).toHaveBeenCalledTimes(1)
     expect(findByIds).toHaveBeenCalledWith(pool, WS, ["msg_missing", "msg_elsewhere", "msg_private"])
   })

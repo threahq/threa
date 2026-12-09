@@ -69,9 +69,7 @@ import {
 
 const PRESET_LABELS: Record<SidebarBasePreset, string> = { smart: "Smart", all: "All" }
 
-/** Tray draggable ids are prefixed so they never collide with section sortable ids. */
 const ADD_PREFIX = "add:"
-/** Droppable id for the sections list, so a tray drop into an empty list appends. */
 const SECTIONS_DROPPABLE_ID = "sections-dropzone"
 const QUICK_LINKS_DROPPABLE_ID = "quicklinks-dropzone"
 
@@ -149,16 +147,6 @@ interface SidebarEditorDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/**
- * The full "Customize sidebar" panel. Everything is one ordered list of sections
- * — stream buckets, stream types, pinned labels, and the Quick Links block — that
- * you drag to reorder, drag in from the Add tray, or remove. The Quick Links
- * section expands to reorder its links and set each one's visibility
- * (show / show when active / hide). Pick a preset to seed from, or reset to one.
- * Every action persists immediately through {@link useSidebarConfig} (optimistic +
- * cross-device sync) — there is no save step, so the live sidebar reflects each
- * change as it's made.
- */
 export const SidebarEditorDialog = memo(function SidebarEditorDialog({
   workspaceId,
   open,
@@ -170,20 +158,15 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
   const labels = useWorkspaceLabels(workspaceId)
   const labelsById = useMemo(() => new Map(labels.map((label) => [label.id, label])), [labels])
 
-  // Pointer for mouse/touch, keyboard for accessible reordering (space to lift,
-  // arrows to move, space to drop) — dnd-kit wires the ARIA announcements.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  // The preset this layout is pristinely equal to (highlights its toggle), or
-  // null once the user has customized it — in which case Reset is available.
   const activePreset = isPristinePreset(config)
   const isCustomized = activePreset === null
   const sectionIds = useMemo(() => config.sections.map((s) => s.id), [config.sections])
 
-  // Specs the layout doesn't have yet — the Add tray's draggable/clickable chips.
   const addableSpecs = useMemo<SidebarSectionSpec[]>(() => {
     const specs: SidebarSectionSpec[] = []
     if (!hasSection(config, { kind: "quicklinks" })) specs.push({ kind: "quicklinks" })
@@ -203,8 +186,6 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
     return specs
   }, [config, labels])
 
-  // One drop handler for the sections context: a tray chip adds a section at the
-  // drop position; a section drag reorders. Tray ids carry the ADD_PREFIX.
   const handleSectionsDragEnd = (event: DragEndEvent) => {
     const { active } = event
     const target = insertionTarget(event.collisions)
@@ -243,8 +224,6 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
               <Button
                 variant="ghost"
                 size="sm"
-                // Enabled only once the layout has drifted from a preset; resetting
-                // a pristine layout would be a silent no-op write.
                 disabled={!isCustomized}
                 onClick={() => setBasePreset(config.basePreset)}
                 className="h-auto gap-1 px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
@@ -317,12 +296,10 @@ export const SidebarEditorDialog = memo(function SidebarEditorDialog({
   )
 })
 
-/** Small uppercase group heading inside the editor. Top-level per INV-18. */
 function EditorGroupHeading({ children }: { children: React.ReactNode }) {
   return <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h3>
 }
 
-/** The droppable, sortable list of section rows. Top-level per INV-18. */
 function SectionsList({
   sections,
   sectionIds,
@@ -384,8 +361,6 @@ function SectionsList({
   )
 }
 
-/** A reorderable section row with a remove button. The Quick Links section also
- *  renders its nested link editor beneath the row. Top-level per INV-18. */
 function SortableSectionRow({
   section,
   labelsById,
@@ -415,8 +390,6 @@ function SortableSectionRow({
       <div
         className={cn(
           "flex items-center gap-2 rounded-md border bg-card px-2 py-1.5",
-          // When the nested links render below, square off the bottom so the row
-          // and its sub-list read as one connected group, not two stacked cards.
           isQuickLinks && "rounded-b-none border-b-0"
         )}
       >
@@ -446,9 +419,6 @@ function SortableSectionRow({
   )
 }
 
-/** The nested reorder/visibility editor for the quick links, indented under the
- *  Quick Links section row. Its own DndContext so quick-link drags don't bubble
- *  to the sections list. Top-level per INV-18. */
 function QuickLinksSectionBody({
   quickLinks,
   canScroll,
@@ -472,8 +442,6 @@ function QuickLinksSectionBody({
     if (overKey && event.active.id !== overKey) onMove(String(event.active.id), overKey)
   }
 
-  // Continues the section card (it squared its bottom), indenting the links so
-  // they read as sub-elements of the Quick Links block.
   return (
     <div className="rounded-b-md border border-t-0 bg-card/50 py-1.5 pl-3 pr-2">
       <DndContext
@@ -508,7 +476,6 @@ function QuickLinksDropList({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** A reorderable quick-link row with a tri-state visibility control. Top-level per INV-18. */
 function SortableQuickLinkRow({
   link,
   onSetVisibility,
@@ -543,8 +510,6 @@ function SortableQuickLinkRow({
   )
 }
 
-/** Show / Show-when-active / Hide segmented control. The middle state is offered
- *  only for links that carry a live signal. Top-level per INV-18. */
 function QuickLinkVisibilityControl({
   link,
   onSetVisibility,
@@ -558,21 +523,14 @@ function QuickLinkVisibilityControl({
   return (
     <ToggleGroup
       type="single"
-      // Outline so each item has its own border — the selected state reads
-      // clearly against the muted accent fill on the tinted sub-card; the items
-      // size themselves (h-8 w-8) for a comfortable tap target.
       variant="outline"
       aria-label={`${label} visibility`}
       value={link.visibility}
-      // Radix clears the value when you click the active item; ignore the empty
-      // string so a link can't end up in an undefined visibility.
       onValueChange={(value) => {
         if (value) onSetVisibility(value as SidebarQuickLinkVisibility)
       }}
       className="shrink-0 gap-0.5"
     >
-      {/* title duplicates the aria-label as a hover tooltip — the icons (esp. the
-          middle "show when active") aren't self-evident to sighted users. */}
       <ToggleGroupItem value="show" aria-label={`Show ${label}`} title={`Show ${label}`} className="h-8 w-8 p-0">
         <Eye className="h-3.5 w-3.5" />
       </ToggleGroupItem>
@@ -595,7 +553,6 @@ function QuickLinkVisibilityControl({
 
 type SortableHandle = Pick<ReturnType<typeof useSortable>, "attributes" | "listeners">
 
-/** The grip used to drag a row. Top-level per INV-18. */
 function DragHandle({
   label,
   attributes,
@@ -619,8 +576,6 @@ function DragHandle({
   )
 }
 
-/** The visual for a section row: a tinted chip for labels, an editable name for
- *  custom sections, icon + name otherwise. */
 function SectionRowContent({
   section,
   labelsById,
@@ -635,7 +590,6 @@ function SectionRowContent({
     if (!label) return <span className="truncate text-sm italic text-muted-foreground">Unavailable label</span>
     return <LabelChip label={label} />
   }
-  // Custom sections own their name, so the row doubles as a rename field.
   if (section.spec.kind === "custom") {
     return (
       <CustomSectionNameInput
@@ -645,10 +599,6 @@ function SectionRowContent({
       />
     )
   }
-  // Stream-type sections carry no emoji; mirror the live sidebar's lucide glyph
-  // (BADGE_CONFIG) so a reordered "Channels"/"Scratchpads"/"DMs" row stays
-  // recognizable. Smart buckets use their emoji from sectionPresentation; Quick
-  // Links has no emoji, just its name.
   const { label, icon } = sectionPresentation(section.spec)
   const TypeIcon = section.spec.kind === "type" ? BADGE_CONFIG[section.spec.streamType].icon : null
   return (
@@ -663,16 +613,12 @@ function SectionRowContent({
   )
 }
 
-/** Plain-text name for a section, for the reorder/remove button aria-labels. */
 function sectionDisplayName(section: SidebarSection, labelsById: Map<string, CachedLabel>): string {
   if (section.spec.kind === "label") return labelsById.get(section.spec.labelId)?.name ?? "label section"
   if (section.spec.kind === "custom") return section.spec.name
   return sectionPresentation(section.spec).label
 }
 
-/** Inline rename field for a custom section row. Commits on blur / Enter (not per
- *  keystroke) so renaming doesn't fire a write — and a persisted change reflects
- *  back. Top-level per INV-18. */
 function CustomSectionNameInput({
   sectionId,
   name,
@@ -683,7 +629,6 @@ function CustomSectionNameInput({
   onRename: (sectionId: string, name: string) => void
 }) {
   const [value, setValue] = useState(name)
-  // Reflect a name changed elsewhere (another device) when not mid-edit.
   useEffect(() => setValue(name), [name])
 
   const commit = () => {
@@ -716,7 +661,6 @@ function CustomSectionNameInput({
   )
 }
 
-/** Inline form to create a new, empty custom section by name. Top-level per INV-18. */
 function CustomSectionCreator({ onCreate }: { onCreate: (name: string) => void }) {
   const [name, setName] = useState("")
 
@@ -754,8 +698,6 @@ function CustomSectionCreator({ onCreate }: { onCreate: (name: string) => void }
   )
 }
 
-/** The always-visible tray of addable sections. Each chip can be dragged onto the
- *  list at a position, or clicked to append. Top-level per INV-18. */
 function AddTray({
   specs,
   labelsById,
@@ -771,8 +713,6 @@ function AddTray({
 
   return (
     <div className="space-y-1.5 pt-3">
-      {/* Interaction-neutral label: the chips support both drag-to-position and
-          click-to-append, on either platform. */}
       <p className="text-xs text-muted-foreground">Available to add:</p>
       <ul className="flex flex-wrap gap-1.5">
         {specs.map((spec) => (
@@ -783,7 +723,6 @@ function AddTray({
   )
 }
 
-/** A draggable + clickable Add-tray chip. Top-level per INV-18. */
 function AddTrayChip({
   spec,
   labelsById,
@@ -809,10 +748,6 @@ function AddTrayChip({
         aria-label={`Add ${name}`}
         data-vaul-no-drag
         className={cn(
-          // cursor-pointer (not grab): clicking to add is the primary action; the
-          // grab cursor only appears once a drag is actually under way.
-          // active: states give a visible tap flash on touch (where :hover can't),
-          // since touch-none — needed for DnD — suppresses the native pressed style.
           "flex cursor-pointer touch-none items-center gap-1 rounded-full border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
           isDragging && "opacity-50"
         )}

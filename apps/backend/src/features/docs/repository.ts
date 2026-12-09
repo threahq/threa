@@ -51,7 +51,6 @@ export interface DocWithEditors {
   displayName: string | null
   createdAt: Date
   parentStreamId: string | null
-  /** Newest first. */
   editors: { actorId: string; actorType: AuthorType; lastEditedAt: Date }[]
 }
 
@@ -119,10 +118,6 @@ export const DocRepository = {
     return result.rows.map(mapHead)
   },
 
-  /**
-   * The per-doc write lock, taken after the stream chain's lock
-   * (`resolveLockedStreamAuthorities`): seq allocation and projection happen under it.
-   */
   async findHeadForUpdate(db: Querier, workspaceId: string, streamId: string): Promise<DocHead | null> {
     const result = await db.query<DocHeadRow>(sql`
       SELECT ${sql.raw(HEAD_COLUMNS)} FROM docs
@@ -132,7 +127,6 @@ export const DocRepository = {
     return result.rows[0] ? mapHead(result.rows[0]) : null
   },
 
-  /** Caller holds the head row lock (`findHeadForUpdate`). */
   async bumpHead(
     db: Querier,
     params: { workspaceId: string; streamId: string; seq: number; bodyMarkdown: string; bodyJson: JSONContent }
@@ -157,7 +151,6 @@ export const DocRepository = {
     `)
   },
 
-  /** Runs in the transaction storing the actor's update. */
   async upsertEditor(
     db: Querier,
     params: { workspaceId: string; docId: string; actorId: string; actorType: AuthorType }
@@ -170,10 +163,6 @@ export const DocRepository = {
     `)
   },
 
-  /**
-   * Docs passing `readable` (an access predicate over `s.id`, from `streamAccessPredicateSql`), most
-   * recently edited first: live ones, or with `archived` those archived themselves or under an archived ancestor.
-   */
   async listWithEditors(
     db: Querier,
     workspaceId: string,
@@ -250,7 +239,6 @@ export const DocRepository = {
     return row ? { seq: row.seq, state: new Uint8Array(row.state) } : null
   },
 
-  /** Makes the doc's section rows exactly `sections`; rows whose content is unchanged are not rewritten. */
   async replaceSections(
     db: Querier,
     workspaceId: string,
@@ -309,7 +297,6 @@ export const DocRepository = {
     `)
   },
 
-  /** Docs that embed `docId`, each with the blocks holding the embed. */
   async listBacklinks(
     db: Querier,
     workspaceId: string,
@@ -332,7 +319,6 @@ export const DocRepository = {
     return result.rows.map(mapSection)
   },
 
-  /** Each doc's first section that has text, keyed by doc id; docs with none are absent. */
   async listFirstSections(db: Querier, workspaceId: string, docIds: string[]): Promise<Map<string, string>> {
     if (docIds.length === 0) return new Map()
     const result = await db.query<{ doc_id: string; markdown: string }>(sql`

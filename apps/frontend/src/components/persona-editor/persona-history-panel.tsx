@@ -34,28 +34,11 @@ import { changedPatchFields, PERSONA_FIELD_LABELS } from "./persona-form"
 interface PersonaHistoryPanelProps {
   workspaceId: string
   personaId: string
-  /**
-   * Built-in vs custom. A built-in has a synthetic "v0" defaults floor (restorable
-   * by clearing the override); a custom has no defaults baseline, so that row is
-   * omitted and the newest revision is always the current one.
-   */
   kind: PersonaKind
-  /** The `overrideUpdatedAt` a restore asserts against (same OCC token as Save). */
   expectedUpdatedAt: string | null
-  /**
-   * Reuse the form's inline amber conflict banner when a restore 409s — hand the
-   * other admin's committed config up so the next Save/restore asserts against it
-   * (INV-63, nothing lost silently). A built-in hands a sparse patch, a custom the
-   * full config; each editor narrows on the shape it expects.
-   */
   onOverrideConflict: (current: PersonaOverrideConflict | PersonaCustomConflict | null) => void
 }
 
-/**
- * Compose the one-line change summary for a revision: the editable fields whose
- * value differs from the previous (older) revision. `prevPatch` is `{}` for the
- * oldest revision, so its summary lists every field it set over the defaults.
- */
 function changeSummary(patch: PersonaConfigPatch, prevPatch: PersonaConfigPatch): string {
   const fields = changedPatchFields(prevPatch, patch)
   if (fields.length === 0) return "No field changes"
@@ -64,7 +47,6 @@ function changeSummary(patch: PersonaConfigPatch, prevPatch: PersonaConfigPatch)
 
 interface PersonaRevisionRowProps {
   revision: PersonaConfigRevision
-  /** The older revision's patch (`{}` for the oldest) — the change-summary baseline. */
   prevPatch: PersonaConfigPatch
   isCurrent: boolean
   who: string
@@ -72,8 +54,6 @@ interface PersonaRevisionRowProps {
   onRestore: (revision: PersonaConfigRevision) => void
 }
 
-/** One revision row: version, who/when (local time, INV-42), change summary, and
- *  a confirm-gated Restore for every non-current version. */
 function PersonaRevisionRow({
   revision,
   prevPatch,
@@ -132,12 +112,6 @@ function PersonaRevisionRow({
   )
 }
 
-/**
- * The synthetic "v0" floor: the built-in defaults, always present below the
- * committed revisions. Restoring it removes the workspace override (a save of an
- * empty patch), returning the persona to its shipped configuration. It is the
- * current state when no override exists, in which case Restore is hidden.
- */
 function PersonaDefaultRow({
   isCurrent,
   restorePending,
@@ -190,16 +164,6 @@ function PersonaDefaultRow({
   )
 }
 
-/**
- * The persona editor's revision history: every committed override, newest-first,
- * with who/when and a concise change summary, each older revision restorable
- * (re-commits its patch as a new revision — never destructive). Opened lazily so
- * the admin-only revisions fetch only fires when the panel is shown. A restore
- * re-seeds the form via the shared config cache (the parent refetch adopts it);
- * a 409 surfaces the form's inline conflict banner, a 422 toasts (the revision
- * no longer parses). No success toast — the form reflecting the restored config
- * is the confirmation (INV-63).
- */
 export function PersonaHistoryPanel({
   workspaceId,
   personaId,
@@ -213,8 +177,6 @@ export function PersonaHistoryPanel({
   const restore = useRestoreRevision(workspaceId, personaId, kind)
   const resetToDefault = useUpdatePersonaOverride(workspaceId, personaId)
   const revisions = revisionsQuery.data ?? []
-  // A built-in with no active override sits at its defaults floor (v0); a custom
-  // has no floor, so the newest committed revision is always current.
   const atDefault = kind === "builtin" && expectedUpdatedAt === null
   const restorePending = restore.isPending || resetToDefault.isPending
 
@@ -242,8 +204,6 @@ export function PersonaHistoryPanel({
     )
   }
 
-  // Restore-to-default is a commit of an empty patch — the backend removes the
-  // override, so it reuses the Save path (and its conflict handling) whole.
   const handleResetToDefault = () => {
     if (restorePending) return
     resetToDefault.mutate(
@@ -279,8 +239,6 @@ export function PersonaHistoryPanel({
                   key={revision.id}
                   revision={revision}
                   prevPatch={revisions[index + 1]?.patch ?? {}}
-                  // The newest committed revision is current only while an override
-                  // is active; after a reset-to-default the built-in floor is current.
                   isCurrent={!atDefault && index === 0}
                   who={getActorName(revision.createdById, revision.createdByKind === "persona" ? "persona" : "user")}
                   restorePending={restorePending}

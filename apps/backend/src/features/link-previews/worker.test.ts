@@ -4,11 +4,12 @@ import {
   decodeHtmlBytes,
   detectCharset,
   extractOEmbedDescription,
+  fetchGenericMetadata,
   parseHtmlMeta,
 } from "./worker"
 import { GitHubPreviewTypes } from "@threahq/types"
+import { parseMarkdown } from "@threahq/prosemirror"
 
-/** Encode a string as ISO-8859-1 (Latin-1) bytes. Each char with code ≤ 0xFF becomes one byte. */
 function latin1Bytes(input: string): Uint8Array {
   const bytes = new Uint8Array(input.length)
   for (let i = 0; i < input.length; i++) bytes[i] = input.charCodeAt(i) & 0xff
@@ -24,7 +25,6 @@ describe("detectCharset", () => {
 
 describe("decodeHtmlBytes", () => {
   test("parseHtmlMeta reads Swedish OG tags after ISO-8859-1 decode", async () => {
-    // Mimics svensktkosttillskott.se: charset in <meta http-equiv>, og tags with Latin-1 chars.
     const bytes = latin1Bytes(
       `<html><head>` +
         `<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">` +
@@ -35,11 +35,11 @@ describe("decodeHtmlBytes", () => {
     )
     const html = decodeHtmlBytes(bytes, "text/html")
     const result = await parseHtmlMeta(html, "https://www.svensktkosttillskott.se/core-vitamins-man")
-    expect(result.title).toBe("Core Vitamins Man | Multivitamin för män")
-    expect(result.description).toBe(
-      "I Core Vitamins Man får du bland annat vitamin C, zink och extrakt från frukt och bär."
-    )
-    expect(result.siteName).toBe("Svenskt Kosttillskott")
+    expect(result).toMatchObject({
+      title: "Core Vitamins Man | Multivitamin för män",
+      description: "I Core Vitamins Man får du bland annat vitamin C, zink och extrakt från frukt och bär.",
+      siteName: "Svenskt Kosttillskott",
+    })
     expect(result.title).not.toContain("\uFFFD")
     expect(result.description).not.toContain("\uFFFD")
   })
@@ -134,7 +134,6 @@ function streamingHtmlResponse(chunks: string[]): Response {
 
 const noopFaviconService = { ensureForPage: mock(async () => {}) } as any
 
-/** Build a link-preview service mock for a single pending preview of `url`. */
 function pendingServiceMock(id: string, url: string, completePreviewsAndPublish: ReturnType<typeof mock>) {
   return {
     extractAndCreatePending: mock(async () => [{ id, url }]),
@@ -165,6 +164,25 @@ function pendingServiceMock(id: string, url: string, completePreviewsAndPublish:
   } as any
 }
 
+describe("fetchGenericMetadata", () => {
+  afterEach(() => mock.restore())
+
+  test("should fail without using the body when a redirect lands on a blocked internal URL", async () => {
+    spyOn(globalThis, "fetch").mockImplementation((async () => {
+      const response = new Response(`<html><head><title>instance credentials</title></head></html>`, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })
+      Object.defineProperty(response, "url", { value: "http://169.254.169.254/latest/meta-data/" })
+      return response
+    }) as unknown as typeof fetch)
+
+    const result = await fetchGenericMetadata("https://redirector.example.com/go")
+
+    expect({ status: result.status, title: result.title }).toEqual({ status: "failed", title: undefined })
+  })
+})
+
 describe("createLinkPreviewWorker", () => {
   const originalFetch = globalThis.fetch
 
@@ -174,8 +192,6 @@ describe("createLinkPreviewWorker", () => {
   })
 
   test("captures metadata streamed into <body> after </head> (Next.js App Router)", async () => {
-    // Streaming-SSR frameworks emit a metadata-less <head> first, then stream the real
-    // <title>/<meta og:*> into the body. The head closes in chunk 1; metadata arrives in chunk 2.
     const headChunk =
       `<html><head><link rel="preload" href="/_next/static/x.js"/>` +
       `<meta name="theme-color" content="#141413"/></head>` +
@@ -236,7 +252,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_900",
-        contentMarkdown: "https://www.anthropic.com/news/claude-opus-4-8",
+        contentJson: parseMarkdown("https://www.anthropic.com/news/claude-opus-4-8"),
       },
     })
 
@@ -263,8 +279,6 @@ describe("createLinkPreviewWorker", () => {
   })
 
   test("marks non-2xx fetches as failed-and-retryable instead of caching the error page", async () => {
-    // A 503/403 hard-block returns an HTML error page; caching its URL-derived fallback as
-    // "completed" for 24h turns a transient block into a permanent miss. It must come back failed.
     const fetchMock = mock(
       async () =>
         new Response("<html><head><title>Service Unavailable</title></head></html>", {
@@ -316,7 +330,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_503",
-        contentMarkdown: "https://blocked.example.com/page",
+        contentJson: parseMarkdown("https://blocked.example.com/page"),
       },
     })
 
@@ -407,7 +421,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_123",
-        contentMarkdown: "https://github.com/octocat/hello-world/pull/42",
+        contentJson: parseMarkdown("https://github.com/octocat/hello-world/pull/42"),
       },
     })
 
@@ -493,7 +507,7 @@ describe("createLinkPreviewWorker", () => {
         workspaceId: "ws_123",
         streamId: "stream_123",
         messageId: "msg_123",
-        contentMarkdown: "https://x.com/steipete/status/2047957234664030380",
+        contentJson: parseMarkdown("https://x.com/steipete/status/2047957234664030380"),
       },
     })
 
@@ -520,8 +534,6 @@ describe("createLinkPreviewWorker", () => {
   })
 
   test("classifies a YouTube link as a video preview with an embed URL built from the parsed id", async () => {
-    // The oEmbed `html` deliberately points its iframe at an attacker origin; the stored embedUrl
-    // must be reconstructed from the video id against youtube-nocookie.com, never lifted from html.
     const fetchMock = mock(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString()
       if (url.startsWith("https://www.youtube.com/oembed")) {
@@ -553,7 +565,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_yt",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_yt", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_yt", contentJson: parseMarkdown(url) },
     })
 
     expect(completePreviewsAndPublish).toHaveBeenCalledWith(
@@ -582,10 +594,6 @@ describe("createLinkPreviewWorker", () => {
   })
 
   test("refetches an expired video preview instead of freezing it past its TTL", async () => {
-    // A completed video row whose 24h TTL has lapsed must re-run classification.
-    // Regression guard: the GitHub/Linear-scoped "keep existing rich preview when
-    // provider fetch is empty" skip must not apply to video (which never populates
-    // providerMetadata), or every video preview freezes at first classification.
     const fetchMock = mock(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString()
       if (url.startsWith("https://www.youtube.com/oembed")) {
@@ -628,7 +636,7 @@ describe("createLinkPreviewWorker", () => {
           targetStreamId: null,
           targetMessageId: null,
           fetchedAt: new Date("2026-06-01T10:00:00.000Z"),
-          expiresAt: new Date("2026-06-02T10:00:00.000Z"), // long past — expired
+          expiresAt: new Date("2026-06-02T10:00:00.000Z"),
           createdAt: new Date("2026-06-01T10:00:00.000Z"),
         })),
         completePreviewsAndPublish,
@@ -641,7 +649,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_ttl",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_ttl", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_ttl", contentJson: parseMarkdown(url) },
     })
 
     expect(fetchMock).toHaveBeenCalled()
@@ -665,7 +673,6 @@ describe("createLinkPreviewWorker", () => {
     )
   })
 
-  /** Build the link-preview service mock for a single pending preview of `url`. */
   function redditServiceMock(url: string, completePreviewsAndPublish: ReturnType<typeof mock>) {
     return {
       extractAndCreatePending: mock(async () => [{ id: "lp_reddit", url }]),
@@ -697,9 +704,6 @@ describe("createLinkPreviewWorker", () => {
   }
 
   test("marks Reddit failed instead of caching the 'Please wait for verification' interstitial", async () => {
-    // The anti-bot wall returns HTTP 200 with only a <title> and no OpenGraph tags. Without this
-    // guard, the URL-derived/<title> fallback gets cached as a completed 24h preview showing
-    // "Reddit - Please wait for verification" — exactly the stuck-preview bug we're fixing.
     const url = "https://www.reddit.com/r/ClaudeAI/comments/1u6tbhl/the_agent_sdk_credit/"
     const fetchMock = mock(
       async () =>
@@ -720,7 +724,7 @@ describe("createLinkPreviewWorker", () => {
     await worker({
       id: "job_reddit_wall",
       name: "link_preview.extract",
-      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_reddit", contentMarkdown: url },
+      data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_reddit", contentJson: parseMarkdown(url) },
     })
 
     expect(completePreviewsAndPublish).toHaveBeenCalledWith(
@@ -744,7 +748,7 @@ describe("createLinkPreviewWorker favicon cache", () => {
   const job = {
     id: "job_fav",
     name: "link_preview.extract",
-    data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_fav", contentMarkdown: url },
+    data: { workspaceId: "ws_123", streamId: "stream_123", messageId: "msg_fav", contentJson: parseMarkdown(url) },
   } as any
 
   test("should ensure the host favicon with the page url and candidate before publishing when hydration completes", async () => {

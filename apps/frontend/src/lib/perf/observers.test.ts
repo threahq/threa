@@ -63,6 +63,17 @@ describe("startObservers", () => {
     dispose()
   })
 
+  it("should observe without buffered entries when armed", () => {
+    installFakes()
+    const dispose = startObservers(new PerfCapture())
+
+    expect(constructed.flatMap((o) => o.observedOptions)).toEqual([
+      { type: "longtask", durationThreshold: 16 },
+      { type: "event", durationThreshold: 16 },
+    ])
+    dispose()
+  })
+
   it("records a frame gap only past the threshold", () => {
     const { runFrame } = installFakes()
     const capture = new PerfCapture()

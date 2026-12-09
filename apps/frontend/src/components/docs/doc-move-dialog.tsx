@@ -30,7 +30,6 @@ interface DocMoveDialogProps {
   docMove: DocMove
 }
 
-/** Pick the doc's new host; a move that changes who can read the doc asks first. */
 export function DocMoveDialog({ workspaceId, docTitle, open, onOpenChange, docMove }: DocMoveDialogProps) {
   const { isTarget, canLift, pick, pending, confirm, cancel, reset, busy } = docMove
   const [lifting, setLifting] = useState(false)

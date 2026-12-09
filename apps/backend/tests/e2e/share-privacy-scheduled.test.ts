@@ -217,7 +217,6 @@ describe("share privacy on a scheduled send", () => {
       return unshared.data.references.filter((ref) => ref.messageId === quoteMessageId)
     }
     const privateQuote = { type: "quoteReply", attrs: privateQuoteAttrs(source) }
-    // The sink gives the quote block an id on send and keeps it across the edit.
     const privateQuoteSeen = {
       type: "quoteReply",
       attrs: { ...privateQuoteAttrs(source), blockId: expect.stringMatching(BLOCK_ID_PATTERN) },

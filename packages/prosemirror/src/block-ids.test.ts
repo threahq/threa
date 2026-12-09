@@ -112,6 +112,13 @@ describe("ensureBlockIds", () => {
     )
   })
 
+  it("should carry an id over when the previous revision comes back from jsonb with keys reordered", () => {
+    const previous = doc({ content: [{ text: "one", type: "text" }], attrs: { blockId: id(1) }, type: "paragraph" })
+    const incoming = doc(paragraph("one"))
+
+    expect(ensureBlockIds(incoming, mint, previous)).toEqual(doc(paragraph("one", id(1))))
+  })
+
   it("should not carry over a previous id the incoming document already uses elsewhere", () => {
     const previous = doc(paragraph("one", id(1)), paragraph("two", id(2)))
     const incoming = doc(paragraph("one"), paragraph("moved", id(1)), paragraph("two"))

@@ -45,7 +45,6 @@ function renderBadge(
   }
   return render(
     <QueryClientProvider client={queryClient}>
-      {/* No socket is provided, so the bootstrap is read from the seeded cache and never fetched. */}
       <ServicesProvider services={{ streams: {} as StreamService }}>
         <MemoryRouter>
           <SharedWithBadge workspaceId={WORKSPACE_ID} stream={stream} />

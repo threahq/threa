@@ -5,11 +5,6 @@ import type { EnclaveKeyPair } from "./keystore"
 
 const logger = baseLogger.child({ name: "enclave-register" })
 
-/**
- * Registers this instance's EIK with the backend. Idempotent: backend's
- * `register-key` upserts on `key_id`, and since each process boot generates a
- * fresh key, this only ever inserts.
- */
 export async function registerWithBackend(config: EnclaveConfig, keyPair: EnclaveKeyPair): Promise<void> {
   const res = await fetch(`${config.backendBaseUrl}/internal/enclave-runtimes/register-key`, {
     method: "POST",
@@ -31,10 +26,6 @@ export async function registerWithBackend(config: EnclaveConfig, keyPair: Enclav
   logger.info({ instanceId: keyPair.instanceId, keyId: keyPair.keyId }, "Enclave registered with backend")
 }
 
-/**
- * Best-effort graceful revoke on shutdown. Heartbeat staleness will tombstone
- * the row within 2 minutes regardless, so a failure here is non-fatal.
- */
 export async function revokeWithBackend(config: EnclaveConfig, keyPair: EnclaveKeyPair): Promise<void> {
   try {
     await fetch(`${config.backendBaseUrl}/internal/enclave-runtimes/revoke`, {

@@ -1,12 +1,6 @@
--- Rename workspace_members to users and align identity column names.
--- Global users table was removed in 20260221230512_workspace_member_workos_identity.sql.
 
--- -----------------------------------------------------------------------------
--- 1) workspace_members -> users
--- -----------------------------------------------------------------------------
 ALTER TABLE workspace_members RENAME TO users;
 
--- Constraint/index rename cleanup
 ALTER TABLE users RENAME CONSTRAINT workspace_members_pkey TO users_pkey;
 ALTER TABLE users RENAME CONSTRAINT workspace_members_id_key TO users_id_key;
 ALTER TABLE users RENAME CONSTRAINT workspace_members_ws_slug_key TO users_workspace_slug_key;
@@ -20,9 +14,6 @@ ALTER INDEX idx_workspace_members_workspace_email RENAME TO idx_users_workspace_
 ALTER INDEX idx_workspace_members_name_trgm RENAME TO idx_users_name_trgm;
 ALTER INDEX idx_workspace_members_email_trgm RENAME TO idx_users_email_trgm;
 
--- -----------------------------------------------------------------------------
--- 2) Rename member_id columns that store workspace user identity
--- -----------------------------------------------------------------------------
 ALTER TABLE avatar_uploads RENAME COLUMN member_id TO user_id;
 ALTER INDEX idx_avatar_uploads_member RENAME TO idx_avatar_uploads_user;
 

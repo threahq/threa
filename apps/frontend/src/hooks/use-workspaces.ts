@@ -1,9 +1,11 @@
 import { useMemo } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type FetchStatus, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useSocket, useWorkspaceService } from "@/contexts"
 import { useAccountScope, useOptionalUser, useUser } from "@/auth"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
+import { deviceTimezone } from "@/lib/dates"
 import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
 import { db, getActiveDb } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
@@ -14,6 +16,13 @@ import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
 import type { WorkspaceBootstrap, User } from "@threahq/types"
 import type { WorkspaceListResult } from "@/api/workspaces"
+import type { CacheReadableWorkspaceBootstrap, WorkspaceBootstrapSelect } from "@/sync/bootstrap-contract"
+import { useCacheOnlyQuery } from "./use-cache-only-query"
+
+interface WorkspaceBootstrapObserver<T> {
+  data: T | undefined
+  fetchStatus: FetchStatus
+}
 
 export const workspaceKeys = {
   all: ["workspaces"] as const,
@@ -39,9 +48,6 @@ export function useWorkspaces() {
     },
   })
 
-  // Read back the IDB cache the query above writes — this closes the
-  // previously write-only loop so a returning user can render their
-  // workspaces instantly while the list query revalidates in the background.
   const cachedWorkspaces = useLiveQuery(() => db.workspaces.toArray(), [])
 
   return {
@@ -57,52 +63,33 @@ export function useAcceptInvitation() {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (invitationId: string) => workspaceService.acceptInvitation(invitationId),
+    resultShownBy: "the caller navigates into the workspace; onSuccess invalidates the workspace list",
     onSuccess: () => {
-      // Fire-and-forget: don't await so per-call onSuccess (navigate) fires promptly
-      // and races don't cause the workspace-select auto-redirect to win
       queryClient.invalidateQueries({ queryKey: workspaceKeys.list() })
     },
   })
 }
 
-export function useWorkspace(workspaceId: string) {
-  const workspaceService = useWorkspaceService()
-
-  return useQuery({
-    queryKey: workspaceKeys.detail(workspaceId),
-    queryFn: async () => {
-      const workspace = await workspaceService.get(workspaceId)
-
-      await db.workspaces.put({ ...workspace, _cachedAt: Date.now() })
-
-      return workspace
-    },
-    enabled: !!workspaceId,
-  })
-}
-
-/**
- * The fetching observer for the workspace bootstrap. The entry is rewritten on
- * every message, so an always-mounted caller passes `select` to re-render only
- * when its own slice changes.
- */
-export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
+export function useWorkspaceBootstrap(workspaceId: string): WorkspaceBootstrapObserver<CacheReadableWorkspaceBootstrap>
+export function useWorkspaceBootstrap<T>(
   workspaceId: string,
-  select?: (bootstrap: WorkspaceBootstrap) => T
-) {
+  select: WorkspaceBootstrapSelect<T>
+): WorkspaceBootstrapObserver<T>
+export function useWorkspaceBootstrap<T>(
+  workspaceId: string,
+  select?: WorkspaceBootstrapSelect<T>
+): WorkspaceBootstrapObserver<T> {
   const socket = useSocket()
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
   const { activeWorkosUserId } = useAccountScope()
   const syncEngine = useOptionalSyncEngine()
 
-  // Check if this query has already errored - don't re-enable if so
-  // This prevents continuous refetching when the server is down
   const existingQueryState = queryClient.getQueryState(workspaceKeys.bootstrap(workspaceId))
   const hasTerminalError = existingQueryState?.status === "error" && isTerminalBootstrapError(existingQueryState.error)
-  const query = useQuery({
+  const query = useQuery<WorkspaceBootstrap, Error, T>({
     queryKey: workspaceKeys.bootstrap(workspaceId),
     queryFn: async ({ signal }) => {
       const account = { database: getActiveDb(), generation: getAccountGeneration() }
@@ -119,11 +106,6 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
       if (swept) return swept
       signal.throwIfAborted()
 
-      // The service worker's snapshot is keyed by owner, so an unnamed account
-      // never reads it. Same rule as the SyncEngine: it answers only a device
-      // with nothing local. A copy captured when the tab last hid can predate
-      // rows already here, and applying it stamps its rows as fresh, so they
-      // would outrank newer ones in every later local-wins merge.
       const [cachedWorkspace, cursor] = await Promise.all([
         account.database.workspaces.get(workspaceId),
         account.database.syncCursors.get(syncLogCursorKey(workspaceId)),
@@ -131,8 +113,6 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
       signal.throwIfAborted()
       if (getAccountGeneration() !== account.generation) throw new DOMException("Account changed", "AbortError")
 
-      // Capture timestamp BEFORE fetch — any socket writes during the fetch
-      // will have _cachedAt > fetchStartedAt and survive stale cleanup.
       const fetchStartedAt = Date.now()
       const bootstrap = await workspaceService.bootstrap(workspaceId, {
         fresh: cachedWorkspace !== undefined || cursor !== undefined,
@@ -144,15 +124,9 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
         streamCount: bootstrap.streams.length,
         userCount: bootstrap.users.length,
       })
-      // Shred bootstrap into individual IDB tables (including unreadState +
-      // userPreferences); cache the returned merged bootstrap so the query
-      // cache carries the same counter values as IDB.
       return (await applyWorkspaceBootstrap(workspaceId, bootstrap, fetchStartedAt, account)).bootstrap
     },
-    // Keep terminal auth/not-found errors disabled to avoid loops.
-    // Non-terminal errors can recover automatically on future attempts.
     enabled: !!workspaceId && !!socket && !hasTerminalError,
-    // Prevent automatic refetching - socket events handle updates
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -176,37 +150,42 @@ export function useWorkspaceBootstrap<T = WorkspaceBootstrap>(
     isError: query.isError,
   })
 
-  // Spreading the query result would read every tracked field, so each cache write would re-render the caller.
   return { data: query.data, fetchStatus: query.fetchStatus }
 }
 
-/**
- * Cache-only observer for the workspace bootstrap. Returns the cached value
- * (or `null`) without ever fetching — pair with `useWorkspaceBootstrap` higher
- * in the tree to populate the cache. Use this in surfaces that only need to
- * read bootstrap-derived state (e.g. `viewerPermissions`, `streams`). The
- * entry is rewritten on every message; an always-mounted reader passes `select`
- * so it re-renders only when its own slice changes.
- */
-export function useCachedWorkspaceBootstrap<T = WorkspaceBootstrap>(
-  workspaceId: string,
-  select?: (bootstrap: WorkspaceBootstrap) => T
-): T | null {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap): T | null => {
+export function useCachedWorkspaceBootstrap(workspaceId: string): CacheReadableWorkspaceBootstrap | null
+export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select: WorkspaceBootstrapSelect<T>): T | null
+export function useCachedWorkspaceBootstrap<T>(workspaceId: string, select?: WorkspaceBootstrapSelect<T>): T | null {
+  const data = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
+    (bootstrap: WorkspaceBootstrap | null): T | null => {
       if (!bootstrap) return null
       return select ? select(bootstrap) : (bootstrap as T)
-    },
-  })
+    }
+  )
   return data ?? null
 }
 
-const selectViewerPermissions = (bootstrap: WorkspaceBootstrap) => bootstrap.viewerPermissions
+export function readCachedWorkspaceBootstrap(
+  queryClient: QueryClient,
+  workspaceId: string
+): CacheReadableWorkspaceBootstrap | undefined
+export function readCachedWorkspaceBootstrap<T>(
+  queryClient: QueryClient,
+  workspaceId: string,
+  select: WorkspaceBootstrapSelect<T>
+): T | undefined
+export function readCachedWorkspaceBootstrap<T>(
+  queryClient: QueryClient,
+  workspaceId: string,
+  select?: WorkspaceBootstrapSelect<T>
+): T | undefined {
+  const bootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
+  if (!bootstrap || !select) return bootstrap as T | undefined
+  return select(bootstrap)
+}
+
+const selectViewerPermissions = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.viewerPermissions
 
 export function useViewerPermissions(workspaceId: string) {
   return useCachedWorkspaceBootstrap(workspaceId, selectViewerPermissions) ?? undefined
@@ -218,7 +197,7 @@ export function useRegions() {
   return useQuery({
     queryKey: ["regions"] as const,
     queryFn: () => workspaceService.listRegions(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000,
   })
 }
 
@@ -226,13 +205,10 @@ export function useCreateWorkspace() {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
-    // The creator's zone seeds the workspace's billing timezone — the boundary
-    // its AI spend month is cut on. Sent at create because the owner never runs
-    // the setup flow that would otherwise report it.
+  return useActionMutation({
     mutationFn: (data: { name: string; slug: string; region?: string }) =>
-      workspaceService.create({ ...data, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-    onSuccess: (newWorkspace) => {
+      workspaceService.create({ ...data, timezone: deviceTimezone() }),
+    showResult: (newWorkspace) => {
       queryClient.setQueryData<WorkspaceListResult>(workspaceKeys.list(), (old) => ({
         workspaces: old ? [...old.workspaces, newWorkspace] : [newWorkspace],
         pendingInvitations: old?.pendingInvitations ?? [],
@@ -244,28 +220,23 @@ export function useCreateWorkspace() {
   })
 }
 
-/**
- * Admin rename. Silent either way: the new name shows wherever the workspace is
- * named, and the rename field shows a failure in place.
- */
 export function useRenameWorkspace(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (name: string) => workspaceService.rename(workspaceId, name),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { name: workspace.name }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { name: workspace.name }),
   })
 }
 
-/** Admin icon upload; the answer carries the new key, so the actor's screen updates without the socket event. */
 export function useUploadWorkspaceIcon(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (file: File) => workspaceService.uploadIcon(workspaceId, file),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
   })
 }
 
@@ -273,9 +244,9 @@ export function useRemoveWorkspaceIcon(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.removeIcon(workspaceId),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
   })
 }
 
@@ -298,7 +269,7 @@ export function useUpdateProfile(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: {
       name?: string
       description?: string | null
@@ -306,7 +277,7 @@ export function useUpdateProfile(workspaceId: string) {
       phone?: string | null
       githubUsername?: string | null
     }) => workspaceService.updateProfile(workspaceId, data),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -314,14 +285,14 @@ export function useSetStatus(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: {
       emoji: string | null
       text: string | null
       expiresAt: string | null
       pausesNotifications: boolean
     }) => workspaceService.setStatus(workspaceId, data),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -329,20 +300,19 @@ export function useClearStatus(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.clearStatus(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
-/** Pause notifications (do-not-disturb): `until` is an ISO instant, or null for indefinite. */
 export function usePauseNotifications(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (until: string | null) => workspaceService.pauseNotifications(workspaceId, until),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -350,9 +320,9 @@ export function useResumeNotifications(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.resumeNotifications(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -360,20 +330,18 @@ export function useUploadAvatar(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (file: File) => workspaceService.uploadAvatar(workspaceId, file),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
-/** Returns the workspace-scoped user ID for the current WorkOS user, or null if not found. */
 export function useWorkspaceUserId(workspaceId: string): string | null {
   const user = useUser()
   const users = useWorkspaceUsers(workspaceId)
   return useMemo(() => users.find((u) => u.workosUserId === user?.id)?.id ?? null, [users, user?.id])
 }
 
-/** Returns the full workspace-scoped User for the current WorkOS user, or null if not found. */
 export function useCurrentWorkspaceUser(workspaceId: string): User | null {
   const user = useOptionalUser()
   const users = useWorkspaceUsers(workspaceId)
@@ -384,8 +352,8 @@ export function useRemoveAvatar(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.removeAvatar(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }

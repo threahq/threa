@@ -60,7 +60,6 @@ beforeEach(() => {
   vi.spyOn(ringTone, "installRingAudioWarmup").mockReturnValue(() => {})
   vi.spyOn(ringTone, "startRing").mockReturnValue(true)
   vi.spyOn(ringTone, "stopRing").mockReturnValue(undefined)
-  // Default: no notification suppression (level not none, no do-not-disturb).
   vi.spyOn(workspacesHooks, "useCurrentWorkspaceUser").mockReturnValue(null)
   vi.spyOn(workspaceStore, "useWorkspaceUserPreferences").mockReturnValue(undefined)
 })
@@ -96,6 +95,28 @@ describe("IncomingCallOverlay", () => {
 
     expect(post).toHaveBeenCalledWith("/api/workspaces/ws_1/calls/invitations/callinv_1/decline", {})
     expect(getIncomingCalls()).toEqual([])
+  })
+
+  it("should leave focus and keys with the user's input when a ring arrives", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({} as never)
+    render(
+      <MemoryRouter>
+        <input aria-label="Draft" />
+        <IncomingCallOverlay workspaceId="ws_1" />
+      </MemoryRouter>
+    )
+    const draft = screen.getByLabelText("Draft")
+    draft.focus()
+
+    act(() => addIncomingCall(makeCall()))
+    await userEvent.keyboard("{Enter}{Escape}")
+
+    expect({
+      focused: document.activeElement === draft,
+      launched: launch.mock.calls,
+      declined: post.mock.calls,
+      ringing: getIncomingCalls().map((call) => call.attemptId),
+    }).toEqual({ focused: true, launched: [], declined: [], ringing: ["callinv_1"] })
   })
 
   it("clears when the ring settles from another device", () => {
@@ -138,15 +159,11 @@ describe("IncomingCallOverlay", () => {
     act(() => addIncomingCall(makeCall()))
     renderOverlay()
 
-    // The visual card stays — the ring is still actionable, just silent.
     expect(screen.getByText("Ada is calling…")).toBeInTheDocument()
     expect(ringTone.startRing).not.toHaveBeenCalled()
   })
 
   it("should join through the server when a ?call deep-link finds no ring in-store", () => {
-    // Cold PWA open from a notification tap: the socket hasn't delivered the
-    // ring yet, so an empty store is not evidence the call ended — the server's
-    // expectedCallId guard decides.
     const info = vi.spyOn(toast, "info").mockReturnValue("t" as never)
 
     render(

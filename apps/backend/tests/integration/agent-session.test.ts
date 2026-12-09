@@ -1,9 +1,10 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
+import type { Server } from "socket.io"
 import { withClient } from "./setup"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository, TraceEmitter } from "../../src/features/agents"
 import { streamId, workspaceId, sessionId, personaId, messageId, stepId } from "../../src/lib/id"
-import { AgentStepTypes } from "@threahq/types"
+import { AgentStepTypes, AgentSessionStatuses } from "@threahq/types"
 import { setupTestDatabase } from "./setup"
 
 describe("Agent Session Repository", () => {
@@ -41,7 +42,7 @@ describe("Agent Session Repository", () => {
           streamId: testStreamId,
           personaId: testPersonaId,
           triggerMessageId: testMessageId,
-          status: SessionStatuses.RUNNING,
+          status: AgentSessionStatuses.RUNNING,
           serverId: "test-server",
         })
 
@@ -54,7 +55,7 @@ describe("Agent Session Repository", () => {
 
         expect(result).not.toBeNull()
         expect(result!.id).toBe(testSessionId)
-        expect(result!.status).toBe(SessionStatuses.RUNNING)
+        expect(result!.status).toBe(AgentSessionStatuses.RUNNING)
       })
     })
 
@@ -67,7 +68,7 @@ describe("Agent Session Repository", () => {
         streamId: testStreamId,
         personaId: personaId(),
         triggerMessageId: messageId(),
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -89,7 +90,7 @@ describe("Agent Session Repository", () => {
         streamId: testStreamId,
         personaId: botPersonaId,
         triggerMessageId,
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -135,18 +136,16 @@ describe("Agent Session - Concurrency", () => {
     const testPersonaId = personaId()
     const testSessionId = sessionId()
 
-    // Insert a running session
     await AgentSessionRepository.insert(pool, {
       workspaceId: testWorkspaceId,
       id: testSessionId,
       streamId: testStreamId,
       personaId: testPersonaId,
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       serverId: "test-server",
     })
 
-    // Coordination promises (no sleeps!)
     let resolveFirstAcquired: () => void
     let resolveFirstRelease: () => void
 
@@ -157,11 +156,9 @@ describe("Agent Session - Concurrency", () => {
       resolveFirstRelease = resolve
     })
 
-    // Track results
     let firstResult: Awaited<ReturnType<typeof AgentSessionRepository.findRunningByStream>> = null
     let secondResult: Awaited<ReturnType<typeof AgentSessionRepository.findRunningByStream>> = null
 
-    // First transaction: acquires lock and holds it
     const firstTx = withClient(pool, async (client) => {
       await client.query("BEGIN")
 
@@ -171,17 +168,15 @@ describe("Agent Session - Concurrency", () => {
         testStreamId,
         testPersonaId
       )
-      resolveFirstAcquired!() // Signal that lock is held
+      resolveFirstAcquired!()
 
-      await firstRelease // Wait for signal to release
+      await firstRelease
 
       await client.query("COMMIT")
     })
 
-    // Wait for first transaction to acquire lock
     await firstAcquired
 
-    // Second transaction: should get null due to SKIP LOCKED
     const secondTx = withClient(pool, async (client) => {
       await client.query("BEGIN")
 
@@ -195,18 +190,14 @@ describe("Agent Session - Concurrency", () => {
       await client.query("COMMIT")
     })
 
-    // Run second transaction while first holds lock
     await secondTx
 
-    // Now release first transaction
     resolveFirstRelease!()
     await firstTx
 
-    // First transaction got the session (held lock)
     expect(firstResult).not.toBeNull()
     expect(firstResult!.id).toBe(testSessionId)
 
-    // Second transaction got null (row was locked, skipped)
     expect(secondResult).toBeNull()
   })
 
@@ -215,7 +206,6 @@ describe("Agent Session - Concurrency", () => {
     const testPersonaId = personaId()
     const testMessageId = messageId()
 
-    // Coordination
     let resolveBothReady: () => void
     const bothReady = new Promise<void>((resolve) => {
       resolveBothReady = resolve
@@ -229,13 +219,12 @@ describe("Agent Session - Concurrency", () => {
 
     const results: Array<{ success: boolean; sessionId?: string; error?: unknown }> = []
 
-    // Two concurrent attempts to create session for same trigger message
     const attempt = async (id: string) => {
       await withClient(pool, async (client) => {
         await client.query("BEGIN")
 
         signalReady()
-        await bothReady // Wait until both are ready
+        await bothReady
 
         try {
           const session = await AgentSessionRepository.insert(client, {
@@ -244,7 +233,7 @@ describe("Agent Session - Concurrency", () => {
             streamId: testStreamId,
             personaId: testPersonaId,
             triggerMessageId: testMessageId,
-            status: SessionStatuses.RUNNING,
+            status: AgentSessionStatuses.RUNNING,
             serverId: "test-server",
           })
 
@@ -259,23 +248,15 @@ describe("Agent Session - Concurrency", () => {
 
     await Promise.all([attempt(sessionId()), attempt(sessionId())])
 
-    // Due to unique constraint on trigger_message_id (or lack thereof, we may have a race)
-    // At least both should complete without deadlock
     expect(results).toHaveLength(2)
 
-    // Count successful insertions
     const successCount = results.filter((r) => r.success).length
 
-    // Both succeeded OR one failed with constraint violation - either is acceptable
-    // The key is no deadlock and at least one succeeded
     expect(successCount).toBeGreaterThanOrEqual(1)
   })
 
   describe("appendStep", () => {
     test("concurrent appends serialize and all rows survive", async () => {
-      // Regression for the race in Pi-remote trace recording: two concurrent
-      // step POSTs both computed stepNumber = MAX+1, then ON CONFLICT
-      // DO UPDATE in upsertStep clobbered one row instead of appending two.
       const testSessionId = sessionId()
       await AgentSessionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
@@ -283,7 +264,7 @@ describe("Agent Session - Concurrency", () => {
         streamId: streamId(),
         personaId: personaId(),
         triggerMessageId: messageId(),
-        status: SessionStatuses.RUNNING,
+        status: AgentSessionStatuses.RUNNING,
         serverId: "test-server",
       })
 
@@ -310,11 +291,9 @@ describe("Agent Session - Concurrency", () => {
         )
       )
 
-      // Every caller must have produced a row — none clobbered.
       const stepNumbers = results.map((s) => s.stepNumber).sort((a, b) => a - b)
       expect(stepNumbers).toEqual(callers)
 
-      // And the DB must agree: 8 distinct step rows, contents intact.
       const rows = await pool.query<{ step_number: number; content: unknown }>(
         "SELECT step_number, content FROM agent_session_steps WHERE session_id = $1 ORDER BY step_number",
         [testSessionId]
@@ -332,7 +311,6 @@ describe("Agent Session - Concurrency", () => {
       const testMessageId1 = messageId()
       const testMessageId2 = messageId()
 
-      // Fire two concurrent insertRunningOrSkip calls for the same stream
       const [result1, result2] = await Promise.all([
         AgentSessionRepository.insertRunningOrSkip(pool, {
           workspaceId: testWorkspaceId,
@@ -354,11 +332,9 @@ describe("Agent Session - Concurrency", () => {
         }),
       ])
 
-      // Exactly one should succeed, the other should return null
       const successCount = [result1, result2].filter((r) => r !== null).length
       expect(successCount).toBe(1)
 
-      // Verify only one running session exists for this stream
       const runningSessions = await pool.query(
         `SELECT * FROM agent_sessions WHERE stream_id = $1 AND status = 'running'`,
         [testStreamId]
@@ -394,6 +370,54 @@ describe("Agent Session - Concurrency", () => {
         companion: personaSessionId,
         companionAgain: null,
       })
+    })
+  })
+})
+
+describe("Agent Session - substep snapshots", () => {
+  const testWorkspaceId = workspaceId()
+  let pool: Pool
+
+  beforeAll(async () => {
+    pool = await setupTestDatabase()
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  test("should store a substep snapshot as a JSON string and leave a finalized step unchanged when the snapshot lands after completion", async () => {
+    const testSessionId = sessionId()
+    await AgentSessionRepository.insert(pool, {
+      workspaceId: testWorkspaceId,
+      id: testSessionId,
+      streamId: streamId(),
+      personaId: personaId(),
+      triggerMessageId: messageId(),
+      status: AgentSessionStatuses.RUNNING,
+      serverId: "test-server",
+    })
+    const io = { to: () => io, emit: () => true } as unknown as Server
+    const trace = new TraceEmitter({ io, pool }).forSession({
+      sessionId: testSessionId,
+      workspaceId: testWorkspaceId,
+      streamId: "stream_1",
+      triggerMessageId: "msg_1",
+      personaName: "Ariadne",
+    })
+    const readContent = async () =>
+      (await AgentSessionRepository.findStepsBySession(pool, testWorkspaceId, testSessionId))[0]?.content
+    const running = [{ text: "searching", at: "2026-01-01T00:00:00.000Z" }]
+
+    const step = await trace.startStep({ stepType: AgentStepTypes.TOOL_CALL })
+    await step.updateSubsteps(running)
+    const midRun = await readContent()
+    await step.complete({ content: "final result" })
+    await step.updateSubsteps([...running, { text: "late", at: "2026-01-01T00:00:01.000Z" }])
+
+    expect({ midRun, finalized: await readContent() }).toEqual({
+      midRun: JSON.stringify({ substeps: running }),
+      finalized: "final result",
     })
   })
 })

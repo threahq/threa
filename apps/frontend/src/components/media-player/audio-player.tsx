@@ -16,35 +16,27 @@ import { cn } from "@/lib/utils"
 import { DownloadVariantsMenu } from "./download-variants-menu"
 import { audioSession, useAudioPlaybackRate, useAudioScopeId, useAudioSessionElement } from "./audio-session"
 import { mediaKeyAction, type MediaKeyEvent, type MediaKeyHandle } from "./media-keys"
-import { PLAYBACK_RATES, formatPlaybackRate } from "./preferences"
+import { PLAYBACK_RATES, formatPlaybackRate } from "@/stores/media-prefs-store"
 import { useMediaPlayback } from "./use-media-playback"
 import { SCRUB_SELECTOR } from "./use-scrub"
 import { WaveformScrub } from "./waveform"
 
-/** Completed processing has a playable `processed` variant; every other state plays the original bytes. */
 export function playableAudioVariant(status: ProcessingStatus | undefined): "processed" | "raw" {
   return status === "completed" ? "processed" : "raw"
 }
 
 export interface AudioPlayerProps {
-  /** Session key: the attachment id. */
   trackKey: string
   filename: string
   sizeBytes: number
   audio?: AttachmentAudioSummary
-  /** The playable source, read when play is pressed. A `blob:` URL is handed to the session, which revokes it. */
   resolveSrc(): string | Promise<string>
-  /** Downloads the upload as it was sent. Omitted by hosts that show the filename and their own download: the card is then one row of controls. */
   onDownload?(): Promise<unknown>
-  /** Downloads the normalized file. With it the download button offers both, like the gallery does for video. */
   onDownloadProcessed?(): Promise<unknown>
-  /** Opens the track in the gallery; the card then shows a button for it. */
   onExpand?(): void
-  /** The gallery's form: a tall waveform above the controls. */
   stage?: boolean
   isHighlighted?: boolean
   className?: string
-  /** A host that takes the handle dispatches keys itself; without one the card handles keys pressed inside it. */
   ref?: React.Ref<MediaKeyHandle>
 }
 
@@ -133,7 +125,6 @@ export function AudioPlayer({
   ref,
 }: AudioPlayerProps) {
   const element = useAudioSessionElement(trackKey)
-  // The session owns the shared element's rate, and the card has no volume control to undo a stored mute.
   const playback = useMediaPlayback(element, { appliesPreferences: false })
   const playbackRate = useAudioPlaybackRate()
   const scope = useAudioScopeId()
@@ -141,8 +132,6 @@ export function AudioPlayer({
   const [resolveFailed, setResolveFailed] = useState(false)
   const [idleScrubTime, setIdleScrubTime] = useState<number | null>(null)
 
-  // Outside an AudioScope nothing else ends the track, so it ends with its card. The gallery's slide
-  // always sits over that card, so closing it ends nothing.
   useEffect(() => {
     if (scope !== null || stage) return
     return () => audioSession.stopUnscoped(trackKey)
@@ -161,7 +150,6 @@ export function AudioPlayer({
   const startPlayback = async (startAt?: number) => {
     const track = { key: trackKey, scope, title: filename }
     const src = resolveSrc()
-    // A string source starts inside the gesture, where the browser still grants playback.
     if (typeof src === "string") {
       audioSession.start({ ...track, src }, startAt)
       return
@@ -189,7 +177,6 @@ export function AudioPlayer({
     void startPlayback(at)
   }
 
-  // Until the first play the slider picks the start position: a click, drag release or key press plays from there.
   const scrubHandlers = active
     ? {
         scrubbing: playback.scrubbing,
@@ -214,7 +201,6 @@ export function AudioPlayer({
     else startFrom(target)
   }
   const handleKey = (e: MediaKeyEvent & Pick<KeyboardEvent, "preventDefault">): boolean => {
-    // The speed and download menus render in a portal, but their keys still bubble through the card.
     const inMenu = e.target instanceof Element && !!e.target.closest('[role="menu"]')
     if (playDisabled || inMenu) return false
     const action = mediaKeyAction(e, SCRUB_SELECTOR)

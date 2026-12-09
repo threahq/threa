@@ -2,10 +2,11 @@ import { createHash } from "node:crypto"
 import type { NextFunction, Request, Response } from "express"
 import { z } from "zod"
 import type { Pool } from "pg"
+import { validateRequest } from "@threahq/backend-common"
 import {
   buildContentDisposition,
   buildUploadParams,
-  parseE2eUploadFlag,
+  e2eUploadFlagSchema,
   type AttachmentService,
   type ClaimRefusal,
   type CompleteReservedUploadResult,
@@ -43,7 +44,6 @@ import {
 
 declare module "express" {
   interface Request {
-    /** Set by `validateReservedUpload` for the reserved-content route. */
     reservedAttachment?: Attachment
   }
 }
@@ -83,9 +83,6 @@ function sendCompleteReservedUploadResult(res: Response, result: CompleteReserve
     return res.status(409).json({ error: result.reason })
   }
   if (result.status === "blocked") {
-    // Machine-readable code: the uploader's device drops its local job on
-    // this so its chip converges with what every other viewer sees
-    // ("Blocked by malware scan"), instead of a retryable-looking failure.
     return res.status(400).json({ error: result.reason, code: "attachment_blocked" })
   }
   res.status(201).json({ attachment: result.attachment })
@@ -113,10 +110,6 @@ export function createAttachmentHandlers({
   storage,
   pool,
 }: Dependencies) {
-  /**
-   * Loads an attachment the caller may read, or writes the 404/403 response
-   * (or throws the share-ended error) and returns null.
-   */
   async function loadReadableAttachment(
     req: Request,
     res: Response,
@@ -141,8 +134,6 @@ export function createAttachmentHandlers({
       }
     }
 
-    // Direct stream access first, then the share-grant + inline-reference
-    // fallback; the reusable rule lives in `access.ts`.
     if (attachment.streamId) {
       const accessible = await streamService.tryAccess(attachment.streamId, workspaceId, userId)
       if (!accessible) {
@@ -162,11 +153,6 @@ export function createAttachmentHandlers({
     return attachment
   }
 
-  /**
-   * Streams a stored object. `ready` bytes never change for their URL, so they
-   * are served immutable with a path-derived ETag; fall-through bytes get
-   * `no-store` and no validator so a 304 never extends their life.
-   */
   async function sendStoredObject(
     req: Request,
     res: Response,
@@ -195,15 +181,11 @@ export function createAttachmentHandlers({
 
     content.stream.on("error", (err) => {
       if (!res.headersSent) {
-        // The object's headers left on an empty 500 keep the client waiting for the file's bytes.
         res.removeHeader("Content-Length")
         res.removeHeader("Content-Range")
         res.set("Cache-Control", "private, no-store")
         res.status(500).end()
       } else {
-        // Headers (including Content-Length) are already on the wire — abort
-        // the socket so the client sees a failed transfer instead of a
-        // cleanly-terminated truncated 200 it would treat as complete.
         res.destroy(err)
       }
     })
@@ -228,11 +210,6 @@ export function createAttachmentHandlers({
   }
 
   return {
-    /**
-     * Reserve an attachment id before its bytes exist. The returned id is
-     * immediately usable in a message send (send-while-uploading); bytes
-     * follow via POST .../attachments/:attachmentId/content.
-     */
     async reserve(req: Request, res: Response) {
       const parsed = reserveAttachmentSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -264,14 +241,6 @@ export function createAttachmentHandlers({
       })
     },
 
-    /**
-     * Gate for the reserved-content route, mounted BEFORE the S3 upload
-     * middleware: multer-s3 streams bytes to the reserved key as they arrive,
-     * so ownership/state must be rejected here — after the middleware runs, a
-     * hostile POST would already have overwritten the object. Rejecting
-     * settled uploads means nobody can swap bytes under an already-scanned
-     * attachment.
-     */
     async validateReservedUpload(req: Request, res: Response, next: NextFunction) {
       const claim = await claimReservedUpload(req, res, { multipart: false })
       if (!claim) return
@@ -279,7 +248,6 @@ export function createAttachmentHandlers({
       next()
     },
 
-    /** Presign parts of a multipart reservation; also reports the parts already uploaded. */
     async signUploadParts(req: Request, res: Response) {
       const parsed = signUploadPartsSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -298,7 +266,6 @@ export function createAttachmentHandlers({
       res.json({ parts: result.parts, uploaded: result.uploaded, expiresIn: result.expiresIn })
     },
 
-    /** Assemble a multipart reservation's parts and settle it like a reserved-content upload. */
     async completeMultipartUpload(req: Request, res: Response) {
       const result = await attachmentService.completeMultipartReservation({
         workspaceId: req.workspaceId!,
@@ -322,15 +289,9 @@ export function createAttachmentHandlers({
       }
     },
 
-    /**
-     * Complete a reserved upload after multer streamed the bytes to the
-     * reserved storage path (scan + settle live in the service).
-     */
     async completeReservedContent(req: Request, res: Response) {
       const reserved = req.reservedAttachment
       if (!reserved) {
-        // The route wires validateReservedUpload before this handler; reaching
-        // here without it is a wiring bug — fail loudly (INV-11).
         return res.status(500).json({ error: "Reserved upload was not validated" })
       }
       const file = req.file
@@ -338,18 +299,10 @@ export function createAttachmentHandlers({
         return res.status(400).json({ error: "No file provided" })
       }
 
-      // Size/ETag validation reads the stored object directly (multer's
-      // reported size is 0 for multipart-sized bodies) — the file object here
-      // only proves multer ran and streamed to the reserved key.
       const result = await attachmentService.completeReservedUpload({ attachment: reserved })
       sendCompleteReservedUploadResult(res, result)
     },
 
-    /**
-     * Uploader-reported terminal failure of a reserved upload (retries
-     * exhausted). Flips the tracking row to `failed` so every viewer's chip
-     * stops saying "Uploading…". Idempotent.
-     */
     async reportUploadFailure(req: Request, res: Response) {
       const parsed = reportUploadFailureSchema.safeParse(req.body ?? {})
       if (!parsed.success) {
@@ -367,11 +320,6 @@ export function createAttachmentHandlers({
       }
       res.status(204).send()
     },
-    /**
-     * Upload a file to the workspace.
-     * Files are uploaded to workspace-level (no stream) and attached to a stream when linked to a message.
-     * Workspace membership is checked by middleware.
-     */
     async upload(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -383,9 +331,6 @@ export function createAttachmentHandlers({
 
       const attachmentId = req.attachmentId!
 
-      // E2E upload: the body bytes are client-side ciphertext. buildUploadParams
-      // forces placeholder metadata — the real filename/mime ride encrypted in
-      // the message's attachmentRefs, never on this row.
       const uploadResult = await attachmentService.createForUpload(
         buildUploadParams(
           {
@@ -397,7 +342,7 @@ export function createAttachmentHandlers({
             sizeBytes: file.size,
             storagePath: file.key,
           },
-          parseE2eUploadFlag(req.body)
+          validateRequest(e2eUploadFlagSchema, req.body)
         )
       )
 
@@ -415,11 +360,6 @@ export function createAttachmentHandlers({
       res.status(201).json({ attachment: uploadResult.attachment })
     },
 
-    /**
-     * Get a presigned download URL for an attachment.
-     * For attached files, checks stream membership.
-     * For pending files (not yet attached), workspace usership is sufficient.
-     */
     async getDownloadUrl(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const attachment = await loadReadableAttachment(req, res, { sharingGate: true })
@@ -434,8 +374,6 @@ export function createAttachmentHandlers({
       if (!parsed.success) return res.status(400).json({ error: "Invalid query parameters" })
       const { download, variant } = parsed.data
 
-      // A generated variant resolved to its own object → presign it. Raw
-      // requests and not-ready fall-throughs presign the original below.
       const resolved = await resolveAttachmentVariant(pool, workspaceId, attachment, variant)
       if (!resolved) return res.status(404).json({ error: "Thumbnail not available" })
       if (resolved.ready && resolved.storagePath !== attachment.storagePath) {
@@ -448,22 +386,6 @@ export function createAttachmentHandlers({
       res.json({ url, expiresIn: 900 })
     },
 
-    /**
-     * Serve attachment bytes through the backend at a deterministic URL per
-     * (attachment, variant), so the browser HTTP cache works across sessions —
-     * unlike presigned URLs from `getDownloadUrl`, whose fresh signature
-     * defeats cache keying and forces a re-download every cold open.
-     *
-     * Same ACL chain as `getDownloadUrl`: workspace scoping, sharing-safety
-     * gate, direct stream access with the share-grant/inline-reference
-     * fallback.
-     *
-     * The stored object for a given (attachment, variant) never changes after
-     * processing completes, so ready variants are served `immutable`. The
-     * not-ready fall-through (thumbnail/processed not generated yet) serves
-     * the raw original with `no-store` — caching fallback bytes under the
-     * variant URL would pin them and the real variant would never appear.
-     */
     async getContent(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const attachment = await loadReadableAttachment(req, res, { sharingGate: true })
@@ -483,14 +405,12 @@ export function createAttachmentHandlers({
       await sendStoredObject(req, res, resolved)
     },
 
-    /** Returns the video's storyboard state, queueing its generation on the first ask. */
     async ensureStoryboard(req: Request, res: Response) {
       const attachment = await loadReadableAttachment(req, res, { sharingGate: true })
       if (!attachment) return
       res.json(await videoStoryboardService.ensure(attachment))
     },
 
-    /** The storyboard sprite; never falls back to the upload's own bytes. */
     async getStoryboardSprite(req: Request, res: Response) {
       const attachment = await loadReadableAttachment(req, res, { sharingGate: true })
       if (!attachment) return
@@ -499,11 +419,6 @@ export function createAttachmentHandlers({
       await sendStoredObject(req, res, { storagePath, contentType: STORYBOARD_MIME_TYPE, ready: true })
     },
 
-    /**
-     * Delete an unattached file.
-     * Only the user who uploaded the file can delete it.
-     * Attached files cannot be deleted.
-     */
     async delete(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -518,7 +433,6 @@ export function createAttachmentHandlers({
         return res.status(403).json({ error: "Cannot delete files uploaded by other users" })
       }
 
-      // A file a message or a doc holds belongs to that stream's readers, not to its uploader.
       const { deleted } = await attachmentService.deleteIfUnbound(workspaceId, attachmentId)
       if (!deleted) {
         return res.status(403).json({ error: "Cannot delete attached files" })
@@ -526,12 +440,6 @@ export function createAttachmentHandlers({
       res.status(204).send()
     },
 
-    /**
-     * Return the full extracted text for an attachment so the explorer
-     * preview pane can show the complete content (and copy it). Reuses the
-     * same access fast-path as `getDownloadUrl` — direct stream access first,
-     * then share-grant + inline-reference fallback.
-     */
     async getExtraction(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const attachment = await loadReadableAttachment(req, res, { sharingGate: false })
@@ -549,17 +457,6 @@ export function createAttachmentHandlers({
       })
     },
 
-    /**
-     * Search attachments for the explorer modal.
-     *
-     * One round trip combining readable-stream gating (callers can never see
-     * files in streams they can't read), thread-descendant expansion when
-     * `streamIds` is supplied, FTS / exact substring search across filename
-     * and extracted text, and keyset cursor pagination.
-     *
-     * Returns rows in `created_at DESC, id DESC` order with `nextCursor`
-     * set when more pages are available.
-     */
     async search(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -613,34 +510,14 @@ export function createAttachmentHandlers({
 interface ResolvedAttachmentVariant {
   storagePath: string
   contentType: string
-  /**
-   * Filename for content-disposition downloads, with its extension matching
-   * the served bytes (.webp/.jpg thumbnails, .mp4 processed video) rather
-   * than the original upload's.
-   */
   filename: string
-  /**
-   * False when a generated variant was requested but isn't available yet —
-   * callers serve the raw original instead and must NOT let it be cached
-   * under the variant URL.
-   */
   ready: boolean
 }
 
-/** A typeless audio upload is served as the audio type its extension names. */
 function originalContentType(attachment: Attachment): string {
   return audioMimeType(attachment.mimeType, attachment.filename) ?? attachment.mimeType
 }
 
-/**
- * Resolve which stored object a (attachment, variant) pair maps to — the one
- * rule shared by `getDownloadUrl` (presign) and `getContent` (streaming).
- *
- * Image thumbnails are sharp-generated WebP, produced asynchronously by the
- * IMAGE_THUMBNAIL worker; video processed/thumbnail variants come from the
- * MediaConvert transcode job. Either may not exist yet, in which case the
- * raw original is the fall-through with `ready: false`.
- */
 export async function resolveAttachmentVariant(
   pool: Pool,
   workspaceId: string,
@@ -685,7 +562,6 @@ export async function resolveAttachmentVariant(
       }
     }
   } else {
-    // Raw (or no variant) requested — the original is always available.
     return {
       storagePath: attachment.storagePath,
       contentType: originalContentType(attachment),
@@ -694,10 +570,8 @@ export async function resolveAttachmentVariant(
     }
   }
 
-  // Past the processing ceiling the original is too much to send in place of a thumbnail.
   if (variant === "thumbnail" && exceedsExtractionCeiling(attachment.sizeBytes)) return null
 
-  // Requested variant not generated yet — raw fall-through.
   return {
     storagePath: attachment.storagePath,
     contentType: originalContentType(attachment),

@@ -1,9 +1,3 @@
-/**
- * "Meet Ariadne" onboarding against the real schema (INV-68): the partial unique
- * index on `streams.uniqueness_key` makes the find-or-create race-safe, and the
- * greeting job is enqueued only by the call that minted the stream.
- */
-
 import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test"
 import { Pool } from "pg"
 import { CompanionModes } from "@threahq/types"

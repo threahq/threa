@@ -6,19 +6,16 @@ import type { SlackClient } from "../slack/client"
 import type { SlackTokenSession } from "../slack/tokens"
 import type { SlackConversation } from "../slack/types"
 
-/** How long a mirrored conversation's name and visibility are trusted before an event reads them again. */
 const CHANNEL_FRESH_MS = 6 * 60 * 60 * 1000
 
 export interface MirroredChannel extends ConversationFields {
   syncedAt: Date
 }
 
-/** One read of a conversation from Slack, versioned by the bridge clock when the read started. */
 export interface ChannelSnapshot {
   conversation: ConversationFields
   version: number
   readAt: Date
-  /** Everyone in a non-public conversation; null for a public channel, which memory lets every user read. */
   memberIds: string[] | null
 }
 
@@ -49,10 +46,6 @@ function mapRow(row: SlackChannelDbRow): MirroredChannel {
   }
 }
 
-/**
- * Reads see `kind = 'channel'` rows only: a `dm` or `group_dm` row left by an earlier install that read DMs is never
- * read, so no DM id reaches a Slack call this bridge has no scope for.
- */
 export const SlackChannelRepository = {
   async findMany(db: Querier, tenantId: string, channelIds: string[]): Promise<Map<string, MirroredChannel>> {
     if (channelIds.length === 0) return new Map()
@@ -64,7 +57,6 @@ export const SlackChannelRepository = {
     return new Map(result.rows.map((row) => [row.channel_id, mapRow(row)]))
   },
 
-  /** The conversation's next read takes a fresh snapshot, whatever the age of the stored one. */
   async markStale(db: Querier, tenantId: string, channelId: string): Promise<void> {
     await db.query(sql`
       UPDATE slack_channels SET synced_at = to_timestamp(0)
@@ -72,7 +64,6 @@ export const SlackChannelRepository = {
     `)
   },
 
-  /** A row only moves forward: a snapshot read earlier than the stored one never overwrites it. */
   async upsertMany(db: Querier, tenantId: string, snapshots: ChannelSnapshot[]): Promise<void> {
     if (snapshots.length === 0) return
     const rows = snapshots.map((snapshot) => ({ ...snapshot.conversation, syncedAt: snapshot.readAt }))
@@ -97,10 +88,6 @@ export const SlackChannelRepository = {
   },
 }
 
-/**
- * The bridge's copy of the conversations it has delivered to memory. A row is written only once memory has
- * acknowledged the snapshot behind it, so a fresh row means memory has the container.
- */
 export class ChannelMirror {
   constructor(private readonly deps: { pool: Pool; slack: SlackClient; tenantId: string }) {}
 
@@ -116,10 +103,6 @@ export class ChannelMirror {
     return now.getTime() - channel.syncedAt.getTime() < CHANNEL_FRESH_MS
   }
 
-  /**
-   * Reads a channel and, unless it is public, everyone in it, all with the first token that can see it. Null when no
-   * installed user can see it.
-   */
   snapshot(session: SlackTokenSession, channelId: string): Promise<ChannelSnapshot | null> {
     const readAt = new Date()
     return session.withToken(async ({ token }) => {

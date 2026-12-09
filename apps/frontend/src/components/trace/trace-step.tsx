@@ -52,23 +52,8 @@ interface TraceStepProps {
   highlighted?: boolean
   workspaceId: string
   streamId: string
-  /**
-   * Viewer's user id, used to resolve the E2E session for decrypting sealed
-   * (enclave) step content. Null/undefined for plaintext traces — the dialog
-   * resolves it once via `useWorkspaceUserId` and threads it down.
-   */
   userId?: string | null
-  /**
-   * Optional live substeps for an in-flight step (cleared on step completion).
-   * Merged with any persisted substeps in `step.content` so the dialog can
-   * show phases both from the pre-refresh history (persisted) and the live
-   * socket stream (fresh). Dedupe is by `text`, which is unique per step.
-   */
   liveSubsteps?: Array<{ text: string; at: string }>
-  /**
-   * In-flight session controls shown in the step header. The trace dialog only
-   * passes these while `status === "running"`.
-   */
   onStopSession?: () => void
   onRedirectSession?: () => void
 }
@@ -100,45 +85,26 @@ export function TraceStep({
   const config = STEP_DISPLAY_CONFIG[step.stepType]
   const Icon = config.icon
 
-  // E2E (enclave) steps carry sealed content the browser decrypts here; plaintext
-  // steps pass `step.content` straight through (status "plaintext").
   const decrypted = useDecryptedStepContent(step, workspaceId, streamId, userId ?? null)
   const effectiveContent = decrypted.content
 
   const isInProgress = !step.completedAt
   const duration = step.duration ? formatDuration(step.duration) : null
-  // Sealed steps carry their citation sources INSIDE the decrypted payload
-  // (E2EE-14); plaintext steps carry them on the cleartext `sources` column.
-  // Key off what the payload holds, never off who produced the step.
   const effectiveSources = decrypted.status === "decrypted" ? decrypted.sources : step.sources
   const hasSources = effectiveSources && effectiveSources.length > 0
   const messageLink = step.messageId ? `/w/${workspaceId}/s/${streamId}?m=${step.messageId}` : null
   const hueColor = `hsl(${config.hue} ${config.saturation}% ${config.lightness}%)`
-  // A subagent turn runs the model the user asked for, which may be weaker or
-  // lateral — calling that "Stronger Model" is a claim the trace cannot make.
-  // The cause lives in the step's own content, so the chip is resolved here
-  // rather than in the step-type-keyed config.
   const causeLabel =
     step.stepType === "model_escalated"
       ? MODEL_SWITCH_CAUSE_LABELS.get(parseStructuredContent(effectiveContent)?.cause)
       : undefined
   const headerConfig = causeLabel ? { ...config, label: causeLabel } : config
 
-  // A guarded call's step opens BEFORE the guardian decides, so for the whole
-  // review window `isInProgress` is true while the action has not started and
-  // may never start. Saying "Running…" there is the one thing the verification
-  // badge exists to stop the trace from implying. While a verdict is pending
-  // the badge's own spinner carries liveness and the right slot keeps only the
-  // session controls.
   const awaitingVerdict = step.verification?.status === ToolVerificationStatuses.PENDING
 
-  // "Approved" means reviewed; "Wrote" means something changed. A denied call
-  // changed nothing, so it never claims a write here even if a sink stamped one.
   const effects = step.verification?.status === ToolVerificationStatuses.DENIED ? [] : (step.effects ?? [])
   const hasEffects = effects.length > 0
 
-  // In-progress steps replace the default timestamp + duration right-slot with
-  // a spinning loader + "Running…" label + available session controls.
   const rightSlot = isInProgress ? (
     <>
       {!awaitingVerdict && (
@@ -153,8 +119,6 @@ export function TraceStep({
   ) : undefined
 
   return (
-    // The left gutter is always present and transparent until the step has
-    // effects, so colouring it when a write lands costs no layout (INV-21).
     <Collapsible open={open} onOpenChange={setDetailsOpen} asChild>
       <div
         className="px-6 py-5 border-b border-border border-l-[3px]"
@@ -175,14 +139,6 @@ export function TraceStep({
         />
 
         <CollapsibleContent>
-          {/*
-        Render the body when there's content OR when the step is in-progress (so
-        live substeps can render even before the first persisted substep lands).
-        For sealed steps that can't be shown yet (locked / decrypting / failed),
-        a notice stands in instead. Passing an empty string when there's no
-        content lets the workspace_search case fall through to the "substeps
-        only" branch via liveSubsteps.
-      */}
           {decrypted.status === "locked" || decrypted.status === "pending" || decrypted.status === "failed" ? (
             <StepDecryptNotice status={decrypted.status} />
           ) : (
@@ -207,7 +163,6 @@ export function TraceStep({
   )
 }
 
-/** Stand-in for a sealed step's body when it can't be shown (locked / decrypting / failed). */
 const STEP_DECRYPT_NOTICE_TEXT: Record<"locked" | "pending" | "failed", string> = {
   locked: "Unlock this scratchpad to view this step",
   pending: "Decrypting…",
@@ -218,15 +173,6 @@ function StepDecryptNotice({ status }: { status: "locked" | "pending" | "failed"
   return <div className="text-sm italic text-muted-foreground">{STEP_DECRYPT_NOTICE_TEXT[status]}</div>
 }
 
-/**
- * The guardian's state for a guarded (tier-2) tool call, shown on the call's own
- * step: spinner while the check runs, then a check or a cross.
- *
- * Fixed footprint across all three states (INV-21) — same padding, same icon
- * box — so the header does not reflow when the verdict lands. The denial reason
- * is deliberately NOT in a tooltip: it is already the step's body text, where it
- * can be read and copied.
- */
 const VERIFICATION_DISPLAY = {
   pending: {
     label: "Checking",
@@ -257,12 +203,6 @@ function VerificationBadge({ verification }: { verification: NonNullable<AgentSe
   )
 }
 
-/**
- * "This call changed something." A separate claim from the guardian badge: a
- * tier-1 tool writes durable state without ever being reviewed, and a reviewed
- * call that was denied wrote nothing. Fixed footprint, same shape as
- * {@link VerificationBadge}, so the header cannot reflow when it appears.
- */
 function WroteBadge() {
   return (
     <span className="px-2 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 bg-primary/10 text-primary">
@@ -272,11 +212,6 @@ function WroteBadge() {
   )
 }
 
-/**
- * What the call wrote: one row per effect, a `before → after` diff when the
- * effect replaced a value, and a link when the resource has somewhere to open.
- * A routeless effect renders as plain text rather than a dead link.
- */
 function StepEffectList({ effects, workspaceId }: { effects: AgentToolEffect[]; workspaceId: string }) {
   const settings = useOptionalSettings()
 
@@ -300,15 +235,8 @@ interface StepHeaderProps {
   Icon: LucideIcon
   startedAt?: string
   duration?: string | null
-  /**
-   * Override for the right-hand slot. When provided, replaces the default
-   * timestamp + duration display. Used by `InFlightStepCard` to show a
-   * "Running…" indicator + Stop research button instead of a completion time.
-   */
   rightSlot?: React.ReactNode
-  /** Guardian state for a guarded tool call; absent on every unguarded step. */
   verification?: AgentSessionStep["verification"]
-  /** Whether this step wrote durable state — drives the WROTE badge. */
   hasEffects?: boolean
   collapsible?: boolean
 }
@@ -339,12 +267,6 @@ function StepHeader({
     </span>
   )
   return (
-    // Wraps because this row can now carry three groups at once — the step-type
-    // chip, the verification badge, and the in-flight controls — and its scroll
-    // ancestor is `overflow-x-hidden` (trace-dialog's TraceBody), so anything
-    // past the edge is CLIPPED, not scrollable. On a phone that silently ate the
-    // Stop / Redirect buttons during a guarded call: the one moment a user most
-    // wants to interrupt. Wrapping drops the right group to its own line instead.
     <div className="flex flex-wrap items-center gap-2.5 mb-3">
       {collapsible ? (
         <CollapsibleTrigger className="group flex min-h-11 items-center">{label}</CollapsibleTrigger>
@@ -371,16 +293,6 @@ function StepHeader({
   )
 }
 
-/**
- * Parse structured JSON content, returning null if not valid JSON.
- *
- * Accepts both string content (the normal convention — JSONB string type
- * round-trips as a JS string via node-postgres) and object content (a
- * defensive path for any step rows whose content was written as a JSONB
- * object directly; node-postgres auto-parses these to JS objects). The
- * object path protects against crashes if any intermediate persistence
- * code-path forgets the pre-stringify convention.
- */
 function parseStructuredContent(content: unknown): Record<string, unknown> | null {
   if (content && typeof content === "object") {
     return content as Record<string, unknown>
@@ -389,20 +301,10 @@ function parseStructuredContent(content: unknown): Record<string, unknown> | nul
   try {
     const parsed = JSON.parse(content)
     if (typeof parsed === "object" && parsed !== null) return parsed
-  } catch {
-    // Not JSON — plain text content (e.g., LLM thinking output)
-  }
+  } catch {}
   return null
 }
 
-/**
- * Coerce the step.content wire value into a string suitable for rendering as
- * a JSX child. The wire type says `string` but any historical row whose
- * content was persisted as a raw object (bypassing the pre-stringify
- * convention) would come back from the API as an object. Rendering that as a
- * JSX child throws "Objects are not valid as a React child" — this helper
- * normalises both cases to a safe string so the render path can't crash.
- */
 function coerceContentToString(content: unknown): string {
   if (typeof content === "string") return content
   if (content == null) return ""
@@ -438,7 +340,6 @@ function StepContent({
   )
 }
 
-/** Message info as stored in context_received and reconsidering steps */
 interface MessageInfo {
   messageId: string
   authorName: string
@@ -456,21 +357,12 @@ interface RerunContextInfo {
   editedMessageAfter?: string | null
 }
 
-/**
- * Per-ref attached context the agent's turn was grounded in. Persisted on
- * the `context_received` step alongside the in-stream trigger so the trace
- * dialog can render the same chip the in-stream message shows AND list the
- * actual referenced messages — the trace exists to expose more than the
- * timeline does, not less.
- */
 interface AttachedContextRefInfo {
-  /** Ref kind — older trace steps predate this field, so treat it as optional. */
   kind?: string
   streamId: string
   conversationId?: string | null
   fromMessageId: string | null
   toMessageId: string | null
-  /** Cosmetic deep-link anchor; the focal message the discussion was started from. */
   originMessageId: string | null
   source: {
     displayName: string | null
@@ -490,10 +382,6 @@ interface AttachedContextInfo {
   refs: AttachedContextRefInfo[]
 }
 
-/**
- * "Running as X — delegated by Y". The step ships the persona's ID, never its
- * name (INV-46), so the name is resolved here like every other actor label.
- */
 function SubagentDelegationLine({
   modelLabel,
   personaId,
@@ -534,9 +422,6 @@ function renderStepContent(
 
         return (
           <div className="space-y-3">
-            {/* Synthesized-trace floor: a reply-only bot reported no steps, so
-                the backend reconstructed this trace from the reply — say so
-                instead of presenting it as the agent's own account. */}
             {structured.synthesized === true && (
               <div className="text-muted-foreground text-[11px] italic">
                 Reconstructed from the reply — this agent didn't report its steps.
@@ -552,9 +437,6 @@ function renderStepContent(
               </div>
             )}
 
-            {/* Attached context bag — same pill the in-stream message shows,
-                plus an expandable view of the actual referenced messages so
-                the trace exposes what was fed to the model. */}
             {attachedContext && attachedContext.refs.length > 0 && (
               <AttachedContextSection attachedContext={attachedContext} workspaceId={workspaceId} />
             )}
@@ -662,17 +544,6 @@ function renderStepContent(
       )
 
     case "workspace_search": {
-      // Merge persisted substeps (from step.content JSON, written by the
-      // session-trace-observer on each tool:progress event and baked in at
-      // tool:complete by workspace-research-tool's formatContent) with live
-      // substeps from the socket stream. Persisted wins the base order (it's
-      // the authoritative history); live entries that aren't yet in persisted
-      // are appended. Dedupe is by `text`, which is unique per step. This
-      // handles every refresh/timing variant:
-      //  - Pre-refresh only (completed step): persisted has everything, live is empty
-      //  - Live-only (no bootstrap yet): persisted is empty, live drives
-      //  - Mid-refresh (backend has written, frontend hasn't refetched): both
-      //    have overlapping prefixes; merge preserves full ordering with no dupes
       const persistedSubsteps = Array.isArray(structured?.substeps)
         ? (structured!.substeps as Array<{ text?: unknown; at?: unknown }>)
             .filter((s) => typeof s.text === "string" && typeof s.at === "string")
@@ -682,7 +553,6 @@ function renderStepContent(
       const isPartial = structured?.partial === true
       const partialReason = typeof structured?.partialReason === "string" ? structured.partialReason : null
 
-      // Full completed result: content has memoCount etc. Render counts + badges + timeline.
       if (structured && "memoCount" in structured) {
         const memoCount = structured.memoCount as number
         const messageCount = structured.messageCount as number
@@ -701,9 +571,6 @@ function renderStepContent(
           </div>
         )
       }
-      // In-flight / substep-only content: the observer has persisted a running
-      // { substeps } JSON but tool:complete hasn't fired yet. Render just the
-      // timeline. Fall back to the raw content string if nothing is available.
       if (substepsToShow.length > 0) {
         return <SubstepTimeline substeps={substepsToShow} stepType={stepType} isLive={isInProgress} />
       }
@@ -711,11 +578,6 @@ function renderStepContent(
     }
 
     case "research": {
-      // General research mirrors workspace_search's trace shape: a phase
-      // timeline merged from persisted (step.content JSON) + live socket
-      // substeps, an optional partial badge, and a completion summary. The
-      // completed payload carries sourceCount + briefAdded rather than the
-      // memo/message/attachment counts workspace_search reports.
       const persistedSubsteps = Array.isArray(structured?.substeps)
         ? (structured!.substeps as Array<{ text?: unknown; at?: unknown }>)
             .filter((s) => typeof s.text === "string" && typeof s.at === "string")
@@ -853,10 +715,6 @@ function renderStepContent(
     }
 
     case "turn_digest": {
-      // The digest's JSON content (TurnDigestStepContent): model-written
-      // findings prose plus the deterministic tool list. Its sources live
-      // inside the JSON (already rendered on the originating tool steps), so
-      // only the prose + tool list surface here.
       if (structured && typeof structured.findings === "string") {
         const toolsCalled = Array.isArray(structured.toolsCalled)
           ? (structured.toolsCalled as unknown[]).filter((t): t is string => typeof t === "string")
@@ -880,13 +738,9 @@ function renderStepContent(
     }
 
     case "model_escalated": {
-      // Dispatch-minted escalation marker ({fromModel, toModel, cause,
-      // personaName} from resolveTurnModel) — rendered as prose, never raw wire JSON.
       if (structured && typeof structured.toModel === "string") {
         const to = modelDisplayName(structured.toModel)
         const from = typeof structured.fromModel === "string" ? modelDisplayName(structured.fromModel) : null
-        // A subagent turn is not an escalation up a ladder — it is a delegation
-        // to a chosen model, so it says who chose and stops there.
         if (structured.cause === "subagent") {
           const personaId = typeof structured.personaId === "string" ? structured.personaId : null
           return <SubagentDelegationLine modelLabel={to} personaId={personaId} workspaceId={workspaceId} />
@@ -1058,11 +912,6 @@ function ToolSectionDisclosure({
   )
 }
 
-/**
- * Format the elapsed time between two ISO timestamps in a compact form suitable
- * for inline timeline annotations (e.g. "+0.2s", "+1.4s", "+1m 12s"). Returns
- * null for sub-100ms deltas so fast paths don't produce noise like "+0.0s".
- */
 function formatPhaseOffset(fromIso: string, toIso: string): string | null {
   const fromMs = Date.parse(fromIso)
   const toMs = Date.parse(toIso)
@@ -1076,28 +925,6 @@ function formatPhaseOffset(fromIso: string, toIso: string): string | null {
   return `+${minutes}m ${seconds}s`
 }
 
-/**
- * Hue-aware phase timeline for a long-running tool's substep log.
- *
- * Design intent: every trace step wraps itself in a subtle hue-tinted container
- * driven by `STEP_DISPLAY_CONFIG` (workspace_search = purple, hue 270). The
- * SubstepTimeline pulls the same hue so it reads as part of the step's family,
- * not a foreign grey element grafted on.
- *
- * Visual vocabulary:
- * - Left-hand vertical rail in the step's hue at 25% opacity — anchors the
- *   phases as an ordered sequence.
- * - Hued dots at each phase: completed phases get a filled disc, the current
- *   in-flight phase (when `isLive`) gets a radar-style pulse ring.
- * - Relative timing offsets ("+0.2s", "+1.4s") on the right — turns the phase
- *   list into a crude performance profile, answering "where did the 4s go?".
- * - Staggered entry animation on first mount (tailwindcss-animate) so live
- *   substeps flow in rather than popping in at once.
- *
- * Substeps pulled from either the persisted step.content (refresh-stable for
- * completed steps) or the live socket stream (for in-flight steps). The caller
- * passes `isLive` so we can pulse only when the last phase is still running.
- */
 function SubstepTimeline({
   substeps,
   stepType,
@@ -1127,7 +954,6 @@ function SubstepTimeline({
         Phases
       </div>
       <ol className="relative space-y-1.5 pl-[18px]">
-        {/* Vertical rail anchored to the dot centerline (9px dot column + 9px dot center = 9px from left of padding) */}
         <span
           aria-hidden
           className="absolute left-[4px] top-[5px] bottom-[5px] w-px rounded-full"
@@ -1182,13 +1008,6 @@ function SubstepTimeline({
   )
 }
 
-/**
- * Context-aware partial-result badge.
- *
- * `user_abort` uses the step's own hue (gentle "you intentionally stopped this").
- * `timeout` uses amber (warning "we ran out of budget"). An icon reinforces the
- * cause so a scanning eye gets the meaning without reading the text.
- */
 function PartialResultBadge({ stepType, reason }: { stepType: AgentStepType; reason: string | null }) {
   const config = STEP_DISPLAY_CONFIG[stepType]
   const isAbort = reason === "user_abort"
@@ -1222,15 +1041,6 @@ function PartialResultBadge({ stepType, reason }: { stepType: AgentStepType; rea
   )
 }
 
-/**
- * Merge two substep lists by `text` (which is unique per step).
- *
- * Order is preserved: `base` first (persisted history from the bootstrap fetch),
- * then `incoming` entries that aren't already present (live socket updates that
- * arrived after the fetch). This gives the trace dialog a complete, stable view
- * whether the step was loaded from the DB, streamed live, or a mix of both
- * (the common mid-refresh case).
- */
 function mergeSubstepsByText(
   base: Array<{ text: string; at: string }>,
   incoming: Array<{ text: string; at: string }>
@@ -1380,7 +1190,6 @@ function SourceTitle({ source, internalLink }: { source: TraceSource; internalLi
   return <>{source.title}</>
 }
 
-/** Preview of a message in context_received or reconsidering steps */
 function MessagePreview({ message, highlight }: { message: MessageInfo; highlight?: boolean }) {
   const isPersona = message.authorType === "persona"
   const messageChangeLabel = getMessageChangeLabel(message.changeType)
@@ -1419,18 +1228,6 @@ function getMessageChangeLabel(changeType: MessageInfo["changeType"]): string | 
   }
 }
 
-/**
- * Renders the resolved context-bag attached to the agent's turn: one chip
- * per ref (matching the in-stream `MessageContextBadge` so the trace and
- * the timeline tell the same story) with a collapsible list of the actual
- * referenced messages tucked underneath.
- *
- * The chip label is generated by `formatContextRefLabel` — the same helper
- * the timeline pill uses — so labels stay byte-identical across surfaces.
- * The inline expansion exists because the trace's job is to surface MORE
- * than the stream view shows: users need to see what messages were fed to
- * the model, not just that something was attached.
- */
 function AttachedContextSection({
   attachedContext,
   workspaceId,
@@ -1504,9 +1301,6 @@ function AttachedContextRef({ contextRef, workspaceId }: { contextRef: AttachedC
 }
 
 function AttachedContextMessage({ message }: { message: AttachedContextRefInfo["messages"][number] }) {
-  // INV-60: preview surfaces strip markdown to inline plain text so literal
-  // syntax (`**bold**`, fenced code) doesn't leak as characters and so a
-  // 150-char hard cut can't slice through markup mid-token.
   const stripped = stripMarkdownToInline(message.content)
   const preview = stripped.length > 150 ? stripped.slice(0, 150) + "…" : stripped
   return (

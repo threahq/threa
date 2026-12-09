@@ -25,14 +25,9 @@ const ERROR_CONFIG = {
 
 interface StreamErrorViewProps {
   type: StreamErrorType
-  /** If provided, shows navigation buttons to return to workspace */
   workspaceId?: string
 }
 
-/**
- * Displays a stream error (404/403/generic) with optional navigation back to workspace.
- * Used both for embedded contexts (side panels) and full-page errors.
- */
 export function StreamErrorView({ type, workspaceId }: StreamErrorViewProps) {
   const { icon: Icon, title, description } = ERROR_CONFIG[type]
 

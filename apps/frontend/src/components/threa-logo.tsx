@@ -32,12 +32,6 @@ function getStrokeColorClass(color: "auto" | "dark" | "light"): string {
   return "stroke-[#8B7332]"
 }
 
-function getTextColorClass(color: "auto" | "dark" | "light"): string {
-  if (color === "auto") return "text-[hsl(var(--primary))]"
-  if (color === "dark") return "text-[#C8A055]"
-  return "text-[#8B7332]"
-}
-
 export function ThreaLogo({ size = "md", className, color = "auto" }: ThreaLogoProps) {
   const pixelSize = typeof size === "number" ? size : SIZE_MAP[size]
   const sizeKey = typeof size === "number" ? getSizeKeyForPixels(size) : size
@@ -55,13 +49,11 @@ export function ThreaLogo({ size = "md", className, color = "auto" }: ThreaLogoP
       aria-label="Threa logo"
       role="img"
     >
-      {/* Vesica piscis - the needle's eye */}
       <path
         d="M 50 24 C 64 30, 72 42, 72 50 C 72 58, 64 70, 50 76 C 36 70, 28 58, 28 50 C 28 42, 36 30, 50 24 Z"
         strokeWidth={weights.vesica}
         fill="none"
       />
-      {/* Thread - the S-curve passing through */}
       <path
         d="M 50 14 C 47 26, 46 38, 50 50 C 54 62, 53 74, 50 86"
         strokeWidth={weights.thread}
@@ -79,28 +71,4 @@ function getSizeKeyForPixels(pixels: number): LogoSize {
   if (pixels <= 48) return "lg"
   if (pixels <= 64) return "xl"
   return "2xl"
-}
-
-interface ThreaLogoWithTextProps {
-  size?: "sm" | "md" | "lg"
-  className?: string
-  color?: "auto" | "dark" | "light"
-}
-
-const TEXT_SIZE_MAP = {
-  sm: { logo: 24, text: "text-lg" },
-  md: { logo: 32, text: "text-xl" },
-  lg: { logo: 48, text: "text-2xl" },
-}
-
-export function ThreaLogoWithText({ size = "md", className, color = "auto" }: ThreaLogoWithTextProps) {
-  const config = TEXT_SIZE_MAP[size]
-  const textColorClass = getTextColorClass(color)
-
-  return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <ThreaLogo size={config.logo} color={color} />
-      <span className={cn("font-light tracking-[0.15em] uppercase", config.text, textColorClass)}>Threa</span>
-    </div>
-  )
 }

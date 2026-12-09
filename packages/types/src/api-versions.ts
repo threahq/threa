@@ -1,8 +1,3 @@
-/**
- * Dated public API versions for the `Threa-Version` header, ascending. The
- * first entry is the epoch. Single source of truth shared by the backend
- * versioning module and the frontend key-pin UI — do not fork this list.
- */
 export const API_VERSIONS = [
   "2026-07-12",
   "2026-07-22",

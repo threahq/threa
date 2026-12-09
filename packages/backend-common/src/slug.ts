@@ -12,13 +12,11 @@ export async function generateUniqueSlug(
 ): Promise<string> {
   let baseSlug = generateSlug(baseName)
 
-  // Handle empty slugs (e.g., names with only special characters)
   if (baseSlug.length === 0) {
     baseSlug = "workspace"
   }
 
-  // Reserve space for suffix to prevent infinite loops at max length
-  const maxSuffixLength = 6 // "-99999" supports up to 99999 collisions
+  const maxSuffixLength = 6
   const maxBaseLength = MAX_SLUG_LENGTH - maxSuffixLength
   const truncatedBase = baseSlug.slice(0, maxBaseLength)
 

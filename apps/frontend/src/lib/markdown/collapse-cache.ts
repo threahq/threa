@@ -2,39 +2,6 @@ import { useSyncExternalStore } from "react"
 import { db } from "@/db"
 import { composeBlockCollapseKey, type MarkdownBlockKind } from "./markdown-block-context"
 
-/**
- * Synchronous in-memory mirror of the markdown-block + link-preview collapse
- * state. Persisted to localStorage (synchronous, populated at module load
- * before React mounts) and to IndexedDB (legacy + cross-device backup).
- *
- * Why localStorage is the primary persistence layer:
- * IDB reads are async, so on cold boot the in-memory cache was empty until
- * `hydrateCollapseCache()` resolved. `main.tsx` capped the wait at 500ms; on
- * users with large collapse tables or slow `db.open()` paths, React mounted
- * with an empty cache. A collapsible long block renders collapsed (clamped to
- * threshold + half a line) until the persisted override expanding it lands,
- * then flips to fully expanded post-mount — Virtuoso compensates by shifting
- * sibling rows, which the user sees as a "down jump then back" in mega threads
- * where many tall items are above the viewport.
- *
- * Reading localStorage at module-import time eliminates the race entirely:
- * the in-memory cache is populated before any React component can mount, so
- * `useBlockCollapseStore`'s very first snapshot already reflects the user's
- * choices. IDB hydration still runs as a one-time migration for existing
- * users whose state predates localStorage persistence; after the first boot
- * of this code, localStorage is the only path that matters.
- *
- * Cross-tab note: this cache does not subscribe to a change feed, so toggling
- * collapse state in tab A does not propagate to tab B without a reload. Collapse
- * state is a per-tab UX preference, and a live-query subscription for cross-tab
- * sync was itself the cause of the first-paint instability this design avoids.
- *
- * INV-9 exception: module-level singletons are intentional here. The cache
- * is a synchronous source of truth that must be readable from any component
- * without context plumbing, and `useSyncExternalStore` consumers detach
- * listeners on unmount so there's no leak risk.
- */
-
 const BLOCK_COLLAPSE_LS_KEY = "threa:blockCollapse:v1"
 const LINK_PREVIEW_LS_KEY = "threa:linkPreviewExpand:v1"
 
@@ -72,21 +39,9 @@ function writePersistedMap(key: string, map: Map<string, boolean> | Map<string, 
   if (typeof localStorage === "undefined") return
   try {
     localStorage.setItem(key, JSON.stringify(Object.fromEntries(map)))
-  } catch {
-    // Quota exceeded, private mode, etc. The in-memory cache still reflects
-    // the user's choice for this tab; losing the persisted copy degrades
-    // next-reload behavior but is not actionable here.
-  }
+  } catch {}
 }
 
-/**
- * Synchronously populates the in-memory cache from localStorage. Runs at
- * module import time so the very first React render sees the persisted
- * state — see the module banner for why this matters.
- *
- * Sets per-cache hydration flags independently so a missing or corrupt key
- * for one cache doesn't prevent IDB fallback for the other.
- */
 function hydrateFromLocalStorageSync(): void {
   const blocks = readPersistedMap(BLOCK_COLLAPSE_LS_KEY)
   const previews = readPersistedMap(LINK_PREVIEW_LS_KEY)
@@ -110,15 +65,6 @@ function hydrateFromLocalStorageSync(): void {
 
 hydrateFromLocalStorageSync()
 
-/**
- * One-time migration from the legacy IDB tables for users whose state
- * predates the localStorage mirror. After the first boot of this code,
- * localStorage carries everything and this is a no-op.
- *
- * Idempotent — repeated callers receive the same in-flight promise. Failures
- * fall through to whatever the cache already holds; we don't want a transient
- * IDB error to block the entire timeline.
- */
 export function hydrateCollapseCache(): Promise<void> {
   if (blockHydrated && linkPreviewHydrated) return Promise.resolve()
   if (hydrationPromise) return hydrationPromise
@@ -126,8 +72,6 @@ export function hydrateCollapseCache(): Promise<void> {
     try {
       const blocks = blockHydrated ? [] : await db.markdownBlockCollapse.toArray()
       const previews = linkPreviewHydrated ? [] : await db.linkPreviewCollapse.toArray()
-      // Skip keys already in the cache so a user toggle that races with
-      // hydration doesn't get clobbered by the stale persisted value.
       let blockChanged = false
       for (const row of blocks) {
         if (!blockCollapse.has(row.id)) {
@@ -144,13 +88,9 @@ export function hydrateCollapseCache(): Promise<void> {
           previewChanged = true
         }
       }
-      // Mirror the migrated rows into localStorage so subsequent boots are
-      // synchronous and skip this IDB read entirely.
       if (blockChanged) writePersistedMap(BLOCK_COLLAPSE_LS_KEY, blockCollapse)
       if (previewChanged) writePersistedMap(LINK_PREVIEW_LS_KEY, linkPreviewExpand)
     } catch {
-      // Empty cache → consumers fall back to their default (collapsed when
-      // collapsible, otherwise expanded).
     } finally {
       blockHydrated = true
       linkPreviewHydrated = true
@@ -198,8 +138,6 @@ export function setBlockCollapse(
   blockCollapse.set(key, members ? { collapsed, memberIds: members } : collapsed)
   writePersistedMap(BLOCK_COLLAPSE_LS_KEY, blockCollapse)
   notify(blockListeners)
-  // Keep IDB writes as a backup persistence layer alongside localStorage —
-  // matters for users who clear localStorage but keep IDB intact.
   db.markdownBlockCollapse
     .put({
       id: key,
@@ -241,11 +179,6 @@ function subscribeLinkPreview(callback: () => void): () => void {
   }
 }
 
-/**
- * Subscribes a component to a single block-collapse key. Returns `undefined`
- * when no row has been persisted for the key so consumers can fall back to
- * their default.
- */
 export function useBlockCollapseStore(key: string | null): boolean | undefined {
   return useSyncExternalStore(
     subscribeBlock,
@@ -259,7 +192,6 @@ export function getBlockCollapse(key: string): boolean | undefined {
   return typeof value === "object" ? value.collapsed : value
 }
 
-/** Changes whenever any block-collapse key does, for consumers reading many keys via `getBlockCollapse`. */
 export function useBlockCollapseVersion(): number {
   return useSyncExternalStore(
     subscribeBlock,
@@ -276,10 +208,6 @@ export function useLinkPreviewExpandStore(key: string | null): boolean | undefin
   )
 }
 
-/**
- * Test-only helper to reset state between cases. Production code shouldn't
- * call this — the cache lives for the lifetime of the app.
- */
 export function __resetCollapseCacheForTests(): void {
   blockCollapse.clear()
   linkPreviewExpand.clear()
@@ -292,8 +220,6 @@ export function __resetCollapseCacheForTests(): void {
     try {
       localStorage.removeItem(BLOCK_COLLAPSE_LS_KEY)
       localStorage.removeItem(LINK_PREVIEW_LS_KEY)
-    } catch {
-      // ignore
-    }
+    } catch {}
   }
 }

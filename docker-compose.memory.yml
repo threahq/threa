@@ -24,7 +24,6 @@ services:
     environment:
       - DATABASE_URL=postgresql://memory:memory@memory-postgres:5432/memory
       - USE_STUB_AI=${USE_STUB_AI:-true}
-      # Passed through only when set in the calling shell.
       - OPENROUTER_API_KEY
       - ANTHROPIC_API_KEY
       - SUBQ_API_KEY
@@ -33,15 +32,12 @@ services:
       - MEMORY_MODEL_OVERRIDES
       - MEMORY_AI_DAILY_BUDGET_USD
       - LOG_LEVEL
-      # `memory connect` signs in through the bridge's /slack/connect, which runs only with `--profile bridge`.
       - MEMORY_PUBLIC_URL=${MEMORY_PUBLIC_URL:-http://localhost:3030}
       - SIGN_IN_URL=${SIGN_IN_URL:-http://localhost:3031/slack/connect}
     depends_on:
       memory-postgres:
         condition: service_healthy
 
-  # The Slack bridge (docs/bridge/runbook.md, "Run locally") needs a Slack app: start it with `--profile bridge` once
-  # the SLACK_* and MEMORY_INTEGRATION_KEY variables are set in the calling shell.
   bridge-postgres:
     profiles: [bridge]
     image: postgres:17
@@ -71,8 +67,6 @@ services:
       - BRIDGE_PUBLIC_URL=${BRIDGE_PUBLIC_URL:-http://localhost:3031}
       - MEMORY_BASE_URL=http://memory:3030
       - MEMORY_PUBLIC_URL=${MEMORY_PUBLIC_URL:-http://localhost:3030}
-      # Passed through only when set in the calling shell; the bridge refuses to boot without them. It needs
-      # SLACK_SIGNING_SECRET or SLACK_APP_TOKEN (Socket Mode, no public URL), or both.
       - SLACK_TENANT_ID
       - SLACK_CLIENT_ID
       - SLACK_CLIENT_SECRET

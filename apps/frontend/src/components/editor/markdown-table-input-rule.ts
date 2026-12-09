@@ -1,17 +1,3 @@
-/**
- * Markdown table input rule.
- *
- * When the user types a GFM table pattern as plain paragraphs (header row,
- * optional separator row, optional data rows) and presses Enter, the trailing
- * pipe-row paragraphs are replaced by a real ProseMirror table node. Other
- * markdown patterns (bold, italic, code fences) already have inline / Enter
- * input rules; tables span multiple paragraphs so we need a dedicated handler.
- *
- * Trigger: Enter at the end of a top-level paragraph whose text contains a
- * pipe, when the trailing contiguous pipe-row paragraphs either parse as a
- * single table (header + separator + ...) or look like a standalone header
- * row that we can promote into a table with one empty body row.
- */
 import { Extension, type Editor } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { TextSelection } from "@tiptap/pm/state"
@@ -41,8 +27,6 @@ function convertTrailingTable(editor: Editor): boolean {
   const $from = selection.$from
   if ($from.parent.type.name !== "paragraph") return false
   if ($from.parentOffset !== $from.parent.content.size) return false
-  // Only handle top-level paragraphs (direct children of the doc) so we don't
-  // accidentally tear apart structured containers (blockquote, list item, …).
   if ($from.depth !== 1) return false
 
   const doc = state.doc
@@ -98,8 +82,6 @@ function convertTrailingTable(editor: Editor): boolean {
 function buildConversion(lines: string[]): TableConversion | null {
   if (lines.length === 0) return null
 
-  // Multi-line pattern: user typed at least header + separator (+ rows).
-  // Trust the markdown parser to validate the structure.
   if (lines.length >= 2) {
     const parsed = parseMarkdown(lines.join("\n"))
     const blocks = parsed.content
@@ -107,19 +89,11 @@ function buildConversion(lines: string[]): TableConversion | null {
     return { tableJSON: blocks[0], cursorTarget: "trailingParagraph" }
   }
 
-  // Single-line pattern: promote a standalone header row into a table with
-  // one empty body row so the user can keep typing values immediately.
-  // Require outer pipes (`| a | b |`) here — a bare `a | b` is too easily a
-  // sentence, and the user can always type the separator row to disambiguate.
   const headerText = lines[0]
   const columnCount = countRowCells(headerText)
   if (!hasOuterPipes(headerText) || columnCount < 2 || isAllSeparator(headerText)) {
     return null
   }
-  // Parse header + separator into a real table, then append an empty body row
-  // ourselves. Round-tripping the empty row through markdown doesn't work —
-  // an all-empty-cells row is rejected by `isTableRowLine` (it requires at
-  // least one non-empty cell) and would be dropped by the parser.
   const separator = `|${" --- |".repeat(columnCount)}`
   const parsed = parseMarkdown([headerText, separator].join("\n"))
   const blocks = parsed.content
@@ -165,15 +139,9 @@ function isAllSeparator(line: string): boolean {
   return body.split("|").every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))
 }
 
-/**
- * Walk into the freshly inserted table and return an absolute position that
- * sits inside the first body cell. Falls back to the position just after the
- * table opening token if the table has no body row (shouldn't happen for the
- * single-header promotion path, but the math stays safe either way).
- */
 function firstBodyCellTextPos(table: ProseMirrorNode, tableStartPos: number): number {
   let bodyRowOffset = -1
-  let runningOffset = 1 // step inside the table node
+  let runningOffset = 1
   table.forEach((row, offset) => {
     if (bodyRowOffset >= 0) return
     if (row.firstChild?.type.name === "tableCell") {
@@ -181,15 +149,11 @@ function firstBodyCellTextPos(table: ProseMirrorNode, tableStartPos: number): nu
     }
   })
   if (bodyRowOffset < 0) return tableStartPos + 1
-  // tableStartPos + bodyRowOffset == position before the row; +1 enters the
-  // row, +1 enters the first cell, +1 enters the cell's first paragraph.
   return tableStartPos + bodyRowOffset + 3
 }
 
 export const MarkdownTableInputRule = Extension.create({
   name: "markdownTableInputRule",
-  // Higher than EditorBehaviors (priority 1000) so we get first crack at
-  // Enter before its splitBlock fallback runs.
   priority: 1100,
 
   addKeyboardShortcuts() {

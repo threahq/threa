@@ -21,12 +21,6 @@ export class WaitlistService {
     this.notifier = deps.notifier
   }
 
-  /**
-   * Record a signup. Email is normalized (trimmed + lowercased) so the UNIQUE
-   * constraint dedupes case/whitespace variants. Idempotent: a repeat signup
-   * returns normally without surfacing that the email already exists, and does
-   * not re-send the confirmation.
-   */
   async signUp(input: { email: string; source: string | null }): Promise<void> {
     const email = input.email.trim().toLowerCase()
     const id = waitlistId()
@@ -39,17 +33,12 @@ export class WaitlistService {
 
     logger.info({ source: input.source }, "Waitlist signup")
 
-    // Both side effects are best-effort: a failure must not fail the signup,
-    // which is already persisted.
     try {
       await this.emailSender.sendConfirmation(email)
     } catch (err) {
       logger.error({ err }, "Waitlist confirmation email failed to send")
     }
 
-    // Announcing is deliberately not awaited: nothing in the response depends on
-    // it, and an unreachable Threa API would otherwise hold the signup response
-    // open for the notifier's request timeout.
     void this.notifier.notifySignup({ id, email, source: input.source }).catch((err) => {
       logger.error({ err }, "Waitlist signup notification failed to post")
     })

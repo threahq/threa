@@ -1,15 +1,3 @@
-/**
- * `memo:created` — who is told a memo exists, and what they are told.
- *
- * The event fires whenever GAM captures knowledge, and its payload is copied
- * verbatim into `sync_log`, where catch-up replays it for weeks. Routing is
- * decided by the event TYPE (`STREAM_SCOPED_EVENTS`), never by the payload's
- * shape, so an outbox row can look perfectly stream-scoped while being
- * delivered to the whole workspace — which is why these tests run the row
- * through `resolveDeliveryGroups` and then through the catch-up read, rather
- * than asserting on the row alone.
- */
-
 import { MemoService, unpinnedResidency } from "@threahq/memory"
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
@@ -19,7 +7,7 @@ import { WorkspaceRepository } from "../../src/features/workspaces"
 import { StreamRepository, StreamMemberRepository } from "../../src/features/streams"
 import { MessageRepository } from "../../src/features/messaging"
 import type { EmbeddingServiceLike } from "@threahq/memory"
-import { SyncLogRepository } from "../../src/features/sync"
+import { SyncLogRepository, appendToSyncLog } from "../../src/features/sync"
 import { resolveDeliveryGroups, streamGroup, userGroup, WORKSPACE_GROUP, type OutboxEvent } from "../../src/lib/outbox"
 import { userId, workspaceId, streamId, messageId } from "../../src/lib/id"
 import { createThreaMemoryHost } from "../../src/features/memos"
@@ -28,8 +16,6 @@ const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 const EMBEDDING_DIMENSIONS = 1536
 
-/** Distinct unit vectors per abstract, so nothing in a suite of one-line memos
- *  lands inside the dedup radius of the memo before it. */
 function fakeEmbedding(index: number): number[] {
   const vector = new Array(EMBEDDING_DIMENSIONS).fill(0)
   vector[index % EMBEDDING_DIMENSIONS] = 1
@@ -40,15 +26,12 @@ describe("memo:created delivery", () => {
   let pool: Pool
   let service: MemoService
   let testWorkspaceId: string
-  /** Member of the private channel every memo below is captured from. */
   let insider: string
-  /** A workspace member with no access to it. */
   let outsider: string
   let privateChannel: string
   let sequence = 1n
   let embeddingsIssued = 0
 
-  /** The `memo:created` outbox row for one memo, as the dispatcher reads it. */
   async function outboxEventFor(memoId: string): Promise<OutboxEvent> {
     const result = await pool.query<{ id: string; event_type: string; payload: Record<string, unknown> }>(
       `SELECT id, event_type, payload FROM outbox WHERE event_type = 'memo:created' AND payload->>'memoId' = $1`,
@@ -59,10 +42,8 @@ describe("memo:created delivery", () => {
     return { id: BigInt(row.id), eventType: row.event_type, payload: row.payload, createdAt: new Date() } as OutboxEvent
   }
 
-  /** Logs the event under its resolved groups, exactly as the BroadcastHandler
-   *  does, and answers who catch-up hands it back to. */
   async function catchUpReceivers(event: OutboxEvent, groups: string[], users: string[]): Promise<string[]> {
-    await SyncLogRepository.appendForWorkspace(pool, testWorkspaceId, [
+    await appendToSyncLog(pool, testWorkspaceId, [
       { outboxEventId: event.id, eventType: event.eventType, groups, payload: event.payload },
     ])
     const received: string[] = []
@@ -83,7 +64,6 @@ describe("memo:created delivery", () => {
     return received
   }
 
-  /** A real message in `stream` for the memo to anchor to. */
   async function anchorMessage(stream: string): Promise<string> {
     const id = messageId()
     await withTransaction(pool, async (client) => {
@@ -166,8 +146,6 @@ describe("memo:created delivery", () => {
 
     const event = await outboxEventFor((saved as { memoId: string }).memoId)
 
-    // The whole payload: nothing of what the memo says survives onto the wire,
-    // so the ~30-day sync_log tail holds an id and a room, not knowledge.
     expect(event.payload).toEqual({
       workspaceId: testWorkspaceId,
       streamId: privateChannel,
@@ -182,9 +160,6 @@ describe("memo:created delivery", () => {
   })
 
   test("a user-scoped memo saved into a shared stream reaches only its owner", async () => {
-    // save_memo can file privately from a stream whose audience is wider than
-    // the owner. The room must not learn that a memo it will never be shown
-    // exists — so this one routes to the owner, not to the channel.
     const anchor = await anchorMessage(privateChannel)
     const saved = await service.saveMemo({
       workspaceId: testWorkspaceId,
@@ -213,9 +188,6 @@ describe("memo:created delivery", () => {
   })
 
   test("a memo saved from a thread routes to the thread's root, whose members it belongs to", async () => {
-    // The capture stream can be a thread; a thread room holds only whoever has
-    // it open, while access is the root's (INV-62). Routing to the thread would
-    // silently starve the members the memo actually belongs to.
     const thread = streamId()
     const parentMessage = await anchorMessage(privateChannel)
     await withTransaction(pool, async (client) => {

@@ -1,17 +1,6 @@
 #!/usr/bin/env bun
 
-/**
- * Test script to verify idle-session timeout handling.
- *
- * This script:
- * 1. Creates a connection
- * 2. Waits 70 seconds (past the 60s idle timeout)
- * 3. Attempts to use the connection
- * 4. Verifies automatic retry works
- */
-
 import { createDatabasePool, withClient } from "../src/db"
-import { logger } from "../src/lib/logger"
 
 const DATABASE_URL = process.env.DATABASE_URL!
 
@@ -26,7 +15,6 @@ async function testIdleTimeout() {
   console.log("\n=== Testing Idle-Session Timeout Handling ===\n")
 
   try {
-    // Test 1: Connection becomes idle, then used via withClient (should auto-retry)
     console.log("Test 1: withClient with idle connection")
     console.log("  - Acquiring connection...")
 
@@ -48,7 +36,6 @@ async function testIdleTimeout() {
       console.log("  ✅ Automatic retry worked - no manual intervention needed")
     })
 
-    // Test 2: Pool.query() direct (should auto-acquire fresh connection)
     console.log("\nTest 2: pool.query() direct")
     console.log("  - Using pool.query() after connections have been idle...")
 

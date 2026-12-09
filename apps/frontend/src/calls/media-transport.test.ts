@@ -18,7 +18,6 @@ function makeTransceiver(mid: string) {
   }
 }
 
-/** A hand-rolled RTCPeerConnection double — behavior only, no real SDP. */
 function makeFakePc() {
   let midCounter = 0
   const transceivers: ReturnType<typeof makeTransceiver>[] = []
@@ -106,13 +105,11 @@ describe("CloudflareSfuTransport", () => {
     const { transport } = makeTransport({ pc })
     await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
 
-    // Fire two publishes (different kinds → both add a transceiver + offer).
     const p1 = transport.publish("mic", makeTrack("audio"))
     const p2 = transport.publish("camera", makeTrack("video"))
     await Promise.resolve()
     await Promise.resolve()
 
-    // Serialized: only the first job has entered createOffer.
     expect(maxInFlight).toBe(1)
     release()
     await Promise.all([p1, p2])
@@ -138,7 +135,6 @@ describe("CloudflareSfuTransport", () => {
       1
     )
     await transport.pull(ref)
-    // Simulate the engine delivering the pulled track on its transceiver.
     pc.ontrack?.({ transceiver: { mid: "remote-0" }, track: makeTrack("audio") })
     expect(seen).toEqual([ref])
 
@@ -164,8 +160,6 @@ describe("CloudflareSfuTransport", () => {
     await transport.publish("camera", makeTrack("video"))
     await transport.unpublish("camera")
 
-    // The close carried an offer → CF answers it; without applying the answer the PC
-    // stays in have-local-offer and the re-publish below fails (the camera on→off→on bug).
     expect(pc.setRemoteDescription).toHaveBeenCalledWith(closeAnswer)
 
     await expect(transport.publish("camera", makeTrack("video"))).resolves.toBeUndefined()
@@ -188,9 +182,6 @@ describe("CloudflareSfuTransport", () => {
     })
     await transport.connect({ endpointId: "ep_1", mediaIncarnation: INC })
     await expect(transport.publish("camera", makeTrack("video"))).rejects.toThrow("CF publish failed")
-    // The failed transceiver was stopped and evicted — otherwise this retry takes
-    // the replaceTrack fast path into a transceiver CF never acknowledged, and
-    // the camera button "works" while no media ever reaches the SFU.
     expect(pc.transceivers[0].stop).toHaveBeenCalled()
     await expect(transport.publish("camera", makeTrack("video"))).resolves.toBeUndefined()
     expect(pc.addTransceiver).toHaveBeenCalledTimes(2)
@@ -269,7 +260,6 @@ describe("CloudflareSfuTransport", () => {
       rollback: true,
       closeBody: expect.objectContaining({ mids: ["remote-0"] }),
     })
-    // The dead pull's mid attribution is gone: a track landing on it is ignored.
     pc.ontrack?.({ transceiver: { mid: "remote-0" }, track: makeTrack("video") })
     expect(seen).toEqual([])
 

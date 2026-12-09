@@ -1,5 +1,3 @@
-// Namespace import so tests can spyOn the `io` factory (INV-48) — the transport
-// is otherwise untestable without dialing a real Socket.IO server.
 import * as socketIoClient from "socket.io-client"
 import type { Socket } from "socket.io-client"
 import { THREA_CALLBACK_TOKEN_HEADER, type SealedStepFrame } from "./sealed"
@@ -32,22 +30,8 @@ const DEFAULT_FETCH_TIMEOUT_MS = 30_000
 const DEFAULT_STALE_SOCKET_REDIAL_MS = 3 * 60 * 1000
 
 /**
- * Owns the `/bot` WebSocket and the routing for a runtime's background writes.
- *
- * Why it exists: every `presence` / `renew` / `steps` POST goes through the edge
- * Worker (`app.threa.io/api/*`) and is billed as a request; the same frame over
- * the already-open socket (a direct CNAME to the regional backend) is free. A
- * single agentic turn can fire 150+ step writes, so moving them off HTTP is the
- * difference between an idle daemon costing nothing and one steadily burning the
- * Cloudflare quota.
- *
- * Routing rule for the three write methods: prefer the socket; if the server
- * acks (ok or a definitive failure) trust it; only a missing ack or a dead
- * socket triggers the HTTP fallback. Steps are best-effort; presence is
- * low-stakes.
- *
- * The transport owns ONLY these three ops + the socket. Durable, low-frequency
- * writes (claim/complete/fail/session) stay on each extension's own HTTP client.
+ * Owns the `/bot` WebSocket and sends `presence`, `renew` and `steps` writes over it, falling back to HTTP only on a
+ * missing ack or dead socket, since edge HTTP requests are billed. Other writes stay on the caller's HTTP client.
  */
 export class BotRuntimeTransport {
   private readonly base: string
@@ -101,25 +85,14 @@ export class BotRuntimeTransport {
     )
   }
 
-  /** Whether the `/bot` socket is currently connected. */
+  /** Connected and the hello acked. */
   get socketConnected(): boolean {
     return this.connected && this.helloReady
   }
 
-  // --- Socket lifecycle -----------------------------------------------------
-
   /**
-   * Resolve the WS hint and open the socket (idempotent — a guard keeps the boot
-   * call and the first poll tick from opening two). The hint resolve is the only
-   * HTTP the transport does on the hot path; a failure leaves the socket closed
-   * and the caller keeps polling/HTTP-writing until the next `connect()`.
-   *
-   * An existing-but-disconnected socket is normally left to Socket.IO's own
-   * retry loop, EXCEPT when the outage has outlived `staleSocketRedialMs`: then
-   * the socket is wedged in a state retries can't fix (a stale ws hint after the
-   * backend moved, a dead retry loop) and the only cure is a teardown + fresh
-   * dial. Without this, one wedged socket leaves the runtime on the fast HTTP
-   * poll forever — the exact Cloudflare-quota burn the transport exists to avoid.
+   * Resolves the WS hint and opens the socket; idempotent. A failed resolve leaves the socket closed until the next
+   * `connect()`. A socket disconnected for longer than `staleSocketRedialMs` is torn down and redialed.
    */
   async connect(): Promise<void> {
     if (this.connecting || this.stopped) return
@@ -178,10 +151,6 @@ export class BotRuntimeTransport {
       this.disconnectedAt ??= Date.now()
       if (wasReady) this.callbacks.onDisconnected?.()
       this.controls.wake()
-      // Socket.IO's auto-reconnect covers every disconnect reason EXCEPT a
-      // server-initiated one (deploy drain, kick) — there the client stays down
-      // until someone calls connect(). Redial immediately; a flap lands on the
-      // normal reconnection backoff.
       if (reason === "io server disconnect") socket.connect()
     })
     socket.on("connect_error", (error: unknown) => {
@@ -236,7 +205,10 @@ export class BotRuntimeTransport {
           if (socket !== this.socket) return
           this.helloInFlight = false
           if (error || !isObject(ack) || ack.ok !== true) {
-            this.logFn(`bot:hello rejected: ${error ? summarize(error) : isObject(ack) ? String(ack.error) : "no ack"}`)
+            let reason = "no ack"
+            if (error) reason = summarize(error)
+            else if (isObject(ack)) reason = String(ack.error)
+            this.logFn(`bot:hello rejected: ${reason}`)
             this.teardownSocket()
             this.scheduleRedial()
             return
@@ -290,9 +262,7 @@ export class BotRuntimeTransport {
       try {
         socket.removeAllListeners()
         socket.disconnect()
-      } catch {
-        // already closed
-      }
+      } catch {}
     }
   }
 
@@ -301,26 +271,15 @@ export class BotRuntimeTransport {
     return this.controls.observe(params)
   }
 
-  // --- Routed background writes (WS-first, HTTP fallback) --------------------
-
-  /**
-   * Record one or more trace steps. Best-effort: a turn's narration is nice to
-   * have, not load-bearing, so a failure is logged and dropped rather than
-   * surfaced. Returns true when at least one frame was confirmed accepted.
-   */
+  /** Best-effort: failures are logged and dropped. Returns true when at least one frame was confirmed accepted. */
   async recordSteps(
     invocationId: string,
     claimToken: string,
     steps: StepFrame[],
     statusText?: string,
-    // The instance that holds the claim. Defaults to the hello instance; the
-    // override exists for runtimes (pi-remote) whose claim instance can differ
-    // from the session instance the transport registered with.
     instanceId: string = this.hello.instanceId
   ): Promise<boolean> {
     if (steps.length === 0) return false
-    // Stamp each frame with an idempotency key (shared across the WS frame and the
-    // HTTP fallback) so the server can never persist the same step twice.
     const keyed = steps.map((step) => ({ ...step, clientStepId: step.clientStepId ?? crypto.randomUUID() }))
     const { sent, ack } = await this.emitWrite("bot:invocation:steps", {
       invocationId,
@@ -334,25 +293,13 @@ export class BotRuntimeTransport {
       return ack.ok
     }
     if (sent) {
-      // The frame is in flight; the ack just didn't arrive in time. Steps are
-      // best-effort, so rather than re-POST (an edge request we're avoiding,
-      // dedup'd server-side or not) we drop and trust the in-flight frame.
       this.logFn("steps ack timed out; relying on the in-flight frame (no HTTP retry)")
       return false
     }
-    // Socket was down — the frame never left, so HTTP is the only path. The
-    // idempotency key still guards against a late WS delivery racing this POST.
     return this.httpRecordStepsFallback(invocationId, claimToken, keyed, statusText, instanceId)
   }
 
-  /**
-   * Record one or more SEALED trace steps for an E2E turn. Same routing and
-   * best-effort semantics as {@link recordSteps} — WS frame first, per-step HTTP
-   * fallback — but the frames carry ciphertext + envelope instead of plaintext
-   * content, and auth is the per-claim callback token (model A), not
-   * `instanceId`/`claimToken`. `stepId` is the idempotency key: the server
-   * finalizes/upserts by it, so a duplicate delivery can't double-persist.
-   */
+  /** {@link recordSteps} for E2E turns, authed by the per-claim callback token. `stepId` is the idempotency key. */
   async recordSealedSteps(invocationId: string, callbackToken: string, steps: SealedStepFrame[]): Promise<boolean> {
     if (steps.length === 0) return false
     const { sent, ack } = await this.emitWrite("bot:invocation:sealed-steps", {
@@ -372,13 +319,8 @@ export class BotRuntimeTransport {
   }
 
   /**
-   * Renew a claim's lease. Correctness-critical, so the HTTP fallback is
-   * mandatory: a missing ack, a dead socket, or any non-`NOT_FOUND` server error
-   * all retry over HTTP. Returns `{ notFound: true }` when the claim is gone
-   * (the caller should drop it); the caller never lets it silently lapse.
-   * `renewed` is true only when the server confirmed the extension — a caller
-   * with side effects can stop work once a lease has gone unconfirmed for a
-   * full TTL rather than run on after another runtime may have claimed it.
+   * A missing ack, dead socket or any non-`NOT_FOUND` error retries over HTTP. `notFound` means the claim is gone;
+   * `renewed` is true only when the server confirmed the extension.
    */
   async renewClaim(
     invocationId: string,
@@ -397,45 +339,20 @@ export class BotRuntimeTransport {
       if (ack.code === "NOT_FOUND") return { notFound: true, renewed: false }
       this.logFn(`renew rejected (${ack.code ?? "?"}); retrying over HTTP`)
     }
-    // Renew is an idempotent CAS (re-setting claim_expires_at is harmless), so —
-    // unlike steps — we retry over HTTP on ANY missing ack (not sent OR timed
-    // out). The lease must not lapse because the socket flapped; a redundant
-    // renew when the WS frame also lands just re-sets the same expiry.
     return this.httpRenewFallback(invocationId, claimToken, claimTtlSeconds, instanceId)
   }
 
-  /**
-   * Push a presence update. Low-stakes (the socket connection itself is the
-   * primary liveness signal); if the socket can't ack it, fall back to HTTP so
-   * the row still lands. `body` is the full presence body, identical to the HTTP
-   * `/bot-runtime/presence` payload.
-   */
+  /** `body` is the HTTP `/bot-runtime/presence` payload; falls back to HTTP when the socket can't ack. */
   async updatePresence(body: Record<string, unknown>): Promise<void> {
     const { ack } = await this.emitWrite("bot:presence:update", body)
     if (ack) {
       if (!ack.ok) this.logFn(`presence rejected (${ack.code ?? "?"}): ${ack.message ?? ""}`)
       return
     }
-    // Idempotent upsert on (workspace, bot, instance) — safe to retry over HTTP on
-    // any missing ack; a redundant upsert when the WS frame lands is last-writer-wins.
     await this.httpPresenceFallback(body)
   }
 
-  // --- Socket write primitive -----------------------------------------------
-
-  /**
-   * Emit a write event and await its ack.
-   *
-   * `sent` distinguishes the two failure modes that look identical at the ack
-   * layer but must NOT be handled the same way: `sent: false` means the frame
-   * never left (no live socket / `emit` threw), so an HTTP retry is the only way
-   * the write lands and is safe; `sent: true, ack: null` means the frame IS in
-   * flight but the server didn't ack within the timeout. Steps carry a
-   * `client_step_id` so a re-POST would dedup rather than duplicate, but it would
-   * still bill an edge request the WS path exists to avoid — so a best-effort
-   * caller drops on `sent` instead of retrying. Idempotent writes (renew CAS,
-   * presence upsert) ignore the distinction and retry on either.
-   */
+  /** `sent: false`: the frame never left, so an HTTP retry is safe. `sent: true, ack: null`: in flight but unacked. */
   private emitWrite(
     event: string,
     payload: unknown,
@@ -457,7 +374,6 @@ export class BotRuntimeTransport {
       signal?.addEventListener("abort", onAbort, { once: true })
       try {
         socket.timeout(timeoutMs).emit(event, payload, (err: unknown, ack: unknown) => {
-          // Either way the frame was sent; only the ack is in question.
           done({ sent: true, ack: err ? null : normalizeAck(ack) })
         })
       } catch (error) {
@@ -467,17 +383,11 @@ export class BotRuntimeTransport {
     })
   }
 
-  // --- HTTP fallback --------------------------------------------------------
-
   /** The wsUrl hint is served by the edge workspace-router at `/api/workspaces/:id/config` (NOT /api/v1). */
   async resolveWsHint(): Promise<WsHint | undefined> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), this.fetchTimeoutMs)
     try {
-      // Headers AND body under one abort window. `httpRequest` clears its timer
-      // once headers arrive, so a response whose body then stalls left
-      // `res.json()` awaiting forever — with `connecting` latched true, no later
-      // call could ever redial, and the runtime sat "linked" but unreachable.
       const res = await fetch(`${this.base}/api/workspaces/${this.workspaceId}/config`, {
         method: "GET",
         signal: controller.signal,
@@ -498,8 +408,6 @@ export class BotRuntimeTransport {
     statusText: string | undefined,
     instanceId: string
   ): Promise<boolean> {
-    // The HTTP /steps endpoint takes one step per request, so a batched WS frame
-    // unrolls into N posts here. Best-effort: swallow per-step failures.
     let accepted = false
     for (const step of steps) {
       try {
@@ -530,8 +438,6 @@ export class BotRuntimeTransport {
     callbackToken: string,
     steps: SealedStepFrame[]
   ): Promise<boolean> {
-    // The HTTP /sealed-steps endpoint takes one step per request, so a batched
-    // WS frame unrolls into N posts here. Best-effort: swallow per-step failures.
     let accepted = false
     for (const step of steps) {
       try {

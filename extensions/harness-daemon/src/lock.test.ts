@@ -10,12 +10,6 @@ function lockPath(): string {
 
 describe("acquireProcessLock", () => {
   test("a second waiter does not delete the lock the first just took from a dead holder", async () => {
-    // The interleaving that matters: 333 reads holder 111 and confirms it dead,
-    // and 222 steals and takes the lock in that same window. An unconditional
-    // unlink then removes 222's FRESH lock, leaving both convinced they hold
-    // the mutex — which is how a manual `adopt` and an unattended `up` pass end
-    // up launching the same session at once. Only a file still naming the dead
-    // pid may be removed, so the staleness check has to re-read.
     const path = lockPath()
     writeFileSync(path, "111")
 
@@ -59,16 +53,12 @@ describe("acquireProcessLock", () => {
 const dir = mkdtempSync(join(tmpdir(), "harnessd-lock-race-"))
 
 test("two waiters observing one dead holder cannot both take the lock", async () => {
-  // The interleaving the old re-read did not prevent: both read the dead holder
-  // and are authorised, the first unlinks and takes the lock, and the second's
-  // already-authorised unlink deletes that fresh lock and takes its own.
   const path = join(dir, "contended.lock")
   writeFileSync(path, "111")
   const dead = (pid: number) => pid !== 111
 
   const first = await acquireProcessLock(path, { pid: 222, isAlive: dead, pollMs: 1, timeoutMs: 2_000 })
 
-  // 333 arrives while 222 holds it. 222 is alive, so 333 must wait, not steal.
   let taken = false
   const second = acquireProcessLock(path, { pid: 333, isAlive: () => true, pollMs: 1, timeoutMs: 2_000 }).then(
     (release) => {

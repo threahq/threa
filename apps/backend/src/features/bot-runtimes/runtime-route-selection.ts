@@ -2,7 +2,6 @@ import { HttpError } from "@threahq/backend-common"
 import type { Querier } from "../../db"
 import { BotRuntimeSessionLinkRepository, StreamActiveActorRepository } from "./repository"
 
-/** The bot's link on the stream itself, else the one on its root. */
 export async function findBotLinkCoveringStream(
   db: Querier,
   params: { workspaceId: string; botId: string; rootStreamId: string; activeStreamId: string }

@@ -1,11 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, generateTestId } from "./helpers"
 
-/**
- * The composer clears the moment a send starts, but the send stays in flight
- * while it persists. Messages typed and sent at a typist's pace inside that
- * window must each arrive as their own message, in the order typed.
- */
 test.describe.configure({ timeout: 90_000 })
 
 async function sendAtTypingPace(page: Page, messages: string[]) {

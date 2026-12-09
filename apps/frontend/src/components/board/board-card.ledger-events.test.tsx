@@ -208,7 +208,6 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks())
 
-/** Rendered order of the card's text, so a row's placement is assertable. */
 function textOrder(...needles: string[]): number[] {
   const body = document.body.textContent ?? ""
   return needles.map((needle) => body.indexOf(needle))
@@ -226,8 +225,6 @@ describe("BoardCard ledger events", () => {
     mount()
 
     const row = await screen.findByRole("button", { name: /Memo: Postgres upserts need the index/ })
-    // Never a navigation off the board: the thin row opens the same in-place
-    // preview the full capture row does (INV-35).
     expect(row).not.toHaveAttribute("href")
     expect(screen.queryByRole("link", { name: /Memo: Postgres upserts need the index/ })).toBeNull()
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -240,8 +237,6 @@ describe("BoardCard ledger events", () => {
       "/w/ws_1/memory?memo=memo_9"
     )
 
-    // The full capture row's phrasing (and its memo body) is not what a ledger
-    // line renders — title only.
     expect(screen.queryByText(/Saved to memory/)).toBeNull()
 
     const [first, memo, second] = textOrder("First reply.", "Memo: Postgres upserts need the index", "Second reply.")
@@ -283,7 +278,6 @@ describe("BoardCard ledger events", () => {
   })
 })
 
-/** The card header's reserved chip slot (INV-21) — empty when no agent runs. */
 function chipSlot(): HTMLElement | null {
   return document.querySelector("[data-running-chip-slot]")
 }
@@ -309,15 +303,11 @@ describe("BoardCard running agent sessions", () => {
     await db.conversations.put(post())
     mount()
 
-    // Full card (title + live counts), not a thin ledger line and not swallowed
-    // by a coalesced group.
     expect(await screen.findByText("Ariadne is working…")).toBeInTheDocument()
     expect(screen.getByText("3 steps • 0 messages sent")).toBeInTheDocument()
   })
 
   it("does not light the chip for a sibling conversation's session on the same stream", async () => {
-    // Same stream, but its trigger message is not a member of this conversation,
-    // so the card resolves no session row for it.
     seedAgentActivity(WS, [running({ sessionId: "sess_other" })])
     await db.events.bulkPut([
       messageEvent("r1", 10, "First reply."),

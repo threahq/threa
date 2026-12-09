@@ -80,7 +80,7 @@ describe("claimOnce", () => {
     expect(result.claimed).toBe(true)
     expect(runSession).toHaveBeenCalledTimes(1)
     expect(seen[0]).toMatchObject({ sessionId: "session_test", callbackToken: "cbtok_1" })
-    expect(inFlight.has("session_test")).toBe(true) // running detached
+    expect(inFlight.has("session_test")).toBe(true)
 
     resolveRun()
     await vi.waitFor(() => expect(inFlight.size).toBe(0))
@@ -140,12 +140,9 @@ describe("startClaimLoop", () => {
       runSession: vi.fn(async () => {}),
     })
 
-    // The first tick runs on start; at capacity it must not poll, and must not
-    // hot-loop — advancing nearly a full interval still triggers no claim.
     await vi.advanceTimersByTimeAsync(config.claimPollIntervalMs - 1)
     expect(fetchSpy).not.toHaveBeenCalled()
 
-    // A turn settles; the next idle tick finds a free slot and claims.
     inFlight.delete("session_a")
     await vi.advanceTimersByTimeAsync(1)
     expect(fetchSpy).toHaveBeenCalledTimes(1)

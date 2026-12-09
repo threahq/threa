@@ -102,7 +102,6 @@ const SMILE: EmojiEntry = {
   aliases: ["smile"],
 }
 
-/** Every drawn emoji by its accessible name, with the image a custom emoji loads. */
 function describeEmoji(container: HTMLElement) {
   return within(container)
     .queryAllByRole("img")

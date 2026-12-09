@@ -10,10 +10,6 @@ export interface VideoTranscodeCheckWorkerDeps {
   jobQueue: ThreaQueueManager
 }
 
-/**
- * Thin worker that polls MediaConvert for transcode status.
- * Re-enqueues itself with a delay if the job is still in progress.
- */
 export function createVideoTranscodeCheckWorker(
   deps: VideoTranscodeCheckWorkerDeps
 ): JobHandler<VideoTranscodeCheckJobData> {

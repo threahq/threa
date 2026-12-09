@@ -52,7 +52,6 @@ interface Ends {
   avatarService: AvatarService
 }
 
-/** A user's avatar file as the public avatar route serves it, where a file storage can't find is a 404. */
 async function fetchAvatarFile(
   avatarService: AvatarService,
   params: { workspaceId: string; userId: string; file: string }
@@ -68,7 +67,6 @@ async function fetchAvatarFile(
   }
 }
 
-/** Answers every end's bridge calls in-process: all ends share one database and one bucket. */
 class DirectBridgeClient extends BridgeClient {
   constructor(private readonly ends: Ends) {
     super({ routerUrl: "http://bridge.invalid", apiKey: "unused" })
@@ -110,7 +108,6 @@ class DirectBridgeClient extends BridgeClient {
   }
 }
 
-/** Runs `meanwhile` after the other end answers a profiles request, before the refresh writes. */
 class InterruptedBridgeClient extends DirectBridgeClient {
   constructor(
     ends: Ends,
@@ -197,7 +194,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
     return snapshot
   }
 
-  /** A host channel shared with a partner that has pulled the host admin's first message, and so holds a copy of the admin. */
   async function seedWorld() {
     const host = await seedWorkspace("Profiles host")
     const partner = await seedWorkspace("Profiles partner")
@@ -231,7 +227,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
     }
   }
 
-  /** A partner member's message in the copy of `hostStreamId`, sent to the host and pulled back as the app does. */
   async function partnerSays(partnerId: string, hostStreamId: string, authorId: string, text: string) {
     const stream = (await StreamRepository.findById(pool, partnerId, hostStreamId))!
     await forwardService.sendMessage({
@@ -244,7 +239,6 @@ describe("Profiles of copied users kept current across a shared channel", () => 
     })
   }
 
-  /** Gives a user a new picture the way the avatar worker leaves one: both files uploaded, then the key set. */
   async function setAvatar(wsId: string, id: string): Promise<string> {
     const token = String(nextToken++)
     const basePath = `avatars/${wsId}/${id}/${token}`

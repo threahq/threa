@@ -10,8 +10,6 @@ describe("events upgraded from v46", () => {
   it("should keep v46 rows reachable through the workspace-led indexes when opened at the current version", async () => {
     const name = `threa_test_${Math.random().toString(36).slice(2)}`
 
-    // Seed at the v46 events shape so the rows predate every events index added
-    // since, the dotted payload.messageId key path included.
     const legacy = new Dexie(name)
     legacy.version(46).stores({
       events:
@@ -45,22 +43,17 @@ describe("events upgraded from v46", () => {
     const db = new ThreaDatabase(name)
     await db.open()
 
-    // The pre-existing row is reachable through the workspace-led message index
-    // with its payload intact.
     const matched = await db.events.where("[workspaceId+payload.messageId]").equals(["ws_1", "msg_1"]).toArray()
     expect(matched.map((row) => ({ id: row.id, payload: row.payload }))).toEqual([
       { id: "event_1", payload: { messageId: "msg_1", contentMarkdown: "hello" } },
     ])
 
-    // Sparse: the row carrying no payload.messageId is not in the index.
     const all = await db.events
       .where("[workspaceId+payload.messageId]")
       .between(["ws_1", Dexie.minKey], ["ws_1", Dexie.maxKey])
       .count()
     expect(all).toBe(1)
 
-    // The stream/type and _status indexes answer on the upgraded handle too, so a
-    // silently dropped index goes red instead of invisible.
     const byStreamAndType = await db.events
       .where("[workspaceId+streamId+eventType]")
       .equals(["ws_1", "stream_1", "message_created"])
@@ -116,6 +109,23 @@ describe("one-way-door recovery", () => {
     const del = vi.spyOn(Dexie, "delete").mockResolvedValue(undefined)
 
     await expect(db.open()).rejects.toBe(other)
+
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it("should rethrow without deleting the cache when a recoverable open failure happens under SQLite storage", async () => {
+    const name = `threa_test_${Math.random().toString(36).slice(2)}`
+    const db = new ThreaDatabase(name)
+    db.sqliteMirror = { whenRoutable: () => undefined } as unknown as NonNullable<ThreaDatabase["sqliteMirror"]>
+    const quota = Object.assign(new Error("upgrade aborted"), { name: "AbortError" })
+    const wrapped = Object.assign(new Error("wrapped"), { name: "OpenFailedError", inner: quota })
+    vi.spyOn(Dexie.prototype, "open").mockImplementation(
+      () => Promise.reject(wrapped) as unknown as ReturnType<Dexie["open"]>
+    )
+    const del = vi.spyOn(Dexie, "delete").mockResolvedValue(undefined)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await expect(db.open()).rejects.toBe(wrapped)
 
     expect(del).not.toHaveBeenCalled()
   })

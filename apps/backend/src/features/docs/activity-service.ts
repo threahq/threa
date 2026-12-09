@@ -17,12 +17,10 @@ import { DocActivityStateRepository } from "./activity-repository"
 import { DOC_ACTIVITY_MAX_REASONS, DOC_ACTIVITY_QUIET_MS } from "./config"
 import { DocRepository } from "./repository"
 
-/** Bounds a clock-skew requeue loop; whatever a stopped chain left unfolded rides the next edit's window. */
 const MAX_ROLLUP_HOPS = 5
 
 const EDIT_PAGE_SIZE = 500
 
-/** One queue-message id per doc per quiet window; a reschedule's hop keeps it off the id its own run claimed. */
 export function docActivityRollupJobId(docId: string, at: Date, hop = 0): string {
   const base = `doc-activity:${docId}:${Math.floor(at.getTime() / DOC_ACTIVITY_QUIET_MS)}`
   return hop > 0 ? `${base}:h${hop}` : base
@@ -97,7 +95,6 @@ export class DocActivityService {
   }
 
   private async fold(db: Querier, workspaceId: string, docId: string): Promise<DocActivityRollUpResult> {
-    // Share-locked so a doc move waits for this row to land in the host read here, or lands first.
     const doc = await StreamRepository.findByIdForShare(db, workspaceId, docId)
     if (!doc) {
       logger.warn({ workspaceId, docId }, "Doc activity roll-up found no doc to fold")
@@ -123,8 +120,6 @@ export class DocActivityService {
       blockIds: [...presentIds],
     })
 
-    // A top-level doc has no host timeline to fold into; its cursor still advances, so a later nesting
-    // does not fold its past edits.
     const host = doc.parentStreamId ? await StreamRepository.findById(db, workspaceId, doc.parentStreamId) : null
     if (!host || host.archivedAt || doc.archivedAt) return { status: "skipped" }
 
@@ -148,8 +143,6 @@ export class DocActivityService {
     const sections: DocActivitySection[] = present
       .filter((section) => touched.has(section.blockId))
       .map(({ blockId, kind, markdown }) => ({ blockId, kind, markdown: markdownLines(markdown)[0]! }))
-    // The last editor authors the row: the unread divider skips a viewer's own rows, and whoever edited
-    // last has already seen the doc as it stands.
     const lastEdit = folded.at(-1)!
 
     const event = await StreamEventRepository.insert(db, {
@@ -174,10 +167,6 @@ export class DocActivityService {
     return { status: "appended", eventId: event.id }
   }
 
-  /**
-   * The edit authors the host's row may name: a doc moved since an edit takes it to a host its author may
-   * not read. Checked against the doc as it stands.
-   */
   private async actorsReadingDoc(
     db: Querier,
     workspaceId: string,
@@ -200,7 +189,6 @@ export class DocActivityService {
       case AuthorTypes.BOT:
         return this.botChannelService.isStreamAccessibleForBot(workspaceId, actorId, docId)
       default:
-        // A persona has no access of its own to check.
         return true
     }
   }

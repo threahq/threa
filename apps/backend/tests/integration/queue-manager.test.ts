@@ -129,19 +129,14 @@ describe("QueueManager", () => {
           new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for hook")), 5000)),
         ])
 
-        expect(hookCalls.length).toBe(1)
-        expect(hookCalls[0].job.id).toBe(messageId)
-        expect(hookCalls[0].job.name).toBe(TEST_QUEUE)
-        expect(hookCalls[0].job.data).toEqual({ workspaceId: "ws_test_dlq", testValue: "hook-test" })
+        expect(hookCalls).toMatchObject([
+          {
+            job: { id: messageId, name: TEST_QUEUE, data: { workspaceId: "ws_test_dlq", testValue: "hook-test" } },
+            meta: { workspaceId: "ws_test_dlq", failedCount: 0, insertedAt: expect.any(Date) },
+          },
+        ])
         expect(hookCalls[0].error.message).toBe("intentional failure")
-        expect(hookCalls[0].meta.workspaceId).toBe("ws_test_dlq")
-        expect(hookCalls[0].meta.failedCount).toBe(0)
-        expect(hookCalls[0].meta.insertedAt).toBeInstanceOf(Date)
 
-        // The onDLQ hook resolves `hookCalled` from inside the DLQ-move
-        // transaction's savepoint — i.e. before the outer transaction commits.
-        // Wait until the committed DLQ state is visible on a fresh connection
-        // rather than reading once and racing the commit (INV-22).
         await waitForCondition(
           async () => (await QueueRepository.getById(pool, messageId))?.dlqAt != null,
           2000,
@@ -206,7 +201,6 @@ describe("QueueManager", () => {
           new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout waiting for hook")), 5000)),
         ])
 
-        // The hook fires inside the DLQ transaction, so the move is visible only after it commits.
         await waitForCondition(
           async () => (await QueueRepository.getById(pool, messageId))?.dlqAt != null,
           5000,
@@ -215,10 +209,7 @@ describe("QueueManager", () => {
 
         const message = await QueueRepository.getById(pool, messageId)
         expect(message).not.toBeNull()
-        // Message SHOULD be in DLQ - hook failure doesn't prevent DLQ move
-        // Hook runs in a savepoint, so its failure is isolated
         expect(message!.dlqAt).not.toBeNull()
-        // Hook was called once
         expect(hookCallCount).toBe(1)
       } finally {
         await manager.stop()
@@ -305,13 +296,11 @@ describe("QueueManager", () => {
     })
 
     test("heavy tier can't starve interactive tier under load", async () => {
-      // Track max concurrent by tier.
       let heavyInFlight = 0
       let interactiveInFlight = 0
       let heavyPeak = 0
       let interactivePeak = 0
 
-      // Heavy handler blocks so the tier's budget stays saturated.
       let releaseHeavy: () => void = () => {}
       const heavyBlocked = new Promise<void>((resolve) => {
         releaseHeavy = resolve
@@ -341,10 +330,6 @@ describe("QueueManager", () => {
         tokenPoolRepository: TokenPoolRepository,
         pollIntervalMs: 50,
         lockDurationMs: 10_000,
-        // claimBatchSize=1 forces each token to claim exactly one message, so
-        // tier budget (tokens in flight) equals concurrent handler count —
-        // otherwise one token could claim all messages and hide the tier
-        // parallelism we're trying to exercise.
         claimBatchSize: 1,
         processingConcurrency: 1,
         tiers: {
@@ -362,8 +347,6 @@ describe("QueueManager", () => {
         fairness: "none",
       })
 
-      // Seed many heavy jobs (enough to over-subscribe the heavy budget if it
-      // leaked into other tiers) and a few interactive jobs.
       const now = new Date()
       for (let i = 0; i < 10; i++) {
         await QueueRepository.insert(pool, {
@@ -389,26 +372,99 @@ describe("QueueManager", () => {
       manager.start()
 
       try {
-        // Interactive jobs should drain even while heavy is fully saturated
-        // and blocked. If the tier budgets were shared, the heavy jobs would
-        // claim all 3 slots and interactive work would wait forever.
         await waitForCondition(
           async () => interactiveCompleted >= 5,
           5000,
           "Interactive jobs did not drain while heavy tier was saturated"
         )
 
-        // Heavy tier should never exceed its budget (2).
         expect(heavyPeak).toBeLessThanOrEqual(2)
-        // Interactive tier should actually use parallelism — with 5 jobs and
-        // a budget of 3, we expect at least 2 concurrent handlers at some
-        // point, proving the tiers drain independently of blocked heavy work.
         expect(interactivePeak).toBeGreaterThanOrEqual(2)
       } finally {
         releaseHeavy()
         await manager.stop()
         await pool.query("DELETE FROM queue_messages WHERE queue_name IN ($1, $2)", [INTERACTIVE_QUEUE, HEAVY_QUEUE])
         await pool.query("DELETE FROM queue_tokens WHERE queue_name IN ($1, $2)", [INTERACTIVE_QUEUE, HEAVY_QUEUE])
+      }
+    })
+
+    test("should lease newly arrived work while another token's handler hangs", async () => {
+      let releaseBlocked: () => void = () => {}
+      const blocked = new Promise<void>((resolve) => {
+        releaseBlocked = resolve
+      })
+
+      let blockedStarted = false
+      let fastCompleted = 0
+
+      const handler: JobHandler<TestJobData> = async (job) => {
+        if (job.data.testValue === "block") {
+          blockedStarted = true
+          await blocked
+          return
+        }
+
+        fastCompleted++
+      }
+
+      const manager = new QueueManager<JobDataMap>({
+        pool,
+        queueRepository: QueueRepository,
+        tokenPoolRepository: TokenPoolRepository,
+        pollIntervalMs: 50,
+        lockDurationMs: 10_000,
+        claimBatchSize: 1,
+        processingConcurrency: 1,
+        tiers: {
+          interactive: { maxActiveTokens: 2 },
+        },
+      })
+
+      manager.registerHandler(HUNG_INTERACTIVE_QUEUE, handler as JobHandler<unknown>, {
+        tier: "interactive",
+        fairness: "none",
+      })
+
+      const workspaceId = "ws_test_tier_hung"
+      const now = new Date()
+
+      await QueueRepository.insert(pool, {
+        id: `queue_tier_hung_block_${Date.now()}`,
+        queueName: HUNG_INTERACTIVE_QUEUE,
+        workspaceId,
+        payload: { workspaceId, testValue: "block" },
+        processAfter: now,
+        insertedAt: now,
+      })
+
+      manager.start()
+
+      try {
+        await waitForCondition(
+          async () => blockedStarted,
+          5000,
+          "Timed out waiting for the first interactive token to start"
+        )
+
+        await QueueRepository.insert(pool, {
+          id: `queue_tier_hung_fast_${Date.now()}`,
+          queueName: HUNG_INTERACTIVE_QUEUE,
+          workspaceId,
+          payload: { workspaceId, testValue: "fast" },
+          processAfter: new Date(),
+          insertedAt: new Date(),
+        })
+
+        await waitForCondition(
+          async () => fastCompleted === 1,
+          5000,
+          "Fresh interactive work starved while another token was hung"
+        )
+      } finally {
+        releaseBlocked()
+        await manager.stop()
+        await pool.query("DELETE FROM queue_messages WHERE queue_name = $1", [HUNG_INTERACTIVE_QUEUE])
+        await pool.query("DELETE FROM queue_tokens WHERE queue_name = $1", [HUNG_INTERACTIVE_QUEUE])
       }
     })
   })

@@ -23,7 +23,6 @@ import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 export const MAX_COUNT_TEXT = CUSTOM_EMOJI_MAX_PER_WORKSPACE.toLocaleString("en-US")
 export const MAX_FILE_TEXT = `${CUSTOM_EMOJI_MAX_FILE_BYTES / (1024 * 1024)} MB`
 export const ACCEPTED_TYPES = CUSTOM_EMOJI_ACCEPTED_MIME_TYPES as readonly string[]
-/** Below this many rows the whole list fits in view; past it a filter earns its place. */
 export const EMOJI_FILTER_THRESHOLD = 12
 
 const NAME_RULE_ERROR = "Use lowercase letters, digits, _, + or -."
@@ -66,14 +65,12 @@ export interface NameContext {
   takenNames: ReadonlySet<string>
 }
 
-/** A row about to become an emoji: a chosen file carries its `file`, an imported candidate has none. */
 export interface NamedRow {
   key: string
   name: string
   file?: File
 }
 
-/** Why a row can't be sent as it stands. A server refusal is shown too, but never blocks trying again. */
 export function validationError(row: NamedRow, rows: readonly NamedRow[], context: NameContext): string | null {
   if (row.file && !ACCEPTED_TYPES.includes(row.file.type)) return TYPE_ERROR
   if (row.file && row.file.size > CUSTOM_EMOJI_MAX_FILE_BYTES) return SIZE_ERROR
@@ -90,7 +87,6 @@ export function validationError(row: NamedRow, rows: readonly NamedRow[], contex
 export const PENDING_TILE = "flex size-12 shrink-0 items-center justify-center rounded-lg"
 const NAME_COLON = "pointer-events-none absolute inset-y-0 flex items-center text-muted-foreground"
 
-/** A displayable URL, `"loading"` while the picture is still on its way, or null for one that can't be shown. */
 export type TileImage = string | "loading" | null
 
 export function EmojiTile({ image, className }: { image: TileImage; className?: string }) {
@@ -105,10 +101,6 @@ export function EmojiTile({ image, className }: { image: TileImage; className?: 
   )
 }
 
-/**
- * One image on its way to becoming an emoji: its picture, an editable name and a way to drop it.
- * Memoised on primitive props, so with stable handlers a keystroke in one row of hundreds re-renders that row.
- */
 export const PendingEmojiItem = memo(function PendingEmojiItem({
   rowKey,
   source,
@@ -122,7 +114,6 @@ export const PendingEmojiItem = memo(function PendingEmojiItem({
   onRemove,
 }: {
   rowKey: string
-  /** What the image is called where it came from; names the row's controls. */
   source: string
   image: TileImage
   name: string

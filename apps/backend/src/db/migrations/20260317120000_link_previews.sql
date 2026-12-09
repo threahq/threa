@@ -1,5 +1,3 @@
--- Link previews: cached metadata for URLs found in messages
--- Supports website, PDF, and image content types
 
 CREATE TABLE IF NOT EXISTS link_previews (
     id TEXT PRIMARY KEY,
@@ -23,7 +21,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS link_previews_workspace_normalized_url
 CREATE INDEX IF NOT EXISTS link_previews_status
     ON link_previews (status) WHERE status = 'pending';
 
--- Junction: which previews appear in which messages
 CREATE TABLE IF NOT EXISTS message_link_previews (
     workspace_id TEXT NOT NULL,
     message_id TEXT NOT NULL,
@@ -35,7 +32,6 @@ CREATE TABLE IF NOT EXISTS message_link_previews (
 CREATE INDEX IF NOT EXISTS message_link_previews_workspace_message
     ON message_link_previews (workspace_id, message_id);
 
--- Per-user dismissals of link previews
 CREATE TABLE IF NOT EXISTS user_link_preview_dismissals (
     workspace_id TEXT NOT NULL,
     user_id TEXT NOT NULL,

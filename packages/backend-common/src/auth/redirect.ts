@@ -13,9 +13,6 @@ function sanitizeRedirectTarget(target: string | undefined): string {
     return SAFE_REDIRECT_FALLBACK
   }
 
-  // Relative-path only policy:
-  // - must start with /
-  // - must not start with // (protocol-relative external redirect)
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
     return SAFE_REDIRECT_FALLBACK
   }

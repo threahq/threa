@@ -14,14 +14,6 @@ interface AuthProviderProps {
   children: ReactNode
 }
 
-/**
- * Backoffice auth provider.
- *
- * Fetches `/api/backoffice/me` to determine both authentication state AND
- * platform-admin authorisation in a single call. Unlike the main frontend,
- * there's no IndexedDB cleanup or push subscription teardown on logout —
- * the backoffice is a thin server-state UI.
- */
 export function AuthProvider({ children }: AuthProviderProps) {
   const [state, setState] = useState<AuthState>({
     user: null,
@@ -34,7 +26,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const user = await api.get<BackofficeUser>("/api/backoffice/me")
       setState({ user, loading: false, error: null })
     } catch (err) {
-      // 401 = unauthenticated → render the login screen
       if (ApiError.isApiError(err) && err.status === 401) {
         setState({ user: null, loading: false, error: null })
         return

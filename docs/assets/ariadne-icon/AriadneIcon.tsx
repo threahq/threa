@@ -67,6 +67,17 @@ const RIPPLE_STROKE_MAP: Record<AriadneIconSize, number> = {
   "2xl": 1,
 }
 
+const PIXEL_STROKES = [
+  { maxSize: 20, stroke: 6, ripple: 4 },
+  { maxSize: 30, stroke: 5, ripple: 3 },
+  { maxSize: 40, stroke: 4, ripple: 2.5 },
+  { maxSize: 56, stroke: 3, ripple: 2 },
+]
+
+function pixelStrokes(size: number): { stroke: number; ripple: number } {
+  return PIXEL_STROKES.find(({ maxSize }) => size <= maxSize) ?? { stroke: 2.5, ripple: 1.5 }
+}
+
 const COLORS = {
   dark: {
     stroke: "#C8A055",
@@ -101,30 +112,10 @@ export const AriadneIcon: FC<AriadneIconProps> = ({
 }) => {
   const sizeKey = typeof size === "string" ? size : "md"
   const pixelSize = typeof size === "number" ? size : SIZE_MAP[sizeKey]
-  const strokeWidth =
+  const { stroke: strokeWidth, ripple: rippleStrokeWidth } =
     typeof size === "number"
-      ? size <= 20
-        ? 6
-        : size <= 30
-          ? 5
-          : size <= 40
-            ? 4
-            : size <= 56
-              ? 3
-              : 2.5
-      : STROKE_WIDTH_MAP[sizeKey]
-  const rippleStrokeWidth =
-    typeof size === "number"
-      ? size <= 20
-        ? 4
-        : size <= 30
-          ? 3
-          : size <= 40
-            ? 2.5
-            : size <= 56
-              ? 2
-              : 1.5
-      : RIPPLE_STROKE_MAP[sizeKey]
+      ? pixelStrokes(size)
+      : { stroke: STROKE_WIDTH_MAP[sizeKey], ripple: RIPPLE_STROKE_MAP[sizeKey] }
 
   const colors = COLORS[variant]
 

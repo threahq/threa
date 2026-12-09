@@ -26,15 +26,6 @@ interface SectionPickerProps {
   onOpenChange: (open: boolean) => void
 }
 
-/**
- * File a single stream into a custom sidebar section — the picker behind the
- * "Add to section…" action (a dialog on desktop, a bottom drawer on mobile, via
- * ResponsiveDialog). Membership is exclusive: picking a section moves the stream
- * there and out of any other; picking the section it's already in removes it.
- * A stream filed here shows only in that section, trumping its smart/label
- * placement. New sections can be created inline and the stream filed into the
- * fresh one in a single step.
- */
 export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: SectionPickerProps) {
   const { config, setConfig } = useSidebarConfig(workspaceId)
   const sections = customSections(config)
@@ -105,7 +96,6 @@ export function SectionPicker({ workspaceId, streamId, open, onOpenChange }: Sec
               maxLength={MAX_CUSTOM_SECTION_NAME_LENGTH}
               placeholder="New section name…"
               aria-label="New section name"
-              // text-base keeps the font ≥16px so iOS doesn't zoom on focus.
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             />
             <Button type="button" size="sm" variant="outline" onClick={createAndFile} disabled={!newName.trim()}>

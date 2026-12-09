@@ -23,8 +23,6 @@ function toolNames(exaApiKey?: string, allowedCategories?: ToolPrivacyCategory[]
 
 describe("buildEnclaveTools", () => {
   it("builds no tools when the policy forbids web (every enclave tool is web egress)", () => {
-    // Empty policy → no tools at all; a workspace-only policy → still no tools,
-    // since the enclave has no workspace tools to offer yet.
     expect(toolNames("exa-test", [])).toEqual([])
     expect(toolNames("exa-test", ["workspace"])).toEqual([])
   })

@@ -7,29 +7,12 @@ import {
   isSafeShortcutBinding,
 } from "@/lib/keyboard-shortcuts"
 
-/** Returning false leaves the key to whatever else would take it. */
 type ShortcutHandlers = Partial<Record<string, (event: KeyboardEvent) => boolean | void>>
 
-/**
- * Register keyboard shortcut handlers, honoring user preferences for custom
- * key bindings.
- *
- * @param handlers - Map of action IDs to handler functions
- *
- * @example
- * ```tsx
- * useKeyboardShortcuts({
- *   openQuickSwitcher: () => setSwitcherOpen(true),
- *   openSearch: () => openSwitcher("search"),
- *   openCommands: () => openSwitcher("command"),
- * })
- * ```
- */
 export function useKeyboardShortcuts(handlers: ShortcutHandlers, enabled = true) {
   const { preferences } = usePreferences()
   const customBindings = preferences?.keyboardShortcuts ?? {}
 
-  // Use ref to avoid stale closure in event handler
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
 
@@ -45,7 +28,6 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers, enabled = true)
         const binding = getEffectiveKeyBinding(action.id, customBindings)
         if (!binding || !isSafeShortcutBinding(binding)) continue
 
-        // Skip non-global shortcuts when focus is in an input
         if (isInput && !action.global) continue
 
         if (matchesKeyBinding(event, binding)) {

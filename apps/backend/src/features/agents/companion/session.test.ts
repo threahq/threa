@@ -1,3 +1,4 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import { APICallError } from "ai"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
@@ -6,7 +7,7 @@ import * as dbModule from "../../../db"
 import { OutboxRepository } from "../../../lib/outbox"
 import { StreamEventRepository } from "../../streams"
 import { withCompanionSession } from "./session"
-import { AgentSessionRepository, SessionStatuses, type AgentSession } from "../session-repository"
+import { AgentSessionRepository, type AgentSession } from "../session-repository"
 
 function makeRunningSession(overrides?: Partial<AgentSession>): AgentSession {
   return {
@@ -17,7 +18,7 @@ function makeRunningSession(overrides?: Partial<AgentSession>): AgentSession {
     triggerMessageId: "msg_trigger_1",
     triggerMessageRevision: 2,
     supersedesSessionId: null,
-    status: SessionStatuses.RUNNING,
+    status: AgentSessionStatuses.RUNNING,
     currentStep: 0,
     currentStepType: null,
     serverId: "server_1",
@@ -52,7 +53,7 @@ describe("withCompanionSession", () => {
   it("returns completed when completion commit succeeds even if session is superseded afterwards", async () => {
     const session = makeRunningSession()
     const completedSession = makeRunningSession({
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
       sentMessageIds: ["msg_agent_1"],
       contextMessageIds: [],
       episodeSummary: null,
@@ -71,7 +72,7 @@ describe("withCompanionSession", () => {
     spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
     const findByIdSpy = spyOn(AgentSessionRepository, "findById").mockResolvedValue(
       makeRunningSession({
-        status: SessionStatuses.SUPERSEDED,
+        status: AgentSessionStatuses.SUPERSEDED,
         completedAt: new Date("2026-02-19T12:01:05.000Z"),
       })
     )
@@ -126,7 +127,7 @@ describe("withCompanionSession", () => {
     spyOn(AgentSessionRepository, "completeSession").mockResolvedValue(null)
     const findByIdSpy = spyOn(AgentSessionRepository, "findById").mockResolvedValue(
       makeRunningSession({
-        status: SessionStatuses.SUPERSEDED,
+        status: AgentSessionStatuses.SUPERSEDED,
         completedAt: new Date("2026-02-19T12:01:05.000Z"),
       })
     )
@@ -175,7 +176,7 @@ describe("withCompanionSession", () => {
 
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(
       makeRunningSession({
-        status: SessionStatuses.FAILED,
+        status: AgentSessionStatuses.FAILED,
         completedAt: new Date("2026-02-19T12:01:00.000Z"),
       })
     )
@@ -211,9 +212,9 @@ describe("withCompanionSession", () => {
       {},
       "ws_1",
       "session_1",
-      SessionStatuses.RUNNING,
+      AgentSessionStatuses.RUNNING,
       expect.objectContaining({
-        onlyIfStatusIn: [SessionStatuses.RUNNING, SessionStatuses.PENDING, SessionStatuses.FAILED],
+        onlyIfStatusIn: [AgentSessionStatuses.RUNNING, AgentSessionStatuses.PENDING, AgentSessionStatuses.FAILED],
       })
     )
     expect(insertRunningSpy).not.toHaveBeenCalled()
@@ -223,18 +224,18 @@ describe("withCompanionSession", () => {
 
   async function runFailingSession(
     retryAccounting?: { attempt: number; maxAttempts: number },
-    thrown: unknown = new Error("boom")
+    thrown: unknown = new Error("boom"),
+    steps: Awaited<ReturnType<typeof AgentSessionRepository.findStepsBySession>> = []
   ) {
     const session = makeRunningSession()
     mockTransactions()
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(session)
-    // The catch checks the latest status (not DELETED/SUPERSEDED) before failing.
     const findByIdSpy = spyOn(AgentSessionRepository, "findById").mockResolvedValue(session)
     spyOn(AgentSessionRepository, "updateStatus").mockResolvedValue(
-      makeRunningSession({ status: SessionStatuses.FAILED })
+      makeRunningSession({ status: AgentSessionStatuses.FAILED })
     )
-    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
+    spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue(steps)
     const insertEventSpy = spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_fail" } as any)
     const insertOutboxSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
 
@@ -273,6 +274,16 @@ describe("withCompanionSession", () => {
       })
     )
     expect(insertOutboxSpy).toHaveBeenCalledWith(expect.anything(), "agent_session:interrupted", expect.anything())
+  })
+
+  it("should carry the failed attempt's effects on agent_session:interrupted when a tool wrote before failing", async () => {
+    const effect = { kind: "settings" as const, target: "theme", before: "light", after: "dark" }
+    const { insertEventSpy } = await runFailingSession({ attempt: 0, maxAttempts: 5 }, new Error("boom"), [
+      { effects: [effect] } as any,
+    ])
+
+    const interrupted = insertEventSpy.mock.calls.find(([, event]) => event.eventType === "agent_session:interrupted")
+    expect((interrupted?.[1].payload as { effects?: unknown }).effects).toEqual([effect])
   })
 
   it.each(["STREAM_READ_ONLY", "STREAM_NOT_FOUND"])(
@@ -351,13 +362,6 @@ describe("withCompanionSession", () => {
   })
 })
 
-// The running-session slot is the partial unique index on agent_sessions'
-// workspace and stream WHERE status='running' (INV-20). withCompanionSession
-// keys the session on the *addressed* stream id it is handed — persona-agent
-// passes the thread's own id (or, for a channel mention, the freshly created
-// thread's id), never a re-resolved root. So a channel/scratchpad and a thread
-// beneath it hold distinct slots and run concurrently, while two turns targeting
-// the same thread collide on the index and the second serializes to a no-op.
 describe("per-stream session concurrency (roadmap 3.2)", () => {
   afterEach(() => {
     mock.restore()
@@ -370,7 +374,11 @@ describe("per-stream session concurrency (roadmap 3.2)", () => {
       makeRunningSession({ id: `session_${params.streamId}`, streamId: params.streamId })
     )
     spyOn(AgentSessionRepository, "completeSession").mockImplementation(async (_db, _workspaceId, id) =>
-      makeRunningSession({ id, status: SessionStatuses.COMPLETED, completedAt: new Date("2026-02-19T12:01:00.000Z") })
+      makeRunningSession({
+        id,
+        status: AgentSessionStatuses.COMPLETED,
+        completedAt: new Date("2026-02-19T12:01:00.000Z"),
+      })
     )
     spyOn(AgentSessionRepository, "findStepsBySession").mockResolvedValue([])
     spyOn(StreamEventRepository, "insert").mockResolvedValue({} as any)
@@ -421,9 +429,6 @@ describe("per-stream session concurrency (roadmap 3.2)", () => {
 
   it("serializes a second turn in the same stream: the running-index conflict (null insert) skips instead of running a duplicate", async () => {
     mockTransactions()
-    // No prior session for this trigger message, but a concurrent turn already
-    // holds the thread's running slot, so INSERT ... ON CONFLICT DO NOTHING
-    // returns no row.
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue(null)
     const eventSpy = spyOn(StreamEventRepository, "insert").mockResolvedValue({} as any)

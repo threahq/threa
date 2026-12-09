@@ -35,11 +35,7 @@ function mountModal({ initialPath = "/w/ws_1/s/current" }: { initialPath?: strin
 }
 
 beforeEach(() => {
-  // Default to desktop unless a test overrides — keeps the picker-rendering
-  // tests pinned to one surface so cmdk-item assertions are stable.
   vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
-  // No unread state in these picker tests; the modal reads counts/mute from
-  // here for urgency-based sorting and would otherwise hit Dexie on mount.
   vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue(
     undefined as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUnreadState>
   )
@@ -136,10 +132,6 @@ describe("ShareMessageModal — picker filtering", () => {
 
     mountModal()
 
-    // Items render inside aria-hidden Radix subtrees (portal + scroll-lock),
-    // so the ARIA-aware queries miss them. `data-value` is set per item by
-    // cmdk and reflects our `value={stream.id}` — query by attribute and
-    // assert on textContent instead.
     const items = document.querySelectorAll<HTMLElement>("[cmdk-item][data-value]")
     const visibleStreamIds = Array.from(items).map((el) => el.getAttribute("data-value"))
     expect(visibleStreamIds).toContain("ch_pub")
@@ -149,7 +141,6 @@ describe("ShareMessageModal — picker filtering", () => {
     expect(visibleStreamIds).not.toContain("ch_priv_outsider")
     expect(visibleStreamIds).not.toContain("ch_archived")
     expect(visibleStreamIds).not.toContain("thread_a")
-    // Channel labels surface the slug-prefixed name; scratchpad uses displayName.
     expect(items[0].textContent).toContain("#general")
     const scratchItem = Array.from(items).find((el) => el.getAttribute("data-value") === "scratch_self")
     expect(scratchItem?.textContent).toContain("Notes")
@@ -225,12 +216,10 @@ describe("ShareMessageModal — E2E source confirms before decrypt-to-public", (
       </MemoryRouter>
     )
 
-    // Picking a target does NOT immediately queue — a confirmation appears first.
     fireEvent.click(document.querySelector<HTMLElement>('[cmdk-item][data-value="ch_target"]')!)
     expect(queuePlaintext).not.toHaveBeenCalled()
     expect(queuePointer).not.toHaveBeenCalled()
 
-    // Confirm → the decrypted plaintext is queued as a public share, never a pointer.
     const confirm = [...document.querySelectorAll("button")].find((b) => /Share & decrypt/i.test(b.textContent ?? ""))
     expect(confirm).toBeTruthy()
     fireEvent.click(confirm!)

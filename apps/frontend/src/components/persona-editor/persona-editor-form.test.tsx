@@ -82,17 +82,14 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     const user = userEvent.setup()
     renderForm()
 
-    // Editable fields present.
     expect(screen.getByText("Model")).toBeInTheDocument()
     expect(screen.getByText("Tone")).toBeInTheDocument()
     expect(screen.getByText("Brevity")).toBeInTheDocument()
     expect(screen.getByText("Tools")).toBeInTheDocument()
 
-    // Locked identity/prompt inputs are absent.
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Persona system prompt editor")).not.toBeInTheDocument()
 
-    // The system prompt is shown read-only inside a disclosure.
     await user.click(screen.getByRole("button", { name: /System prompt/ }))
     expect(await screen.findByText("You are Ariadne.")).toBeInTheDocument()
   })
@@ -123,7 +120,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     const user = userEvent.setup()
     renderForm()
 
-    // Toggle a tool off — the only thing that changed.
     await user.click(screen.getByRole("checkbox", { name: "Web search" }))
     await user.click(screen.getByRole("button", { name: "Save" }))
 
@@ -141,7 +137,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
       .mockResolvedValue({ persona: { id: "persona_system_ariadne" } as never, updatedAt: "2026-07-11T03:00:00Z" })
     const { rerenderWith } = renderForm()
 
-    // Initially the model trigger shows the default.
     expect(screen.getByText("Claude Sonnet 4.6")).toBeInTheDocument()
 
     rerenderWith(
@@ -152,7 +147,6 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
       })
     )
 
-    // Pristine form adopts their model; Save stays disabled and never fires.
     await waitFor(() =>
       expect(within(screen.getByRole("combobox", { name: "Model" })).getByText("Claude Opus 4.8")).toBeInTheDocument()
     )

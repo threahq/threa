@@ -1,21 +1,10 @@
-# Publish one package to npm from its built dist/. A choice names a directory
-# under extensions/, or under packages/ when extensions/ has none.
-#
-# Auth is npm trusted publishing (OIDC): no token in secrets. Each package on
-# npmjs.com lists this repository + this workflow file as a trusted publisher;
-# `id-token: write` lets npm mint the short-lived credential and attach
-# provenance. Run it from the Actions tab with the package name and the version
-# already committed in its package.json. Order for a new version set:
-# bot-runtime-client, then remote-session and harness-client, then threa-bot,
-# hermes-remote, claude-code-remote, pi-remote and t3code-remote (each depends on
-# the ones before it by caret range). cli bundles what it uses and can go any time.
 name: Publish npm package
 
 on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package to publish
+        description: "Package to publish at the version committed in its package.json. Order: bot-runtime-client, then remote-session and harness-client, then the rest; cli any time"
         required: true
         type: choice
         options:
@@ -49,13 +38,12 @@ jobs:
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
 
-      # npm >= 11.5.1 is required for trusted publishing.
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Update npm
+      - name: Update npm (trusted publishing needs 11.5.1+)
         run: npm install -g npm@latest && npm --version
 
       - name: Resolve package directory
@@ -77,7 +65,6 @@ jobs:
 
       - name: Test
         run: |
-          # pi-remote has no typecheck yet (#1153).
           if [ "$(node -p "require('./$PKG_DIR/package.json').scripts.typecheck ?? ''")" != "" ]; then
             bun run --cwd $PKG_DIR typecheck
           fi
@@ -98,8 +85,6 @@ jobs:
             exit 1
           fi
 
-      # npm does not check that a dependency version exists at publish time; a
-      # package published before its sibling would install for nobody.
       - name: Require sibling packages on npm
         if: ${{ !inputs.dry_run }}
         run: |
@@ -119,6 +104,6 @@ jobs:
             }
           '
 
-      - name: Publish
+      - name: Publish via npm trusted publishing (OIDC, no token)
         if: ${{ !inputs.dry_run }}
         run: npm publish $PKG_DIR/dist --access public --provenance

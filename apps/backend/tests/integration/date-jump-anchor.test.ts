@@ -39,7 +39,6 @@ describe("EventService.listEventsAroundDate anchor", () => {
     })
     streamId = channel.id
 
-    // Messages on Mar 1, Mar 3 and Mar 5.
     for (const day of [0, 2, 4]) {
       const message = await eventService.createMessage({
         workspaceId: wsId,

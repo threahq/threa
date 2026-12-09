@@ -54,12 +54,9 @@ function mountTab(suggestions: SavedSuggestionView[], serviceOverrides = {}) {
 }
 
 beforeEach(() => {
-  // SavedSuggestionItem resolves the stream label via the workspace caches.
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
-  // RelativeTime (rendered in the row footer) reads timezone/locale from the
-  // preferences context.
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
     preferences: { timezone: "UTC", locale: "en-US" },
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)

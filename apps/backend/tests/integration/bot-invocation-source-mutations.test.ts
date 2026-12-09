@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { seedBotRuntimeFixture, testContentJson, type BotRuntimeFixture } from "./setup"
+import { seedBotRuntimeFixture, testContentJson, withTransaction, type BotRuntimeFixture } from "./setup"
 import { AgentSessionRepository } from "../../src/features/agents"
 import { BotInvocationRepository, BotRuntimeService, buildEditedSourcePrompt } from "../../src/features/bot-runtimes"
 import { MessageRepository, MessageVersionRepository } from "../../src/features/messaging"
@@ -66,25 +66,27 @@ describe("bot invocation canonical source mutations", () => {
     let requiredCapability: "mentionable" | "session-control" | "active-scratchpad" = "active-scratchpad"
     if (trigger === "mention") requiredCapability = "mentionable"
     if (trigger === "session-control") requiredCapability = "session-control"
-    return BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: workspace,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId,
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId,
-      trigger,
-      requiredCapability,
-      promptMarkdown: "cached",
-      sourceMessageRevision: revision,
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    return withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: workspace,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId,
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId,
+        trigger,
+        requiredCapability,
+        promptMarkdown: "cached",
+        sourceMessageRevision: revision,
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
   }
 
   test("an edit reconciles the routed row and leaves the session-control row alone; deletion cancels both", async () => {
@@ -206,11 +208,13 @@ describe("bot invocation canonical source mutations", () => {
       [claimed!.id, 5]
     )
     expect(
-      await BotInvocationRepository.parkExhausted(pool, {
-        workspaceId: workspace,
-        botId: bot,
-        maxAttempts: 5,
-      })
+      await withTransaction(pool, (client) =>
+        BotInvocationRepository.parkExhausted(client, {
+          workspaceId: workspace,
+          botId: bot,
+          maxAttempts: 5,
+        })
+      )
     ).toEqual([])
 
     await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: message.id })
@@ -322,11 +326,13 @@ describe("bot invocation canonical source mutations", () => {
         "parking after"
       )
       let parkingSettled = false
-      const parking = BotInvocationRepository.parkExhausted(pool, {
-        workspaceId: workspace,
-        botId: bot,
-        maxAttempts: 5,
-      }).finally(() => {
+      const parking = withTransaction(pool, (client) =>
+        BotInvocationRepository.parkExhausted(client, {
+          workspaceId: workspace,
+          botId: bot,
+          maxAttempts: 5,
+        })
+      ).finally(() => {
         parkingSettled = true
       })
       await new Promise((resolve) => setTimeout(resolve, 50))

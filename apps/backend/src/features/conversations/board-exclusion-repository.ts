@@ -1,19 +1,12 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
-/** A hidden conversation for the bootstrap read. */
 export interface HiddenConversation {
   conversationId: string
   hiddenAt: Date
 }
 
-/**
- * Per-viewer board exclusions: hidden conversation cards and muted streams
- *. Every write is a race-safe upsert/delete
- * (INV-20); reads are single-query, so callers pass `pool` (INV-30).
- */
 export const BoardExclusionRepository = {
-  /** Hide (or re-hide) a conversation for a viewer. Returns the snooze watermark. */
   async hideConversation(
     db: Querier,
     params: { workspaceId: string; conversationId: string; userId: string }

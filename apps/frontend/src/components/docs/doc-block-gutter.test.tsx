@@ -45,7 +45,6 @@ function Harness({ threads, canComment }: { threads: DocBlockThreads; canComment
   )
 }
 
-/** Lays the blocks out 30px apart, 20px tall, as the browser would, then lets the gutter re-measure. */
 function layOutBlocks() {
   const editor = currentEditor!
   editor.state.doc.forEach((_node, offset, index) => {

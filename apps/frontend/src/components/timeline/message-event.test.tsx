@@ -43,7 +43,6 @@ import type { EmojiEntry, StreamEvent } from "@threahq/types"
 import type { JSONContent } from "@threahq/types"
 import { toast } from "sonner"
 
-// Configurable mock state for usePendingMessages — tests can override per-describe
 let mockGetStatus: (id: string) => string | null = () => null
 const mockRetryMessage = vi.fn()
 const mockMarkEditing = vi.fn()
@@ -65,10 +64,6 @@ const createMessageEvent = (messageId: string, contentMarkdown: string): StreamE
 
 let queryClient: QueryClient
 
-// Minimal SavedService shim — the tests don't exercise save/reminder flows,
-// they just need the context lookup to succeed. `useLiveQuery` over
-// fake-indexeddb returns null for an empty savedMessages store, which is
-// exactly the "not saved" state these tests expect.
 const noopSavedService: SavedService = {
   list: vi.fn().mockResolvedValue({ saved: [], nextCursor: null }),
   create: vi.fn().mockResolvedValue({}),
@@ -89,7 +84,6 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 }
 
 function installDefaultSpies() {
-  // RichEditor is a forwardRef object — use the "get" accessor to swap the export.
   spyOnExport(editorModule, "RichEditor").mockReturnValue((() => null) as unknown as typeof editorModule.RichEditor)
   vi.spyOn(editorModule, "DocumentEditorModal").mockImplementation(
     (() => null) as unknown as typeof editorModule.DocumentEditorModal
@@ -171,7 +165,7 @@ function installDefaultSpies() {
 beforeEach(() => {
   vi.restoreAllMocks()
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  mockGetStatus = () => null // default: sent/confirmed message
+  mockGetStatus = () => null
   mockRetryMessage.mockReset()
   mockMarkEditing.mockReset()
   mockDeleteMessage.mockReset()
@@ -235,8 +229,6 @@ describe("MessageEvent", () => {
     })
 
     it("withholds the action while the row still carries its client id", () => {
-      // The send queue clears the pending status once the POST succeeds; until
-      // the server echo swaps the ids in, the row is stored under its client id.
       const event: StreamEvent = { ...createMessageEvent("temp_abc", "Just sent"), id: "temp_abc" }
 
       render(<MessageEvent event={event} workspaceId={workspaceId} streamId={streamId} />, { wrapper: Wrapper })
@@ -293,12 +285,7 @@ describe("MessageEvent", () => {
   })
 
   describe("ArrowUp edit-last-message trigger", () => {
-    beforeAll(() => {
-      // Nothing — per-test beforeEach installs default spies; these tests
-      // override the RichEditor to an interactive textarea and re-install
-      // prosemirror impls because the suite-level beforeEach restoreAllMocks
-      // clears them.
-    })
+    beforeAll(() => {})
 
     afterAll(() => {
       vi.restoreAllMocks()
@@ -323,9 +310,7 @@ describe("MessageEvent", () => {
           onChange={(e) => {
             try {
               onChange(JSON.parse(e.target.value))
-            } catch {
-              /* ignore */
-            }
+            } catch {}
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -527,11 +512,6 @@ describe("MessageEvent", () => {
   })
 })
 
-/**
- * The delegated-model badge as the timeline actually mounts it: the window test
- * lives in `EventItem`, so ctx → EventItem → MessageEvent is the layer that
- * proves both the gate and the window the thread resolved.
- */
 describe("delegated-model badge in a subagent thread", () => {
   const workspaceId = "ws_123"
   const streamId = "stream_thread"
@@ -589,7 +569,6 @@ describe("delegated-model badge in a subagent thread", () => {
   })
 
   it("badges again once a requeue reopens the window", () => {
-    // Reading "the latest TERMINAL patch" would leave this message unbadged for good.
     const run = resolveSubagentThreadRun({
       card: CARD,
       orderedPatches: [
@@ -622,8 +601,6 @@ describe("row-tree read fan-out", () => {
   })
 
   it("a fifty-row window opens one users read, not fifty", async () => {
-    // The real lookup, not the suite's stub: this test is about what the row
-    // tree reads from IDB.
     vi.spyOn(hooksModule, "useActors").mockRestore()
     const where = vi.spyOn(workspaceUsersTable(), "where")
 
@@ -714,8 +691,6 @@ describe("MessageEvent stream-row reads", () => {
     )
     await screen.findAllByText("row 0")
 
-    // Stream-derived output, so a hook that resolved nothing fails this test on
-    // correctness rather than passing it on a vacuous zero read count.
     expect(await screen.findByTestId("stream-row-probe")).toHaveTextContent("Seeded Channel")
     expect(get).not.toHaveBeenCalled()
   })
@@ -780,8 +755,6 @@ describe("MessageEvent stream-row reads", () => {
       wrapper: Wrapper,
     })
 
-    // Row absent from the registry AND from IDB: the only correct answer is
-    // "hold" — a decrypt against the bare stream id caches its failure forever.
     await waitFor(() => expect(container.querySelector('[aria-hidden="true"]')).toBeInTheDocument())
     expect(container.querySelector(".message-item")).not.toBeInTheDocument()
     expect(requestDecryption).not.toHaveBeenCalled()

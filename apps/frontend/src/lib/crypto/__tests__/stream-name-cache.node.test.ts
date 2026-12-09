@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   applyDecryptedNameOverlay,
@@ -8,12 +9,12 @@ import {
 } from "../stream-name-cache"
 import * as messageEnvelope from "../message-envelope"
 
-const STUB_OPTS = {
+const STUB_OPTS = decryptOpts({
   privateKey: {} as CryptoKey,
   recipientKeyId: "e2ek_alice",
   workspaceId: "ws_1",
   streamId: "stream_1",
-}
+})
 
 const PAYLOAD = { ciphertext: "ct_1", envelope: { v: 2 } }
 const KEY = streamNameCacheKey("ws_1", "stream_1", "ct_1")
@@ -66,10 +67,8 @@ describe("stream-name-cache", () => {
     )
     const pending = requestStreamName(KEY, PAYLOAD, STUB_OPTS)
 
-    // Session locks (or account switches) while the decrypt is still in flight.
     clearStreamNameCache()
 
-    // The decrypt now resolves — its plaintext must NOT be written back.
     resolveOpen("Top Secret")
     await pending
     expect(getCachedStreamName(KEY)).toBeNull()
@@ -97,7 +96,6 @@ describe("applyDecryptedNameOverlay", () => {
 
     const [overlaid] = applyDecryptedNameOverlay("ws_1", [sealedRow])
     expect(overlaid.displayName).toBe("Budget 2026")
-    // The input row is not mutated — only a fresh copy carries the plaintext.
     expect(sealedRow.displayName).toBe("New scratchpad")
   })
 })

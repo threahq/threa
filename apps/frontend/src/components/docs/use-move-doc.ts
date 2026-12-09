@@ -65,12 +65,6 @@ function isKnownDescendant(
   return false
 }
 
-/**
- * Move a doc to another host. `pick` previews the access change and moves at once when nobody gains or loses
- * read access; otherwise it holds the move in `pending` until `confirm`. `reset` drops a preview still in flight.
- * The move's response re-homes the doc in the caches, so success says nothing. `canMove` carries the pane's
- * write and archive gates.
- */
 export function useMoveDoc(workspaceId: string, doc: MovableDoc | undefined, canMove: boolean) {
   const queryClient = useQueryClient()
   const currentUserId = useCurrentWorkspaceUserId(workspaceId)
@@ -119,7 +113,6 @@ export function useMoveDoc(workspaceId: string, doc: MovableDoc | undefined, can
     [queryClient, workspaceId, docId]
   )
 
-  /** Resolves true once the doc moved, false when it waits on `confirm`, failed, or was reset meanwhile. */
   const pick = useCallback(
     async (destination: DocMoveDestination): Promise<boolean> => {
       if (!docId) return false
@@ -170,7 +163,6 @@ export function useMoveDoc(workspaceId: string, doc: MovableDoc | undefined, can
 
 export type DocMove = ReturnType<typeof useMoveDoc>
 
-/** "3 people will lose access and 5 will gain it." */
 export function describeAccessChange({ losing, gaining }: DocMovePreviewResponse): string {
   const people = (count: number) => (count === 1 ? "1 person" : `${count} people`)
   if (losing > 0 && gaining > 0) return `${people(losing)} will lose access and ${gaining} will gain it.`

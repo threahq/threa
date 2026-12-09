@@ -42,7 +42,6 @@ interface StreamRow {
   root_stream_id: string | null
   reply_count: number
   last_reply_at: Date | null
-  /** NULL until the stream-message-count backfill has counted a pre-existing stream. */
   message_count: number | null
   message_count_revision: number
   companion_mode: string
@@ -55,31 +54,12 @@ interface StreamRow {
   updated_at: Date
   archived_at: Date | null
   disconnected_at: Date | null
-  /**
-   * Optional columns from a LEFT JOIN against `e2e_streams`. Only the
-   * `findById` family pulls them; bare `streams`-only queries leave the
-   * fields undefined and `mapRowToStream` omits them on the result.
-   */
   e2e_owner_user_key_id?: string | null
   e2e_actors?: { kind: string; keyId: string | null }[] | null
-  /** Sealed display name (E2E streams only) — BYTEA + JSONB framing, both NULL until first rename. */
   e2e_name_ciphertext?: Buffer | null
   e2e_name_envelope?: unknown | null
 }
 
-/**
- * Shared row shape returned by both `findThreadSummaries` (batch) and
- * `findThreadSummaryByParentMessage` (single-parent). Both SELECT the same
- * column set with the same aliases so `threadSummaryFromRow` can map either
- * to a `ThreadSummary` without branching. A parity test in the integration
- * suite asserts the two entry points return identical `ThreadSummary`
- * objects for the same parent — drift in either query's SELECT fails it.
- *
- * `participant_ids` / `participant_types` are positionally aligned arrays:
- * `participant_ids[i]` has type `participant_types[i]`. Postgres doesn't
- * have a first-class tuple-of-records array for `ARRAY_AGG`, so we ship
- * the two aligned arrays and zip them in `threadSummaryFromRow`.
- */
 interface ThreadSummaryRow {
   anchor_id: string
   latest_message_id: string
@@ -93,10 +73,6 @@ interface ThreadSummaryRow {
 }
 
 function threadSummaryFromRow(row: ThreadSummaryRow): ThreadSummary {
-  // Zip the aligned participant_ids / participant_types into a single
-  // structured array. Any length mismatch would indicate a query bug — they
-  // come from the same ARRAY_AGG ORDER BY in one row per parent, so in
-  // practice they always match; guard defensively.
   const participants = row.participant_ids.map((id, i) => ({
     id,
     type: (row.participant_types[i] ?? "user") as AuthorType,
@@ -127,60 +103,24 @@ export interface Stream {
   descriptionJson: ThreaDocument | null
   visibility: Visibility
   parentStreamId: string | null
-  /**
-   * Canonical id of the timeline item this thread anchors on (`msg_…` / `event_…`),
-   * or null on non-thread streams. The one anchor track.
-   */
   parentAnchorId: string | null
   rootStreamId: string | null
-  /** Live reply count on a thread stream (0 for non-threads). */
   replyCount: number
-  /** Timestamp of the thread's most recent non-deleted reply, or null. */
   lastReplyAt: Date | null
-  /** All-time live-message count; absent until the backfill counts a pre-existing stream. */
   messageCount?: number
   messageCountRevision?: number
   companionMode: CompanionMode
   companionPersonaId: string | null
-  /**
-   * System purpose of the stream (`StreamPurposes`) or `null` for an ordinary
-   * stream. `mapRowToStream` always sets it from the nullable column, so it is
-   * present on every stream read from the DB; optional only so test fixtures
-   * that predate it still typecheck. Readers treat an absent value as `null`.
-   */
   purpose?: StreamPurpose | null
-  /**
-   * GAM memory automation gate. `mapRowToStream` always sets it from the
-   * `NOT NULL DEFAULT 'auto'` column, so it is present on every stream read
-   * from the DB; optional only so test fixtures that predate it still typecheck.
-   * Readers treat an absent value as `"auto"`.
-   */
   memoryMode?: MemoryMode
-  /**
-   * The host workspace a partner's copy of a shared channel, or a thread in it,
-   * was copied from; null on an ordinary stream.
-   */
   originWorkspaceId: string | null
   createdBy: string
   createdAt: Date
   updatedAt: Date
   archivedAt: Date | null
-  /** When the share behind a partner's copy ended; the copy is read-only until it comes back. */
   disconnectedAt: Date | null
-  /**
-   * End-to-end encryption metadata, populated by callers that LEFT JOIN
-   * `e2e_streams`. Optional so existing read paths and test fixtures
-   * stay untouched; the create handler and stream bootstrap explicitly
-   * populate them.
-   */
   e2eEnabled?: boolean
   e2eOwnerKeyId?: string | null
-  /**
-   * Non-human actors the owner has invited into the encrypted stream. Drives
-   * the frontend's SSK-wrap recipient set — an "enclave" actor means wrap the
-   * SSK to every live EIK so Ariadne can decrypt. Populated by the same query
-   * that sets `e2eOwnerKeyId`; an empty array is an E2E stream with no agents.
-   */
   e2eActors?: E2eActor[]
 }
 
@@ -196,13 +136,11 @@ export interface InsertStreamParams {
   descriptionJson?: ThreaDocument | null
   visibility?: Visibility
   parentStreamId?: string
-  /** Canonical anchor id (`msg_…` / `event_…`) for a thread. */
   parentAnchorId?: string
   rootStreamId?: string
   companionMode?: CompanionMode
   companionPersonaId?: string
   memoryMode?: MemoryMode
-  /** System-purpose marker (`StreamPurposes`); omit/null for an ordinary stream. */
   purpose?: StreamPurpose | null
   originWorkspaceId?: string | null
   uniquenessKey?: string
@@ -220,15 +158,13 @@ export interface UpdateStreamParams {
   archivedAt?: Date | null
 }
 
-/** Preview of the last message in a stream for sidebar display */
 export interface LastMessagePreview {
   authorId: string
   authorType: AuthorType
-  content: any // ProseMirror JSONContent
+  content: any
   createdAt: Date
 }
 
-/** Stream with optional last message preview, for sidebar listing */
 export interface StreamWithPreview extends Stream {
   lastMessagePreview: LastMessagePreview | null
 }
@@ -270,25 +206,20 @@ function mapRowToStream(row: StreamRow): Stream {
     updatedAt: row.updated_at,
     archivedAt: row.archived_at,
     disconnectedAt: row.disconnected_at,
-    // Only expose the E2E fields when the query opted into the JOIN —
-    // a bare `streams` SELECT leaves them as `undefined` so plaintext
-    // callers don't have to special-case the placeholder.
     ...(e2eOwnerKeyId !== undefined && {
       e2eEnabled: true,
       e2eOwnerKeyId,
       e2eActors: (row.e2e_actors ?? []) as E2eActor[],
-      // Sealed name travels base64 on the wire; both are null until first rename.
       sealedNameCiphertext: row.e2e_name_ciphertext ? row.e2e_name_ciphertext.toString("base64") : null,
       sealedNameEnvelope: row.e2e_name_envelope ?? null,
     }),
   }
 }
 
-/** Row type for stream with last message preview (from CTE query) */
 interface StreamWithPreviewRow extends StreamRow {
   last_message_author_id: string | null
   last_message_author_type: string | null
-  last_message_content: any | null // ProseMirror JSONContent
+  last_message_content: any | null
   last_message_at: Date | null
 }
 
@@ -317,9 +248,6 @@ const SELECT_FIELDS = `
   created_by, created_at, updated_at, archived_at, disconnected_at
 `
 
-// SELECT list for queries that need the E2E flag inline. The LEFT JOIN keeps
-// plaintext rows visible (the `e2e_owner_user_key_id` projection is just
-// NULL for them) so callers don't have to branch on stream type.
 const SELECT_FIELDS_WITH_E2E = `
   s.id, s.workspace_id, s.type, s.display_name, s.display_name_source, s.display_name_revision, s.display_name_updated_by_user_id, s.slug, s.description, s.description_json, s.visibility,
   s.parent_stream_id, s.parent_anchor_id, s.root_stream_id, s.reply_count, s.last_reply_at, s.message_count, s.message_count_revision,
@@ -346,12 +274,10 @@ interface MessageCountRow {
   message_count_revision: number
 }
 
-/** A stream's new all-time message count plus what routing its event needs. */
 export interface MessageCountChange {
   streamId: string
   workspaceId: string
   rootStreamId: string | null
-  /** Visibility of the stream that grants access: the root for a thread (INV-62). */
   accessVisibility: Visibility
   messageCount: number
   messageCountRevision: number
@@ -374,21 +300,10 @@ function mapMessageCountRow(row: MessageCountRow | undefined): MessageCountChang
   }
 }
 
-/** `SELECT_FIELDS` qualified with the `s` alias, for queries that correlate on `s`. */
 const SELECT_FIELDS_ALIASED = SELECT_FIELDS.split(",")
   .map((field) => `s.${field.trim()}`)
   .join(", ")
 
-/**
- * Streams with the last message per stream (highest sequence, one
- * `idx_messages_stream_seq` probe per stream), ending at the workspace pin so each
- * list variant appends its own `AND` terms. LEFT JOIN against `e2e_streams` so
- * the workspace bootstrap surfaces the E2E flag inline — without it, cold-loaded
- * sidebar rows have undefined `e2eEnabled` until the per-stream bootstrap fires,
- * which would let the composer briefly treat an existing E2E scratchpad as
- * plaintext (the backend INV-E1 gate would still reject, but the UX shows an
- * unexplained 400).
- */
 function selectStreamsWithPreviewSql(workspaceId: string) {
   return sql`
     SELECT
@@ -418,7 +333,6 @@ function selectStreamsWithPreviewSql(workspaceId: string) {
   `
 }
 
-/** `WITH RECURSIVE subtree`: the doc, then children whose root is still `rootStreamId`. */
 function docSubtreeCte(workspaceId: string, docId: string, rootStreamId: string) {
   return composeSql`WITH RECURSIVE subtree AS (
     SELECT id FROM streams WHERE workspace_id = ${workspaceId} AND id = ${docId}
@@ -428,15 +342,6 @@ function docSubtreeCte(workspaceId: string, docId: string, rootStreamId: string)
   )`
 }
 
-/**
- * System-purpose streams (e.g. a persona-editor test scratchpad) are real,
- * fully-functional streams but not user-facing channels — every workspace
- * stream-list path must exclude them so the workbench never leaks into the
- * sidebar, the Cmd-K archived list, or the public API. The live `stream:created`
- * socket path applies the same exclusion off the payload's `purpose` field
- * (workspace-sync), so client and server agree. Single predicate so the list
- * paths can't drift; `alias` prefixes it for joined queries (`s.purpose`).
- */
 const purposeIsNull = (alias?: string) => `${alias ? `${alias}.` : ""}purpose IS NULL`
 
 export const StreamRepository = {
@@ -447,13 +352,6 @@ export const StreamRepository = {
     return result.rows[0] ? mapRowToStream(result.rows[0]) : null
   },
 
-  /**
-   * Share-locks the stream row so a concurrent archive (an UPDATE of
-   * `archived_at`) cannot commit between this read and the caller's own writes
-   * in the same transaction (INV-20). The archive's consumer only ends links it
-   * can see committed, so an unlocked read lets an attach land an active link
-   * on a scratchpad that is already archived, and nothing later corrects it.
-   */
   async findByIdForShare(db: Querier, workspaceId: string, id: string): Promise<Stream | null> {
     const result = await db.query<StreamRow>(
       sql`SELECT ${sql.raw(SELECT_FIELDS_WITH_E2E)} FROM ${sql.raw(FROM_STREAMS_WITH_E2E)} WHERE s.workspace_id = ${workspaceId} AND s.id = ${id} FOR SHARE OF s`
@@ -491,11 +389,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /**
-   * The subset of `ids` not sealed anywhere up the parent chain. A row's own
-   * `archived_at` is not enough: archiving writes only the target row and its
-   * descendants inherit the state on read. Ids with no `streams` row drop out.
-   */
   async filterEffectivelyActiveIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<string[]> {
     if (ids.length === 0) return []
     const result = await db.query<{ id: string }>(sql`
@@ -508,7 +401,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /** Whether `streamId` is a copy of another workspace's shared channel or one of its threads. */
   async isSharedCopy(db: Querier, workspaceId: string, streamId: string): Promise<boolean> {
     const result = await db.query<{ exists: boolean }>(sql`
       SELECT EXISTS (
@@ -519,19 +411,10 @@ export const StreamRepository = {
     return result.rows[0]?.exists ?? false
   },
 
-  /**
-   * Freezes each partner's copy of a shared channel, threads included, once its
-   * workspace holds no active connection to it, and thaws it when one returns.
-   * Returns the streams that flipped. Runs inside the transaction that wrote the
-   * connection rows.
-   */
   async syncCopiesDisconnected(db: Querier, roots: { workspaceId: string; streamId: string }[]): Promise<Stream[]> {
     if (roots.length === 0) return []
     const workspaceIds = roots.map((r) => r.workspaceId)
     const streamIds = roots.map((r) => r.streamId)
-    // Locked in id order, as writers lock streams, before reading whether the copy is
-    // connected: a concurrent projection of the same copy commits first, so the check
-    // below sees its connection rows.
     await db.query(sql`
       SELECT s.id FROM streams s
       JOIN unnest(${workspaceIds}::text[], ${streamIds}::text[]) AS r(workspace_id, stream_id)
@@ -561,7 +444,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /** The refs that name a shared copy, for callers spanning several workspaces. */
   async findSharedCopyRefs(
     db: Querier,
     refs: { workspaceId: string; streamId: string }[]
@@ -577,12 +459,10 @@ export const StreamRepository = {
     return result.rows.map((row) => ({ workspaceId: row.workspace_id, streamId: row.id }))
   },
 
-  /** Whether `streamId` is archived itself or sealed by an ancestor. */
   async isEffectivelyArchived(db: Querier, workspaceId: string, streamId: string): Promise<boolean> {
     return (await this.filterEffectivelyArchivedIds(db, workspaceId, [streamId])).length > 0
   },
 
-  /** The subset of `ids` that are archived themselves or sealed by an ancestor. */
   async filterEffectivelyArchivedIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<string[]> {
     if (ids.length === 0) return []
     const result = await db.query<{ id: string }>(sql`
@@ -595,12 +475,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * The nearest archived strict ancestor of `streamId` up `parent_stream_id`,
-   * or null when no ancestor is archived. Names the row that seals the stream
-   * so a client can say which one, and tells a cold-loaded deep link the
-   * stream is sealed when the sealing row is not in its cache.
-   */
   async findNearestArchivedAncestor(
     db: Querier,
     workspaceId: string,
@@ -627,14 +501,6 @@ export const StreamRepository = {
     return row ? { streamId: row.id, archivedAt: row.archived_at } : null
   },
 
-  /**
-   * Every stream on the parent chains of `ids`: the ids themselves, each
-   * ancestor up `parent_stream_id`, and each row's `root_stream_id` (INV-62).
-   * Unknown ids contribute nothing. Read without locks so the caller can lock
-   * the whole set in one id-ordered statement. A doc move re-parents and
-   * re-roots rows, so the set can go stale before that lock; a caller that
-   * needs the exact chain rechecks the locked rows (`lockEffectiveStreams`).
-   */
   async listAncestorChainIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<string[]> {
     if (ids.length === 0) return []
     const result = await db.query<{ id: string }>(sql`
@@ -655,7 +521,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /** The nearest DOC on a stream's parent chain, including the stream itself, before its effective root. */
   async findNearestDocAncestor(db: Querier, workspaceId: string, streamId: string): Promise<string | null> {
     const result = await db.query<{ id: string }>(sql`
       WITH RECURSIVE chain AS (
@@ -675,12 +540,6 @@ export const StreamRepository = {
     return result.rows[0]?.id ?? null
   },
 
-  /**
-   * `streamId` plus every stream nested beneath it (any depth), walking down
-   * `parent_stream_id` in one recursive CTE. Used by the thread-split flow to
-   * find the member messages that move with a thread: its own plus any deeper
-   * sub-topic threads. Always includes `streamId` itself.
-   */
   async listSelfAndDescendantIds(db: Querier, workspaceId: string, streamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(sql`
       WITH RECURSIVE subtree AS (
@@ -693,14 +552,10 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * The doc plus every stream below it that reads through `rootStreamId`, the doc's current root. An
-   * aside opened on a section thread is its own root, so it and its threads stay out (INV-62).
-   */
   async listDocSubtreeIds(db: Querier, workspaceId: string, docId: string, rootStreamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- `subtree` is the docSubtreeCte fragment, pinned there
       composeSql`
+      -- threa:cross-workspace cte:subtree -- subtree is the docSubtreeCte fragment, pinned there
       ${docSubtreeCte(workspaceId, docId, rootStreamId)}
       SELECT id FROM subtree
     `
@@ -708,12 +563,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * Re-homes a doc under `parentStreamId` and re-roots the {@link listDocSubtreeIds} subtree on `root`,
-   * copying the root's settings the way creation does (INV-62). A null parent lifts the doc to the top
-   * level: `root` is then the doc itself, which roots on nothing. Threads take `threadCompanion`. Returns
-   * the moved ids.
-   */
   async moveDocSubtree(
     db: Querier,
     params: {
@@ -727,8 +576,8 @@ export const StreamRepository = {
   ): Promise<string[]> {
     const { companionMode, companionPersonaId } = params.threadCompanion
     const result = await db.query<{ id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- `subtree` is the docSubtreeCte fragment, pinned there
       composeSql`
+      -- threa:cross-workspace cte:subtree -- subtree is the docSubtreeCte fragment, pinned there
       ${docSubtreeCte(params.workspaceId, params.docId, params.fromRootStreamId)}
       UPDATE streams s
       SET parent_stream_id = CASE WHEN s.id = ${params.docId} THEN ${params.parentStreamId}::text ELSE s.parent_stream_id END,
@@ -746,7 +595,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /** Every thread under the channel `rootStreamId`, at any depth. */
   async listThreadsByRoot(db: Querier, workspaceId: string, rootStreamId: string): Promise<Stream[]> {
     const result = await db.query<StreamRow>(sql`
       SELECT ${sql.raw(SELECT_FIELDS)} FROM streams
@@ -755,14 +603,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /**
-   * The descendants whose effective archived state flips with `streamId`:
-   * everything below it down `parent_stream_id`, stopping at (and excluding)
-   * any row archived in its own right, since that row seals its subtree
-   * regardless of what happens above it. Routes `stream:archived` /
-   * `stream:unarchived` to the rooms that change and scopes the runtime
-   * session cascade to exactly those streams. Never includes `streamId`.
-   */
   async listArchivalCascadeIds(db: Querier, workspaceId: string, streamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(sql`
       WITH RECURSIVE subtree AS (
@@ -778,10 +618,6 @@ export const StreamRepository = {
     return result.rows.map((row) => row.id)
   },
 
-  /**
-   * List streams by a known set of IDs with optional filtering.
-   * Used by the public API to fetch accessible stream details.
-   */
   async listByIds(
     db: Querier,
     workspaceId: string,
@@ -819,16 +655,12 @@ export const StreamRepository = {
       values.push(pattern)
     }
     if (filters?.cursorCreatedAt && filters?.cursorId) {
-      // Truncated to ms: the cursor's created_at round-trips through a JS Date, the column is µs.
       conditions.push(`(date_trunc('milliseconds', s.created_at), s.id) < ($${paramIndex}, $${paramIndex + 1})`)
       values.push(filters.cursorCreatedAt, filters.cursorId)
       paramIndex += 2
     }
     values.push(limit)
 
-    // Joined on E2E so the public API's stream list reports `e2eEnabled` the
-    // same way `findById` does. Without it a client paging the list would read
-    // every sealed stream as plaintext and send plaintext into it.
     const result = await db.query<StreamRow>(
       `SELECT ${SELECT_FIELDS_WITH_E2E} FROM ${FROM_STREAMS_WITH_E2E}
         WHERE s.workspace_id = $1 AND ${conditions.join(" AND ")}
@@ -839,10 +671,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /**
-   * Find a stream by its slug within a workspace.
-   * Slugs are case-insensitive for matching.
-   */
   async findBySlug(db: Querier, workspaceId: string, slug: string): Promise<Stream | null> {
     const result = await db.query<StreamRow>(
       sql`SELECT ${sql.raw(SELECT_FIELDS)} FROM streams
@@ -852,10 +680,6 @@ export const StreamRepository = {
     return result.rows[0] ? mapRowToStream(result.rows[0]) : null
   },
 
-  /**
-   * Batched slug lookup (INV-56) for the mention/channel resolver. Slugs are
-   * matched case-insensitively, mirroring `findBySlug`.
-   */
   async findBySlugs(db: Querier, workspaceId: string, slugs: string[]): Promise<Stream[]> {
     if (slugs.length === 0) return []
     const lowered = slugs.map((slug) => slug.toLowerCase())
@@ -888,6 +712,7 @@ export const StreamRepository = {
     }
     const { includeActive, includeArchived } = parseArchiveStatusFilter(options?.archiveStatus)
 
+    // eslint-disable-next-line threa/stream-members-is-not-access -- membership, not access: a DM's peers are its members
     const result = await db.query<{ stream_id: string; member_id: string }>(sql`
       WITH dm_members AS (
         SELECT
@@ -997,10 +822,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /**
-   * List streams with last message preview, ordered by most recent activity.
-   * Uses a CTE for efficient fetching of last message per stream.
-   */
   async listWithPreviews(
     db: Querier,
     workspaceId: string,
@@ -1062,15 +883,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStreamWithPreview)
   },
 
-  /**
-   * Streams archived in their own right (threads included) that the viewer
-   * can read, as slim `Stream` rows. Rows sealed only by an ancestor are not
-   * listed: the client derives their state by walking `parentStreamId` into
-   * this index. Access is the INV-62 rule: the viewer reads the stream's
-   * access root (open to them, or they are a member of it). Feeds the bootstrap
-   * `archivedStreams` index so archival survives reloads and the client can
-   * name the ancestor that seals a stream.
-   */
   async listArchivedStreams(db: Querier, workspaceId: string, userId: string): Promise<Stream[]> {
     const selectStreams = sql`SELECT ${sql.raw(SELECT_FIELDS_WITH_E2E)} FROM ${sql.raw(FROM_STREAMS_WITH_E2E)}
       WHERE s.workspace_id = ${workspaceId}`
@@ -1119,10 +931,6 @@ export const StreamRepository = {
     return mapRowToStream(result.rows[0])
   },
 
-  /**
-   * Atomically insert a stream with a uniqueness key or return the existing one.
-   * Works with the partial unique index on (workspace_id, uniqueness_key).
-   */
   async insertOrFindByUniquenessKey(
     db: Querier,
     params: Omit<InsertStreamParams, "originWorkspaceId"> & { uniquenessKey: string }
@@ -1171,13 +979,6 @@ export const StreamRepository = {
     return { stream: existing, created: false }
   },
 
-  /**
-   * Atomically insert a thread or return the existing one.
-   * Uses ON CONFLICT DO NOTHING to handle race conditions where multiple
-   * concurrent requests try to create a thread for the same parent message.
-   *
-   * @returns { stream, created } - The stream and whether it was newly created
-   */
   async insertThreadOrFind(
     db: Querier,
     params: Omit<InsertStreamParams, "originWorkspaceId">
@@ -1328,11 +1129,6 @@ export const StreamRepository = {
     return result.rows.length > 0
   },
 
-  /**
-   * Insert a system stream for a member.
-   * System streams are created atomically with the member in the same transaction,
-   * so no ON CONFLICT handling is needed.
-   */
   async insertSystemStream(
     db: Querier,
     params: { id: string; workspaceId: string; createdBy: string }
@@ -1373,10 +1169,6 @@ export const StreamRepository = {
     return result.rows[0] ? mapRowToStream(result.rows[0]) : null
   },
 
-  /**
-   * Find a thread by its anchor (`msg_…` / `event_…`) within a parent stream.
-   * The canonical find-or-create lookup that `insertThreadOrFind` falls back to.
-   */
   async findByAnchor(
     db: Querier,
     workspaceId: string,
@@ -1393,10 +1185,6 @@ export const StreamRepository = {
     return result.rows[0] ? mapRowToStream(result.rows[0]) : null
   },
 
-  /**
-   * Find threads for a specific set of message IDs within a parent stream.
-   * Returns a map of anchorId -> threadStreamId
-   */
   async findThreadsForMessageIds(
     db: Querier,
     workspaceId: string,
@@ -1429,13 +1217,6 @@ export const StreamRepository = {
   ): Promise<void> {
     if (params.parentMessageIds.length === 0) return
 
-    // Batch moves only reparent threads inside the same root stream; callers
-    // must keep source and destination roots aligned so root_stream_id remains
-    // valid. The `workspace_id` filter is defense-in-depth for INV-8 — even
-    // if a caller ever passes mismatched stream IDs, this UPDATE will refuse
-    // to cross workspace boundaries. Thread-typed: an aside on a moved message
-    // stays with the host its anchor row lives in (its parent is a pointer,
-    // never access — INV-62), so it must not follow the message.
     await db.query(sql`
       UPDATE streams
       SET parent_stream_id = ${params.destinationParentStreamId}, updated_at = NOW()
@@ -1446,26 +1227,15 @@ export const StreamRepository = {
     `)
   },
 
-  /**
-   * Find all threads anchored in a given parent stream, with reply counts read
-   * from the maintained `streams.reply_count` (the thread IS the stream its
-   * replies land in). Returns a map of anchorId -> { threadId, replyCount },
-   * keyed by `parent_anchor_id` so message- and event-anchored threads surface
-   * uniformly.
-   */
   async findThreadsWithReplyCounts(
     db: Querier,
     workspaceId: string,
     parentStreamId: string | string[],
     anchorIds?: string[]
   ): Promise<Map<string, { threadId: string; replyCount: number }>> {
-    // An empty scope matches nothing — skip the round-trip entirely.
     if (anchorIds !== undefined && anchorIds.length === 0) {
       return new Map<string, { threadId: string; replyCount: number }>()
     }
-    // `anchorIds === undefined` keeps the whole-stream behavior; passing a list
-    // scopes the scan to those anchors (bootstrap only needs state for the items
-    // in its window, not every thread in the stream).
     const result = await db.query<{ anchor_id: string; id: string; reply_count: number }>(sql`
       SELECT
         s.parent_anchor_id AS anchor_id,
@@ -1488,13 +1258,6 @@ export const StreamRepository = {
     return map
   },
 
-  /**
-   * Atomically apply a reply-count delta to a thread stream row and refresh its
-   * `last_reply_at` from its own live messages (the source of truth, so a delete
-   * settles the timestamp back correctly). Increment is a race-safe in-place
-   * UPDATE (INV-20); `GREATEST(0, …)` guards underflow. Returns the updated row
-   * (with the post-mutation `replyCount`) for the caller's `thread:updated` emit.
-   */
   async bumpThreadReplyCount(
     db: Querier,
     workspaceId: string,
@@ -1515,13 +1278,6 @@ export const StreamRepository = {
     return result.rows[0] ? mapRowToStream(result.rows[0]) : null
   },
 
-  /**
-   * Apply a live-message delta to a stream's all-time count in place (INV-20:
-   * the row lock serialises concurrent sends). A NULL count stays NULL: the
-   * backfill owns the first count of a pre-existing stream, and the CASE is
-   * there because `GREATEST` ignores NULL and would turn it into 0. Returns the
-   * new count, or null when the stream is missing or not yet counted.
-   */
   async adjustMessageCount(
     db: Querier,
     workspaceId: string,
@@ -1538,13 +1294,6 @@ export const StreamRepository = {
     return mapMessageCountRow(result.rows[0])
   },
 
-  /**
-   * Recount a stream's live messages from source and store the result when it
-   * differs. The caller must already hold the stream's row lock, taken by an
-   * earlier statement, so the count runs on a snapshot that sees every send
-   * committed before the lock was granted. Returns the change, or null when
-   * the stored count was already right.
-   */
   async recountMessages(db: Querier, workspaceId: string, streamId: string): Promise<MessageCountChange | null> {
     const result = await db.query<MessageCountRow>(sql`
       WITH live AS (
@@ -1561,37 +1310,15 @@ export const StreamRepository = {
     return mapMessageCountRow(result.rows[0])
   },
 
-  /**
-   * For each message in `parentStreamId` that has a thread with at least one
-   * non-deleted reply, compute a ThreadSummary: last-reply timestamp, up to
-   * three distinct user participant IDs, and the latest reply's
-   * messageId/actorId/contentMarkdown.
-   *
-   * Returns a map keyed by parent message ID. Messages without replies (or
-   * with only deleted replies) are absent from the map — callers must treat
-   * absence as "no summary."
-   *
-   * Single CTE-based query (INV-56). `contentMarkdown` is emitted raw; callers
-   * rendering it in preview UI strip via `stripMarkdownToInline()` (INV-60).
-   *
-   * Shares its row shape (`ThreadSummaryRow`) and row-to-domain mapping
-   * (`threadSummaryFromRow`) with `findThreadSummaryByParentMessage` so the
-   * two entry points cannot drift on their output shape.
-   */
   async findThreadSummaries(
     db: Querier,
     workspaceId: string,
     parentStreamId: string | string[],
     anchorIds?: string[]
   ): Promise<Map<string, ThreadSummary>> {
-    // An empty scope matches nothing — skip the round-trip entirely.
     if (anchorIds !== undefined && anchorIds.length === 0) {
       return new Map<string, ThreadSummary>()
     }
-    // `anchorIds === undefined` keeps the whole-stream behavior; passing a list
-    // scopes the (potentially large) reply scan to just those anchors so a
-    // bootstrap of a deep stream doesn't summarize every thread it has ever had.
-    // Keyed by `parent_anchor_id` so event-anchored threads surface uniformly.
     const result = await db.query<ThreadSummaryRow>(sql`
       WITH thread_messages AS (
         SELECT
@@ -1660,24 +1387,6 @@ export const StreamRepository = {
     return map
   },
 
-  /**
-   * Compute the thread summary for a single parent message. Returns null when
-   * the parent has no non-deleted replies. Used by the real-time reply-count
-   * path so the frontend can refresh ThreadCard content without waiting for
-   * the next bootstrap.
-   *
-   * Optimized for the single-parent case (direct `parent_anchor_id` filter,
-   * `LIMIT 1` on the latest reply, no per-parent grouping) but produces rows
-   * shaped identically to `findThreadSummaries` so the shared
-   * `threadSummaryFromRow` mapper can construct the domain object. The parity
-   * is covered by a test that asserts both entry points return the same
-   * `ThreadSummary` for a given parent.
-   *
-   * `workspaceId` and `parentStreamId` correlate the leading columns of `idx_streams_thread_anchor_typed
-   * (workspace_id, parent_stream_id, parent_anchor_id)` so this runs as an index seek — it fires
-   * on every reply create/edit/delete via `emitThreadUpdate`, so a per-row streams
-   * scan on the anchor alone would be a hot-path footgun (INV-20 sibling concern).
-   */
   async findThreadSummaryByParentMessage(
     db: Querier,
     workspaceId: string,
@@ -1738,14 +1447,6 @@ export const StreamRepository = {
     return threadSummaryFromRow(result.rows[0])
   },
 
-  /**
-   * Search for streams by display name or slug.
-   * Uses pg_trgm trigram similarity for fuzzy matching (handles typos),
-   * combined with ILIKE for exact substring matches.
-   * Only searches within the provided stream IDs (for access control);
-   * `archiveStatus` follows `archiveStatusSql`, with "archived" widened to
-   * streams sealed by an archived ancestor.
-   */
   async searchByName(
     db: Querier,
     params: {
@@ -1788,7 +1489,6 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  /** Newest activity first; same scoping and archive semantics as `searchByName`. */
   async listRecentlyActive(
     db: Querier,
     params: {

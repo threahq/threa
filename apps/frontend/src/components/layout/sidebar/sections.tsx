@@ -24,90 +24,26 @@ import type { StreamItemData } from "./types"
 interface SectionHeaderProps {
   label: string
   icon?: string
-  /**
-   * Renders in place of the plain `{icon} {label}` title (chevron and right-side
-   * controls are kept). Used by label sections to show a tinted `LabelChip`.
-   */
   titleContent?: ReactNode
-  /**
-   * When set, the header shows a hover-revealed "open" link to this route (e.g. a
-   * label section linking to its landing page). The header click still toggles
-   * collapse; this is a separate affordance on the right, like the "+" button.
-   */
   titleHref?: string
-  /**
-   * Accessible name/tooltip for the `titleHref` link. Defaults to `Open {label}`.
-   * Set in board mode where the affordance filters the board (`?label=`) rather
-   * than opening the label page, so the name describes the real action.
-   */
   titleActionLabel?: string
-  /** Called when the `titleHref` link is clicked — e.g. collapse the sidebar on mobile. */
   onTitleNavigate?: () => void
-  /**
-   * Board mode only: a hover-revealed "Scope all" link that scopes the board's
-   * `?in=` to every stream in this section at once (Unread / custom-section
-   * headers). Lives in the same right-side action slot as `titleHref`/"+", so
-   * showing it never reflows the list (INV-21). Shares `onTitleNavigate` for the
-   * mobile-collapse on click. `undefined` in chats mode and on sections that
-   * don't scope (smart/type/label).
-   */
   scopeAllHref?: string
-  /** Overrides the default "Scope board to …" name/tooltip — the cap signal when
-   *  a section holds more streams than the scope can carry. */
   scopeAllTitle?: string
-  /**
-   * Board mode: make the filter affordance (`scopeAllHref`/`titleHref`) a
-   * PERSISTENT, always-visible control instead of the hover-revealed one. Touch
-   * has no hover, so the hover-only treatment made the board's per-section
-   * filters undiscoverable on the surface they matter most; and the icon becomes
-   * `ListFilter` for both, since the affordance filters the board rather than
-   * navigating anywhere. Chats mode leaves it unset and renders unchanged.
-   */
   filterAffordance?: boolean
-  /**
-   * The section's filter is the board's CURRENT selection. Tints the affordance
-   * (the same `bg-primary/10` + `aria-current` an active board row uses); the
-   * caller points the href at the clearing URL, so the same control un-toggles.
-   */
   filterActive?: boolean
-  /**
-   * Chats-mode-only view options (show, order, reverse), opened from the filter
-   * button: a dropdown on desktop, a sheet on mobile. Independent of the
-   * board-mode `filterAffordance`/`filterActive` pair above. `undefined` on
-   * quick links and in board mode.
-   */
   viewOptions?: SectionViewOptions
-  /** Current collapse state. If omitted, header renders as static (non-clickable). */
   state?: CollapseState
-  /** Toggle callback. If omitted, header renders as static. */
   onToggle?: () => void
-  /** Aggregate unread count across items in the section (shown on collapsed header). */
   unreadAggregate?: number
-  /** Aggregate mention count across items in the section (colors the badge on collapsed header). */
   mentionAggregate?: number
-  /** Add button callback - shows plus icon on hover. Ignored if `addMenuActions` is set. */
   onAdd?: () => void
-  /** Tooltip for add button */
   addTooltip?: string
-  /**
-   * When provided, the "+" button opens a dropdown menu of these actions instead
-   * of invoking `onAdd` directly. Used by Scratchpads to expose Quick Note /
-   * Encrypted Scratchpad alongside the default Scratchpad creator.
-   */
   addMenuActions?: SidebarActionItem[] | null
-  /** Smaller header style used for nested subsections (e.g. "With activity" / "Rest"). */
   nested?: boolean
-  /**
-   * Trailing status/control rendered on the right of the header — used by the
-   * Unread section for its "All caught up" status and "Clear read" control.
-   * Lives in the header (not a footer row) so the status costs no extra row and
-   * swapping it never reflows the list below (INV-21). Sits left of the
-   * collapsed-state aggregate badge.
-   */
   headerAccessory?: ReactNode
 }
 
-/** Section header with chevron state indicator. Consistent across all sidebar sections. */
 export const SectionHeader = memo(function SectionHeader({
   label,
   icon,
@@ -135,16 +71,11 @@ export const SectionHeader = memo(function SectionHeader({
   let headerTitle: string | undefined
   if (state) {
     const verb = isCollapsed ? "Expand" : "Collapse"
-    // Name the section so multiple collapsed headers (e.g. several label
-    // sections) stay distinguishable to screen readers and on hover.
     headerTitle = label ? `${verb} ${label}` : `${verb} section`
   }
   const isUnreadFilter = viewOptions?.filter === "unread"
   const isMobile = useIsMobile()
   const [optionsOpen, setOptionsOpen] = useState(false)
-  // Collapsed always shows the aggregate (it's the only signal left); expanded
-  // shows it too once the list is already unread-only, so the count stays
-  // visible while toggled on instead of disappearing into the row list.
   const hasAggregate = (isCollapsed || isUnreadFilter) && unreadAggregate > 0
   const hasMentions = mentionAggregate > 0
   const hasMenu = !!addMenuActions && addMenuActions.length > 0
@@ -170,8 +101,6 @@ export const SectionHeader = memo(function SectionHeader({
     <div className="flex items-center gap-1.5 min-w-0">
       {isInteractive && <Chevron className="h-3 w-3 text-muted-foreground/70 shrink-0" aria-hidden />}
       {titleContent ? (
-        // Keep the heading element (and its name) so screen-readers navigating by
-        // heading still reach label sections; the chip supplies its own styling.
         <h3 className="m-0 min-w-0 truncate">{titleContent}</h3>
       ) : (
         <h3
@@ -188,15 +117,9 @@ export const SectionHeader = memo(function SectionHeader({
     </div>
   )
 
-  // Stop event propagation on the rightContent: the DropdownMenuContent
-  // renders in a React portal, but React still propagates synthetic events
-  // through the React tree — without this guard, clicking (or pressing
-  // Enter/Space on) a menu item bubbles up to the header's `onToggle` and
-  // collapses the section as a side effect.
   const scopeAllTitle =
     scopeAllTitleOverride ?? (label ? `Scope board to ${label} streams` : "Scope board to these streams")
   const titleLinkLabel = titleActionLabel ?? (label ? `Open ${label}` : "Open")
-  // Same footprint in every state (INV-21): only the icon's opacity/tint change.
   const actionClass = filterAffordance
     ? cn(
         "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded transition-opacity",
@@ -206,9 +129,6 @@ export const SectionHeader = memo(function SectionHeader({
   const TitleIcon = filterAffordance ? ListFilter : ArrowUpRight
 
   const viewOptionsLabel = label ? `${label} view options` : "View options"
-  // Same footprint in every state (INV-21): default uses the shared
-  // hover-reveal pattern (always visible on touch); a non-default view gets a
-  // persistent tint so it stays legible without hovering.
   const viewOptionsButtonClass =
     viewOptions && sectionViewCustomized(viewOptions)
       ? "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded bg-primary/10 text-primary"
@@ -245,8 +165,6 @@ export const SectionHeader = memo(function SectionHeader({
     </Link>
   )
 
-  // The filter control always sits rightmost, so it lines up across headers
-  // whatever other actions a section carries.
   const rightContent = (
     <div
       className="flex items-center gap-1"
@@ -365,14 +283,9 @@ interface RenderRowOptions {
   streamDragEnabled: boolean
   homeHintFor?: (streamId: string) => string | null
   boardMode?: SidebarBoardMode | null
-  /** True in the Inbox section (chats mode only — board mode never sets this). */
   isInboxSection?: boolean
-  /** Clear a row from the Inbox. Set only alongside `isInboxSection`. */
   onClearInbox?: (streamIds: string[]) => void
-  /** Pointer hover/leave on an Inbox row, for the clear shortcut's hovered-row tracking. */
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
-  /** Formatted effective binding for the clear-inbox shortcut, shown as the row
-   *  Clear button's tooltip hint. Set only alongside `isInboxSection`. */
   clearInboxKeyHint?: string
 }
 
@@ -394,13 +307,6 @@ interface SectionRowProps {
   clearInboxKeyHint?: string
 }
 
-/**
- * One stream row, shared by the binary and tiered sections. Memoized on flat
- * props so a workspace write re-renders only the rows it changed. Wraps as a drag
- * source only when dragging is on (desktop) and the row is a persisted stream —
- * drafts (incl. virtual DMs) carry transient ids that must never be filed into
- * config, and a draft has no permalink to hand a drop target.
- */
 const SectionRow = memo(function SectionRow({
   workspaceId,
   stream,
@@ -473,14 +379,12 @@ function renderSectionRow(stream: StreamItemData, opts: RenderRowOptions): React
   )
 }
 
-/** Sum unread counts across a list of streams. */
 function sumUnread(items: StreamItemData[], getUnreadCount: (streamId: string) => number): number {
   let total = 0
   for (const stream of items) total += getUnreadCount(stream.id)
   return total
 }
 
-/** Sum mention counts across a list of streams. */
 function sumMentions(items: StreamItemData[], getMentionCount: (streamId: string) => number): number {
   let total = 0
   for (const stream of items) total += getMentionCount(stream.id)
@@ -490,25 +394,14 @@ function sumMentions(items: StreamItemData[], getMentionCount: (streamId: string
 interface StreamSectionProps {
   label: string
   icon?: string
-  /** Custom header title node (e.g. a label chip), forwarded to SectionHeader. */
   titleContent?: ReactNode
-  /** Optional "open" link for the header (e.g. a label section → its landing page). */
   titleHref?: string
-  /** Accessible name for the `titleHref` link; defaults to `Open {label}`. Set in
-   *  board mode where the affordance filters the board rather than opening a page. */
   titleActionLabel?: string
-  /** Click handler for the "open" link (e.g. collapse the sidebar on mobile). */
   onTitleNavigate?: () => void
-  /** Board mode only: "Scope all" header link scoping `?in=` to every stream in
-   *  this section (Unread / custom sections). Forwarded to SectionHeader. */
   scopeAllHref?: string
-  /** Overrides the "Scope all" name/tooltip (the cap signal). Forwarded to SectionHeader. */
   scopeAllTitle?: string
-  /** Board mode: persistent, always-visible filter affordance. Forwarded to SectionHeader. */
   filterAffordance?: boolean
-  /** Board mode: this section's filter is the board's current selection. Forwarded to SectionHeader. */
   filterActive?: boolean
-  /** Chats-mode view options. Forwarded to SectionHeader; its filter drives which rows render. */
   viewOptions?: SectionViewOptions
   items: StreamItemData[]
   streamsById: ReadonlyMap<string, StreamItemData>
@@ -518,46 +411,23 @@ interface StreamSectionProps {
   getMentionCount: (streamId: string) => number
   state?: CollapseState
   onToggle?: () => void
-  /**
-   * Current state of the inline "more" expander backing the unread-filter's
-   * hidden tail. Required whenever `viewOptions` carries a filter.
-   */
   moreState?: CollapseState
-  /** Toggle the inline "more" expander above. */
   onToggleMore?: () => void
-  /** Trailing header status/control (e.g. Unread's "All caught up" / "Clear read"). */
   headerAccessory?: ReactNode
-  /** Show compact view (title only, no preview) */
   compact?: boolean
-  /** Show preview on hover when compact (only works with compact=true) */
   showPreviewOnHover?: boolean
-  /** Add button callback - shows plus icon in header */
   onAdd?: () => void
-  /** Tooltip for add button */
   addTooltip?: string
-  /** Dropdown actions for the "+" button. Overrides `onAdd` when provided. */
   addMenuActions?: SidebarActionItem[] | null
-  /** When true, each stream row is a drag source for filing into a custom section (desktop). */
   streamDragEnabled?: boolean
-  /**
-   * Resolve a row's trailing "· home" hint (its custom section / pinned label).
-   * Set only on the Unread section, where rows are drawn out of their home.
-   */
   homeHintFor?: (streamId: string) => string | null
-  /** Board-mode descriptor when on `/board` (flag on); `null` in chats mode. */
   boardMode?: SidebarBoardMode | null
-  /** True when this is the Inbox section (chats mode only — never set in board mode). */
   isInboxSection?: boolean
-  /** Clear a row from the Inbox. Set only alongside `isInboxSection`. */
   onClearInbox?: (streamIds: string[]) => void
-  /** Pointer hover/leave on an Inbox row, for the clear shortcut's hovered-row tracking. */
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
-  /** Formatted effective binding for the clear-inbox shortcut, shown as the row
-   *  Clear button's tooltip hint. Set only alongside `isInboxSection`. */
   clearInboxKeyHint?: string
 }
 
-/** Simple binary collapsible section used for Important / Recent. */
 export function StreamSection({
   label,
   icon,
@@ -665,43 +535,22 @@ export function StreamSection({
 }
 
 interface TieredStreamSectionProps extends Omit<StreamSectionProps, "state" | "onToggle"> {
-  /** Parent section key (drives the "more" persistence key). */
   sectionKey: string
-  /** Current parent open/collapsed state. */
   state: CollapseState
-  /** Toggle the parent section. */
   onToggle: () => void
-  /**
-   * Current state of the inline "more" expander. `"open"` shows the full tail,
-   * `"collapsed"` keeps it hidden behind the more button.
-   */
   moreState: CollapseState
-  /** Toggle the inline "more" expander. */
   onToggleMore: () => void
 }
 
-/** Soft cap on visible items when the more expander is collapsed. */
 const TIER_VISIBLE_LIMIT = 10
 
 interface SectionVisibleItemsOptions {
-  /** Tiered sections cap the "all"-filter view at {@link TIER_VISIBLE_LIMIT}; binary sections show every row. */
   tiered: boolean
-  /** The section's persisted stream filter — "all" shows every row (subject to tiering); "unread" hides quiet ones. */
   filter: SidebarSectionFilter
-  /** The inline "more" expander's state. "open" reveals every row regardless of filter/tier. */
   moreOpen: boolean
-  /** Whether a stream carries an unread/mention signal. */
   isActive: (streamId: string) => boolean
 }
 
-/**
- * The rows a section renders, in render order, plus the count left behind the
- * "more" expander. Never reorders — `resolveSections` already puts sections in
- * their final order, so this is the one place that decides which of those rows
- * are visible. Both {@link StreamSection} and {@link TieredStreamSection}, and
- * the sidebar's quick-jump numbering (which has to walk exactly these rows),
- * read through this single helper (INV-43).
- */
 export function sectionVisibleItems(
   items: StreamItemData[],
   { tiered, filter, moreOpen, isActive }: SectionVisibleItemsOptions
@@ -709,9 +558,6 @@ export function sectionVisibleItems(
   if (moreOpen) return { visible: items, hiddenCount: 0, contextIds: EMPTY_IDS }
   if (filter !== "unread" && !tiered) return { visible: items, hiddenCount: 0, contextIds: EMPTY_IDS }
 
-  // A root and its nested threads (`treeParentId`) show or hide together, except
-  // that an active thread always shows: when its root would otherwise hide, the
-  // root comes along as a muted context row so the thread keeps its place.
   const visible: StreamItemData[] = []
   const contextIds = new Set<string>()
   for (let headIndex = 0, end = 1; headIndex < items.length; headIndex = end, end = headIndex + 1) {
@@ -736,7 +582,6 @@ export function sectionVisibleItems(
 interface SectionVisibleItems {
   visible: StreamItemData[]
   hiddenCount: number
-  /** Roots shown only because a nested thread under them is active; rendered muted. */
   contextIds: ReadonlySet<string>
 }
 
@@ -744,13 +589,11 @@ const EMPTY_IDS: ReadonlySet<string> = new Set()
 
 interface TreeRole {
   child: boolean
-  /** Last nested thread under its root among the visible rows. */
   last: boolean
   hasKids: boolean
   context: boolean
 }
 
-/** Render a section's visible rows, wrapping the ones that take part in a thread tree. */
 function renderTreeRows(
   visible: StreamItemData[],
   contextIds: ReadonlySet<string>,
@@ -771,9 +614,6 @@ function renderTreeRows(
   })
 }
 
-// Tile centre and bottom within a row, per row height: dense pointer rows carry a
-// 20px tile in 32px, touch rows a 32px tile in 48px. The 2px overshoot bridges the
-// `gap-0.5` between rows so the lines read as continuous.
 const TREE_GEOMETRY = {
   dense: { x: 18, centerY: 16, tileBottom: 26, indent: 30 },
   touch: { x: 24, centerY: 24, tileBottom: 40, indent: 36 },
@@ -823,17 +663,6 @@ function TreeRow({ role, children }: { role: TreeRole; children: ReactNode }) {
   )
 }
 
-/**
- * Single-list section with a tiered reveal:
- *
- * - All streams with activity (unread / mentions) always render at the top,
- *   sorted by recency.
- * - The list is then filled with quieter streams up to {@link TIER_VISIBLE_LIMIT}
- *   total items.
- * - Any remaining streams hide behind an inline "more" divider that expands
- *   to the full list. The divider aligns with the stream items (same padding)
- *   and is persisted per-section.
- */
 export function TieredStreamSection({
   label,
   icon,
@@ -934,11 +763,6 @@ interface MoreDividerProps {
   onToggle: () => void
 }
 
-/**
- * Slim divider with a centered "more" (or "less") label and a chevron. Sits
- * flush with stream items via matching horizontal padding so it feels like a
- * peer of the list, not a separate control.
- */
 export function MoreDivider({ isOpen, hiddenCount, onToggle }: MoreDividerProps) {
   const Chevron = isOpen ? ChevronUp : ChevronDown
   const label = isOpen ? "less" : `${hiddenCount} more`

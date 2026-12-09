@@ -4,9 +4,6 @@ import { groupGuideArticles, guideArticlesFromFiles, type GuideArticle } from "@
 import { apiBase } from "./config"
 import { rehypeAppLinks } from "./rehype-app-links"
 
-// The package's own loader reads from disk relative to its module, which no
-// longer points at the content once Astro has bundled this code; the glob
-// inlines the files instead and the package still owns their format.
 const files = import.meta.glob<string>("../../../../packages/user-guide/content/*.md", {
   query: "?raw",
   import: "default",
@@ -17,7 +14,6 @@ export const guideArticles: GuideArticle[] = guideArticlesFromFiles(files)
 
 export const guideSections = groupGuideArticles(guideArticles)
 
-/** The overview page is "index"; DocsLayout matches `current` against these slugs. */
 export const guideNav = [
   { group: "User guide", items: [{ slug: "index", label: "All articles", href: "/guide" }] },
   ...guideSections.map((section) => ({
@@ -26,8 +22,6 @@ export const guideNav = [
   })),
 ]
 
-// Every docs page imports this module for the nav, so the processor is built
-// only once an article actually renders.
 let processor: ReturnType<typeof createMarkdownProcessor> | undefined
 
 export async function renderGuideArticle(article: GuideArticle) {

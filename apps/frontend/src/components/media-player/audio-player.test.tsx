@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import { act, render, screen, within, fireEvent, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { AttachmentSummary, StreamBootstrap } from "@threahq/types"
 import { MediaGalleryProvider } from "@/contexts"
 import { attachmentContentUrl } from "@/api"
 import { AttachmentList } from "@/components/timeline/attachment-list"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { streamKeys } from "@/hooks/use-streams"
 import { clearAllDecrypted } from "@/lib/crypto/decrypted-cache"
 import { registerWorkspaceSocketHandlers } from "@/sync/workspace-sync"
@@ -189,6 +190,29 @@ describe("AudioPlayer card", () => {
     })
     live.remove()
     video.remove()
+  })
+
+  it("should start a string source synchronously within the play click when it needs no resolving", async () => {
+    let inClick = false
+    const playedInClick: boolean[] = []
+    const play = playSpy.getMockImplementation()!
+    playSpy.mockImplementation(function (this: HTMLMediaElement) {
+      playedInClick.push(inClick)
+      return play.call(this)
+    })
+    render(
+      <AudioScope scope={STREAM}>
+        <AudioPlayer trackKey="att_a" filename="a.m4a" sizeBytes={1} resolveSrc={() => "/a"} onDownload={vi.fn()} />
+      </AudioScope>,
+      { wrapper: Providers }
+    )
+
+    inClick = true
+    fireEvent.click(within(card("a.m4a")).getByRole("button", { name: "Play" }))
+    inClick = false
+    await waitFor(() => expect(playSpy).toHaveBeenCalled())
+
+    expect(playedInClick).toEqual([true])
   })
 
   it("drops a source that resolves after another card started or its view closed", async () => {
@@ -384,7 +408,6 @@ describe("AudioPlayer card", () => {
   })
 })
 
-/** Gives the session's element a duration and records every position written to it. */
 function trackSeeks(element: HTMLMediaElement, duration: number) {
   const times: number[] = []
   Object.defineProperty(element, "duration", { configurable: true, get: () => duration })
@@ -404,12 +427,7 @@ function trackSeeks(element: HTMLMediaElement, duration: number) {
 }
 
 function BootstrapAttachments() {
-  const { data } = useQuery<StreamBootstrap | null>({
-    queryKey: streamKeys.bootstrap(WS, STREAM),
-    queryFn: () => null,
-    enabled: false,
-    staleTime: Infinity,
-  })
+  const data = useCacheOnlyQuery<StreamBootstrap>(streamKeys.bootstrap(WS, STREAM))
   const payload = data?.events[0]?.payload as { attachments?: AttachmentSummary[] } | undefined
   return <AttachmentList attachments={payload?.attachments ?? []} workspaceId={WS} />
 }

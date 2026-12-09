@@ -1,13 +1,11 @@
 import { parseMarkdown, serializeToMarkdown } from "@threahq/prosemirror"
 import type { JSONContent } from "@threahq/types"
 
-/** What a deleted message holds in place of its text: the parser's empty document and no markdown. */
 export const DELETED_MESSAGE_CONTENT: { contentJson: JSONContent; contentMarkdown: string } = {
   contentJson: parseMarkdown(""),
   contentMarkdown: "",
 }
 
-/** A `[@Name](user:<id>)` or `[#name](channel:<id>)` link whose id is the source's own. */
 export interface ContentPointer {
   kind: "user" | "channel"
   externalId: string
@@ -48,13 +46,9 @@ function pointerNode(kind: ContentPointer["kind"], recordId: string, slug: strin
     : { type: "channelLink", attrs: { id: recordId, slug } }
 }
 
-/**
- * The parser turns a pointer link whose id carries a record prefix into a node and leaves any other id as a link
- * mark, so both shapes name a source id here. Broadcast mentions pass through; persona and bot ids name nothing a
- * source can map.
- */
 function rewriteNodePointer(node: JSONContent, resolve: PointerResolver): JSONContent {
   const id = node.attrs?.id
+  // oxlint-disable-next-line threa/mention-identity-by-id -- an unmapped pointer falls back to its @slug/#slug text label
   const slug = node.attrs?.slug
   if (typeof id !== "string" || typeof slug !== "string") return node
   if (node.type === "mention" && node.attrs?.mentionType === "broadcast") return node
@@ -94,11 +88,6 @@ function rewrite(json: JSONContent, resolve: PointerResolver): JSONContent {
   return json.content ? { ...json, content: rewriteInline(json.content, resolve) } : json
 }
 
-/**
- * The parser retries every `[` up to its next `]`, and on to the next `)` when a `(` follows, so its work on bracket
- * forms is the sum of those distances. 100,000 keeps a 40,000-character message under about 50 ms; unclosed brackets
- * at that length otherwise take seconds on the event loop.
- */
 const BRACKET_SCAN_BUDGET = 100_000
 
 function bracketScanCost(markdown: string): number {
@@ -122,11 +111,6 @@ function plainText(markdown: string): JSONContent {
   return { type: "doc", content: lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })) }
 }
 
-/**
- * Parses outside the batch transaction, so the per-source lock is never held across parsing. Bare `@name`, `#name`
- * and `/command` stay text: a source names people and channels only through pointer links. A message over the
- * bracket budget is stored as its text, unformatted and with its pointers unresolved.
- */
 export function parseMessageContent(markdown: string): ParsedMessageContent {
   if (bracketScanCost(markdown) > BRACKET_SCAN_BUDGET) {
     return { json: plainText(markdown), pointers: [], formatted: false }
@@ -143,7 +127,6 @@ export function parseMessageContent(markdown: string): ParsedMessageContent {
   return { json, pointers, formatted: true }
 }
 
-/** Points each mention at its record id; one the resolver cannot map becomes its `@Name` / `#name` text (INV-64). */
 export function resolveMessageContent(
   parsed: ParsedMessageContent,
   resolve: PointerResolver

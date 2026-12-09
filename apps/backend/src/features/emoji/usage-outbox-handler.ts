@@ -15,10 +15,6 @@ import { StreamRepository } from "../streams"
 
 export type EmojiUsageHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Count shortcodes in already-normalized content (raw emoji already converted
- * to :shortcode:), keyed by shortcode without colons.
- */
 function extractShortcodeCandidates(content: string): Map<string, number> {
   const counts = new Map<string, number>()
   const regex = /:([a-z0-9_+-]+):/g
@@ -32,7 +28,6 @@ function extractShortcodeCandidates(content: string): Map<string, number> {
   return counts
 }
 
-/** Keeps built-in shortcodes and the ones naming this workspace's custom emoji, in one lookup. */
 async function keepKnownShortcodes(db: Pool, workspaceId: string, shortcodes: string[]): Promise<Set<string>> {
   const known = new Set(shortcodes.filter((shortcode) => isValidShortcode(shortcode)))
   const unknown = shortcodes.filter((shortcode) => !known.has(shortcode))
@@ -41,7 +36,6 @@ async function keepKnownShortcodes(db: Pool, workspaceId: string, shortcodes: st
   return known
 }
 
-/** Tracks emoji usage from message/reaction outbox events for personalized ordering. */
 export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
   constructor(db: Pool, config?: EmojiUsageHandlerConfig) {
     super(db, { listenerId: "emoji-usage", ...config })
@@ -62,13 +56,10 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
       return
     }
 
-    // E2E streams: contentMarkdown is ciphertext, so emoji extraction would
-    // produce garbage. Skip without inspecting the message.
     if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
       return
     }
 
-    // Only track user messages (not persona/system messages)
     if (payload.event.actorType !== AuthorTypes.USER) {
       return
     }
@@ -85,7 +76,6 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
     if (candidates.size === 0) {
       return
     }
-    // A shared copy mirrors another workspace's channel; its automation runs there.
     if (await StreamRepository.isSharedCopy(this.db, payload.workspaceId, payload.streamId)) return
 
     const known = await keepKnownShortcodes(this.db, payload.workspaceId, [...candidates.keys()])
@@ -102,7 +92,6 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
       sourceId: payload.event.payload.messageId,
     }))
 
-    // Single batch insert query, INV-30
     await EmojiUsageRepository.insertBatch(this.db, items)
 
     logger.debug(
@@ -123,16 +112,10 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
       return
     }
 
-    // Only track reactions from workspace users. Persona/bot reactions (the
-    // agent's react_to_message tool) must not feed a human's emoji
-    // personalization. A missing actorType means a legacy/user reaction.
     if (payload.actorType && payload.actorType !== AuthorTypes.USER) {
       return
     }
 
-    // E2E streams: don't record reaction usage. A reaction on a private
-    // message is itself sensitive metadata, and Phase 1 keeps these streams
-    // opaque to backend personalization.
     if (await E2eStreamsRepository.isE2eStream(this.db, payload.workspaceId, payload.streamId)) {
       return
     }
@@ -144,7 +127,6 @@ export class EmojiUsageHandler extends DebouncedOutboxHandler<OutboxEvent> {
     const known = await keepKnownShortcodes(this.db, payload.workspaceId, [shortcode])
     if (!known.has(shortcode)) return
 
-    // Single insert query, INV-30
     await EmojiUsageRepository.insert(this.db, {
       id: emojiUsageId(),
       workspaceId: payload.workspaceId,

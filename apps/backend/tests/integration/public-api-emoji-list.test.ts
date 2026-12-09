@@ -1,10 +1,3 @@
-/**
- * Public API emoji listing: GET /api/v1/workspaces/{ws}/emojis against the
- * real server, real API keys and the real schema.
- *
- * Run: bun run test:integration tests/integration/public-api-emoji-list.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import sharp from "sharp"
@@ -64,7 +57,6 @@ async function createUserKey(client: TestClient, workspaceId: string, scopes: st
 describe("public API emoji listing", () => {
   let pool: Pool
   let alpha: SeededWorkspace
-  let beta: SeededWorkspace
   let alphaUserKey: string
   let alphaBotKey: string
 
@@ -72,8 +64,6 @@ describe("public API emoji listing", () => {
     const client = new TestClient()
     const user = await loginAs(client, `${label}-${runId}@test.com`, `Emoji ${label}`)
     const workspace = await createWorkspace(client, `Emoji ${label} ${runId}`)
-    // User keys clamp against the owner's live permissions; the harness has no
-    // control-plane, so seed the owner's mirror row.
     await pool.query(
       `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
        VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,
@@ -100,7 +90,7 @@ describe("public API emoji listing", () => {
   beforeAll(async () => {
     pool = createTestServerPool()
     alpha = await seedWorkspace("alpha", [`alpha_one_${runId}`, `alpha_two_${runId}`])
-    beta = await seedWorkspace("beta", [`beta_one_${runId}`])
+    await seedWorkspace("beta", [`beta_one_${runId}`])
 
     alphaUserKey = await createUserKey(alpha.client, alpha.workspaceId, ["messages:read"])
     const bot = await createBot(alpha.client, alpha.workspaceId, {
@@ -152,8 +142,6 @@ describe("public API emoji listing", () => {
       return botApiGet<{ data: WireEmoji[] }>(alpha.client, alpha.workspaceId, `/me/most-used-emojis${query}`, key)
     }
 
-    // Usage is recorded by the emoji-usage outbox listener after the message or
-    // reaction commits, so poll the endpoint until the expected ranking lands.
     async function waitForRanking(key: string, expected: string[]): Promise<void> {
       const deadline = Date.now() + 10_000
       while (Date.now() < deadline) {
@@ -191,8 +179,6 @@ describe("public API emoji listing", () => {
 
     test("each user key gets only its owner's used emoji, most-used first", async () => {
       const [member, owner] = await Promise.all([mostUsed(memberKey), mostUsed(alphaUserKey)])
-      // The member's 🚀×4 outranks everything the owner used, so a leak would lead the owner's list.
-      // The member wrote the alias :thumbsup:, which counts towards :+1:.
       expect({
         member: member.data.data.map((entry) => entry.shortcode),
         owner: owner.data.data.map((entry) => entry.shortcode),

@@ -105,7 +105,6 @@ function SettingsWrapper({ children }: { children: ReactNode }) {
   )
 }
 
-// The live IDB table outranks the seeded cache once a subscription has read it, so the viewer lives in both.
 async function viewerCanAdd(canAdd: boolean) {
   const viewer = {
     id: "usr_1",

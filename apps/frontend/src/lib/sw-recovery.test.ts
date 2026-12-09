@@ -34,7 +34,6 @@ describe("runSwRecovery", () => {
 
   beforeEach(() => {
     sessionStorage.clear()
-    // jsdom's location.reload() throws "Not implemented" — replace it with a spy
     Object.defineProperty(window, "location", {
       configurable: true,
       value: { ...originalLocation, reload: vi.fn() },

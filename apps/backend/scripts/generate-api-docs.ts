@@ -1,11 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Generates an OpenAPI 3.0 spec from the public API route registry.
- *
- * Usage:
- *   bun apps/backend/scripts/generate-api-docs.ts          # write docs/public-api/openapi.json
- *   bun apps/backend/scripts/generate-api-docs.ts --check  # exit 1 if spec would change (CI / pre-commit)
- */
 import { z } from "zod"
 import { resolve, dirname } from "path"
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "fs"
@@ -27,19 +20,9 @@ const VERSIONS_DIR = resolve(REPO_ROOT, "docs/public-api/versions")
 const versionSpecPath = (version: ApiVersion) => resolve(VERSIONS_DIR, `${version}.json`)
 const CHECK_MODE = process.argv.includes("--check")
 
-// The epoch version predates the version-change machinery, so it has no module
-// in VERSION_CHANGES; seed its changelog entry here.
 const EPOCH_VERSION = API_VERSIONS[0]
 const EPOCH_CHANGELOG_DESCRIPTION = "Initial versioned API."
 
-// ---------------------------------------------------------------------------
-// Zod → JSON Schema conversion
-// ---------------------------------------------------------------------------
-
-/**
- * Strip verbose regex patterns from date-time fields — `format: "date-time"` is
- * sufficient for OpenAPI consumers and the Zod v4 leap-year regex is unreadable noise.
- */
 function stripDateTimePatterns(obj: unknown): unknown {
   if (Array.isArray(obj)) return obj.map(stripDateTimePatterns)
   if (obj !== null && typeof obj === "object") {
@@ -61,15 +44,6 @@ function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
   return stripDateTimePatterns(raw) as Record<string, unknown>
 }
 
-// ---------------------------------------------------------------------------
-// Build OpenAPI 3.0 document
-// ---------------------------------------------------------------------------
-
-// Tag order + descriptions for the reference. Every tag a route declares must
-// have an entry here. The spec emits the entries that are actually in use, so a
-// newly added group surfaces in the rendered reference without editing the docs
-// site; a route that introduces an undescribed tag fails the build loudly
-// (INV-11) instead of shipping a group with no heading.
 const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Identity", description: "Confirm who a key belongs to and list the bots you own." },
   { name: "Streams", description: "List and inspect accessible streams" },
@@ -134,12 +108,8 @@ function buildSpec() {
       operation.description = route.description
     }
 
-    // Security — list required scopes
     operation.security = [{ apiKey: route.scopes }]
 
-    // Parameters (path + query). Threa-Version leads every operation via a
-    // shared component so the versioning header is documented once and referenced
-    // everywhere.
     const parameters: unknown[] = [{ $ref: "#/components/parameters/ThreaVersion" }]
 
     if (route.parameters) {
@@ -154,7 +124,6 @@ function buildSpec() {
       }
     }
 
-    // Query parameters from Zod schema
     if (route.requestSchema && route.requestIn === "query") {
       const jsonSchema = zodToJsonSchema(route.requestSchema)
       const props = (jsonSchema as any).properties ?? {}
@@ -164,9 +133,6 @@ function buildSpec() {
         parameters.push({
           name,
           in: "query",
-          // zod-to-json-schema lists defaulted fields as required (the parsed
-          // OUTPUT always has them), but for a request parameter a default
-          // means the caller may omit it.
           required: required.has(name) && (propSchema as { default?: unknown }).default === undefined,
           schema: propSchema,
         })
@@ -177,7 +143,6 @@ function buildSpec() {
       operation.parameters = parameters
     }
 
-    // Request body (POST/PATCH)
     if (route.requestSchema && route.requestIn === "body") {
       operation.requestBody = {
         required: true,
@@ -206,7 +171,6 @@ function buildSpec() {
       }
     }
 
-    // Responses
     const successStatus = String(route.successStatus ?? 200)
     const responses: Record<string, unknown> = {}
 
@@ -229,7 +193,6 @@ function buildSpec() {
       }
     }
 
-    // Error responses
     const errorJsonSchema = zodToJsonSchema(errorSchema)
     responses["400"] = {
       description: "Validation error",
@@ -333,11 +296,6 @@ function buildSpec() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Changelog
-// ---------------------------------------------------------------------------
-
-// Newest version first, with the epoch (which has no change module) last.
 function buildChangelog(): string {
   const entries = [...VERSION_CHANGES]
     .sort((a, b) => (a.version < b.version ? 1 : -1))
@@ -357,10 +315,6 @@ function buildChangelog(): string {
   ].join("\n")
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
 const canonical = buildSpec()
 const prettierConfig = await prettier.resolveConfig(OUTPUT_PATH)
 
@@ -372,11 +326,6 @@ const changelog = await prettier.format(buildChangelog(), {
   filepath: CHANGELOG_PATH,
 })
 
-// The canonical spec (info.version = CURRENT_API_VERSION) stays at the unchanged
-// docs/public-api/openapi.json — external references depend on that path. Each
-// dated version additionally emits docs/public-api/versions/<version>.json,
-// derived from the canonical spec by deriveVersionSpec. Both cover ALL versions
-// in --check, so a stale per-version spec fails pre-commit.
 const outputs = [
   { path: OUTPUT_PATH, contents: await formatJson(canonical, OUTPUT_PATH), label: "OpenAPI spec" },
   { path: CHANGELOG_PATH, contents: changelog, label: "changelog" },
@@ -390,9 +339,6 @@ for (const version of API_VERSIONS) {
   })
 }
 
-// Any versions/*.json not backed by a current API_VERSIONS entry is stale — a
-// version removed from the registry leaving its file behind. The per-file check
-// above can't see it (it only compares files it emits), so detect it explicitly.
 const expectedVersionFiles = new Set(API_VERSIONS.map((v) => `${v}.json`))
 const orphanVersionFiles = existsSync(VERSIONS_DIR)
   ? readdirSync(VERSIONS_DIR).filter((f) => f.endsWith(".json") && !expectedVersionFiles.has(f))

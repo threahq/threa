@@ -8,9 +8,6 @@ import { getDraftMessageKey, upsertLoadedDraft } from "@/hooks/use-draft-message
 import { attachmentsApi } from "@/api/attachments"
 import { upsertDraftScratchpadInCache } from "@/stores/draft-store"
 
-export type { ShareMeta, ShareTargetRead } from "@/lib/share-target-storage"
-
-/** Data stashed by the service worker from a Web Share Target POST. */
 export interface ShareData {
   title: string | null
   text: string | null
@@ -18,11 +15,6 @@ export interface ShareData {
   files: File[]
 }
 
-/**
- * The account that received the share is no longer the active one, so the
- * upload and the draft would land in somebody else's storage. Callers stop —
- * the shared content stays stashed for the account it was addressed to.
- */
 export class ShareAccountChangedError extends Error {
   constructor() {
     super("The account this content was shared to is no longer active")
@@ -30,7 +22,6 @@ export class ShareAccountChangedError extends Error {
   }
 }
 
-/** The account this share is being placed under, captured before the first await. */
 function captureAccount(): AccountWriteContext {
   return { generation: getAccountGeneration(), database: getActiveDb() }
 }
@@ -39,10 +30,6 @@ function assertSameAccount(account: AccountWriteContext): void {
   if (getAccountGeneration() !== account.generation) throw new ShareAccountChangedError()
 }
 
-/**
- * Build a ProseMirror document from the shared title, text, and URL.
- * Formats the content as paragraphs with the URL as a clickable link.
- */
 function buildSharedContent(title: string | null, text: string | null, url: string | null): JSONContent {
   const nodes: JSONContent[] = []
 
@@ -87,10 +74,6 @@ function buildSharedContent(title: string | null, text: string | null, url: stri
   return { type: "doc", content: nodes }
 }
 
-/**
- * Upload shared files and return DraftAttachment entries.
- * Best-effort: failed uploads are skipped so text content is still saved.
- */
 async function uploadSharedFiles(workspaceId: string, files: File[]): Promise<DraftAttachment[]> {
   const settled = await Promise.allSettled(
     files.map(async (file) => {
@@ -111,9 +94,6 @@ async function uploadSharedFiles(workspaceId: string, files: File[]): Promise<Dr
 export function useShareTarget() {
   const createShareDraft = useCallback(
     async (workspaceId: string, shared: ShareData): Promise<{ draftId: string; path: string }> => {
-      // The upload is the long await here, and the `db` proxy moves under it on
-      // an account switch. Name the database and generation this share belongs
-      // to first, then refuse to write anything once they no longer match.
       const account = captureAccount()
       const draftId = generateDraftId()
       const content = buildSharedContent(shared.title, shared.text, shared.url)
@@ -132,8 +112,6 @@ export function useShareTarget() {
       assertSameAccount(account)
       upsertDraftScratchpadInCache(workspaceId, scratchpad)
 
-      // The shared content becomes the scratchpad's loaded draft so the
-      // composer shows it when the user lands on the freshly-created scratchpad.
       await upsertLoadedDraft(workspaceId, getDraftMessageKey({ type: "stream", streamId: draftId }), {
         contentJson: content,
         attachments: attachments ?? [],
@@ -151,7 +129,6 @@ export function useShareTarget() {
       const uploadedAttachments = shared.files.length > 0 ? await uploadSharedFiles(workspaceId, shared.files) : []
       assertSameAccount(account)
 
-      // Merge the shared files into the scope's loaded draft (or mint one).
       const scope = getDraftMessageKey({ type: "stream", streamId })
       const loadedId = (await account.database.composerLoaded.get([workspaceId, scope]))?.draftId ?? null
       const existing = loadedId ? await account.database.drafts.get(loadedId) : undefined

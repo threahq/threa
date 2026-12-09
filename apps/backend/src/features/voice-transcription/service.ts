@@ -35,11 +35,6 @@ export class VoiceTranscriptionService {
     this.modelRegistry = deps.modelRegistry
   }
 
-  /**
-   * Create an active dictation session; provider is derived from the model prefix.
-   * Model resolution order: explicit `params.model` → the user's
-   * `voiceTranscriptionModel` preference → the configured default.
-   */
   async createSession(params: {
     workspaceId: string
     userId: string
@@ -70,14 +65,6 @@ export class VoiceTranscriptionService {
     })
   }
 
-  /**
-   * Resolve a session for the realtime relay: the WorkOS user must map to a
-   * member of this workspace, and the session must exist, be active, and be
-   * owned by that user, and the spend gate must admit the transcription;
-   * throws otherwise (`AISpendDeniedError` for a spend denial). Identity
-   * resolution lives here, not in the gateway, so session data access stays
-   * behind the service (INV-34).
-   */
   async getRelaySession(params: {
     workspaceId: string
     workosUserId: string
@@ -136,13 +123,6 @@ export class VoiceTranscriptionService {
     })
   }
 
-  /**
-   * Expire sessions left `active` past their hard `expires_at`. The gateway's
-   * in-process max-duration timer finalizes the common case; this is the
-   * safety net the periodic sweeper drives for sessions a crash/restart (or an
-   * HTTP-created session whose socket never connected) stranded active. Status
-   * transitions stay behind the service (INV-34). Returns how many were swept.
-   */
   async expireStaleSessions(now: Date = new Date()): Promise<number> {
     return VoiceSessionRepository.expireStale(this.pool, new Date(now.getTime() - voiceConfig.expirySweepGraceMs))
   }
@@ -162,16 +142,12 @@ export class VoiceTranscriptionService {
         status: params.status,
         totalAudioMs: params.totalAudioMs,
       })
-      // Only the call that wins the active→terminal transition records, so a
-      // racing finish/abort or a repeat can never bill the same audio twice.
       if (outcome === "ok") await this.recordTranscriptionCost(tx, params)
       return outcome
     })
     if (result === "not_found") {
       throw new HttpError("Voice session not found", { status: 404, code: "VOICE_SESSION_NOT_FOUND" })
     }
-    // "already_final" is idempotent for finish/abort — the session is already
-    // closed (e.g. the gateway hit the max-duration guard first). Not an error.
   }
 
   private async recordTranscriptionCost(

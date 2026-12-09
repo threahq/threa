@@ -24,7 +24,6 @@ export interface EmojiImportRecord {
   status: EmojiImportStatus
   failureCode: string | null
   foundCount: number | null
-  /** The pack's emoji whose file the source no longer lists. */
   goneEmojiIds: string[]
   createdAt: Date
 }
@@ -56,11 +55,8 @@ export interface EmojiImportItemRecord {
   name: string
   status: EmojiImportItemStatus
   failureCode: string | null
-  /** The emoji that already holds this file; confirming the item replaces its image. */
   replacesEmojiId: string | null
-  /** The image that emoji had when the pack was read: the item replaces that image and no later one. */
   replacesImageId: string | null
-  /** Somebody chose not to import this file before. */
   skippedBefore: boolean
 }
 
@@ -154,7 +150,6 @@ export const EmojiImportRepository = {
     return result.rows[0] ? mapImport(result.rows[0]) : null
   },
 
-  /** Moves the import on only from `from`, so a second worker or a late retry changes nothing. */
   async transition(
     db: Querier,
     workspaceId: string,
@@ -182,10 +177,9 @@ export const EmojiImportRepository = {
     return result.rows[0] ? mapImport(result.rows[0]) : null
   },
 
-  /** Deletes up to `limit` imports created before `before`, skipping any a confirm holds. */
   async deleteCreatedBefore(db: Querier, before: Date, limit: number): Promise<{ id: string; workspaceId: string }[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the sweep is cross-workspace by design
     const result = await db.query<{ id: string; workspace_id: string }>(sql`
+      -- threa:cross-workspace emoji_imports -- the sweep is cross-workspace by design
       DELETE FROM emoji_imports
       WHERE id IN (
         SELECT id FROM emoji_imports
@@ -265,7 +259,6 @@ export const EmojiImportItemRepository = {
     return result.rows.map(mapItem)
   },
 
-  /** Moves one item on only from `from`, so a repeated stage run changes nothing. */
   async transition(
     db: Querier,
     workspaceId: string,
@@ -312,8 +305,8 @@ export const EmojiImportItemRepository = {
 
   async deleteByImports(db: Querier, imports: { id: string; workspaceId: string }[]): Promise<EmojiImportItemRecord[]> {
     if (imports.length === 0) return []
-    // eslint-disable-next-line threa/workspace-scoped-sql -- pinned by the (workspace_id, import_id) pairs
     const result = await db.query<EmojiImportItemRow>(sql`
+      -- threa:cross-workspace emoji_import_items -- pinned by the (workspace_id, import_id) pairs
       DELETE FROM emoji_import_items
       WHERE (workspace_id, import_id) IN (
         SELECT * FROM unnest(${imports.map((i) => i.workspaceId)}::text[], ${imports.map((i) => i.id)}::text[])

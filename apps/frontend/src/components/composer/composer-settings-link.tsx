@@ -12,12 +12,10 @@ import { cn } from "@/lib/utils"
 const LABEL = "Composer settings"
 const SEND_HINT_ACTION = "Change send key"
 
-/** A Send moved to the left is the composer's most visible setting, so that is where its gear lands. */
 function useComposerSetting() {
   return useComposerActionSide() === "left" ? "send-side" : "send-key"
 }
 
-/** Trailing icon on the desktop formatting row. Mounted only while the row is open. */
 export function ComposerSettingsButton() {
   return (
     <SettingsGearLink
@@ -28,7 +26,6 @@ export function ComposerSettingsButton() {
   )
 }
 
-/** A row in the phone composer's + menu. Mounted only while the menu is open. */
 export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void }) {
   const href = useSettingHref(useComposerSetting())
   if (!href) return null
@@ -43,15 +40,9 @@ export function ComposerSettingsMenuRow({ onNavigate }: { onNavigate: () => void
 }
 
 const HINT_CLASS = cn("text-muted-foreground select-none", SETTING_NOTE_TEXT)
-// A 44px-tall hit area on touch, drawn outside the text so the composer row keeps its height.
 const COARSE_TARGET =
   "relative [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:-translate-y-1/2"
 
-/**
- * The desktop composer's send hint, linked to the send key setting it describes.
- * Plain text outside the workspace shell. Memoized: the composer re-renders on
- * every keystroke, and the tooltip around the link is a dozen components.
- */
 export const ComposerSendHint = memo(function ComposerSendHint({ hint }: { hint: string }) {
   const href = useSettingHref("send-key")
   if (!href) return <span className={cn(HINT_CLASS, "pointer-events-none")}>{hint}</span>

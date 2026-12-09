@@ -146,12 +146,10 @@ describe("ConnectPage", () => {
     expect(await screen.findByText("upstream hiccup")).toBeInTheDocument()
     expect(archive).not.toHaveBeenCalled()
 
-    // The code is gone and the cleanup fails: the identifiers are kept, the user is told.
     await userEvent.click(screen.getByRole("button", { name: "Connect" }))
     expect(await screen.findByText(/removing the bot @my-agent failed/)).toBeInTheDocument()
     expect(archive).toHaveBeenCalledTimes(1)
 
-    // Another try archives without minting anything again.
     await userEvent.click(screen.getByRole("button", { name: "Connect" }))
     expect(await screen.findByText(/no longer valid \(expired/)).toBeInTheDocument()
     expect(create).toHaveBeenCalledTimes(1)
@@ -159,7 +157,6 @@ describe("ConnectPage", () => {
     expect(approve).toHaveBeenCalledTimes(3)
     expect(archive).toHaveBeenCalledTimes(2)
     expect(archive).toHaveBeenLastCalledWith("ws_1", "bot_1")
-    // An unchanged checkbox adds no extra write to the retry path.
     expect(update).not.toHaveBeenCalled()
   })
 

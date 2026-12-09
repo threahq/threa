@@ -4,10 +4,6 @@ import ApiReference from "../../../components/ApiReference.astro"
 import { buildReferenceModel } from "../../../lib/reference-model"
 import { listApiVersions, currentApiVersion, readApiVersionSpec } from "../../../lib/api-versions"
 
-// One page per dated version, rendered from docs/public-api/versions/<version>.json.
-// The current version lives at /developers/reference (the canonical page), so it
-// is excluded here to avoid a duplicate. With a single version today this builds
-// no extra pages; the substrate is in place for the first breaking change.
 export function getStaticPaths() {
   const current = currentApiVersion()
   return listApiVersions()

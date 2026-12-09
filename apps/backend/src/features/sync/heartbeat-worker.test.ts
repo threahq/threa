@@ -37,8 +37,6 @@ describe("SyncHeartbeatWorker.tickOnce", () => {
 
     await worker.tickOnce()
 
-    // Subrooms and socket-id rooms are excluded from the head query; a
-    // workspace with no log entries reports head 0.
     expect(getHeads.mock.calls[0][1]).toEqual(["workspace_a", "workspace_b"])
     expect(emits).toEqual([
       {

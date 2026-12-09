@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { z } from "zod"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
-import { decodeCursor, encodeCursor, HttpError } from "@threahq/backend-common"
+import { decodeCursor, encodeCursor, HttpError, validateRequest } from "@threahq/backend-common"
 import {
   normalizeMemoSearchMode,
   recallMemosSchema,
@@ -20,7 +20,7 @@ import {
   type WireMemoSourceMessage,
 } from "@threahq/memory"
 import { principalOf } from "../auth/middleware"
-import { parseRequest } from "../validation"
+import { invalidRequest } from "../validation"
 import type {
   ConversationMessage,
   HitSource,
@@ -31,15 +31,12 @@ import type {
   StreamLocation,
 } from "./service"
 
-/** Threa's memo detail, each source message carrying the link back to it in its source (null when the source gave none). */
 interface StandaloneMemoDetail extends Owned<Omit<WireMemoDetail, "sourceMessages">> {
   sourceMessages: Array<WireMemoSourceMessage & { permalink: string | null }>
 }
 
-/** Threa's search-page hit, naming its author and stream and carrying the link back to it in its source. */
 type StandaloneSearchHit = ReturnType<typeof serializeSearchResult> & HitSource
 
-/** Threa's search-page answer with its source on every message hit; `semantic` says when it is keyword only (INV-11). */
 interface StandaloneSearchResponse {
   results: StandaloneSearchHit[]
   clusters: Array<Omit<ReturnType<typeof serializeSearchCluster>, "hits"> & { hits: StandaloneSearchHit[] }>
@@ -48,7 +45,6 @@ interface StandaloneSearchResponse {
   semantic: SemanticOutcome
 }
 
-/** A conversation GAM grouped messages into, named by its stream and the channel a thread hangs under. */
 interface StandaloneConversation extends StreamLocation {
   id: string
   streamId: string
@@ -61,7 +57,6 @@ interface StandaloneConversation extends StreamLocation {
   createdAt: string
 }
 
-/** A conversation's message, carrying its author's name and the link back to it in its source like a search hit. */
 interface StandaloneConversationMessage {
   id: string
   streamId: string
@@ -121,7 +116,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
   return {
     async searchMemos(req: Request, res: Response) {
       const { query, exact, streams, memoType, knowledgeType, tags, scope, before, after, ownerUserId, limit } =
-        parseRequest(searchMemosSchema, req.body, "body")
+        validateRequest(searchMemosSchema, req.body, invalidRequest("body"))
       if (streams !== undefined) {
         throw new HttpError("The streams filter is not supported by the memory service", {
           status: 400,
@@ -149,7 +144,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
     },
 
     async recallMemos(req: Request, res: Response) {
-      const { query } = parseRequest(recallMemosSchema, req.body, "body")
+      const { query } = validateRequest(recallMemosSchema, req.body, invalidRequest("body"))
       const result = await memoQueryService.recall(principalOf(req, "user"), query)
       const { data, outcome } = serializeMemoRecall(result)
       const owned: Owned<WireMemoRecall["data"][number]>[] = data.map((memo, index) => ({
@@ -169,7 +164,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
         before,
         after,
         ...pipeline
-      } = parseRequest(searchQuerySchema, req.body, "body")
+      } = validateRequest(searchQuerySchema, req.body, invalidRequest("body"))
       if (withParticipants !== undefined || inStreams !== undefined || status !== undefined) {
         throw new HttpError("The with, in and status filters are not supported by the memory service", {
           status: 400,
@@ -212,7 +207,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
     },
 
     async getMemo(req: Request, res: Response) {
-      const { memoId } = parseRequest(memoParamsSchema, req.params, "params")
+      const { memoId } = validateRequest(memoParamsSchema, req.params, invalidRequest("params"))
       const found = await memoQueryService.get(principalOf(req, "user"), memoId)
       if (!found) throw new HttpError("Memo not found", { status: 404, code: "NOT_FOUND" })
       const detail = serializeMemoDetail(found.detail)
@@ -228,7 +223,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
     },
 
     async listConversations(req: Request, res: Response) {
-      const { stream, cursor, limit } = parseRequest(listConversationsSchema, req.query, "query")
+      const { stream, cursor, limit } = validateRequest(listConversationsSchema, req.query, invalidRequest("query"))
       const after = cursor === undefined ? undefined : decodeCursor(cursor)
       const page = await memoQueryService.listConversations(principalOf(req, "user"), {
         streamId: stream,
@@ -245,7 +240,7 @@ export function createQueryHandlers(deps: { memoQueryService: MemoQueryService }
     },
 
     async getConversation(req: Request, res: Response) {
-      const { conversationId } = parseRequest(conversationParamsSchema, req.params, "params")
+      const { conversationId } = validateRequest(conversationParamsSchema, req.params, invalidRequest("params"))
       const found = await memoQueryService.getConversation(principalOf(req, "user"), conversationId)
       if (!found) throw new HttpError("Conversation not found", { status: 404, code: "NOT_FOUND" })
       res.json({

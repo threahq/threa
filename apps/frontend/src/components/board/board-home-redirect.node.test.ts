@@ -30,9 +30,6 @@ describe("boardHomeHref", () => {
   })
 
   it("targets `all` for a view stored under a retired lens — the API normalizes it at the read boundary", () => {
-    // A row written with a since-retired lens can no longer reach the client as
-    // that value: BoardViewRepository's row mapper degrades it to `all`, so the
-    // view this helper sees is already normalized.
     const legacy = view({ id: "bview_legacy", baseLens: "all", scopeStreamTypes: [] })
     expect(boardHomeHref(WS, "bview_legacy", [legacy], "all")).toBe(`/w/${WS}/board?lens=all`)
   })

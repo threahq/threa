@@ -23,18 +23,8 @@ import { CLAUDE_INSTANCE_ID_PREFIX, CLAUDE_RUNTIME_SESSION_ID_PREFIX } from "./s
 export interface MintRequest {
   worktree: string
   runtimeKind: string
-  /**
-   * Set by a spawn: refuse ANY live occupant, identified or not.
-   *
-   * The reuse rungs answer "what identity does this directory have", which is
-   * right for a backfill and wrong for a launch — reusing an identified live
-   * session's id starts a SECOND runtime under it, which is the duplicate-session
-   * failure this whole effort exists to remove.
-   */
   requireVacant?: boolean
-  /** Ids declared in ~/.claude/threa-channel/config.json: recorded as the mint rather than generated. */
   declared?: { instanceId?: string; runtimeSessionId?: string }
-  /** Snapshotted onto the record: a later edit to the profiles file must not change how this directory is reaped. */
   profile?: Profile
 }
 
@@ -69,25 +59,12 @@ export function defaultMintDeps(): MintDeps {
   }
 }
 
-/**
- * An unidentified live Claude in the directory has no evidence in any store,
- * so nothing else can see it. Minting a new identity over it would hand the
- * reaper a worktree it believes is free and let it kill a live session.
- */
 export type OccupancyDeps = Pick<MintDeps, "panes" | "claudeProcessesIn" | "canonicalPath" | "warn">
 
 export function occupancyVeto(
   worktree: string,
   deps: OccupancyDeps,
   identifiedSessionIds: Set<string>,
-  /**
-   * Pids a caller has already tied to the identity it is about to record. The pid
-   * arm cannot identify anyone by itself — `~/.claude/sessions` keys on Claude's
-   * own session id, not a Threa one — so a caller that knows which pane owns the
-   * directory supplies its `panePid`, the same equivalence the reaper uses. A
-   * mint supplies none: it has no candidate id yet, so every live pid is a
-   * stranger to it.
-   */
   accountedPids: Set<number> = new Set()
 ): string | undefined {
   const pids = deps.claudeProcessesIn(worktree).filter((pid) => !accountedPids.has(pid))
@@ -103,13 +80,6 @@ export function occupancyVeto(
         return !launch.runtimeSessionId || !identifiedSessionIds.has(launch.runtimeSessionId)
       })
   } catch {
-    // `listLocalTmuxPanes` throws when there is no tmux server, which is the
-    // ordinary state before the first spawn of a boot — and the mint now runs
-    // before the session is created. Refusing there would block every cold
-    // start; pretending the list was empty would be the silent no-op this whole
-    // effort exists to remove. So the pid arm still decides, and the degraded
-    // check is reported either way. It is the stronger arm regardless: it sees
-    // a detached Claude that has no pane at all.
     panesRead = false
   }
   if (pids.length === 0 && panes.length === 0) {
@@ -137,10 +107,6 @@ function mintRuntimeIdentityUnlocked(request: MintRequest, deps: MintDeps): Mint
     const occupied = occupancyVeto(worktree, deps, new Set())
     if (occupied) return { status: "refused", reason: occupied }
   }
-  // Scoped to the requested kind: identity is per (directory, runtime kind), so
-  // a Pi and a Claude coexist in one cwd. Another kind's record is neither
-  // reusable — handing a Claude the live Pi's session id makes both pane
-  // finders match it — nor grounds to refuse.
   const recorded = identityRecordsFor(worktree, records, deps.canonicalPath, request.runtimeKind)
   if (recorded.length === 1) {
     const record = recorded[0]!
@@ -152,16 +118,10 @@ function mintRuntimeIdentityUnlocked(request: MintRequest, deps: MintDeps): Mint
       source: "store",
     }
   }
-  // Minting a third id for a doubly-claimed directory is how it stops resolving
-  // at all: every later lookup sees an ambiguous set, gives up, and falls back
-  // to the hostname derivation this store exists to retire. The write side has
-  // to refuse louder than the read side, not quieter.
   if (recorded.length > 1) {
     return { status: "refused", reason: ambiguity(`${request.runtimeKind} identity records`, worktree, recorded) }
   }
 
-  // The link ledger only attests Claude channel sessions, so its rungs answer
-  // nothing about any other kind's identity.
   const attestedAll = attestedRuntimes(deps.links())
   const attested = request.runtimeKind === "claude-code-channel" ? attestedAll : []
   const claimants = attested.filter((entry) => deps.canonicalPath(entry.worktree) === worktree)
@@ -179,8 +139,6 @@ function mintRuntimeIdentityUnlocked(request: MintRequest, deps: MintDeps): Mint
     }
   }
 
-  // The occupancy exemption stays kind-blind: any store that identifies a live
-  // pane's declared session means that pane is not a stranger.
   const identified = new Set([
     ...records.map((record) => record.runtimeSessionId),
     ...attestedAll.map((entry) => entry.runtimeSessionId),
@@ -200,10 +158,6 @@ function mintRuntimeIdentityUnlocked(request: MintRequest, deps: MintDeps): Mint
   }
   const written = deps.write(record)
   if (written.status === "exists") {
-    // A lost race is only a race when both writers meant the same directory.
-    // A declared id in ~/.claude/threa-channel/config.json is reused by every
-    // spawn, so without this the second worktree adopts an identity the store
-    // records as living in the first one.
     if (deps.canonicalPath(written.existing.worktree) !== worktree) {
       return {
         status: "refused",
@@ -227,7 +181,6 @@ function mintRuntimeIdentityUnlocked(request: MintRequest, deps: MintDeps): Mint
   }
 }
 
-/** Serialized against revive and reap: a mint must not race either. */
 export async function mintRuntimeIdentity(
   request: MintRequest,
   deps: MintDeps = defaultMintDeps()

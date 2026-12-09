@@ -7,7 +7,6 @@ export interface PdfAssembleWorkerDeps {
   pdfProcessingService: PdfProcessingServiceLike
 }
 
-/** Phase 3: combine page results into the final document extraction. */
 export function createPdfAssembleWorker(deps: PdfAssembleWorkerDeps): JobHandler<PdfAssembleJobData> {
   const { pdfProcessingService } = deps
 

@@ -7,13 +7,6 @@ import { navigateAfterShareHandoff } from "@/lib/share-navigation"
 import { formatPanelLayout, keepPanelParamReadable } from "@/lib/panel-tabs"
 import { PanelProvider, PaneScope, useCurrentPane, usePanel } from "./panel-context"
 
-/**
- * On mobile an open panel takes over the whole screen, so the platform back
- * gesture has to close it rather than leave the page. These exercise the real
- * router: `router.navigate(-1)` is the back gesture, and the assertions are on
- * where it lands.
- */
-
 function Probe() {
   const { openPanel, closePanel, getPanelUrl } = usePanel()
   const location = useLocation()
@@ -22,7 +15,6 @@ function Probe() {
       <span data-testid="loc">{`${location.pathname}${location.search}`}</span>
       <button onClick={() => openPanel("conv:a")}>open a</button>
       <button onClick={() => openPanel("conv:b", { replace: true })}>supersede with b</button>
-      {/* How most panels actually open — branch rows, thread anchors (INV-40). */}
       <Link to={getPanelUrl("conv:c")}>link to c</Link>
       <button onClick={closePanel}>close</button>
     </div>
@@ -82,8 +74,6 @@ describe("panel history", () => {
     await user.click(screen.getByRole("button", { name: "close" }))
     expect(loc()).toBe(BOARD)
 
-    // The board is reached in ONE back press, not two — closing consumed the
-    // entry opening added rather than stacking a second board entry on top.
     await back()
     expect(loc()).toBe(STREAM)
   })
@@ -93,7 +83,6 @@ describe("panel history", () => {
     const { back, loc } = mount([STREAM, `${BOARD}&panel=conv:a`])
 
     await user.click(screen.getByRole("button", { name: "close" }))
-    // Popping here would have left the app entirely.
     expect(loc()).toBe(BOARD)
 
     await back()
@@ -108,7 +97,6 @@ describe("panel history", () => {
     await user.click(screen.getByRole("button", { name: "supersede with b" }))
     expect(loc()).toBe("/board?lens=all&panel=conv:b")
 
-    // A promoted draft's old id no longer resolves — back must reach the board.
     await back()
     expect(loc()).toBe(BOARD)
   })
@@ -122,15 +110,11 @@ describe("panel history", () => {
 
     await user.click(screen.getByRole("button", { name: "close" }))
     expect(loc()).toBe(BOARD)
-    // One press reaches the stream: closing consumed the Link's entry instead of
-    // overwriting it and stranding a board entry that reads as a dead back press.
     await back()
     expect(loc()).toBe(STREAM)
   })
 })
 
-/** Each open tab as the stream page renders it: scoped, with its own close, an
- *  in-place breadcrumb, and its strip link. */
 function TabsProbe() {
   const { layout, getPanelUrl, getTabUrl, setCurrentPane, reopenTab, closeTabs, openPanel } = usePanel()
   const location = useLocation()
@@ -185,14 +169,12 @@ function ScopedTab() {
       <button onClick={() => navigateIn({ pathname: "/w/ws/memory", search: "?memo=memo_x" }, false)}>
         {`${panelId} shows memo_x`}
       </button>
-      {/* A pane's click capture and its link's click run in one event, before the pressed pane re-renders. */}
       <button
         onClick={() => {
           setCurrentPane(panelId!)
           navigateIn({ pathname: "/w/ws/activity/unread", search: "" }, false)
         }}
       >{`${panelId} filters unread`}</button>
-      {/* As a page pane's navigator does: what the pane can't hold goes to the router. */}
       <button
         onClick={() => {
           const to = { pathname: "/w/ws/s/draft_x", search: "" }
@@ -214,7 +196,6 @@ function ScopedTab() {
       <Link to={getNavigateUrl("stream_x")}>{`${panelId} to x`}</Link>
       <Link to={getPanelUrl("stream_y")}>{`${panelId} opens y`}</Link>
       <Link to={getPanelUrl(`context:${panelId}`)}>{`${panelId} overview`}</Link>
-      {/* A section folded on screen lists tabs of other URL sections. */}
       <Link to={getTabUrl("stream_a")} replace>{`${panelId} shows stream_a`}</Link>
       <button onClick={() => openPanel(`${panelId}_real`, { replace: true })}>{`promote ${panelId}`}</button>
       <button onClick={() => openPanel("stream_t", { replace: true })}>{`${panelId} becomes stream_t`}</button>
@@ -268,7 +249,6 @@ describe("panel tabs history", () => {
     await user.click(screen.getByRole("button", { name: "close stream_b" }))
     expect(loc()).toBe(`${PAGE}?panel=stream_a`)
 
-    // One press reaches the bare page: the close consumed the tab's entry.
     await back()
     expect(loc()).toBe(PAGE)
   })
@@ -280,7 +260,6 @@ describe("panel tabs history", () => {
     await user.click(screen.getByRole("button", { name: "close stream_a" }))
     expect(loc()).toBe("/w/ws/s/stream_b?panel=stream_main-stream_b")
 
-    // Back goes where the user was before b opened, a stays reachable.
     await back()
     expect(loc()).toBe(`${PAGE}?panel=stream_a`)
   })
@@ -381,7 +360,6 @@ describe("panel tabs history", () => {
     expect(loc()).toBe(jumped.loc)
     expect(screen.getByTestId("key").textContent).not.toBe(jumped.key)
 
-    // Pressing the pane moved the route to it first.
     await back()
     expect(loc()).toBe("/w/ws/s/stream_a?panel=stream_main-stream_a")
   })
@@ -394,7 +372,6 @@ describe("panel tabs history", () => {
     await user.click(screen.getByRole("button", { name: "close conv:c" }))
     expect(loc()).toBe("/w/ws/board")
 
-    // The close popped the pane's entry rather than stacking another board.
     await back()
     expect(loc()).toBe("/w/ws/board")
   })

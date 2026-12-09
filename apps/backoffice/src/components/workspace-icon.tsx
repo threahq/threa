@@ -6,7 +6,6 @@ interface WorkspaceIconProps {
   workspaceId: string
   name: string
   iconKey: string | null
-  /** The app's origin; icons are served by the app, not the backoffice. Empty when unset, undefined while the config loads. */
   appBaseUrl: string | undefined
   size: number
   className?: string

@@ -33,10 +33,6 @@ interface InviteResult {
   errors?: string[]
 }
 
-/**
- * /invite @slug1 @slug2 ... — invite users or bots to a channel or a thread
- * rooted in a channel. Bot invitations require the `bots:manage` permission.
- */
 export class InviteCommand implements Command {
   name = "invite"
   description = "Invite users or bots to this channel"
@@ -65,19 +61,18 @@ export class InviteCommand implements Command {
       if (kind === "user") userIds.push(mention.id)
       else if (kind === "bot") botIds.push(mention.id)
       else if (kind === null) slugs.push(mention.slug)
-      // persona/broadcast pointers are not invitable; they surface as unknown below
     }
 
     const scope: PeopleScope = { viewer: { kind: "user", userId: ctx.userId }, purpose: PeoplePurposes.TARGETABLE }
     const [usersById, botsByIdRaw, usersBySlug, botsBySlug, actor] = await Promise.all([
       userIds.length > 0 ? UserRepository.findByIds(this.deps.pool, ctx.workspaceId, userIds, scope) : [],
       botIds.length > 0 ? BotRepository.findByIds(this.deps.pool, ctx.workspaceId, botIds) : [],
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; unresolved @slug tokens are a lenient-input boundary
       slugs.length > 0 ? UserRepository.findBySlugs(this.deps.pool, ctx.workspaceId, slugs, scope) : [],
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; unresolved @slug tokens are a lenient-input boundary
       slugs.length > 0 ? BotRepository.findBySlugs(this.deps.pool, ctx.workspaceId, slugs) : [],
       UserRepository.findById(this.deps.pool, ctx.workspaceId, ctx.userId),
     ])
-    // findBySlugs excludes archived bots in SQL; findByIds doesn't — filter so a
-    // stale pointer to an archived bot lands in `unknown` like an unknown slug.
     const botsById = botsByIdRaw.filter((b) => b.archivedAt === null)
 
     const canInviteBots =
@@ -95,9 +90,6 @@ export class InviteCommand implements Command {
     }
     const entities = [...entityById.values()]
 
-    // A mention is unknown when neither its id nor its slug matched an
-    // invitable entity — covers stale pointer ids, unknown bare slugs, and
-    // non-invitable pointer kinds (persona, broadcast) alike.
     const foundSlugs = new Set(entities.map((e) => e.slug.toLowerCase()))
     const unknown = [
       ...new Set(
@@ -143,18 +135,12 @@ export class InviteCommand implements Command {
   }
 }
 
-/**
- * Extract mention targets from the raw command args. The composer dispatches
- * commands as markdown, so a picked mention arrives as a resolved pointer link
- * (`[@test-bot](bot:bot_x)`, INV-64) while a hand-typed one is a bare `@slug`.
- * `parseMarkdown` yields a mention node for both; the id prefix tells them
- * apart (a bare slug's id has no prefix).
- */
 function parseMentionArgs(args: string): Array<{ id: string; slug: string }> {
   const mentions: Array<{ id: string; slug: string }> = []
   const walk = (node: JSONContent): void => {
     if (node.type === "mention") {
       const id = node.attrs?.id
+      // oxlint-disable-next-line threa/mention-identity-by-id -- /invite args are typed text; the slug is used only when the id is unresolved
       const slug = node.attrs?.slug
       if (typeof id === "string" && typeof slug === "string" && slug) {
         mentions.push({ id, slug })

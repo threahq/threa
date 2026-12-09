@@ -31,8 +31,6 @@ function createHandler() {
   return { handler, completed, activityService }
 }
 
-// Mirrors what the composer/API path emits: the markdown body plus the
-// canonical contentJson carrying the structural mention node (INV-58).
 const MENTION_CONTENT_JSON = {
   type: "doc",
   content: [
@@ -197,9 +195,6 @@ describe("ActivityFeedHandler", () => {
   })
 
   it("does not publish activity:created for born-read recipient rows", async () => {
-    // A born-read row (read_at set because the recipient had already read the
-    // message) must not push a live event — the client would re-add it to the
-    // badge it just cleared. The unread recipient still gets their event.
     const bornRead = {
       id: "act_bornread",
       workspaceId: "ws_test",
@@ -242,10 +237,6 @@ describe("ActivityFeedHandler", () => {
   })
 
   it("skips activity:created for rows read before publish (activity:read ordering barrier)", async () => {
-    // A row can be read — and its activity:read logged — between the source
-    // commit and this publish. The FOR SHARE re-read sees the committed
-    // read_at and the stale creation is never published, so the sync log
-    // can't order a creation after its read (replay would resurrect the row).
     const readBeforePublish = {
       id: "act_read_early",
       workspaceId: "ws_test",
@@ -266,7 +257,6 @@ describe("ActivityFeedHandler", () => {
     const event = makeMessageCreatedEvent(1n)
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
     const insertSpy = spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
-    // The locked re-read reports only one row still unread.
     spyOn(ActivityRepository, "findStillUnreadIds").mockResolvedValue(new Set(["act_still_unread"]))
     spyOn(dbModule, "withTransaction").mockImplementation(async (_pool, callback) => callback({} as any))
 
@@ -300,7 +290,6 @@ describe("ActivityFeedHandler", () => {
   })
 
   it("should publish outbox events on retry when activities already exist", async () => {
-    // Simulates retry: insertBatch returns pre-existing rows via ON CONFLICT DO UPDATE
     const preExistingActivity = {
       id: "activity_existing",
       workspaceId: "ws_test",

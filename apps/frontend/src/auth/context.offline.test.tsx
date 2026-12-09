@@ -106,8 +106,6 @@ describe("AuthProvider — logout clears local identity", () => {
   it("clears the cached user and last workspace on logout", async () => {
     signedInAs(CACHED)
     setLastWorkspaceId(CACHED.id, "ws_1")
-    // Pending revalidation so the mount fetch can't clear state first — only
-    // logout should.
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise<Response>(() => {}))

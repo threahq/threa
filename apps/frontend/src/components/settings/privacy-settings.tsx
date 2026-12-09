@@ -13,10 +13,6 @@ const NEEDS_CRASH_REPORTS: SettingUnavailable = {
   value: "Off until crash reports are on",
 }
 
-/**
- * Crash reports and session recording as they actually stand: only on where
- * this installation collects analytics at all, whatever was stored before.
- */
 export function effectiveDataSharing(
   analyticsConfigured: boolean,
   preferences: Pick<UserPreferences, "analyticsConsent" | "sessionReplayOptIn"> | null | undefined
@@ -25,7 +21,6 @@ export function effectiveDataSharing(
   return { granted, replayOptIn: granted && preferences?.sessionReplayOptIn === true }
 }
 
-/** Why each data-sharing switch can't be changed, if it can't. */
 export function dataSharingUnavailable(
   analyticsConfigured: boolean,
   granted: boolean

@@ -36,15 +36,6 @@ export interface AssignLabelByNameParams extends UpsertLabelByNameParams {
   resourceId: string
 }
 
-/**
- * Applies labels to arbitrary resources (streams today; messages/users/
- * attachments later). Labels are private to their actor, so assignments are
- * owner-scoped: a row is the actor's own and reaches only their user room.
- * Assigning still validates that the actor can reach the target resource — a
- * member only labels resources they can access — so a new resource type must
- * add its access rule (see assertResourceAccess), which denies by default until
- * it does.
- */
 export class LabelAssignmentService {
   private readonly pool: Pool
   private readonly labelService: LabelService
@@ -56,13 +47,6 @@ export class LabelAssignmentService {
     this.botChannelService = deps.botChannelService
   }
 
-  /**
-   * The actor's assignment set for bootstrap/list — their own rows, since labels
-   * are owner-scoped. A user's rows are their own organizational layer and skip
-   * the resource gate (a user always sees their own labels regardless of current
-   * stream access). A bot has no such standing layer: it reaches streams only
-   * through channel grants, so its rows are gated and a revoked grant drops them.
-   */
   async listForViewer(workspaceId: string, actor: LabelActor): Promise<LabelAssignment[]> {
     const rows = await LabelAssignmentRepository.listForActor(this.pool, workspaceId, actor.id)
     if (actor.type !== LabelActorTypes.BOT) return rows
@@ -81,8 +65,6 @@ export class LabelAssignmentService {
     return withTransaction(this.pool, async (client) => {
       const label = await LabelRepository.findById(client, params.workspaceId, params.labelId)
       if (!label || label.archivedAt || label.creatorUserId !== params.actor.id) {
-        // Someone else's label is invisible to you; report not-found rather than
-        // leak its existence.
         throw new HttpError("Label not found", { status: 404, code: "LABEL_NOT_FOUND" })
       }
 
@@ -92,11 +74,6 @@ export class LabelAssignmentService {
     })
   }
 
-  /**
-   * Apply a label identified by its text: find-or-create the actor's label for
-   * `name`, then assign it — both in one transaction so the label and its chip
-   * commit together. Returns the resolved label alongside the assignment.
-   */
   async assignByName(params: AssignLabelByNameParams): Promise<{ label: Label; assignment: LabelAssignment }> {
     return withTransaction(this.pool, (client) => this.assignByNameInTransaction(client, params))
   }
@@ -118,12 +95,6 @@ export class LabelAssignmentService {
     return { label, assignment }
   }
 
-  /**
-   * Carry a resource's labels onto a resource derived from it (a `/spawn`
-   * thread under a labeled scratchpad) so it files under the same groups. No
-   * access gate: the target inherits the source's access (INV-62), and every
-   * copied row already passed the gate when it was applied to the source.
-   */
   async inheritInTransaction(
     client: PoolClient,
     params: {
@@ -168,7 +139,6 @@ export class LabelAssignmentService {
     })
   }
 
-  /** Remove a label by its text — resolves the actor's label for `name` first. */
   async unassignByName(params: {
     workspaceId: string
     actor: LabelActor
@@ -216,15 +186,6 @@ export class LabelAssignmentService {
     })
   }
 
-  /**
-   * A member may only label a resource they can reach. Mirrors listForViewer's
-   * access model on the write path. Each labelable resource type resolves to a
-   * stream and gates on the actor's reachability of it (a message inherits its
-   * stream's access, threads inherit their root — INV-62); a resource type
-   * without an access rule yet, or an unreachable one, is reported as not-found
-   * rather than leaking whether it exists. Unassign is intentionally not gated:
-   * it only removes the caller's own row.
-   */
   private async assertResourceAccess(
     client: PoolClient,
     actor: LabelActor,
@@ -240,11 +201,6 @@ export class LabelAssignmentService {
     throw new HttpError("Resource not found", { status: 404, code: "RESOURCE_NOT_FOUND" })
   }
 
-  /**
-   * A message is reachable when its owning stream is — labeling a message is
-   * gated by stream access (thread→root inheritance and public-channel reads
-   * resolve inside {@link canReachStream}).
-   */
   private async canReachMessage(
     client: PoolClient,
     actor: LabelActor,

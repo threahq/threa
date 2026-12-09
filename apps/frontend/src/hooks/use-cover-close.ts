@@ -10,62 +10,21 @@ import {
 } from "react-router-dom"
 import type { Cover, PopsToCloseState } from "@/lib/covers"
 
-/**
- * Closes a URL-owned cover the way a native screen closes: when the history
- * entry underneath is this view without the cover, closing pops it, so a later
- * back press never resurfaces a dismissed cover and never lands on a duplicate
- * of the page; otherwise the params come off in place.
- *
- * Whether an entry qualifies is derived from the navigation that produced it
- * rather than recorded on open, because most covers open through `<Link>`
- * (INV-40) and never call an open function. Popping a deep link or a reload
- * would navigate off the page, possibly out of the app, so only a same-view
- * PUSH qualifies. The claim is kept per history entry key, so it survives a
- * forward navigation and a back onto the entry. It carries over to a replace
- * on top (the gallery swiping to the next item, a settings tab change) and to
- * a same-URL push on top, an overlay's sentinel entry
- * (`history-back-close.tsx`): neither touches the entry beneath. The
- * cold-launch rebuild (`useRebuildLaunchAncestors`) batches its hops into one
- * commit, so the previous location never sees the entry it pushed on top of;
- * its hops carry `popsToClose: <param>` as the attestation instead.
- *
- * Navigations are observed from the data router's own state, not only from
- * the committed location: react-router commits inside a transition, so a
- * replace and a push issued in one tick (the workspace root redirecting to
- * its default stream while a cover opens on top) reach the committed location
- * as a single change, and the entry beneath the push is never seen there.
- * The committed location remains the feed under a plain `<MemoryRouter>`.
- *
- * The entry beneath must carry NONE of the cover's params, not merely other
- * values: closing means "cover gone" (a nested thread's affordance reads
- * "Return to #channel"), so a cover opened over another instance of itself
- * closes in place. Back still steps through them one at a time.
- */
 export function useCoverClose(cover: Cover): () => void {
   return useCoverHistory(cover).close
 }
 
-/** A canonical spelling of a URL, so entries compare by what they show. */
 function entryUrl(pathname: string, params: URLSearchParams): string {
   const sorted = new URLSearchParams(params)
   sorted.sort()
   return `${pathname}?${sorted.toString()}`
 }
 
-/** A URL `closeTo` can land on. */
 export interface CoverLanding {
   pathname: string
   params: URLSearchParams
 }
 
-/**
- * {@link useCoverClose}, plus `closeTo`: takes part of a cover off (one of the
- * panel's tabs) and lands on the first of `landings`, the URLs that all show
- * the view left. It pops when the entry beneath is one of them, so Back never
- * brings the closed part back; otherwise it rewrites in place. Each entry's
- * beneath is the one it was pushed over, inherited by a replace or a same-URL
- * push on top, and the stripped view for an attested hop.
- */
 export function useCoverHistory(cover: Cover): {
   close: () => void
   closeTo: (landings: readonly [CoverLanding, ...CoverLanding[]]) => void
@@ -89,8 +48,6 @@ export function useCoverHistory(cover: Cover): {
       const beneath = `${at.pathname}?${params.toString()}`
       const before = previous.current
       previous.current = { key: at.key, url, entry }
-      // An attested entry stays attested however it is reached: the rebuild's
-      // inner hops are first seen by popping back onto them.
       const attested = (at.state as PopsToCloseState | null)?.popsToClose === cover[0]
       const onTopOfBefore = before !== null && (action === "REPLACE" || url === before.url)
       if (attested) beneathOf.current.set(at.key, entryUrl(at.pathname, params))
@@ -137,7 +94,6 @@ export function useCoverHistory(cover: Cover): {
     (landings: readonly [CoverLanding, ...CoverLanding[]]) => {
       const open = new URLSearchParams(location.search).has(cover[0])
       const beneath = beneathOf.current.get(location.key)
-      // Consumed like a claim, so a second close before the pop commits can't pop twice.
       if (open && landings.some(({ pathname, params }) => entryUrl(pathname, params) === beneath)) {
         beneathOf.current.delete(location.key)
         navigate(-1)

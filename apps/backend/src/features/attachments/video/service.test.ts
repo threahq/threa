@@ -34,7 +34,6 @@ function createService(jobStatus: { status: string; errorMessage?: string } = { 
     service: new VideoTranscodingService({
       pool: {} as any,
       mediaConvertClient: mediaConvertClient as any,
-      s3Config: {} as any,
     }),
     mediaConvertClient,
   }

@@ -3,8 +3,6 @@ import { generateUIK, unwrapPrivate, wrapPrivate } from "../keys"
 import { deriveKEK, generateSalt, DEFAULT_KDF_PARAMS } from "../passphrase"
 import { encryptPayload, decryptPayloadAsString } from "@threahq/crypto"
 
-// Argon2id on the desktop CI runs in ~50ms with the defaults below; tighten
-// further if test runtime becomes an issue.
 const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 
 describe("UIK lifecycle", () => {
@@ -15,12 +13,11 @@ describe("UIK lifecycle", () => {
 
     const wrapped = await wrapPrivate(uik.privateKey, kek)
     expect(wrapped.length).toBeGreaterThan(13)
-    expect(wrapped[0]).toBe(1) // bundle version
+    expect(wrapped[0]).toBe(1)
 
     const kekAgain = await deriveKEK("correct-horse-battery-staple", salt, FAST_PARAMS)
     const unwrapped = await unwrapPrivate(wrapped, kekAgain)
 
-    // Round-trip via an envelope: encrypt with publicKey, decrypt with unwrapped private.
     const { envelope } = await encryptPayload({
       payload: "secret",
       recipients: [{ recipientKeyId: "e2ek_self", publicKey: uik.publicKey }],

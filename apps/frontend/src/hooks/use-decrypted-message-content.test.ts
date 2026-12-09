@@ -10,8 +10,6 @@ const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_thread_1"
 const USER_ID = "usr_1"
 
-/** Stub the stream row a message's stream resolves to. `undefined` = not yet
- *  hydrated (root unknown); `null` rootStreamId = top-level; a string = thread. */
 function mockStreamRow(row: { rootStreamId: string | null } | undefined): void {
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue(
     row as unknown as ReturnType<typeof streamStoreModule.useStreamFromStore>
@@ -26,7 +24,6 @@ function unlockedSession(): void {
   } as unknown as ReturnType<typeof e2eSessionModule.useE2eSession>)
 }
 
-/** A sealed `message_created` event — Ariadne's reply on the wire is exactly this. */
 function sealedEvent(): StreamEvent {
   return {
     id: "evt_1",
@@ -37,7 +34,7 @@ function sealedEvent(): StreamEvent {
       messageId: "msg_1",
       ciphertext: "abc",
       envelope: { v: 2, keyGeneration: 1, iv: "x", aad: "y" },
-      contentMarkdown: "​", // server placeholder
+      contentMarkdown: "​",
     },
     actorId: "persona_system_ariadne",
     actorType: "persona",

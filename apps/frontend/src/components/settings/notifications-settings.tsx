@@ -95,17 +95,11 @@ type ReportTone = "pending" | "ok" | "failed" | "muted"
 interface ReportLine {
   text: string
   tone: ReportTone
-  /** The window ended without a terminal report. */
   unconfirmed?: true
 }
 
 const PROVIDER_REFUSED = new Set<PushProviderOutcome>(["registration_gone", "rejected", "invalid_registration"])
 
-/**
- * What the device itself said, kept apart from the push service's answer: a
- * recorded stage shows whatever the provider said, and a missing report is
- * unconfirmed, never a failure.
- */
 function resolveReportLine(
   outcome: PushProviderOutcome,
   report: DeviceReport | undefined,
@@ -165,13 +159,9 @@ function TestOutcomeView({ outcome, refreshing = false }: { outcome: TestOutcome
 
   const accepted = "accepted" in result ? result.accepted : result.delivered
   const devices = "devices" in result ? (result.devices ?? []) : []
-  // The device key hashes only the user agent, so two machines on the same
-  // reduced UA share it; claim "This device" only when the match is unique.
   const matches = devices.filter((device) => device.deviceKey === thisDeviceKey)
   const thisSubscriptionId = matches.length === 1 ? matches[0]!.subscriptionId : null
   const note = reportsNote(reports, devices)
-  // `ph-no-capture` blocks this subtree from session replay: masked text would
-  // still leave each device's row, icon and tone in the recording.
   return (
     <div
       className={refreshing ? "ph-no-capture space-y-2 opacity-60 transition-opacity" : "ph-no-capture space-y-2"}
@@ -226,8 +216,6 @@ function TestOutcomeView({ outcome, refreshing = false }: { outcome: TestOutcome
 function TestPushControls({ workspaceId }: { workspaceId: string }) {
   const testPush = usePushTest(workspaceId)
   const { state } = testPush
-  // Fixed label so a long backend message never blows out the button; the
-  // message renders in the result area instead.
   let buttonLabel = "Send test"
   if (state.kind === "sending") buttonLabel = "Sending…"
   else if (state.kind === "error") buttonLabel = "Retry test"
@@ -265,7 +253,6 @@ const PUSH_DEVICE_REASONS: Partial<Record<PushDeviceState, string>> = {
   "server-off": NOT_SET_UP_ON_SERVER.push.reason,
 }
 
-/** Push on this device, with the notification buttons that only show while pushes reach it. */
 function PushDeviceRows({ workspaceId, level }: { workspaceId: string; level: PrefNotificationLevel }) {
   const push = usePushNotifications(workspaceId)
   const state = resolvePushDeviceState(push)
@@ -309,11 +296,7 @@ function PushDeviceSetting({
         ) : undefined
       }
     >
-      {state === "on" && (
-        // Keyed so results never carry over to another workspace; unmounting on
-        // unsubscribe drops them too.
-        <TestPushControls key={workspaceId} workspaceId={workspaceId} />
-      )}
+      {state === "on" && <TestPushControls key={workspaceId} workspaceId={workspaceId} />}
       {state === "server-off" && (
         <SettingStateAction action={{ onClick: push.retry, children: "Check again" }}>
           Turned on since?
@@ -350,11 +333,6 @@ const RESUME = "resume"
 const CUSTOM_DURATION = "custom-duration"
 const CUSTOM_TIME = "custom-time"
 
-/**
- * Manually pause notifications (do-not-disturb). A status set to pause
- * notifications drives the same state, so the row also shows a status-driven
- * pause and how to end it.
- */
 function PauseSetting({ workspaceId }: { workspaceId: string }) {
   const [custom, setCustom] = useState<"duration" | "time" | null>(null)
   const [customDate, setCustomDate] = useState("")
@@ -387,7 +365,6 @@ function PauseSetting({ workspaceId }: { workspaceId: string }) {
     }
   }
 
-  // Picking an entry acts once; the field always reads the current state.
   const control = statusOnly ? null : (
     <Select value="" disabled={busy} onValueChange={pick}>
       <SelectTrigger
@@ -488,7 +465,6 @@ function PauseSetting({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-/** The account level sits above each stream's own: where to change one stream. */
 function NotificationLevelDescription() {
   const settings = useOptionalSettings()
   const streamId = useRouteStreamId()

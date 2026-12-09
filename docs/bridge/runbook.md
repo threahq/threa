@@ -20,7 +20,7 @@ The bridge never posts to Slack and has no bot user. It reads only what the inst
 
 With `SLACK_APP_TOKEN` set, the bridge also receives events over a Socket Mode connection, and the same checks, storage and queueing apply to each `events_api` envelope. An envelope is acknowledged only once its event is stored, so one that failed to store is sent again by Slack. Events from another tenant or off the allowlist are acknowledged and dropped. When Slack asks the connection to reconnect, the bridge opens a new one at once. A connection that drops or fails to open is retried with backoff from 1 second up to 1 minute. Without `SLACK_SIGNING_SECRET`, `POST /slack/events` is not served and answers 404.
 
-The three OAuth routes are rate limited to 20 requests a minute per client IP. A failed install answers JSON with an error code: `INVALID_REQUEST`, `OAUTH_DENIED` (the person pressed Cancel), `INVALID_STATE` (cookie missing or mismatched, state unknown, used or older than 10 minutes), `OAUTH_FAILED` (Slack refused the code) or 403 `WRONG_TENANT` (the person installed into a different workspace).
+A failed install answers JSON with an error code: `INVALID_REQUEST`, `OAUTH_DENIED` (the person pressed Cancel), `INVALID_STATE` (cookie missing or mismatched, state unknown, used or older than 10 minutes), `OAUTH_FAILED` (Slack refused the code) or 403 `WRONG_TENANT` (the person installed into a different workspace).
 
 ## Environment
 
@@ -44,8 +44,6 @@ The three OAuth routes are rate limited to 20 requests a minute per client IP. A
 
 Boot fails with a message naming the variable when a value is missing or malformed.
 
-The OAuth state cookie is `__Host-bridge_oauth_state`, `Secure`, when `BRIDGE_PUBLIC_URL` is `https`. Over plain `http`, which is only for local runs, it is `bridge_oauth_state` without `Secure`.
-
 ## Deploy on Railway and create the Slack app
 
 A Slack workspace admin does this once, by hand, in this order: the bridge refuses to boot without the Slack app's secrets, and Slack verifies the events request URL against a running bridge. The bridge is an internal app: it is installed only in the workspace that created it, is never distributed, and so gets Tier 3 rate limits on `conversations.history` and `conversations.replies`. The service is built from `Dockerfile.bridge`; `apps/bridge/railway.toml` sets the Dockerfile, watch paths, `healthcheckPath = "/health"` and one replica.
@@ -67,7 +65,7 @@ A Slack workspace admin does this once, by hand, in this order: the bridge refus
 
 The bridge is untested on Enterprise Grid. A workspace inside a Grid org reports the org's id (`E…`) as its tenant, so `SLACK_TENANT_ID` must be that id, and then every member of the org counts as internal, not only members of this workspace. Memory lets every key holder read a `public` container, so a member of another workspace in the same org who holds a memory key could read this workspace's public channels.
 
-The manifest asks for five user scopes, `channels:history`, `groups:history`, `channels:read`, `groups:read` and `users:read`, and subscribes only to user events: `message.channels`, `message.groups`, `member_joined_channel`, `member_left_channel`, `channel_left`, `group_left` and `user_change`. `app_uninstalled` and `tokens_revoked` are bot events, which need the `bot` scope and a bot user, so they are left out. A revoked or uninstalled token is found instead the next time a Slack call with it answers `invalid_auth`, `token_revoked` or `account_inactive`: the bridge revokes that user's memory keys, then deletes the token once memory acknowledges. If the person installed again after the work read the old token, the call is retried with the new token and nothing is revoked or deleted.
+The manifest subscribes only to user events. `app_uninstalled` and `tokens_revoked` are bot events, which need a bot user, so they are left out. A revoked or uninstalled token is found instead the next time a Slack call with it answers `invalid_auth`, `token_revoked` or `account_inactive`: the bridge revokes that user's memory keys, then deletes the token once memory acknowledges. If the person installed again after the work read the old token, the call is retried with the new token and nothing is revoked or deleted.
 
 `member_joined_channel` is documented as a bot-user subscription. If Slack refuses it as a user event when the manifest is saved, remove it; the reconciler refreshes private channel membership every 6 hours (see [Known gaps](#known-gaps)).
 
@@ -104,8 +102,6 @@ The backfill job reads the installer's profile, then every public and private ch
 
 A conversation that fails (memory down or timing out, a Slack network error) ends alone and the backfill goes on with the rest, then fails once at the end so the queue retries it; conversations already finished cost one page on the retry.
 
-Slack calls are spaced per method to stay under Slack's limits (`apps/bridge/src/slack/limiter.ts`): about 50 history pages a minute, 200 messages each. A 429 pauses that method for its `Retry-After`.
-
 The cost is in memory, not in the bridge. Memory makes one boundary-extraction model call per top-level message it receives, plus classification, memorizing and embedding per conversation (memory runbook, Cost). A 30-day backfill of a busy workspace is thousands of model calls. **Set `MEMORY_AI_DAILY_BUDGET_USD` on memory before the first install.** With a cap, memory defers work past the budget to the next UTC day; the bridge's deliveries are unaffected.
 
 ## Run locally
@@ -135,7 +131,7 @@ This dry run puts memory and the bridge on a laptop against a real Slack workspa
    bun run --cwd apps/bridge preview
    ```
 
-   Paste the token the same way. It lists every public and private channel the token's user is in and marks those on `SLACK_CHANNEL_ALLOWLIST`. For each listed channel it counts, over the last 30 days, the top-level messages the bridge would ingest and the thread replies under them (Slack's reply counts, bot replies included). Slack Connect channels are not counted, since memory starts them off. The last line is the expected number of boundary-extraction calls in memory, one per top-level message (memory runbook, Cost); replies join their thread's conversation without one. Classification, memorizing and embeddings come on top of that. History pages are spaced 1.2 seconds apart, so a busy channel takes a while. If the list is wrong, change `SLACK_CHANNEL_ALLOWLIST` before the next step.
+   Paste the token the same way. It lists every public and private channel the token's user is in and marks those on `SLACK_CHANNEL_ALLOWLIST`. For each listed channel it counts, over the last 30 days, the top-level messages the bridge would ingest and the thread replies under them (Slack's reply counts, bot replies included). Slack Connect channels are not counted, since memory starts them off. The last line is the expected number of boundary-extraction calls in memory, one per top-level message (memory runbook, Cost); replies join their thread's conversation without one. Classification, memorizing and embeddings come on top of that. If the list is wrong, change `SLACK_CHANNEL_ALLOWLIST` before the next step.
 
 7. Start memory, create its workspace and integration key (memory runbook, Set up a workspace and keys), export `MEMORY_INTEGRATION_KEY`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_APP_TOKEN`, then start everything:
 
@@ -157,17 +153,11 @@ SLACK_SIGNING_SECRET=… bun apps/bridge/scripts/replay-events.ts events.json ht
 
 The script signs each envelope with the given secret, prints the status of each post, and exits 1 if any failed.
 
-## Jobs
+## Reconcile
 
-| Queue             | Started by                        | Does                                                                                                                                                                        |
-| ----------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slack.event`     | `POST /slack/events`, Socket Mode | Turns one stored event into ops and delivers them                                                                                                                           |
-| `slack.reconcile` | Cron, every 10 minutes            | Conversations taken off or put back on the allowlist, user directory (every 6 hours), conversation discovery, private membership, the off list, history and thread catch-up |
-| `slack.backfill`  | OAuth callback, `install:token`   | The installer's profile, then their conversations, from the cursor or 30 days back                                                                                          |
+Every 10 minutes a reconcile pass handles allowlist changes, conversation discovery, private membership, the off list, and history and thread catch-up; the user directory every 6 hours. Each pass rereads the last 24 hours of every conversation from its cursor and sends what is new or edited, so a walk cut short resumes from the last page memory acknowledged.
 
-Each conversation's progress is in `slack_conversation_cursors`; `history_ts` is the newest message memory has acknowledged, and every top-level message at or before it is in memory. A walk reads every page from 24 hours before `history_ts` (30 days back for a conversation never read) up to now, then sends what is new or edited oldest page first, moving `history_ts` after each page memory acknowledges, so a walk cut short starts the next one from the last acknowledged page. A walk holds its whole window in the bridge's memory while it sends. Thread progress is in `slack_thread_cursors`. A thread whose parent and replies were all deleted in Slack loses its row there the next time a walk asks Slack for it.
-
-Once every 24 hours per conversation (`deep_walked_at`), a walk reads back the whole 30 days instead of 24 hours. A message memory already has and that was not edited is not sent again. An edited one is, and every thread whose parent names a newer reply than the one memory acknowledged is read again from that reply. So a reply or an edit whose event was lost reaches memory within a day, as long as its top-level message or thread parent is from the last 30 days.
+Once a day per conversation a walk reads back the whole 30 days instead, so a reply or an edit whose event was lost reaches memory within a day, as long as its top-level message or thread parent is from the last 30 days.
 
 A conversation that fails during reconcile ends alone with its cursor where it was; the pass goes on and finishes with one warning, `Reconcile pass finished with failed conversations`, whose `failed` field counts them. A pass with no failure logs `Reconcile pass finished` at info level instead. The next pass, 10 minutes later, retries them. Each failure is logged at error level with its `channelId`.
 
@@ -177,9 +167,9 @@ When a channel is made private or public, the next reconcile pass sees the new v
 
 People switch memory off for a channel in memory (`memory channels off <ref>`), and Slack Connect conversations start off. The bridge still sends every conversation's container and members, so each can be listed and switched, but it reads no history or replies from one that is off. Events from it still go to memory, which refuses its messages with `container_off` and stores none of them. A channel shared with another organization after the bridge first saw it is reported on the next reconcile pass, and memory switches it off then; messages posted in the up to 10 minutes before that pass are still ingested.
 
-The bridge keeps no copy of the switch. Each reconcile pass sends the containers first, then asks memory which conversations are off (`GET /api/ingest/v1/containers/off`) and reads history only for the rest. An off conversation is paused: its cursor stays where it was. Events are sent whatever the switch says, so a conversation switched on takes its next event at once. When memory refuses a message with `container_off`, the bridge does not retry it and the event ends `skipped` with `conversation_off`.
+The bridge keeps no copy of the switch: each reconcile pass asks memory which conversations are off and reads history only for the rest. An off conversation is paused at its cursor. Events are sent whatever the switch says, so a conversation switched on takes its next event at once. When memory refuses a message with `container_off`, the bridge does not retry it and the event ends `skipped` with `conversation_off`.
 
-A conversation switched on again is read from its cursor, 24 hours before the last message memory acknowledged, so every top-level message posted while it was off is read on the next pass, along with the threads under them. A conversation never read gets the normal 30-day backfill.
+A conversation switched on again is read from its cursor on the next pass, so every top-level message posted while it was off arrives, with the threads under them.
 
 If memory cannot answer which conversations are off, the pass reads no history for any conversation and counts every conversation as failed in its closing warning; the next pass asks again. A backfill job in that state fails and is retried by the queue.
 
@@ -207,9 +197,9 @@ A conversation added to the list is read on the next reconcile pass, from its cu
 
 A conversation the bridge has mirrored that is not on the list is hidden in memory at once and deleted 24 hours later. The 24 hours are the undo window. The bridge checks on boot and at the start of every reconcile pass.
 
-- Hidden: the conversation, its threads, and the memos written from them disappear from search, memos, recall, the channel list and every other read in memory, memos that also draw on other conversations included. A memo written from another conversation that cites one of its messages stays visible until the purge (memory runbook, [Hiding and deleting a container](../memory/runbook.md#hiding-and-deleting-a-container)). Memory takes no new messages for it. Nothing is deleted yet.
+- Hidden: it disappears from every read in memory and memory takes no new messages for it; nothing is deleted yet (memory runbook, [Hiding and deleting a container](../memory/runbook.md#hiding-and-deleting-a-container)).
 - Put back on the list within the 24 hours (which takes a redeploy), it is shown again on boot with everything memory had, and reading continues from its cursor.
-- Still off the list after 24 hours, it is deleted from memory: the conversation, its threads, their messages and conversations, and every memo citing any of their messages, including memos that also cite other conversations. Once memory confirms, the bridge deletes its own rows for it: the `slack_channels` row, its cursors, and the stored events that name it. Put back on the list after that, it is read from scratch with the 30-day backfill. If the bridge stopped between memory's delete and its own, the next pass that finds the conversation back on the list sees memory no longer has it and deletes the bridge's rows then.
+- Still off the list after 24 hours, it is deleted from memory. Once memory confirms, the bridge deletes its own rows for it: the `slack_channels` row, its cursors, and the stored events that name it. Put back on the list after that, it is read from scratch with the 30-day backfill. If the bridge stopped between memory's delete and its own, the next pass that finds the conversation back on the list sees memory no longer has it and deletes the bridge's rows then.
 - Stored events from conversations still on the list that quote the removed one are kept. The quote filter drops the quote when those events are delivered. Any of them that are `dead` stay in `slack_events` until removed by hand.
 - A quote already delivered to memory is not touched. A message in a listed conversation that shared or forwarded a message from the removed one while both were listed keeps the quoted text in its own content, so search, conversation reads and the memos built from it still show that text after the hide and the purge.
 
@@ -247,6 +237,8 @@ The skip reasons:
 - `bot_message`, `bot_user`: bot posts and bot profiles are not ingested.
 - `subtype:<subtype>`: a system message such as a join or a topic change. Only plain messages, `thread_broadcast`, `me_message` and the text of `file_share` are ingested.
 - `no_author`, `no_text`, `author_unavailable`: the message has no user, no text, or its author could not be read with any installer's token.
+- `no_message`: a message event whose message the planner dropped without a more specific reason.
+- `no_team_url`: the bridge has no stored workspace URL (`slack_installation`) to build message permalinks; install again.
 - `conversation_not_visible`: no installer can read the conversation.
 - `conversation_off`: memory refused the message with `container_off` because it is off for the conversation, see [Channels memory is off for](#channels-memory-is-off-for). Delete events in it are still delivered.
 - `conversation_not_allowed`: the event, stored before the conversation left `SLACK_CHANNEL_ALLOWLIST`, names a conversation not on it. Delete events included.
@@ -256,7 +248,7 @@ The skip reasons:
 - `unhandled:<type>`: an event type the bridge does not use.
 - `malformed:<type>`, `malformed_envelope`: the payload did not match the documented shape.
 
-Channel names and kinds are cached in `slack_channels` and read again from Slack once older than 6 hours, so a rename reaches memory with the first message after that, or at once for a non-public conversation when someone joins or leaves it. A change of visibility is followed sooner, see [Jobs](#jobs). A mention of another channel that Slack sent without a label gets the cached name only when that channel is public; otherwise it shows the channel id, as Slack shows non-members only "private channel".
+Channel names and kinds are cached in `slack_channels` and read again from Slack once older than 6 hours, so a rename reaches memory with the first message after that, or at once for a non-public conversation when someone joins or leaves it. A change of visibility is followed sooner, see [Reconcile](#reconcile). A mention of another channel that Slack sent without a label gets the cached name only when that channel is public; otherwise it shows the channel id, as Slack shows non-members only "private channel".
 
 ### Requeue an event
 

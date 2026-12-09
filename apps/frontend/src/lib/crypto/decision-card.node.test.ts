@@ -1,3 +1,4 @@
+import { decryptOpts } from "@/test/decrypt-opts"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { buildDecisionAad, bytesToBase64, sealMessage } from "@threahq/crypto"
 import type { SealedDecisionContent } from "@threahq/types"
@@ -11,8 +12,6 @@ const decisionId = "dreq_1"
 const requesterBotId = "bot_1"
 const decidedBy = "usr_1"
 
-// A real 32-byte SSK: the seal/open below run actual AES-256-GCM, and only the
-// key resolution and session lookup are stubbed.
 const ssk = crypto.getRandomValues(new Uint8Array(32))
 
 const unlockedSession = {
@@ -24,13 +23,13 @@ const unlockedSession = {
   error: null,
 } as ReturnType<typeof sessionStore.getE2eSessionState>
 
-const opts = {
+const opts = decryptOpts({
   privateKey: unlockedSession.privateKey!,
   recipientKeyId: unlockedSession.keyId!,
   workspaceId,
   streamId,
   rootStreamId: streamId,
-}
+})
 
 const content: SealedDecisionContent = {
   title: "Force-push the release branch?",
@@ -38,7 +37,6 @@ const content: SealedDecisionContent = {
   optionLabels: { yes: "Force-push", no: "Leave it" },
 }
 
-/** Seal a card the way the requesting bot does, so the read path opens real bytes. */
 async function sealCard(aadParts: { streamId: string; decisionId: string; requesterBotId: string }) {
   const { envelope, ciphertext } = await sealMessage({
     key: ssk,
@@ -69,8 +67,6 @@ describe("sealed decision cards", () => {
   })
 
   it("refuses a card whose AAD names another slot, even though the key opens it", async () => {
-    // Same stream, same key, same bytes — a thread and its root share an SSK, so
-    // only the AAD check catches a card relocated onto another decision id.
     const sealed = await sealCard({ streamId, decisionId: "dreq_other", requesterBotId })
 
     const opened = await tryOpenSealedDecision(

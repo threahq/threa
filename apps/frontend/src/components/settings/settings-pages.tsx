@@ -33,7 +33,6 @@ interface SettingsPageProps {
   onShortcutCaptureChange: (capturing: boolean) => void
 }
 
-/** The content of one settings page. */
 export function SettingsPage({ tab, workspaceId, onShortcutCaptureChange }: SettingsPageProps): ReactNode {
   switch (tab) {
     case "profile":

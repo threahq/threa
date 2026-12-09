@@ -1,16 +1,16 @@
 import tsParser from "@typescript-eslint/parser"
-import { dotenvRestrictedImportPattern, testRestrictedProperties } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  HTTP_HANDLER_FILES,
+  dotenvRestrictedImportPattern,
+  errorStatusResponseExemptions,
+  exemptionBlock,
+  TRANSACTION_OWNER_RULE,
+  thinHandlerExemptions,
+  QUERY_IN_REPOSITORY_RULE,
+  queryInRepositoryExemptions,
+  envAccessBlocks,
+} from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for the control plane.
- *
- * Enforces AGENTS.md invariants with clean syntactic signals:
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- * - INV-47: no nested ternaries
- * - INV-51: lib/ is infrastructure — must not import from features/
- * - INV-52: Features import other features only through barrels (index.ts)
- * - INV-26 / INV-48: no skipped/todo tests and no mock.module()
- */
 export default [
   {
     files: ["src/**/*.ts", "tests/**/*.ts"],
@@ -22,7 +22,6 @@ export default [
       },
     },
     rules: {
-      "no-nested-ternary": "error",
       "no-restricted-imports": [
         "error",
         {
@@ -33,46 +32,66 @@ export default [
   },
 
   {
-    files: ["src/lib/**/*.ts"],
+    files: ["src/**/*.ts"],
+    rules: { "threa/feature-boundaries": "error" },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            dotenvRestrictedImportPattern,
-            {
-              group: ["**/features/*", "**/features/**"],
-              message:
-                "lib/ is infrastructure — it must not import from features/ (INV-51). Move shared code to lib/ or invert the dependency.",
-            },
-          ],
-        },
-      ],
+      "threa/no-error-status-response": "error",
+    },
+  },
+  exemptionBlock(
+    ["src/**/*.test.ts", ...errorStatusResponseExemptions("apps/control-plane")],
+    ["threa/no-error-status-response"]
+  ),
+
+  {
+    files: HTTP_HANDLER_FILES,
+    plugins: { threa: threaPlugin },
+    rules: {
+      "threa/request-input-through-schema": "error",
     },
   },
 
   {
-    files: ["src/features/**/*.ts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            dotenvRestrictedImportPattern,
-            {
-              group: ["**/auth/**", "**/workspaces/**", "**/invitation-shadows/**"],
-              message: "Import from feature barrels only (features/x/index.ts), not internals (INV-52).",
-            },
-          ],
-        },
-      ],
-    },
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
   },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/transaction-owner"]),
 
   {
-    files: ["**/*.{test,spec}.ts", "tests/**/*.ts"],
-    rules: {
-      "no-restricted-properties": ["error", ...testRestrictedProperties],
-    },
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/thin-handlers": "error" },
   },
+  exemptionBlock(["src/**/*.test.ts", ...thinHandlerExemptions("apps/control-plane")], ["threa/thin-handlers"]),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/query-in-repository": QUERY_IN_REPOSITORY_RULE },
+  },
+  exemptionBlock(
+    ["src/**/*.test.ts", ...queryInRepositoryExemptions("apps/control-plane")],
+    ["threa/query-in-repository"]
+  ),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
+  },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/no-row-call-in-loop-with-batch-sibling"]),
+  ...envAccessBlocks("apps/control-plane"),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-silent-catch": "error" },
+  },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/no-silent-catch"]),
 ]

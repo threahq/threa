@@ -17,10 +17,8 @@ import { RegionUnavailableError, type RegionalClient } from "../../lib/regional-
 export const OUTBOX_STREAM_CONNECTION_SYNC = "stream_connection_sync"
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
-/** Each link is a credential in flight, so a channel can't pile up an unbounded number of them. */
 const MAX_PENDING_INVITES = 25
 
-/** Carries only the id; the handler re-reads current state, so replays are idempotent. */
 export interface StreamConnectionSyncPayload extends Record<string, unknown> {
   connectionId: string
 }
@@ -96,12 +94,6 @@ function hostRegionUnavailable(): HttpError {
   })
 }
 
-/**
- * Why the workspace can't accept this invite, or null when it can. An active
- * invite already accepted by the same workspace is a retry, not a refusal.
- * Checked before asking the host's region and again under the lock, so both
- * give the same answer.
- */
 function refusalFor(
   invite: { state: StreamConnectionState; expiresAt: Date; hostWorkspaceId: string; partnerWorkspaceId: string | null },
   partnerWorkspaceId: string
@@ -136,16 +128,11 @@ async function enqueueSync(client: PoolClient, connectionIds: string[]): Promise
   )
 }
 
-/**
- * The workspace's name or icon changed: every active connection it is on, as host or partner,
- * carries the new identity to every region holding it. Call in the transaction that wrote it.
- */
 export async function resyncWorkspaceConnections(client: PoolClient, workspaceId: string): Promise<void> {
   const ids = await StreamConnectionRepository.bumpActiveRevisionsForWorkspace(client, workspaceId)
   await enqueueSync(client, ids)
 }
 
-/** Source of truth for shared channels. Every state change bumps the revision and fans out a snapshot. */
 export class StreamConnectionService {
   private pool: Pool
   private regionalClient: RegionalClient
@@ -155,7 +142,6 @@ export class StreamConnectionService {
     this.regionalClient = regionalClient
   }
 
-  /** Mints an invite link for a channel. Each link admits one workspace, and a channel can have several pending. */
   async createInvite(params: CreateInviteParams): Promise<CreateInviteResult> {
     const host = await WorkspaceRegistryRepository.findById(this.pool, params.hostWorkspaceId)
     if (!host) {
@@ -185,7 +171,6 @@ export class StreamConnectionService {
     return { snapshot: await this.requireSnapshot(id), token }
   }
 
-  /** Revokes a pending invite. Ending an accepted share is `disconnect`. */
   async revokeInvite(params: { connectionId: string; hostWorkspaceId: string }): Promise<StreamConnectionSnapshot> {
     await withTransaction(this.pool, async (client) => {
       const record = await StreamConnectionRepository.lockById(client, params.connectionId)
@@ -199,12 +184,6 @@ export class StreamConnectionService {
     return this.requireSnapshot(params.connectionId)
   }
 
-  /**
-   * Ends an accepted share, asked by either side's region. The row keeps both
-   * workspaces, so each side's projection learns it ended, and every other
-   * partner loses a peer, so theirs fan out again too. A repeat returns the
-   * current state.
-   */
   async disconnect(params: { connectionId: string; workspaceId: string }): Promise<StreamConnectionSnapshot> {
     const found = await StreamConnectionRepository.findSnapshot(this.pool, params.connectionId)
     const side =
@@ -212,7 +191,6 @@ export class StreamConnectionService {
     if (!found || !side || found.state === StreamConnectionStates.INVITED) throw notFound()
 
     await withTransaction(this.pool, async (client) => {
-      // Same turn-taking as accept, so a partner joining now sees this one leave.
       await StreamConnectionRepository.lockChannel(client, found.hostWorkspaceId, found.hostStreamId)
       const record = await StreamConnectionRepository.lockById(client, found.id)
       if (record?.state !== StreamConnectionStates.ACTIVE) return
@@ -229,11 +207,6 @@ export class StreamConnectionService {
     return this.requireSnapshot(params.connectionId)
   }
 
-  /**
-   * Activates the invite for the partner workspace. The partner's region has
-   * already checked the caller is an admin there. A retry from the same partner
-   * returns the current state, so a lost response is safe to repeat.
-   */
   async accept(params: AcceptParams): Promise<StreamConnectionSnapshot> {
     const partner = await WorkspaceRegistryRepository.findById(this.pool, params.partnerWorkspaceId)
     if (!partner) {
@@ -245,18 +218,11 @@ export class StreamConnectionService {
     if (!found) throw notFound()
     const early = refusalFor({ ...found, expiresAt: new Date(found.expiresAt) }, params.partnerWorkspaceId)
     if (early) throw early
-    // Since the link was minted the host may have archived the channel or
-    // switched sharing off, or its creator may have lost admin or the channel.
-    // Asked before the transaction so no lock waits on the region.
     if (found.state === StreamConnectionStates.INVITED && !(await this.describeChannel(found)).shareable) {
       throw notShareable()
     }
 
     const connectionId = await withTransaction(this.pool, async (client) => {
-      // Accepts into one channel take turns, so each sees every partner that
-      // joined before it. Two running side by side would each miss the other,
-      // and neither partner would learn the other is in the channel. The host
-      // and stream never change on a row, so the unlocked read above names them.
       await StreamConnectionRepository.lockChannel(client, found.hostWorkspaceId, found.hostStreamId)
       const record = await StreamConnectionRepository.lockByTokenHash(client, tokenHash)
       if (!record) throw notFound()
@@ -276,7 +242,6 @@ export class StreamConnectionService {
         partnerVisibility: params.visibility,
         acceptedBy: params.acceptedBy,
       })
-      // Every partner already in the channel gains a peer, so their connections fan out again too.
       const partnerConnectionIds = partners.map((p) => p.connectionId)
       await StreamConnectionRepository.bumpRevisions(client, partnerConnectionIds)
       await enqueueSync(client, [record.id, ...partnerConnectionIds])
@@ -285,10 +250,6 @@ export class StreamConnectionService {
     return this.requireSnapshot(connectionId)
   }
 
-  /**
-   * A region re-reading the channel's connections it holds, to heal syncs the
-   * outbox never delivered. `includeIds` names the rows it is about to show.
-   */
   async listForWorkspace(params: {
     workspaceId: string
     streamId: string
@@ -297,7 +258,6 @@ export class StreamConnectionService {
     return StreamConnectionRepository.listSnapshotsForWorkspace(this.pool, params)
   }
 
-  /** What the invite page shows. Never exposes who created the link. */
   async lookup(token: string, workosUserId: string): Promise<StreamConnectionLookupResponse> {
     const snapshot = await StreamConnectionRepository.findSnapshotByTokenHash(this.pool, hashToken(token))
     if (!snapshot) throw notFound()
@@ -326,7 +286,6 @@ export class StreamConnectionService {
       }
     }
 
-    // A used link tells only the accepting workspace's members where the channel went.
     const { partnerWorkspaceId, partnerWorkspaceName } = snapshot
     if (
       partnerWorkspaceId === null ||
@@ -344,13 +303,6 @@ export class StreamConnectionService {
     }
   }
 
-  /**
-   * Outbox handler: push the current snapshot, not event-time state, to the
-   * region of every workspace that holds a row for it: host, partner and peers.
-   * A region holding several of them gets it once and projects them all. Every
-   * region is attempted before a failure is raised, so one region being down
-   * doesn't hold back the others.
-   */
   async syncToRegions(payload: StreamConnectionSyncPayload): Promise<void> {
     const snapshot = await StreamConnectionRepository.findSnapshot(this.pool, payload.connectionId)
     if (!snapshot) {
@@ -368,7 +320,6 @@ export class StreamConnectionService {
       result.status === "rejected" ? [{ region: regions[i], reason: result.reason as unknown }] : []
     )
     if (failures.length > 0) {
-      // The outbox keeps only the message on a dead letter, so it names each failed region.
       const detail = failures
         .map(({ region, reason }) => `${region}: ${reason instanceof Error ? reason.message : String(reason)}`)
         .join("; ")

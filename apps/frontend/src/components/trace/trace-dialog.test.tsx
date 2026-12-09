@@ -119,8 +119,6 @@ describe("TraceDialog", () => {
       <span>just now</span>
     )) as unknown as typeof relativeTimeModule.RelativeTime)
 
-    // TraceDialog resolves the viewer id (for decrypting sealed enclave steps);
-    // stub it so the dialog doesn't reach for the real auth context.
     vi.spyOn(workspacesModule, "useWorkspaceUserId").mockReturnValue("member_1")
   })
 

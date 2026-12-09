@@ -57,7 +57,6 @@ function agent(overrides: Partial<ManagedAgent> = {}): ManagedAgent {
   }
 }
 
-/** A filesystem where the cwd holds one dead session's transcript and no live process. */
 function disk(overrides: Partial<ClaudeDiskDeps> = {}): ClaudeDiskDeps {
   return {
     home: "/home/me",
@@ -151,9 +150,6 @@ describe("adoptClaudeSession live pane", () => {
   })
 
   test("adopts a session whose id the cwd no longer derives, on the link record's word", async () => {
-    // The shape a hostname change leaves behind: the runtime keeps the id it
-    // was born with, so `${host}:${cwd}` stops reproducing it. The pane carries
-    // no THREA_* env either, so only the link record still binds the two.
     const drifted = "ccs-ac050fb309510f5c"
     const dependencies = deps({
       panes: () => [
@@ -205,8 +201,6 @@ describe("adoptClaudeSession cold takeover", () => {
     })
   })
 
-  // The wait/error cold-start semantics live in `preflightRuntimeSession` and
-  // in the launch command, not in these params — see the launch-command test.
   test("preflights the exact root with the adopted identity and cwd", async () => {
     const dependencies = deps()
     await adoptClaudeSessionUnlocked(options(), dependencies)
@@ -224,8 +218,6 @@ describe("adoptClaudeSession cold takeover", () => {
         labelName: "coding",
       },
     ])
-    // The display name follows THREA_DISPLAY_NAME / config, which the ambient
-    // environment sets; only the worktree suffix is this code's contribution.
     expect((dependencies.preflights[0] as { displayName: string }).displayName).toEndWith(" - slopenv")
   })
 
@@ -301,14 +293,11 @@ describe("adoptClaudeSession refusals", () => {
     expect(outcome.detail).toContain("34341")
     expect(dependencies.launches).toEqual([])
 
-    // --force waives the refusal to launch, NOT the rule that two Claudes never
-    // share one conversation: the survivor holds the only transcript here.
     const forced = deps({ disk: live })
     const forcedOutcome = await adoptClaudeSessionUnlocked(options({ force: true }), forced)
     expect(forcedOutcome.status).toBe("refused missing transcript")
     expect(forced.launches).toEqual([])
 
-    // With an unheld transcript to fall back to, --force takes over that one.
     const OTHER = "123e4567-e89b-42d3-a456-426614174000"
     const spare = deps({
       disk: disk({
@@ -393,9 +382,6 @@ describe("takeover launch command", () => {
       ROOT
     )
 
-    // The original hand-started launch (`--name slopenv`) is NOT parseable by
-    // the strict parser, which is why `reconnect` could never touch it. A taken
-    // over session is, so it stays reconnectable from then on.
     expect(parseClaudeLaunch(command)).toMatchObject({
       executable: "/opt/claude",
       name: "threa.slopenv",
@@ -427,10 +413,6 @@ describe("claude disk discovery", () => {
 
 describe("adoptClaudeSession opposing evidence", () => {
   test("a directory the identity store binds to another session is refused", async () => {
-    // Filtering identity records to the requested id before looking made the
-    // opposing one invisible, and the link record was then enough: the takeover
-    // resumed the newest transcript in a directory the store says is someone
-    // else's, under this scratchpad.
     const dependencies = deps({
       identities: () => [
         {

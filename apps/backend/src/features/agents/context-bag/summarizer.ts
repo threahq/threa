@@ -10,19 +10,9 @@ export interface SummarizeInput {
 export interface SummarizeDeps {
   ai: AI
   costContext: CostContext
-  /** Override for tests / evals. Leave undefined in production. */
   model?: string
 }
 
-/**
- * Produce a neutral, citation-preserving summary of the thread messages. The
- * resulting string goes into the stable region of the prompt and is cached in
- * `context_summaries` keyed by the explicit inputs manifest (see
- * fingerprint.ts) so any drift in any message flips the key and re-runs this.
- *
- * Returns `{ text, model }` so the caller can persist the model id alongside
- * the summary in context_summaries.
- */
 export async function summarizeThread(
   deps: SummarizeDeps,
   input: SummarizeInput

@@ -18,7 +18,6 @@ import type {
   DynamicNamingTargetSnapshot,
 } from "./types"
 
-/** A target whose title lives on a stream row: scratchpads, threads, asides, docs. */
 export interface StreamBackedTargetSnapshot extends DynamicNamingTargetSnapshot {
   stream: Stream
 }
@@ -42,9 +41,6 @@ export class DynamicNamingStreamTarget implements DynamicNamingTargetAdapter {
     params: DynamicNamingTargetLockParams
   ): Promise<StreamBackedTargetSnapshot | null> {
     if (params.targetKind !== "stream") return null
-    // A contended title row is delayed work, not a protected/missing target.
-    // Block inside this short DB-only claim/apply phase so SKIP LOCKED cannot
-    // acknowledge and permanently lose an eligible checkpoint.
     const stream = await StreamRepository.findByIdForUpdateBlocking(client, params.workspaceId, params.targetId)
     if (!stream || stream.archivedAt) return null
     if (
@@ -83,12 +79,9 @@ export class DynamicNamingStreamTarget implements DynamicNamingTargetAdapter {
         limit: DYNAMIC_NAMING_MAX_MESSAGES,
       })
       const anchored = await prependThreadNamingAnchor(client, stream, replies)
-      // A shared thread's title crosses to the partner, so it comes from what the partner can read.
       const sharedTree = await findSharedTree(client, target.workspaceId, stream.id)
       const messages = await viewAsPartner(client, target.workspaceId, sharedTree, anchored)
       const sameType = await StreamRepository.list(client, stream.workspaceId, { types: [stream.type] })
-      // Aside titles are private to their creator; only the creator's own asides
-      // may inform a title, never another member's.
       const siblings = sameType.filter(
         (s) =>
           (stream.type !== StreamTypes.ASIDE || s.createdBy === stream.createdBy) &&
@@ -106,7 +99,6 @@ export class DynamicNamingStreamTarget implements DynamicNamingTargetAdapter {
     })
     if (!fetched || fetched.messages.length === 0) return null
 
-    // A shared channel's partner sees no previews; the host fetched them, some with its own integrations.
     const linkPreviewProcessing = fetched.sharedRootStreamId
       ? null
       : awaitLinkPreviewProcessing(this.pool, target.workspaceId, fetched.messages)

@@ -3,10 +3,6 @@ import { z } from "zod"
 import { runGeneralResearch, type GeneralResearchRunInput, type RunGeneralResearchDeps } from "./general-researcher"
 import type { AgentRuntimeAI } from "../runtime/agent-runtime"
 
-/**
- * Minimal AI stub: the loop only calls `generateTextWithTools`. `respond` is the
- * scripted sequence of model turns the inner loop will see.
- */
 function buildDeps(respond: () => unknown): RunGeneralResearchDeps {
   const ai: AgentRuntimeAI = {
     generateTextWithTools: mock(async () => respond() as never),
@@ -17,6 +13,7 @@ function buildDeps(respond: () => unknown): RunGeneralResearchDeps {
     modelString: "openrouter:anthropic/claude-sonnet-4.6",
     temperature: 0.3,
     maxIterations: 3,
+    telemetry: { functionId: "test" },
   }
 }
 
@@ -45,7 +42,6 @@ describe("runGeneralResearch", () => {
 
     const result = await runGeneralResearch(deps, baseInput())
 
-    // Success path: no `partial` flag, brief captured from the final text.
     expect(result.partial).toBeUndefined()
     expect(result.brief).toBe("Auth now uses WorkOS sessions; PR #412 is merged.")
   })
@@ -73,7 +69,6 @@ describe("runGeneralResearch", () => {
     const result = await runGeneralResearch(deps, baseInput({ signal: controller.signal }))
 
     expect(result).toMatchObject({ partial: true, partialReason: "user_abort" })
-    // The loop aborts before any model call when the deadline/stop is already tripped.
     expect(generate).not.toHaveBeenCalled()
   })
 })
@@ -116,6 +111,23 @@ describe("runGeneralResearch provenance", () => {
 
     expect(result.provenanceStreamIds).toEqual(["stream_private"])
     expect(result.sources).toEqual([])
+  })
+
+  test("should return partial findings when the loop exhausts its iterations without sending a message", async () => {
+    const readForever = buildDeps(() => ({
+      text: "",
+      toolCalls: [{ toolCallId: "tc_1", toolName: "get_stream_messages", input: {} }],
+      response: { messages: [{ role: "assistant", content: "" }] },
+    }))
+
+    const result = await runGeneralResearch(readForever, baseInput({ tools: [readingTool()] }))
+
+    expect({
+      brief: result.brief,
+      partial: result.partial,
+      partialReason: result.partialReason,
+      provenanceStreamIds: result.provenanceStreamIds,
+    }).toEqual({ brief: "", partial: true, partialReason: "max_iterations", provenanceStreamIds: ["stream_private"] })
   })
 })
 

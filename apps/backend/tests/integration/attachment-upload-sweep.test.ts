@@ -1,13 +1,3 @@
-/**
- * Stale reserved-upload sweep integration tests.
- *
- * The sweep is the safety net for uploads whose client died without reporting
- * failure: idle reserved/uploading rows flip to `failed` (so viewers stop
- * seeing a dead "Uploading…" chip), long-failed rows flip to `abandoned`
- * (bound ones stay as tombstones; never-bound zombies are deleted along with
- * their S3 objects), and orphaned scan-window rows are dropped.
- */
-
 import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test"
 import { Pool } from "pg"
 import { withTransaction, addTestMember, setupTestDatabase, createTestStorage } from "./setup"
@@ -115,7 +105,6 @@ describe("Attachment upload sweep", () => {
     expect(unbound?.status).toBe(AttachmentUploadStatuses.FAILED)
     expect(fresh?.status).toBe(AttachmentUploadStatuses.RESERVED)
 
-    // Only the bound attachment produced a viewer-facing event.
     const events = await pool.query(sql`
       SELECT payload FROM outbox
       WHERE event_type = 'attachment:upload_status_changed'
@@ -139,16 +128,65 @@ describe("Attachment upload sweep", () => {
     const result = await service.sweepStaleUploads()
     expect(result.abandoned).toBe(2)
 
-    // Bound: tombstone stays so the message renders "upload failed" forever.
     const bound = await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, boundId)
     expect(bound?.status).toBe(AttachmentUploadStatuses.ABANDONED)
     expect(await AttachmentRepository.findById(pool, testWorkspaceId, boundId)).not.toBeNull()
 
-    // Unbound: attachment row, tracking row, and S3 object are all gone.
     expect(await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, unboundId)).toBeNull()
     expect(await AttachmentRepository.findById(pool, testWorkspaceId, unboundId)).toBeNull()
     const deletedPaths = storageDelete.mock.calls.map((c: unknown[]) => c[0])
     expect(deletedPaths).toEqual([`${testWorkspaceId}/${unboundId}/stale.bin`])
+  })
+
+  async function enterScanWindow(id: string, ageMs: number) {
+    await AttachmentUploadRepository.markUploaded(pool, testWorkspaceId, id)
+    await pool.query(sql`
+      UPDATE attachments
+      SET safety_status = ${AttachmentSafetyStatuses.PENDING_SCAN},
+          created_at = NOW() - make_interval(secs => ${ageMs / 1000})
+      WHERE id = ${id}
+    `)
+    await ageUploadRow(id, ageMs)
+  }
+
+  async function scanState(id: string) {
+    const attachment = await AttachmentRepository.findById(pool, testWorkspaceId, id)
+    const upload = await AttachmentUploadRepository.findByAttachmentId(pool, testWorkspaceId, id)
+    return {
+      safetyStatus: attachment?.safetyStatus,
+      processingStatus: attachment?.processingStatus,
+      uploadStatus: upload?.status ?? null,
+    }
+  }
+
+  test("should not quarantine a reserved upload whose reservation predates the scan window", async () => {
+    const { service } = createService()
+    const id = await reserveVia(service)
+    await enterScanWindow(id, 30 * 60 * 1000)
+
+    const quarantined = await AttachmentRepository.quarantineStalePendingScans(pool, {
+      olderThan: new Date(Date.now() - 10 * 60 * 1000),
+      limit: 100,
+    })
+
+    expect({ quarantined: quarantined.includes(id), state: await scanState(id) }).toEqual({
+      quarantined: false,
+      state: { safetyStatus: "pending_scan", processingStatus: "pending", uploadStatus: "uploaded" },
+    })
+  })
+
+  test("should quarantine a pending_scan attachment when its uploaded tracking row outlives failAfter", async () => {
+    const { service } = createService()
+    const id = await reserveVia(service)
+    await enterScanWindow(id, 5 * HOUR_MS)
+
+    await service.sweepStaleUploads()
+
+    expect(await scanState(id)).toEqual({
+      safetyStatus: "quarantined",
+      processingStatus: "skipped",
+      uploadStatus: null,
+    })
   })
 
   describe("multipart uploads against real storage", () => {
@@ -262,7 +300,6 @@ describe("Attachment upload sweep", () => {
       await signAndPut(service, id, [1, 2, 3])
       const beforeDelete = await load(id)
       await service.deleteIfUnbound(testWorkspaceId, id)
-      // The assemble that was in flight lands after the delete's own cleanup.
       await storage.putObject(beforeDelete.attachment.storagePath, Buffer.from("assembled"), "application/octet-stream")
 
       await expect(service.completeMultipartUpload(beforeDelete)).rejects.toThrow("No upload reservation found")
@@ -272,9 +309,6 @@ describe("Attachment upload sweep", () => {
   })
 
   test("transition matrix: every status × operation lands exactly where the state machine says", async () => {
-    // The wedge-class bugs (a CAS that can never match) exist precisely when
-    // no test enumerates the matrix. Rows: current status. Columns: operation.
-    // Expected: resulting status, or "blocked" (CAS miss, row unchanged).
     const { service } = createService()
     const ops = {
       markUploading: (id: string) => AttachmentUploadRepository.markUploading(pool, testWorkspaceId, id),
@@ -284,27 +318,18 @@ describe("Attachment upload sweep", () => {
     } as const
 
     const matrix: Array<{ from: string; op: keyof typeof ops; expect: string | "blocked" }> = [
-      // reserved: everything may act on a fresh reservation
       { from: "reserved", op: "markUploading", expect: "uploading" },
       { from: "reserved", op: "markUploaded", expect: "uploaded" },
       { from: "reserved", op: "markFailed", expect: "failed" },
-      // uploading: bytes in flight — retries restart, completion settles, failures mark
       { from: "uploading", op: "markUploading", expect: "uploading" },
       { from: "uploading", op: "markUploaded", expect: "uploaded" },
       { from: "uploading", op: "markFailed", expect: "failed" },
-      // uploaded (scan window): a new byte-stream must NOT start under a
-      // running scan (validateReservedUpload 409s), but the overwrite-recovery
-      // path must be able to fail it
       { from: "uploaded", op: "markUploading", expect: "blocked" },
-      // ...and a second completion CAS-misses — that miss is what routes a
-      // duplicate completion to the settledDuplicate recovery path
       { from: "uploaded", op: "markUploaded", expect: "blocked" },
       { from: "uploaded", op: "markFailed", expect: "failed" },
-      // failed: retryable
       { from: "failed", op: "markUploading", expect: "uploading" },
       { from: "failed", op: "markUploaded", expect: "uploaded" },
       { from: "failed", op: "markFailed", expect: "blocked" },
-      // abandoned: a late resume may still heal a bound attachment
       { from: "abandoned", op: "markUploading", expect: "uploading" },
       { from: "abandoned", op: "markUploaded", expect: "uploaded" },
       { from: "abandoned", op: "markFailed", expect: "blocked" },

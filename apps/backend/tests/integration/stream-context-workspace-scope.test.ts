@@ -1,9 +1,3 @@
-/**
- * Workspace scope (INV-8) of the stream-context backfill's TypeScript flow: a
- * message edited between the chunk read and the insert drops only its own rows,
- * with a workspace-B message filed under the same A stream id in the chunk.
- */
-
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import { setupTestDatabase, testMessageContent } from "./setup"

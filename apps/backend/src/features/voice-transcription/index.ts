@@ -1,14 +1,10 @@
 export { VoiceTranscriptionService } from "./service"
-export { VoiceSessionRepository } from "./repository"
-export type { VoiceSessionRow } from "./repository"
+
 export { createVoiceTranscriptionHandlers } from "./handlers"
 export { registerVoiceGateway } from "./realtime-gateway"
 export { createVoiceSessionSweeper } from "./expiry-sweeper"
-export type { VoiceSessionSweeper } from "./expiry-sweeper"
+
 export { createTranscription } from "./transcription/strategy"
-export type { Transcription } from "./transcription/strategy"
-export { voiceConfig, voicePolishConfig, VOICE_DEFAULT_MODEL } from "./config"
-export type { VoiceSessionStatus } from "./config"
+
 export { createPolishTranscript } from "./polish"
 export { createDecideVoiceBoundaryScope } from "./scope"
-export type { PolishTranscript } from "./polish"

@@ -49,7 +49,6 @@ function windowAt(search: string, queryClient: QueryClient) {
   )
 }
 
-/** The window's nav: the stream's pages are its last group. */
 function pages() {
   return screen.getByRole("list", { name: /^This stream/ })
 }
@@ -189,10 +188,6 @@ describe("a stream's pages in the settings window", () => {
   })
 
   it("opens for an archived stream with no membership row (the only unarchive affordance)", async () => {
-    // Memberships aren't bootstrapped for archived streams, so after a reload
-    // the archived row exists in the stream cache but no membership does. The
-    // dialog must still open — gating the viewer id on the membership row left
-    // it stuck on the loading state, with no other way to unarchive.
     seedBootstrap(
       queryClient,
       makeStream({

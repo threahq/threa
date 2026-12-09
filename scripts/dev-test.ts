@@ -71,9 +71,6 @@ async function main() {
       }
     }
 
-    // Ports default to OS-assigned (random). Each can be pinned via an env
-    // override so a test harness can spin the stack up at a known URL without
-    // having to parse stdout.
     const envPort = (name: string): number | undefined => {
       const raw = process.env[name]
       if (!raw) return undefined
@@ -88,7 +85,6 @@ async function main() {
     const backofficeRouterPort = envPort("DEV_TEST_BACKOFFICE_ROUTER_PORT") ?? (await findAvailablePort())
     const backofficePort = envPort("DEV_TEST_BACKOFFICE_PORT") ?? (await findAvailablePort())
 
-    // Load backend .env file explicitly (Bun only auto-loads from CWD)
     const backendEnvPath = path.join(process.cwd(), "apps/backend/.env")
     let backendEnv: Record<string, string> = {}
 
@@ -104,8 +100,6 @@ async function main() {
       }
     }
 
-    // Shared CORS list — the frontend, the backoffice, and both routers all need
-    // to be allowed to hit the control-plane (and the backend).
     const corsOrigins = [
       `http://localhost:${frontendPort}`,
       `http://127.0.0.1:${frontendPort}`,
@@ -132,9 +126,6 @@ async function main() {
       REGION: "local",
     }
 
-    // Dev convenience: auto-seed a platform admin for the stub "admin@threa.io"
-    // user so the backoffice works immediately after signing in. Stub user IDs
-    // are deterministic: `workos_test_${base64url(email)}`.
     const devPlatformAdminEmail = "admin@threa.io"
     const devPlatformAdminId = `workos_test_${Buffer.from(devPlatformAdminEmail).toString("base64url")}`
 
@@ -149,8 +140,6 @@ async function main() {
       CORS_ALLOWED_ORIGINS: corsOrigins,
       WORKSPACE_CREATION_SKIP_INVITE: "true",
       PLATFORM_ADMIN_WORKOS_USER_IDS: devPlatformAdminId,
-      // Send the frontend-bound redirect back to the backoffice app after login
-      // when the request came in via X-Forwarded-Host from the backoffice-router.
       FRONTEND_URL: `http://localhost:${frontendPort}`,
     }
 
@@ -160,8 +149,6 @@ async function main() {
       VITE_BACKEND_PORT: String(routerPort),
     }
 
-    // Backoffice proxies /api through the backoffice-router (same topology as
-    // prod: browser → backoffice-router → control-plane).
     const backofficeEnvVars = {
       ...process.env,
       VITE_PORT: String(backofficePort),
@@ -188,14 +175,12 @@ async function main() {
     console.log(`  - Control Plane: http://localhost:${controlPlanePort}`)
     console.log(`  - Backend: http://localhost:${backendPort}\n`)
 
-    // Run control-plane without --hot (more stable for testing)
     const controlPlane = Bun.spawn(["bun", "apps/control-plane/src/index.ts"], {
       stdout: "inherit",
       stderr: "inherit",
       env: controlPlaneEnvVars,
     })
 
-    // Run backend without --hot (more stable for testing)
     const backend = Bun.spawn(["bun", "apps/backend/src/index.ts"], {
       stdout: "inherit",
       stderr: "inherit",
@@ -203,11 +188,6 @@ async function main() {
     })
 
     const routerDir = path.join(process.cwd(), "apps/workspace-router")
-    // Wrangler's devtools inspector defaults to 9229/9230. Running two
-    // wrangler processes on the same box (workspace-router + backoffice-
-    // router) means the second one would fail with "Address already in
-    // use" — so each dev-test router gets its own inspector port derived
-    // from its dev port.
     const router = Bun.spawn(
       [
         "bunx",
@@ -223,9 +203,6 @@ async function main() {
         `CONTROL_PLANE_URL:http://localhost:${controlPlanePort}`,
         "--var",
         `REGIONS:${regionsJson}`,
-        // Without this the router's `resolveRegion` control-plane lookup is
-        // skipped entirely and EVERY uncached workspace 404s ("Workspace not
-        // found") — the same shared secret the backend + control-plane get.
         "--var",
         `INTERNAL_API_KEY:${backendEnv.INTERNAL_API_KEY ?? "dev-internal-key"}`,
       ],

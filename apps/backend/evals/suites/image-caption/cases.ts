@@ -1,10 +1,3 @@
-/**
- * Image Caption Test Cases
- *
- * Fixtures are committed PNGs rendered from the `.html` beside them
- * (`fixtures/render.ts`), so a run compares models rather than font stacks.
- */
-
 import type { EvalCase } from "../../framework/types"
 import { ExtractionContentTypes } from "@threahq/types"
 import type { ImageCaptionInput, ImageCaptionExpected } from "./types"
@@ -123,7 +116,6 @@ export const imageCaptionCases: EvalCase<ImageCaptionInput, ImageCaptionExpected
       ],
       summaryMentions: ["43 400", "2026-4471"],
       structuredData: "required",
-      // The transcription is meant to stay in the language on the page.
       forbiddenText: ["Invoice date", "Due date", "Amount due", "Consulting hours"],
     },
   },

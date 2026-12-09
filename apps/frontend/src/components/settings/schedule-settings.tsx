@@ -4,12 +4,6 @@ import { useWorkspaceDefaultWorkSchedule } from "@/hooks/use-work-schedule"
 import { SettingStateAction, SettingsDisclosure, SettingsSection } from "./setting-primitives"
 import { WorkScheduleEditor, WorkScheduleLine } from "./work-schedule-editor"
 
-/**
- * Personal working hours, the week on one line with the day-by-day editor
- * behind it. With no override the workspace's hours apply; customizing seeds
- * an override from them. Every edit saves, since the editor can only produce
- * valid shifts.
- */
 export function ScheduleSettings() {
   const { workspaceId = "" } = useParams<{ workspaceId: string }>()
   const { preferences, updatePreference, isLoading } = usePreferences()
@@ -30,7 +24,6 @@ export function ScheduleSettings() {
           )
         }
       >
-        {/* One button whose action flips, so focus stays put across the switch. */}
         <SettingStateAction
           action={{
             disabled: isLoading,

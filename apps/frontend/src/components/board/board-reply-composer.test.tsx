@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { BoardReplyComposer } from "./board-reply-composer"
 import { PanelProvider } from "@/contexts"
+import { QuoteReplyProvider, useQuoteReply } from "@/components/timeline/quote-reply-context"
 import { spyOnExport } from "@/test"
 import * as inlineComposerModule from "@/components/board/board-inline-composer"
 import * as useMobileModule from "@/hooks/use-mobile"
@@ -19,7 +20,6 @@ const post = {
   openingMessage: { id: "msg_1" },
 } as unknown as BoardPost
 
-// Marker stub: the form's mount + the props under test, without the editor.
 const FormStub = (props: InlineComposerFormProps) => (
   <div
     data-testid="form-stub"
@@ -82,11 +82,8 @@ describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
     const form = screen.getByTestId("form-stub")
     expect(form).toHaveAttribute("data-draft-key", "board:branch-reply:conv_branch")
     expect(form).toHaveAttribute("data-schedule-conv", "conv_branch")
-    // Commands stamp the PARENT conversation even when armed to a branch — the
-    // chip renders on the parent surface (resolveBoardEventRows runs there only).
     expect(form).toHaveAttribute("data-command-conv", "conv_1")
     expect(form).toHaveAttribute("data-reply-target-title", "Sub-topic")
-    // The × moves the branch draft back to the conversation's ROOT reply scope.
     expect(form).toHaveAttribute("data-reply-target-move", "board:reply:conv_1")
   })
 
@@ -99,11 +96,9 @@ describe("BoardReplyComposer alwaysDocked (docked-composer semantics)", () => {
     act(() => onClose({ refocus: true, quiet: true }))
 
     const resting = screen.getByRole("button", { name: "Write a reply…" })
-    // Focus is restored either way — dropping it strands a screen-reader user.
     expect(document.activeElement).toBe(resting)
     expect(resting.className).toContain("focus-visible:ring-0")
 
-    // Any keystroke means the user is navigating: the ring comes back.
     await userEvent.keyboard("{Tab}")
     expect(screen.getByRole("button", { name: "Write a reply…" }).className).not.toContain("focus-visible:ring-0")
   })
@@ -121,5 +116,41 @@ describe("BoardReplyComposer archived (read-only conversation)", () => {
       screen.getByText("This conversation has been archived. It can be read but not extended.")
     ).toBeInTheDocument()
     expect(screen.queryByTestId("form-stub")).toBeNull()
+  })
+})
+
+describe("BoardReplyComposer quote reply", () => {
+  it("should open the form with the quote when a quote reply arrives while collapsed", () => {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
+    const quote = {
+      messageId: "msg_1",
+      streamId: "stream_1",
+      authorName: "Ada",
+      authorId: "usr_ada",
+      actorType: "user",
+      snippet: "quoted words",
+      version: null,
+      range: null,
+    }
+    let trigger: ((data: typeof quote) => void) | undefined
+    function QuoteTrigger() {
+      trigger = useQuoteReply()?.triggerQuoteReply
+      return null
+    }
+    render(
+      <MemoryRouter>
+        <PanelProvider>
+          <QuoteReplyProvider>
+            <QuoteTrigger />
+            <BoardReplyComposer workspaceId="ws_1" post={post} hostStreamType="channel" lastActiveStreamId={null} />
+          </QuoteReplyProvider>
+        </PanelProvider>
+      </MemoryRouter>
+    )
+    expect(screen.queryByTestId("form-stub")).toBeNull()
+
+    act(() => trigger?.(quote))
+
+    expect((formSpy.mock.calls.at(-1)![0] as InlineComposerFormProps).pendingQuote).toEqual(quote)
   })
 })

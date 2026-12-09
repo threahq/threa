@@ -37,10 +37,8 @@ export const streamConnectionsApi = {
     return res.connection
   },
 
-  /** False when the viewer isn't an admin there or the workspace has sharing switched off. */
   async canAccept(workspaceId: string): Promise<boolean> {
     try {
-      // The picker waits on every probe, so a slow region can't hold it for the default 20s.
       await api.get<void>(`/api/workspaces/${workspaceId}/stream-connections/can-accept`, { timeoutMs: 5_000 })
       return true
     } catch (error) {
@@ -59,7 +57,6 @@ export const streamConnectionsApi = {
     return res.connection
   },
 
-  /** Control-plane route: the invite page has no workspace yet. */
   lookup(token: string): Promise<StreamConnectionLookupResponse> {
     return api.get<StreamConnectionLookupResponse>(`/api/stream-connections/lookup?token=${encodeURIComponent(token)}`)
   },

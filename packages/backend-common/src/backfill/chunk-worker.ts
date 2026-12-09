@@ -4,12 +4,6 @@ import { logger } from "../logger"
 import type { JobHandler } from "../queue/job"
 import { getBackfill } from "./registry"
 
-/**
- * Generic backfill chunk job. Carries one chunk descriptor produced by the
- * plan worker. `chunk` is opaque definition-specific data handed to the named
- * backfill's `processChunk`. `runId`/`chunkIndex` key the `backfill_chunks`
- * row used for exactly-once accounting on redelivery.
- */
 export interface BackfillChunkJobData {
   workspaceId: string
   backfillName: string
@@ -22,15 +16,6 @@ export interface BackfillChunkWorkerDeps {
   pool: Pool
 }
 
-/**
- * Processes one backfill chunk via the named definition's `processChunk`, then
- * records it against `backfill_chunks` for exactly-once accounting.
- *
- * `processChunk` is idempotent, so re-running it on redelivery is safe. The
- * run counters advance only when the `backfill_chunks` INSERT actually inserts
- * (rowCount === 1) — a redelivered chunk whose row already exists is a no-op
- * for the counters, so totals never double-count.
- */
 export function createBackfillChunkWorker(deps: BackfillChunkWorkerDeps): JobHandler<BackfillChunkJobData> {
   const { pool } = deps
 

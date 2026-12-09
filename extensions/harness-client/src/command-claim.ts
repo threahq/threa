@@ -11,10 +11,8 @@ interface ClaimFields {
 }
 
 /**
- * A still-open slash command handed to harnessd to drive to its end: the
- * invocation stays claimed, harnessd renews it, reports its steps into it and
- * closes it. `runtime` names whose credentials the claim was made under; a
- * T3 Code connector's live nowhere harnessd reads, so its claim carries them.
+ * A still-claimed slash command harnessd renews, reports into and closes. `runtime` names whose credentials the claim
+ * was made under; a T3 Code claim carries them, since harnessd can't read them elsewhere.
  */
 export type CommandClaim = ClaimFields &
   ({ runtime: "claude" | "pi" } | { runtime: "t3code"; baseUrl: string; apiKey: string })
@@ -58,7 +56,5 @@ export function discardCommandClaim(path: string | undefined): void {
   if (!path) return
   try {
     unlinkSync(path)
-  } catch {
-    // Already gone, or never written; the caller is on a failure path already.
-  }
+  } catch {}
 }

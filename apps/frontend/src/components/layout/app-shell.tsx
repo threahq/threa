@@ -17,7 +17,6 @@ import { ConnectionStatus } from "./connection-status"
 import { useCommittedSidebarWidth } from "./use-committed-sidebar-width"
 import { cn } from "@/lib/utils"
 
-// Pull indicator styling per mode — INV-47
 const pullModeConfig = {
   idle: { bg: "bg-muted/50", text: "text-muted-foreground", label: "Pull to refresh" },
   soft: { bg: "bg-muted/50", text: "text-muted-foreground", label: "Release to refresh" },
@@ -73,7 +72,6 @@ function PullIndicator({ distance, progress, pulling, refreshing, mode }: PullIn
 
 const ShellCoverContext = createContext<((covered: boolean) => void) | null>(null)
 
-/** While `covered`, a pane floats over the whole shell, so the sidebar under it leaves the tab order. */
 export function useShellCover(covered: boolean) {
   const setCovered = useContext(ShellCoverContext)
   useEffect(() => {
@@ -88,14 +86,6 @@ interface AppShellProps {
   children: ReactNode
 }
 
-/**
- * Main application shell with collapsible sidebar.
- *
- * Sidebar states:
- * - collapsed: no visible sidebar, 30px edge hover target for preview
- * - preview: user-defined width, positioned absolute, doesn't push content (hover state)
- * - pinned: user-defined width, positioned normal, pushes content
- */
 export function AppShell({ sidebar, children }: AppShellProps) {
   const {
     state,
@@ -112,10 +102,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
   } = useSidebar()
   const [covered, setCovered] = useState(false)
   const showLoadingIndicator = useCoordinatedLoading((loading) => loading.showLoadingIndicator)
-  // Pull-to-refresh is a touch gesture — enable it additively wherever a finger
-  // could be used (harmless with a mouse). Hover-preview is a mouse affordance,
-  // so it keys off the active input mode (a finger never triggers it) — a mouse
-  // on a touchscreen laptop still gets the hover preview.
   const touchCapable = useTouchCapable()
   const inputMode = useInputMode()
 
@@ -157,14 +143,10 @@ export function AppShell({ sidebar, children }: AppShellProps) {
 
   const syncEngine = useSyncEngine()
 
-  // Workspace + stream bootstrap caches are primed by SyncEngine (not a React
-  // Query observer), so invalidateQueries never triggers a refetch. Route the
-  // refresh through the engine's reconnect-style bootstrap instead.
   const handleSoftRefresh = useCallback(async () => {
     await syncEngine.refreshAfterPull()
   }, [syncEngine])
 
-  // Light pull = one sweep of workspace + visible streams, heavy pull = hard refresh (page reload)
   const {
     ref: pullRef,
     distance: pullDistance,
@@ -192,8 +174,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     sidebarWidth = "0px"
   }
 
-  // Use showPreview (idempotent) instead of togglePinned (a toggle) to avoid
-  // double-call races on fast swipes collapsing the sidebar right after opening.
   const { isSwiping, sidebarRef, backdropRef } = useSidebarSwipe({
     isOpen,
     isMobile,
@@ -202,8 +182,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     onCloseStart: dismissMenus,
   })
 
-  // Skipped while a finger is the active input — a mouse (even on a touchscreen
-  // laptop) still drives the hover preview.
   const handleMouseEnter = useCallback(() => {
     if (inputMode !== "touch") {
       setHovering(true)
@@ -211,8 +189,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
   }, [setHovering, inputMode])
 
   const handleMouseLeave = useCallback(() => {
-    // Always clear on leave — gating this on input mode would strand a stale
-    // hover state after a mouse→touch switch.
     setHovering(false)
   }, [setHovering])
 
@@ -220,16 +196,12 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     collapse()
   }, [collapse])
 
-  // Publish the content region's left offset (the sidebar column width) so the
-  // app-mounted desktop call dock can pin itself to the content area — over the
-  // main region, never the sidebar. Mirrors the `--composer-height` var pattern.
   useEffect(() => {
     let appContentLeft = "0px"
     if (!isMobile && state === "pinned") appContentLeft = `${width}px`
     document.documentElement.style.setProperty("--app-content-left", appContentLeft)
   }, [isMobile, state, width])
 
-  // Derive mobile sidebar/backdrop classes outside JSX to avoid nested ternaries (INV-47)
   let backdropVisibility: string | undefined
   if (!isSwiping) {
     backdropVisibility = isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
@@ -240,25 +212,13 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     sidebarTransform = isOpen ? "translate-x-0" : "-translate-x-full"
   }
 
-  // No transition on the height: animating it relayouts the app (and re-pins
-  // the virtualized timeline) every frame, which mobile GPUs can't hold at
-  // 60fps. Keyboard open/close snaps the layout in one step instead — the
-  // optimistic focusout restore in useVisualViewport makes the close step
-  // land immediately rather than after the browser reports the new viewport.
-  // Deliberately NOT will-change/composited: promoting the shell to its own
-  // layer forced a full re-raster of the whole app on every keyboard snap,
-  // which blacked the screen out for hundreds of ms on mobile GPUs.
   return (
     <div
       ref={shellRef}
       className="flex w-screen flex-col overflow-hidden"
       style={{ height: "var(--viewport-height, 100dvh)" }}
     >
-      {/* On mobile the sidebar is an overlay, so the OS back gesture should
-           dismiss it instead of navigating to the previous stream */}
       {isMobile && <HistoryBackClose open={isOpen} onClose={collapse} />}
-      {/* Pull-to-refresh container — pulling anywhere (sidebar or main content)
-           translates the entire area uniformly */}
       <div ref={pullRef} className="relative flex flex-1 flex-col overflow-hidden">
         <div
           className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 pointer-events-none"
@@ -273,11 +233,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
           />
         </div>
 
-        {/* Main area with sidebar and content — translates down during pull. The
-             transform makes this the box `fixed` overlays sit in, so one parked
-             off the right edge overflows it: clip, never hidden, or a focus
-             moving into view scrolls the whole page sideways. Clip doesn't
-             zero a flex item's minimum size the way hidden does, hence min-h-0. */}
         <div
           className="flex min-h-0 min-w-0 flex-1 overflow-clip"
           style={{
@@ -285,7 +240,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             transition: pulling ? "none" : "transform 0.3s ease-out",
           }}
         >
-          {/* Top-edge fade smooths the backdrop cutoff where it meets the pull padding above. */}
           <div
             className="absolute inset-x-0 top-0 z-[60] pointer-events-none"
             style={{
@@ -295,18 +249,10 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             }}
           />
 
-          {/* Workspace-wide loading indicator — hairline along the bottom of the
-               sidebar/page header row (h-12). Lives inside the pull-translated
-               area (a transform, so its own stacking context) to be orderable
-               against the sidebar column (z-40) and mobile overlay layer
-               (backdrop z-30): on desktop it spans both headers above the
-               sidebar column, on mobile the sidebar is a drawer over the page,
-               so the hairline belongs under it and its backdrop. */}
           <div className={cn("pointer-events-none absolute left-0 right-0 top-12", isMobile ? "z-[25]" : "z-[45]")}>
             <TopbarLoadingIndicator visible={showLoadingIndicator} />
           </div>
 
-          {/* Mobile backdrop - always in DOM so swipe gestures can control opacity imperatively */}
           {isMobile && (
             <div
               ref={backdropRef}
@@ -323,7 +269,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
           <div
             className={cn(
               "relative z-40 flex flex-shrink-0 flex-col",
-              // Disable the width transition during resize for smooth dragging.
               !isResizing && "transition-[width] duration-200 ease-out",
               isMobile && "w-0"
             )}
@@ -332,7 +277,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             }}
             inert={covered}
           >
-            {/* Invisible 30px zone giving the collapsed sidebar a "magnetic" feel — enters preview on hover. */}
             {isCollapsed && !isMobile && (
               <div
                 className="absolute left-full top-0 z-30 h-full w-[30px]"
@@ -341,8 +285,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
               />
             )}
 
-            {/* Coyote Time zone - extends beyond sidebar in preview mode for comfortable resizing */}
-            {/* Positioned outside aside (which has overflow-hidden) at sidebar's right edge */}
             {isPreview && !isMobile && (
               <div
                 className="absolute top-0 z-50 h-full w-[30px]"
@@ -353,20 +295,14 @@ export function AppShell({ sidebar, children }: AppShellProps) {
               />
             )}
 
-            {/* Sidebar container - clips content for reveal effect */}
             <aside
               ref={isMobile ? sidebarRef : undefined}
               className={cn(
                 "relative flex h-full flex-col bg-background overflow-hidden z-40",
                 !isCollapsed && "border-r",
                 (isPreview || isMobile) && "absolute left-0 top-0",
-                // Depth shadow only when the drawer is actually showing — on mobile the
-                // closed drawer is off-screen and its right-edge shadow would otherwise
-                // bleed onto the screen's left edge as a meaningless grey glow.
                 (isPreview || (isMobile && isOpen)) && "shadow-[4px_0_24px_hsl(var(--foreground)/0.08)]",
-                // Mobile: transform-based positioning (GPU-composited, swipe-compatible)
                 isMobile && sidebarTransform,
-                // Disable transitions during resize/swipe for smooth dragging.
                 isMobile
                   ? !isSwiping && "transition-transform duration-200 ease-out"
                   : !isResizing && "transition-[width,box-shadow] duration-200 ease-out"
@@ -377,7 +313,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
               role="navigation"
               aria-label="Sidebar navigation"
             >
-              {/* Inner container maintains full width for reveal animation (prevents text reflow) */}
               <div
                 className="h-full flex-1 flex flex-col overflow-hidden"
                 style={{
@@ -425,10 +360,6 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             </aside>
           </div>
 
-          {/* Main content area — safe-area padding for notched devices when keyboard is
-               closed; the call dock reserves its resting size here so it pushes the
-               conversation aside instead of overlaying it (0 when no desktop dock /
-               fullscreen). */}
           <main
             className="relative flex flex-1 flex-col overflow-hidden"
             style={{

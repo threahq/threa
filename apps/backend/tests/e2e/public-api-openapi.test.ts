@@ -1,14 +1,3 @@
-/**
- * E2E tests for OpenAPI spec accuracy.
- *
- * Validates that the generated OpenAPI spec matches actual API behavior by:
- * 1. Calling every documented endpoint
- * 2. Validating response shapes against the route registry's Zod schemas
- * 3. Verifying status codes, content types, and error responses
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-openapi.test.ts
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
@@ -94,7 +83,6 @@ async function setupTestWorkspace(pool: Pool): Promise<TestContext> {
     data: { users: Array<{ id: string }> }
   }>(`/api/workspaces/${workspace.id}/bootstrap`)
 
-  // Create bot with all scopes
   const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
     type: "shared",
     name: `OpenAPI Bot ${testRunId}`,

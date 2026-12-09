@@ -1,5 +1,3 @@
-/* Lives outside functions/ on purpose: every file under functions/ is a Pages
-   route, so a test file there would deploy as one. */
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -29,9 +27,6 @@ describe("mirrorCandidates", () => {
   })
 })
 
-/* The candidate order only pays off if the mirrors build-llms.ts writes are
-   where the middleware looks; a rename on either side breaks negotiation
-   silently, so this reads the real build output. */
 test("every page route resolves to a built mirror", () => {
   const dist = (p: string) => fileURLToPath(new URL(`../dist${p}`, import.meta.url))
   if (!existsSync(dist("/index.html"))) {
@@ -41,8 +36,6 @@ test("every page route resolves to a built mirror", () => {
   for (const route of ["/", "/about", "/developers", "/developers/authentication", "/developers/reference"]) {
     const mirror = mirrorCandidates(route).find((candidate) => existsSync(dist(candidate)))
     expect(mirror).toBeString()
-    // The prefix is the middleware's only test for "this is a mirror, not the
-    // HTML page Pages serves for a missing asset".
     expect(readFileSync(dist(mirror!), "utf8").startsWith(MIRROR_PREFIX)).toBe(true)
   }
 })

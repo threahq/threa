@@ -24,23 +24,17 @@ import { SearchChannelExtension } from "@/components/editor/triggers/search-chan
 import { AndroidSpellcheckKeyboard } from "@/components/editor/android-spellcheck-keyboard"
 import { cn, escapeHtml } from "@/lib/utils"
 
-/**
- * Available trigger types for RichInput.
- */
 export type TriggerType =
-  | "mention" // @user - inserts "@slug "
-  | "channel" // #channel - inserts "#slug "
-  | "filterType" // type: - inserts "type:value "
-  | "dateFilter" // after:/before: - inserts date filter
-  | "fromFilter" // from:@ - inserts "from:@slug "
-  | "withFilter" // with:@ - inserts "with:@slug "
-  | "inUserFilter" // in:@ - inserts "in:@slug " (DM filter)
-  | "inChannelFilter" // in:# - inserts "in:#slug " (channel filter)
-  | "statusFilter" // status: - inserts "status:value "
+  | "mention"
+  | "channel"
+  | "filterType"
+  | "dateFilter"
+  | "fromFilter"
+  | "withFilter"
+  | "inUserFilter"
+  | "inChannelFilter"
+  | "statusFilter"
 
-/**
- * Preset trigger configurations for common use cases.
- */
 export const SEARCH_FILTER_TRIGGERS: TriggerType[] = [
   "mention",
   "channel",
@@ -60,21 +54,13 @@ export const STREAM_TRIGGERS: TriggerType[] = ["statusFilter", "filterType"]
 export interface RichInputProps {
   value: string
   onChange: (value: string) => void
-  /** Called when Enter is pressed and no suggestion popover is open. */
   onSubmit?: (event: KeyboardEvent) => void
   onPopoverActiveChange?: (active: boolean) => void
-  /** Which triggers to enable. Empty or undefined means no triggers (plain input). */
   triggers?: TriggerType[]
-  /** What the `is:` trigger offers; defaults to the message-search types. */
   filterTypeOptions?: FilterTypeItem[]
   placeholder?: string
-  /** Accessible label for the input (used by screen readers and testing) */
   ariaLabel?: string
   className?: string
-  /**
-   * Extra classes merged onto the editable element itself — use to override
-   * the default `h-11 py-3` sizing (e.g. `h-8 py-1.5` for compact inputs).
-   */
   editorClassName?: string
   autoFocus?: boolean
   disabled?: boolean
@@ -83,31 +69,11 @@ export interface RichInputProps {
 export interface RichInputRef {
   focus: () => void
   blur: () => void
-  /** Imperatively close all open suggestion popovers */
   closePopovers: () => void
 }
 
-/** @deprecated Use RichInput instead */
-export type SearchEditorProps = RichInputProps
-/** @deprecated Use RichInputRef instead */
-export type SearchEditorRef = RichInputRef
-
-// A query is one line: a second paragraph has no meaning to the parser, and
-// the flex editor box would lay it out as a second column.
 const SingleLineDocument = Document.extend({ content: "paragraph" })
 
-/**
- * TipTap-based input with optional autocomplete triggers.
- * Styled to look like a plain input.
- *
- * When triggers are enabled, supports:
- * - @ for user/persona mentions (search terms)
- * - # for channel references (search terms)
- * - type: for stream type filters
- * - after:/before: for date filters
- *
- * All triggers insert plain text - no styled nodes.
- */
 export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichInput(
   {
     value,
@@ -130,7 +96,6 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
 
   const hasTrigger = useCallback((type: TriggerType) => triggers.includes(type), [triggers])
 
-  // Trigger suggestions - always call hooks (React rules), but only use when enabled
   const {
     suggestionConfig: mentionConfig,
     renderMentionList,
@@ -185,7 +150,6 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     isActive: statusFilterActive,
     close: closeStatusFilter,
   } = useStatusFilterSuggestion()
-  // Track combined popover active state (only for enabled triggers)
   const isPopoverActive =
     (hasTrigger("mention") && mentionActive) ||
     (hasTrigger("channel") && channelActive) ||
@@ -198,18 +162,10 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     (hasTrigger("statusFilter") && statusFilterActive)
   isPopoverActiveRef.current = isPopoverActive
 
-  // Notify parent when popover state changes
-  // IMPORTANT: Use useLayoutEffect (not useEffect) to notify SYNCHRONOUSLY
-  // before the browser handles any keyboard events. With useEffect, there's a
-  // race condition where keyboard events fire before the parent knows the popover is open.
   useLayoutEffect(() => {
     onPopoverActiveChange?.(isPopoverActive)
   }, [isPopoverActive, onPopoverActiveChange])
 
-  // Build extensions array - always include all trigger extensions
-  // TipTap's useEditor doesn't recreate when extensions change, so we load all upfront.
-  // Extensions are lightweight - they only activate when their trigger pattern is typed.
-  // We control visibility via hasTrigger() for popover state and rendering.
   const extensions = useMemo(
     () => [
       SingleLineDocument,
@@ -228,7 +184,7 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
         horizontalRule: false,
         dropcursor: false,
         gapcursor: false,
-        hardBreak: false, // Prevent Shift+Enter from creating hard breaks
+        hardBreak: false,
         paragraph: {
           HTMLAttributes: {
             class: "m-0 p-0 whitespace-pre",
@@ -250,18 +206,12 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
       StatusFilterExtension.configure({ suggestion: statusFilterConfig }),
       AndroidSpellcheckKeyboard,
     ],
-    // Note: We intentionally exclude suggestion configs from deps - they're stable refs
-    // and including them causes unnecessary editor recreation
     [placeholder]
   )
 
   const editor = useEditor({
     extensions,
     content: value ? `<p>${escapeHtml(value)}</p>` : "",
-    // Trailing whitespace is significant: a query ending in a space (e.g. set
-    // by the add-filter menu's "status:active ") keeps the cursor OUT of the
-    // filter token. The default HTML parser collapses it, which re-arms the
-    // filter suggestion popover the moment the input regains focus.
     parseOptions: { preserveWhitespace: "full" },
     editable: !disabled,
     onUpdate: ({ editor }) => {
@@ -281,8 +231,6 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
         "aria-label": ariaLabel,
       },
       handleKeyDown: (_view, event) => {
-        // Enter to submit (unless a suggestion popover is open)
-        // Check ref because this callback captures stale closure
         if (event.key === "Enter" && !event.isComposing && !isPopoverActiveRef.current) {
           event.preventDefault()
           onSubmit?.(event)
@@ -299,7 +247,6 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     const currentText = editor.getText()
     if (value !== currentText) {
       isInternalUpdate.current = true
-      // preserveWhitespace keeps trailing spaces (see parseOptions on useEditor)
       editor.commands.setContent(value ? `<p>${escapeHtml(value)}</p>` : "", {
         parseOptions: { preserveWhitespace: "full" },
       })
@@ -325,8 +272,6 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     }
   }, [editor])
 
-  // Close all open suggestion popovers - called by parent when Escape is pressed
-  // (Radix Dialog intercepts Escape before TipTap can see it)
   const closePopovers = useCallback(() => {
     if (hasTrigger("mention")) closeMention()
     if (hasTrigger("channel")) closeChannel()
@@ -367,6 +312,3 @@ export const RichInput = forwardRef<RichInputRef, RichInputProps>(function RichI
     </div>
   )
 })
-
-/** @deprecated Use RichInput instead */
-export const SearchEditor = RichInput

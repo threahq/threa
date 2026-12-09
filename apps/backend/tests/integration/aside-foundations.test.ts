@@ -1,20 +1,3 @@
-/**
- * Aside stream-type foundations (PR1): is the new type safe and private at the
- * data layer?
- *
- * An aside is a private, creator-only, companion-backed root stream whose
- * `parent_stream_id`/`parent_anchor_id` are contextual pointers only — never
- * access-bearing (INV-62). These tests pin the seams a default branch would
- * silently break: access, the descendant membership sweep, memo scope, archive
- * inheritance, outbox routing, and the "In this stream" projection.
- *
- * Cross-type anchor sharing (aside + thread on ONE anchor, multiple asides per
- * anchor) is deliberately absent: it needs the untyped anchor index dropped,
- * which happens in the stack's final layer. Those tests are parked in the
- * aside-build scratchpad (`pr8-parked-tests/`) until then; everything here
- * passes with BOTH indexes present.
- */
-
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -148,7 +131,6 @@ describe("Aside foundations", () => {
       principal: { kind: "user", userId: creator },
     })
     expect(thread.rootStreamId).toBe(aside.id)
-    // The persisted thread row copies the aside's companion setting (C2).
     expect(thread.companionMode).toBe("on")
     expect(await streamService.tryAccess(thread.id, wsId, creator)).not.toBeNull()
     expect(await streamService.tryAccess(thread.id, wsId, member)).toBeNull()

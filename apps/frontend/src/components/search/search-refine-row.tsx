@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils"
 export type SearchRefineSize = "sm" | "touch"
 
 interface SearchRefineRowProps {
-  /** Text the field opens with — a chip's prose when editing one, else empty. */
   initialValue?: string
   onCommit: (text: string) => void
   onClose: () => void
@@ -28,10 +27,6 @@ const FIELD_TEXT: Record<SearchRefineSize, string> = {
   touch: "text-sm",
 }
 
-/**
- * One fused control for a plain-language refinement: the field plus a commit
- * and a close segment inside a single border.
- */
 export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "sm" }: SearchRefineRowProps) {
   const [value, setValue] = useState(initialValue)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -50,8 +45,6 @@ export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "
   }
 
   return (
-    // The search surfaces read ArrowUp/ArrowDown/Escape off their container to
-    // drive result navigation; keys typed in here must not reach them.
     <div
       onKeyDown={(event) => {
         event.stopPropagation()

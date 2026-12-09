@@ -9,7 +9,6 @@ function row(id: string, top: number, bottom: number): VisibleRow {
   return { id, top, bottom }
 }
 
-/** A scroller with message rows laid out top to bottom at `rowHeight` each; rect reads are stubbed. */
 function mountScroller(
   messageIds: string[],
   opts: { rowHeight: number; viewportHeight: number; composerHeight?: number }
@@ -18,8 +17,6 @@ function mountScroller(
   scroller.getBoundingClientRect = () => ({ top: 0, bottom: opts.viewportHeight }) as DOMRect
   if (opts.composerHeight) scroller.style.setProperty("--composer-height", `${opts.composerHeight}px`)
   messageIds.forEach((id, i) => {
-    // Same nesting as the real timeline: the event wrapper (event-item.tsx) and
-    // the message element inside it (message-event.tsx) both carry the id.
     const el = document.createElement("div")
     el.dataset.eventId = `event_${id}`
     el.dataset.messageId = id
@@ -55,7 +52,6 @@ describe("captureViewportMessageIds", () => {
       viewportHeight: 120,
       composerHeight: 40,
     })
-    // Rows span 0-30, 30-60, 60-90, 90-120; the composer hides 80-120.
     expect(captureViewportMessageIds(scroller)).toEqual(["msg_1", "msg_2", "msg_3"])
     scroller.remove()
   })

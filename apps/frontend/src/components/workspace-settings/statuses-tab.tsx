@@ -8,14 +8,14 @@ import {
   isStatusContentful,
   presetPausesNotifications,
   type StatusPreset,
-  type WorkspaceBootstrap,
 } from "@threahq/types"
-import { useCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
+import { readCachedWorkspaceBootstrap, useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useWorkspaceSettingMutation } from "@/hooks/use-workspace-setting-mutation"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { stripShortcodeColons } from "@/lib/emoji-picker"
 import { STATUS_DURATION_OPTIONS, durationsEqual } from "@/lib/status"
+import { workspaceStatusPresetId } from "@/lib/ids"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -81,7 +81,7 @@ function presetMeta(preset: StatusPreset): string {
 
 function cachedPresets(queryClient: QueryClient, workspaceId: string): StatusPreset[] {
   return (
-    queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))?.workspaceSettings
+    readCachedWorkspaceBootstrap(queryClient, workspaceId, (bootstrap) => bootstrap.workspaceSettings)
       ?.userStatusPresets ?? SYSTEM_DEFAULT_STATUSES
   )
 }
@@ -122,8 +122,6 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   const closeEditor = (presetId: string) =>
     setEditor((current) => (current?.preset.id === presetId ? { ...current, open: false } : current))
 
-  // Edits derive from the cache, not this render's `saved`: the optimistic write
-  // lands there before a second click can, the re-render showing it may not.
   const latestPresets = () => cachedPresets(queryClient, workspaceId)
 
   const savePreset = async (next: StatusPreset, isNew: boolean) => {
@@ -176,7 +174,7 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
                     !full &&
                     openEditor(
                       {
-                        id: `status_${crypto.randomUUID()}`,
+                        id: workspaceStatusPresetId(),
                         emoji: null,
                         text: "",
                         defaultDuration: null,
@@ -254,12 +252,10 @@ export function StatusesTab({ workspaceId }: StatusesTabProps) {
   )
 }
 
-/** What a preset is called in controls' names: its text, else its position. */
 function presetName(preset: StatusPreset, index: number): string {
   return preset.text?.trim() || `Status ${index + 1}`
 }
 
-/** One preset as a list item: emoji and name, its duration and pause as the meta line, then Edit and remove for admins. */
 function StatusPresetItem({
   workspaceId,
   preset,

@@ -76,8 +76,6 @@ describe("scoreStreamMatch", () => {
 describe("compareStreamEntries — searching", () => {
   it("sinks a thread below top-level streams it ties or beats within the partial band", () => {
     const entries = [
-      // "auth" mid-word in "reauthorize" (partial band) vs the same band on a thread
-      // whose better score would otherwise put it first.
       makeEntry(makeSortable({ id: "s_thread", type: StreamTypes.THREAD, displayName: "Reauth notes" }), { score: 8 }),
       makeEntry(makeSortable({ id: "s_channel", slug: "reauthorize" }), { score: 11 }),
     ]

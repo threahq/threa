@@ -10,6 +10,7 @@ import { VideoStoryboardRepository } from "./storyboard"
 import {
   AttachmentService,
   buildUploadParams,
+  e2eUploadFlagSchema,
   E2E_PLACEHOLDER_FILENAME,
   E2E_PLACEHOLDER_MIME_TYPE,
   type UploadedFileFacts,
@@ -197,7 +198,6 @@ describe("AttachmentService", () => {
     it("leaves the bytes and rows intact when a message claimed the file (conditional delete no-ops)", async () => {
       spyOn(db, "withTransaction").mockImplementation((async (_db: unknown, callback: (client: any) => Promise<any>) =>
         callback({})) as any)
-      // The race-safe DELETE matched no row: message_id/stream_id got set first.
       spyOn(AttachmentRepository, "deleteIfUnbound").mockResolvedValue(null)
       const extraction = spyOn(AttachmentExtractionRepository, "deleteByAttachmentId").mockResolvedValue(true)
       const unbind = spyOn(AttachmentRepository, "deletePersonaBindings").mockResolvedValue(undefined as never)
@@ -257,7 +257,6 @@ describe("AttachmentService", () => {
         e2e: true,
       })
 
-      // The scanner never runs on ciphertext, and no processor work is dispatched.
       expect(malwareScanner.scan).not.toHaveBeenCalled()
       expect(outboxSpy).not.toHaveBeenCalled()
 
@@ -382,15 +381,11 @@ describe("completeReservedUpload concurrent-overwrite recovery", () => {
     spyOn(AttachmentRepository, "findById").mockResolvedValue(attachment)
     spyOn(AttachmentRepository, "updateSafetyStatus").mockResolvedValue(true)
     spyOn(AttachmentUploadRepository, "markUploaded").mockResolvedValue({ status: "uploaded" } as any)
-    // The row is at `uploaded` (scan window) by the time the mismatch is
-    // detected — markFailed MUST still win, or the row wedges until the
-    // sweep falsely quarantines a legitimate file.
     const markFailed = spyOn(AttachmentUploadRepository, "markFailed").mockResolvedValue({ status: "failed" } as any)
     const outbox = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as any)
 
     const { service, storage } = createService()
     storage.getObjectStat = mock(async () => ({ sizeBytes: 10, etag: "etag-entry" }))
-    // Entry stat and settle stat disagree → concurrent overwrite detected.
     storage.getObjectStat.mockResolvedValueOnce({ sizeBytes: 10, etag: "etag-entry" })
     storage.getObjectStat.mockResolvedValueOnce({ sizeBytes: 10, etag: "etag-swapped" })
 
@@ -401,7 +396,6 @@ describe("completeReservedUpload concurrent-overwrite recovery", () => {
       code: "concurrent_overwrite",
       message: expect.any(String),
     })
-    // Bound attachment → viewers are told the upload failed.
     expect(outbox).toHaveBeenCalledWith(
       expect.anything(),
       "attachment:upload_status_changed",
@@ -410,9 +404,6 @@ describe("completeReservedUpload concurrent-overwrite recovery", () => {
   })
 })
 
-// The single chokepoint both upload entry points (first-party + public API)
-// delegate to, so the "E2E ⇒ no real metadata on the server" rule is proven
-// once for both paths.
 describe("buildUploadParams", () => {
   const file: UploadedFileFacts = {
     id: "attach_1",
@@ -432,11 +423,39 @@ describe("buildUploadParams", () => {
       mimeType: E2E_PLACEHOLDER_MIME_TYPE,
       e2e: true,
     })
-    // The real name must never survive onto the params the server persists.
     expect(params.filename).not.toBe(file.filename)
     expect(params.mimeType).not.toBe(file.mimeType)
-    // Ciphertext size is the one fact that can't be hidden — it's the S3 object.
     expect(params.sizeBytes).toBe(2048)
+  })
+})
+
+describe("e2eUploadFlagSchema", () => {
+  it("reads only the form string 'true' or a JSON true as an E2E upload, and never rejects the body", () => {
+    const flag = (body: unknown) => e2eUploadFlagSchema.parse(body)
+
+    expect({
+      absentBody: flag(undefined),
+      nullBody: flag(null),
+      arrayBody: flag(["true"]),
+      noField: flag({}),
+      formTrue: flag({ e2e: "true" }),
+      jsonTrue: flag({ e2e: true }),
+      formFalse: flag({ e2e: "false" }),
+      jsonFalse: flag({ e2e: false }),
+      upperCase: flag({ e2e: "TRUE" }),
+      repeated: flag({ e2e: ["true", "true"] }),
+    }).toEqual({
+      absentBody: false,
+      nullBody: false,
+      arrayBody: false,
+      noField: false,
+      formTrue: true,
+      jsonTrue: true,
+      formFalse: false,
+      jsonFalse: false,
+      upperCase: false,
+      repeated: false,
+    })
   })
 })
 
@@ -489,9 +508,7 @@ describe("AttachmentService.copyForPersona", () => {
       safetyStatus: AttachmentSafetyStatuses.CLEAN,
       processingStatus: "completed",
     })
-    // stream/message are never set on a persona copy (owned outright).
     expect(insert.mock.calls[0]![1].streamId).toBeUndefined()
-    // Extraction was copied → the normal pipeline is NOT kicked (no re-embed).
     expect(outbox).not.toHaveBeenCalled()
   })
 
@@ -504,7 +521,6 @@ describe("AttachmentService.copyForPersona", () => {
       service.copyForPersona({ source: SOURCE, newId: "attach_copy", uploadedBy: "usr_caller" })
     ).rejects.toThrow("insert boom")
 
-    // The S3 copy already ran, so the object must be cleaned up.
     expect(storage.copyObject).toHaveBeenCalledWith("ws_1/attach_src/runbook.md", "ws_1/attach_copy/runbook.md")
     expect(storage.delete).toHaveBeenCalledWith("ws_1/attach_copy/runbook.md")
   })

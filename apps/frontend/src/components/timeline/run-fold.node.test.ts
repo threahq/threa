@@ -21,7 +21,6 @@ function message(n: number, continuation = false, actorId = AUTHOR): TimelineIte
   return { type: "event", event, groupContinuation: continuation }
 }
 
-/** A run of messages `from..to` by one author. */
 function run(from: number, to: number, actorId = AUTHOR): TimelineItem[] {
   const items: TimelineItem[] = []
   for (let n = from; n <= to; n++) items.push(message(n, n !== from, actorId))
@@ -69,7 +68,6 @@ function fold(
   })
 }
 
-/** Presses the run's Collapse control, found on `messageId`'s row. */
 function collapse(store: RunFoldStore, items: TimelineItem[], messageId: string) {
   store.setCollapsed(foldOf(fold(store, items), messageId), true)
 }
@@ -90,7 +88,6 @@ describe("foldAuthorRuns", () => {
     const items = run(1, 3)
     measure(store, 1, 3, 100)
     fold(store, items)
-    // A link preview lands and the run grows past the threshold.
     measure(store, 1, 3, 300)
 
     expect(describeRows(fold(store, items))).toEqual(["msg_1 open", "msg_2 open", "msg_3 open last"])
@@ -104,7 +101,6 @@ describe("foldAuthorRuns", () => {
 
     expect(getBlockCollapse(composeRunFoldKey("msg_2"))).toBe(true)
     expect(describeRows(fold(store, items))).toEqual(["msg_1", "msg_2 folded +2", "msg_5"])
-    // A fresh timeline (reload) folds it before anything is measured.
     expect(describeRows(fold(createRunFoldStore(), items))).toEqual(["msg_1", "msg_2 folded +2", "msg_5"])
   })
 
@@ -131,7 +127,6 @@ describe("foldAuthorRuns", () => {
     collapse(store, theirs, "msg_3")
     collapse(store, mine, "msg_6")
 
-    // Marked unread from message 2 after the runs were collapsed.
     expect(describeRows(fold(store, [...theirs, ...mine], { frontierSequence: 1n }))).toEqual([
       "msg_1 folded +2 (2 new)",
       "msg_4 folded +2",
@@ -152,7 +147,6 @@ describe("foldAuthorRuns", () => {
       "msg_2 open",
       "msg_3 open last",
     ])
-    // The highlight clears; the run stays where the viewer was taken.
     expect(describeRows(fold(store, items))).toEqual(["msg_1 open", "msg_2 open", "msg_3 open last"])
 
     collapse(store, items, "msg_3")
@@ -166,7 +160,6 @@ describe("foldAuthorRuns", () => {
 
     store.reportHeight("msg_4", 200)
     expect(describeRows(fold(store, run(1, 4)))).toEqual(["msg_1 folded +2", "msg_4"])
-    // Unfolding and folding again takes in the whole run.
     store.setCollapsed(foldOf(fold(store, run(1, 4)), "msg_1"), false)
     collapse(store, run(1, 4), "msg_4")
     expect(describeRows(fold(store, run(1, 4)))).toEqual(["msg_1 folded +3"])

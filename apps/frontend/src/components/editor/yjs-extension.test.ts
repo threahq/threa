@@ -9,7 +9,6 @@ import { createDocumentExtensions } from "./editor-extensions"
 
 const editors: Editor[] = []
 
-/** y-prosemirror's defaultCursorBuilder pads the caret's name label with word joiners. */
 const CARET_WORD_JOINERS = /\u2060/g
 
 function createEditor(ydoc: Y.Doc, awareness: Awareness | null = null): Editor {
@@ -29,7 +28,6 @@ function texts(editor: Editor): string[] {
   return editor.state.doc.children.map((block) => block.textContent)
 }
 
-/** Forwards every update either doc makes to the other, like a server relaying both ways. */
 function connect(a: Y.Doc, b: Y.Doc) {
   Y.applyUpdate(b, Y.encodeStateAsUpdate(a), "remote")
   Y.applyUpdate(a, Y.encodeStateAsUpdate(b), "remote")
@@ -79,6 +77,26 @@ describe("YjsCollaboration", () => {
     pressUndo(editor)
 
     expect({ local: texts(editor), peer: texts(peer) }).toEqual({ local: ["theirs"], peer: ["theirs"] })
+  })
+
+  it("should undo through Yjs when a historyUndo beforeinput arrives, leaving a collaborator's insert in place", () => {
+    const ydoc = new Y.Doc()
+    const editor = createEditor(ydoc)
+    const peerDoc = new Y.Doc()
+    const peer = createEditor(peerDoc)
+    connect(ydoc, peerDoc)
+
+    peer.commands.insertContent("theirs")
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    editor.commands.insertContent(" mine")
+    const event = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true })
+    editor.view.dom.dispatchEvent(event)
+
+    expect({ prevented: event.defaultPrevented, local: texts(editor), peer: texts(peer) }).toEqual({
+      prevented: true,
+      local: ["theirs"],
+      peer: ["theirs"],
+    })
   })
 
   it("should keep a pending bold across a collaborator's edit elsewhere in the doc", () => {

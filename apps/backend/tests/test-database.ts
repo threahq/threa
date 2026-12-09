@@ -10,10 +10,6 @@ export interface TestDatabaseTarget {
   databaseName: string
 }
 
-/**
- * Resolve every test-database connection from the same endpoint. Local test
- * infrastructure is exposed on port 5455; CI can override the full URL.
- */
 export function getTestDatabaseTarget(): TestDatabaseTarget {
   const connectionUrl = process.env.TEST_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL
   const parsed = new URL(connectionUrl)
@@ -30,12 +26,10 @@ export function getTestDatabaseTarget(): TestDatabaseTarget {
   }
 }
 
-/** PostgreSQL does not support bind parameters for identifiers. */
 export function quoteDatabaseIdentifier(databaseName: string): string {
   return `"${databaseName.replaceAll('"', '""')}"`
 }
 
-/** The URL of another database on the test server. */
 export function testDatabaseUrl(databaseName: string): string {
   const url = new URL(getTestDatabaseTarget().connectionUrl)
   url.pathname = `/${databaseName}`
@@ -57,7 +51,6 @@ export async function dropTestDatabase(databaseName: string): Promise<void> {
   )
 }
 
-/** Creates a database and runs every migration on it; a failed migration drops it again. */
 export async function createMigratedTestDatabase(databaseName: string): Promise<void> {
   await withAdminPool((adminPool) => adminPool.query(`CREATE DATABASE ${quoteDatabaseIdentifier(databaseName)}`))
   try {
@@ -83,12 +76,6 @@ export interface WorkerDatabases {
   drop: () => Promise<void>
 }
 
-/**
- * One migrated template plus a clone of it per parallel test worker, so workers
- * never share rows: test-server boot truncates its database, and many files
- * delete whole tables. Names carry a run id so concurrent runs on the shared
- * local server never collide.
- */
 export async function createWorkerDatabases(count: number): Promise<WorkerDatabases> {
   const prefix = `${getTestDatabaseTarget().databaseName}_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`
   const templateName = `${prefix}_template`

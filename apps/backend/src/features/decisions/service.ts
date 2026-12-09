@@ -22,10 +22,6 @@ import { BotRepository } from "../public-api"
 import { checkStreamAccess, StreamEventRepository, StreamRepository } from "../streams"
 import { DecisionRequestRepository, serializeDecisionRequest, type DecisionRequestRecord } from "./repository"
 
-/**
- * The bot-side stream gate, satisfied by `BotChannelService` — injected as a
- * narrow interface so the service stays unit-testable (INV-12).
- */
 export interface BotStreamAccessChecker {
   isStreamActionableForBot(workspaceId: string, botId: string, streamId: string): Promise<boolean>
 }
@@ -35,7 +31,6 @@ interface DecisionServiceDeps {
   botChannelService: BotStreamAccessChecker
 }
 
-/** A body sealed under the stream key; the server stores it and reads neither half. */
 export interface SealedBody {
   ciphertext: string
   envelope: EnclaveStreamEnvelope
@@ -47,14 +42,9 @@ export interface RequestDecisionParams {
   botId: string
   runtimeSessionId?: string
   invocationId?: string
-  /**
-   * Required on a sealed stream: the AAD binds the card to its id, so the
-   * requester mints it before sealing and the server stores it under that id.
-   */
   decisionId?: string
   title?: string
   bodyMarkdown?: string
-  /** `label` is absent on a sealed card; the labels live inside `sealed`. */
   options: Array<{ id: string; label?: string; tone: DecisionOptionTone }>
   sealed?: SealedBody
   allowNote: boolean
@@ -68,23 +58,10 @@ export interface ResolveDecisionParams {
   userId: string
   optionId: string
   note?: string
-  /** The answer's note on a sealed card; mutually exclusive with `note`. */
   sealedNote?: SealedBody
   version: number
 }
 
-/**
- * Lifecycle owner for decision requests (Hermes): a bot runtime hits a call it
- * cannot make, posts the question as a card on the stream, and blocks on the
- * answer. Every transition writes the row and appends its timeline event in one
- * transaction (INV-4/7) — `decision:requested` is the card, and
- * resolve/cancel/expire each append a `decision:resolved` patch onto it. When
- * the requester named a runtime session, the same transaction also queues the
- * bot-plane push that unblocks it.
- *
- * Concurrency: every write CASes on the row's `version` (INV-66), so one
- * resolver wins and a second sees the answer that landed.
- */
 export class DecisionService {
   private readonly pool: Pool
   private readonly botChannelService: BotStreamAccessChecker
@@ -94,12 +71,6 @@ export class DecisionService {
     this.botChannelService = deps.botChannelService
   }
 
-  /**
-   * Open a decision on behalf of a bot. Two gates: the bot must be able to act
-   * on the stream at all, and it must currently be running there — a live
-   * session link or an in-flight invocation. A bot with no work in progress has
-   * nobody waiting on the answer, so its card would be unanswerable noise.
-   */
   async request(params: RequestDecisionParams): Promise<DecisionRequestRecord> {
     if (!(await this.botChannelService.isStreamActionableForBot(params.workspaceId, params.botId, params.streamId))) {
       throw new HttpError("Stream not found", { status: 404, code: "NOT_FOUND" })
@@ -163,9 +134,6 @@ export class DecisionService {
 
       const runtimeSessionId =
         params.runtimeSessionId ?? link?.runtimeSessionId ?? invocation?.claimedRuntimeSessionId ?? null
-      // The answer is pushed to the requester's session room; with no session
-      // there is nobody to deliver it to, so the card would block its runtime
-      // until expiry. Refuse up front instead of dropping the push later.
       if (!runtimeSessionId) {
         throw new HttpError("This bot has no runtime session to deliver the answer to", {
           status: 409,
@@ -213,18 +181,10 @@ export class DecisionService {
     })
   }
 
-  /** Bot-plane read: workspace-scoped only; the public API narrows to the requester bot. */
   async getById(params: { workspaceId: string; id: string }): Promise<DecisionRequestRecord | null> {
     return DecisionRequestRepository.findById(this.pool, params.workspaceId, params.id)
   }
 
-  /**
-   * Answer a decision as a stream member. 404 hides a decision the user cannot
-   * reach (INV-62). A personal bot's card answers only to its owner, the one
-   * user who may invoke it (`BotRepository.findInvocableByIds`); anyone else who
-   * can read the stream gets the same 404. A lost CAS is a 409 carrying the row that won, so the caller
-   * can show the answer instead of a failure.
-   */
   async resolve(params: ResolveDecisionParams): Promise<DecisionRequestRecord> {
     return withTransaction(this.pool, async (client) => {
       const decision = await DecisionRequestRepository.findById(client, params.workspaceId, params.id)
@@ -244,10 +204,6 @@ export class DecisionService {
       if ((params.note !== undefined || params.sealedNote !== undefined) && !decision.allowNote) {
         throw new HttpError("This decision does not accept a note", { status: 400, code: "DECISION_NOTE_NOT_ALLOWED" })
       }
-      // The note is the one thing the answerer writes, so it follows the card it
-      // answers: sealed on a sealed card, plaintext on a plaintext one (INV-E1).
-      // The card's own ciphertext is the authority here, not a second stream
-      // lookup — it is what the note is sealed to.
       const sealedCard = decision.ciphertext !== null
       if (sealedCard && params.note !== undefined) {
         throw new HttpError("This decision is sealed; send a sealed note", {
@@ -301,10 +257,6 @@ export class DecisionService {
     })
   }
 
-  /**
-   * Withdraw a decision the requester no longer needs answered. Returns `null`
-   * when it already moved — cancelling twice is not an error.
-   */
   async cancel(params: { workspaceId: string; id: string; version?: number }): Promise<DecisionRequestRecord | null> {
     return withTransaction(this.pool, async (client) => {
       const cancelled = await DecisionRequestRepository.cancel(client, params)
@@ -315,12 +267,6 @@ export class DecisionService {
     })
   }
 
-  /**
-   * Move every lapsed open decision to `expired` and patch its card. The
-   * requester learns of it as a `decision:cancelled` push carrying
-   * `status: "expired"` — same shape as a withdrawal, so a waiting runtime has
-   * one unblock path, not two.
-   */
   async expireDue(now: Date = new Date()): Promise<DecisionRequestRecord[]> {
     return withTransaction(this.pool, async (client) => {
       const expired = await DecisionRequestRepository.expireDue(client, now)
@@ -355,11 +301,6 @@ export class DecisionService {
     })
   }
 
-  /**
-   * Queue the bot-plane push in the same transaction as the write. Only a
-   * decision whose requester named a session has a room to deliver to; a
-   * human-opened one has nobody blocked on it.
-   */
   private async notifyRequester(
     client: Querier,
     decision: DecisionRequestRecord,
@@ -383,14 +324,6 @@ export class DecisionService {
   }
 }
 
-/**
- * `buildDecisionAad` / `buildDecisionNoteAad` in @threahq/crypto, spelled out:
- * the server holds no keys and does not link the crypto package (the
- * sealed-name check in `streams/service.ts` builds its AAD the same way). It
- * cannot open the ciphertext, but it can refuse one bound to another stream,
- * another decision or another actor — a seal written to the wrong slot would
- * otherwise store fine and open for nobody.
- */
 function decisionAad(
   label: "decision" | "decision-note",
   streamId: string,
@@ -400,16 +333,6 @@ function decisionAad(
   return Buffer.from(`${streamId}|${label}|${decisionId}|${actorId}`, "utf8").toString("base64")
 }
 
-/**
- * INV-E1 for a card, both ways: a sealed stream takes a sealed question and
- * nothing readable, a plaintext one takes the question in clear. On the sealed
- * path the NOT NULL projection columns take the placeholder messages use, the
- * requester's minted id keys the row, and option ids and tones stay readable so
- * the server can validate an answer against them. The labels are sealed with
- * the question, so a card that won't open has nothing to put on its buttons.
- *
- * The envelope's AAD is checked against the slot the card is being written to.
- */
 function sealOrPlaintextCard(
   params: RequestDecisionParams,
   isE2eStream: boolean
@@ -483,11 +406,6 @@ function sealOrPlaintextCard(
   }
 }
 
-/**
- * The requester mints a sealed card's id, so a retry of a POST whose response
- * was lost arrives as a duplicate. The PK catches it; this turns that into an
- * answer the client can act on rather than a 500.
- */
 async function insertDecision(
   client: Querier,
   params: Parameters<typeof DecisionRequestRepository.insert>[1]

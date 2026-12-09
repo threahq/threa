@@ -15,8 +15,6 @@ import { clearStreamKeyCache } from "@/lib/crypto/stream-key-cache"
 import { E2eUnlockProvider } from "./e2e-unlock-provider"
 import { ComposerEncryptionNotice, StreamHeaderEncryptionAction } from "./stream-encryption-affordance"
 
-// Match the fast Argon2id preset the crypto/store suites use so unlock stays
-// well under a second.
 const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 
 const USER_ID = "usr_test"
@@ -34,9 +32,6 @@ let serverKey: InMemoryServerKey | null = null
 let keyCounter = 0
 let wsCounter = 0
 
-// Each test gets its own workspace scope, so IDB rows persisted by one case
-// (the device key written on unlock) can never bleed into the next — no shared
-// teardown, and no direct `@/db` access from a component test (INV-15).
 function freshWorkspaceId(): string {
   return `ws_test_${++wsCounter}`
 }
@@ -57,19 +52,10 @@ beforeEach(() => {
     }
     return { key: serverKey, rotated }
   })
-  // The affordance + provider both resolve the workspace user id via this hook.
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue(USER_ID)
-  // The repair/revive probes resolve the stream's root from the store to scope
-  // themselves to the top-level scratchpad. Default every stream to a hydrated
-  // top-level row; thread cases override with a row carrying `rootStreamId`.
   mockStreamRow(null)
 })
 
-/**
- * Stub `useStreamFromStore` so a probed stream in the current test's workspace
- * resolves to a hydrated row. `rootStreamId === null` is a top-level scratchpad
- * (its own root); a non-null value marks a thread whose key lives on that root.
- */
 function mockStreamRow(rootStreamId: string | null): void {
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockImplementation((workspaceId, id) =>
     id && workspaceId === `ws_test_${wsCounter}`
@@ -95,8 +81,6 @@ function renderWithProvider(workspaceId: string, ui: React.ReactNode) {
 
 const STREAM_ID = "stream_test"
 
-/** A wrap set the server returns once an owner wrap exists (content unused — the
- *  affordance only checks `wraps.length`). */
 function nonEmptyWraps(): E2eKeyWrapsResponse {
   return {
     currentKeyGeneration: 0,
@@ -128,7 +112,6 @@ describe("StreamHeaderEncryptionAction", () => {
     const dialog = await screen.findByRole("dialog")
     expect(within(dialog).getByText("Unlock encrypted scratchpads")).toBeInTheDocument()
 
-    // Inline entry points default the "keep me unlocked" toggle to checked.
     const trustCheckbox = within(dialog).getByRole("checkbox", { name: /keep me unlocked/i })
     expect(trustCheckbox).toBeChecked()
 
@@ -136,7 +119,6 @@ describe("StreamHeaderEncryptionAction", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /^unlock$/i }))
 
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
-    // Default-checked toggle means the device is trusted after unlocking.
     expect(getE2eSessionState(ws, USER_ID).deviceTrusted).toBe(true)
   })
 })
@@ -160,8 +142,6 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
     await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
 
-    // The orphaned-create state: the stream exists but no owner wrap was stored.
-    // After repair stores one, the refetch returns a non-empty set.
     let stored = false
     vi.spyOn(e2eKeyWrapsApi, "get").mockImplementation(async () =>
       stored ? nonEmptyWraps() : { currentKeyGeneration: 0, wraps: [], ownerUserId: USER_ID, liveActorRecipients: [] }
@@ -176,7 +156,6 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
     await userEvent.click(repairButton)
 
     await waitFor(() => expect(storeSpy).toHaveBeenCalledTimes(1))
-    // Once the wrap exists, the refetched probe is non-empty and the CTA clears.
     await waitFor(() => expect(screen.queryByRole("button", { name: /finish setup/i })).not.toBeInTheDocument())
   })
 
@@ -185,9 +164,6 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
     await setupNewKey(ws, USER_ID, "pp-correct-horse", { params: FAST_PARAMS })
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
 
-    // A thread shares the root's SSK and carries no wraps of its own — an empty
-    // set here is expected, not a broken setup. The probe must not fire (and so
-    // must not even query the thread's wraps).
     mockStreamRow("stream_root")
     const getSpy = vi.spyOn(e2eKeyWrapsApi, "get").mockResolvedValue({
       currentKeyGeneration: 1,
@@ -199,9 +175,6 @@ describe("repair (unlocked stream missing its owner wrap)", () => {
 
     renderWithProvider(ws, <ComposerEncryptionNotice workspaceId={ws} encrypted streamId="stream_thread" />)
 
-    // The probe gates synchronously on `isRootScratchpad`, so a disabled query
-    // never schedules its fetch — flush microtasks (deterministic, no timer
-    // race) and assert nothing fired.
     await Promise.resolve()
     await Promise.resolve()
     expect(screen.queryByRole("button", { name: /finish setup/i })).not.toBeInTheDocument()
@@ -217,8 +190,6 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
     await waitFor(() => expect(getE2eSessionState(ws, USER_ID).status).toBe("unlocked"))
     const session = getE2eSessionState(ws, USER_ID)
 
-    // The owner holds the only wrap; the enclave restarted, so its live EIK
-    // (a fresh X25519 key) has no wrap at the current generation.
     const ssk = generateStreamKey()
     const eik = await generateUIK()
     const ownerWrap = await wrapStreamKey({
@@ -246,7 +217,6 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
 
     renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted streamId={STREAM_ID} />)
 
-    // Headless heal: no CTA, no dialog — just the re-wrap POST for the live key.
     await waitFor(() => expect(reviveSpy).toHaveBeenCalledTimes(1))
     const [, , input] = reviveSpy.mock.calls[0]!
     expect(input.keyGeneration).toBe(0)
@@ -263,8 +233,6 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
     const ROOT_ID = "stream_root_heal"
     mockStreamRow(ROOT_ID)
 
-    // The owner's wrap lives on the ROOT; its AAD binds to the root id, so the
-    // heal must resolve the SSK (and re-wrap) against the root, not the thread.
     const ssk = generateStreamKey()
     const eik = await generateUIK()
     const ownerWrap = await wrapStreamKey({
@@ -293,7 +261,6 @@ describe("actor wrap revive (live actor key missing its wrap)", () => {
     renderWithProvider(ws, <StreamHeaderEncryptionAction workspaceId={ws} encrypted streamId="stream_thread_heal" />)
 
     await waitFor(() => expect(reviveSpy).toHaveBeenCalledTimes(1))
-    // Both the probe fetch and the re-wrap POST target the root id, never the thread.
     expect(getSpy.mock.calls.every(([, streamId]) => streamId === ROOT_ID)).toBe(true)
     const [, reviveStreamId, input] = reviveSpy.mock.calls[0]!
     expect(reviveStreamId).toBe(ROOT_ID)

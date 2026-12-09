@@ -40,43 +40,10 @@ interface ShareMessageModalProps {
   onOpenChange: (open: boolean) => void
   workspaceId: string
   attrs: SharedMessageAttrs
-  /**
-   * What the share will render, as markdown: the pinned span for a share of a
-   * selection, the whole body otherwise. The picker shows it so a selection the
-   * range resolver couldn't map — which shares whole — is visible before the
-   * user picks a target rather than a surprise in the destination composer.
-   */
   previewMarkdown?: string | null
-  /**
-   * Decrypted source content when the message lives in an E2E scratchpad. A
-   * sealed message can't be shared as a pointer (recipients hold no key), so
-   * sharing it decrypts it and inserts the plaintext as a public quote — gated
-   * by an explicit confirmation. Undefined/null for normal (plaintext) sources,
-   * which share as a pointer.
-   */
   sourcePlaintext?: string | null
 }
 
-/**
- * Cross-stream picker for sharing a message as a pointer. Filters the
- * workspace's accessible top-level streams (channel / dm / scratchpad,
- * not archived) — same access semantics as backend `checkStreamAccess`.
- * On select, queues the share node for the target's composer via
- * `queueShareHandoff` and navigates; commentary + send happen in the
- * target's normal composer rather than a modal-owned editor.
- *
- * Renders through `ResponsiveDialog`, which routes to a centered Dialog
- * on desktop and a snap-pointed Drawer on mobile — same primitive the
- * quick-switcher (a sibling stream picker) uses, so the affordance stays
- * consistent. Sort order is shared with the quick-switcher via
- * `compareStreamEntries`: defaults to recency (urgency → activity time →
- * alphabetical) so the streams the user is most likely to share to bubble
- * up first, with an alphabetical toggle persisted to localStorage.
- *
- * Privacy boundaries are enforced at send time: the backend rejects with
- * `SHARE_PRIVACY_CONFIRMATION_REQUIRED` and the queue surfaces a
- * "Share anyway / Cancel" toast (`surfacePrivacyBlockToast`).
- */
 export function ShareMessageModal({
   open,
   onOpenChange,
@@ -86,8 +53,6 @@ export function ShareMessageModal({
   sourcePlaintext,
 }: ShareMessageModalProps) {
   const [search, setSearch] = useState("")
-  // When sharing an E2E message, the picked target waits here for confirmation
-  // (sharing decrypts it to plaintext) before the hand-off is queued.
   const [confirmTargetId, setConfirmTargetId] = useState<string | null>(null)
   const isE2eSource = typeof sourcePlaintext === "string"
   const [sortMode, setSortMode] = useStoredStreamSortMode()
@@ -95,14 +60,8 @@ export function ShareMessageModal({
   const location = useLocation()
   const panel = usePanel()
 
-  // Baseline access filter (public-or-member, not archived, not thread/system) —
-  // includes scratchpads, which you can share into. No extra predicate.
   const streamsByGroup = useStreamPickerGroups(workspaceId, { search, sortMode })
 
-  // Wrap the parent's open-change so search resets on every close path
-  // (Esc, backdrop, X, programmatic). Without this, dismissing without
-  // selecting leaves the previous query in place when the modal reopens.
-  // Sort mode intentionally persists across opens — it's a user preference.
   const handleOpenChange = (next: boolean) => {
     if (!next) setSearch("")
     onOpenChange(next)
@@ -114,7 +73,6 @@ export function ShareMessageModal({
   }
 
   const handleSelect = (targetStreamId: string) => {
-    // E2E source: sharing makes it public (decrypts it), so confirm first.
     if (isE2eSource) {
       setConfirmTargetId(targetStreamId)
       return
@@ -136,9 +94,6 @@ export function ShareMessageModal({
       <ResponsiveDialogContent
         className="overflow-hidden p-0"
         desktopClassName="sm:max-w-lg"
-        // Mobile drawer keeps ResponsiveDialog's default 80%-snap full-height
-        // shell; the `flex flex-col` lets the Command list claim the
-        // remaining space below the header rather than overflowing.
         drawerClassName="flex flex-col"
       >
         <ResponsiveDialogHeader className="border-b px-4 py-3">

@@ -5,7 +5,7 @@ describe("PDF Page Classifier", () => {
   describe("text_rich classification", () => {
     test("classifies page with substantial text and no images as text_rich", () => {
       const input: ClassificationInput = {
-        rawText: "a".repeat(150), // More than 100 chars
+        rawText: "a".repeat(150),
         imageCount: 0,
         hasTables: false,
         isMultiColumn: false,
@@ -19,8 +19,8 @@ describe("PDF Page Classifier", () => {
   describe("scanned classification", () => {
     test("classifies page with minimal text and images as scanned", () => {
       const input: ClassificationInput = {
-        rawText: "a".repeat(30), // Less than 50 chars
-        imageCount: 1, // Has images
+        rawText: "a".repeat(30),
+        imageCount: 1,
         hasTables: false,
         isMultiColumn: false,
       }
@@ -61,7 +61,7 @@ describe("PDF Page Classifier", () => {
   describe("mixed classification", () => {
     test("classifies page with substantial text and images as mixed", () => {
       const input: ClassificationInput = {
-        rawText: "a".repeat(150), // More than 100 chars (text_rich threshold)
+        rawText: "a".repeat(150),
         imageCount: 2,
         hasTables: false,
         isMultiColumn: false,
@@ -80,9 +80,8 @@ describe("PDF Page Classifier", () => {
 |----------|----------|----------|
 | Cell 1   | Cell 2   | Cell 3   |
 | Cell 4   | Cell 5   | Cell 6   |
-`.repeat(5), // Ensure we have enough text
+`.repeat(5),
         imageCount: 0,
-        // hasTables not provided - should be auto-detected
       }
 
       const result = classifyPage(input)
@@ -92,25 +91,22 @@ describe("PDF Page Classifier", () => {
 
   describe("auto-detection of multi-column layout", () => {
     test("detects multi-column layout from text positions", () => {
-      // Simulate a two-column layout
       const textItems: TextItemWithPosition[] = []
 
-      // Left column (x ~ 50)
       for (let i = 0; i < 15; i++) {
         textItems.push({
           str: `Left column line ${i}`,
-          x: 50 + Math.random() * 5, // Small variation around x=50
+          x: 50 + Math.random() * 5,
           y: 700 - i * 20,
           width: 150,
           height: 12,
         })
       }
 
-      // Right column (x ~ 300) - gap of 250
       for (let i = 0; i < 15; i++) {
         textItems.push({
           str: `Right column line ${i}`,
-          x: 300 + Math.random() * 5, // Small variation around x=300
+          x: 300 + Math.random() * 5,
           y: 700 - i * 20,
           width: 150,
           height: 12,
@@ -133,7 +129,7 @@ describe("PDF Page Classifier", () => {
       const input: ClassificationInput = {
         rawText: `| A | B | C |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |` + "a".repeat(100),
         imageCount: 0,
-        hasTables: false, // Explicitly set to false
+        hasTables: false,
         isMultiColumn: false,
       }
 

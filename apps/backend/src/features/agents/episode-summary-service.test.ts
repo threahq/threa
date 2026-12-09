@@ -1,9 +1,10 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { Message } from "../messaging"
 import { MessageRepository } from "../messaging"
-import { AgentSessionRepository, SessionStatuses, type AgentSession } from "./session-repository"
+import { AgentSessionRepository, type AgentSession } from "./session-repository"
 import { EpisodeSummaryService } from "./episode-summary-service"
 
 const MODEL_ID = "openrouter:openai/gpt-5.6-luna"
@@ -17,7 +18,7 @@ function makeSession(overrides?: Partial<AgentSession>): AgentSession {
     triggerMessageId: "msg_trigger_1",
     triggerMessageRevision: null,
     supersedesSessionId: null,
-    status: SessionStatuses.COMPLETED,
+    status: AgentSessionStatuses.COMPLETED,
     currentStep: 0,
     currentStepType: null,
     serverId: null,
@@ -104,7 +105,6 @@ describe("EpisodeSummaryService", () => {
 
     expect(result).toEqual({ written: true })
     expect(generateText).toHaveBeenCalledTimes(1)
-    // INV-19: every AI wrapper call carries telemetry.
     const opts = generateText.mock.calls[0][0] as { telemetry?: { functionId?: string }; context?: unknown }
     expect(opts.telemetry?.functionId).toBe("agent.episode-summary")
     expect(opts.context).toMatchObject({ workspaceId: "ws_1", sessionId: "session_1", origin: "system" })

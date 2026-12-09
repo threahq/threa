@@ -12,14 +12,12 @@ export interface AnalyticsEvent {
   event: string
   properties?: Record<string, unknown>
   groups?: Record<string, string>
-  /** Idempotency key. PostHog drops a second event carrying a uuid it already ingested. */
   uuid?: string
 }
 
 export interface AnalyticsReporter {
   captureException(error: unknown, context?: ExceptionContext): void
   captureEvent(event: AnalyticsEvent): void
-  /** Flushes queued events; resolves within the bound even if the transport hangs. */
   shutdown(): Promise<void>
 }
 
@@ -64,9 +62,6 @@ export class PostHogAnalyticsReporter implements AnalyticsReporter {
         service: this.service,
         region: this.region,
         ...context?.properties,
-        // posthog-node only suppresses person processing when no distinct id is
-        // given, and one always is. Errors are operational telemetry: they must
-        // not create a person profile for a user who never granted consent.
         $process_person_profile: false,
       })
     } catch (reportingError) {

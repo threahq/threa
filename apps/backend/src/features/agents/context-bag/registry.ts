@@ -19,14 +19,6 @@ export function getIntentConfig(intent: ContextIntent): IntentConfig {
   return config
 }
 
-// The three functions below are the ref-resolution registry. A `switch` on
-// `ref.kind` (rather than a keyed resolver table) is what lets each branch
-// narrow `ref` to the concrete shape its resolver expects — a
-// `Resolver<ThreadContextRef> | Resolver<ConversationContextRef>` union can't be
-// invoked with a bare `ContextRef`. Adding a kind is a compile error here until
-// its case is added (the switch is exhaustive), which is the point.
-
-/** Stable cache/label key for a ref (`thread:<id>` / `conversation:<id>` / `viewport:<id>`). */
 export function canonicalRefKey(ref: ContextRef): string {
   switch (ref.kind) {
     case ContextRefKinds.THREAD:
@@ -38,7 +30,6 @@ export function canonicalRefKey(ref: ContextRef): string {
   }
 }
 
-/** Re-verify the caller can read the ref's source; throws HttpError otherwise. */
 export function assertRefAccess(db: Querier, ref: ContextRef, userId: string, workspaceId: string): Promise<void> {
   switch (ref.kind) {
     case ContextRefKinds.THREAD:
@@ -50,7 +41,6 @@ export function assertRefAccess(db: Querier, ref: ContextRef, userId: string, wo
   }
 }
 
-/** Materialize the ref's current messages + inputs manifest. */
 export function fetchRef(
   db: Querier,
   workspaceId: string,

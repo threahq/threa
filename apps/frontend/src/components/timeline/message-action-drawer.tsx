@@ -35,24 +35,19 @@ function isSameRange(a: Range | null, b: Range): boolean {
   )
 }
 
-/** Quiet time after the last `selectionchange` before the pill is offered. */
 const SELECTION_SETTLE_MS = 250
 
 interface MessageActionDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   context: MessageActionContext
-  /** Author display name for the message preview */
   authorName: string
-  /** Send time for the message preview byline — the timeline header's time beside the author */
   sentAt: Date | string
 }
 
 export function MessageActionDrawer({ open, onOpenChange, context, authorName, sentAt }: MessageActionDrawerProps) {
   const { emojis, emojiWeights } = useWorkspaceEmoji(context.workspaceId ?? "")
   const { toggleReaction } = useMessageReactions(context.workspaceId ?? "", context.messageId ?? "")
-  // Author's active status (users only; expiry-masked) for the preview byline —
-  // mirrors what the timeline header shows next to the timestamp.
   const { getActorAvatar } = useActors(context.workspaceId ?? "")
   const authorStatus = context.authorId
     ? getActorAvatar(context.authorId, (context.actorType ?? "user") as AuthorType).status
@@ -60,15 +55,10 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
   const [expanded, setExpanded] = useState(false)
   const [selection, setSelection] = useState<QuoteSelection | null>(null)
   const [range, setRange] = useState<Range | null>(null)
-  // A selection is only worth acting on once it stops moving: the pill would
-  // otherwise chase every `selectionchange` tick of a handle drag, under the
-  // very finger doing the dragging.
   const [settled, setSettled] = useState(false)
   const [touching, setTouching] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  // A callback ref, so a sheet node swapped out mid-transition is replaced
-  // rather than remembered. The pill portals into whatever this holds.
   const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
   const pillInteractingRef = useRef(false)
   const rangeRef = useRef<Range | null>(null)
@@ -82,14 +72,6 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
     [onOpenChange]
   )
 
-  /**
-   * Touching the pill is a press outside the selection, and dragging it drags a
-   * new one, so by the time the finger lifts the highlight it acts on is gone.
-   * Put it back, or the pill tears itself down between its own pointerup and
-   * click. Releasing is idempotent because the finger can lift anywhere: the
-   * pill reports its own pointerup, and the document listener below catches the
-   * lifts and cancels that never reach it.
-   */
   const releasePillGuard = useCallback(() => {
     if (!pillInteractingRef.current) return
     pillInteractingRef.current = false
@@ -119,9 +101,6 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
     }
 
     const handleSelectionChange = () => {
-      // Pressing the pill is a tap on an overlay outside the selection, which
-      // Chrome collapses. Holding what was already read keeps the button's own
-      // click from tearing its owner down.
       if (pillInteractingRef.current) return
 
       const sel = window.getSelection()
@@ -134,10 +113,6 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
 
       if (!contentEl.contains(selected.startContainer) || !contentEl.contains(selected.endContainer)) return clear()
 
-      // Putting the selection back after a press on the pill raises a
-      // `selectionchange` of our own. Recognising it by identity is what keeps
-      // the repair from reading as the reader starting over, which would hide
-      // the pill for another settle and swallow the tap already in flight.
       if (isSameRange(rangeRef.current, selected)) return
 
       const prefix = contentEl.ownerDocument.createRange()
@@ -323,7 +298,6 @@ export function MessageActionDrawer({ open, onOpenChange, context, authorName, s
                   onReact={handleQuickReact}
                   onOpenFullPicker={() => {
                     handleOpenChange(false)
-                    // Deferred so the drawer finishes closing before the picker opens
                     setTimeout(() => context.onOpenFullPicker?.(), 150)
                   }}
                 />
@@ -352,7 +326,6 @@ interface ExpandedQuoteViewProps {
   statusEmoji: string | null
   statusText: string | null
   selectedText: string
-  /** The settled selection the pill anchors to, or null while it is still moving. */
   pillRange: Range | null
   contentRef: React.RefObject<HTMLDivElement | null>
   scrollRef: React.RefObject<HTMLDivElement | null>
@@ -363,7 +336,6 @@ interface ExpandedQuoteViewProps {
   onShare?: () => void
 }
 
-/** Mounted only while the sheet is open, so only an open sheet subscribes to the settings url. */
 function MessageDrawerActions({
   context,
   onClose,
@@ -402,16 +374,12 @@ function ExpandedQuoteView({
   const isBot = actorType === "bot"
   const isSystem = actorType === "system"
 
-  // Match timeline message-event.tsx accent styling exactly: persona=gold,
-  // bot=emerald, system=blue, user=no accent. Inset shadow forms the left
-  // "thread" stripe; gradient adds a faint actor-typed wash.
   const accentClass = cn(
     isPersona && "bg-gradient-to-r from-primary/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(var(--primary))]",
     isBot && "bg-gradient-to-r from-emerald-500/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(152_69%_41%)]",
     isSystem && "bg-gradient-to-r from-blue-500/[0.04] to-transparent shadow-[inset_3px_0_0_hsl(210_100%_55%)]"
   )
 
-  // Decorative watermark color follows the same actor-typed logic, neutral for users
   const watermarkClass = cn(
     "absolute top-[-12px] right-3 text-[140px] leading-none font-serif select-none pointer-events-none",
     isPersona && "text-primary/[0.05]",

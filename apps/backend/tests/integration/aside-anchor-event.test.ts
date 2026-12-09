@@ -1,10 +1,3 @@
-/**
- * Aside anchor event (PR2): the `aside:anchored` row is visible exactly to the
- * creator — in the events fetch, in catch-up, and on the wire — and nowhere
- * else. Emitted in the aside-creation transaction (INV-4), author-scoped like
- * command events, with no broadcast slot (INV-61).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember, testMessageContent } from "./setup"
@@ -77,7 +70,6 @@ describe("Aside anchor event", () => {
     return id
   }
 
-  /** The anchor rows one viewer gets back from the host stream's events fetch. */
   async function anchorRowsFor(hostStreamId: string, viewerId: string) {
     const events = await StreamEventRepository.list(pool, wsId, hostStreamId, { viewerId })
     return events.filter((event) => event.eventType === "aside:anchored")
@@ -99,8 +91,6 @@ describe("Aside anchor event", () => {
       streamId: channel.id,
       actorId: creator,
       actorType: "user",
-      // No broadcast slot: the row is invisible to every other viewer, so a slot
-      // would be a permanent hole in their chain (INV-61).
       broadcastSequence: null,
       payload: { asideId: aside.id, anchorId } satisfies AsideAnchoredEventPayload,
     })
@@ -126,8 +116,6 @@ describe("Aside anchor event", () => {
       })
     ).rejects.toMatchObject({ status: 400, code: "ASIDE_CONVERSATION_INVALID" })
 
-    // The host access check runs first: a non-member gets the same 404 whether
-    // or not the conversation id is real, so the check is no existence oracle.
     const hostConversation = await insertConversation(elsewhere.id)
     await expect(
       streamService.createAside({

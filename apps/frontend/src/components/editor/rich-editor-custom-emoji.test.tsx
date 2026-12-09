@@ -199,3 +199,15 @@ it("inserts a typed custom shortcode as an atom that sends as :name:, and a buil
     markdown: ":party_parrot: 🎉",
   })
 })
+
+it("should keep a custom emoji atom when word: is typed right after it", () => {
+  const { editor } = mount(paragraph())
+  act(() => {
+    editor.commands.focus("end")
+  })
+  type(editor, ":party_parrot:tada:")
+  expect(editor.getJSON().content?.[0].content).toEqual([
+    { type: "emoji", attrs: { shortcode: "party_parrot", emoji: null } },
+    { type: "text", text: "tada:" },
+  ])
+})

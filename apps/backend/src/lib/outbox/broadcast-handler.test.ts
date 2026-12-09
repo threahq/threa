@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { OutboxRepository } from "./repository"
 import { mockCursorLock } from "./cursor-lock.test-helper"
 import { BroadcastHandler } from "./broadcast-handler"
-import { SyncLogRepository } from "../../features/sync"
+import * as syncModule from "../../features/sync"
 import * as workspacesModule from "../../features/workspaces"
 import { UserRepository } from "../../features/workspaces"
 import type { ProcessResult } from "@threahq/backend-common"
@@ -30,8 +30,6 @@ function createMockIo() {
     return chain
   }
 
-  // The handler emits once to the union of rooms (string[]); record one chain
-  // entry per room so assertions stay per-room.
   const makeRoomsChain = (rooms: string | string[]): MockEmitChain => {
     const roomList = Array.isArray(rooms) ? rooms : [rooms]
     const chain: MockEmitChain = {
@@ -83,10 +81,7 @@ function makeEvent(id: bigint, eventType: string, payload: Record<string, unknow
 
 describe("BroadcastHandler", () => {
   beforeEach(() => {
-    // The handler sequences each batch into the sync log before emitting;
-    // routing tests don't exercise the DB, so resolve with no assigned sync
-    // ids (payloads pass through unchanged).
-    spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map())
   })
 
@@ -125,7 +120,7 @@ describe("BroadcastHandler", () => {
     const audienceSpy = spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(
       new Map([["usr_alice", ["usr_guest"]]])
     )
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -152,7 +147,7 @@ describe("BroadcastHandler", () => {
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
     spyOn(UserRepository, "findById").mockResolvedValue({ id: "usr_alice", role: "member" } as never)
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map([["usr_alice", ["usr_new_guest"]]]))
-    spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(
+    spyOn(syncModule, "appendToSyncLog").mockResolvedValue(
       new Map([[1n, { syncId: 7n, groups: ["permission:workspace:browse", "user:usr_alice", "user:usr_old_guest"] }]])
     )
 
@@ -230,7 +225,7 @@ describe("BroadcastHandler", () => {
       actorType: "user",
     })
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([message, docUpdate])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -254,8 +249,6 @@ describe("BroadcastHandler", () => {
       streamId: "stream_1",
       event: { id: "evt_1" },
     })
-    // Malformed: missing workspaceId — broadcastEvent will still work since
-    // io.to().emit() is fire-and-forget, but test verifies the loop continues
     const event2 = makeEvent(2n, "message:created", {
       workspaceId: "ws_1",
       streamId: "stream_2",
@@ -296,9 +289,7 @@ describe("BroadcastHandler", () => {
     handler.handle()
     await completed
 
-    // Viewers get the full card event on the stream room, as before.
     expect(emitChains.some((e) => e.room === "ws:ws_1:stream:stream_a")).toBe(true)
-    // Every connected runtime in the workspace gets the slim nudge.
     expect(emitChains).toContainEqual({
       room: "bot:ws_1",
       eventType: "delegation:available",
@@ -330,8 +321,6 @@ describe("BroadcastHandler", () => {
     })
   })
 
-  // Bot-scoped events route into the `/bot` namespace using the narrowest room
-  // a payload supports — see `BroadcastHandler.dispatchBotEvent`.
   it("routes bot_invocation:available with no steering to the per-bot room", async () => {
     const event = makeEvent(1n, "bot_invocation:available", {
       workspaceId: "ws_1",
@@ -374,10 +363,6 @@ describe("BroadcastHandler", () => {
     handler.handle()
     await completed
 
-    // Session room plus the read-only supervisor room, and NOT the instance
-    // room: the per-session subscriber is a strict subset of the per-instance
-    // set, so a second emit would deliver duplicates to the session socket.
-    // The supervisor is neither — it holds no runtime and claims nothing.
     expect(
       emitChains.filter((entry) => entry.eventType === "bot_invocation:available" && entry.namespace === "/bot")
     ).toEqual([
@@ -394,6 +379,29 @@ describe("BroadcastHandler", () => {
         namespace: "/bot",
       },
     ])
+  })
+
+  it("should route bot:session_restored to the session, instance and supervisor rooms when a session is restored", async () => {
+    const event = makeEvent(9n, "bot:session_restored", {
+      workspaceId: "ws_1",
+      botId: "bot_alice",
+      instanceId: "inst_42",
+      runtimeSessionId: "sess_99",
+      rootStreamId: "stream_root",
+    })
+    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
+
+    const { handler, completed, emitChains } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(emitChains.filter((entry) => entry.eventType === "bot:session_restored").map((entry) => entry.room)).toEqual(
+      [
+        "bot:ws_1:bot:bot_alice:session:sess_99",
+        "bot:ws_1:bot:bot_alice:instance:inst_42",
+        "bot:ws_1:bot:bot_alice:supervisor",
+      ]
+    )
   })
 
   it("narrows bot:resync routing by the most-specific target", async () => {
@@ -439,7 +447,7 @@ describe("BroadcastHandler", () => {
     const event3 = makeEvent(3n, "stream:activity", { workspaceId: "ws_1", streamId: "stream_1" })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event1, event2, event3])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockImplementation(
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockImplementation(
       async (_pool, _workspaceId, entries) =>
         new Map(entries.map((e, i) => [e.outboxEventId, { syncId: BigInt(100 + i), groups: e.groups }]))
     )
@@ -457,7 +465,6 @@ describe("BroadcastHandler", () => {
       { outboxEventId: 2n, eventType: "message:created", groups: ["stream:stream_9"], payload: event2.payload },
     ])
 
-    // Emitted payloads carry the assigned sync id as a wire string
     expect(emitChains).toContainEqual({
       room: "ws:ws_1:stream:stream_1",
       eventType: "message:created",
@@ -478,7 +485,7 @@ describe("BroadcastHandler", () => {
     })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
-    const appendSpy = spyOn(SyncLogRepository, "appendForWorkspace").mockResolvedValue(new Map())
+    const appendSpy = spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
 
     const { handler, completed, emitChains } = createHandler()
     handler.handle()
@@ -497,7 +504,7 @@ describe("BroadcastHandler", () => {
     const event = makeEvent(1n, "message:created", { workspaceId: "ws_1", streamId: "stream_1", event: { id: "e1" } })
 
     spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event])
-    spyOn(SyncLogRepository, "appendForWorkspace").mockRejectedValue(new Error("sync log unavailable"))
+    spyOn(syncModule, "appendToSyncLog").mockRejectedValue(new Error("sync log unavailable"))
 
     let result: ProcessResult | undefined
     const completed = mockCursorLock((r) => {

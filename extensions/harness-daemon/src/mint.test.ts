@@ -166,8 +166,6 @@ test("a mint that lost the create race adopts the winner's identity", async () =
 })
 
 test("a path differing only by symlink resolves to the same record", async () => {
-  // The RECORD holds the uncanonical path and the REQUEST the resolved one, so
-  // a canonicalizer applied to only the request side cannot pass this.
   const { deps: mintDeps, written } = deps({
     identities: () => [identity({ worktree: "/tmp/x" })],
     canonicalPath: (path) => (path === "/tmp/x" ? "/private/tmp/x" : path),
@@ -224,9 +222,6 @@ test("a declared id already recorded for another worktree is refused, never rebo
 })
 
 test("a spawn refuses a directory a live Claude already occupies, even an identified one", async () => {
-  // The reuse rungs answer "what identity does this directory have", which is
-  // right for a backfill and wrong for a launch: reusing an identified live
-  // session's id starts a SECOND runtime under it.
   const { deps: mintDeps, written } = deps({
     identities: () => [identity()],
     claudeProcessesIn: () => [4242],
@@ -243,8 +238,6 @@ test("a spawn refuses a directory a live Claude already occupies, even an identi
 })
 
 test("a live Pi in the directory does not make a Claude spawn non-vacant", async () => {
-  // The refusal that motivated per-kind identity: a reusable Pi living in the
-  // operator's home directory must not block spawning a Claude there.
   const pi = identity({ runtimeSessionId: "pi-uuid", instanceId: "pi-uuid", runtimeKind: "pi-local" })
   const piPane = pane({
     paneId: "%9",

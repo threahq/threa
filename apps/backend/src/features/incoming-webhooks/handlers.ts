@@ -1,8 +1,7 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, validateRequest } from "@threahq/backend-common"
 import { BotTypes, type CreateIncomingWebhookResponse, type IncomingWebhook } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
 import { resolveWorkspaceUserActorId } from "../public-api"
 import type { IncomingWebhookRow } from "./repository"
 import type { IncomingWebhookService } from "./service"
@@ -43,13 +42,11 @@ export function createIncomingWebhookHandlers({
   incomingWebhookService: IncomingWebhookService
 }) {
   return {
-    /** GET /api/workspaces/:workspaceId/bots/:botId/webhooks */
     async list(req: Request, res: Response) {
       const rows = await incomingWebhookService.listByBot(req.workspaceId!, req.params.botId)
       res.json({ data: rows.map(serializeWebhook) })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/webhooks */
     async create(req: Request, res: Response) {
       if (req.bot!.archivedAt) {
         throw new HttpError("Bot is archived", { status: 409, code: "BOT_ARCHIVED" })
@@ -74,7 +71,6 @@ export function createIncomingWebhookHandlers({
       res.status(201).json(payload)
     },
 
-    /** PATCH /api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId */
     async update(req: Request, res: Response) {
       const actorId = resolveWorkspaceUserActorId(req)
       if (!actorId) {
@@ -96,7 +92,6 @@ export function createIncomingWebhookHandlers({
       res.json({ webhook: serializeWebhook(row) })
     },
 
-    /** POST /api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId/revoke */
     async revoke(req: Request, res: Response) {
       const { hookId } = validateRequest(hookParamsSchema, req.params)
       await incomingWebhookService.revoke(req.workspaceId!, req.params.botId, hookId)

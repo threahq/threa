@@ -1,12 +1,6 @@
 import { ContextIntents, ContextRefKinds } from "@threahq/types"
 import type { IntentConfig } from "../types"
 
-/**
- * Aside: a private thinking surface beside a host stream, grounded in what the
- * user had on screen when they opened it (`viewport` ref on timeline surfaces,
- * `conversation` ref on board surfaces). Summarisation stays off: the viewport
- * resolver bounds the window before render, so the slice is inlined verbatim.
- */
 export const AsideIntent: IntentConfig = {
   intent: ContextIntents.ASIDE,
   inlineCharThreshold: Number.POSITIVE_INFINITY,

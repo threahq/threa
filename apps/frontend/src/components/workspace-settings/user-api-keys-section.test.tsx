@@ -25,7 +25,6 @@ function makeKey(overrides: Partial<UserApiKey> = {}): UserApiKey {
   }
 }
 
-/** The None / Read / Write choice of one permission area in the open key dialog. */
 function levelRadio(area: string, level: "None" | "Read" | "Write") {
   return within(screen.getByRole("radiogroup", { name: area })).getByRole("radio", { name: level }) as HTMLButtonElement
 }
@@ -72,7 +71,6 @@ describe("UserApiKeysSection — API version pin", () => {
   })
 })
 
-// The create dialog is modal, so the list's version triggers are hidden from the accessibility tree.
 const formVersionTrigger = () => screen.getByRole("button", { name: /API version/ }) as HTMLButtonElement
 
 async function duplicate(user: ReturnType<typeof userEvent.setup>, keyName: string) {

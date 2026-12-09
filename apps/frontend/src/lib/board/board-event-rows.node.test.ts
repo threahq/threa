@@ -86,7 +86,6 @@ describe("resolveBoardEventRows", () => {
         createdAt: "2026-07-04T10:00:30Z",
         payload: { sessionId: "sess_A" },
       }),
-      // A second session whose trigger is NOT a conversation member — excluded.
       cachedEvent({
         eventType: "agent_session:started",
         createdAt: "2026-07-04T10:05:00Z",
@@ -99,15 +98,11 @@ describe("resolveBoardEventRows", () => {
     })
     const sessions = rows.filter((r) => r.kind === "session")
     expect(sessions).toHaveLength(1)
-    // Keyed by the trigger slot (like the timeline), not the raw session id.
     expect(sessions[0]).toMatchObject({ kind: "session", key: "trigger:msg_member" })
     if (sessions[0].kind === "session") expect(sessions[0].events).toHaveLength(2)
   })
 
   it("collapses a superseded re-run to the latest session in the trigger slot (no duplicate card)", () => {
-    // An invoking-message edit reruns the agent: SAME triggerMessageId, NEW
-    // sessionId, no deleted tombstone. The old completed trace must NOT linger as
-    // a second card — the timeline replaces the slot in place, so the board does too.
     const events = [
       cachedEvent({
         eventType: "agent_session:started",
@@ -129,7 +124,6 @@ describe("resolveBoardEventRows", () => {
     const sessions = rows.filter((r) => r.kind === "session")
     expect(sessions).toHaveLength(1)
     expect(sessions[0]).toMatchObject({ key: "trigger:msg_member" })
-    // The surviving card is the NEW (running) session, not the stale completed one.
     if (sessions[0].kind === "session") {
       const sessionIds = new Set(sessions[0].events.map((e) => (e.payload as { sessionId: string }).sessionId))
       expect(sessionIds).toEqual(new Set(["sess_new"]))
@@ -174,7 +168,6 @@ describe("resolveBoardEventRows", () => {
         createdAt: "2026-07-04T10:02:00Z",
         payload: { delegationId: "dlg_1", status: "completed", resultMessageId: "msg_result" },
       }),
-      // Another delegation's patch must not leak onto this row.
       cachedEvent({
         eventType: "delegation:status_changed",
         createdAt: "2026-07-04T10:03:00Z",
@@ -256,15 +249,26 @@ describe("resolveBoardEventRows command chips", () => {
     )
     expect(rows).toEqual([])
   })
+
+  it("should draw no command row when another member dispatched the command", () => {
+    const rows = resolveBoardEventRows(
+      [
+        dispatched({ commandId: "cmd_other", conversationId: CONV, actorId: "usr_other" }),
+        cachedEvent({
+          eventType: "command_completed",
+          createdAt: "2026-07-04T10:00:09Z",
+          actorId: "usr_other",
+          payload: { commandId: "cmd_other" },
+        }),
+      ],
+      { conversationId: CONV, memberMessageIds: new Set(), currentUserId: ME }
+    )
+    expect(rows).toEqual([])
+  })
 })
 
 const MEMBER_MESSAGE = "msg_member"
 
-/**
- * The minimal event set that must produce a row for each spec-declared
- * conversation-scoped type. Session lifecycle types share one fixture whose
- * `started` names a member trigger — the group is one row.
- */
 const SESSION_FIXTURE: CachedEvent[] = [
   cachedEvent({
     eventType: "agent_session:started",
@@ -401,28 +405,10 @@ describe("resolveBoardEventRows covers every spec-declared board row type", () =
       command_completed: ["command"],
       command_failed: ["command"],
     })
-    // The object comparison above pins WHICH kind each type resolves to, but it
-    // stays satisfiable by pasting the produced diff back in — a type whose
-    // resolver case is missing yields `[]`, and `[]` can be written into the
-    // expectation. This half names the offender and cannot be edited green.
     expect(Object.entries(resolved).filter(([, kinds]) => kinds.length === 0)).toEqual([])
   })
 })
 
-/**
- * The second wiring a new board row type needs: the Dexie rail filter. A row type
- * that ships with a companion PATCH (the `delegation:created` /
- * `delegation:status_changed` shape) gets its resolver and renderer forced by the
- * guards above, but its patch is hand-listed in `BOARD_RAIL_EVENT_TYPES` and
- * nothing above can observe it missing — both guards feed `resolveBoardEventRows`
- * a caller-supplied array, bypassing the Dexie filter entirely.
- *
- * Derivation: a patch belongs to a row type when it shares that type's `prefix:`
- * namespace (`delegation:status_changed` ↔ `delegation:created`,
- * `agent:follow_up_cancelled` ↔ `agent:follow_up_scheduled`). That is the only
- * relation the spec exposes today — `patchesRow` is a bare boolean with no
- * pointer at the row it patches — and it reproduces today's hand-list exactly.
- */
 describe("resolveBoardEventRows — decision request rows", () => {
   const decisionEvent = (id: string, triggerMessageId?: string) =>
     cachedEvent({

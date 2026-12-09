@@ -45,12 +45,6 @@ function subscribeDraftCache(workspaceId: string | undefined, listener: () => vo
 
 const EMPTY: never[] = []
 
-/**
- * Subscribes to one slice by array identity. Every write re-seeds all three
- * slices, passing the untouched ones through by reference, so a reader wakes
- * only when its own slice changed — a keystroke's draft write never reaches
- * the scratchpad or pointer readers.
- */
 function useCachedSlice<T>(slice: Map<string, T[]>, workspaceId: string | undefined): T[] {
   const getSnapshot = () => (workspaceId ? slice.get(workspaceId) : undefined) ?? EMPTY
   return useSyncExternalStore((listener) => subscribeDraftCache(workspaceId, listener), getSnapshot, getSnapshot)
@@ -159,7 +153,6 @@ export function deleteDraftScratchpadFromCache(workspaceId: string, draftId: str
   })
 }
 
-/** Return a copy of `drafts` with `draft` upserted by id (pure; no cache signal). */
 function withDraftUpserted(drafts: CachedDraft[], draft: CachedDraft): CachedDraft[] {
   const next = [...drafts]
   const index = next.findIndex((candidate) => candidate.id === draft.id)
@@ -187,14 +180,6 @@ export function deleteDraftFromCache(workspaceId: string, draftId: string): void
   })
 }
 
-/**
- * Upsert a draft AND point the scope's composer-loaded pointer at it in a single
- * cache signal. Used when a brand-new loaded draft is created: doing the draft
- * insert and the pointer set as one update means a live reader never observes a
- * frame where the draft exists but no pointer references it — which would render
- * the just-created draft as a stash entry for a tick (it isn't filtered out as
- * "loaded" until the pointer lands).
- */
 export function upsertLoadedDraftInCache(workspaceId: string, draft: CachedDraft, scope: string): void {
   const loaded = (cache.loaded.get(workspaceId) ?? EMPTY).filter((row) => row.scope !== scope)
   loaded.push({ scope, workspaceId, draftId: draft.id })
@@ -205,15 +190,6 @@ export function upsertLoadedDraftInCache(workspaceId: string, draft: CachedDraft
   })
 }
 
-/**
- * Re-key a draft in the cache (`fromId` → `toRow.id`) and, when `repointScope`
- * is set, point that scope's composer-loaded pointer at the new id — all in ONE
- * cache signal. Mirrors `upsertLoadedDraftInCache` for the id-migration path
- * (server split, remote-delete preserve): doing delete-old + insert-new + repoint
- * as three separate signals leaves intermediate frames where the loaded draft is
- * absent from the cache, so a user typing during a split sees the composer flash
- * empty. One `seedDraftCache` keeps the observed state consistent.
- */
 export function migrateLoadedDraftInCache(
   workspaceId: string,
   fromId: string,
@@ -236,16 +212,6 @@ export function migrateLoadedDraftInCache(
   })
 }
 
-/**
- * Re-scope a draft in the cache (same id, `oldScope` → `newRow.scope`) in ONE
- * cache signal — the read-side of thread re-pointing (a `draft:upserted` whose
- * scope changed) and draft-stream promotion. When `movedToScope` is set the
- * draft was the loaded one under `oldScope`, so its composer-loaded pointer
- * moves with it: the old-scope pointer is dropped and a new-scope pointer added.
- * Doing the row replace and the pointer move as a single `seedDraftCache` keeps
- * a reader from ever observing the draft under two scopes (old pointer still
- * present + new row) or under none.
- */
 export function migrateDraftScopeInCache(
   workspaceId: string,
   oldScope: string,
@@ -265,11 +231,6 @@ export function migrateDraftScopeInCache(
   })
 }
 
-/**
- * Set (or clear, with `draftId: null`) the composer-loaded pointer for a scope
- * in the in-memory cache. Mirrors the `composerLoaded` IDB row so the composer
- * resolves its checked-out draft synchronously on first paint.
- */
 export function setComposerLoadedInCache(workspaceId: string, scope: string, draftId: string | null): void {
   const loaded = cache.loaded.get(workspaceId) ?? EMPTY
   const next = loaded.filter((row) => row.scope !== scope)

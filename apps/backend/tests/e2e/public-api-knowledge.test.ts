@@ -1,9 +1,3 @@
-/**
- * E2E tests for public API v1 knowledge retrieval endpoints.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-knowledge.test.ts
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
@@ -198,8 +192,6 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       storagePath: `tests/blocked-attachment-${testRunId}.bin`,
       safetyStatus: AttachmentSafetyStatuses.QUARANTINED,
     })
-    // Bypass attachToMessage (which only updates rows with safety_status = 'clean') so the
-    // quarantined attachment gets a real stream_id — exercises the actual safety filters.
     await pool.query(`UPDATE attachments SET stream_id = $1, message_id = $2 WHERE id = $3`, [
       publicChannel.id,
       blockedAttachmentMessage.id,

@@ -62,20 +62,15 @@ interface ContentExtensionsOptions {
   emojiSuggestion?: EmojiExtensionOptions["suggestion"]
   docSearchSuggestion?: DocSearchOptions["suggestion"]
   docCreate?: DocCreateOptions
-  /** Look up emoji by shortcode - used for input rule auto-convert */
   toEmoji?: (shortcode: string) => string | null
-  /** Full entry by shortcode - a custom emoji inserts as an atom */
   getEmoji?: EmojiExtensionOptions["getEmoji"]
-  /** Look up the emoji a typed emoticon converts to (`useEmoticonConversion`). */
   emoticonToEmoji?: (emoticon: string) => string | null
-  /** The workspace whose cached favicons external links show; without one they show bundled marks and the globe. */
   workspaceId?: string | null
 }
 
 interface CreateEditorExtensionsOptions extends ContentExtensionsOptions {
   placeholder: string
   commandSuggestion?: CommandOptions["suggestion"]
-  /** Arguments of a composer command, drawn as chips beside its own (view-only). */
   commandArgsFor?: CommandArgDecorationOptions["commandArgsFor"]
   memoSearchSuggestion?: MemoSearchOptions["suggestion"]
 }
@@ -85,30 +80,17 @@ interface CreateDocumentExtensionsOptions extends ContentExtensionsOptions {
   awareness: Awareness | null
 }
 
-/**
- * Creates editor extensions for Linear-style rich text editing.
- *
- * Features:
- * - Inline marks: **bold**, *italic*, ~~strike~~, `code` with markdown input rules
- * - Block formatting: lists, code blocks, blockquotes, headings
- * - Atom nodes: @mentions, #channels, /commands, :emoji:, attachments
- *
- * Markdown syntax converts to styled text as you type (e.g., **text** becomes bold).
- */
 export function createEditorExtensions(options: CreateEditorExtensionsOptions | string) {
-  // Support legacy string-only signature
   const config: CreateEditorExtensionsOptions = typeof options === "string" ? { placeholder: options } : options
   return buildExtensions(config, "composer")
 }
 
-/** A collaborative document editor: the shared content extensions without composer tooling, bound to a Yjs fragment that also owns undo. */
 export function createDocumentExtensions({ ydoc, awareness, ...options }: CreateDocumentExtensionsOptions) {
   return [...buildExtensions(options, "document"), YjsCollaboration.configure({ ydoc, awareness })]
 }
 
 type ExtensionSurface = "composer" | "document"
 
-// One list so the composer keeps its extension order (plugin and keymap precedence follow it).
 function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface: ExtensionSurface): AnyExtension[] {
   const composerOnly = (...extensions: AnyExtension[]) => (surface === "composer" ? extensions : [])
   const documentOnly = (...extensions: AnyExtension[]) => (surface === "document" ? extensions : [])
@@ -141,26 +123,17 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
     HorizontalRule,
     CodeBlockExtension,
 
-    // GFM tables. Default cell content (`block+`) is intentionally kept so
-    // pasting a table whose cells contain inline marks or hard breaks works
-    // — the markdown serializer flattens those to a single line of pipes.
-    // `renderWrapper: true` emits the standard `<div class="tableWrapper">`
-    // around the table so the composer can scroll wide tables horizontally
-    // on narrow viewports, matching how the timeline displays them.
     ThreaTable.configure({ renderWrapper: true }),
     TableRow,
     TableHeader,
     TableCell,
 
-    // Type-to-create: pressing Enter after `| h |\n| --- |` converts the
-    // pipe-row paragraphs to a real table node.
     MarkdownTableInputRule,
 
     ThreaLink.configure({
       openOnClick: false,
       autolink: true,
       linkOnPaste: true,
-      // Only text written as a URL autolinks: any dotted word passes linkify (`CLAUDE.md` is a Moldovan domain).
       shouldAutoLink: (text) => EXPLICIT_URL.test(text),
       HTMLAttributes: {
         class: "text-primary underline underline-offset-2 hover:text-primary/80",
@@ -185,21 +158,10 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
 
     ComposerPillDragExtension,
 
-    // An equation is a node, like a code block: KaTeX in the composer, `$…$` on
-    // the wire, and a tap opens its TeX rather than raw delimiters.
     MathExtension,
 
-    ...composerOnly(
-      // Live dictation hypothesis ghost (inert unless actively dictating)
-      DictationPreview,
-      // Tracks ranges of polished dictation chunks so the session toggle can
-      // swap them back to raw transcript; inert unless chunks are added.
-      DictationChunkExtension
-    ),
+    ...composerOnly(DictationPreview, DictationChunkExtension),
 
-    // Schema nodes stay mounted even when their picker is disabled. Their
-    // extensions provide inert default suggestions, so every RichEditor parses
-    // the same document shape and the preview audit can inspect one factory call.
     config.mentionSuggestion ? MentionExtension.configure({ suggestion: config.mentionSuggestion }) : MentionExtension,
     config.channelSuggestion ? ChannelExtension.configure({ suggestion: config.channelSuggestion }) : ChannelExtension,
     config.commandSuggestion ? CommandExtension.configure({ suggestion: config.commandSuggestion }) : CommandExtension,

@@ -12,12 +12,6 @@ import * as e2eSession from "@/stores/e2e-session-store"
 import * as workspaces from "@/hooks/use-workspaces"
 import * as messageEnvelope from "@/lib/crypto/message-envelope"
 
-// End-to-end of the reactive render path the unit tests can't reach: mount the
-// real per-workspace decryptor next to the canonical resolver hook and prove a
-// landing decrypt propagates (cache emit -> useWorkspaceStreams overlay
-// re-render -> useStreamName) so every label surface flips placeholder ->
-// decrypted name, and stays on the placeholder while locked.
-
 const WS = "workspace_1"
 const STREAM = "stream_scratch"
 const CIPHERTEXT = "ct_sealed_name"
@@ -27,8 +21,6 @@ function sealedScratchpad(): CachedStream {
     id: STREAM,
     workspaceId: WS,
     type: StreamTypes.SCRATCHPAD as StreamType,
-    // The enclave auto-title never writes plaintext, so the locked/undecrypted
-    // resolver must fall through to the placeholder.
     displayName: null,
     slug: null,
     description: null,
@@ -77,8 +69,6 @@ const SEALED_STREAM = {
 
 const PLAINTEXT_STREAM = { id: "stream_plain", e2eEnabled: false, sealedNameCiphertext: null, rootStreamId: null }
 
-// Mirrors how the list surfaces (sidebar builder, coordinated-loading reveal
-// gate) consume the single authority: wire it once, then apply across rows.
 function ListHarness() {
   useDecryptStreamNames(WS)
   const isPending = useSealedNamePendingResolver(WS)
@@ -121,7 +111,6 @@ afterEach(() => {
 describe("decrypted stream name overlay (reactive integration)", () => {
   it("flips placeholder -> decrypted name through the resolver when the decrypt lands", async () => {
     vi.spyOn(e2eSession, "useE2eSession").mockReturnValue(session({ status: "unlocked" }))
-    // Hold the decrypt open so the placeholder is observable before it resolves.
     let resolveDecrypt: (value: string | null) => void = () => {}
     vi.spyOn(messageEnvelope, "tryOpenStreamName").mockImplementation(
       () =>
@@ -133,11 +122,8 @@ describe("decrypted stream name overlay (reactive integration)", () => {
     await seedSealedStream()
     render(<Harness />)
 
-    // Decrypt in flight: the resolver shows the locked-state placeholder.
     expect(screen.getByTestId("label")).toHaveTextContent("New scratchpad")
 
-    // The decrypt lands → cache emits → useWorkspaceStreams re-overlays →
-    // useStreamName re-renders with the tamper-evident name. No per-surface wiring.
     await act(async () => {
       resolveDecrypt("Quarterly Plan")
     })

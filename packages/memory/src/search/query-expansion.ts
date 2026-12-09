@@ -14,12 +14,6 @@ export interface QueryExpansionContext {
   userId?: string
 }
 
-/**
- * Deep search's query-rewrite step. Fail-open like the relevance scorer: any
- * failure (timeout, abort, model error, malformed output) returns `[]` so a
- * broken expander can only shrink deep mode to the original query, never
- * block search.
- */
 export interface QueryExpanderLike {
   expand(query: string, context: QueryExpansionContext): Promise<string[]>
 }

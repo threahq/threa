@@ -4,12 +4,6 @@ import { setupTestDatabase, withTestTransaction } from "./setup"
 import { LinkPreviewRepository } from "../../src/features/link-previews/repository"
 import { escapeLikePattern } from "@threahq/record"
 
-/**
- * Exercise the real Postgres query because a SQL `ESCAPE` clause can be changed
- * by TypeScript template-literal cooking. If escape processing is disabled,
- * `escapeLikePattern`'s backslashes become literal pattern characters and repo
- * names containing `_` never match; mocked repository tests cannot catch this.
- */
 describe("findByNormalizedUrlPrefix escaping", () => {
   let pool: Pool
 
@@ -43,12 +37,6 @@ describe("findByNormalizedUrlPrefix escaping", () => {
   })
 })
 
-/**
- * Exercise the real Postgres predicate because a mock cannot prove the CAS guard.
- * The webhook-refresh path must prevent a slow pre-merge GET from overwriting a
- * newer write. An integer `refresh_version` round-trips losslessly, unlike a
- * TIMESTAMPTZ value crossing Postgres microseconds and JS Date milliseconds.
- */
 describe("overwriteMetadata compare-and-set on refresh_version", () => {
   let pool: Pool
 
@@ -61,10 +49,6 @@ describe("overwriteMetadata compare-and-set on refresh_version", () => {
   })
 
   test("round-trip: a version written by the repo's own NOW() path CAS-writes when read back", async () => {
-    // The exact case the old fetched_at CAS failed ~999/1000 times: the row's
-    // fetched_at + refresh_version are produced by the repository's own
-    // NOW()-writing code (updateMetadata), read back through getById, then passed
-    // straight into the CAS. With the integer version this must succeed.
     await withTestTransaction(pool, async (client) => {
       const inserted = await LinkPreviewRepository.insert(client, {
         id: "lp_rt",
@@ -75,7 +59,6 @@ describe("overwriteMetadata compare-and-set on refresh_version", () => {
       })
       expect(inserted.refreshVersion).toBe(0)
 
-      // Repo's own NOW()-writing path: sets fetched_at = NOW() and bumps the version.
       await LinkPreviewRepository.updateMetadata(client, "ws_cas", "lp_rt", {
         status: "completed",
         title: "initial",

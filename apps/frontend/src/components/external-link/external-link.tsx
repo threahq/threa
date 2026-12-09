@@ -9,7 +9,6 @@ import { ExternalLinkIcon } from "./external-link-icon"
 interface ExternalLinkProps {
   href: string
   link: ExternalLinkDescription
-  /** The label is the URL itself, so the link's compact label may stand in for it. */
   bare: boolean
   onMouseEnter: () => void
   onMouseLeave: () => void
@@ -33,7 +32,6 @@ export function ExternalLink({ href, link, bare, onMouseEnter, onMouseLeave, chi
       className="group/link text-primary no-underline hover:text-primary/80"
     >
       <ExternalLinkIcon provider={link.provider} faviconSrc={faviconSrc} />
-      {/* Not break-all: Firefox then breaks before the first character and strands the icon. */}
       <span className="underline-offset-4 [overflow-wrap:anywhere] group-hover/link:underline group-focus-visible/link:underline [&_span]:[text-decoration:inherit]">
         {bare && link.compactLabel ? link.compactLabel : children}
       </span>

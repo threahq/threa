@@ -192,4 +192,23 @@ describe("useCommandDispatchQueue queueCommand", () => {
     expect(result.current.overlay).toEqual([])
     expect(await db.pendingOperations.toArray()).toEqual([])
   })
+
+  it("should take the published row back when the command is cancelled", async () => {
+    const { result, rerender } = render()
+    let optimisticEventId!: string
+    await act(async () => {
+      optimisticEventId = await result.current.queue.queueCommand({
+        commandMarkdown: "/thinking low",
+        commandName: "thinking",
+      })
+    })
+    rerender({ commandId: optimisticEventId })
+
+    let cancelled!: boolean
+    await act(async () => {
+      cancelled = await result.current.cancellation.cancel()
+    })
+
+    expect({ cancelled, overlay: result.current.overlay }).toEqual({ cancelled: true, overlay: [] })
+  })
 })

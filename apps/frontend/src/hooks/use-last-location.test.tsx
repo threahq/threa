@@ -38,9 +38,6 @@ describe("useLastLocation — stream arm", () => {
   })
 
   it("falls back to the most-recent stream WITHOUT evicting the record", () => {
-    // The cache can't distinguish a deleted stream from a lazily-hydrated
-    // thread/conversation id, so an unknown stored id must never destroy the
-    // record (it self-heals on the next persisted navigation).
     setup({
       streams: [stream("stream_old", "2026-01-01T00:00:00.000Z"), stream("stream_new", "2026-02-01T00:00:00.000Z")],
     })
@@ -51,7 +48,6 @@ describe("useLastLocation — stream arm", () => {
   })
 
   it("never falls back into an archived stream, even when it is the most recent", () => {
-    // Archiving bumps updated_at, so an unfiltered fallback would pick it.
     const archived = {
       ...stream("stream_archived", "2026-03-01T00:00:00.000Z"),
       archivedAt: "2026-03-01T00:00:00.000Z",
@@ -104,10 +100,6 @@ describe("useLastLocation — exact arm", () => {
   })
 
   it("serves the exact arm only on a cold launch, never after in-app navigation", () => {
-    // A rendered workspace page proves a live session; a later visit to the
-    // index is a deliberate "go home" (back arrows, quick switcher,
-    // StreamErrorView's escape link) and must use the sanitized arms — the
-    // exact arm would bounce the viewer straight back to the page they left.
     setup({ streams: [stream("stream_a")] })
     renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") })
     const { result } = renderHook(() => useLastLocation(WS))
@@ -158,10 +150,15 @@ describe("usePersistLastLocation", () => {
     ]).toEqual(["/w/ws_1/s/stream_a", "/w/ws_1/board?lens=mine", "/w/ws_1/s/stream_a?panel=stream_b"])
   })
 
+  it("should not record a path when it is the index, a delegations redirect or a memos redirect", () => {
+    for (const entry of ["/w/ws_1", "/w/ws_1/delegations/dlg_1", "/w/ws_1/memos/memo_1"]) {
+      renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt(entry) })
+    }
+
+    expect(getLastLocation(USER, WS)).toBeNull()
+  })
+
   it("re-asserts this tab's own page on backgrounding, not a foreign tab's record", () => {
-    // localStorage is shared across tabs. If another tab (an externally-opened
-    // link) wrote its page since, blindly bumping the stored record would
-    // extend the WRONG page's freshness with this tab's backgrounding signal.
     renderHook(() => usePersistLastLocation(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") })
     setLastLocation(USER, WS, {
       surface: "stream",

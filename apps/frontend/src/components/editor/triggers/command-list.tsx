@@ -27,10 +27,6 @@ function CommandItemContent({ item }: { item: CommandItem }) {
   )
 }
 
-/**
- * Autocomplete list for /slash commands.
- * Shows available commands with descriptions and keyboard navigation.
- */
 export const CommandList = forwardRef<CommandListRef, CommandListProps>(function CommandList(
   { items, clientRect, command, placement },
   ref

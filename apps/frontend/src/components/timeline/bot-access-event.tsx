@@ -8,38 +8,10 @@ import { cn } from "@/lib/utils"
 interface BotAccessEventProps {
   event: StreamEvent
   workspaceId: string
-  /**
-   * The `bot_access:status_changed` patch for this request within the loaded
-   * window — the authoritative resolution, so every viewer (not just the member
-   * who clicked) sees the same terminal state, and it survives a reload. Absent
-   * means the request is still open.
-   */
   statusPatch?: BotAccessStatusChangedEventPayload
-  /**
-   * Approve / Deny render only for a stream MEMBER (brief decision 4): granting a
-   * bot standing machine-access is more consequential than flipping a card, so a
-   * mere viewer sees the card and its status but no action buttons.
-   */
   viewerIsMember?: boolean
 }
 
-/**
- * Timeline card for `bot_access:requested` (F3): a bot runtime that received the
- * workspace-wide delegation nudge but lacks stream access filed a request. One
- * component renders every status (INV-29/43): the requested row is the card;
- * the `bot_access:status_changed` patch resolves it via `statusPatch`.
- *
- * The card renders entirely from the event payload SNAPSHOT (`botName`,
- * `delegationTitle`) — a non-member approver cannot resolve an ungranted personal
- * bot from their roster (bot visibility is grant-based), so the card must not
- * depend on the roster. Approve / Deny are buttons (they mutate — INV-40), shown
- * only to members while the request is open; each relabels in place to its
- * terminal state so the clicking member's focus is retained (aria-disabled keeps
- * it in the focus tree; aria-live announces the flip). The `statusPatch` status
- * is authoritative; the local optimistic flips only fast-path the clicker.
- * INV-63: no success toast (the card flips), `toast.info` on a lost race,
- * `toast.error` on failure.
- */
 export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember }: BotAccessEventProps) {
   const payload = event.payload as BotAccessRequestedEventPayload | undefined
   const [optimisticApproved, setOptimisticApproved] = useState(false)
@@ -61,8 +33,6 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
   if (payload.requestedByLabel) metaParts.push(payload.requestedByLabel)
 
   async function handleApprove() {
-    // Re-entrancy guard instead of `disabled` (disable would blur the focused
-    // button); `aria-disabled` keeps it in the focus tree.
     if (!payload || approving || terminal) return
     setApproving(true)
     try {
@@ -70,8 +40,6 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
       if (didApprove) {
         setOptimisticApproved(true)
       } else {
-        // Lost the race (resolved elsewhere). Don't flip — the authoritative
-        // patch will land with what actually happened.
         toast.info("This request was already resolved")
       }
     } catch {
@@ -98,10 +66,6 @@ export function BotAccessEvent({ event, workspaceId, statusPatch, viewerIsMember
     }
   }
 
-  // Members get the relabeling-button pattern: the clicked button stays mounted
-  // and relabels to its terminal state (focus retained, announced), the other
-  // slot drops. A terminal state reached via the authoritative patch (a member
-  // who didn't click) shows the same relabeled, aria-disabled button.
   const showApproveSlot = !terminal || approved
   const showDenySlot = !terminal || denied
   let approveIcon: ReactNode = null

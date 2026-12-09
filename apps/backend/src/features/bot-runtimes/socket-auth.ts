@@ -1,16 +1,8 @@
 import type { Socket, ExtendedError } from "socket.io"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import type { BotApiKeyService, ValidatedBotApiKey } from "../public-api"
+import { logger } from "../../lib/logger"
 
-/**
- * Auth middleware for the `/bot` Socket.IO namespace. Bot runtimes connect
- * with their `threa_bk_*` API key in `socket.handshake.auth.token` — the
- * same scope (`BOT_RUNTIME_WRITE`) that protects the HTTP runtime endpoints.
- *
- * On success it stamps the validated key onto `socket.data.bot` so the
- * connection handler can fan out into bot/instance rooms without re-reading
- * the key on every event.
- */
 export interface BotSocketData {
   keyId: string
   workspaceId: string
@@ -30,9 +22,8 @@ export function createBotSocketAuthMiddleware(botApiKeyService: BotApiKeyService
     let validated: ValidatedBotApiKey | null
     try {
       validated = await botApiKeyService.validateKey(token)
-    } catch {
-      // `validateKey` only reaches the DB on prefix match; any thrown error here
-      // is an infra failure, not a bad credential — fail closed regardless.
+    } catch (err) {
+      logger.error({ err }, "Bot socket key validation failed")
       next(new Error("Authentication failed"))
       return
     }
@@ -59,22 +50,11 @@ export function createBotSocketAuthMiddleware(botApiKeyService: BotApiKeyService
   }
 }
 
-/**
- * Reads the bot API key from a Socket.IO handshake. Tried in order:
- *  1. `socket.handshake.auth.token` — the standard Socket.IO client path
- *  2. `Authorization: Bearer …` — for embedded clients that can only set
- *     `extraHeaders`, not the `auth` payload
- *
- * Exported so the namespace handler can re-validate the same token on a
- * periodic ticker without stashing it on `socket.data` (one fewer copy of
- * the secret living past the auth handshake).
- */
 export function readSocketToken(socket: Socket): string | null {
   const auth = socket.handshake.auth as Record<string, unknown> | undefined
   const fromAuth = auth?.token
   if (typeof fromAuth === "string" && fromAuth.length > 0) return fromAuth
 
-  // RFC 7235 makes the auth scheme case-insensitive, so match `Bearer` in any case.
   const header = socket.handshake.headers.authorization
   if (typeof header === "string") {
     const match = header.match(/^Bearer\s+(.+)$/i)

@@ -7,21 +7,6 @@ import { OutboxRepository } from "../../lib/outbox"
 import { StreamRepository } from "../streams"
 import { threaMemoryQueries } from "./threa-memory-queries"
 
-/**
- * Card content for every memo a message body references, for the payload that
- * message ships on — so a memo embed card renders complete on its first frame
- * and never fetches from the stream.
- *
- * Written in the same transaction as the message (INV-4/7) by both the create
- * and the edit path: an edit that adds a reference has to carry the new memo's
- * content, and one that removes a reference has to stop carrying the old one.
- *
- * Withheld ids simply don't appear. A card with no summary renders the label
- * from the reference and stays that way — it does not fall back to a fetch,
- * which would be exactly the lazy load this design exists to remove. Sealed
- * (E2E) streams take that path for free: their stored `contentJson` is the
- * placeholder, so there are no ids to collect here.
- */
 export async function resolveMemoEmbedSummaries(
   db: Querier,
   workspaceId: string,
@@ -32,24 +17,9 @@ export async function resolveMemoEmbedSummaries(
   if (memoIds.length === 0) return []
 
   const byId = await MemoRepository.findEmbedSummaries(db, threaMemoryQueries, workspaceId, memoIds, citingRootStreamId)
-  // Document order, so the cards below a message read in the order they are
-  // cited in it.
   return memoIds.map((id) => byId.get(id)).filter((summary): summary is MemoEmbedSummary => summary !== undefined)
 }
 
-/**
- * Resolve summaries for memo ids grouped by the STREAM citing them, for
- * callers that span streams (the board/label batch below, the sync-log
- * sanitizer, bootstrap enrichment). Roots are looked up once for the distinct
- * streams, and memos in one statement over every (memo, root) pair (INV-56).
- * Pairing by root is not an optimisation: the predicate is "readable by
- * everyone who can see the citing stream", so a memo id that qualifies under
- * one root may not under another and must be asked separately. A stream with
- * no row in this workspace resolves against its own id — fail closed, only
- * the public leg of the predicate can match.
- *
- * Returns one map per input stream id (possibly empty), keyed memoId → summary.
- */
 export async function resolveMemoSummariesByStream(
   db: Querier,
   workspaceId: string,
@@ -84,11 +54,6 @@ export async function resolveMemoSummariesByStream(
   return result
 }
 
-/**
- * The same resolution for a batch of messages that may span streams — the board
- * feed and the label view, which hydrate many messages at once and whose rows
- * are not all from one root.
- */
 export async function resolveMemoEmbedSummariesForMessages(
   db: Querier,
   workspaceId: string,
@@ -123,12 +88,6 @@ export async function resolveMemoEmbedSummariesForMessages(
   return result
 }
 
-/**
- * Pushes the memos' new card content to the streams that cite them, in the
- * caller's transaction (INV-4/7). Each citing stream is gated by the
- * room-uniform predicate the write path uses, so a room that could never be
- * shown a memo is not told about it and keeps the card it had.
- */
 export async function publishMemoCardUpdates(
   client: PoolClient,
   workspaceId: string,

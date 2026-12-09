@@ -1,6 +1,5 @@
 import { sql, type Querier } from "@threahq/backend-common"
 
-/** Install states, stored as SHA-256 hashes so the table never holds a usable state. */
 export const SlackOAuthStateRepository = {
   async insert(
     db: Querier,
@@ -19,10 +18,6 @@ export const SlackOAuthStateRepository = {
     await db.query(sql`DELETE FROM slack_oauth_states WHERE tenant_id = ${tenantId} AND expires_at < NOW()`)
   },
 
-  /**
-   * Marks the state used and clears its link token, answering the token it held (null for a plain install); null when
-   * the state is unknown, expired or already used, so a state, and the link it carries, works exactly once.
-   */
   async consume(db: Querier, tenantId: string, stateHash: string): Promise<{ linkToken: string | null } | null> {
     const result = await db.query<{ link_token: string | null }>(sql`
       UPDATE slack_oauth_states s SET consumed_at = NOW(), link_token = NULL

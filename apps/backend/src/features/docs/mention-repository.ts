@@ -6,10 +6,6 @@ export interface DocMentionClaim {
 }
 
 export const DocMentionStateRepository = {
-  /**
-   * Creates the (doc, author) row if missing and holds its row lock until the transaction ends.
-   * `now` is the transaction's database clock, the one `stream_events.created_at` is stamped with.
-   */
   async lockSettledSequence(
     db: Querier,
     workspaceId: string,
@@ -26,7 +22,6 @@ export const DocMentionStateRepository = {
     return { settledSequence: BigInt(row.settled_sequence), now: row.now }
   },
 
-  /** Caller holds the row lock (`lockSettledSequence`). */
   async setSettledSequence(
     db: Querier,
     workspaceId: string,
@@ -41,7 +36,6 @@ export const DocMentionStateRepository = {
     `)
   },
 
-  /** The blocks the author's latest block-touching write touched, as last recorded; null before the first. */
   async findLastBlockIds(db: Querier, workspaceId: string, docId: string, actorId: string): Promise<string[] | null> {
     const result = await db.query<{ last_block_ids: string[] | null }>(sql`
       SELECT last_block_ids FROM doc_mention_state
@@ -67,7 +61,6 @@ export const DocMentionStateRepository = {
 }
 
 export const DocMentionEditRepository = {
-  /** Per block, the latest `doc:edited` sequence after `afterSequence` at which an actor other than `actorId` touched it. */
   async latestTouchesByOthers(
     db: Querier,
     params: { workspaceId: string; docId: string; actorId: string; afterSequence: bigint; blockIds: string[] }
@@ -90,7 +83,6 @@ export const DocMentionEditRepository = {
 }
 
 export const DocMentionNotificationRepository = {
-  /** Claims each (block, user) pair not already notified; returns only the pairs this call claimed. */
   async claim(
     db: Querier,
     params: { workspaceId: string; docId: string; actorId: string; claims: DocMentionClaim[] }

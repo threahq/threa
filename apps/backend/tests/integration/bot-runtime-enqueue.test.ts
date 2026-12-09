@@ -93,8 +93,6 @@ describe("enqueued messages", () => {
     })
   }
 
-  // Availability (the runtime advertising `enqueue`) is CommandAvailabilityService's
-  // contract; these cases are about what gets queued once it resolves the bot.
   async function enqueue(source: { id: string }) {
     const enqueued = new EnqueuedMessageService({
       commandAvailabilityService: {
@@ -121,7 +119,6 @@ describe("enqueued messages", () => {
       )
       .then((result) => result.rows)
 
-  /** Runs the outbox reconcile for the message, then a busy and an idle claim. */
   async function deliver(source: { id: string }, instanceId: string, runtimeSessionId: string) {
     await service().reconcileInvocationSource({ workspaceId: workspace, sourceMessageId: source.id })
     const afterReconcile = await rowsFor(source.id)

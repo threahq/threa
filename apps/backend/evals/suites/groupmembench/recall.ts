@@ -1,18 +1,3 @@
-/**
- * GroupMemBench retrieval only: each question goes straight to the workspace
- * researcher from the asker's scratchpad, with no answering model and no judge,
- * and is scored on what the researcher brought back.
- *
- * The dataset names no evidence, so a question's gold is the seeded messages
- * containing its answer verbatim. Most answers are paraphrases that match
- * nothing, and short ones match too much; those questions count only towards
- * "answer in context". A hit is a gold message retrieved directly or as the
- * source of a retrieved memo, and a stream hit is any retrieval from the
- * channel or thread holding one.
- *
- *   bun run eval -- -s groupmembench-recall --from-db threa_eval_gmb_capture_v4
- */
-
 import type { CaseResult, EvalContext, EvalSuite, Evaluator, RunEvaluator } from "../../framework/types"
 import { replayStart, seedWorkspace, seededWorkspace, percentile, seconds } from "./suite"
 import { QUESTION_TYPES, datasetDir, loadQuestions, type BenchQuestion } from "./dataset"
@@ -30,7 +15,6 @@ import { StreamRepository, StreamMemberRepository } from "../../../src/features/
 import { streamId as generateStreamId } from "../../../src/lib/id"
 import { StreamTypes } from "@threahq/types"
 
-/** Answers shorter than this, or found in more messages than `MAX_GOLD_MESSAGES`, name no evidence. */
 const MIN_GOLD_ANSWER_CHARS = 4
 const MAX_GOLD_MESSAGES = 10
 
@@ -42,7 +26,6 @@ interface RecallOutput {
   goldMessages: number
   messageHit: boolean
   streamHit: boolean
-  /** Null when the answer is too short to look for in the context. */
   answerInContext: boolean | null
   partial: boolean
   latencyMs: number

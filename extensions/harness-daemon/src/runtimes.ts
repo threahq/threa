@@ -7,9 +7,7 @@ export interface SpawnRuntimeDefinition {
   label: string
   binary: string
   binEnv: string
-  /** Levels the binary accepts at launch: `claude --effort`, `pi --thinking`. */
   thinkingLevels: readonly string[]
-  /** The runtime's own model catalog, read from ITS config so a desk on the other runtime can offer it. */
   models: () => ModelSuggestion[]
 }
 
@@ -19,8 +17,6 @@ export const SPAWN_RUNTIMES = [
     label: "Claude Code",
     binary: "claude",
     binEnv: "THREA_HARNESSD_CLAUDE_BIN",
-    // The TUI's `/effort` also offers `ultracode`, which has no launch flag: a
-    // spawn naming it would silently boot on the default effort instead.
     thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     models: claudeModelSuggestions,
   },
@@ -69,7 +65,6 @@ export interface SpawnRuntimeOption {
   label: string
   installed: boolean
   thinkingLevels: string[]
-  /** Empty until the runtime is installed: an absent binary has no catalog worth offering. */
   models: ModelSuggestion[]
   description?: string
 }

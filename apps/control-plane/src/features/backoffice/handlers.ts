@@ -11,13 +11,6 @@ const createInvitationSchema = z.object({
   email: z.string().email(),
 })
 
-/**
- * Comma-separated list of decimal outbox event ids, e.g. `?ids=12,13,14`.
- * Pipeline: 1) split + trim + drop empties, 2) cap at `MAX_STATUS_IDS`,
- * 3) reject anything that isn't a positive decimal integer. We don't parse
- * to bigint here — the service layer owns the BigInt parse and surfaces a
- * clean 400 if the value overflows.
- */
 const MAX_STATUS_IDS = 200
 const outboxStatusQuerySchema = z.object({
   ids: z
@@ -39,11 +32,6 @@ const outboxStatusQuerySchema = z.object({
 
 export function createBackofficeHandlers({ backofficeService }: Dependencies) {
   return {
-    /**
-     * Returns the authenticated user together with their backoffice authorisation
-     * state. Deliberately NOT behind the platform-admin gate so the frontend can
-     * render a useful "not authorised" screen instead of a bare 403 fetch error.
-     */
     async me(req: Request, res: Response) {
       if (!req.authUser) {
         throw new HttpError("Not authenticated", { status: 401, code: "NOT_AUTHENTICATED" })

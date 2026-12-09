@@ -4,17 +4,12 @@ type OpOf<K extends IngestOp["op"]> = Extract<IngestOp, { op: K }>
 
 const SLACK_TS = /^(\d+)(?:\.(\d{1,6}))?$/
 
-/**
- * A Slack `ts` (`"1765000000.000100"`, seconds with microseconds) as integer microseconds: a message's order key and
- * version. Exact, since a µs epoch stays a safe integer until the year 2255.
- */
 export function slackTsToMicros(ts: string): number {
   const match = SLACK_TS.exec(ts)
   if (!match) throw new Error(`Not a Slack timestamp: ${ts}`)
   return Number(match[1]) * 1_000_000 + Number((match[2] ?? "").padEnd(6, "0"))
 }
 
-/** Integer microseconds back to Slack's `ts` form, for the `oldest` and `latest` bounds of a history read. */
 export function microsToSlackTs(micros: number): string {
   return `${Math.floor(micros / 1_000_000)}.${String(micros % 1_000_000).padStart(6, "0")}`
 }
@@ -23,7 +18,6 @@ export function slackTsToIso(ts: string): string {
   return new Date(Math.floor(slackTsToMicros(ts) / 1000)).toISOString()
 }
 
-/** A snapshot's version: the bridge clock in microseconds when the Slack read behind it started. */
 export function bridgeClockVersion(readAt: Date): number {
   return readAt.getTime() * 1000
 }
@@ -55,7 +49,6 @@ export function authorUpsertOp(user: AuthorFields): OpOf<"author.upsert"> {
   }
 }
 
-/** A public or private Slack channel: the only conversations the bridge reads. */
 export interface ConversationFields {
   channelId: string
   isPrivate: boolean
@@ -83,7 +76,6 @@ export function membersSetOp(channelId: string, memberIds: string[], version: nu
   return { op: "container.members.set", externalId: channelId, memberExternalIds: memberIds, version }
 }
 
-/** Memory applies a batch in this order whatever the array order, so splitting in this order keeps each batch whole. */
 const PHASES: Record<IngestOp["op"], number> = {
   "author.upsert": 0,
   "container.upsert": 1,
@@ -96,11 +88,6 @@ const PHASES: Record<IngestOp["op"], number> = {
   "source.revoke_keys": 7,
 }
 
-/**
- * Splits ops into batches memory accepts, each at most `maxOps` ops and about `maxBytes` of JSON, in dependency order
- * (authors, containers, hiding, members, messages, deletes, purges, revocations), so a later batch only ever names what
- * an earlier one created. Each op keeps its index into `ops`.
- */
 export function toBatches(
   ops: IngestOp[],
   limits: { maxOps: number; maxBytes: number }

@@ -15,19 +15,10 @@ interface CallTileProps {
   participant: CallRosterParticipant
   workspaceId: string | null
   isSelf: boolean
-  /** Near-black `--call-stage` bed (mobile drawer / fullscreen), not the default `bg-muted` chrome tile. */
   stage?: boolean
-  /** Fill the parent (fullscreen active speaker) instead of the default `aspect-video`. */
   fill?: boolean
 }
 
-/**
- * One participant. Video attaches by ref from the manager's per-endpoint stream
- * registry (media objects never enter the store snapshot — {@link useCallMediaEpoch}
- * is the version tick that re-runs the attach). The self tile's speaking ring is
- * ref-driven (`useSpeakingLevelRef`) so the analyser's per-frame level never
- * re-renders the tile, let alone the dock.
- */
 export function CallTile({ participant, workspaceId, isSelf, stage = false, fill = false }: CallTileProps) {
   const users = useWorkspaceUsers(workspaceId ?? undefined)
   const user = users.find((u) => u.id === participant.userId)
@@ -39,9 +30,6 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
   const videoRef = useRef<HTMLVideoElement>(null)
   const lastStreamRef = useRef<MediaStream | null>(null)
   const [hasVideo, setHasVideo] = useState(false)
-  // The facing that the currently-DISPLAYED self frames were captured with. Synced when
-  // the SELF stream re-binds (after a flip's recapture), NOT on the immediate pref change
-  // — so the mirror flips exactly when the camera does, never before it.
   const [displayedFacing, setDisplayedFacing] = useState<"user" | "environment" | null>(
     () => getCallState().local.devices.facingMode
   )
@@ -52,28 +40,18 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
     const stream = endpointId ? manager.getVideoStream(endpointId) : null
     if (el) el.srcObject = stream
     setHasVideo(!!stream)
-    // Snapshot facing ONLY when the SELF stream itself changes (a flip/toggle republish),
-    // not on every mediaEpoch — which also bumps for remote peers, and a peer's video
-    // change mid-flip would otherwise resnapshot the new facing before the self frames land.
     if (isSelf && stream !== lastStreamRef.current) setDisplayedFacing(getCallState().local.devices.facingMode)
     lastStreamRef.current = stream
     return () => {
-      // Null the binding on unmount (symmetric with detachRemoteAudio); the manager
-      // owns the MediaStream lifecycle, so this only drops the element's reference.
       if (el) el.srcObject = null
     }
   }, [manager, endpointId, mediaEpoch, isSelf])
 
-  // Only the local participant carries a live speaking level; remote peers have
-  // none in v1, so the ring is self-only.
   const selfMuted = useCallMuted()
   const speakingRef = useSpeakingLevelRef<HTMLDivElement>()
   const muted = isSelf ? selfMuted : participant.mediaState.muted === true
   const reconnecting = participant.connectionStatus === "reconnecting"
 
-  // Mirror ONLY the local self-view (peers always see the un-mirrored feed). A
-  // mirrored self-view feels natural like a bathroom mirror; `auto` follows the
-  // displayed camera's facing (front/desktop mirror, mobile back normal).
   const { selfMirror } = useCallPrefs()
   const isMobile = useIsMobile()
   const mirror = isSelf && resolveSelfMirror(selfMirror, { isMobile, facingMode: displayedFacing })
@@ -94,7 +72,6 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
           ref={speakingRef}
           aria-hidden
           className="pointer-events-none absolute inset-0 rounded-md ring-2 ring-primary"
-          // Ref-driven: opacity tracks the CSS var written each analyser frame.
           style={{ opacity: "var(--speaking-level, 0)" }}
         />
       )}

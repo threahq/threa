@@ -1,16 +1,3 @@
-/**
- * Memo-embed summaries on the message payloads.
- *
- * The card renders from the payload and never fetches, so every path that can
- * change which memos a message cites has to put the right set there — and a
- * wrong set is not a cosmetic bug, it is a card describing a different memo
- * than the one it links to.
- *
- * The edit cases are the ones worth the fixture cost: the client applies an
- * edit by SPREADING the payload over the stored one, so `memoEmbeds` has to be
- * present-and-empty rather than omitted, or a removed reference keeps its card.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test"
 import { Pool } from "pg"
@@ -23,7 +10,6 @@ import { userId, workspaceId, streamId, messageId, memoId } from "../../src/lib/
 import type { JSONContent } from "@threahq/types"
 import { threaMemoryQueries } from "../../src/features/memos"
 
-/** A body citing `memoIds`, as the composer and the markdown parser both build it. */
 function bodyCiting(text: string, memoIds: string[]): { contentJson: JSONContent; contentMarkdown: string } {
   return {
     contentJson: {
@@ -166,6 +152,30 @@ describe("memo embed summaries on message payloads", () => {
     expect(payload.memoEmbeds).toBeUndefined()
   })
 
+  test("should carry an empty memoEmbeds on message_edited when the edit drops the last memo reference", async () => {
+    const message = await eventService.createMessage({
+      workspaceId: testWorkspaceId,
+      streamId: channel,
+      authorId: testUserId,
+      authorType: "user",
+      ...bodyCiting("see this", [sameStreamMemo]),
+    })
+
+    await eventService.editMessageInternal({
+      workspaceId: testWorkspaceId,
+      streamId: channel,
+      messageId: message.id,
+      actorId: testUserId,
+      ...bodyCiting("never mind", []),
+    })
+
+    const payload = await payloadOf(message.id, "message_edited")
+    expect({ hasKey: "memoEmbeds" in payload, memoEmbeds: payload.memoEmbeds }).toEqual({
+      hasKey: true,
+      memoEmbeds: [],
+    })
+  })
+
   test("should batch root-specific summaries in one roundtrip and skip empty requests", async () => {
     const publicRoot = streamId()
     const stalePublicThread = streamId()
@@ -265,9 +275,6 @@ describe("memo embed summaries on message payloads", () => {
   })
 
   describe("bootstrap enrichment", () => {
-    // The stored payload is a snapshot; a retitle that never touched the
-    // message must still reach a cold load. This is also what heals a first
-    // citation that raced a concurrent memo edit.
     test("re-resolves an unedited message rather than trusting its stored summary", async () => {
       const retitled = await seedMemo(channel, "Before the retitle")
       const message = await eventService.createMessage({
@@ -291,9 +298,6 @@ describe("memo embed summaries on message payloads", () => {
       expect(payload.memoEmbeds?.map((s) => s.title)).toEqual(["After the retitle"])
     })
 
-    // Serving a stored summary after the memo's source went private is a fresh
-    // delivery of withheld content to whoever bootstraps next — the retraction
-    // must be an explicit empty array, or the client keeps the stored card.
     test("retracts a stored summary once the memo's source goes private", async () => {
       const publicElsewhere = streamId()
       await withTransaction(pool, async (client) => {
@@ -331,9 +335,6 @@ describe("memo embed summaries on message payloads", () => {
       expect(payload.memoEmbeds).toEqual([])
     })
 
-    // The scope is the caller's statement of which streams it authorized. An
-    // event from any other stream is a caller bug, and resolving its memos
-    // would answer for a room nobody checked.
     test("rejects a window holding an event from outside the declared scope", async () => {
       const message = await eventService.createMessage({
         workspaceId: testWorkspaceId,

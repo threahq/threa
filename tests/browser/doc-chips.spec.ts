@@ -11,13 +11,6 @@ import {
   renameDoc,
 } from "./helpers"
 
-/**
- * A doc chip points at a doc from a message or from another doc. Picking one with `/docs` in a channel composer
- * sends a chip that opens the doc pane; pasting a doc URL into a doc links the two, and the target lists the
- * source under "Linked from", opening it on the block that holds the link. `/doc <title>` creates a titled doc in
- * the stream composed in and links it in place.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 test.describe("Doc chips", () => {

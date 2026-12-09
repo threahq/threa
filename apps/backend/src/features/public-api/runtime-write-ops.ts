@@ -1,10 +1,14 @@
 import type { Pool, PoolClient } from "pg"
-import { withClient } from "../../db"
 import type { Server } from "socket.io"
 import { withTransaction } from "../../db"
 import { HttpError } from "@threahq/backend-common"
 import { invocationClaimNotFound } from "./errors"
-import { BotRuntimeKinds, type BotInvocationCancellationReason, type InvocationInputUpdateWire } from "@threahq/types"
+import {
+  BotRuntimeKinds,
+  type BotInvocationCancellationReason,
+  type InvocationInputUpdateWire,
+  AgentSessionStatuses,
+} from "@threahq/types"
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import {
   assertManifestAllows,
@@ -34,7 +38,6 @@ import {
   emitAgentActivityEnded,
   failSessionWithLifecycleInTransaction,
   parentActivityTarget,
-  SessionStatuses,
 } from "../agents"
 import { assertStreamWritable, StreamRepository } from "../streams"
 import { BotRepository } from "./bot-repository"
@@ -59,33 +62,9 @@ function cancelledRenewal(invocation: BotInvocation, reason: BotInvocationCancel
   }
 }
 
-async function withRenewalSerializationRetry<T>(pool: Pool, operation: (db: PoolClient) => Promise<T>) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await withClient(pool, operation)
-    } catch (error) {
-      if ((error as { code?: string }).code !== "40001" || attempt === 2) throw error
-    }
-  }
-  throw new Error("Invocation renewal retry exhausted without a result")
-}
-
-/**
- * The shared persistence core for the bot-runtime background writes
- * (`presence` / `renew` / `steps`). Both the REST handlers and the `/bot`
- * WebSocket namespace call these so the two transports can never diverge — the
- * row writes, race-safety (INV-20), and `agent_session:*` / `bot_runtime:presence`
- * emits all live here once. See the `BotRuntimeWriteOps` contract in
- * `bot-runtimes/runtime-write-ops.ts` for the error/ack semantics.
- */
 export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRuntimeWriteOps {
-  const { pool, io, botRuntimeService, botChannelService } = deps
+  const { pool, io, botRuntimeService } = deps
 
-  /**
-   * Fan a presence update out to every stream the bot is a member of. Frontend
-   * subscribes via the stream room and patches its cached bootstrap. Keeps the
-   * UI in sync without any client-side polling.
-   */
   async function broadcastBotPresence(
     workspaceId: string,
     botId: string,
@@ -93,8 +72,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
   ): Promise<void> {
     const streamIds = await BotChannelAccessRepository.getGrantedStreamIds(pool, workspaceId, botId)
     if (streamIds.length === 0) return
-    // Skip the link lookup when there's no presence or the runtime kind can't
-    // have linked sessions.
     const links =
       presence && resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking !== "none"
         ? await botRuntimeService.findActivePiRemoteSessionsForStreams({ workspaceId, botId, streamIds })
@@ -166,8 +143,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
         capabilities: params.runtimeSessionId ? { runtimeSessionId: params.runtimeSessionId } : undefined,
         statusText: sanitizeStatusText(params.statusText),
         mergeCapabilities: true,
-        // Invocation-side touch carries no BIK; preserve the key the live
-        // session registered rather than clearing it on every poll tick.
         retainBik: true,
         retainManifest: true,
       })
@@ -180,22 +155,19 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
     }
   }
 
-  /** The cancellation is the response, so it must outlive the renewal transaction. */
-  async function commitKeyGrantLossCancellation(db: PoolClient, control: BotInvocation): Promise<RenewClaimResult> {
+  async function keyGrantLossCancellation(db: PoolClient, control: BotInvocation): Promise<RenewClaimResult> {
     const cancelled = await botRuntimeService.cancelOwnedClaimForKeyGrantLossInTransaction(db, control)
     if (!cancelled) throw invocationClaimNotFound()
-    await db.query("COMMIT")
     return cancelledRenewal(cancelled, "key_grant_lost")
   }
 
   async function renewClaim(params: RenewClaimParams): Promise<RenewClaimResult> {
-    const result = await withRenewalSerializationRetry(pool, async (db) => {
-      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ")
-      try {
+    const result = await withTransaction(
+      pool,
+      async (db) => {
         const renewed = await botRuntimeService.renewInvocationClaimInTransaction(db, params)
         if (!renewed) throw invocationClaimNotFound()
         if (renewed.status === "cancelled") {
-          await db.query("COMMIT")
           return cancelledRenewal(renewed, renewed.cancellationReason ?? "routing_changed")
         }
 
@@ -206,7 +178,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           actor: { kind: "bot", botId: renewed.actorId },
         })
         const verdict = resolveDeliveryVerdict({ trust: TrustTiers.THIRD_PARTY, sealing })
-        if (verdict.delivery === "denied") return await commitKeyGrantLossCancellation(db, renewed)
+        if (verdict.delivery === "denied") return await keyGrantLossCancellation(db, renewed)
         const needsUpdate =
           params.knownSourceRevision != null && params.knownSourceRevision < renewed.sourceMessageRevision
         if (needsUpdate && verdict.delivery === "plaintext") {
@@ -251,7 +223,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
                   sourceRevision: renewed.sourceMessageRevision,
                 }) ?? undefined)
               : undefined
-          if (!sealedUpdate) return await commitKeyGrantLossCancellation(db, renewed)
+          if (!sealedUpdate) return await keyGrantLossCancellation(db, renewed)
           update = sealedUpdate
           const updatedSession = await AgentSessionRepository.updateInvocationReplyKeyGeneration(db, {
             workspaceId: renewed.workspaceId,
@@ -262,7 +234,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
             throw new HttpError("Invocation session not found", { status: 409, code: "INVOCATION_CONTROL_RETRY" })
           }
         }
-        await db.query("COMMIT")
         return {
           invocationId: renewed.id,
           status: "active" as const,
@@ -270,11 +241,9 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           sourceRevision: renewed.sourceMessageRevision,
           ...(update ? { update } : {}),
         }
-      } catch (error) {
-        await db.query("ROLLBACK").catch(() => {})
-        throw error
-      }
-    })
+      },
+      { isolation: "repeatable read" }
+    )
     await AgentSessionRepository.updateHeartbeat(pool, params.workspaceId, params.invocationId)
     return result
   }
@@ -317,7 +286,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       })
       if (!failedClaim) return null
       const session = await AgentSessionRepository.findById(tx, params.workspaceId, claim.id)
-      if (!session || session.status !== SessionStatuses.RUNNING) return null
+      if (!session || session.status !== AgentSessionStatuses.RUNNING) return null
       const stream = await StreamRepository.findById(tx, session.workspaceId, session.streamId)
       const won = await failSessionWithLifecycleInTransaction(tx, session, stream, terminalError)
       return won && stream
@@ -330,12 +299,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           }
         : null
     })
-    if (terminalized) {
-      io.to(`ws:${terminalized.workspaceId}:agent_session:${terminalized.sessionId}`).emit("agent_session:failed", {
-        sessionId: terminalized.sessionId,
-      })
-      emitAgentActivityEnded(io, terminalized)
-    }
+    if (terminalized) emitAgentActivityEnded(io, terminalized)
   }
 
   async function recordSteps(params: RecordStepsParams): Promise<RecordStepsResult> {
@@ -353,8 +317,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
         if (!snapshot || snapshot.status !== "claimed") {
           throw invocationClaimNotFound()
         }
-        // A claim can lack an agent_sessions row two ways: session-control never
-        // inserts one, or a second claim on a stream with a RUNNING session skips it.
         const session = await AgentSessionRepository.findById(tx, params.workspaceId, params.invocationId)
         if (!session || session.streamId !== snapshot.responseStreamId) {
           throw new HttpError("Invocation has no agent session; steps are not recorded", {
@@ -371,9 +333,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
         if (!claim || claim.responseStreamId !== snapshot.responseStreamId) {
           throw invocationClaimNotFound()
         }
-        // INV-E1/INV-E7 at the plaintext step sink: a plaintext trace step must
-        // never land in an E2E stream (`agent_session_steps.content` would store
-        // cleartext). Sealed turns use `/sealed-steps`.
         if (await E2eStreamsRepository.isE2eStream(tx, params.workspaceId, claim.responseStreamId)) {
           throw new HttpError("Stream is end-to-end encrypted; use the sealed-steps endpoint", {
             status: 400,
@@ -388,13 +347,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
             instanceId: params.instanceId,
           }),
         ])
-        // Reject-undeclared (INV-11): a runtime that declared a manifest without
-        // trace can't record steps. Unenforced for legacy (null-manifest) runtimes.
         assertManifestAllows(runtimePresence?.manifest ?? null, "trace")
-        // Normalize each wire frame into AgentEvents and run them through the shared
-        // TraceProjector — the same event → step state machine the in-process
-        // companion and the enclave project through; only the sink (append-on-complete
-        // + socket emits) is invocation-specific. One projector for the whole batch.
         const { projector, sink } = createBotInvocationTraceProjector({
           pool: tx,
           io,
@@ -407,9 +360,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
         })
         const recorded: RecordStepResult[] = []
         for (const frame of params.steps) {
-          // The frames share one sink, so hand it this frame's idempotency key before
-          // driving its events through the projector (today's wire writes one step per
-          // frame, so a single pending value is consumed by the one `record` call).
           sink.pendingClientStepId = frame.clientStepId
           sink.pendingPhase = frame.phase
           sink.pendingDurationMs = frame.durationMs
@@ -423,12 +373,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           if (!step) throw new HttpError("Failed to record step", { status: 500, code: "INTERNAL_ERROR" })
           recorded.push({ stepId: step.id, stepNumber: step.stepNumber })
         }
-        // Step recording doubles as a busy heartbeat — keep the runtime's presence
-        // statusText in sync with the most recent step so the runtime does not need a
-        // separate presence call alongside each step. Capabilities is fully
-        // overwritten on upsert, so re-supply the runtime's session id for untargeted
-        // invocations; otherwise the scratchpad's session-link filter would treat the
-        // runtime as stale and hide its presence mid-run.
         const persistedRuntimeSessionId =
           typeof runtimePresence?.capabilities.runtimeSessionId === "string"
             ? runtimePresence.capabilities.runtimeSessionId
@@ -492,11 +436,6 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
           const step = await finalizeSealedStep({ pool: tx, io }, ctx, frame)
           recorded.push({ stepId: step.id, stepNumber: step.stepNumber })
         }
-        // Sealed steps are the turn's liveness signal between claim renewals, the
-        // same as the enclave's step callbacks — bump the session heartbeat so a
-        // long chatty turn is never falsely orphan-failed. No presence touch: the
-        // header-auth model carries no instanceId to key a presence row by, and the
-        // harness's own presence loop covers it.
         await AgentSessionRepository.updateHeartbeat(tx, params.workspaceId, ctx.session.id)
         return { invocationId: ctx.session.id, sessionId: ctx.session.id, steps: recorded }
       })

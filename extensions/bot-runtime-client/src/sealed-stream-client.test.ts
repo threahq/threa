@@ -35,11 +35,6 @@ interface Recorded {
   body?: Record<string, unknown>
 }
 
-/**
- * The public API as three canned reads plus a recording POST. Every call the
- * client makes lands in `calls`, so a test asserts the wire it produced as well
- * as the plaintext it recovered.
- */
 function fakeApi(wire: Wire): { fetch: typeof globalThis.fetch; calls: Recorded[] } {
   const calls: Recorded[] = []
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
@@ -243,8 +238,6 @@ describe("SealedStreamClient", () => {
       envelope: posted.sealed.envelope,
     })
     expect(parseSealedPayload(opened).contentMarkdown).toBe("from the bot")
-    // The AAD binds the body to the stream, the id it was posted under, and the
-    // principal `GET /me` named — the same binding the first-party client makes.
     expect(base64ToBytes(posted.sealed.envelope.aad)).toEqual(
       buildMessageAad({ streamId: ROOT, messageId: sent.clientMessageId, senderId: SENDER })
     )
@@ -311,7 +304,6 @@ describe("SealedStreamClient", () => {
 
     await client.sendMessage(THREAD, "in the thread")
 
-    // Keys come from the root, the message goes to the thread.
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       `GET /streams/${THREAD}`,
       `GET /streams/${ROOT}/e2e/key-wraps`,

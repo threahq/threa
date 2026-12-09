@@ -60,8 +60,6 @@ describe("MarkdownContent inline message pointers", () => {
   it("should not navigate a pointer whose segments are not id-shaped", () => {
     renderMarkdown("See [thing](shared-message:foo/bar) here.")
 
-    // Inert text, not a navigable chip and not the dead custom-protocol anchor
-    // the external branch would otherwise render.
     expect(document.querySelector('[data-type="shared-message"]')).toBeNull()
     const anchor = screen.queryByRole("link", { name: "thing" })
     expect(anchor).toBeNull()

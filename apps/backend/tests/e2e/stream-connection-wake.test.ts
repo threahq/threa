@@ -22,7 +22,6 @@ describe("Stream connection wake", () => {
     await pool.end()
   })
 
-  /** A host and a partner workspace, both in this region with Connect on, sharing one channel. */
   async function setup() {
     n++
     const hostClient = new TestClient()
@@ -30,7 +29,6 @@ describe("Stream connection wake", () => {
     const host = await createWorkspace(hostClient, `Wake host ${n} ${testRunId}`)
     await setConnectFlag(hostClient, host.id, "on")
     const channel = await createChannel(hostClient, host.id, `wake-${n}-${testRunId}`, "public")
-    // Sharing before the poker has read the channel's creation would let that event poke the new connection.
     await pokerCaughtUp()
 
     const partnerClient = new TestClient()
@@ -58,7 +56,6 @@ describe("Stream connection wake", () => {
       partnerWorkspaceIconKey: null,
     }
     await syncConnection(hostClient, connection)
-    // Activating the connection queues the partner's first pull; tests start from an empty queue.
     const activationPulls = await pulls(partner.id, connection.id)
     await clearPulls(partner.id, connection.id)
     return { hostClient, partnerClient, host, partner, channel, connection, activationPulls }
@@ -79,11 +76,6 @@ describe("Stream connection wake", () => {
     expect(status).toBe(204)
   }
 
-  /**
-   * Waits until the poke handler has finished the latest outbox event, pokes
-   * included. The cursor holds back behind sequence gaps, so an event past one
-   * shows as processed only in the listener's processed-id window.
-   */
   async function pokerCaughtUp(timeoutMs = 10_000) {
     const { rows } = await pool.query<{ max: string }>("SELECT COALESCE(MAX(id), 0)::text AS max FROM outbox")
     const deadline = Date.now() + timeoutMs
@@ -135,7 +127,6 @@ describe("Stream connection wake", () => {
     return a.subjects[0].id.localeCompare(b.subjects[0].id)
   }
 
-  /** The access-log rows for pokes into the workspace, once `expected` of them have landed. */
   async function pokeLog(targetWorkspaceId: string, expected: number, timeoutMs = 5_000) {
     const deadline = Date.now() + timeoutMs
     let rows: PokeLogRow[] = []

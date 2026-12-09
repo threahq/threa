@@ -66,14 +66,11 @@ describe("DictationCoordinatorProvider", () => {
       </DictationCoordinatorProvider>
     )
 
-    // A activates, then B takes over (stopping A). A's late deactivate must not
-    // release B's slot.
     activateA()
     activateB()
     expect(stopA).toHaveBeenCalledTimes(1)
 
     deactivateA()
-    // A new activation should still stop B, proving B kept the slot.
     activateA()
     expect(stopB).toHaveBeenCalledTimes(1)
   })

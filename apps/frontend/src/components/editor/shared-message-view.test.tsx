@@ -44,7 +44,6 @@ function shareAttrs(editor: Editor | null) {
   return { authorName, authorId, actorType }
 }
 
-// Past History's 500ms grouping window, as a network resolve would be; sooner and the stamp would merge into the conversion.
 const RESOLVE_LATER_MS = 600
 const PAST_RESOLVE = { timeout: 3000 }
 

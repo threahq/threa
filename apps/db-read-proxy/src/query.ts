@@ -36,15 +36,6 @@ export class QueryExecutionError extends Error {
 const ALLOWED_LEADING_KEYWORDS = new Set(["SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "TABLE"])
 const WRAPPABLE_KEYWORDS = new Set(["SELECT", "WITH", "VALUES", "TABLE"])
 
-/**
- * Strip SQL comments and string/identifier literals so a downstream keyword /
- * semicolon scan sees only "real" tokens. Handles:
- *   - `--` line comments
- *   - `/* ... *\/` block comments (non-nesting, matches Postgres practice for our checks)
- *   - `'...'` single-quoted strings with `''` escapes
- *   - `"..."` quoted identifiers with `""` escapes
- *   - `$tag$...$tag$` dollar-quoted strings (any tag)
- */
 export function stripLiteralsAndComments(sql: string): string {
   let out = ""
   let i = 0
@@ -108,21 +99,11 @@ export function stripLiteralsAndComments(sql: string): string {
   return out
 }
 
-/** Extract the first SQL keyword (case-insensitive). Returns "" if none. */
 function firstKeyword(sql: string): string {
   const match = /^\s*([A-Za-z]+)/.exec(sql)
   return match ? match[1].toUpperCase() : ""
 }
 
-/**
- * Validate a user-supplied SQL string:
- *   - non-empty after trimming
- *   - first non-comment keyword is in `ALLOWED_LEADING_KEYWORDS`
- *   - no semicolons inside the statement (a single trailing semicolon is OK)
- *
- * Returns the cleaned SQL (trailing semicolon stripped) and the first
- * keyword. Throws `QueryValidationError` on any violation.
- */
 export function validateSql(rawSql: string): { sql: string; keyword: string } {
   const trimmed = rawSql.trim()
   if (trimmed.length === 0) {
@@ -152,11 +133,6 @@ export function validateSql(rawSql: string): { sql: string; keyword: string } {
   return { sql, keyword }
 }
 
-/**
- * Wrap SELECT/WITH/VALUES/TABLE queries with an outer LIMIT so the result
- * set is hard-capped regardless of what the user wrote. EXPLAIN and SHOW
- * are run as-is — they don't return arbitrary-size row sets.
- */
 function wrapWithRowCap(sql: string, keyword: string, maxRows: number): string {
   if (!WRAPPABLE_KEYWORDS.has(keyword)) return sql
   return `SELECT * FROM (${sql}) AS __db_read_proxy_wrapped LIMIT ${maxRows + 1}`
@@ -187,9 +163,6 @@ export async function executeReadOnly(req: QueryRequest, opts: ExecuteOptions): 
     const rows = truncated ? allRows.slice(0, opts.maxRows) : allRows
     const durationMs = Math.round(performance.now() - start)
 
-    // Log every executed query's SQL (§7.6) — the prod pool is BEGIN READ ONLY,
-    // so structured stdout is the only durable record. Both success and failure
-    // logging live in this one function; app.ts does not re-log the success.
     logger.info({ sql, rowCount: rows.length, truncated, durationMs }, "db-read-proxy query ok")
 
     return {
@@ -202,9 +175,7 @@ export async function executeReadOnly(req: QueryRequest, opts: ExecuteOptions): 
   } catch (err) {
     try {
       await client.query("ROLLBACK")
-    } catch {
-      /* the transaction may already be aborted */
-    }
+    } catch {}
     const pgErr = err as { code?: string; message?: string }
     const pgCode = typeof pgErr.code === "string" ? pgErr.code : undefined
     const status = pgCode === "57014" ? 504 : 400

@@ -1,6 +1,4 @@
-/** Renders a page in a real browser, for pages a plain request cannot read. */
 export interface PageBrowser {
-  /** Returns the rendered page as markdown. */
   read(url: string, signal: AbortSignal): Promise<string>
 }
 
@@ -13,7 +11,6 @@ export function createBrowserbasePageBrowser(apiKey: string): PageBrowser {
         method: "POST",
         signal,
         headers: { "X-BB-API-Key": apiKey, "Content-Type": "application/json" },
-        // Without its proxies Reddit and Instagram refuse the browser as they refuse us.
         body: JSON.stringify({ url, format: "markdown", proxies: true }),
       })
       if (!response.ok) {

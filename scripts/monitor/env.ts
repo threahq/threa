@@ -6,12 +6,10 @@ export type Credentials = Partial<Record<CredentialKey, string>>
 
 export interface LoadedEnv {
   creds: Credentials
-  /** Keys that came from the agents env file rather than the process env. */
   fromFile: CredentialKey[]
   missing: CredentialKey[]
 }
 
-/** Parses `KEY=value` lines (optional `export `, optional single/double quotes). */
 export function parseEnvFile(text: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const raw of text.split("\n")) {

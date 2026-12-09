@@ -16,11 +16,6 @@ const SELECTED_PARAM = "selected"
 export type ExplorerView = "list" | "grid"
 
 export interface ExplorerFilters {
-  /**
-   * IDs of streams the user has selected as filters. Empty means "all streams
-   * the caller can read" (workspace-wide). Threads are server-side expanded
-   * into their root scope when the streamId is a thread root.
-   */
   streamIds: string[]
   queryText: string
   categories: AttachmentCategory[]
@@ -118,11 +113,6 @@ const EXPLORER_KEYS = [
   SELECTED_PARAM,
 ]
 
-/**
- * Modal state lives entirely in URL search params (INV-59). Refresh, back/forward,
- * and shared links all reproduce the exact view. The hook is the single source of
- * truth — callers must not duplicate state in `useState`.
- */
 export function useExplorerUrlState() {
   const [searchParams, setSearchParams] = useSearchParams()
 

@@ -16,7 +16,6 @@ function post(id: string, activityMs: number, streamIds: string[] = [`stream_${i
   } as unknown as CachedBoardPost
 }
 
-/** Parent map → the graph-only resolver shape `projectNestedBoardView` consumes. */
 function parents(map: Record<string, string>): (id: string) => string | null {
   return (id) => map[id] ?? null
 }
@@ -29,14 +28,12 @@ describe("projectNestedBoardView", () => {
   })
 
   it("keeps a child standalone when its parent is filtered out / inaccessible", () => {
-    // "child"'s parent resolves to "parent", but "parent" isn't in the filtered list.
     const posts = [post("child", 200)]
     const out = projectNestedBoardView(posts, parents({ child: "parent" }))
     expect(out.map((p) => p.conversation.id)).toEqual(["child"])
   })
 
   it("folds a grandchild transitively to the nearest present ancestor", () => {
-    // parent present, child present (suppressed), grandchild present → both fold into parent.
     const posts = [post("parent", 300), post("child", 250), post("grandchild", 200)]
     const out = projectNestedBoardView(posts, parents({ child: "parent", grandchild: "child" }))
     expect(out.map((p) => p.conversation.id)).toEqual(["parent"])
@@ -51,8 +48,6 @@ describe("projectNestedBoardView", () => {
   })
 
   it("terminates on a cyclic parent chain (no infinite walk)", () => {
-    // The real resolver can't emit a cycle (thread hierarchy is a DAG, and it
-    // guards `parent === self`); the walk's cycle guard is purely defensive.
     const posts = [post("a", 300), post("b", 200)]
     const out = projectNestedBoardView(posts, parents({ a: "b", b: "a" }))
     expect(Array.isArray(out)).toBe(true)

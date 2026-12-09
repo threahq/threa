@@ -1,19 +1,3 @@
-/**
- * "In this stream" read path, against a real schema.
- *
- * Every read goes through one `scopedSql` fragment that names columns on six
- * tables and aliases them into the row mapper. Nothing about that survives a
- * fake Querier: `th.name` (renamed to `display_name` in 2025) sat in the SELECT
- * list through 53 green unit tests, and an assertion on the query's TEXT cannot
- * tell a column that exists from one that does not. These run the SQL and read
- * the mapped result.
- *
- * The behavioural case that matters most is INV-62: a thread the viewer is not
- * a member of, under a channel they can read, must appear in the tree-scoped
- * feed — membership is not access, and filtering on `stream_members` silently
- * drops thread content.
- */
-
 import { MemoRepository } from "@threahq/memory"
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
@@ -82,8 +66,6 @@ describe("stream context read path", () => {
       ...testMessageContent("channel link https://example.com/channel-doc"),
     })
 
-    // The thread is created by the OUTSIDER, so the member holds no membership
-    // row on it — the case a `stream_members` filter would drop.
     const thread = await streamService.createThreadInternal({
       workspaceId: wsId,
       parentStreamId: channelId,
@@ -176,12 +158,6 @@ describe("stream context read path", () => {
   })
 })
 
-/**
- * Collapse, the live display joins, and the filters — the parts that used to be
- * pinned by asserting clause text. A repeated link, a preview row reached
- * through `normalized_url`, and a memo landmark are enough to tell a working
- * join from one that returns the right shape and the wrong data.
- */
 describe("stream context feed: collapse, display joins, filters", () => {
   const wsId = workspaceId()
   const authorA = userId()
@@ -221,11 +197,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
     })
     channelId = channel.id
 
-    // Seeded BEFORE any message carries this url, in ONE transaction: the
-    // message pipeline upserts the same row and a link-preview worker can claim
-    // it as soon as it is pending, and `updateMetadata` only applies
-    // `WHERE status = 'pending'`. Seeding after the messages lost that race
-    // intermittently and left the title null.
     const seeded = await withTransaction(pool, async (client) => {
       const preview = await LinkPreviewRepository.insert(client, {
         id: linkPreviewId(),
@@ -242,7 +213,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
         status: "completed",
       })
     })
-    // Fail on the seed, not three assertions later on a missing join.
     if (seeded?.title !== "Quarterly budget") {
       throw new Error(`link preview seed did not apply: ${JSON.stringify(seeded)}`)
     }
@@ -256,8 +226,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
     })
     firstMessageId = first.id
 
-    // Second occurrence of the SAME url by a different author: the feed must
-    // collapse the two onto one row while counts and occurrences see both.
     await eventService.createMessage({
       workspaceId: wsId,
       streamId: channelId,
@@ -266,9 +234,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
       ...testMessageContent(`again ${REPORT_URL}`),
     })
 
-    // "budget" appears ONLY in this message's body. Free text must not reach it:
-    // every artifact of a message carries the same snippet, so one message with
-    // five links would match all five on a term naming one.
     await eventService.createMessage({
       workspaceId: wsId,
       streamId: channelId,
@@ -291,8 +256,6 @@ describe("stream context feed: collapse, display joins, filters", () => {
       })
     })
 
-    // The memo landmark and the giphy embed are written by hooks the message
-    // path doesn't run here; the statement is the production one either way.
     await StreamContextRepository.insertMany(pool, [
       {
         id: streamContextItemId(),
@@ -395,7 +358,6 @@ describe("stream context feed: pull requests", () => {
     })
     channelId = channel.id
 
-    // Seeded before the messages, for the same race as the link case above.
     const seeded = await withTransaction(pool, async (client) => {
       const preview = await LinkPreviewRepository.insert(client, {
         id: linkPreviewId(),
@@ -455,8 +417,6 @@ describe("stream context feed: pull requests", () => {
 
     expect({
       counts: { pullRequest: response.counts?.pull_request, link: response.counts?.link },
-      // Both refs share their newest message, so feed order between them is the
-      // row-id tiebreak; sort by ref to assert content, not that tiebreak.
       items: response.items
         .map((item) => ({ category: item.category, occurrenceCount: item.occurrenceCount, detail: item.detail }))
         .sort((a, b) => a.detail.url.localeCompare(b.detail.url)),

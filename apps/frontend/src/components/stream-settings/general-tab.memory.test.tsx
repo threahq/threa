@@ -48,14 +48,9 @@ function renderTab(stream: Stream, update: ReturnType<typeof vi.fn>) {
 describe("GeneralTab automatic-memory toggle", () => {
   beforeEach(() => {
     vi.spyOn(useWorkspacesModule, "useCurrentWorkspaceUser").mockReturnValue(null)
-    // The description section mounts the full rich-text editor (auth + workspace
-    // context); stub it so these memory-toggle tests stay focused and provider-light.
     vi.spyOn(descriptionSectionModule, "DescriptionSection").mockImplementation(() => (
       <div data-testid="description-section" />
     ))
-    // The display-name section reads the e2e session + workspace user id even
-    // on a plaintext scratchpad; pin them so the tab mounts without a live
-    // store (mirrors general-tab.rename.test.tsx).
     vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue(USER)
     vi.spyOn(e2eSession, "useE2eSession").mockReturnValue({
       status: "locked",

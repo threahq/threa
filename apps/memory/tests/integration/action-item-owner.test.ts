@@ -18,10 +18,6 @@ const adaContract = message(PUBLIC, 10, ADA, "Synthetic Ada sends the signed ven
 const remoBuild = message(PUBLIC, 20, REMO, "Synthetic Remo ships the partner build")
 const adaBudget = message(PRIVATE, 30, ADA, "Synthetic Ada drafts the offsite budget")
 
-/**
- * The production memorizer behind a model that makes every conversation an action item owed by the first
- * participant the prompt lists, so the owner is whatever id the service put in that list.
- */
 function ownerNamingAI(): AI {
   const generateObject = async (params: { messages: { content: string }[] }) => {
     const prompt = params.messages[1]?.content ?? ""

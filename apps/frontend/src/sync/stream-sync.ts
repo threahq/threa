@@ -25,6 +25,7 @@ import { patchConversationMessage } from "@/stores/conversation-messages-store"
 import { seedDecryption } from "@/lib/crypto/decrypt-cache"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SyncEventSource } from "./socket-event-gate"
+import { detectSequenceGap, type PersistedTail } from "./contiguity"
 import { commandsApi } from "@/api"
 import type { ReactionAnswer } from "@/api/messages"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -64,22 +65,11 @@ import {
   replaceContextRowsForMessage,
 } from "@/stores/stream-context-store"
 
-// ============================================================================
-// Bootstrap application — writes stream bootstrap data to IndexedDB
-// ============================================================================
-
 export interface CachedStreamBootstrap extends StreamBootstrap {
   windowVersion: number
-  /**
-   * Oldest sequence the window covers: "0" when it opened on an empty stream,
-   * null when unknown. An append may lower it but never raises it — `events`
-   * cannot say this once a catch-up page lands on a window that opened empty,
-   * and a floor taken from that page hides everything that arrived live below it.
-   */
   windowFloor: string | null
 }
 
-/** True when a runtime in this state contributes session-control commands to the stream's command set (mirrors the backend's available/busy gate). */
 function commandsLive(presence: BotRuntimePresenceSummary | null | undefined): boolean {
   return presence?.status === "available" || presence?.status === "busy"
 }
@@ -129,9 +119,6 @@ export function toCachedStreamBootstrap(
   const nextStream = preserveDmDisplayName(bootstrap.stream, previous?.stream)
   const shouldIncrementWindowVersion = bootstrap.syncMode === "replace" && options?.incrementWindowVersionOnReplace
   const shouldAppend = bootstrap.syncMode === "append" && previous
-  // The slot carrier is stripped before the envelope reaches TanStack: slots
-  // live in `db.slots` (written by `writeBootstrapEventsAndStream`), never in
-  // the bootstrap query cache (Amendment A2/A5).
   const { slots: _slots, sharedMessages: _sharedMessages, ...envelope } = bootstrap
   return {
     ...envelope,
@@ -221,22 +208,6 @@ export async function getLatestPersistedSequence(
   return latestEvent?.sequence ?? null
 }
 
-export interface PersistedTail {
-  /** Global sequence of the newest persisted row — the `bootstrap?after=` catch-up cursor. */
-  latestSequence: string | null
-  /**
-   * Highest `broadcastSequence` among recent persisted rows (broadcast order
-   * matches global order, so the first stamped row scanning downward holds
-   * the max). `null` when the cache predates the broadcast counter.
-   */
-  latestBroadcastSequence: string | null
-}
-
-/**
- * Bound on the downward scan for a stamped row. Unstamped rows above the
- * last stamped one only occur transitionally (pre-INV-61 cached rows);
- * past the bound we fall back to the global-sequence gap heuristic.
- */
 const TAIL_SCAN_LIMIT = 50
 
 export async function getPersistedTail(workspaceId: string, streamId: string): Promise<PersistedTail> {
@@ -271,11 +242,6 @@ function getBootstrapWindowCeiling(events: StreamEvent[], latestSequence: string
   }, BigInt(events[0].sequence))
 }
 
-/**
- * A `temp_` row with no queue entry is stale unless its send succeeded at or
- * after this bootstrap's fetch started: the response then predates the message,
- * and the socket echo (or a later bootstrap) still owns the swap.
- */
 async function cleanupStaleOptimisticEvents(
   workspaceId: string,
   streamId: string,
@@ -283,7 +249,6 @@ async function cleanupStaleOptimisticEvents(
   fetchStartedAt?: number
 ): Promise<void> {
   const db = database
-  // Include legacy temp_ rows without _status; `_`'s successor bounds the whole prefix.
   const tempEvents = await db.events
     .where("[workspaceId+id]")
     .between([workspaceId, "temp_"], [workspaceId, "temp`"], true, false)
@@ -323,11 +288,6 @@ async function pruneBootstrapReplaceWindow(
   const bootstrapWindowFloor = getBootstrapWindowFloor(bootstrap.events)
   if (bootstrapWindowFloor === null) return
 
-  // Use the actual max event sequence as the ceiling, NOT latestSequence.
-  // latestSequence can be higher than the max returned event when new events
-  // are created between the server's event query and sequence query. Using
-  // latestSequence as the ceiling would delete valid socket events that
-  // arrived in that gap (subscribe-then-fetch race, INV-53).
   const bootstrapWindowCeiling = getBootstrapWindowCeiling(bootstrap.events, bootstrap.latestSequence)
 
   const staleWindowEvents = await db.events
@@ -341,7 +301,6 @@ async function pruneBootstrapReplaceWindow(
     .filter((event) => {
       if (bootstrapEventIds.has(event.id)) return false
       if (event._status === "pending" || event._status === "failed") return false
-      // Numeric index bounds can round; keep the deletion window exact.
       const sequence = BigInt(event.sequence)
       return sequence >= bootstrapWindowFloor && sequence <= bootstrapWindowCeiling
     })
@@ -352,11 +311,6 @@ async function pruneBootstrapReplaceWindow(
   }
 }
 
-/**
- * Returns the standalone frontier preserved because the local row was touched
- * at/after `fetchStartedAt` (undefined when the response's readState applied
- * normally) — `applyStreamBootstrap` republishes it to the query caches.
- */
 async function writeBootstrapEventsAndStream(
   workspaceId: string,
   streamId: string,
@@ -373,10 +327,6 @@ async function writeBootstrapEventsAndStream(
     await pruneBootstrapReplaceWindow(workspaceId, streamId, bootstrap, db)
   }
 
-  // Persist the bootstrap's slot carrier in the same transaction as its events.
-  // An append response merges incoming keys; a replace response is the
-  // authoritative snapshot of THIS event window and resets exactly the keys the
-  // window's events reference (Amendment A2/A4, B2).
   await writeSlotCarrier(
     bootstrap.syncMode === "append"
       ? { database: db, workspaceId, streamId, carrier: bootstrap, mode: "merge", cachedAt: now }
@@ -392,30 +342,6 @@ async function writeBootstrapEventsAndStream(
   )
 
   if (bootstrap.events.length > 0) {
-    // For message_created events, the bootstrap snapshot can race against
-    // socket updates that already landed in IDB. We resolve this in two
-    // tiers:
-    //
-    //   1. Freshness skip — if the row was patched by a socket handler
-    //      AFTER the backend's snapshot was taken (`_patchedAt > snapshotMs`),
-    //      bootstrap's enrichment for that row may be stale, so we preserve
-    //      the existing row entirely. Example: a reaction:added arrives at
-    //      the client before the bootstrap response; the bootstrap's
-    //      reactions enrichment query ran before the reaction committed, so
-    //      its payload omits the reaction — overwriting would lose it.
-    //
-    //   2. Per-field merge — if the row wasn't patched after the snapshot
-    //      (or no snapshotAt is on the wire), we still merge per-field so
-    //      bootstrap-internal-inconsistency races (e.g.
-    //      getThreadsWithReplyCounts and getThreadSummaries seeing different
-    //      snapshots of the same reply) can't omit a field that was already
-    //      populated in IDB.
-    //
-    // Threadable card payloads (delegation:created / call_started) are NOT
-    // immutable: they accrue healed thread stats (threadId/replyCount/
-    // threadSummary), so they get the same two-tier treatment as messages below.
-    // Every other event type's payload IS immutable post-creation, so a plain
-    // overwrite is equivalent for them.
     const snapshotMs = bootstrap.snapshotAt ? Date.parse(bootstrap.snapshotAt) : null
     const pendingReactions = await readPendingReactions(db, workspaceId)
     const existingRows = await db.events.bulkGet(bootstrap.events.map((e) => [workspaceId, e.id]))
@@ -423,17 +349,6 @@ async function writeBootstrapEventsAndStream(
       existingRows.filter((row): row is NonNullable<typeof row> => row != null).map((row) => [row.id, row] as const)
     )
 
-    // The bootstrap can carry the server copy of a message whose optimistic
-    // temp_* row is still in IDB: a reload can interrupt the send pipeline
-    // after the server committed, so the message:created echo that normally
-    // swaps optimistic → real (handleMessageCreated) died with the old page —
-    // and the queue's re-send hits the backend's idempotent replay path, which
-    // returns the existing message WITHOUT emitting a new event, so no echo
-    // ever comes. Without this swap both copies render until the next
-    // bootstrap whose cleanupStaleOptimisticEvents happens to run after the
-    // outbox row is gone. Mirror the echo swap here: real row written first
-    // (bulkPut below), optimistic row + outbox entry deleted after, E2E
-    // decrypt cache seeded from the optimistic plaintext.
     const messageCreatedWithClientId = bootstrap.events
       .filter((e) => e.eventType === "message_created")
       .map((e) => ({ realEvent: e, clientMessageId: (e.payload as { clientMessageId?: string }).clientMessageId }))
@@ -466,8 +381,6 @@ async function writeBootstrapEventsAndStream(
       const base = { ...e, workspaceId, _sequenceNum: sequenceToNum(e.sequence), _cachedAt: now }
       const existing = existingById.get(e.id)
       if (e.eventType !== "message_created") {
-        // Threadable card: same freshness-skip + per-field merge as messages, so
-        // a `thread:updated` heal that raced this snapshot's enrichment survives.
         if (existing && THREAD_ANCHORABLE_EVENT_TYPES.includes(e.eventType)) {
           if (snapshotMs !== null && existing._patchedAt !== undefined && existing._patchedAt > snapshotMs) {
             continue
@@ -491,10 +404,6 @@ async function writeBootstrapEventsAndStream(
         continue
       }
       if (!existing) {
-        // Same carry as the echo swap: a board reply's conversationId lives
-        // only on the optimistic payload (the server event doesn't carry it),
-        // so bring it across or the card row blinks out until the
-        // conversation:updated aggregate lands.
         const carriedConversationId = (
           optimisticByRealEventId.get(e.id)?.payload as { conversationId?: string } | undefined
         )?.conversationId
@@ -512,7 +421,6 @@ async function writeBootstrapEventsAndStream(
         continue
       }
       if (snapshotMs !== null && existing._patchedAt !== undefined && existing._patchedAt > snapshotMs) {
-        // Skip the put — existing row is fresher than this snapshot.
         continue
       }
       const merged = withPendingReactions(
@@ -522,8 +430,6 @@ async function writeBootstrapEventsAndStream(
             ...(existing.payload as Record<string, unknown>),
             ...(e.payload as Record<string, unknown>),
           },
-          // Preserve the patch watermark so subsequent bootstraps still see
-          // that this row has been touched by socket activity.
           _patchedAt: existing._patchedAt,
         },
         pendingReactions
@@ -536,10 +442,6 @@ async function writeBootstrapEventsAndStream(
     await putEventsBounded(db.events, toWrite)
     await resolveUnknownOptimisticAnchors(workspaceId, streamId, db)
 
-    // Real rows are in place (bulkPut above, or already present via a skipped
-    // rewrite) — now drop the optimistic copies and their outbox entries so a
-    // liveQuery frame never shows neither copy. Deleting the outbox row also
-    // stops the queue from replaying a send the server already committed.
     for (const { realEvent, optimistic } of optimisticSwaps) {
       await bumpLaterOptimisticAnchors(
         workspaceId,
@@ -580,18 +482,10 @@ async function writeBootstrapEventsAndStream(
 
   await applyBootstrapThreadStates(workspaceId, streamId, bootstrap, now, db)
 
-  // Merge stream metadata without destroying fields that only exist on the
-  // workspace bootstrap's StreamWithPreview (e.g. lastMessagePreview, which
-  // is the sidebar's activity sort key). Use update() for existing records
-  // and fall back to put() if the stream doesn't exist in IDB yet.
   const stream = preserveDmDisplayName(bootstrap.stream)
   const cachedStream = await db.streams.get([workspaceId, stream.id])
   if (preserveExistingStream && cachedStream) return undefined
   const preservedReadState = await persistBootstrapReadState(workspaceId, streamId, bootstrap, now, fetchStartedAt, db)
-  // A preserved local frontier is what the envelope must carry into the
-  // per-stream query cache (callers write it via `toCachedStreamBootstrap`
-  // after this returns) — same reflect-the-preserved-local-value precedent as
-  // `applyReconnectBootstrapBatch`'s sidebarConfig.
   if (preservedReadState) bootstrap.readState = preservedReadState
   const incomingStreamData = {
     ...stream,
@@ -603,7 +497,6 @@ async function writeBootstrapEventsAndStream(
     _cachedAt: now,
   }
   const fullStreamData = cachedStream ? mergeStreamByRevision(cachedStream, incomingStreamData) : incomingStreamData
-  // The envelope is cached too (as with readState above), so it carries the revisions IDB kept.
   bootstrap.stream = withStreamRevisions(bootstrap.stream, fullStreamData)
 
   const isDmWithNullName = stream.type === StreamTypes.DM && stream.displayName == null
@@ -623,25 +516,6 @@ async function writeBootstrapEventsAndStream(
   return preservedReadState
 }
 
-/**
- * Persist the bootstrap's read frontier — the sole read source. A present row is
- * max-merged over any stored row so a snapshot can't regress a fresher socket
- * echo — with one hard rule: an explicit unread-to-zero row (null watermark,
- * non-null lastReadAt — a sanctioned downward move) is never clobbered by a
- * non-null snapshot frontier, since the snapshot may predate the unread. A
- * confirmed ABSENT row (null) is the "before the first message" frontier; seed a
- * never-read sentinel when no row exists yet (without clobbering a fresher row).
- * Absent field (payloads cached before it shipped) changes nothing.
- *
- * Freshness gate first: when `fetchStartedAt` is given and the stored row was
- * written at/after it — a socket read/read_set/read_messages echo or an
- * optimistic mutation landed while this request was in flight — the local row
- * postdates the snapshot and is preserved EXACTLY: no merge, no sentinel seed.
- * The preserved frontier is returned so the caller republishes it to the
- * per-stream/workspace caches; sequence max alone cannot decide here, since an
- * explicit unread is a sanctioned downward move — operation order (touched-at)
- * decides.
- */
 async function persistBootstrapReadState(
   workspaceId: string,
   streamId: string,
@@ -684,18 +558,6 @@ async function persistBootstrapReadState(
   return undefined
 }
 
-/**
- * Heal thread state on already-persisted parent rows from the bootstrap's
- * `threadStates` map (append-mode responses). Thread patches (`thread:updated`
- * reply_count) have no broadcast sequence and mutate rows behind the append
- * cursor, so one missed live patch would otherwise stay stale until a hard
- * refresh — this makes every stream open converge on the server's state.
- *
- * Same freshness rule as the event merge above: rows patched by a socket
- * handler AFTER the bootstrap snapshot keep their (newer) values. Only
- * `_cachedAt` is bumped — this is bootstrap data, not a socket patch, so
- * `_patchedAt` must stay untouched for later bootstraps to reason against.
- */
 type BootstrapThreadState = NonNullable<StreamBootstrap["threadStates"]>[number]
 
 async function applyBootstrapThreadStates(
@@ -710,9 +572,6 @@ async function applyBootstrapThreadStates(
 
   const snapshotMs = bootstrap.snapshotAt ? Date.parse(bootstrap.snapshotAt) : null
 
-  // A row patched by a socket handler AFTER the bootstrap snapshot keeps its
-  // (newer) values — the snapshot may have read stale data. Only `_cachedAt` is
-  // bumped: this is bootstrap data, not a socket patch.
   const isStale = (event: CachedEvent): boolean =>
     snapshotMs !== null && event._patchedAt !== undefined && event._patchedAt > snapshotMs
   const differs = (payload: Record<string, unknown>, state: BootstrapThreadState): boolean =>
@@ -729,9 +588,6 @@ async function applyBootstrapThreadStates(
     event._cachedAt = now
   }
 
-  // Message anchors: located by payload.messageId over the indexed
-  // message_created rows. Event anchors (card threads): located by event id
-  // (the anchor id IS the event's primary key).
   const anchorIdOf = (s: BootstrapThreadState): string | null => s.anchorId
   const messageStateByAnchor = new Map<string, BootstrapThreadState>()
   const eventAnchorStates: BootstrapThreadState[] = []
@@ -769,31 +625,10 @@ async function applyBootstrapThreadStates(
 }
 
 export interface StreamBootstrapApplyOptions {
-  /** Local epoch ms when the bootstrap request departed. A standalone
-   * read-state row touched at/after this instant (socket echo or optimistic
-   * mutation) postdates the snapshot and is preserved exactly — the same
-   * fetch-window freshness rule as the workspace bootstrap merge. */
   fetchStartedAt?: number
-  /** When given, a preserved local frontier is also mirrored into the
-   * workspace bootstrap query cache so the in-memory frontier map never lags
-   * the preserved IDB row (the per-stream cache rides the patched envelope). */
   queryClient?: QueryClient
 }
 
-/**
- * Write stream bootstrap data to IndexedDB (merge, not replace).
- *
- * Events are MERGED into IDB via bulkPut. We never delete events here
- * because socket events may have arrived between the bootstrap snapshot
- * and this write (subscribe-then-fetch, INV-53). Deleting would lose them.
- *
- * Stale optimistic events (temp_* no longer in the send queue) are cleaned
- * up since they'll never receive a server confirmation.
- *
- * The read layer (useEvents) handles windowing — it filters IDB events to
- * the bootstrap window + newer, so stale events from previous sessions
- * don't leak into the display.
- */
 export async function applyStreamBootstrap(
   workspaceId: string,
   streamId: string,
@@ -819,11 +654,6 @@ export async function applyStreamBootstrap(
       )
       const unreadState = await db.unreadState.get(workspaceId)
       const touchedAt = unreadState?.counterTouchedAt?.[streamId]
-      // Counters apply only under a known fetch start: without `fetchStartedAt`
-      // the touched-at guard cannot order this snapshot against a live ordinal
-      // that raised the count while the fetch was in flight, and applying
-      // anyway would absorb that ordinal into `latestOrdinals` (max-merge) so
-      // the re-delivered activity could never raise unread again.
       if (
         unreadState &&
         options?.fetchStartedAt !== undefined &&
@@ -945,15 +775,6 @@ async function reconcileAppendedAgentActivity(
   reconcileAgentActivityFromStreamEvents(workspaceId, agentActivityStreamContext(stream), [event])
 }
 
-/**
- * Seed the active-calls store with this stream's live call (INV-53 pair for the
- * timeline card's live avatars + the reload rejoin bar). The workspace bootstrap
- * seeds dot PRESENCE; this refines the joined roster for the stream in view.
- * Calls live only on non-thread roots today, so rootStreamId equals streamId.
- * A plain module-store write (not IDB), so it is safe from inside a caller's
- * Dexie transaction — both bootstrap paths (initial open AND reconnect re-apply)
- * must run it or the open stream's roster goes stale after a reconnect.
- */
 function seedStreamActiveCall(workspaceId: string, streamId: string, bootstrap: StreamBootstrap): void {
   if (!bootstrap.activeCall) return
   upsertActiveCall(workspaceId, {
@@ -966,11 +787,6 @@ function seedStreamActiveCall(workspaceId: string, streamId: string, bootstrap: 
   })
 }
 
-/**
- * Same as `applyStreamBootstrap` but written for callers that have already
- * opened a `db.transaction` — it delegates to `writeBootstrapEventsAndStream`
- * and performs the same store-side active-call seeding.
- */
 export async function applyStreamBootstrapInCurrentTransaction(
   workspaceId: string,
   streamId: string,
@@ -984,17 +800,11 @@ export async function applyStreamBootstrapInCurrentTransaction(
   if (getAccountGeneration() === account.generation) seedStreamActiveCall(workspaceId, streamId, bootstrap)
 }
 
-// ============================================================================
-// Socket event handler payloads
-// ============================================================================
-
 interface MessageEventPayload {
   workspaceId: string
   streamId: string
   event: StreamEvent
-  /** Canonical slot map (`shared:<messageId>` keys). */
   slots?: SlotMap
-  /** TEMPORARY legacy bare-key map for pre-slots servers / sync_log rows (D8 removal). */
   sharedMessages?: Record<string, SharedMessageSlot>
 }
 
@@ -1015,22 +825,11 @@ interface MessagesMovedPayload {
   thread: Stream
   events: StreamEvent[]
   removedEventIds: string[]
-  /** Slot carrier for the moved messages' share refs, hydrated room-uniform
-   *  for the destination stream (B3) — merged under the destination leg. */
   slots?: SlotMap
-  /** TEMPORARY legacy bare-key map for pre-slots servers / sync_log rows (D8 removal). */
   sharedMessages?: Record<string, SharedMessageSlot>
-  /** Tombstone event inserted into the source stream — appended to the
-   *  source-side IDB cache so the timeline keeps a "moved → thread" trace. */
   sourceTombstoneEvent: StreamEvent
-  /** Authoritative replyCount for the drop-target after the move (see backend payload doc). */
   parentReplyCount: number
-  /** Recomputed thread summary for the drop-target — same shape as `thread:updated` ships. */
   parentThreadSummary: ThreadSummary | null
-  /** Source stream's post-move `message_created` count. SET onto the
-   *  source `latestOrdinals` so the count that dropped when rows relocated heals
-   *  (max-merge alone never corrects it). Optional during rollout → absent keeps
-   *  today's behavior. */
   sourceMessageOrdinal?: number
 }
 
@@ -1040,7 +839,6 @@ interface ReactionPayload {
   messageId: string
   emoji: string
   userId: string
-  /** Stream sequence of the reaction event; absent from backends deployed before it was sent. */
   sequence?: string
 }
 
@@ -1052,13 +850,10 @@ export interface StreamCreatedPayload {
 
 export interface ThreadUpdatedPayload {
   workspaceId: string
-  /** The PARENT stream (routing scope) — where the anchored timeline item lives. */
   streamId: string
   parentStreamId: string
-  /** Canonical id of the anchored item: `msg_…` (message) or `event_…` (card). */
   anchorId: string
   threadId: string
-  /** Omitted on edit-path patches (summary-only refresh, no count change). */
   replyCount?: number
   threadSummary?: ThreadSummary | null
 }
@@ -1116,16 +911,6 @@ export interface LinkPreviewReadyPayload {
   previews: LinkPreviewSummary[]
 }
 
-/**
- * The live `link_preview:ready` broadcast can't carry per-viewer `inAppData` (no
- * single viewer to resolve against), so it would wipe data the history fetch
- * already baked onto the cached event. Carry that `inAppData` forward by preview
- * id when the incoming copy lacks it, so an in-app card keeps rendering
- * synchronously instead of dropping back to the async resolve. Matching on id is
- * safe because a preview row is keyed by normalized url: the same id always means
- * the same link target, so the carried tier still applies; a preview pointing at a
- * different target carries a different id and is correctly left to resolve async.
- */
 export function preserveBakedInAppData(
   incoming: LinkPreviewSummary[],
   existing: LinkPreviewSummary[] | undefined
@@ -1135,20 +920,6 @@ export function preserveBakedInAppData(
   return incoming.map((p) => (p.inAppData || !baked.has(p.id) ? p : { ...p, inAppData: baked.get(p.id) }))
 }
 
-// ============================================================================
-// Helper: find and update a message_created event in IndexedDB
-// ============================================================================
-
-/**
- * Replace one memo's card content across every cached message in a stream that
- * cites it — the client half of `memo:updated`.
- *
- * A memo card renders from the message payload and never fetches, so this is the
- * only path by which a retitle reaches a reader who already has the message on
- * screen. It patches ONLY messages that already carry a summary for this memo:
- * the server decided per room what may be shown, and an event arriving for a
- * stream is not permission to add a card to a message that never had one.
- */
 export async function updateMemoEmbedSummary(
   workspaceId: string,
   streamId: string,
@@ -1177,14 +948,9 @@ export async function updateMessageEvent(
   workspaceId: string,
   streamId: string,
   messageId: string,
-  /** Returning `null` leaves the row untouched: no write, no liveQuery wake. */
   updater: (payload: Record<string, unknown>) => Record<string, unknown> | null,
   database: ThreaDatabase = getActiveDb()
 ): Promise<boolean> {
-  // modify() runs the callback inside a readwrite cursor so the read and write
-  // are atomic. This prevents lost updates when multiple socket handlers
-  // (messages:moved, stream:created, thread:updated) update the same parent
-  // message concurrently — the second transaction sees the first's writes.
   let patched = false
   const patch = (event: CachedEvent): false | void => {
     patched = true
@@ -1193,19 +959,9 @@ export async function updateMessageEvent(
     const now = Date.now()
     event.payload = updatedPayload
     event._cachedAt = now
-    // Freshness watermark — see `_patchedAt` doc on CachedEvent. Only
-    // bumped by socket-handler patches (and the optimistic helpers below
-    // that mirror them); bootstrap apply leaves it alone so a later
-    // bootstrap response can decide whether its enrichment is stale.
     event._patchedAt = now
   }
 
-  // The `[workspaceId+payload.messageId]` sparse index makes this a direct lookup.
-  // The stream/type guard stays inside the cursor so a message that moved
-  // streams is still not patched in its old stream — today's semantics.
-  // `false` (not a bare return) is what tells Dexie to SKIP the row: any
-  // other return value re-puts it, which would fire observability for every
-  // same-id row in another stream.
   const capture = getPerfCapture()
   capture.count("stream.patchStarted")
   const stop = capture.time("stream.eventPatch")
@@ -1231,16 +987,8 @@ export interface ReactionChange {
 
 export type QueuedReactionChange = Omit<ReactionChange, "streamId">
 
-/**
- * Applies one user's reaction delta to the cached message. Both the socket
- * event and the actor's own request answer land here, so whichever arrives
- * second is a no-op and neither can drop another user's concurrent reaction.
- * The user's queued changes are laid back over it, so a replay's answer or echo
- * never shows a state the user has already changed.
- */
 async function applyReaction(
   workspaceId: string,
-  /** A null `streamId` patches the message wherever it lives now, as the queued overlay does. */
   reaction: QueuedReactionChange & { streamId: string | null },
   change: "added" | "removed",
   claimed: boolean
@@ -1272,9 +1020,6 @@ async function applyReaction(
             const reactions = (p.reactions as Record<string, string[]> | undefined) ?? {}
             const next = pending(reaction.messageId, withReactor(reactions, reaction, change))
             if (next !== reactions) return { ...p, reactions: next }
-            // A claimed change that found its state already shown (a queued reaction's
-            // replay) still marks the row fresh: its echo will be skipped, so a bootstrap
-            // snapshot older than this change must not overwrite it.
             return claimed ? p : null
           },
           database
@@ -1287,12 +1032,6 @@ async function applyReaction(
   )
 }
 
-/**
- * Highest applied reaction-event sequence per stream, message, emoji and user.
- * An answer and its socket echo arrive in either order, so arrival order says
- * nothing; the event's stream sequence decides, and a change older than one
- * already applied never lands.
- */
 const appliedReactionSequences = new Map<string, bigint>()
 const MAX_APPLIED_REACTION_SEQUENCES = 2000
 
@@ -1304,10 +1043,6 @@ function rememberReactionSequence(key: string, sequence: bigint): void {
   if (oldest !== undefined) appliedReactionSequences.delete(oldest)
 }
 
-/**
- * Applies a sequenced reaction change once. A failed write releases its claim,
- * unless a newer change claimed meanwhile, so the matching echo can still land.
- */
 async function applyClaimedReaction(
   workspaceId: string,
   reaction: ReactionChange,
@@ -1330,11 +1065,6 @@ async function applyClaimedReaction(
   }
 }
 
-/**
- * Lands the actor's own reaction from the request's answer. An answer without
- * a sequence changed nothing on the server. A failed local write is logged,
- * never thrown: the server change already committed, so no caller may retry it.
- */
 export async function applyReactionAnswer(
   workspaceId: string,
   { message, reaction }: ReactionAnswer,
@@ -1349,10 +1079,6 @@ export async function applyReactionAnswer(
   }
 }
 
-/**
- * Shows a reaction the server hasn't seen yet. It claims no sequence, so the
- * later answer or echo still lands and is a no-op.
- */
 export async function applyQueuedReaction(
   workspaceId: string,
   reaction: QueuedReactionChange,
@@ -1370,13 +1096,6 @@ async function applyReactionEvent(
   else await applyClaimedReaction(workspaceId, reaction, sequence, change)
 }
 
-/**
- * Patch the timeline row a thread anchors on, by its canonical anchor id. A
- * `msg_` anchor routes to the message_created row via {@link updateMessageEvent};
- * an `event_` anchor (card thread) is located by the event's own primary key.
- * One lookup for both kinds (mirrors `matchesDeepLinkTarget`: payload.messageId
- * for messages, event id for cards).
- */
 export async function updateEventByAnchor(
   workspaceId: string,
   streamId: string,
@@ -1400,7 +1119,6 @@ export async function updateEventByAnchor(
     })
 }
 
-/** Server caps thread participants at 3, ordered by first reply. */
 const THREAD_SUMMARY_PARTICIPANT_LIMIT = 3
 
 function mergeThreadSummary(existing: ThreadSummary | undefined, next: ThreadSummary): ThreadSummary {
@@ -1415,21 +1133,6 @@ function mergeThreadSummary(existing: ThreadSummary | undefined, next: ThreadSum
   return { lastReplyAt: next.lastReplyAt, participants, latestReply: actor }
 }
 
-/**
- * Optimistically update an anchor item's replyCount and threadId in IDB.
- *
- * Called after draft thread submission so the reply count appears instantly
- * when the user navigates back via breadcrumb. The socket handler for
- * thread:updated may miss this event because the panel navigated away
- * from the parent stream (handlers were cleaned up on unmount). Keyed by the
- * anchor's canonical id so event-anchored (card) threads bump too.
- *
- * `summary` exists because count-only is a visible height snap: the thread card
- * renders a preview row only when it has a `threadSummary`, so a send collapses
- * the card to a single summary-less row until `thread:updated` heals it ~400ms
- * later and the row grows back. Passing the sender's own reply as the summary
- * makes the heal a visually identical no-op.
- */
 export async function optimisticReplyCountUpdate(
   workspaceId: string,
   parentStreamId: string,
@@ -1445,15 +1148,6 @@ export async function optimisticReplyCountUpdate(
   }))
 }
 
-/**
- * Swap the threadId on an anchor item without touching replyCount.
- *
- * Used when promoting a draft thread: the initial optimistic update set the
- * threadId to the draft panel ID (and incremented replyCount by 1) so the UI
- * surfaced the pending reply immediately. Once the real thread stream is
- * created, we swap the threadId to the server-assigned one so navigation
- * targets the real thread.
- */
 export async function setParentThreadId(
   workspaceId: string,
   parentStreamId: string,
@@ -1464,18 +1158,6 @@ export async function setParentThreadId(
   await updateEventByAnchor(workspaceId, parentStreamId, anchorId, (p) => ({ ...p, threadId }), database)
 }
 
-// ============================================================================
-// Socket event handlers — write exclusively to IndexedDB
-// ============================================================================
-
-/**
- * Register stream-level socket event handlers that write to IndexedDB only.
- * Returns a cleanup function that unregisters all handlers.
- *
- * The workspace bootstrap cache (TanStack Query) is still updated for
- * lastMessagePreview on message:created — this is a transitional coupling
- * that will be removed in Phase 3 when workspace data moves to IDB.
- */
 function contentHasSharedMessage(contentJson: unknown): boolean {
   if (!contentJson || typeof contentJson !== "object") return false
   const node = contentJson as { type?: unknown; content?: unknown[] }
@@ -1488,45 +1170,25 @@ function contentHasSharedMessage(contentJson: unknown): boolean {
   return false
 }
 
-/** Plaintext content carried by an optimistic (self-sent) event payload, if present. */
 function readPlaintextContent(
   payload: unknown
 ): { contentMarkdown: string; contentJson: JSONContent; attachmentRefs: AttachmentRef[] } | null {
   const p = payload as { contentMarkdown?: unknown; contentJson?: unknown; attachmentRefs?: unknown } | undefined
   if (!p || typeof p.contentMarkdown !== "string" || !p.contentJson) return null
-  // The optimistic row carries the sealed attachmentRefs (key/iv/filename) so
-  // the seed below can render the sender's own E2E attachments without waiting
-  // for a decrypt that the seed itself would suppress.
   const attachmentRefs = Array.isArray(p.attachmentRefs) ? (p.attachmentRefs as AttachmentRef[]) : []
   return { contentMarkdown: p.contentMarkdown, contentJson: p.contentJson as JSONContent, attachmentRefs }
 }
 
-/** Whether a server event payload is E2E-sealed (ciphertext + envelope on the wire). */
 function isEncryptedPayload(payload: unknown): boolean {
   const p = payload as { ciphertext?: unknown; envelope?: unknown } | undefined
   return !!p && typeof p.ciphertext === "string" && !!p.envelope
 }
 
-/**
- * The scope a stream's context rows are filed under: the stream itself plus its
- * effective root, so a thread's artifacts still surface in the root's tree feed
- * (INV-62). Falls back to the stream as its own root when its row isn't cached.
- */
 async function resolveContextScope(workspaceId: string, streamId: string): Promise<ContextRowsContext> {
   const stream = await db.streams.get([workspaceId, streamId])
   return { workspaceId, streamId, rootStreamId: stream?.rootStreamId ?? streamId }
 }
 
-/**
- * Maintain the local "In this stream" rows for an event the client just applied.
- * Derived rows are `_status: "pending"` until the read endpoint seeds the
- * server's copy over the same `key`, so the panel shows an artifact the instant
- * its message lands — offline included — without a duplicate on reconcile.
- *
- * E2E events are skipped: their payload is ciphertext at rest, the server
- * projects no rows for a sealed stream, and the panel derives that view from
- * decrypted content instead.
- */
 async function applyContextRowsForEvent(
   workspaceId: string,
   streamId: string,
@@ -1546,13 +1208,6 @@ async function applyContextRowsForEvent(
   await putLocalContextRows(rows)
 }
 
-/**
- * The `message_created` events a `memos:captured` payload cites, by message id.
- * A memo row is anchored on its source messages, not on the capture broadcast
- * (extraction is debounced, so capture time lands minutes after the landmark) —
- * `indexCapturedMemos` resolves the same way, and the two must agree or they
- * write different identity keys. Empty for every other event type.
- */
 async function resolveMemoSourceEvents(
   workspaceId: string,
   streamId: string,
@@ -1574,46 +1229,8 @@ async function resolveMemoSourceEvents(
 }
 
 export interface StreamSocketHandlerOptions {
-  /**
-   * Called after a live event was written whose sequence leaves a hole behind
-   * the previously-latest persisted event — i.e. events were missed while this
-   * client wasn't receiving (zombie socket, server bounce, a catch-up fetch
-   * that raced live delivery). `afterSequence` is the pre-write latest, so a
-   * `bootstrap?after=` fetch from it closes the hole (INV-53: overlap is safe,
-   * gaps are not). When both sides carry a `broadcastSequence` the check is
-   * exact (INV-61: the broadcast chain is dense for every viewer). Only the
-   * transitional global-sequence fallback can report a gap that turns out to
-   * be empty — the backfill is idempotent and self-quiets.
-   */
   onSequenceGap?: (gap: { streamId: string; afterSequence: string }) => void
-  /**
-   * The engine's live write batch. The handlers' stream-scoped transactions run
-   * through it, so a background stream's events commit together once per window
-   * while an on-screen stream's still commit one by one as they arrive. Absent
-   * → every write runs in its own transaction.
-   */
   liveWrites?: LiveCommitBatch
-}
-
-/**
- * Pre-write tail-gap check: returns the catch-up cursor (latest persisted
- * global sequence) when the incoming event skips past the persisted tail,
- * null when contiguous, older-than-tail, or there is nothing to gap against.
- *
- * The comparison runs on the dense broadcast chain when both sides are
- * stamped — exact, no false positives from other viewers' command events.
- * Unstamped events (own command echoes, pre-INV-61 caches) fall back to the
- * conservative global-sequence heuristic.
- */
-export function detectSequenceGap(
-  tail: PersistedTail,
-  incoming: Pick<StreamEvent, "sequence" | "broadcastSequence">
-): string | null {
-  if (tail.latestSequence === null) return null
-  if (incoming.broadcastSequence != null && tail.latestBroadcastSequence != null) {
-    return Number(incoming.broadcastSequence) > Number(tail.latestBroadcastSequence) + 1 ? tail.latestSequence : null
-  }
-  return sequenceToNum(incoming.sequence) > sequenceToNum(tail.latestSequence) + 1 ? tail.latestSequence : null
 }
 
 type SequenceGapListener = NonNullable<StreamSocketHandlerOptions["onSequenceGap"]>
@@ -1626,8 +1243,6 @@ function bindStreamSocketHandlers(
   sequenceGapListeners: ReadonlySet<SequenceGapListener>,
   getLiveWrites: () => LiveCommitBatch | undefined
 ): () => void {
-  // Registrants join and leave a shared binding, so the listener set is read at
-  // dispatch time, never captured at bind time.
   const wantsSequenceGap = () => sequenceGapListeners.size > 0
   const notifySequenceGap = (gap: { streamId: string; afterSequence: string }) => {
     for (const listener of [...sequenceGapListeners]) listener(gap)
@@ -1641,11 +1256,6 @@ function bindStreamSocketHandlers(
   const handleMessageCreated = async (payload: MessageEventPayload) => {
     const stopApply = getPerfCapture().time("stream.eventApply")
     try {
-      // E2E payloads stay as ciphertext + envelope at rest; decryption runs on
-      // demand in the render path. The wire `contentMarkdown` / `contentJson`
-      // for E2E messages is the backend placeholder, so the sidebar preview
-      // write below is a placeholder-by-placeholder substitution — the sidebar
-      // surfaces it as the sentinel via `stream.e2eEnabled`.
       const newEvent = payload.event
       const newPayload = newEvent.payload as {
         contentJson: unknown
@@ -1653,33 +1263,21 @@ function bindStreamSocketHandlers(
       }
       const now = Date.now()
 
-      // When this is the echo of a message we sent, the optimistic row still holds
-      // the plaintext we just encrypted. Capture it so we can seed the decrypt
-      // cache for the server event id below — otherwise the encrypted server event
-      // would flash "decrypting" as the optimistic row is swapped for the sent row.
       let optimisticPlaintext: {
         contentMarkdown: string
         contentJson: JSONContent
         attachmentRefs: AttachmentRef[]
       } | null = null
 
-      // Set when this event's sequence reveals missed events behind it; reported
-      // after the transaction commits so the backfill never runs inside it.
       let gapAfterSequence: string | null = null
 
       getPerfCapture().count("stream.idbTransaction")
-      // Read after the transaction only: the `return` it drives stays inside the
-      // callback, so the write path's control flow is unchanged.
       let alreadyPersisted = false
       const stopEventTx = getPerfCapture().time("stream.eventTx")
       try {
         await persist([db.events, db.pendingMessages, db.slots], async () => {
-          // A failed batch re-runs this body alone; start from a clean slate.
           alreadyPersisted = false
           gapAfterSequence = null
-          // Merge the carrier's slots in the same transaction as the event. A
-          // map-less carrier is a no-op; the merge is idempotent so it runs even
-          // when the event already exists (heals a pre-slots row on replay).
           await writeSlotCarrier({
             database: db,
             workspaceId,
@@ -1695,32 +1293,18 @@ function bindStreamSocketHandlers(
             return
           }
 
-          // Tail-gap check must read the latest BEFORE this write advances it.
           if (wantsSequenceGap()) {
             gapAfterSequence = detectSequenceGap(await getPersistedTail(workspaceId, streamId), newEvent)
           }
 
-          // Read the optimistic row (keyed by the client id the server echoes back)
-          // BEFORE writing the real event, so we can carry forward state the server
-          // event doesn't itself carry.
           let carriedConversationId: string | undefined
           let optimistic: CachedEvent | undefined
           if (newPayload.clientMessageId) {
             optimistic = await db.events.get([workspaceId, newPayload.clientMessageId])
             optimisticPlaintext = readPlaintextContent(optimistic?.payload)
-            // A board reply tags its optimistic event with the conversation it
-            // attaches to; the server `message:created` does NOT carry that (the
-            // conversation aggregate rides a separate `conversation:updated`). Carry
-            // it onto the real event so the board card keeps showing the reply in the
-            // window between this swap and the aggregate update — otherwise the row
-            // would blink out (its id isn't in `conversation.messageIds` yet, and the
-            // optimistic copy is about to be deleted). Read-side only; ignored by the
-            // timeline. See `useBoardCardMessages`.
             carriedConversationId = (optimistic?.payload as { conversationId?: string } | undefined)?.conversationId
           }
 
-          // Add the real event BEFORE deleting the optimistic one so that
-          // Dexie live-query observers never see a frame with neither event.
           const eventToStore = carriedConversationId
             ? {
                 ...newEvent,
@@ -1770,18 +1354,11 @@ function bindStreamSocketHandlers(
         stopContextRows()
       }
 
-      // Seed the decrypt cache so the encrypted server event renders its content
-      // immediately. Only meaningful for E2E events (the wire payload carries a
-      // ciphertext); for plaintext sends the render path ignores the cache.
       if (optimisticPlaintext && isEncryptedPayload(newEvent.payload)) {
         seedDecryption(newEvent.id, optimisticPlaintext)
       }
 
       if (!(payload.slots || payload.sharedMessages) && contentHasSharedMessage(newPayload.contentJson)) {
-        // Deploy skew (D-Fallback): a share-bearing event with NEITHER map —
-        // pre-hydration outbox rows / old backends — refetch so the pointer still
-        // hydrates (the bootstrap apply repopulates db.slots). A legacy map is
-        // data, not map-less, so it never lands here.
         await queryClient.invalidateQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId) })
         await queryClient.invalidateQueries({ queryKey: streamKeys.events(workspaceId, streamId) })
       }
@@ -1790,11 +1367,6 @@ function bindStreamSocketHandlers(
     }
   }
 
-  /**
-   * A memo's card content changed. The server sends this only to streams whose
-   * room may see the memo, and only for a real edit — it is the one thing that
-   * may redraw a card, since nothing here loads late.
-   */
   const handleMemoUpdated = async (payload: {
     workspaceId: string
     streamId: string
@@ -1803,8 +1375,6 @@ function bindStreamSocketHandlers(
   }) => {
     await updateMemoEmbedSummary(workspaceId, streamId, payload.summary)
     await queryClient.invalidateQueries({ queryKey: streamKeys.events(workspaceId, streamId) })
-    // Label pages render from their own query, not db.events, and the backend
-    // resolves their summaries fresh at read — an invalidation IS the repaint.
     await queryClient.invalidateQueries({
       predicate: (q) => q.queryKey[0] === "labels" && q.queryKey[1] === workspaceId && q.queryKey[3] === "messages",
     })
@@ -1818,7 +1388,6 @@ function bindStreamSocketHandlers(
       contentMarkdown: string
       memoEmbeds?: MemoEmbedSummary[]
     }
-    // An edit re-records the message's references server-side.
     refreshUnsharedReferencesIf(queryClient, workspaceId, (r) => r.messageId === editPayload.messageId)
 
     const now = Date.now()
@@ -1827,14 +1396,6 @@ function bindStreamSocketHandlers(
         ...p,
         contentJson: editPayload.contentJson,
         contentMarkdown: editPayload.contentMarkdown,
-        // The edit payload's array decides WHICH memos have cards (always
-        // carried, empty included, so a removed reference loses its card).
-        // Per memo, though, a `memo:updated` patch may have landed while this
-        // edit event was in flight carrying the pre-update summary — the
-        // strictly newer one wins so the card never repaints backwards.
-        // `card_version` orders absolutely; ms `updatedAt` (which can tie on
-        // two same-millisecond edits) is the fallback for summaries stored
-        // before the version shipped.
         memoEmbeds: (editPayload.memoEmbeds ?? []).map((entry) => {
           const prior = (p.memoEmbeds as MemoEmbedSummary[] | undefined)?.find((x) => x.memoId === entry.memoId)
           if (!prior) return entry
@@ -1848,19 +1409,11 @@ function bindStreamSocketHandlers(
       }))
       await writeSlotCarrier({ database: db, workspaceId, streamId, carrier: payload, mode: "merge", cachedAt: now })
     })
-    // Mirror onto the backfill store so an expanded card's server-fetched row
-    // takes the edit too (no-op when the message isn't cached there).
     await patchConversationMessage(workspaceId, editPayload.messageId, {
       contentMarkdown: editPayload.contentMarkdown,
       editedAt: editEvent.createdAt,
     })
 
-    // Replace, not patch: an edit can drop a link the message used to carry, so
-    // the message's rows are rebuilt from the now-updated event (which still
-    // holds the attachments the edit payload doesn't carry). Only when a rebuild
-    // source exists — `db.events` holds a window, not the whole history, and
-    // deleting without rebuilding would drop the seeded server rows of an older
-    // message with nothing to write back.
     const editedEvent = await db.events
       .where("[workspaceId+streamId+eventType]")
       .equals([workspaceId, streamId, "message_created"])
@@ -1871,7 +1424,6 @@ function bindStreamSocketHandlers(
     }
 
     if (!(payload.slots || payload.sharedMessages) && contentHasSharedMessage(editPayload.contentJson)) {
-      // Deploy-skew fallback — see handleMessageCreated.
       await queryClient.invalidateQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId) })
       await queryClient.invalidateQueries({ queryKey: streamKeys.events(workspaceId, streamId) })
     }
@@ -1884,12 +1436,8 @@ function bindStreamSocketHandlers(
     }))
     await patchConversationMessage(workspaceId, payload.messageId, { deletedAt: payload.deletedAt })
 
-    // A deleted message holds no context rows — the server drops them in the
-    // delete transaction with no separate event.
     await deleteContextRowsForMessage(workspaceId, payload.messageId)
 
-    // Fix A2: the delete transaction marks the message's activity rows read
-    // server-side with no counter event, so drop the held rows here to match.
     commitCounterMutation(queryClient, workspaceId, (s) => dropMessageActivities(s, payload.messageId))
   }
 
@@ -1900,24 +1448,12 @@ function bindStreamSocketHandlers(
     await db.transaction("rw", [db.events, db.streams, db.slots], async () => {
       if (payload.sourceStreamId === streamId) {
         await db.events.bulkDelete(payload.removedEventIds.map((id) => [workspaceId, id]))
-        // Append the source tombstone after the deletes so the timeline
-        // shows a "moved 3 messages → thread" trace where the messages
-        // used to be. The event was assigned a fresh sequence in the
-        // source stream so it sorts naturally at the bottom of the
-        // post-move state.
         await db.events.put({
           ...payload.sourceTombstoneEvent,
           workspaceId,
           _sequenceNum: sequenceToNum(payload.sourceTombstoneEvent.sequence),
           _cachedAt: now,
         })
-        // SET replyCount + threadSummary directly from the payload (not
-        // additive) so the patch is idempotent against the sibling
-        // `thread:updated` event — they carry the same authoritative
-        // values, and whichever arrives second just overwrites with the
-        // identical result. This makes `messages:moved` self-sufficient:
-        // the thread card surfaces with the right count even if
-        // `thread:updated` is delayed or lost.
         await updateMessageEvent(workspaceId, streamId, payload.targetMessageId, (p) => ({
           ...p,
           threadId: payload.thread.id,
@@ -1936,11 +1472,6 @@ function bindStreamSocketHandlers(
             _cachedAt: now,
           }))
         )
-        // B3: the moved messages' pointer cards would skeleton in the
-        // destination panel (cross-stream sources aren't in the local event
-        // cache and this path has no D-Fallback) — merge the move's carrier
-        // under the destination stream. Merge, not replace: the tombstone/
-        // append semantics preserve the destination's existing rows.
         await writeSlotCarrier({ database: db, workspaceId, streamId, carrier: payload, mode: "merge", cachedAt: now })
       }
 
@@ -1949,10 +1480,6 @@ function bindStreamSocketHandlers(
       await db.streams.put({ ...thread, _cachedAt: now })
     })
 
-    // Re-home the moved messages' context rows onto the thread. Gated on the
-    // SOURCE (like the activity rehome below): the destination of a move is
-    // usually a freshly created thread with no subscription and therefore no
-    // registered handlers, so a destination gate would never fire.
     if (payload.sourceStreamId === streamId) {
       await reparentContextRows(
         workspaceId,
@@ -1977,12 +1504,6 @@ function bindStreamSocketHandlers(
       }
     })
 
-    // Re-home held activity rows from the source stream to the destination (D4):
-    // the server UPDATEs user_activity.stream_id on a move with no counter event.
-    // This handler fires once per subscribed stream (source AND destination), so
-    // gate on the source to apply the workspace-wide rehome exactly once. Fix A1:
-    // the same gate SETs the source's latest ordinal to its post-move count so
-    // the phantom unread from vacated `message_created` rows heals.
     if (payload.sourceStreamId === streamId) {
       commitCounterMutation(queryClient, workspaceId, (s) =>
         rehomeActivities(s, payload.sourceStreamId, payload.destinationStreamId, payload.movedMessageIds)
@@ -2003,9 +1524,6 @@ function bindStreamSocketHandlers(
   const handleReactionRemoved = async (payload: ReactionPayload) => {
     await applyReactionEvent(workspaceId, { ...payload, streamId }, "removed")
 
-    // Drop the held activity row this reaction produced (D4): the server deleted
-    // the user_activity row without a counter event, so the derived activity/
-    // mention counts fall to match the feed without a separate emit.
     commitCounterMutation(queryClient, workspaceId, (s) =>
       dropReactionActivity(s, { messageId: payload.messageId, actorId: payload.userId, emoji: payload.emoji })
     )
@@ -2014,11 +1532,6 @@ function bindStreamSocketHandlers(
   const handleStreamCreated = async (payload: StreamCreatedPayload) => {
     if ((payload.stream.parentStreamId ?? payload.streamId) !== streamId) return
     const stream = payload.stream
-    // An aside is anchored like a thread but is never the anchor's thread:
-    // writing `threadId` would hijack the thread affordance, and its stream row
-    // reaches the creator's cache through the workspace layer (read-side
-    // listing filters keep it out of the sidebar). Its only timeline trace is
-    // the `aside:anchored` row.
     if (stream.type === StreamTypes.ASIDE) return
     const anchorId = stream.parentAnchorId
     if (!anchorId) return
@@ -2046,23 +1559,13 @@ function bindStreamSocketHandlers(
     })
   }
 
-  // Live thread reply-stat patch for EVERY anchor kind. Heals the anchored row
-  // (message or card) by canonical id. Payloads carry ABSOLUTE counts, so this
-  // is idempotent last-write-wins (no double-increment, no flicker).
   const handleThreadUpdated = async (payload: ThreadUpdatedPayload) => {
-    // Heal only the fields the patch carries: the edit path omits replyCount
-    // (summary-only refresh) so it can't overwrite a concurrent create/delete's
-    // authoritative count.
     await updateEventByAnchor(workspaceId, streamId, payload.anchorId, (p) => ({
       ...p,
       ...(payload.replyCount !== undefined ? { replyCount: payload.replyCount } : {}),
       ...(payload.threadSummary !== undefined ? { threadSummary: payload.threadSummary } : {}),
       threadId: payload.threadId,
     }))
-    // Also keep the thread's OWN streams row fresh — `replyCount`/`lastReplyAt`
-    // there feed the sidebar/quick-switcher thread rows (stream-context-row), and
-    // no other handler patches them between bootstraps. No-ops when the thread row
-    // isn't cached (never opened).
     const streamPatch: { replyCount?: number; lastReplyAt?: string | null } = {}
     if (payload.replyCount !== undefined) streamPatch.replyCount = payload.replyCount
     if (payload.threadSummary !== undefined) streamPatch.lastReplyAt = payload.threadSummary?.lastReplyAt ?? null
@@ -2085,21 +1588,14 @@ function bindStreamSocketHandlers(
       _sequenceNum: sequenceToNum(payload.event.sequence),
       _cachedAt: Date.now(),
     }
-    // Set when this event's sequence reveals missed events behind it; reported
-    // after the transaction commits so the backfill never runs inside it.
     let gapAfterSequence: string | null = null
-    // Same transactional shape as handleMessageCreated: dedupe, gap-read, and
-    // put must be atomic, or a concurrent append can land between the gap read
-    // and this write and make the cursor lie in either direction.
     const capture = getPerfCapture()
     capture.count("stream.appendStarted")
     const stop = capture.time("stream.appendTx")
     await persist([db.events, db.pendingOperations], async () => {
-      // A failed batch re-runs this body alone; start from a clean slate.
       gapAfterSequence = null
       const existing = await db.events.get([workspaceId, payload.event.id])
       if (existing) return
-      // Tail-gap check must read the latest BEFORE this write advances it.
       if (wantsSequenceGap()) {
         gapAfterSequence = detectSequenceGap(await getPersistedTail(workspaceId, streamId), payload.event)
       }
@@ -2135,8 +1631,6 @@ function bindStreamSocketHandlers(
       notifySequenceGap({ streamId, afterSequence: gapAfterSequence })
     }
 
-    // The appended rows that carry context artifacts: `memos:captured` names each
-    // memo and its source messages (INV-69), `doc:created` the doc it hosts here.
     if (payload.event.eventType === "memos:captured" || payload.event.eventType === "doc:created") {
       await applyContextRowsForEvent(workspaceId, streamId, cachedEvent)
     }
@@ -2155,15 +1649,6 @@ function bindStreamSocketHandlers(
     }
   }
 
-  // Call started/ended append to the timeline like any broadcast/patch event
-  // (call_started is the slotted card; call_ended is the patch carrying the end
-  // summary). The stream:call_started/ended events also update the active-calls
-  // store, but that runs in workspace-sync (which owns the store from the
-  // workspace/user-room fan-out that reaches the sidebar); here we only append
-  // the row so the card renders in the timeline.
-  //
-  // call:participants_changed is stream-scoped and carries NO timeline row — it
-  // only refreshes the live card's roster in the active-calls store.
   const handleCallParticipantsChanged = (payload: {
     workspaceId: string
     streamId: string
@@ -2179,30 +1664,18 @@ function bindStreamSocketHandlers(
     })
   }
 
-  // Delegation events append to the timeline like any broadcast/patch event,
-  // and additionally refresh the authoritative list behind the "In this
-  // stream" panel (statuses live in these patches, so the list query is the
-  // only view that stays correct outside the loaded window). Invalidation
-  // refetches only while the panel has the query mounted; otherwise it just
-  // marks stale.
   const handleDelegationEvent = async (payload: Parameters<typeof handleAppendEvent>[0]) => {
     await handleAppendEvent(payload)
     await queryClient.invalidateQueries({ queryKey: delegationKeys.stream(workspaceId, streamId) })
     await queryClient.invalidateQueries({ queryKey: agentOutcomeKeys.all })
   }
 
-  // The card renders from the `subagent:created` payload plus the in-window
-  // status patches, so the append IS the update. The two authoritative reads
-  // that can't see this window — the outcomes board, and the run a deep-linked
-  // thread falls back to — are invalidated alongside it (INV-53).
   const handleSubagentEvent = async (payload: Parameters<typeof handleAppendEvent>[0]) => {
     await handleAppendEvent(payload)
     await queryClient.invalidateQueries({ queryKey: subagentKeys.all })
     await queryClient.invalidateQueries({ queryKey: agentOutcomeKeys.all })
   }
 
-  // Follow-ups have no `fired`/`failed` event, so these two are the only live
-  // signals the outcomes read gets — schedule and cancel.
   const handleFollowUpEvent = async (payload: Parameters<typeof handleAppendEvent>[0]) => {
     await handleAppendEvent(payload)
     await queryClient.invalidateQueries({ queryKey: agentOutcomeKeys.all })
@@ -2218,21 +1691,14 @@ function bindStreamSocketHandlers(
     }))
   }
 
-  /**
-   * A pointer-referenced source message in another stream changed (edit/
-   * delete/move). The payload carries the re-hydrated entry — merge it into the
-   * slot store so the pointer card updates in place, no refetch.
-   */
   const handlePointerInvalidated = async (payload: {
     workspaceId: string
     targetStreamId: string
     sourceMessageId: string
     slots?: SlotMap
-    /** TEMPORARY legacy bare-key map (D8 removal). */
     sharedMessages?: Record<string, SharedMessageSlot>
   }) => {
     if (payload.targetStreamId !== streamId) return
-    // A grant from the author's other device arrives only as this invalidation.
     refreshUnsharedReferencesIf(queryClient, workspaceId, (r) => r.sourceMessageId === payload.sourceMessageId)
     if (payload.slots || payload.sharedMessages) {
       await writeSlotCarrier({
@@ -2245,35 +1711,16 @@ function bindStreamSocketHandlers(
       })
       return
     }
-    // Deploy-skew fallback — see handleMessageCreated.
     await queryClient.invalidateQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId) })
     await queryClient.invalidateQueries({ queryKey: streamKeys.events(workspaceId, streamId) })
   }
 
-  // Bot runtime presence updates fan out to every stream room the bot is a
-  // member of. Patch the cached bootstrap so any open scratchpad showing the
-  // status strip re-renders without a refetch.
-  //
-  // `lastSeenAt` is intentionally excluded from the equality check — Pi runtimes
-  // touch presence on every poll/step (multiple times per second during active
-  // sessions), but the UI only renders `status`, `statusText`, and
-  // `displayName`. Including `lastSeenAt` here forced the bootstrap cache to
-  // patch on every heartbeat, which cascaded into a full StreamContent
-  // re-render (and the heavy composer subtree with it) and made typing on
-  // mobile feel laggy whenever a bot was active.
   const handleBotRuntimePresence = (payload: {
     workspaceId: string
     streamId: string
     botId: string
     presence: BotRuntimePresenceSummary | null
   }) => {
-    // The stream's effective command set follows runtime liveness: a runtime
-    // coming online adds its session-control commands (/stop, /model…),
-    // one going away removes them. `commands` was computed server-side at
-    // bootstrap time, so on a liveness edge refresh it — otherwise a scratchpad
-    // opened before its agent connected keeps an empty slash menu until the
-    // next full bootstrap. Available↔busy flips (every turn) don't change the
-    // set and must not trigger refetches.
     let commandsAffected = false
     queryClient.setQueryData<CachedStreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId), (old) => {
       if (!old) return old
@@ -2305,18 +1752,10 @@ function bindStreamSocketHandlers(
       queryClient.setQueryData<CachedStreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId), (old) =>
         old ? { ...old, commands } : old
       )
-      // Composers off the bootstrap path (the conversation panel, board cards)
-      // read the fetched query, not the bootstrap — write both or a runtime
-      // coming online never reaches the palette there.
       queryClient.setQueryData(commandKeys.forStream(workspaceId, streamId), commands)
-    } catch {
-      // Best-effort freshness — the next bootstrap converges the command set.
-    }
+    } catch {}
   }
 
-  // Handlers stamp this workspace's id onto every row they write, and a copied
-  // stream shares its id across workspaces, so another workspace's payload must
-  // never reach them.
   const cleanups: Array<() => void> = []
   const on = <P extends { workspaceId: string }>(event: string, handler: (payload: P) => unknown) => {
     const guarded = (payload: P) => (payload.workspaceId === workspaceId ? handler(payload) : undefined)
@@ -2333,9 +1772,6 @@ function bindStreamSocketHandlers(
       )
     )
   }
-  // A handler writing this stream's rows outside `persist` first lets its
-  // deferred writes land, or an edit, reaction or move would miss a message
-  // still waiting in the window.
   const afterDeferredWrites =
     <P>(handler: (payload: P) => Promise<void>) =>
     (payload: P): Promise<void> => {
@@ -2375,10 +1811,6 @@ function bindStreamSocketHandlers(
   onStream("stream:delegation_status_changed", handleDelegationEvent)
   onStream("stream:subagent_created", handleSubagentEvent)
   onStream("stream:subagent_status_changed", handleSubagentEvent)
-  // Bot-access request/resolution rows append to the timeline like any other
-  // broadcast/patch event; there is no list hook behind them (the card renders
-  // from the payload snapshot + the in-window status patch), so a plain append
-  // is all that's needed.
   onStream("stream:bot_access_requested", handleAppendEvent)
   onStream("stream:bot_access_status_changed", handleAppendEvent)
   onStream("stream:decision_requested", handleAppendEvent)
@@ -2404,16 +1836,9 @@ interface StreamRegistrationEntry {
   cleanup: () => void
   sequenceGapListeners: Set<SequenceGapListener>
   signature: { workspaceId: string; queryClient: QueryClient }
-  /** Outside the signature: a registrant without a batch (a draft panel's
-   *  hook mounted before the engine) shares the binding, and the first batch
-   *  any registrant brings serves it. */
   liveWrites: LiveCommitBatch | undefined
 }
 
-// INV-9 exception: the whole point is one handler set shared by every
-// registrant for a key, so the registry cannot live in a component or an
-// engine instance — either would be per-registrant. Keyed by event source in a
-// WeakMap so a dead gate or socket takes its entries with it.
 const streamRegistrations = new WeakMap<SyncEventSource, Map<string, StreamRegistrationEntry>>()
 
 type StreamEventRoute = (payload: { workspaceId: string; streamId: string }) => unknown
@@ -2423,9 +1848,6 @@ interface StreamEventRouter {
   routes: Map<string, StreamEventRoute>
 }
 
-// Same INV-9 exception as `streamRegistrations`: one listener per (source, event) routes by `streamId`, so an event
-// costs one handler call however many streams are registered. Per-stream listeners each ran and returned early,
-// which under agent load meant ~13 calls per `bot_runtime:presence` frame.
 const streamEventRouters = new WeakMap<SyncEventSource, Map<string, StreamEventRouter>>()
 
 function routeStreamEvent(
@@ -2478,13 +1900,6 @@ function describeSignatureConflicts(
   return conflicts
 }
 
-/**
- * Registers the stream handler set, sharing one binding per
- * `(eventSource, streamId)`. The open stream is registered twice — once per
- * membership by the SyncEngine, once by `useStreamSocket` — through the same
- * event gate, so without sharing every handler runs twice for every event on
- * that stream.
- */
 export function registerStreamSocketHandlers(
   socket: SyncEventSource,
   workspaceId: string,
@@ -2493,8 +1908,6 @@ export function registerStreamSocketHandlers(
   options?: StreamSocketHandlerOptions
 ): () => void {
   const onSequenceGap = options?.onSequenceGap
-  // A fresh wrapper per registration: two registrants may pass the same
-  // function reference, and a release must remove only its own listener.
   const listener: SequenceGapListener | null = onSequenceGap ? (gap) => onSequenceGap(gap) : null
 
   const signature = { workspaceId, queryClient }
@@ -2539,8 +1952,6 @@ export function registerStreamSocketHandlers(
   }
 
   const held = entry
-  // React StrictMode runs an effect's teardown twice; a second decrement would
-  // unbind a stream another holder is still using.
   let released = false
   return () => {
     if (released) return

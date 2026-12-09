@@ -15,7 +15,7 @@ import {
   MAX_BOARD_SCOPE_STREAMS,
   MAX_BOARD_SCOPE_LABELS,
 } from "@threahq/types"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 
 const listConversationsSchema = z.object({
@@ -23,8 +23,6 @@ const listConversationsSchema = z.object({
   limit: z.coerce.number().min(1).max(100).optional(),
 })
 
-/** Comma-separated id list, capped so a hand-built URL can't splice an
- *  unbounded ANY() array into the feed query (INV-11 on the empty case). */
 function csvIdListSchema(max: number, noun: string) {
   return z
     .string()
@@ -35,8 +33,6 @@ function csvIdListSchema(max: number, noun: string) {
     })
 }
 
-// Root-stream TYPE list (comma-separated). Fails loudly (INV-11) on a type
-// outside the board's root grains rather than silently matching nothing.
 const csvTypeListSchema = z
   .string()
   .min(1)
@@ -45,16 +41,7 @@ const csvTypeListSchema = z
     message: `types must be a comma-separated subset of: ${BOARD_SCOPE_STREAM_TYPES.join(", ")}`,
   })
 
-// The board feed adds keyset pagination (`cursor` is an opaque `"<iso>|<id>"`
-// minted by a prior page's `nextCursor`), a structural `lens` filter, and the
-// include/exclude filter axes: `streams` scope + `excludeStreams` veto (the repo
-// matches scope by effective root, veto by anchor-or-root), `types` +
-// `excludeTypes` (root-stream grains), and `labels` + `excludeLabels` (the
-// viewer's own label assignments on the anchor/root stream).
 const listWorkspaceConversationsSchema = listConversationsSchema.extend({
-  // A retired lens degrades to "no lens condition" instead of a 400: the
-  // frontend deploys before the backend and SW-cached bundles linger, so old
-  // bundles still send retired values and must get the board, not an error.
   lens: z
     .string()
     .optional()
@@ -69,10 +56,6 @@ const listWorkspaceConversationsSchema = listConversationsSchema.extend({
   excludeTypes: csvTypeListSchema.optional(),
   labels: csvIdListSchema(MAX_BOARD_SCOPE_LABELS, "labels").optional(),
   excludeLabels: csvIdListSchema(MAX_BOARD_SCOPE_LABELS, "excludeLabels").optional(),
-  // `?archived=true` opts into archived cards; absent = the board's default
-  // (hide archived), which the service reads as `?? false`. Kept
-  // undefined-when-absent (not coerced to `false`) so the options object stays
-  // uniform with the other optional axes.
   archived: z
     .enum(["true", "false"])
     .optional()
@@ -80,8 +63,6 @@ const listWorkspaceConversationsSchema = listConversationsSchema.extend({
   cursor: z.string().min(1).optional(),
 })
 
-// Parse the opaque cursor, failing loudly (INV-11/32) on a malformed value
-// rather than silently restarting at page 1.
 function decodeBoardCursor(cursor: string | undefined): { lastActivityAt: string; id: string } | undefined {
   if (!cursor) return undefined
   const sep = cursor.indexOf("|")
@@ -107,10 +88,6 @@ const splitThreadSchema = z.object({
   threadStreamId: z.string().min(1),
 })
 
-// Batch reassignment of hand-picked messages to another conversation. A present
-// `targetConversationId` reassigns into that existing conversation; absent/null
-// mints a new one (the "split into its own topic" gesture). Capped at 100, like
-// the message-move flow, so a hand-built request can't splice an unbounded set.
 const reassignMessagesSchema = z.object({
   streamId: z.string().min(1),
   messageIds: z.array(z.string().min(1)).min(1).max(100),
@@ -121,9 +98,6 @@ const proposeSplitParamsSchema = z.object({
   conversationId: z.string().min(1),
 })
 
-// Apply a user-confirmed AI split: ≥2 groups partitioning the conversation's
-// messages. `groups[0]` is kept in the source (re-titled); the rest are minted.
-// Every message id appears in exactly one group; total capped like the move flow.
 const applySplitParamsSchema = z.object({
   conversationId: z.string().min(1),
 })
@@ -166,8 +140,6 @@ const regenerateConversationParamsSchema = z
   .strict()
 const regenerateConversationBodySchema = z.object({}).strict()
 
-// Status is restricted to the two the user can set — reopen (`active`) or resolve
-// (`resolved`). `stalled` is a derived/LLM lifecycle state, never user-assignable.
 const updateConversationBodySchema = z
   .object({
     topicSummary: z.string().trim().min(1).max(MAX_CONVERSATION_TOPIC_LENGTH).optional(),
@@ -194,10 +166,6 @@ export function createConversationHandlers({
   streamService,
 }: Dependencies) {
   return {
-    /**
-     * Cross-stream board feed. Access is enforced inside the query (INV-62), so
-     * there's no single stream to validate here — unlike {@link listByStream}.
-     */
     async listByWorkspace(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -227,7 +195,6 @@ export function createConversationHandlers({
 
       const query = validateRequest(listConversationsSchema, req.query)
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
       const conversations = await conversationService.listByStream(workspaceId, streamId, query)
@@ -244,7 +211,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       setAuditSubjects(res, [
@@ -264,7 +230,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const messages = await conversationService.getMessages(workspaceId, conversationId)
@@ -275,11 +240,6 @@ export function createConversationHandlers({
       res.json({ messages })
     },
 
-    /**
-     * The board card's "N more" expand: the full conversation as enriched board
-     * post messages (attachments + link previews), so revealed middle messages
-     * read like the rest of the post.
-     */
     async getBoardMessages(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -290,7 +250,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const messages = await conversationService.getBoardMessages(workspaceId, conversationId)
@@ -301,13 +260,6 @@ export function createConversationHandlers({
       res.json({ messages })
     },
 
-    /**
-     * The board post for a single conversation — backs the conversation side
-     * panel (Mechanism B), which renders the same projection
-     * a board card does but reachable by id (a board-card expand or an /s/:id
-     * deep-link, where the board feed never seeded the post). Same access as
-     * {@link getBoardMessages}.
-     */
     async getBoardPost(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -318,7 +270,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const post = await conversationService.getBoardPostById(workspaceId, conversationId, userId)
@@ -332,11 +283,6 @@ export function createConversationHandlers({
       res.json({ post })
     },
 
-    /**
-     * User correction from the timeline conversation overlay: make
-     * `conversationId` the message's primary conversation. Applies the move
-     * and records it as boundary-extraction feedback.
-     */
     async reassignMessage(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -348,19 +294,12 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const result = await conversationService.reassignMessage({ workspaceId, conversationId, messageId, userId })
       res.json(result)
     },
 
-    /**
-     * "Keep here": the user confirms a provisionally-placed message belongs in
-     * this conversation. Same access posture as {@link reassignMessage} —
-     * workspace-scoped conversation lookup, then stream access resolved through
-     * the thread root (INV-62).
-     */
     async settleMessage(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -372,27 +311,18 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const result = await conversationService.settleMessage({ workspaceId, conversationId, messageId, userId })
       res.json(result)
     },
 
-    /**
-     * User correction from the timeline conversation overlay: reassign a set of
-     * selected messages to another conversation — an existing one
-     * (`targetConversationId`) or a freshly minted one (absent → the split
-     * gesture). Access gates on the source stream (the messages' home, and the
-     * mint's anchor); the service pins an existing target to that same stream.
-     */
     async reassignMessages(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
 
       const { streamId, messageIds, targetConversationId } = validateRequest(reassignMessagesSchema, req.body)
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
       const target = targetConversationId
@@ -409,12 +339,6 @@ export function createConversationHandlers({
       res.json(result)
     },
 
-    /**
-     * Ask the clustering model how a conversation should be split into smaller
-     * topics. Read-only — returns a proposal the client renders for confirmation;
-     * nothing is written until {@link applySplit}. A single-group proposal means
-     * "no split suggested". Access gates on the conversation's root stream (INV-62).
-     */
     async proposeSplit(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -426,7 +350,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       const stream = await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
       if (stream.type === StreamTypes.SCRATCHPAD) {
         throw new HttpError("Scratchpad conversations cannot be split", {
@@ -439,13 +362,6 @@ export function createConversationHandlers({
       res.json(proposal)
     },
 
-    /**
-     * Apply a user-confirmed split proposal: keep the first group in the source
-     * conversation (re-titled) and mint the rest as new titled conversations. The
-     * source stream is derived from the conversation itself (the mint anchor), so
-     * the body carries only the confirmed groups. Access gates on the conversation's
-     * root stream (INV-62), like {@link reassignMessage}.
-     */
     async applySplit(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -458,7 +374,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const result = await conversationService.applySplit({
@@ -471,12 +386,6 @@ export function createConversationHandlers({
       res.json(result)
     },
 
-    /**
-     * User edit of a conversation from the board card / panel: rename the topic
-     * and/or mark it resolved/reopened. Ungated (like reassign/read/unread — only
-     * the board *read* endpoints gate on the flag). Access via the conversation's
-     * root stream (INV-62).
-     */
     async updateConversation(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -489,7 +398,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const result = await conversationService.updateConversation({
@@ -515,13 +423,6 @@ export function createConversationHandlers({
       res.json(await conversationService.regenerateTitle({ workspaceId, conversationId, actorUserId: userId }))
     },
 
-    /**
-     * Split a soft thread out of its conversation into its own topic: move the
-     * thread's member messages (and any deeper sub-topics') to a freshly minted
-     * conversation anchored to the thread, recording each move as boundary
-     * feedback. Gated by the source conversation's single root (INV-62), matching
-     * {@link reassignMessage}.
-     */
     async splitThread(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -534,7 +435,6 @@ export function createConversationHandlers({
         return res.status(404).json({ error: "Conversation not found" })
       }
 
-      // validateStreamAccess handles public visibility + thread root membership
       await streamService.validateStreamAccess(conversation.streamId, workspaceId, userId)
 
       const result = await conversationService.splitThreadIntoConversation({
@@ -546,11 +446,6 @@ export function createConversationHandlers({
       res.json(result)
     },
 
-    /**
-     * Per-viewer board exclusions.
-     * Hide/unhide gate on the conversation's root-stream access (INV-62);
-     * mute/unmute on the target stream.
-     */
     async hideConversation(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -601,12 +496,6 @@ export function createConversationHandlers({
       res.json(await boardExclusionService.getExclusions(workspaceId, userId))
     },
 
-    /**
-     * Mark a conversation read through a message (inclusive). Applies a sparse
-     * read overlay across every stream the conversation spans; returns the
-     * per-stream absolute read-state snapshots. Access via the conversation's root
-     * stream (INV-62), matching the other conversation reads.
-     */
     async markRead(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
@@ -624,7 +513,6 @@ export function createConversationHandlers({
       res.json(result)
     },
 
-    /** Mark a conversation unread from a message (inclusive). Inverse of {@link markRead}. */
     async markUnread(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!

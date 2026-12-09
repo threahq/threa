@@ -29,7 +29,6 @@ function renderBody(contentMarkdown: string, attachments: AttachmentSummary[]) {
   )
 }
 
-/** Each paragraph as the lines a reader sees: text runs, and rows of images by name. */
 function bodyLines(container: HTMLElement) {
   return Array.from(container.querySelectorAll(".markdown-content > p")).map((p) =>
     Array.from(p.childNodes).flatMap((node): Array<string | { row: Array<string | null> }> => {

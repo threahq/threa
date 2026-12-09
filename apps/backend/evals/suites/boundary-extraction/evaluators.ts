@@ -1,22 +1,13 @@
-/**
- * Boundary Extraction Evaluators
- */
-
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { BoundaryExtractionOutput, BoundaryExtractionExpected } from "./types"
 
-/**
- * Evaluator that checks if the correct conversation decision was made.
- */
 export const conversationDecisionEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "conversation-decision",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
-    // Skip if error occurred
     if (output.error) {
       return { name: "conversation-decision", score: 0, passed: false, details: `Error: ${output.error}` }
     }
 
-    // Check if should create new conversation
     if (expected.expectNewConversation !== undefined) {
       const isNew = output.conversationId === null
       if (expected.expectNewConversation !== isNew) {
@@ -31,7 +22,6 @@ export const conversationDecisionEvaluator: Evaluator<BoundaryExtractionOutput, 
       }
     }
 
-    // Check if should join specific conversation
     if (expected.expectConversationId !== undefined) {
       if (output.conversationId !== expected.expectConversationId) {
         return {
@@ -47,9 +37,6 @@ export const conversationDecisionEvaluator: Evaluator<BoundaryExtractionOutput, 
   },
 }
 
-/**
- * Evaluator that checks if new conversation topic contains expected words.
- */
 export const topicContainsEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "topic-contains",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
@@ -57,7 +44,6 @@ export const topicContainsEvaluator: Evaluator<BoundaryExtractionOutput, Boundar
       return { name: "topic-contains", score: 1, passed: true, details: "No topic requirements" }
     }
 
-    // Skip if not a new conversation
     if (output.conversationId !== null) {
       return { name: "topic-contains", score: 1, passed: true, details: "Not a new conversation" }
     }
@@ -66,7 +52,6 @@ export const topicContainsEvaluator: Evaluator<BoundaryExtractionOutput, Boundar
     const found = expected.topicContains.filter((word) => topic.includes(word.toLowerCase()))
     const missing = expected.topicContains.filter((word) => !topic.includes(word.toLowerCase()))
 
-    // Pass if at least one expected word is found
     const score = found.length / expected.topicContains.length
     const passed = found.length > 0
 
@@ -79,10 +64,6 @@ export const topicContainsEvaluator: Evaluator<BoundaryExtractionOutput, Boundar
   },
 }
 
-/**
- * Evaluator that checks the new conversation topic avoids unwanted phrases
- * (framing preamble like "discussion about", language labels like "in swedish").
- */
 export const topicNotContainsEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "topic-not-contains",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
@@ -90,7 +71,6 @@ export const topicNotContainsEvaluator: Evaluator<BoundaryExtractionOutput, Boun
       return { name: "topic-not-contains", score: 1, passed: true, details: "No exclusion requirements" }
     }
 
-    // Skip if not a new conversation
     if (output.conversationId !== null) {
       return { name: "topic-not-contains", score: 1, passed: true, details: "Not a new conversation" }
     }
@@ -109,9 +89,6 @@ export const topicNotContainsEvaluator: Evaluator<BoundaryExtractionOutput, Boun
   },
 }
 
-/**
- * Evaluator that checks confidence is above threshold.
- */
 export const confidenceEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "confidence",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
@@ -127,9 +104,6 @@ export const confidenceEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryEx
   },
 }
 
-/**
- * Evaluator that checks completeness updates are correct.
- */
 export const completenessUpdateEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "completeness-update",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
@@ -171,10 +145,6 @@ export const completenessUpdateEvaluator: Evaluator<BoundaryExtractionOutput, Bo
   },
 }
 
-/**
- * Evaluator for reassignment behavior: merge-resistance cases assert no
- * collateral moves; sandwich-split cases assert specific messages moved.
- */
 export const reassignmentEvaluator: Evaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "reassignment",
   evaluate: (output: BoundaryExtractionOutput, expected: BoundaryExtractionExpected): EvaluatorResult => {
@@ -182,8 +152,6 @@ export const reassignmentEvaluator: Evaluator<BoundaryExtractionOutput, Boundary
       return { name: "reassignment", score: 1, passed: true, details: "No reassignment requirements" }
     }
 
-    // Ignore no-op moves (target = the conversation that already owns the
-    // message); the production service skips those before persisting.
     const ownerByMessageId = new Map<string, string>()
     for (const conv of output.input.activeConversations ?? []) {
       for (const id of conv.contextMessageIds ?? []) ownerByMessageId.set(id, conv.id)
@@ -214,9 +182,6 @@ export const reassignmentEvaluator: Evaluator<BoundaryExtractionOutput, Boundary
   },
 }
 
-/**
- * Run-level evaluator that checks overall accuracy.
- */
 export const accuracyEvaluator: RunEvaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "accuracy",
   evaluate: (cases: CaseResult<BoundaryExtractionOutput, BoundaryExtractionExpected>[]): EvaluatorResult => {
@@ -232,9 +197,6 @@ export const accuracyEvaluator: RunEvaluator<BoundaryExtractionOutput, BoundaryE
   },
 }
 
-/**
- * Run-level evaluator for conversation decision accuracy.
- */
 export const decisionAccuracyEvaluator: RunEvaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "decision-accuracy",
   evaluate: (cases: CaseResult<BoundaryExtractionOutput, BoundaryExtractionExpected>[]): EvaluatorResult => {
@@ -255,9 +217,6 @@ export const decisionAccuracyEvaluator: RunEvaluator<BoundaryExtractionOutput, B
   },
 }
 
-/**
- * Run-level evaluator for average confidence.
- */
 export const averageConfidenceEvaluator: RunEvaluator<BoundaryExtractionOutput, BoundaryExtractionExpected> = {
   name: "average-confidence",
   evaluate: (cases: CaseResult<BoundaryExtractionOutput, BoundaryExtractionExpected>[]): EvaluatorResult => {

@@ -86,10 +86,6 @@ describe("DraftsService.upsert", () => {
   })
 
   it("returns the row unchanged on an EXACT lost-ack retry (same writeId) — true idempotency, no version churn", async () => {
-    // An exact writeId match implies identical content: a retry reuses its op's
-    // writeId, and any typing since the attempt replaces the op with a fresh
-    // one. So the accepted write can be acked as-is — no re-apply, no bump, no
-    // redundant outbox echo.
     const service = setupService()
     spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
     spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
@@ -109,28 +105,20 @@ describe("DraftsService.upsert", () => {
   it("SPLITS on genuine drift: keeps the original id, mints a fresh draft, returns originalId + keptDraft", async () => {
     const service = setupService()
     const splitRow = fakeDraft({ id: "draft_split", version: 1 })
-    // First call (original id) collides → null; second call (fresh split id) lands.
     spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValueOnce(null).mockResolvedValueOnce(splitRow)
     spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
       fakeDraft({ version: 5, lastClientWriteId: "write_other_device" })
     )
-    spyOn(DraftsRepository, "casUpdate").mockResolvedValue(null) // version drift, foreign lineage
+    spyOn(DraftsRepository, "casUpdate").mockResolvedValue(null)
     spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_drift", expectedVersion: 2 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
-    // The untouched live row rides back so the pushing device (which ignored
-    // its echo while dirty) can seed the other copy without waiting for a
-    // bootstrap.
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
     expect(result.keptDraft).toMatchObject({ id: DRAFT_ID, version: 5 })
   })
 
   it("drops a late first insert whose lineage the negative tombstone superseded (discard raced the insert)", async () => {
-    // The discard's `enqueueDraftDelete` collected the pending push's writeId
-    // into the tombstone, so the late insert is provably discarded content.
     const service = setupService()
     const insertIfAbsent = spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
     spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
@@ -150,9 +138,6 @@ describe("DraftsService.upsert", () => {
   })
 
   it("SPLITS a version-0 push onto a tombstone with no lineage evidence (no-loss default)", async () => {
-    // Without an exact-retry or persisted-lineage match the tombstone cannot
-    // prove the content was sent or discarded — dropping it here was the old
-    // behavior and could destroy a tail typed after a lost first ack.
     const service = setupService()
     const splitRow = fakeDraft({ id: "draft_split", version: 1 })
     spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValueOnce(null).mockResolvedValueOnce(splitRow)
@@ -163,17 +148,10 @@ describe("DraftsService.upsert", () => {
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_late", expectedVersion: 0 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
   })
 
   it("SPLITS when only a PRIOR write id matches the tombstone's last accepted write (unsent tail survives)", async () => {
-    // Device A: push W1 lands, ack lost; A types a tail offline (op replaced,
-    // priors [W1]). Device B sends the draft (version CAS, empty superseded
-    // list) — the tombstone's last accepted write is W1, but B's send contained
-    // only W1's content. A's push carries the tail B never saw: a prefix-only
-    // lineage match must NOT drop it. Split preserves the tail as a new draft.
     const service = setupService()
     const splitRow = fakeDraft({ id: "draft_split", version: 1 })
     spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValueOnce(null).mockResolvedValueOnce(splitRow)
@@ -189,15 +167,10 @@ describe("DraftsService.upsert", () => {
       expectedVersion: 1,
     })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
   })
 
   it("drops a lost-ack retry landing on its own tombstone (resolve raced the write) — no zombie split", async () => {
-    // The write landed, then resolve-on-send tombstoned the row. The retry of
-    // that same write is content the user already SENT: it must be dropped, not
-    // split into a live duplicate of the sent message.
     const service = setupService()
     const insertIfAbsent = spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValue(null)
     spyOn(DraftsRepository, "findByIdForUpdate").mockResolvedValue(
@@ -216,8 +189,6 @@ describe("DraftsService.upsert", () => {
   })
 
   it("still SPLITS on a tombstone for a foreign write lineage (no-loss for another device's edits)", async () => {
-    // The draft was resolved/discarded elsewhere while THIS push carries edits
-    // the tombstone knows nothing about — they must survive as a fresh draft.
     const service = setupService()
     const splitRow = fakeDraft({ id: "draft_split", version: 1 })
     spyOn(DraftsRepository, "insertIfAbsent").mockResolvedValueOnce(null).mockResolvedValueOnce(splitRow)
@@ -234,12 +205,8 @@ describe("DraftsService.upsert", () => {
 
     const result = await service.upsert({ ...baseUpsertParams(), writeId: "write_mine", expectedVersion: 2 })
 
-    expect(result.split).toBe(true)
-    expect(result.originalId).toBe(DRAFT_ID)
-    expect(result.draft.id).toBe("draft_split")
-    // A tombstoned original is not returned as keptDraft (it is not live).
+    expect(result).toMatchObject({ split: true, originalId: DRAFT_ID, draft: { id: "draft_split" } })
     expect(result.keptDraft).toBeUndefined()
-    // A tombstoned row skips the CAS update entirely (the CAS is live-gated).
     expect(casUpdate).not.toHaveBeenCalled()
   })
 })
@@ -288,9 +255,6 @@ describe("DraftsService.resolve", () => {
 
     expect(result.resolved).toBe(false)
     expect(outbox).not.toHaveBeenCalled()
-    // If the decline was "already tombstoned" (second resolver), this device's
-    // lineage must still land on the tombstone so its late push can't zombie.
-    // The merge no-ops on a live row, so calling it unconditionally is safe.
     expect(merge).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ id: DRAFT_ID, supersededWriteIds: ["write_sent"] })

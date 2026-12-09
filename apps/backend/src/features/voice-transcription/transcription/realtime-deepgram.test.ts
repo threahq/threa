@@ -78,6 +78,15 @@ describe("RealtimeDeepgramStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { Authorization: "Token secret-key" } })
   })
 
+  test("should connect with language=multi and endpointing when no language is given", async () => {
+    const { socket } = await openSession()
+    const params = new URLSearchParams(socket.url.split("?")[1])
+    expect({ language: params.get("language"), endpointing: params.get("endpointing") }).toEqual({
+      language: "multi",
+      endpointing: "300",
+    })
+  })
+
   test("appends a keyterm param per steering word (Nova-3 keyterm prompting)", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
     const p = strategy.open({ model: "deepgram:nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
@@ -85,7 +94,6 @@ describe("RealtimeDeepgramStrategy connect", () => {
     lastSocket!.simulateOpen()
     await p
     const params = new URLSearchParams(lastSocket!.url.split("?")[1])
-    // Blank entries are dropped; each real term becomes its own keyterm param.
     expect(params.getAll("keyterm")).toEqual(["Threa", "Ariadne", "Langfuse"])
   })
 
@@ -105,7 +113,6 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
     session.onDelta((d) => deltas.push(d))
 
     const flushed = session.flush()
-    // flush is still awaiting the final frame after sending CloseStream.
     const msg = JSON.parse(socket.sent.at(-1) as string)
     expect(msg).toEqual({ type: "CloseStream" })
 
@@ -153,8 +160,6 @@ describe("RealtimeDeepgramStrategy audio + transcripts", () => {
     })
     socket.dispatch("message", { data: JSON.stringify({ type: "Metadata" }) })
     await flushed
-    // Deepgram closes the socket itself right after the final frame. That
-    // socket teardown must not look like an unsolicited upstream drop.
     socket.dispatch("close", { code: 1000 })
 
     expect(errors).toEqual([])

@@ -26,8 +26,6 @@ if (import.meta.main) {
   try {
     const payload = await readStdin()
     if (socketPath && payload.trim()) await forward(socketPath, payload)
-  } catch {
-    // The hook must never block or fail Claude's stop; a missing channel is not an error here.
-  }
+  } catch {}
   process.exit(0)
 }

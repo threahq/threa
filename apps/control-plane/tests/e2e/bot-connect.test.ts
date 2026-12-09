@@ -57,7 +57,6 @@ describe("OAuth device authorization grant (threa-bot connect)", () => {
     })
     expect(approve.status).toBe(200)
 
-    // The grant is bound to the client id that asked for it.
     const otherClient = await token(device, auth.device_code, "someone-else")
     expect(otherClient.status).toBe(400)
     expect(otherClient.data).toEqual({ error: "invalid_grant" })
@@ -76,12 +75,9 @@ describe("OAuth device authorization grant (threa-bot connect)", () => {
       bot_id: "bot_01TEST",
       bot_slug: "my-agent",
     })
-    // A poll whose response was lost gets the same token back within the replay window.
     const replay = await token(device, auth.device_code)
     expect(replay.status).toBe(200)
     expect(replay.data).toEqual(issued.data)
-    // Once approved the user code is spent for lookups; the same provisioning
-    // may re-approve (a retry after a lost response), a different one may not.
     expect((await browser.get(`/api/bot-connect/lookup?code=${auth.user_code}`)).status).toBe(404)
     const sameAgain = await browser.post("/api/bot-connect/approve", {
       code: auth.user_code,

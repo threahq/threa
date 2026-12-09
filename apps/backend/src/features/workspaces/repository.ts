@@ -18,9 +18,7 @@ export interface Workspace {
   name: string
   slug: string
   tier: WorkspaceTier
-  /** Null for an org workspace nobody has claimed yet. */
   createdBy: string | null
-  /** S3 key base of the processed icon files (avatars/{workspaceId}/workspace/{timestamp}). */
   iconKey: string | null
   createdAt: Date
   updatedAt: Date
@@ -65,8 +63,8 @@ export const WorkspaceRepository = {
 
   async list(db: Querier, filters: { workosUserId: string }): Promise<Workspace[]> {
     const result = await db.query<WorkspaceRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the WorkOS identity discovers every workspace it belongs to
       sql`
+        -- threa:cross-workspace u -- the WorkOS identity discovers every workspace it belongs to
         SELECT w.id, w.name, w.slug, w.tier, w.created_by, w.icon_key, w.created_at, w.updated_at
         FROM workspaces w
         JOIN users u ON u.workspace_id = w.id
@@ -106,7 +104,6 @@ export const WorkspaceRepository = {
     return result.rows[0] ? mapRowToWorkspace(result.rows[0]) : null
   },
 
-  /** True when this call made `userId` the creator; false when the workspace already had one. */
   async claimCreatorIfUnset(db: Querier, id: string, userId: string): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE workspaces SET created_by = ${userId}, updated_at = NOW()

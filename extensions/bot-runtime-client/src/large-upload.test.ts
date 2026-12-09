@@ -208,6 +208,23 @@ describe("uploadFileInParts", () => {
     expect(server.completes()).toBe(0)
   })
 
+  test("should omit the error text when a part PUT fails with a message containing the signed URL", async () => {
+    const server = fakeServer({
+      sizeBytes: 20,
+      put: (put) => {
+        if (put.partNumber === 2) throw new TypeError(`fetch failed for https://storage.test/2?X-Amz-Signature=sekrit`)
+        return undefined
+      },
+    })
+
+    const error = await rejection(uploadFileInParts(target(server.fetchImpl), fileFor(tempFile(fileBytes(20)), 20)))
+
+    expect({ code: error.code, leaksUrl: error.message.includes("sekrit") }).toEqual({
+      code: "NETWORK",
+      leaksUrl: false,
+    })
+  })
+
   test("should fail with FILE_CHANGED when the file shrinks mid-upload", async () => {
     const path = tempFile(fileBytes(30))
     const server = fakeServer({

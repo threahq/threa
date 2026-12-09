@@ -166,7 +166,6 @@ export function renderSnapshot(snapshot: Snapshot, opts: { top?: number } = {}):
   return out.join("\n")
 }
 
-/** Keyed by finding id: messages carry live numbers (latency, lag, counts) and would otherwise re-print every poll. */
 export function diffFindings(
   prev: Finding[],
   next: Finding[]

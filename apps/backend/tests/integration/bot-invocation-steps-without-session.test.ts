@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import type { Server } from "socket.io"
 import { HttpError } from "@threahq/backend-common"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import { createBotRuntimeWriteOps } from "../../src/features/public-api"
 import { BotInvocationRepository } from "../../src/features/bot-runtimes"
 import type { BotRuntimeService } from "../../src/features/bot-runtimes"
@@ -10,13 +10,6 @@ import { BotChannelAccessRepository, type BotChannelService } from "../../src/fe
 import { AgentSessionRepository } from "../../src/features/agents"
 import { streamId, workspaceId, userId } from "../../src/lib/id"
 
-/**
- * `recordSteps` against a claim with no `agent_sessions` row, on the real
- * schema. Two ways there: session-control claims never insert one, or a
- * second claim on a stream with a RUNNING session skips the insert on
- * conflict. Either way `appendStep` would only die on "row not found" — a
- * logged 500, acked INTERNAL_ERROR — so the op must reject up front instead.
- */
 describe("recordSteps against a claim with no agent session", () => {
   let pool: Pool
   const ws = workspaceId()
@@ -28,9 +21,6 @@ describe("recordSteps against a claim with no agent session", () => {
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    // The happy-path case runs the production authority gate, which locks the
-    // stream and requires a real grant for the bot principal — so the rows it
-    // reads have to exist, not just the invocation.
     await pool.query("INSERT INTO workspaces (id, name, slug, created_by) VALUES ($1, 'Steps guard', $2, $3)", [
       ws,
       `steps-guard-${ws.slice(-8)}`,
@@ -92,25 +82,27 @@ describe("recordSteps against a claim with no agent session", () => {
   }
 
   async function seedClaim(id: string, trigger: string, claimToken: string): Promise<void> {
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id,
-      workspaceId: ws,
-      rootStreamId: stream,
-      activeStreamId: stream,
-      sourceMessageId: `msg_${id}`,
-      responseStreamId: stream,
-      actorType: "bot",
-      actorId: botId,
-      trigger,
-      requiredCapability: "session-control",
-      promptMarkdown: "/stop",
-      authorUserId: author,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-      sourceMessageRevision: 0,
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id,
+        workspaceId: ws,
+        rootStreamId: stream,
+        activeStreamId: stream,
+        sourceMessageId: `msg_${id}`,
+        responseStreamId: stream,
+        actorType: "bot",
+        actorId: botId,
+        trigger,
+        requiredCapability: "session-control",
+        promptMarkdown: "/stop",
+        authorUserId: author,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+        sourceMessageRevision: 0,
+      })
+    )
     await pool.query(
       `UPDATE bot_invocations
        SET status = 'claimed', claimed_by_instance_id = $2, claim_token = $3, claim_expires_at = NOW() + interval '60 seconds',

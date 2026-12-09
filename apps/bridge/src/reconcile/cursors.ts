@@ -4,7 +4,6 @@ export interface ConversationCursor {
   channelId: string
   historyTs: string | null
   backfillDoneAt: Date | null
-  /** When a walk over the whole backfill window last finished. */
   deepWalkedAt: Date | null
   version: number
 }
@@ -27,10 +26,6 @@ function mapRow(row: ConversationCursorRow): ConversationCursor {
   }
 }
 
-/**
- * One row per conversation. Every write is a compare-and-set on `version`, so a walk that lost a race to another
- * (a second job, a redeploy's overlap) stops instead of moving the cursor over pages it did not deliver.
- */
 export const ConversationCursorRepository = {
   async ensure(db: Querier, tenantId: string, channelId: string): Promise<ConversationCursor> {
     await db.query(sql`
@@ -45,11 +40,6 @@ export const ConversationCursorRepository = {
     return mapRow(result.rows[0]!)
   },
 
-  /**
-   * Records an acknowledged page: `historyTs` becomes the high-water mark, and a walk's last page also ends the
-   * backfill and, for a walk over the whole backfill window, records it as the last deep walk. Null when another writer
-   * moved the cursor first.
-   */
   async advance(
     db: Querier,
     params: {
@@ -77,7 +67,6 @@ export const ConversationCursorRepository = {
   },
 }
 
-/** The newest reply memory acknowledged per thread. Moves forward only, so concurrent writers cannot pull it back. */
 export const ThreadCursorRepository = {
   async findMany(db: Querier, tenantId: string, channelId: string, threadTs: string[]): Promise<Map<string, string>> {
     if (threadTs.length === 0) return new Map()
@@ -88,7 +77,6 @@ export const ThreadCursorRepository = {
     return new Map(result.rows.map((row) => [row.thread_ts, row.latest_reply_ts]))
   },
 
-  /** Threads of the conversation with a reply acknowledged after `sinceTs`. */
   async listRepliedSince(
     db: Querier,
     tenantId: string,

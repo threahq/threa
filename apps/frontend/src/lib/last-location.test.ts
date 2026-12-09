@@ -18,9 +18,6 @@ beforeEach(() => localStorage.clear())
 
 describe("sanitizeBoardSearch", () => {
   it("keeps the lens, the board filter axes, and archived", () => {
-    // Comma-separated id lists round-trip through URLSearchParams (which
-    // percent-encodes the comma, matching savedViewHref's own output), so
-    // compare by parsed params rather than raw string.
     const search =
       "?lens=mine&in=stream_a,stream_b&not-in=stream_c&is=dm&not-is=channel&label=lbl_1&not-label=lbl_2&archived=true"
     const out = new URLSearchParams(sanitizeBoardSearch(search))
@@ -49,6 +46,14 @@ describe("buildBoardHref", () => {
   it("sweeps stale ids out of the in axis against known streams", () => {
     const href = buildBoardHref(WS, { search: "?lens=all&in=stream_a,stream_gone&is=dm" }, ["stream_a", "stream_b"])
     expect(href).toBe("/w/ws_1/board?lens=all&in=stream_a&is=dm")
+  })
+
+  it("should keep not-in ids absent from known streams when sweeping the in axis", () => {
+    const href = buildBoardHref(WS, { search: "?in=stream_a,stream_gone&not-in=stream_thread_cold" }, ["stream_a"])
+    expect(Object.fromEntries(new URLSearchParams(href.split("?")[1]))).toEqual({
+      in: "stream_a",
+      "not-in": "stream_thread_cold",
+    })
   })
 })
 

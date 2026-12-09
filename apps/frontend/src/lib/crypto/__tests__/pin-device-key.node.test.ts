@@ -3,17 +3,15 @@ import { generateUIK } from "../keys"
 import { DEFAULT_KDF_PARAMS } from "../passphrase"
 import { isValidPin, unwrapPrivateKeyWithPin, wrapPrivateKeyWithPin } from "../pin-device-key"
 
-// Argon2id at default cost is ~hundreds of ms; use a cheap preset so the
-// round-trip stays fast (mirrors the crypto/store suites).
 const FAST_PARAMS = { ...DEFAULT_KDF_PARAMS, m: 8 * 1024, t: 1 }
 
 describe("isValidPin", () => {
   it("accepts 6–8 digit PINs and rejects everything else", () => {
     expect(isValidPin("123456")).toBe(true)
     expect(isValidPin("12345678")).toBe(true)
-    expect(isValidPin("12345")).toBe(false) // too short
-    expect(isValidPin("123456789")).toBe(false) // too long
-    expect(isValidPin("12 456")).toBe(false) // non-digit
+    expect(isValidPin("12345")).toBe(false)
+    expect(isValidPin("123456789")).toBe(false)
+    expect(isValidPin("12 456")).toBe(false)
     expect(isValidPin("abcdef")).toBe(false)
     expect(isValidPin("")).toBe(false)
   })
@@ -26,8 +24,6 @@ describe("wrapPrivateKeyWithPin / unwrapPrivateKeyWithPin", () => {
     expect(wrapped.pinWrappedPrivate.length).toBeGreaterThan(0)
     expect(wrapped.pinSalt.length).toBeGreaterThan(0)
 
-    // The recovered key opens HPKE for our own public key — i.e. it's the same
-    // private key, usable for decryption.
     const recovered = await unwrapPrivateKeyWithPin(wrapped, "135790")
     expect(recovered).toBeDefined()
     expect(recovered.extractable).toBe(true)

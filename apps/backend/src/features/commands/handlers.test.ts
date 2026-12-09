@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg"
 import { CommandKinds } from "@threahq/types"
 import { parseMarkdown } from "@threahq/prosemirror"
 import { createCommandHandlers } from "./handlers"
+import { CommandDispatchService } from "./dispatch-service"
 import { CommandDispatchRepository } from "./repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { StreamEventRepository } from "../streams"
@@ -15,6 +16,13 @@ function makePool(): Pool {
     release: mock(() => undefined),
   } as unknown as PoolClient
   return { connect: mock(async () => client) } as unknown as Pool
+}
+
+function createHandlers(deps: ConstructorParameters<typeof CommandDispatchService>[0]) {
+  return createCommandHandlers({
+    commandAvailabilityService: deps.commandAvailabilityService,
+    commandDispatchService: new CommandDispatchService(deps),
+  })
 }
 
 function makeResponse() {
@@ -68,7 +76,7 @@ describe("command dispatch idempotency", () => {
     })
     const findEvent = spyOn(StreamEventRepository, "findById").mockResolvedValue(event)
     const resolveCommand = mock(async () => null)
-    const handlers = createCommandHandlers({
+    const handlers = createHandlers({
       pool: makePool(),
       commandAvailabilityService: {
         resolveCommandForDispatch: resolveCommand,
@@ -106,7 +114,7 @@ describe("command dispatch idempotency", () => {
       Object.assign(new Error("Stream not found"), { status: 404, code: "STREAM_NOT_FOUND" })
     )
     const findReplay = spyOn(CommandDispatchRepository, "findByClientId")
-    const handlers = createCommandHandlers({
+    const handlers = createHandlers({
       pool: makePool(),
       commandAvailabilityService: {} as never,
       botRuntimeService: {} as never,
@@ -139,7 +147,7 @@ describe("command dispatch idempotency", () => {
       const insert = spyOn(StreamEventRepository, "insert")
       const createInvocation = mock(async () => undefined)
       const resolveInTransaction = mock(async () => null)
-      const handlers = createCommandHandlers({
+      const handlers = createHandlers({
         pool: makePool(),
         commandAvailabilityService: {
           resolveCommandForDispatch: mock(async () => ({ executionKind, info: {} })),
@@ -182,7 +190,7 @@ describe("command dispatch idempotency", () => {
       .mockResolvedValueOnce({ commandId: "cmd_existing", eventId: event.id })
     spyOn(CommandDispatchRepository, "claim").mockResolvedValue(false)
     spyOn(StreamEventRepository, "findById").mockResolvedValue(event)
-    const handlers = createCommandHandlers({
+    const handlers = createHandlers({
       pool: makePool(),
       commandAvailabilityService: {
         resolveCommandForDispatch: mock(async () => ({ executionKind: CommandKinds.SERVER, info: {} })),
@@ -252,7 +260,7 @@ describe("runtime command dispatch source", () => {
     }))
     const createInvocation = mock(async (_client: unknown, _params: unknown) => undefined)
     const resolveCommand = mock(async () => ({ executionKind: CommandKinds.BOT_RUNTIME, info: {}, runtime }))
-    const handlers = createCommandHandlers({
+    const handlers = createHandlers({
       pool: makePool(),
       commandAvailabilityService: {
         resolveCommandForDispatch: resolveCommand,
@@ -301,7 +309,7 @@ describe("runtime command dispatch source", () => {
       created: true,
     }))
     const resolved = { executionKind: CommandKinds.SERVER, info: {} }
-    const handlers = createCommandHandlers({
+    const handlers = createHandlers({
       pool: makePool(),
       commandAvailabilityService: {
         resolveCommandForDispatch: mock(async () => resolved),

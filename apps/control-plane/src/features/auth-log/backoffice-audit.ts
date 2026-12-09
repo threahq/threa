@@ -1,19 +1,9 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import type { AuthLogService } from "./service"
 
-/**
- * Audit middleware for the platform-admin backoffice surface, mounted as
- * `app.use("/api/backoffice", ...)` ahead of the per-route auth chain. The
- * finish hook reads identity off `req` at response time (the `auth` middleware
- * has run by then on success paths), so one mount line covers every backoffice
- * route — including denials, which fire before any handler.
- */
 export function createBackofficeAuditMiddleware(authLogService: AuthLogService): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const path = req.path
-    // Fire once on 'finish' OR 'close': an aborted response may already have
-    // streamed customer data to the admin's client, so it still records (same
-    // rule as the backend audit middleware's onResponseDone).
     let fired = false
     const record = (aborted: boolean) => {
       if (fired) return

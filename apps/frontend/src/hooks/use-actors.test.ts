@@ -8,7 +8,6 @@ import type { CachedWorkspaceUser, CachedPersona, CachedBot } from "@/db"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as useWorkspaceEmojiModule from "./use-workspace-emoji"
 
-// Mutable test data — set in beforeEach, read by the mocked store hooks
 let mockUsers: CachedWorkspaceUser[] = []
 let mockPersonas: CachedPersona[] = []
 let mockBots: CachedBot[] = []

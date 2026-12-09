@@ -15,10 +15,6 @@ interface Dependencies {
 
 export function createPlatformAdminHandlers({ platformAdminService }: Dependencies) {
   return {
-    /**
-     * CP fan-out endpoint: replace one workspace user's platform-admin mirror
-     * row in this region (grant upserts, revoke deletes — idempotent).
-     */
     async sync(req: Request, res: Response, next: NextFunction) {
       const result = syncSchema.safeParse(req.body)
       if (!result.success) {

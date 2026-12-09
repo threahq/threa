@@ -2,12 +2,6 @@ import { type ReactNode } from "react"
 import { BookOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/**
- * Presentational inline memo chip shared by both surfaces that render a memo
- * reference inline: the composer NodeView (`MemoEmbedView`) and the timeline
- * markdown renderer (`MarkdownLink`'s `memo:` branch). The hydrated preview
- * card renders separately below the message (`MemoPreviewList`).
- */
 export function MemoChip({ label, className }: { label: ReactNode; className?: string }) {
   return (
     <span

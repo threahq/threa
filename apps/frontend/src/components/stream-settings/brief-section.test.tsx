@@ -67,7 +67,6 @@ describe("BriefSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(put).toHaveBeenCalledWith("ws_1", "stream_chan", { content: "New", version: 3 }))
-    // Success returns to the read view with the fresh content.
     expect(await screen.findByText("New")).toBeInTheDocument()
   })
 
@@ -85,7 +84,6 @@ describe("BriefSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }))
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Someone else updated this brief/)
-    // The editor stays open with the user's in-progress text — nothing lost.
     expect(screen.getByRole("textbox", { name: "Stream brief editor" })).toHaveValue("Mine")
   })
 

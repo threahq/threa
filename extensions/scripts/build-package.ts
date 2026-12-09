@@ -1,20 +1,4 @@
 #!/usr/bin/env bun
-// Build the publishable form of an extension package into its dist/.
-//
-// Inside the repo every extension resolves its siblings through `file:` deps
-// and runs straight from src/, so the source package.json points at
-// src/index.ts. The published package must instead ship compiled ESM plus type
-// declarations and depend on its siblings by version, so this script writes a
-// complete package directory (index.js, index.d.ts, package.json, README,
-// LICENSE) and `npm pack`/`npm publish` run against dist/ — the tarball is the
-// product, and nothing in-repo has to change shape to produce it.
-//
-// Sibling packages resolve through `paths` in tsconfig.build.json to the
-// sibling's built dist/, so a build needs no per-package `bun install` (Bun 1.4
-// refuses the transitive relative `file:` chain) — only the root node_modules
-// and the siblings built first, in dependency order.
-//
-// Usage (from the package directory): bun ../scripts/build-package.ts
 
 import { spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -38,12 +22,8 @@ function run(cmd: string, args: string[]): void {
   }
 }
 
-// A package without `main` is only its bins or Pi extensions: no library
-// bundle, no declarations.
 const library = pkg.main !== undefined
 
-// One ESM bundle of this package's own source; every dependency stays external
-// so the consumer's package manager resolves it (and dedupes it).
 if (library) {
   run("bun", [
     "build",
@@ -59,11 +39,8 @@ if (library) {
     "--sourcemap=linked",
   ])
 }
-// Each `bin` gets its own bundle with a node shebang; the manifest points at it.
 const bins: Record<string, string> = {}
 for (const [name, source] of Object.entries((pkg.bin ?? {}) as Record<string, string>)) {
-  // A `#!/usr/bin/env bun` line makes Bun build for its own runtime, and the
-  // bundle then dies under node.
   if (readFileSync(join(pkgDir, source), "utf8").startsWith("#!")) {
     throw new Error(`${pkg.name}: bin ${source} starts with a shebang; the build adds the node one`)
   }
@@ -84,8 +61,6 @@ for (const [name, source] of Object.entries((pkg.bin ?? {}) as Record<string, st
   ])
   bins[name] = `./${out}`
 }
-// Pi loads each `pi.extensions` entry into its own node process, so the entry
-// ships as one bundle beside the package root.
 const piExtensions = ((pkg.pi?.extensions ?? []) as string[]).map((source) => {
   const out = `${basename(source).replace(/\.ts$/, "")}.js`
   run("bun", [
@@ -104,9 +79,6 @@ const piExtensions = ((pkg.pi?.extensions ?? []) as string[]).map((source) => {
 })
 if (library) run(join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", "tsconfig.build.json"])
 
-// Source imports are extensionless (Bun and `moduleResolution: bundler` accept
-// that); the emitted declarations must carry `.js` so `node16`/`nodenext`
-// consumers resolve them too.
 for (const file of readdirSync(dist).filter((name) => name.endsWith(".d.ts"))) {
   const path = join(dist, file)
   const rewritten = readFileSync(path, "utf8").replace(
@@ -116,7 +88,6 @@ for (const file of readdirSync(dist).filter((name) => name.endsWith(".d.ts"))) {
   writeFileSync(path, rewritten)
 }
 
-// `file:../sibling` deps become a caret range on the sibling's own version.
 function publishedDeps(deps: Record<string, string> | undefined): Record<string, string> | undefined {
   if (!deps) return undefined
   return Object.fromEntries(
@@ -162,8 +133,6 @@ for (const [key, value] of Object.entries(manifest)) {
 writeFileSync(join(dist, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`)
 cpSync(join(pkgDir, "README.md"), join(dist, "README.md"))
 cpSync(join(repoRoot, "LICENSE"), join(dist, "LICENSE"))
-// examples/ keeps README links working in node_modules; hermes/ is the persona
-// and skill the Hermes installer copies out of the package.
 for (const dir of ["examples", "hermes"]) {
   if (existsSync(join(pkgDir, dir))) cpSync(join(pkgDir, dir), join(dist, dir), { recursive: true })
 }

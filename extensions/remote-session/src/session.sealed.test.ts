@@ -30,12 +30,6 @@ import type { RemoteSessionConfig } from "./identity"
 import { type ClaimedInvocation, type ThreaClient } from "./client"
 import { fireIdleTimeout, gate } from "./session.test-support"
 
-// End-to-end sealed session behavior with REAL crypto: an "owner" wraps a
-// stream key to the session's BIK and seals a trigger; the session must open
-// it, deliver decrypted content to the runtime, and seal everything it posts
-// back (steps, interims, replies, timeout notes) so the owner's key opens it —
-// with zero plaintext writes along the way.
-
 const ROOT_STREAM = "stream_root"
 const BOT_SENDER = "bot_1"
 
@@ -88,10 +82,6 @@ interface FakeCalls {
   plainSteps: Array<{ id: string }>
 }
 
-/**
- * A session over a fake client/transport whose claim() shifts from `queue` —
- * push a sealed claim in AFTER building it against the session's BIK.
- */
 function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sealed-session-"))
   tempDirs.push(dir)
@@ -106,15 +96,9 @@ function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
     sealedSteps: [],
     plainSteps: [],
   }
-  // Every upload a sealed turn makes: it must be ciphertext-only, e2e-flagged,
-  // under the placeholder filename — the assertions read these captures.
   const uploads: Array<{ filename: string; type: string; e2e: unknown; bytes: Uint8Array }> = []
-  // Every sealed completion ATTEMPT, failures included — a retry must re-send
-  // the same body, which only the attempt log can show.
   const completeSealedAttempts: Array<{ id: string; callbackToken: string; body: Record<string, unknown> }> = []
   const sealedMessageAttempts: SealedReplyBody[] = []
-  // Fault injection for the sealed-messages POST, plus a hook that runs while an
-  // attachment upload is in flight (retry- and race-path tests).
   const control: {
     failNextSealedMessage: number
     failNextCompleteSealed: number
@@ -238,13 +222,11 @@ function makeSealedSession(delegate: Partial<RemoteSessionDelegate> = {}) {
   return { session, calls, queue, uploads, control, completeSealedAttempts, sealedMessageAttempts, observations }
 }
 
-/** The owner's half of the ceremony: wrap a fresh SSK to the session's BIK and seal trigger + history under it. */
 async function ownerBuildsSealedClaim(
   session: RemoteSession,
   overrides: Partial<ClaimedInvocation> = {},
   promptExtras?: SealedPayloadExtras
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [bik] = await (session as any).bik.ensure()
   if (!bik) throw new Error("no key")
   const ssk = new Uint8Array(32)
@@ -309,7 +291,6 @@ async function ownerBuildsSealedClaim(
   return { invocation, openSealed, openSealedPayload }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const drain = (session: RemoteSession) => (session as any).claimDrain() as Promise<void>
 
 async function startSealedTurn(delegate: Partial<RemoteSessionDelegate> = {}, promptExtras?: SealedPayloadExtras) {
@@ -349,12 +330,32 @@ describe("sealed claim hydration + delivery", () => {
     expect(delivered).toHaveLength(1)
     expect(delivered[0]).toContain("Please refactor the auth module")
     expect(delivered[0]).toContain("earlier note")
-    // The forwarded note went out sealed, and nothing plaintext moved.
     expect(calls.sealedSteps).toHaveLength(1)
     expect(calls.plainSteps).toHaveLength(0)
     expect(await openSealed(calls.sealedSteps[0]!.frames[0]!)).toBe("Forwarded to the runtime.")
     expect([...calls.sendMessage, ...calls.invocationMessages]).toHaveLength(0)
     expect(calls.complete).toHaveLength(0)
+  })
+
+  test("should open a sealed claim against the root's key when the turn answers in a thread", async () => {
+    const delivered: string[] = []
+    const made = makeSealedSession({
+      deliverTurn: async (turn) => {
+        delivered.push(turn.content)
+      },
+    })
+    const { invocation } = await ownerBuildsSealedClaim(made.session, {
+      activeStreamId: "stream_thread",
+      responseStreamId: "stream_thread",
+    })
+    made.queue.push(invocation)
+
+    await drain(made.session)
+
+    expect({
+      opened: delivered.map((content) => content.includes("Please refactor the auth module")),
+      failed: made.calls.fail,
+    }).toEqual({ opened: [true], failed: [] })
   })
 
   test("inbound refs on the trigger download, decrypt, and land in the turn manifest", async () => {
@@ -431,7 +432,6 @@ describe("sealed claim hydration + delivery", () => {
         { id: "binv_sealed_2" },
         { attachmentRefs: [ref] }
       )
-      // The busy session-control claim finds nothing; the running-turn claim takes the message.
       made.queue.push(null, invocation)
       await drain(made.session)
 
@@ -562,7 +562,6 @@ describe("sealed output paths", () => {
     expect(sealed.callbackToken).toBe("cbtok")
     const reply = sealed.body.reply as SealedReplyBody
     expect(await openSealed(reply)).toBe("All done — auth module refactored.")
-    // The seal is bound to the fresh message id in the root stream's AAD.
     expect(new TextDecoder().decode(base64ToBytes(reply.envelope.aad))).toBe(
       `${ROOT_STREAM}|${reply.messageId}|${BOT_SENDER}`
     )
@@ -581,12 +580,10 @@ describe("sealed output paths", () => {
     expect(result.ok).toBe(true)
     expect([...calls.sendMessage, ...calls.invocationMessages]).toHaveLength(0)
     expect(calls.sealedMessages).toHaveLength(1)
-    // The upload was ciphertext-only, flagged e2e, under the placeholder name.
     expect(uploads).toHaveLength(1)
     expect(uploads[0]!.e2e).toBe("true")
     expect(uploads[0]!.filename).toBe("encrypted")
     expect(Array.from(uploads[0]!.bytes)).not.toEqual(Array.from(plaintext))
-    // The wire body binds the row; the sealed payload carries the ref that opens it.
     const wire = calls.sealedMessages[0]!.body as SealedReplyBody & { attachmentIds?: string[] }
     expect(wire.attachmentIds).toEqual(["att_up_1"])
     const payload = await openSealedPayload(calls.sealedMessages[0]!.body)
@@ -720,6 +717,7 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       provisioned: [] as Array<{ streamId: string; body: { keyGeneration: number; wraps: unknown[] } }>,
       ownerKeyFetches: 0,
       presence: [] as Array<Record<string, unknown>>,
+      timeline: [] as Array<{ advertised: string[] } | { provisioned: string[] }>,
     }
     let remainingFailures = opts.provisionFailures ?? 0
     const client = {
@@ -744,6 +742,9 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
           throw new Error("transient")
         }
         calls.provisioned.push({ streamId, body })
+        calls.timeline.push({
+          provisioned: (body.wraps as Array<{ recipientKeyId: string }>).map((wrap) => wrap.recipientKeyId),
+        })
       },
       claim: async () => null,
     }
@@ -753,6 +754,9 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       socketConnected: false,
       updatePresence: async (body: Record<string, unknown>) => {
         calls.presence.push(body)
+        calls.timeline.push({
+          advertised: ((body.e2eKeys ?? []) as Array<{ keyId: string }>).map((key) => key.keyId),
+        })
       },
       recordSteps: async () => true,
       recordSealedSteps: async () => true,
@@ -778,7 +782,6 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     const owner = await ownerKeyPair()
     const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true })
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (session as any).ensureLink()
 
     expect(calls.createBodies[0]?.e2e).toEqual({ ownerKeyId: "uik_owner" })
@@ -792,7 +795,6 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
       wrapCt: string
     }>
     expect(wraps.map((w) => w.recipientKind).sort()).toEqual(["bot", "user"])
-    // The owner's private key opens the user-slot wrap — the ceremony is real.
     const ownerWrap = wraps.find((w) => w.recipientKind === "user")!
     const opened = await ownerSuite.open(
       { recipientKey: owner.privateKey, enc: base64ToBytes(ownerWrap.wrapEnc) },
@@ -806,9 +808,25 @@ describe("harness-created E2E scratchpad (two-phase create)", () => {
     await ownerKeyPair()
     const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true, provisionFailures: 2 })
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (session as any).ensureLink()
 
     expect(calls.provisioned).toHaveLength(1)
+  })
+
+  test("should advertise the stream's bot key before provisioning the wraps addressed to it", async () => {
+    await ownerKeyPair()
+    const { session, calls } = makeE2eCreateSession({ e2eEnabledOnCreate: true, keyScope: "stream" })
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (session as any).ensureLink()
+
+    const provisionAt = calls.timeline.findIndex((entry) => "provisioned" in entry)
+    const botKeyId = (
+      calls.provisioned[0]!.body.wraps as Array<{ recipientKind: string; recipientKeyId: string }>
+    ).find((wrap) => wrap.recipientKind === "bot")!.recipientKeyId
+    const advertisedFirst = calls.timeline
+      .slice(0, provisionAt)
+      .flatMap((entry) => ("advertised" in entry ? entry.advertised : []))
+    expect(advertisedFirst).toContain(botKeyId)
   })
 })

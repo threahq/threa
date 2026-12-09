@@ -20,7 +20,6 @@ export function assertCanAddEmoji(role: string): void {
   }
 }
 
-/** Replacing or removing an emoji is its uploader's and an admin's. */
 export function assertCanChangeEmoji(emoji: CustomEmoji, actor: { userId: string; isAdmin: boolean }): void {
   if (emoji.createdBy !== actor.userId && !actor.isAdmin) {
     throw new HttpError("Only the uploader or an admin can change this emoji", {
@@ -45,12 +44,10 @@ export function limitReached(): HttpError {
   })
 }
 
-/** Where a custom emoji's image is stored; the serve route rebuilds it from the file name alone. */
 export function customEmojiStorageKey(workspaceId: string, emojiId: string): string {
   return `emojis/${workspaceId}/${emojiId}.webp`
 }
 
-/** Best effort: an image left behind is unreachable once its row is gone. */
 export async function deleteCustomEmojiImage(storage: StorageProvider, key: string): Promise<void> {
   try {
     await storage.delete(key)
@@ -59,7 +56,6 @@ export async function deleteCustomEmojiImage(storage: StorageProvider, key: stri
   }
 }
 
-/** A batch can hold tens of thousands of images; storage throttles a burst that size and a throttled delete is lost. */
 const PARALLEL_DELETES = 20
 
 export async function deleteCustomEmojiImages(storage: StorageProvider, keys: string[]): Promise<void> {
@@ -89,7 +85,6 @@ export function toCustomEmojiEntry(emoji: CustomEmoji): EmojiEntry {
 export function toEmojiPack(source: EmojiPackSource): EmojiPack {
   if (source.kind === "url") return { url: source.url }
   const { ref, path } = source
-  // GitHub reads owner and repository names in any capitals; a pack has to read the same whichever a link used.
   const owner = source.owner.toLowerCase()
   const name = source.repo.toLowerCase()
   const view = source.kind === "github_file" ? "blob" : "tree"
@@ -106,7 +101,6 @@ export function isCustomEmojiName(name: string): boolean {
   return name.length <= CUSTOM_EMOJI_NAME_MAX_LENGTH && CUSTOM_EMOJI_NAME_PATTERN.test(name)
 }
 
-/** Static shortcode for raw emoji, `:name:` or a bare name; null when none matches. */
 export function toStaticShortcode(input: string): string | null {
   return toShortcode(input) ?? toShortcode(`:${input.trim()}:`)
 }
@@ -115,13 +109,11 @@ export function stripColons(shortcode: string): string {
   return shortcode.startsWith(":") && shortcode.endsWith(":") ? shortcode.slice(1, -1) : shortcode
 }
 
-/** The custom-emoji name `:name:` or a bare `name` addresses, when it is a syntactically valid one. */
 export function toCustomEmojiName(input: string): string | null {
   const name = stripColons(input.trim())
   return isCustomEmojiName(name) ? name : null
 }
 
-/** Workspace-aware `toShortcode`: built-in emoji first, then this workspace's custom emoji. */
 export async function resolveShortcode(db: Querier, workspaceId: string, input: string): Promise<string | null> {
   const builtIn = toStaticShortcode(input)
   if (builtIn) return builtIn

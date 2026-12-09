@@ -26,16 +26,8 @@ const TYPE_LABELS: Partial<Record<StreamType, string>> = {
   [StreamTypes.DM]: "Direct Message",
 }
 
-// Stable identity for the no-unread-state case so the items memo doesn't
-// re-sort on every render when the workspace has no cached unread bootstrap yet.
 const EMPTY_COUNTS: Record<string, number> = Object.freeze({}) as Record<string, number>
 
-/**
- * Share destination picker — workspace-scoped page shown when content is shared to Threa.
- *
- * Displays a searchable stream list so the user can choose where to place the shared content.
- * A "New scratchpad" option is always available at the top.
- */
 export function SharePickerPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const location = useLocation()
@@ -54,12 +46,9 @@ export function SharePickerPage() {
   const [query, setQuery] = useState("")
   const [sortMode, setSortMode] = useStoredStreamSortMode()
   const [selectedIndex, setSelectedIndex] = useState(0)
-  // null = not yet loaded, [] = loaded but empty/unavailable
   const [files, setFiles] = useState<File[] | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // Only lightweight text metadata comes from navigation state — files stay in Cache API
-  // to avoid hitting browser history.state serialization limits (~640 KB in Firefox).
   const shareRead: ShareTargetRead = useMemo(() => {
     const state = location.state as { shareRead?: ShareTargetRead | null } | null
     return state?.shareRead ?? { kind: "none" }
@@ -69,7 +58,6 @@ export function SharePickerPage() {
     shareRead.kind === "shared" ? shareRead.meta : { title: null, text: null, url: null, hasFiles: false }
   const { title, text, url, hasFiles } = shareMeta
 
-  // Read file blobs from the Cache API on mount (not from navigation state)
   useEffect(() => {
     if (!hasFiles) return
     let cancelled = false
@@ -84,7 +72,6 @@ export function SharePickerPage() {
   const filesLoading = hasFiles && files === null
   const resolvedFiles = files ?? []
 
-  // Full ShareData for passing to handlers (combines meta + files)
   const shareData: ShareData = useMemo(
     () => ({ title, text, url, files: resolvedFiles }),
     [title, text, url, resolvedFiles]
@@ -100,7 +87,6 @@ export function SharePickerPage() {
 
   const filesSummary = useMemo(() => {
     if (!hasFiles) return null
-    // files === null means the effect hasn't resolved yet
     if (files === null) return "Loading files..."
     if (files.length === 0) return null
     const imageCount = files.filter((f) => f.type.startsWith("image/")).length
@@ -122,15 +108,11 @@ export function SharePickerPage() {
       try {
         await saveShareContent(workspaceId!, streamId, shareData)
       } catch (err) {
-        // The account moved out from under the write: the shared content belongs
-        // to the account that received it, so nothing here is this account's to
-        // place, clear, or navigate into.
         if (err instanceof ShareAccountChangedError) {
           console.error("Shared content stayed with the account it was shared to", err)
           setSubmitting(false)
           return
         }
-        // Navigate anyway — the draft won't be pre-populated but the user isn't stranded
         console.error("Failed to save shared content", err)
       }
       void clearShareStash(activeWorkosUserId)
@@ -166,7 +148,6 @@ export function SharePickerPage() {
     const dmPeerByStreamId = new Map(dmPeers.map((peer) => [peer.streamId, peer.userId]))
     const usersById = new Map(users.map((u) => [u.id, u]))
 
-    // "New scratchpad" always at the top
     const newScratchpadItem: QuickSwitcherItem = {
       id: "__new_scratchpad__",
       label: "New scratchpad",
@@ -175,7 +156,6 @@ export function SharePickerPage() {
       onSelect: handleNewScratchpad,
     }
 
-    // Filter to navigable stream types
     const filteredStreams = streams.filter(
       (s) =>
         s.archivedAt == null &&

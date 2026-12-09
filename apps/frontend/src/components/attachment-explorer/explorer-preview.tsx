@@ -49,25 +49,16 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
   const { formatFull } = useFormattedDate()
   const [rawUrl, setRawUrl] = useState<string | null>(null)
   const [processedUrl, setProcessedUrl] = useState<string | null>(null)
-  // Image-only: fetched in parallel with the raw URL so the preview pane has
-  // something painted while the full-resolution variant streams in.
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
   const [isTruncated, setIsTruncated] = useState(false)
-  // Source vs. rendered toggle for markdown/html. Resets per item so a fresh
-  // selection always lands on the rendered view.
   const [rawMode, setRawMode] = useState(false)
   const previewRef = useRef<HTMLPreElement | null>(null)
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Tracks which attachment is currently selected so handleCopy can drop
-  // post-await state writes (setCopied, timer) when the user switched items
-  // mid-flight.
   const currentAttachmentIdRef = useRef<string | null>(item?.id ?? null)
 
-  // Reset per-item UI state so a fresh selection never inherits the previous
-  // item's expanded view or "Copied" badge.
   useEffect(() => {
     currentAttachmentIdRef.current = item?.id ?? null
     setExpanded(false)
@@ -86,9 +77,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     }
   }, [])
 
-  // Hide the Expand button when the line-clamped preview already fits the
-  // full content — toggling it would just rerender the same text. Re-measures
-  // on resize so the panel-resize handle keeps the button in sync.
   useLayoutEffect(() => {
     if (expanded) return
     const el = previewRef.current
@@ -118,9 +106,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
       const data = fullExtraction.data ?? (await attachmentsApi.getExtraction(workspaceId, item.id))
       const text = data.fullText ?? data.summary
       await navigator.clipboard.writeText(text)
-      // Drop the result if the user switched attachments while we were awaiting
-      // the fetch or the clipboard write — otherwise the badge and reset timer
-      // would attach to the newly selected item.
       if (currentAttachmentIdRef.current !== copiedAttachmentId) return
       setCopied(true)
       if (copyResetTimerRef.current) clearTimeout(copyResetTimerRef.current)
@@ -128,10 +113,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         setCopied(false)
         copyResetTimerRef.current = null
       }, 2000)
-    } catch {
-      // Clipboard API unavailable or fetch failed — silent: the user can still
-      // open the original via the Download button if they need the contents.
-    }
+    } catch {}
   }, [item, workspaceId, fullExtraction.data])
 
   const category = item ? categoryFromMime(item.mimeType) : null
@@ -150,10 +132,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         .then((url) => {
           if (!cancelled) setThumbnailUrl(url)
         })
-        .catch(() => {
-          // Thumbnail is best-effort — the raw fetch below still drives the
-          // real preview, and ProgressiveImage degrades to raw-only gracefully.
-        })
+        .catch(() => {})
     }
     attachmentsApi
       .getDownloadUrl(workspaceId, item.id, { variant: "raw" })
@@ -170,9 +149,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         .then((url) => {
           if (!cancelled) setProcessedUrl(url)
         })
-        .catch(() => {
-          // Processed variant is optional — fall back to raw silently.
-        })
+        .catch(() => {})
     }
     return () => {
       cancelled = true
@@ -187,14 +164,10 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     )
   }
 
-  // Bind a non-null narrowing of `item` so the inner `renderMedia` closure
-  // doesn't have to re-prove that `item` is still non-null after the early
-  // return — TS can't propagate narrowing into nested function bodies.
   const selected = item
   const meta = CATEGORY_META[category]
   const Icon = meta.icon
   const source = attachmentSource(workspaceId, selected)
-  // Browsers handle iPhone .mov source poorly; prefer the transcoded mp4 when ready.
   const playbackUrl = category === "video" ? (processedUrl ?? rawUrl) : rawUrl
   const viewer = documentViewer(selected)
   const isMarkdown = viewer === "markdown"
@@ -206,9 +179,6 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
     if (previewError) {
       return <div className="px-6 py-4 text-xs text-muted-foreground">{previewError}</div>
     }
-    // Images bypass the "no rawUrl yet" fallback so the thumbnail can paint as
-    // soon as it lands — ProgressiveImage will then crossfade to the raw
-    // variant when it arrives.
     if (renderableImage && (rawUrl || thumbnailUrl)) {
       return (
         <ProgressiveImage

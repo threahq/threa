@@ -18,22 +18,12 @@ import { useWorkspaceBots, type CachedBot } from "@/stores/workspace-store"
 import { StreamTypes } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
-// `shrink-0` + nowrap: these pills live in the header's scrollable chip strip —
-// they must keep their size and let the strip scroll, not squish or wrap.
 const pillBase =
   "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold"
 const overflowPillClass =
   "shrink-0 border-border bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-// Invited-bot pills share the scratchpad header row with the title, labels, and
-// the encryption + Ariadne affordances — an unbounded run of full name pills
-// overflows a phone-width header. Cap the visible pills like `LabelStack` does
-// and fold the rest into a "+N" pill (INV-21: no layout shift, the count sits
-// in place). Each name also truncates so one long bot name can't blow the row.
 const VISIBLE_CAP = 2
 
-// A bot's SSK wrap (E2eActor.keyId) is null until the owner unlocks and the
-// key-roll wraps the stream key to it — so `keyId` present ⇔ the bot can
-// actually decrypt. An invite made while locked lands here as `false` (pending).
 function accessLabel(name: string, canRead: boolean): string {
   return canRead ? `${name} can read this encrypted scratchpad` : `${name} is invited; unlock to grant it access`
 }
@@ -43,26 +33,13 @@ interface InviteBotButtonProps {
   stream: VirtualStream
 }
 
-/**
- * Header affordance for inviting a workspace bot (a self-hosted harness like
- * the Pi remote or the Claude Code channel) into an encrypted scratchpad — the
- * owner's deliberate consent act that wraps the stream key to the bot's
- * identity key so it can serve sealed turns (design §2.6). Invited bots render
- * as inert pills (capped, with a "+N" overflow); the picker lists the rest.
- */
 export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
   const { invite, isInviting } = useInviteActor(workspaceId, stream.id)
   const eligible = stream.type === StreamTypes.SCRATCHPAD && !stream.isDraft && stream.e2eEnabled === true
-  // Bootstrap-synced visibility: shared bots plus the viewer's OWN personal
-  // bots (`listVisibleTo` server-side). The `GET /bots` endpoint this used to
-  // query is deliberately shared-only (it feeds the settings tab's shared
-  // section), which silently hid personal harness bots — the primary thing an
-  // owner invites — from this picker.
   const bots = useWorkspaceBots(workspaceId)
 
   if (!eligible) return null
 
-  // actorId → whether the SSK is wrapped to this bot yet (can it actually read).
   const wrappedById = new Map(
     (stream.e2eActors ?? []).filter((a) => a.kind === "bot").map((a) => [a.actorId, Boolean(a.keyId)])
   )
@@ -96,11 +73,6 @@ export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
         )
       })}
       {overflowInvited.length > 0 && <InvitedBotsOverflow bots={overflowInvited} canRead={canRead} />}
-      {/* Visible even while locked, mirroring the sibling Ariadne pill: an
-          invite made without unlocked owner credentials is recorded and warns
-          ("unlock to grant access"), then the owner-wrap repair heals it — so
-          the capability is discoverable in the locked state rather than
-          vanishing with no cue. Hidden only when there is nothing to offer. */}
       {candidates.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -134,13 +106,6 @@ export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
   )
 }
 
-/**
- * The "+N" overflow for invited-bot pills. A hover-only tooltip would hide the
- * folded bot names from touch users entirely (Radix tooltips no-op on touch and
- * a bare span isn't focusable), so this discloses through a tap `Drawer` on
- * touch and a `HoverCard` on mouse — the same input-mode branch `LabelStack`
- * uses — with a focusable `<button>` trigger for keyboard access.
- */
 function InvitedBotsOverflow({ bots, canRead }: { bots: CachedBot[]; canRead: (botId: string) => boolean }) {
   const isTouch = useInputMode() === "touch"
   const names = bots.map((b) => b.name).join(", ")

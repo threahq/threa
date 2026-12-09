@@ -53,22 +53,6 @@ function viewerPermissions(accessibleStreamIds: string[], userId: string): MemoE
   return { accessibleStreamIds, userId, audiences: [{ kind: "users", userIds: [userId] }] }
 }
 
-/**
- * Resolve which streams and audiences a memo search may read from.
- *
- * `anchorStreamId` is not a "memos in this stream" filter — it is the access
- * anchor: the stream the search is being run from. The memory explorer has no
- * anchor and browses everything the user can access. The inline `/memos` picker
- * anchors to the stream being composed in, and must be scoped exactly like an
- * agent invoked there (`computeAgentAccessSpec`): a channel sees what every reader
- * of it can read, a DM what both parties can. Without this, a memo from an unrelated private stream could be surfaced —
- * and embedded as a reference — into a stream it does not belong to, leaking it
- * (or a link to it) to that stream's audience.
- *
- * The anchor may be a thread or its root; callers pass whichever stream they are
- * in and `computeAgentAccessSpec` resolves the root, so access is always decided
- * from the root stream's type/visibility.
- */
 async function resolveMemoSearchScope(
   pool: Pool,
   workspaceId: string,
@@ -91,9 +75,6 @@ async function resolveMemoSearchScope(
   const accessSpec = await computeAgentAccessSpec(pool, { stream: anchorStream, invokingUserId: userId })
   const scopedStreamIds = await SearchRepository.getAccessibleStreamsForAgent(pool, accessSpec, workspaceId)
 
-  // The access spec is derived from stream type/visibility, not membership, so
-  // intersect with the user's own access: the scoped result can never exceed
-  // what the user could already see, even if they anchor to a stream they aren't in.
   const userAccessibleSet = new Set(userAccessibleStreamIds)
   const permissions = viewerPermissions(
     scopedStreamIds.filter((id) => userAccessibleSet.has(id)),
@@ -327,8 +308,6 @@ export function createMemoHandlers({ pool, memoExplorerService }: Dependencies) 
       if (outcome === "not_found") {
         throw new HttpError("Memo not found", { status: 404, code: "NOT_FOUND" })
       }
-      // Deleting shared knowledge is archive's job — only a private-tier memo is
-      // the caller's to remove outright (roadmap 6.4).
       if (outcome === "forbidden") {
         throw new HttpError("Only your private-tier memos can be deleted; archive shared memos instead", {
           status: 403,

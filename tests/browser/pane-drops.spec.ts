@@ -1,18 +1,10 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel, expectApiOk, panesSettled, at, drag } from "./helpers"
 
-/**
- * A sidebar row or a tab dropped on the stream page lands where it was
- * dropped: a pane's edge splits beside it, a tab strip splices between its
- * tabs, and the stream dropped in is the one the route names. The composer
- * keeps its link drop.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 declare global {
   interface Window {
-    /** Holds each glide at its midpoint from its first frame. */
     __holdGlides?: boolean
   }
 }
@@ -51,13 +43,11 @@ const tabLink = (page: Page, pane: string, id: string) =>
 const mainPane = (page: Page) => page.getByTestId("main-pane")
 const panelParam = (page: Page) => new URL(page.url()).searchParams.get("panel")
 
-/** `at`, once the panes have stopped gliding and `target` holds still. */
 async function settledAt(target: Locator, x: number, y: number) {
   await settled(target)
   return at(target, x, y)
 }
 
-/** Resolves once the panes have stopped gliding and `target` holds still. */
 async function settled(target: Locator) {
   await panesSettled(target.page())
   let last = ""
@@ -81,7 +71,6 @@ async function tagOf(target: Locator): Promise<string | null> {
   return target.first().evaluate((el) => (el as unknown as Record<string, string>).__dropTag ?? null)
 }
 
-/** Lets a page hold each glide at its midpoint from its first frame, while `__holdGlides` is set. */
 async function holdableGlides(page: Page) {
   await page.addInitScript(() => {
     const animate = Element.prototype.animate
@@ -107,36 +96,6 @@ const releaseGlides = (page: Page) =>
     for (const animation of document.getAnimations()) if (animation.id === "pane-glide") animation.finish()
   })
 
-page.evaluate(() => {
-  const main = document.querySelector("[data-testid='main-pane']")!.getBoundingClientRect()
-  const dividers = [...document.querySelectorAll("[data-testid='main-pane'] ~ [role='separator']")]
-  return {
-    main: Math.round(main.width),
-    dividers: dividers.map((divider) => Math.round(Math.abs(divider.getBoundingClientRect().left - main.right))),
-  }
-})
-
-page.evaluate(() => {
-  const host = document.querySelector("[data-testid='main-pane']")!.parentElement!
-  return document
-    .getAnimations()
-    .filter((animation) => animation.id === "pane-glide")
-    .map((animation) => {
-      const target = (animation.effect as KeyframeEffect).target
-      return target === host ? "host" : host.contains(target) ? "child" : "elsewhere"
-    })
-})
-
-page.evaluate((id) => {
-  const pane = document.querySelector(`[data-panel-tab="${id}"]`)!
-  const top = pane.getBoundingClientRect().top
-  const dividers = [...pane.parentElement!.querySelectorAll(":scope > [aria-orientation='horizontal']")]
-  return {
-    top: Math.round(top - pane.parentElement!.getBoundingClientRect().top),
-    dividers: dividers.map((divider) => Math.round(Math.abs(divider.getBoundingClientRect().top - top))),
-  }
-}, id)
-
 test("should open, split and splice where a sidebar row or a tab is dropped, without remounting main", async ({
   page,
 }) => {
@@ -154,11 +113,8 @@ test("should open, split and splice where a sidebar row or a tab is dropped, wit
   await drag(page, sidebarRow(page, names.b), await at(mainPane(page), 0.95, 0.4), async () => {
     await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "right")
   })
-  // The added pane holds its timeline until the glide lands, so mounting it never delays the glide's frames.
   await expect(tabPane(page, streamB)).toBeVisible()
   await expect(tabPane(page, streamB).getByTestId("stream-timeline")).toHaveCount(0)
-  // Midway, both panes move: main part shrunk, its content as wide as its box, and the added pane opening
-  // out of the divider at main's edge to its own final right edge, so neither covers the other.
   const midway = await page.evaluate((added) => {
     const main = document.querySelector("[data-testid='main-pane']")!
     const mainBox = main.getBoundingClientRect()
@@ -202,7 +158,6 @@ test("should open, split and splice where a sidebar row or a tab is dropped, wit
     panel: `${streamA}-${streamB}--${streamC}`,
   })
 
-  // C's header onto B's centre: one section, which needs its tab row.
   await drag(
     page,
     tabPane(page, streamC).locator("[data-pane-drag-handle]"),
@@ -213,7 +168,6 @@ test("should open, split and splice where a sidebar row or a tab is dropped, wit
   )
   await expect.poll(() => panelParam(page)).toBe(`${streamA}-${streamB}.${streamC}`)
 
-  // C's tab onto B's tab, ahead of it: C on show.
   await drag(
     page,
     tabLink(page, streamC, streamC),
@@ -226,8 +180,6 @@ test("should open, split and splice where a sidebar row or a tab is dropped, wit
   await expect(tabPane(page, streamC).getByText("said in c")).toBeVisible()
   expect(await tagOf(mainPane(page).getByText("said in a"))).toBe("main")
 
-  // The tab on show, past the strip's last tab: to the end. The page's conversation views follow
-  // the route, and on C they would fold B's tab away, so work in A first.
   await mainPane(page).locator('[contenteditable="true"]').last().click()
   await expect.poll(() => streamIdOf(page)).toBe(streamA)
   await drag(
@@ -245,7 +197,6 @@ test("should open, split and splice where a sidebar row or a tab is dropped, wit
       panel: `${streamA}-${streamB}.${streamC}`,
     })
 
-  // Moving a tab rearranges in place; Back undoes the stream dropped in before it.
   await page.goBack()
   await expect
     .poll(() => ({ stream: streamIdOf(page), panel: panelParam(page) }))
@@ -265,14 +216,12 @@ test("should leave a stream or its tab dropped on the composer to the composer, 
   await expect(editor.locator("[data-type='in-app-link-chip']")).toContainText(names.c)
   expect(panelParam(page)).toBeNull()
 
-  // A stream's tab carries its link the same way; a lone panel shows a title, not tabs, so it takes a second.
   await drag(page, sidebarRow(page, names.b), await at(mainPane(page), 0.95, 0.4))
   await expect.poll(() => panelParam(page)).toBe(`${streamA}-${streamB}`)
   await drag(page, sidebarRow(page, names.c), await settledAt(tabPane(page, streamB), 0.5, 0.5), async () => {
     await expect(page.getByTestId("pane-drop-indicator")).toHaveAttribute("data-drop", "centre")
   })
   await expect.poll(() => panelParam(page)).toBe(`${streamA}-${streamB}.${streamC}`)
-  // Working in A takes the page's conversation views off C, which would fold B's tab away.
   await editor.click()
   await expect.poll(() => panelParam(page)).toBe(`${streamB}.${streamC}`)
   await drag(page, tabLink(page, streamC, streamB), await at(editor, 0.5, 0.5))
@@ -283,10 +232,6 @@ test("should leave a stream or its tab dropped on the composer to the composer, 
   })
 })
 
-/**
- * Drags a file named `name` in from the desktop over `to` and drops it there. `fileLink` adds the `file://`
- * link a Linux file manager carries beside the file. The OS drag can't be driven, so its events are dispatched.
- */
 async function dropFile(
   page: Page,
   to: { x: number; y: number },
@@ -334,7 +279,6 @@ test("should attach a file dropped anywhere in a pane to that pane's composer, n
   await expect(attachment(composer(mainPane(page)), "timeline.txt")).toBeVisible()
   await expect(page.getByTestId("pane-drop-indicator")).toHaveCount(0)
 
-  // The card's top padding, beside the text rather than on it.
   const card = composer(mainPane(page)).locator("[data-composer-card]")
   const box = (await card.boundingBox())!
   await dropFile(page, { x: box.x + box.width / 2, y: box.y + 4 }, "card.txt")
@@ -349,24 +293,9 @@ test("should attach a file dropped anywhere in a pane to that pane's composer, n
   await expect(attachment(card, "linked.txt")).toBeVisible()
   expect(panelParam(page)).toBeNull()
 
-  // Each pane's drops go to its own composer.
   await drag(page, sidebarRow(page, names.b), await at(mainPane(page), 0.95, 0.4))
   await expect.poll(() => panelParam(page)).toBe(`${streamA}-${streamB}`)
   await dropFile(page, await settledAt(tabPane(page, streamB), 0.5, 0.3), "beside.txt")
   await expect(attachment(composer(tabPane(page, streamB)), "beside.txt")).toBeVisible()
   await expect(attachment(composer(mainPane(page)), "beside.txt")).toHaveCount(0)
 })
-
-editor.evaluate((node, word) => {
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
-    const at = text.data.indexOf(word)
-    if (at === -1) continue
-    const range = document.createRange()
-    range.setStart(text, at)
-    range.setEnd(text, at + 1)
-    const box = range.getBoundingClientRect()
-    return { x: box.left + 1, y: box.top + box.height / 2 }
-  }
-  throw new Error(`"${word}" is not in the editor`)
-}, word)

@@ -24,12 +24,6 @@ type ActivityFilter = "all" | "unread" | "me"
 
 const VALID_FILTERS = new Set<string>(["all", "unread", "me"])
 
-/**
- * Route is `/w/:workspaceId/activity/:filter?` — bare `/activity` renders the
- * default "all" filter, `/activity/unread` and `/activity/me` render the other
- * two. Refreshes, back/forward, and shared links all land on the same view
- * (INV-59). Unknown filter segments redirect to the default.
- */
 export function ActivityPage() {
   const { workspaceId, filter: filterParam } = useParams<{ workspaceId: string; filter?: string }>()
 
@@ -70,36 +64,19 @@ function ActivityPageInner({ workspaceId, filter }: InnerProps) {
     return new Map(idbStreams.map((s) => [s.id, s]))
   }, [idbStreams])
 
-  // Stacked Unread / Earlier sections, on the "all" tab only: "unread" is
-  // server-filtered (a locked section there would fight the query, which drops
-  // a row the moment it's read) and "me" is all-self, so never unread.
   const sections = useActivitySections(workspaceId, activities)
   const showSections = filter === "all" && sections.unread.length > 0
 
-  // Unread-feed backstop: when the unread feed
-  // resolves, reconcile the held activity set to exactly the rows the server
-  // shows unread, so the badge can never disagree with the open feed (mops up
-  // residual drift like a move-rehomed row under an unvisited root). Folds
-  // through commitCounter so a live row spliced mid-fetch applies on top.
-  // Only when the page is the COMPLETE unread set (rows < limit): replacing the
-  // held set with a truncated page would clamp an honest 80-unread badge to 50.
-  // The drift this backstop targets is a handful of orphaned rows, so the
-  // full-page case can safely skip.
   useEffect(() => {
     if (filter !== "unread" || isLoading || !activities) return
     if (activities.length >= ACTIVITY_FEED_PAGE_LIMIT) return
     commitCounterMutation(queryClient, workspaceId, (s) => reconcileActivities(s, activities))
   }, [filter, isLoading, activities, queryClient, workspaceId])
 
-  // Filter tabs are links, not buttons (INV-40). The Tabs primitive is still
-  // used for the visual "active" styling — controlled via `value` — but each
-  // trigger is an <a>, so cmd-click / right-click / middle-click all work.
   const filterHref = (next: ActivityFilter) =>
     next === "all" ? `/w/${workspaceId}/activity` : `/w/${workspaceId}/activity/${next}`
 
   function resolveActivityStreamName(activity: Activity): string {
-    // Standalone saved-item reminders carry no stream; the row renders a
-    // stream-less variant ("Reminder" + the item's title preview).
     if (activity.streamId === null) return ""
 
     const stream = streamById.get(activity.streamId)
@@ -108,7 +85,6 @@ function ActivityPageInner({ workspaceId, filter }: InnerProps) {
       const name = getStreamName(stream)
       if (name) return name
 
-      // Unnamed thread → show parent context
       if (stream.type === "thread" && stream.rootStreamId) {
         const root = streamById.get(stream.rootStreamId)
         const rootName = root ? getStreamName(root) : null
@@ -118,7 +94,6 @@ function ActivityPageInner({ workspaceId, filter }: InnerProps) {
       return streamFallbackLabel(stream.type, "activity")
     }
 
-    // Stream not in bootstrap — fall back to activity context snapshot
     const ctx = activity.context as {
       parentStreamName?: string
       streamName?: string

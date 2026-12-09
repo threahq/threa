@@ -26,7 +26,6 @@ export function createAvatarProcessOnDLQ(): OnDLQHook<AvatarProcessJobData> {
       "Avatar processing moved to DLQ, deleting upload row"
     )
 
-    // Raw S3 file is deliberately kept for debugging/reprocessing.
     await AvatarUploadRepository.deleteById(querier, workspaceId, avatarUploadId)
   }
 }

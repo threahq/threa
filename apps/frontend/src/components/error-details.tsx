@@ -8,10 +8,6 @@ interface ErrorDetailsProps {
   className?: string
 }
 
-/**
- * Bounded, scrollable error details with a copy button.
- * Used inside error boundaries so users can capture and share errors.
- */
 export function ErrorDetails({ text, className }: ErrorDetailsProps) {
   const [copied, setCopied] = useState(false)
 
@@ -21,7 +17,6 @@ export function ErrorDetails({ text, className }: ErrorDetailsProps) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      // Fallback for contexts where clipboard API is unavailable
       const textarea = document.createElement("textarea")
       textarea.value = text
       textarea.style.position = "fixed"

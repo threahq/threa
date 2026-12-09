@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import type { StreamBootstrap, StreamMember } from "@threahq/types"
+import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
+import type { ContextCategory, StreamMember } from "@threahq/types"
 import type { VirtualizerHandle } from "virtua"
 import { ChevronDown, ChevronRight, Search, WifiOff, X } from "lucide-react"
 import { streamContextApi } from "@/api"
@@ -13,11 +13,10 @@ import { Input } from "@/components/ui/input"
 import { useFormattedDate } from "@/hooks"
 import { useCurrentWorkspaceUserId } from "@/hooks/use-current-workspace-user-id"
 import { useStreamName } from "@/hooks/use-stream-name"
-import { streamKeys } from "@/hooks/use-streams"
 import { parseSearchQuery, type ParsedFilter } from "@/lib/search-query-parser"
 import { contextItemFromCached } from "@/lib/stream-context/from-cached"
 import { collapseContextRows, countByCategory, filterContextRows } from "@/lib/stream-context/filter"
-import type { ContextCategory, ContextItem } from "@/lib/stream-context/types"
+import type { ContextItem } from "@/lib/stream-context/types"
 import { localStartOfDayMs } from "@/lib/dates"
 import { markerIndexForDate, oldestItemIndex } from "@/lib/stream-context/grouping"
 import { cn } from "@/lib/utils"
@@ -48,12 +47,6 @@ import {
 import { StreamContextDerivedPanel } from "./stream-context-derived-panel"
 import { useRevealReady } from "@/contexts"
 
-/**
- * `in:`/`type:`/`status:`/`with:` are meaningless in a single stream's context
- * feed, so the panel neither offers them in the menu nor forwards a typed one to
- * the endpoint — it surfaces them as unsupported instead of silently ignoring
- * them (INV-11).
- */
 const SUPPORTED_FILTERS = ["from", "before", "after"] as const
 type SupportedFilter = (typeof SUPPORTED_FILTERS)[number]
 
@@ -61,26 +54,11 @@ function isSupported(filter: ParsedFilter): filter is ParsedFilter & { type: Sup
   return (SUPPORTED_FILTERS as readonly string[]).includes(filter.type)
 }
 
-/** Sentinel prefetch margin — matches the attachment explorer's list. */
 const NEXT_PAGE_PREFETCH_MARGIN = "300px"
 
-/**
- * "In this stream": rows come from IDB (`useStreamContextRows`), kept fresh by
- * the live sync appliers and widened by {@link useStreamContextFeed}'s paged
- * seeds. The panel every stream gets, except sealed ones — those have no server
- * index (`mode: "client"`) and fall through to {@link StreamContextDerivedPanel}.
- */
 const DAY_MS = 24 * 60 * 60 * 1000
-// A jump into unloaded history pages until it reaches the day. Bounded so a date
-// older than the whole stream settles instead of paging forever; at 40 rows a
-// page this reaches ~400 artifacts back, and the user can keep scrolling.
 const MAX_JUMP_PAGES = 10
 
-// Past the start of history — either the stream's, or as far as the page bound
-// reached — a jump travels to the oldest thing there is: asking for a year ago
-// means "as far back as you can go", not "refuse unless you find that exact
-// day". Only a genuinely empty list has nowhere to go, and its empty state
-// already says so.
 function landJumpOn(items: ContextItem[], endOfDayMs: number, land: (index: number) => void): void {
   const now = new Date()
   const marker = markerIndexForDate(items, endOfDayMs, now)
@@ -113,20 +91,10 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
     return () => clearTimeout(timer)
   }, [query])
 
-  // Phase 1 reads the LIVE query so the cached window narrows on the keystroke;
-  // only phase 2 (the endpoint) waits out the debounce.
   const live = useSearchState(query, users)
   const debounced = useSearchState(debouncedQuery, users)
   const unsupported = live.parsed.filters.filter((f) => !isSupported(f))
 
-  // Counts are whole-scope and CATEGORY-INDEPENDENT server-side (`service.list`
-  // strips the category before counting), but they ride the feed's first page,
-  // and that query is keyed on the category. Selecting a chip therefore starts a
-  // fresh query with no counts yet, so anything reading `feed.counts` directly
-  // would drop to the local tally — hundreds → tens → hundreds as the page lands.
-  // Hold the last server counts and keep using them while the category changes;
-  // key them by the filters that DO narrow them so a new search can't show stale
-  // numbers.
   const countsKey = [
     streamId,
     debounced.parsed.text ?? "",
@@ -137,13 +105,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
   const [heldCounts, setHeldCounts] = useState<{ key: string; counts: Record<ContextCategory, number> } | null>(null)
   const serverCounts = heldCounts?.key === countsKey ? heldCounts.counts : null
 
-  // A filter reloaded from the pane's id (or a chip whose category later empties
-  // out) must not strand the panel on a filter the scope has nothing for — fall
-  // back to "all" once the server-owned counts say so, for the query and the
-  // chip row alike.
-  // `filterCount` reads the Agent chip as the SUM of its two categories, so an
-  // `agent` filter survives once counts land as long as either has rows —
-  // `counts["agent"]` is not a key and indexing for it would read `undefined`.
   const effectiveFilter: Filter =
     filter !== "all" && serverCounts !== null && filterCount(serverCounts, filter, 0) === 0 ? "all" : filter
 
@@ -160,18 +121,8 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
   const rows = useStreamContextRows(workspaceId, streamId, rootStreamId, scope)
 
-  // Who `from:` can meaningfully name here: this stream's members, plus the
-  // viewer (a public root grants read without a membership row — INV-62 — so
-  // "things I shared" must stay reachable). A workspace-wide picker offers
-  // people this stream can hold nothing from — in a DM, everyone except the two
-  // participants — and every such choice is a filter that returns nothing.
-  //
-  // Threads inherit membership from their root (INV-62), so the root's roster is
-  // the answer for a thread too. `undefined` while no roster is cached: unscoped
-  // is honest about not knowing, where a roster of one would not be.
   const currentUserId = useCurrentWorkspaceUserId(workspaceId)
   const members = useCachedStreamMembers(workspaceId, rootStreamId, streamId)
-  // A shared copy's host authors are never members here, so its host's people join them.
   const originWorkspaceId = rootStream?.originWorkspaceId
   const authorIds = useMemo(() => {
     if (!members) return undefined
@@ -183,9 +134,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
     return ids
   }, [members, currentUserId, originWorkspaceId, users])
 
-  // Phase 1 — narrow the cached window locally and render before the endpoint
-  // answers. The server phase widens the same set through IDB, so there is no
-  // second list to reconcile.
   const visibleRows = useMemo(
     () =>
       collapseContextRows(
@@ -199,10 +147,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
       ),
     [rows, categories, searchTerms, authorId, before, after]
   )
-  // Counts are whole-scope facts the server owns; the local tally is the
-  // offline/first-paint fallback: computed over the same search/author/date
-  // narrowing as the list but never the category, so every chip stays reachable
-  // — collapsed, so a repeatedly shared link counts once, as it does server-side.
   const localCounts = useMemo(
     () =>
       countByCategory(
@@ -223,49 +167,24 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
   const listRef = useRef<VirtualizerHandle | null>(null)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
-  // Jump the LIST to a date — navigation, not filtering: the feed stays one
-  // continuous list and the view moves. The target is usually not mounted,
-  // hence virtua's `scrollToIndex` over a DOM scroll.
-  // The chip, the search box and the counts repaint on the tap; the list itself
-  // is allowed to arrive a frame later. Rebuilding and re-rendering a long list
-  // is the one part of this panel that can't be made free, so it yields instead
-  // of blocking the input that asked for it. Everything the list needs hangs off
-  // this one deferred value — the rows, their keys, and the jump's index into
-  // them — so nothing can index a list the user isn't looking at.
   const renderedRows = useDeferredValue(visibleRows)
   const items = useMemo(
     () => renderedRows.map(contextItemFromCached).filter((item): item is ContextItem => item !== null),
     [renderedRows]
   )
 
-  // Which jump is paging, not merely whether one is: an abandoned run must not
-  // clear a skeleton the run that replaced it is still showing, and must not
-  // leave its own showing forever when it bails.
   const [pagingFor, setPagingFor] = useState<number | null>(null)
   const jumping = pagingFor !== null
   const finishPaging = useCallback((generation: number) => {
     setPagingFor((current) => (current === generation ? null : current))
   }, [])
-  // A jump can take ten round trips, and everything it decides with — the date,
-  // the filters it re-filters each page against — is captured when it starts.
-  // Anything that supersedes it (a second jump, a changed chip or query) bumps
-  // this, and the older run stops instead of scrolling the list somewhere the
-  // user has since navigated away from.
   const jumpGeneration = useRef(0)
   useEffect(() => {
     jumpGeneration.current += 1
   }, [categories, searchTerms, authorId, before, after])
-  // Paged rows reach the rendered list a render or more later (it is
-  // deferred), and virtua clamps an index past its end to the last row it has.
-  // A paged jump waits until the rendered list holds what paging found, then
-  // resolves its index against that list.
   const [pendingJump, setPendingJump] = useState<{ generation: number; endOfDayMs: number; rows: number } | null>(null)
   const landJump = useCallback((index: number) => {
     listRef.current?.scrollToIndex(index, { align: "start" })
-    // The marker that opened the menu is usually windowed out by the jump, so
-    // Radix's focus-return lands on a removed node and focus falls to <body>.
-    // Park it on the scroller instead: the user stays inside the panel and can
-    // keep tabbing from where they landed.
     scrollerRef.current?.focus({ preventScroll: true })
   }, [])
   const jumpToDate = useCallback(
@@ -275,15 +194,7 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
       const now = new Date()
       const index = markerIndexForDate(items, endOfDayMs, now)
       if (index !== -1 || !feed.hasNextPage) return landJumpOn(items, endOfDayMs, landJump)
-      // Paging to an unloaded date is several round trips; without this the
-      // panel just sits there. Only set it when a fetch is actually needed, so
-      // the common in-window jump stays instant and flicker-free.
       setPagingFor(generation)
-      // Not loaded that far back yet: page until it is, bounded so a date older
-      // than the whole stream can't spin. Each page widens the IDB-backed list.
-      // `more` tracks the FETCH's own result — `feed.hasNextPage` is captured at
-      // render and stays true here, so it would keep re-reading IDB for every
-      // remaining iteration after history runs out.
       let more: boolean = feed.hasNextPage
       let found = false
       let rows = items.length
@@ -345,11 +256,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
     return () => observer.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  // A sealed stream has no server index (the projection skips E2E streams) and
-  // no local rows either (the sync applier skips ciphertext), so the derive path
-  // owns it. Route on the client-known flag, not only on the endpoint's
-  // `mode: "client"` — offline or on a failed first page that answer never
-  // arrives and the stream would render a permanently empty index.
   const isClientDerived = rootStream?.e2eEnabled || stream?.e2eEnabled || feed.mode === "client"
   const isLoading = rows === undefined || (feed.isLoading && renderedRows.length === 0)
   useRevealReady(!isClientDerived && !isLoading)
@@ -361,10 +267,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
   const itemsByKey = new Map(renderedRows.map((row) => [row.key, row]))
 
-  // The cached window ends here and the next page can't be fetched — say so
-  // rather than presenting a truncated list as the whole of it (INV-11).
-  // An empty cached window is exactly when the boundary matters most — there are
-  // no rows to calibrate against — so it renders on both branches.
   const offlineBoundary = !isOnline && (hasNextPage || feed.isError || feed.mode === null)
   const boundaryNode = offlineBoundary ? (
     <div className="mt-2 flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-[11px] text-muted-foreground">
@@ -477,9 +379,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
       <div
         ref={scrollerRef}
-        // Focusable so a date jump can park focus here when the marker that
-        // opened the menu is windowed out (Radix would otherwise return focus to
-        // a removed node and drop it to <body>).
         tabIndex={-1}
         className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overscroll-contain px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
@@ -489,13 +388,6 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
   )
 }
 
-/**
- * The stream's member roster as the app already holds it. A cache-only observer
- * (see `AGENTS.md`): the stream page's own bootstrap owns this key, and a side
- * panel must not open a second subscription just to populate a menu. Prefers the
- * root's roster — a thread inherits its members (INV-62) — and falls back to the
- * stream's own for a thread opened before its root was fetched.
- */
 function useCachedStreamMembers(
   workspaceId: string,
   rootStreamId: string,
@@ -507,26 +399,9 @@ function useCachedStreamMembers(
 }
 
 function useCachedBootstrapMembers(workspaceId: string, streamId: string): StreamMember[] | undefined {
-  const queryClient = useQueryClient()
-  const key = streamKeys.bootstrap(workspaceId, streamId)
-  const { data } = useQuery({
-    queryKey: key,
-    // Returns what the cache already holds rather than a constant: this shares a
-    // key with the stream page's real bootstrap, and a `queryFn` that resolved
-    // to anything else would overwrite it if this observer were ever fetched.
-    queryFn: () => queryClient.getQueryData<StreamBootstrap>(key) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap: StreamBootstrap | null) => bootstrap?.members,
-  })
-  return data ?? undefined
+  return useCachedStreamBootstrap(workspaceId, streamId, (bootstrap) => bootstrap.members)
 }
 
-/**
- * The endpoint-shaped view of a query string: the supported filters resolved
- * (`from:@slug` → author id, a date → that day's bounds) and the free text split
- * into highlightable terms.
- */
 function useSearchState(query: string, users: { id: string; slug: string }[]) {
   const parsed = useMemo(() => parseSearchQuery(query), [query])
   const supported = useMemo(() => parsed.filters.filter(isSupported), [parsed])
@@ -546,7 +421,6 @@ function useSearchState(query: string, users: { id: string; slug: string }[]) {
   }
 }
 
-/** A date filter is a day, not an instant — widen it to that day's bounds. */
 function isoBound(value: string | undefined, edge: "start" | "end"): string | undefined {
   if (!value) return undefined
   const date = new Date(edge === "start" ? `${value}T00:00:00` : `${value}T23:59:59.999`)
@@ -560,12 +434,6 @@ interface RowFilters {
   after?: string
 }
 
-/**
- * One feed row plus, when the server collapsed several occurrences into it, the
- * expander that lists them. The affordance is gated on a server-supplied
- * `groupKey`: a locally derived row groups by its raw `refId` and would expand
- * into the wrong set until it reconciles.
- */
 function ContextRowWithOccurrences({
   item,
   row,
@@ -592,8 +460,6 @@ function ContextRowWithOccurrences({
   const [expanded, setExpanded] = useState(false)
   const expandable = row.occurrenceCount > 1 && row._status !== "pending"
 
-  // A thread's artifact is part of its root's context (INV-62); its message is
-  // in the thread's timeline, not the root's.
   const jump = (messageId: string) => onJumpToMessage(messageId, row.streamId)
 
   return (
@@ -640,10 +506,6 @@ function ThreadOrigin({ workspaceId, threadId }: { workspaceId: string; threadId
   return <span className="truncate">in {name ?? "a thread"}</span>
 }
 
-/**
- * Every occurrence of a collapsed group, read from IDB and topped up from the
- * endpoint under the same active filters the collapsed count was computed with.
- */
 function OccurrenceList({
   row,
   workspaceId,
@@ -681,18 +543,12 @@ function OccurrenceList({
         if (cancelled) return
         return seedStreamContextItems(workspaceId, row.rootStreamId, response.items)
       })
-      .catch(() => {
-        // Offline / failed: the IDB occurrences below are still shown, which is
-        // the same "cached window only" boundary the feed draws.
-      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [workspaceId, streamId, scope, row.category, row.groupKey, row.rootStreamId, q, from, before, after])
 
-  // IDB holds every occurrence ever seeded for the group, including ones an
-  // earlier unfiltered fetch brought in, so the text filter has to be applied
-  // here too or the list outgrows the collapsed count it was labelled with.
   const visible = filterContextRows(occurrences ?? [], {
     terms: searchTerms,
     authorId: from,

@@ -41,7 +41,6 @@ describe("HTTP fallback (no socket connected)", () => {
 
     expect(calls).toHaveLength(2)
     expect(calls[0]!.url).toBe("https://app.example.test/api/v1/workspaces/ws_1/bot-invocations/binv_1/steps")
-    // One object comparison per POST (INV-24); each carries a minted idempotency key.
     expect(calls[0]!.body).toEqual({
       instanceId: "inst_42",
       claimToken: "tok_1",
@@ -58,7 +57,6 @@ describe("HTTP fallback (no socket connected)", () => {
       statusText: "Working…",
       clientStepId: expect.any(String),
     })
-    // Distinct keys per step so each frame dedups independently.
     expect(calls[0]!.body!.clientStepId).not.toBe(calls[1]!.body!.clientStepId)
   })
 
@@ -77,9 +75,6 @@ describe("HTTP fallback (no socket connected)", () => {
 })
 
 describe("WS frame sent but ack timed out (idempotency)", () => {
-  // Drive the connected path without a real server: a socket whose
-  // `.timeout().emit` fires the callback with a timeout error — i.e. the frame
-  // was sent, the server just didn't ack in time (slow processing).
   function attachTimingOutSocket(transport: BotRuntimeTransport): void {
     attachReadySocket(transport, {
       timeout: () => ({
@@ -248,8 +243,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
       expect(disconnected).toHaveBeenCalledTimes(1)
       expect(fake.connect).toHaveBeenCalledTimes(1)
 
-      // Duplicate disconnect events while already unavailable neither notify
-      // again nor force a client-side reconnect.
       fake.handlers.disconnect!("transport close")
       expect(disconnected).toHaveBeenCalledTimes(1)
       expect(fake.connect).toHaveBeenCalledTimes(1)
@@ -293,7 +286,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
       .mockReturnValueOnce(second as unknown as ReturnType<typeof socketIoClient.io>)
     try {
       stubHintFetch()
-      // Stale threshold 0: any disconnected socket counts as wedged immediately.
       const transport = makeSelfHealTransport(0)
       await transport.connect()
       expect(ioSpy).toHaveBeenCalledTimes(1)
@@ -303,7 +295,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
       expect(first.disconnect).toHaveBeenCalledTimes(1)
       expect(ioSpy).toHaveBeenCalledTimes(2)
 
-      // A connected socket is never redialed.
       second.handlers.connect!()
       await transport.connect()
       expect(ioSpy).toHaveBeenCalledTimes(2)
@@ -313,9 +304,6 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
   })
 
   it("bounds a hint response whose body stalls after headers, and stays re-dialable", async () => {
-    // Clearing the abort timer once headers arrived left `res.json()` unbounded:
-    // one stalled body hung connect() forever with `connecting` latched true, so
-    // no later call could ever dial — presence froze while the pane said linked.
     let calls = 0
     global.fetch = mock(async (_input: string | URL | Request, init?: RequestInit) => {
       calls++
@@ -353,15 +341,11 @@ describe("socket self-heal (the wedge that burns the edge quota)", () => {
 })
 
 describe("the routed writes never reject (best-effort contract)", () => {
-  // Callers (pi-remote's per-step await) rely on these resolving even when the
-  // HTTP fallback's fetch throws — the fallbacks swallow internally. This locks
-  // that contract so a future edit can't reintroduce an unhandled rejection /
-  // aborted turn.
   it("recordSteps / updatePresence all resolve when fetch throws", async () => {
     stubFetch(() => {
       throw new Error("network down")
     })
-    const transport = makeTransport() // not connected → HTTP fallback path
+    const transport = makeTransport()
 
     await expect(transport.recordSteps("binv_1", "tok_1", [{ stepType: "thinking", content: "a" }])).resolves.toBe(
       false

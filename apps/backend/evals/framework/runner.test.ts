@@ -31,8 +31,18 @@ describe("createUsageTrackingAI", () => {
       spend
     )
 
-    await ai.embed({ model: "openrouter:openai/text-embedding-3-small", value: "a", context })
-    await ai.embedMany({ model: "openrouter:openai/text-embedding-3-small", values: ["a", "b"], context })
+    await ai.embed({
+      telemetry: { functionId: "test" },
+      model: "openrouter:openai/text-embedding-3-small",
+      value: "a",
+      context,
+    })
+    await ai.embedMany({
+      telemetry: { functionId: "test" },
+      model: "openrouter:openai/text-embedding-3-small",
+      values: ["a", "b"],
+      context,
+    })
 
     expect({ total: usage.getTotal(), aborted: spend.signal.aborted }).toEqual({
       total: { inputTokens: 28, outputTokens: 0, reasoningTokens: 0, totalCost: 0.75 },
@@ -54,9 +64,14 @@ describe("createUsageTrackingAI", () => {
       spend
     )
 
-    await expect(ai.embed({ model: "openrouter:openai/text-embedding-3-small", value: "a", context })).rejects.toBe(
-      creditRejection
-    )
+    await expect(
+      ai.embed({
+        telemetry: { functionId: "test" },
+        model: "openrouter:openai/text-embedding-3-small",
+        value: "a",
+        context,
+      })
+    ).rejects.toBe(creditRejection)
 
     expect({ rejections: credit.rejections, reason: (spend.signal.reason as Error).message }).toEqual({
       rejections: 1,

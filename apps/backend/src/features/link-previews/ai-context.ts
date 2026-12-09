@@ -23,11 +23,6 @@ export interface AwaitLinkPreviewProcessingResult {
   previewsByMessage: Map<string, LinkPreview[]>
 }
 
-/**
- * Wait for the preview worker to create and settle every preview implied by the
- * canonical message content. Rows may not exist on the first poll because URL
- * extraction and AI consumers are independent outbox peers.
- */
 export async function awaitLinkPreviewProcessing(
   pool: Pool,
   workspaceId: string,
@@ -37,10 +32,7 @@ export async function awaitLinkPreviewProcessing(
   const appOrigins = getAppOrigins()
   const expected = new Map<string, Set<string>>()
   for (const message of messages) {
-    const urls = extractUrls(message.contentMarkdown, appOrigins, message.contentJson).slice(
-      0,
-      MAX_PREVIEWS_PER_MESSAGE
-    )
+    const urls = extractUrls(message.contentJson, appOrigins).slice(0, MAX_PREVIEWS_PER_MESSAGE)
     if (urls.length > 0) expected.set(message.id, new Set(urls.map(normalizeUrl)))
   }
   if (expected.size === 0) {
@@ -101,7 +93,6 @@ export async function awaitLinkPreviewProcessing(
   }
 }
 
-/** Append completed card metadata to message text without mutating stored content. */
 export async function enrichMessagesWithLinkPreviews<T extends LinkPreviewContextMessage>(
   db: Querier,
   workspaceId: string,

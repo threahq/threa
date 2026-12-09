@@ -19,8 +19,6 @@ function makeBag(overrides: Partial<ResolvedBag> = {}): ResolvedBag {
 describe("appendBagToSystemPrompt", () => {
   const base = { stable: "You are Ariadne.", volatile: "## Current Time\n\n10:00" }
 
-  // The bag's two regions straddle the cache boundary: the append-only stable
-  // region joins the cached prefix, the per-turn delta stays outside it.
   it("routes the stable region into the cached half and the delta into the volatile half", () => {
     expect(appendBagToSystemPrompt(base, makeBag({ delta: "## Since last turn\n- msg_x edited" }))).toEqual({
       stable: "You are Ariadne.\n\nSTABLE REGION",

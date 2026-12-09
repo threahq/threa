@@ -1,11 +1,13 @@
-// Branded ID types
-export type { UserId, MemberId, WorkspaceId } from "./ids"
+export type { UserId } from "./ids"
 
 export {
   VOICE_PROTOCOL_VERSION,
   VOICE_LEGACY_PROTOCOL_VERSION,
+  VOICE_PROVIDER_FLUSH_WAIT_MS,
+  VOICE_POLISH_FINAL_DEADLINE_MS,
   VOICE_REPLACEMENT_ACK_STATUSES,
   VOICE_STOPPED_OUTCOMES,
+  VOICE_TERMINATION_MODES,
 } from "./voice-dictation"
 export type {
   VoiceTerminationMode,
@@ -26,17 +28,13 @@ export type {
   VoiceStoppedOutcome,
 } from "./voice-dictation"
 
-// Constants and their types
 export {
-  // Title provenance
   TITLE_SOURCES,
   type TitleSource,
   TitleSources,
-  // Stream types
   STREAM_TYPES,
   type StreamType,
   StreamTypes,
-  // Shared-message private-placeholder kinds (STREAM_TYPES minus aside)
   SHARED_SOURCE_STREAM_KINDS,
   type SharedSourceStreamKind,
   DM_PARTICIPANT_COUNT,
@@ -56,36 +54,28 @@ export {
   STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH,
   STREAM_DISPLAY_NAME_MAX_LENGTH,
   STREAM_BRIEF_MAX_CHARS,
-  // Stream purpose (system-purpose marker; NULL = ordinary stream)
   STREAM_PURPOSES,
   type StreamPurpose,
   StreamPurposes,
-  // Visibility
   VISIBILITY_OPTIONS,
   OPEN_VISIBILITIES,
   isOpenVisibility,
   type Visibility,
   Visibilities,
-  // Labelable resources
   LABELABLE_RESOURCE_TYPES,
   type LabelableResourceType,
   LabelableResourceTypes,
-  // Companion modes
   COMPANION_MODES,
   type CompanionMode,
   CompanionModes,
-  // Memory automation modes
   MEMORY_MODES,
   type MemoryMode,
   MemoryModes,
-  // Content formats
   CONTENT_FORMATS,
   type ContentFormat,
-  // Author types
   AUTHOR_TYPES,
   type AuthorType,
   AuthorTypes,
-  // Event types
   EVENT_TYPES,
   type EventType,
   COMMAND_EVENT_TYPES,
@@ -95,25 +85,20 @@ export {
   TIMELINE_BROADCAST_EVENT_TYPES,
   type TimelineBroadcastEventType,
   isTimelineBroadcastEventType,
-  // Workspace roles
   WORKSPACE_USER_ROLES,
-  // Invitation statuses
   INVITATION_STATUSES,
   type InvitationStatus,
   InvitationStatuses,
-  // Persona
   PERSONA_MANAGED_BY,
   type PersonaManagedBy,
   PERSONA_STATUSES,
   type PersonaStatus,
-  // Persona style slots (tone / brevity presets)
   TONE_PRESETS,
   type TonePreset,
   TonePresets,
   BREVITY_PRESETS,
   type BrevityPreset,
   BrevityPresets,
-  // Attachments
   STORAGE_PROVIDERS,
   type StorageProvider,
   PROCESSING_STATUSES,
@@ -136,13 +121,11 @@ export {
   EXTRACTION_CONTENT_TYPES,
   type ExtractionContentType,
   ExtractionContentTypes,
-  // Conversations
   CONVERSATION_STATUSES,
   type ConversationStatus,
   ConversationStatuses,
   MAX_CONVERSATION_TOPIC_LENGTH,
   MAX_BOARD_VIEW_NAME_LENGTH,
-  // Board lenses
   BOARD_LENSES,
   type BoardLens,
   DEFAULT_BOARD_LENS,
@@ -154,7 +137,6 @@ export {
   CONVERSATION_INTENTS,
   type ConversationIntent,
   ConversationIntents,
-  // Memos (GAM)
   MEMO_TYPES,
   type MemoType,
   MemoTypes,
@@ -178,24 +160,19 @@ export {
   MemoScopes,
   PENDING_ITEM_TYPES,
   type PendingItemType,
-  // Agent tools
   AGENT_TOOL_NAMES,
   type AgentToolName,
   AgentToolNames,
-  // Source types
   SOURCE_TYPES,
   type SourceType,
   SourceTypes,
-  // Agent triggers
   AGENT_TRIGGERS,
   type AgentTrigger,
   AgentTriggers,
-  // Agent follow-ups
   FOLLOW_UP_STATUSES,
   FOLLOW_UP_TERMINAL_STATUSES,
   type FollowUpStatus,
   FollowUpStatuses,
-  // Delegated tasks
   DELEGATION_TITLE_MAX_CHARS,
   DELEGATION_BRIEF_MAX_CHARS,
   DELEGATION_CONTEXT_REFS_MAX,
@@ -205,7 +182,6 @@ export {
   DELEGATION_REOPEN_REASONS,
   type DelegationReopenReason,
   DELEGATION_TERMINAL_STATUSES,
-  // Subagent runs
   SUBAGENT_TITLE_MAX_CHARS,
   SUBAGENT_BRIEF_MAX_CHARS,
   SUBAGENT_STATUSES,
@@ -215,7 +191,6 @@ export {
   SUBAGENT_FAILURE_REASONS,
   type SubagentFailureReason,
   SubagentFailureReasons,
-  // Bot access-request lifecycle (F3)
   BOT_ACCESS_REQUEST_STATUSES,
   type BotAccessRequestStatus,
   BotAccessRequestStatuses,
@@ -225,10 +200,15 @@ export {
   DECISION_OPTION_TONES,
   type DecisionOptionTone,
   DECISION_NOTE_MAX_CHARS,
-  // Agent session events
+  DECISION_MAX_EXPIRES_IN_MS,
+  DECISION_TITLE_MAX_CHARS,
+  DECISION_BODY_MAX_CHARS,
+  DECISION_OPTIONS_MAX,
+  DECISION_OPTION_ID_MAX_CHARS,
+  DECISION_OPTION_LABEL_MAX_CHARS,
+  DECISION_EXTERNAL_REF_MAX_CHARS,
   AGENT_SESSION_EVENT_TYPES,
   type AgentSessionEventType,
-  // Agent step types
   AGENT_STEP_TYPES,
   type AgentStepType,
   AgentStepTypes,
@@ -236,18 +216,15 @@ export {
   type StepFramePhase,
   StepFramePhases,
   PHASED_STEP_TYPES,
-  // Guardian verification state on a guarded tool call's step
   TOOL_VERIFICATION_STATUSES,
   type ToolVerificationStatus,
   ToolVerificationStatuses,
   AGENT_RECONSIDERATION_DECISIONS,
   type AgentReconsiderationDecision,
   AgentReconsiderationDecisions,
-  // Agent session statuses
   AGENT_SESSION_STATUSES,
   type AgentSessionStatus,
   AgentSessionStatuses,
-  // PDF processing
   PDF_PAGE_CLASSIFICATIONS,
   type PdfPageClassification,
   PdfPageClassifications,
@@ -260,31 +237,25 @@ export {
   EXTRACTION_SOURCE_TYPES,
   type ExtractionSourceType,
   ExtractionSourceTypes,
-  // Notification levels (per-stream member preference)
   NOTIFICATION_LEVELS,
   type NotificationLevel,
   NotificationLevels,
   type NotificationConfig,
   NOTIFICATION_CONFIG,
-  // Activity types
   ACTIVITY_TYPES,
   type ActivityType,
   ActivityTypes,
   MENTION_ACTIVITY_TYPES,
   isMentionActivityType,
-  // Saved messages
   SAVED_STATUSES,
   type SavedStatus,
   SavedStatuses,
-  // Saved suggestions
   SAVED_SUGGESTION_STATUSES,
   type SavedSuggestionStatus,
   SavedSuggestionStatuses,
-  // Scheduled messages
   SCHEDULED_MESSAGE_STATUSES,
   type ScheduledMessageStatus,
   ScheduledMessageStatuses,
-  // Text processing
   TEXT_FORMATS,
   type TextFormat,
   TextFormats,
@@ -300,7 +271,6 @@ export {
   WORKSPACE_INTEGRATION_STATUSES,
   type WorkspaceIntegrationStatus,
   WorkspaceIntegrationStatuses,
-  // Link previews
   LINK_PREVIEW_CONTENT_TYPES,
   type LinkPreviewContentType,
   LinkPreviewContentTypes,
@@ -326,26 +296,22 @@ export {
   type VideoPreviewType,
   VideoPreviewTypes,
   type RichLinkPreviewType,
-  // Share flavors
   SHARE_FLAVORS,
   type ShareFlavor,
   ShareFlavors,
   ShareErrorCodes,
   MessageReferenceErrorCodes,
   MessageErrorCodes,
-  // Inter-service authentication
   INTERNAL_API_KEY_HEADER,
   ENCLAVE_CALLBACK_TOKEN_HEADER,
   THREA_CALLBACK_TOKEN_HEADER,
-  // Public API version negotiation
   THREA_VERSION_HEADER,
-  // Original client host forwarded through the CF routers (survives Railway)
   ORIGINAL_HOST_HEADER,
-  // Socket heartbeat
   HEARTBEAT_INTERACTION_THROTTLE_MS,
-  // Push presence (attended-device interaction window)
+  ACTIVE_SESSION_WINDOW_MS,
+  PERIODIC_HEARTBEAT_INTERVAL_MS,
+  AGENT_SESSION_ABORT_EVENT,
   PRESENCE_INTERACTION_WINDOW_MS,
-  // Bots
   BOT_TYPES,
   type BotType,
   BotTypes,
@@ -388,30 +354,22 @@ export {
   PiToolTraceSectionLabels,
   PI_TOOL_TRACE_REDACTED_BODIES,
   PI_TOOL_TRACE_REDACTED_BODY_SET,
-  // Voice dictation draft-context cap (shared FE/gateway)
   VOICE_DRAFT_CONTEXT_MAX_CHARS,
-  // Auth (social providers + magic auth)
   SOCIAL_PROVIDERS,
-  // Per-request assertion of which signed-in account formed the request
   ACCOUNT_ASSERTION_HEADER,
   ACCOUNT_ASSERTION_SOCKET_FIELD,
   AuthErrorCodes,
   type SocialProvider,
   MAGIC_CODE_LENGTH,
-  // E2E placeholder shared between backend insert and frontend encrypt/decrypt
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
-  // Leak-free label for E2E message previews (sidebar / Saved / push)
   ENCRYPTED_MESSAGE_PREVIEW_LABEL,
-  // E2E actor kinds (bot / enclave)
   E2E_ACTOR_KINDS,
   type E2eActorKind,
   E2eActorKinds,
   E2E_ENCLAVE_ACTOR_ID,
-  // E2E key-wrap recipient kinds (user / bot / enclave)
   E2E_KEY_WRAP_RECIPIENT_KINDS,
   type E2eKeyWrapRecipientKind,
   E2eKeyWrapRecipientKinds,
-  // Label actors (user / bot)
   LABEL_ACTOR_TYPES,
   type LabelActorType,
   LabelActorTypes,
@@ -423,8 +381,6 @@ export {
   type InheritedNotificationLevel,
 } from "./notification-inheritance"
 
-// Single source of truth for how each stream event renders across the timeline
-// and the board/conversation projection (anti-drift spec — see stream-rows.ts).
 export {
   STREAM_ROW_SPEC,
   BOARD_EVENT_ROW_TYPES,
@@ -433,7 +389,6 @@ export {
 } from "./stream-rows"
 export type { StreamRowSpec, ConversationRef } from "./stream-rows"
 
-// Markdown → plain-text stripping for preview surfaces (shared FE/BE, INV-60)
 export {
   markdownLines,
   readLineEnd,
@@ -443,11 +398,9 @@ export {
   resolveEmojiShortcodes,
 } from "./markdown-strip"
 
-// Board lens predicate (shared FE filter / BE seed)
 export { matchesBoardLens, degradeBoardLens } from "./board-lens"
 export { summarizeSdpMSections } from "./sdp"
 
-// Domain entities (wire format)
 export {
   getAvatarUrl,
   getWorkspaceIconUrl,
@@ -510,20 +463,16 @@ export type {
   AttachmentExtraction,
   PdfSection,
   PdfMetadata,
-  // Text extraction types
   TextSection,
   MarkdownStructure,
   JsonStructure,
   CsvStructure,
   CodeStructure,
   TextMetadata,
-  // Word extraction types
   WordMetadata,
-  // Excel extraction types
   ExcelSheetInfo,
   ExcelChartInfo,
   ExcelMetadata,
-  // Link previews
   LinkPreview,
   LinkPreviewSummary,
   MemoEmbedSummary,
@@ -545,9 +494,7 @@ export type {
   GitHubCommentParent,
   GitHubCommentPreviewData,
   GitHubPreview,
-  // Video-embed previews
   VideoPreview,
-  // Linear integration + previews
   LinearWorkspaceIntegration,
   LinearAuthorizedUser,
   LinearRateLimit,
@@ -562,7 +509,6 @@ export type {
   LinearProjectPreviewData,
   LinearDocumentPreviewData,
   LinearPreview,
-  // In-app link previews (internal permalinks)
   InAppLinkAccessTier,
   MessageLinkPreviewData,
   StreamLinkPreviewData,
@@ -572,7 +518,6 @@ export type {
   InAppLinkPreviewData,
 } from "./domain"
 
-// Slug validation
 export {
   SLUG_MAX_LENGTH,
   SLUG_PATTERN,
@@ -587,7 +532,6 @@ export {
 } from "./slug"
 export type { BroadcastSlug } from "./slug"
 
-// Outbound fetch identity (shared User-Agent for third-party URL fetches)
 export {
   isRedditUrl,
   REDDIT_CRAWLER_USER_AGENT,
@@ -596,7 +540,6 @@ export {
   threaFetchUserAgent,
 } from "./outbound-fetch"
 
-// URL filtering/dedup values shared by the backend link filter and the client projection
 export {
   BLOCKED_HOSTNAMES,
   BLOCKED_IP_PATTERNS,
@@ -605,7 +548,6 @@ export {
   linkFaviconHost,
 } from "./url-normalization"
 
-// Attachment categories (mime → category mapping for the attachment explorer)
 export {
   ATTACHMENT_CATEGORIES,
   categoryFromMime,
@@ -652,9 +594,7 @@ export {
 } from "./tool-effects"
 export type { ToolEffectKind, AgentToolEffect } from "./tool-effects"
 
-// API types
 export type {
-  // Streams
   CreateStreamInput,
   E2eKeyWrap,
   E2eOwnerKeyWrapInput,
@@ -696,11 +636,9 @@ export type {
   StreamContextRefSource,
   EventsAroundResponse,
   EventsAroundDateResponse,
-  // Sync log catch-up
   SyncCatchUpEntry,
   SyncCatchUpResponse,
   SyncHeartbeatPayload,
-  // Messages
   ConversationDirective,
   CreateMessageInput,
   CreateMessageInputJson,
@@ -747,7 +685,6 @@ export type {
   ListDelegationsResponse,
   DescriptionSetEventPayload,
   BriefUpdatedEventPayload,
-  // Workspaces
   CreateWorkspaceInput,
   WorkspaceBootstrap,
   StreamReadFrontier,
@@ -758,7 +695,6 @@ export type {
   ActiveAgentSession,
   ActiveCall,
   StreamActiveCall,
-  // Invitations
   PendingInvitation,
   SendInvitationsInput,
   SendInvitationsResponse,
@@ -771,11 +707,9 @@ export type {
   ClaimInvitationLinkInput,
   ClaimInvitationLinkResponse,
   CompleteUserSetupInput,
-  // Activity
   Activity,
   ActivityCreatedPayload,
   ActivityReadPayload,
-  // Saved messages
   SavedMessageView,
   SavedMessageSnapshot,
   SaveMessageInput,
@@ -786,12 +720,10 @@ export type {
   SavedReminderFiredPayload,
   BoardConversationHideChangedPayload,
   BoardStreamMuteChangedPayload,
-  // Saved suggestions
   SavedSuggestionView,
   SavedSuggestionListResponse,
   AcceptSavedSuggestionResponse,
   SavedSuggestionUpsertedPayload,
-  // Scheduled messages
   ScheduledMessageView,
   ScheduleMessageInput,
   UpdateScheduledMessageInput,
@@ -800,7 +732,6 @@ export type {
   ScheduledMessageUpsertedPayload,
   ScheduledMessageSentPayload,
   ScheduledMessageCancelledPayload,
-  // Drafts
   DraftScope,
   DraftCommand,
   Draft,
@@ -813,14 +744,12 @@ export type {
   DraftUpsertedPayload,
   DraftDeletedPayload,
   E2eRewrapNeededPayload,
-  // Labels
   CreateLabelInput,
   UpdateLabelInput,
   LabelUpsertedPayload,
   LabelDeletedPayload,
   LabelAssignedPayload,
   LabelUnassignedPayload,
-  // Emojis
   EmojiEntry,
   EmojiPack,
   EmojiCreatedPayload,
@@ -832,11 +761,9 @@ export type {
   EmojiImportItem,
   EmojiImportUpdatedPayload,
   EmojiImportedPayload,
-  // Giphy
   GiphyGif,
   GiphySearchResponse,
   GiphyConfigResponse,
-  // Commands
   CommandInfo,
   CommandKind,
   CommandScope,
@@ -871,7 +798,6 @@ export type {
   DocPostUpdateResult,
   DocUpdatedPayload,
   DocUpdatesResponse,
-  // AI Usage
   AIUsageSummary,
   AIUsageOrigin,
   AIUsageByOrigin,
@@ -902,14 +828,17 @@ export {
   type EnclaveNamingDecision,
 } from "./enclave-naming"
 
-// Slots — canonical hydration envelope for renderable pointers
+export {
+  ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+  ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+} from "./enclave-assignment-limits"
+
 export type { Slot, SharedMessageSlot, SlotMap, SharedMessageRef } from "./slots"
 export { sharedMessageSlotKey, parseSharedMessageSlotKey } from "./slots"
 
-// Push Notifications
 export { DEVICE_KEY_LENGTH, REFERENCE_AUDIENCE_MAX_STREAM_IDS, STREAM_PREVIEW_HISTORY_MAX_STREAMS } from "./api"
 
-// AI usage category constants
 export {
   AI_OPERATOR_CEILING_DEFAULT_USD,
   AI_SPEND_DENIAL_REASONS,
@@ -917,7 +846,6 @@ export {
   AI_USAGE_CATEGORIES,
 } from "./api"
 
-// Command kind constants
 export { CommandKinds, CommandScopes } from "./api"
 
 export {
@@ -939,8 +867,6 @@ export {
   EMOJI_NAME_TAKEN_CODE,
 } from "./api"
 
-// Draft scope builders (single source of truth for the scope string format)
-// and the shared bootstrap cap (the client must know when a snapshot is truncated)
 export {
   draftStreamScope,
   draftThreadScope,
@@ -962,27 +888,15 @@ export {
   type SearchClusterMatch,
 } from "./api"
 
-// Open-an-aside client-action id (single source of truth)
 export const ASIDE_COMMAND = "aside" as const
 
-// Listed with the session-control commands so a runtime opts in by advertising
-// it, but never dispatched: the composer sends it as a message's `enqueue` flag.
 export const ENQUEUE_COMMAND = "enqueue" as const
 
-/**
- * Persona slug for Ariadne — the workspace-companion persona that backs
- * "Discuss with Ariadne" scratchpads. Single source of truth (INV-33) so
- * backend lookups (`PersonaRepository.findBySlug`), frontend command
- * filters, and any future onboarding seeding stay in sync.
- */
 export const ARIADNE_PERSONA_SLUG = "ariadne" as const
 
-// ProseMirror / TipTap JSON types
 export type {
-  // Loose input type (compatible with TipTap)
   JSONContent,
   JSONContentMark,
-  // Strict document types
   ThreaDocument,
   ThreaBlockNode,
   ThreaParagraph,
@@ -1017,66 +931,52 @@ export type {
   ThreaMarkType,
 } from "./prosemirror"
 export {
-  // Validation schema
   threaDocumentSchema,
   BLOCK_ID_PATTERN,
-  // Error class
   ContentValidationError,
-  // Type guards and validators
   isThreaDocument,
   validateContent,
   tryValidateContent,
 } from "./prosemirror"
 
-// Authoritative actor/stream references for mentions/channel links (INV-64)
 export {
   MENTION_BROADCAST_HERE,
   MENTION_BROADCAST_CHANNEL,
   isResolvedMentionId,
   isResolvedChannelLinkId,
   actorTypeFromMentionId,
+  MENTION_ACTOR_TYPES,
 } from "./actor-ref"
 export type { MentionActorType, MentionActorRef } from "./actor-ref"
 
-// User Preferences
 export {
-  // Theme
   THEME_OPTIONS,
   type Theme,
   Themes,
-  // Message display
   MESSAGE_DISPLAY_OPTIONS,
   type MessageDisplay,
   MessageDisplays,
-  // Date format
   DATE_FORMAT_OPTIONS,
   type DateFormat,
   DateFormats,
-  // Time format
   TIME_FORMAT_OPTIONS,
   type TimeFormat,
   TimeFormats,
-  // Notification level (user-level global preference)
   PREF_NOTIFICATION_LEVEL_OPTIONS,
   type PrefNotificationLevel,
   PrefNotificationLevels,
-  // Font size
   FONT_SIZE_OPTIONS,
   type FontSize,
   FontSizes,
-  // Font family
   FONT_FAMILY_OPTIONS,
   type FontFamily,
   FontFamilies,
-  // Message send mode
   MESSAGE_SEND_MODE_OPTIONS,
   type MessageSendMode,
   MessageSendModes,
-  // Composer action side
   COMPOSER_ACTION_SIDE_OPTIONS,
   type ComposerActionSide,
   ComposerActionSides,
-  // Link preview default
   LINK_PREVIEW_DEFAULT_OPTIONS,
   LINK_PREVIEW_CATEGORIES,
   DEFAULT_LINK_PREVIEW_OPEN_COUNT,
@@ -1085,41 +985,33 @@ export {
   type LinkPreviewTypeOverrides,
   type LinkPreviewDefault,
   LinkPreviewDefaults,
-  // Label-remove-on-move behavior
   LABEL_REMOVE_ON_MOVE_OPTIONS,
   type LabelRemoveOnMove,
   LabelRemoveOnMoveOptions,
-  // Unread open position
   UNREAD_OPEN_POSITION_OPTIONS,
   type UnreadOpenPosition,
   UnreadOpenPositions,
-  // Inbox clear mode + sort order
   INBOX_CLEAR_MODE_OPTIONS,
   type InboxClearMode,
   InboxClearModes,
-  // Analytics consent
   ANALYTICS_CONSENT_OPTIONS,
   ANALYTICS_CONSENT_KEY,
   ANALYTICS_CONSENT_GRANTED,
   type AnalyticsConsent,
   SHARE_DEVICE_KEY,
-  // Code block collapse threshold
   CODE_BLOCK_COLLAPSE_THRESHOLD_MIN,
   CODE_BLOCK_COLLAPSE_THRESHOLD_MAX,
   DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD,
-  // Blockquote collapse threshold
   BLOCKQUOTE_COLLAPSE_THRESHOLD_MIN,
   BLOCKQUOTE_COLLAPSE_THRESHOLD_MAX,
   DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD,
   JUMBO_EMOJI_MAX_MIN,
   JUMBO_EMOJI_MAX_MAX,
-  // Code block wrapping
   CODE_BLOCK_WRAP_OPTIONS,
   DEFAULT_CODE_BLOCK_WRAP,
   type CodeBlockWrap,
   resolveCodeBlockWrap,
   DEFAULT_DESCRIPTION_COLLAPSE_THRESHOLD,
-  // Message collapse settings
   MESSAGE_COLLAPSE_AT_HEIGHT_MIN,
   MESSAGE_COLLAPSE_AT_HEIGHT_MAX,
   DEFAULT_MESSAGE_COLLAPSE_AT_HEIGHT,
@@ -1129,7 +1021,6 @@ export {
   MESSAGE_COLLAPSE_THRESHOLD_MIN,
   MESSAGE_COLLAPSE_THRESHOLD_MAX,
   DEFAULT_MESSAGE_COLLAPSE_THRESHOLD,
-  // Board card collapse settings
   BOARD_CARD_COLLAPSE_AT_HEIGHT_MIN,
   BOARD_CARD_COLLAPSE_AT_HEIGHT_MAX,
   DEFAULT_BOARD_CARD_COLLAPSE_AT_HEIGHT,
@@ -1138,8 +1029,6 @@ export {
   DEFAULT_BOARD_CARD_COLLAPSE_TO_HEIGHT,
   BOARD_CARD_COLLAPSE_THRESHOLD_MIN,
   BOARD_CARD_COLLAPSE_THRESHOLD_MAX,
-  DEFAULT_BOARD_CARD_COLLAPSE_THRESHOLD,
-  // Board ledger settings
   BOARD_FULL_TAIL_COUNT_MIN,
   BOARD_FULL_TAIL_COUNT_MAX,
   DEFAULT_BOARD_FULL_TAIL_COUNT,
@@ -1153,27 +1042,21 @@ export {
   DEFAULT_BOARD_MASS_BADGE,
   normalizeBoardMassBadge,
   type BoardMassBadge,
-  // Voice transcription model picker
   VOICE_TRANSCRIPTION_MODELS,
   type VoiceTranscriptionModelOption,
-  // Voice polish level
   VOICE_POLISH_LEVEL_OPTIONS,
   type VoicePolishLevel,
   VoicePolishLevels,
-  // Voice steering words
   VOICE_STEERING_WORDS_MAX,
   VOICE_STEERING_WORD_MAX_LENGTH,
   VOICE_STEERING_BASE_TERMS,
-  // Settings tabs
   SETTINGS_TABS,
   type SettingsTab,
-  // Domain types
   type AccessibilityPreferences,
   DEFAULT_ACCESSIBILITY,
   type KeyboardShortcuts,
   type UserPreferences,
   DEFAULT_USER_PREFERENCES,
-  // Push notification buttons
   PUSH_ACTION_OPTIONS,
   type PushAction,
   PushActions,
@@ -1183,15 +1066,12 @@ export {
   PUSH_REMINDER_MINUTES_MIN,
   PUSH_REMINDER_MINUTES_MAX,
   DEFAULT_PUSH_QUICK_REACTION,
-  // API types
   type UpdateUserPreferencesInput,
-  // What an agent may change on the user's behalf
   AGENT_SETTABLE_PREFERENCE_KEYS,
   type AgentSettablePreferenceKey,
   type AgentSettablePreferences,
 } from "./preferences"
 
-// Work schedule (working week + working hours)
 export {
   type Weekday,
   WEEKDAYS,
@@ -1211,7 +1091,6 @@ export {
   isWithinWorkingHours,
 } from "./work-schedule"
 
-// Workspace settings
 export {
   type WorkspaceSettings,
   DEFAULT_WORKSPACE_SETTINGS,
@@ -1231,8 +1110,6 @@ export {
   type WorkspaceSettingKey,
 } from "./workspace-settings"
 
-// Persona config editing (INV-31: shared editable-field patch schema; model
-// allowlist is registry-derived server-side and rides on the config response)
 export {
   type PersonaModelOption,
   PERSONA_SYSTEM_PROMPT_MAX_CHARS,
@@ -1246,6 +1123,7 @@ export {
   personaCustomConfigSchema,
   type PersonaCustomConfig,
   personaConfigStatusSchema,
+  type PersonaConfigStatus,
   personaResolvedConfigSchema,
   type PersonaResolvedConfig,
   type PersonaKind,
@@ -1271,9 +1149,7 @@ export {
   type PersonaAttachmentItem,
 } from "./persona-config"
 
-// Feature flags (scoped rollout switches, managed from the backoffice)
 export {
-  FEATURE_FLAGS,
   FEATURE_FLAG_DEFINITIONS,
   FEATURE_FLAG_KEYS,
   FEATURE_FLAG_SCOPES,
@@ -1342,7 +1218,6 @@ export {
   type TurnCredentialsResponse,
 } from "./calls"
 
-// Client performance capture (closed mark registry + wire schema)
 export {
   PERF_MARK_NAMES,
   PERF_DEVICE_CLASSES,
@@ -1355,7 +1230,6 @@ export {
   type PerformanceCapture,
 } from "./performance-capture"
 
-// User statuses (cosmetic emoji + text shown beside the avatar)
 export {
   type StatusDuration,
   type StatusPreset,
@@ -1373,11 +1247,9 @@ export {
   MAX_STATUS_PRESETS,
 } from "./user-status"
 
-// Device context
 export { parseDeviceContext, MAX_OPEN_DOC_IDS, type DeviceOs, type DeviceContext } from "./device-context"
 export { DOC_AWARENESS_MAX_UPDATE_CHARS, docAwarenessPayloadSchema, type DocAwarenessPayload } from "./doc-awareness"
 
-// Sidebar configuration
 export {
   SIDEBAR_SECTION_KEYS,
   type SidebarSectionKey,
@@ -1417,7 +1289,6 @@ export {
   DEFAULT_SIDEBAR_CONFIG,
 } from "./sidebar"
 
-// API Keys
 export {
   SENT_VIA_API_PREFIX,
   sentViaApiKey,
@@ -1437,10 +1308,8 @@ export {
   type CreateIncomingWebhookResponse,
 } from "./api-keys"
 
-// Dated public-API versions (Threa-Version header)
 export { API_VERSIONS, CURRENT_API_VERSION, type ApiVersion } from "./api-versions"
 
-// Workspace permissions catalog
 export {
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_PERMISSIONS,
@@ -1460,7 +1329,6 @@ export {
   type WorkspaceRoleDefinition,
 } from "./workspace-permissions"
 
-// Context bag primitive
 export {
   ContextIntents,
   CONTEXT_INTENTS,
@@ -1476,7 +1344,6 @@ export {
   type ContextBag,
 } from "./context-bag"
 
-// Agent trace types
 export {
   TRACE_SOURCE_TYPES,
   type TraceSourceType,
@@ -1504,7 +1371,6 @@ export {
   type AgentActivityEndedPayload,
 } from "./agent-trace"
 
-// Agent outcomes (follow-ups + delegations)
 export {
   AGENT_OUTCOME_KINDS,
   AGENT_OUTCOME_STATES,
@@ -1519,7 +1385,6 @@ export {
   type ListAgentOutcomesResponse,
 } from "./agent-outcomes"
 
-// "In this stream" context index
 export {
   CONTEXT_CATEGORIES,
   STREAM_CONTEXT_REF_KINDS,
@@ -1584,7 +1449,6 @@ export {
   type OtherWorkspaceUpdatedPayload,
 } from "./workspaces"
 
-// Org workspaces (Threa Connect: the unclaimed workspace for a counterpart org)
 export {
   orgWorkspaceEnsureSchema,
   orgWorkspaceClaimSchema,
@@ -1593,7 +1457,6 @@ export {
   type OrgWorkspacePerson,
 } from "./org-workspaces"
 
-// Stream connections (Threa Connect: a channel shared with other workspaces)
 export {
   StreamConnectionStates,
   StreamConnectionErrorCodes,
@@ -1673,7 +1536,6 @@ export {
   type BotInvocationReactionMetadata,
 } from "./bot-invocation-reaction"
 
-// In-app links (`app:` hrefs) for agents and the user guide
 export {
   APP_LINK_PAGES,
   APP_LINK_SETTINGS_TABS,

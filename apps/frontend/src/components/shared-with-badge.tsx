@@ -6,7 +6,7 @@ import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useStreamBootstrap } from "@/hooks/use-streams"
 import { useOtherWorkspaces } from "@/lib/use-other-workspace"
 import { useStreamFromStore } from "@/stores/stream-store"
-import type { CachedStreamBootstrap } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { cn } from "@/lib/utils"
 
 const MAX_ICONS = 3
@@ -18,7 +18,7 @@ interface SharedWithBadgeProps {
   wrap?: boolean
 }
 
-function pickConnectedWorkspaces(bootstrap: CachedStreamBootstrap) {
+function pickConnectedWorkspaces(bootstrap: CacheReadableStreamBootstrap<"connectedWorkspaces">) {
   return bootstrap.connectedWorkspaces
 }
 
@@ -26,10 +26,6 @@ function pickConnectedWorkspaceIds(row: { connectedWorkspaceIds?: string[] }) {
   return { ids: row.connectedWorkspaceIds }
 }
 
-/**
- * The channel's partners, named from the workspace's `otherWorkspaces` so a rename or new icon reaches every badge.
- * The ids come from the stored stream row, which outlives a reload; the stream bootstrap fills in what neither holds.
- */
 function resolveConnectedWorkspaces(
   storedIds: string[] | undefined,
   fromBootstrap: ConnectedWorkspace[] | undefined,
@@ -59,11 +55,12 @@ function WorkspaceIconStack({ workspaces }: { workspaces: ConnectedWorkspace[] }
   )
 }
 
-/** Names the other workspaces a shared channel, or a thread in one, is connected to. */
 export function SharedWithBadge({ workspaceId, stream, className, wrap = false }: SharedWithBadgeProps) {
   const rootStreamId = stream.rootStreamId ?? stream.id
   const storedIds = useStreamFromStore(workspaceId, rootStreamId, pickConnectedWorkspaceIds)?.ids
-  const { data: fromBootstrap } = useStreamBootstrap(workspaceId, rootStreamId, { select: pickConnectedWorkspaces })
+  const { data: fromBootstrap } = useStreamBootstrap(workspaceId, rootStreamId, {
+    select: streamHydrationFallback(["connectedWorkspaces"], pickConnectedWorkspaces),
+  })
   const otherWorkspaces = useOtherWorkspaces(workspaceId)
   const connectedWorkspaces = useMemo(
     () => resolveConnectedWorkspaces(storedIds, fromBootstrap, otherWorkspaces),

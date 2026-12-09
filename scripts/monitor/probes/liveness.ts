@@ -28,7 +28,6 @@ export function grade(name: string, res: HttpProbeResult, expectStatus = 200): L
   return { ...base, level: "ok", detail: `${res.ms}ms` }
 }
 
-/** Railway services publish their host as the deployment's staticUrl; only services with one are probed. */
 export function healthTargets(deployments: RailwayDeployment[]): Array<{ name: string; url: string }> {
   const seen = new Map<string, string>()
   for (const d of [...deployments].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {

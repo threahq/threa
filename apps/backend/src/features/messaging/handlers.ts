@@ -11,9 +11,8 @@ import {
   REFERENCE_AUDIENCE_MAX_STREAM_IDS,
   StreamConnectionErrorCodes,
 } from "@threahq/types"
-import { serializeBigInt, HttpError } from "@threahq/backend-common"
+import { serializeBigInt, HttpError, validateRequest } from "@threahq/backend-common"
 import { MessageNotFoundError } from "../../lib/errors"
-import { validateRequest } from "../../lib/validation"
 import { requireWorkspaceShortcode, requireRemovableShortcode, normalizeMessage, toEmoji } from "../emoji"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
 import { deriveContentMarkdown } from "./content"
@@ -29,17 +28,6 @@ import { e2eEnvelopeSchema, MAX_E2E_CIPHERTEXT_BASE64_BYTES } from "./e2e-schema
 import type { EnqueuedMessageService } from "./enqueued-message-service"
 import { ShareService } from "./sharing"
 
-// Fields shared by every create/update variant. Defining once keeps the
-// six schemas from drifting when a per-message option is added.
-// `confirmedPrivacyWarning` is required when a share node crosses a privacy
-// boundary; the service returns 409 + `SHARE_PRIVACY_CONFIRMATION_REQUIRED`
-// otherwise.
-// Optional conversation directive: declare the message's conversation instead
-// of leaving the extractor to infer it. The id is a sibling of the discriminant,
-// so `existing` without a non-empty id is a validation error, distinct from `new`.
-// `new` may carry a client-minted `conversationId` (a `conv_` ULID) the send
-// honors instead of minting one — the prefix guard rejects a stray id from the
-// wrong id-space (INV-11) rather than persisting it.
 export const conversationDirectiveSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("new"), conversationId: z.string().startsWith("conv_").optional() }),
   z.object({ intent: z.literal("existing"), conversationId: z.string().min(1) }),
@@ -47,11 +35,6 @@ export const conversationDirectiveSchema = z.discriminatedUnion("intent", [
   z.object({ intent: z.literal("newSubtopic") }),
 ])
 
-// INV-31: this runtime schema is the wire guard; `ConversationDirective` in
-// @threahq/types is the published contract. These two assignments fail the
-// typecheck if either side gains/loses a member, so the shape can't drift
-// between validation and the shared type. (@threahq/types carries no zod, so the
-// type can't be inferred from the schema directly — this is the lock instead.)
 const _directiveSchemaToType = (d: z.infer<typeof conversationDirectiveSchema>): ConversationDirective => d
 const _directiveTypeToSchema = (d: ConversationDirective): z.infer<typeof conversationDirectiveSchema> => d
 void _directiveSchemaToType
@@ -65,10 +48,6 @@ const commonMessageOptionsSchema = {
   confirmedPrivacyWarning: z.boolean().optional(),
 }
 
-// Schema for JSON input to an existing stream (from rich clients).
-// `contentMarkdown` is intentionally not accepted: the backend derives it from
-// `contentJson` (see `deriveContentMarkdown`) so the stored markdown can't
-// diverge from the JSON. Markdown is only an input on the markdown-only path.
 const createMessageJsonToStreamSchema = z.object({
   streamId: z.string().min(1, "streamId is required"),
   contentJson: contentJsonSchema,
@@ -77,9 +56,6 @@ const createMessageJsonToStreamSchema = z.object({
   ...commonMessageOptionsSchema,
 })
 
-// Schema for markdown input to an existing stream (from AI/external). A body
-// carrying both `content` and `contentJson` fails both variants instead of
-// silently storing one of them.
 const createMessageMarkdownToStreamSchema = z.object({
   streamId: z.string().min(1, "streamId is required"),
   content: z.string().min(1, "content is required"),
@@ -88,9 +64,6 @@ const createMessageMarkdownToStreamSchema = z.object({
   ...commonMessageOptionsSchema,
 })
 
-// Schema for JSON input to a DM target user (lazy stream creation on first
-// message). Like the stream variant, `contentMarkdown` is not accepted; the
-// backend derives it from `contentJson`.
 const createMessageJsonToDmSchema = z.object({
   dmUserId: z.string().min(1, "dmUserId is required"),
   contentJson: contentJsonSchema,
@@ -98,7 +71,6 @@ const createMessageJsonToDmSchema = z.object({
   ...commonMessageOptionsSchema,
 })
 
-// Schema for markdown input to a DM target user (lazy stream creation on first message)
 const createMessageMarkdownToDmSchema = z.object({
   dmUserId: z.string().min(1, "dmUserId is required"),
   content: z.string().min(1, "content is required"),
@@ -106,30 +78,16 @@ const createMessageMarkdownToDmSchema = z.object({
   ...commonMessageOptionsSchema,
 })
 
-// Schema for E2E ciphertext input to an existing E2E-enabled stream. The
-// handler verifies the target stream is in `e2e_streams` (INV-E1) so a
-// plaintext writer cannot impersonate an encrypted message and vice versa.
-// `contentJson` / `contentMarkdown` are intentionally absent: the handler
-// substitutes opaque placeholders for the projection so plaintext consumers
-// short-circuit on `e2eStreams.isE2eStream`. The envelope shapes and their
-// size caps live in `./e2e-schema`, shared with the public API's sealed send.
 const createMessageE2eToStreamSchema = z.object({
   streamId: z.string().min(1, "streamId is required"),
   ciphertext: z.string().min(1, "ciphertext is required").max(MAX_E2E_CIPHERTEXT_BASE64_BYTES),
   envelope: e2eEnvelopeSchema,
   e2eVersion: z.number().int().positive(),
-  // Opaque (`e2e_only`) attachment rows to bind to this message. The per-file
-  // keys + real metadata ride sealed inside `ciphertext`; only the ids cross
-  // the wire so the rows can be attached to the message.
   attachmentIds: z.array(z.string()).optional(),
   clientMessageId: z.string().min(1).optional(),
   enqueue: z.literal(true).optional(),
 })
 
-// Plaintext-only union (used by `normalizeContent` and the post-E2E-gate
-// branch in the create handler). Splitting this out keeps the narrowing
-// surface small: E2E messages never flow through markdown normalization or
-// attachment parsing.
 const createPlaintextMessageSchema = z.union([
   createMessageJsonToStreamSchema,
   createMessageMarkdownToStreamSchema,
@@ -145,8 +103,6 @@ const createMessageSchema = z.union([
   createMessageE2eToStreamSchema,
 ])
 
-// Update can also be either format. As on create, the JSON variant does not
-// accept `contentMarkdown`; the backend derives it from `contentJson`.
 const updateMessageJsonSchema = z.object({
   contentJson: contentJsonSchema,
   content: z.never().optional(),
@@ -193,24 +149,13 @@ export {
   normalizeContent,
 }
 
-/**
- * Normalize input to both JSON and markdown formats.
- * - If JSON provided: serialize to markdown, then normalize the markdown projection
- * - If markdown provided: normalize emoji, parse to JSON
- * Emoji normalization converts raw emoji (👍) to shortcodes (:+1:).
- */
 function normalizeContent(input: z.infer<typeof createPlaintextMessageSchema> | z.infer<typeof updateMessageSchema>): {
   contentJson: JSONContent
   contentMarkdown: string
 } {
   if (input.contentJson) {
-    // Rich client: JSON is the canon. Always derive the markdown projection from
-    // it rather than trusting any client-supplied markdown, so the stored
-    // markdown (read by agents, mention-gating, search, and the API wire) can't
-    // diverge from the JSON humans render. See `deriveContentMarkdown`.
     return { contentJson: input.contentJson, contentMarkdown: deriveContentMarkdown(input.contentJson) }
   } else {
-    // AI/external: Markdown provided, normalize and parse to JSON
     const normalizedMarkdown = normalizeMessage(input.content)
     const contentJson = parseMarkdown(normalizedMarkdown, undefined, toEmoji)
     return { contentJson, contentMarkdown: normalizedMarkdown }
@@ -218,19 +163,10 @@ function normalizeContent(input: z.infer<typeof createPlaintextMessageSchema> | 
 }
 
 function serializeMessage(msg: Message) {
-  // `msg.ciphertext` is a Node `Buffer` (BYTEA → driver), which `serializeBigInt`
-  // would walk with `Object.entries` and emit as a byte-indexed object on the
-  // wire. Base64-encode to match the `Message.ciphertext: string | null`
-  // contract clients expect.
   const ciphertext = msg.ciphertext ? msg.ciphertext.toString("base64") : null
   return serializeBigInt({ ...msg, ciphertext })
 }
 
-// Plaintext consumers (search index, message-formatter, outbox handlers) gate
-// on `isE2eStream` before reading these fields, so the value never reaches a
-// user. `E2E_PLACEHOLDER_CONTENT_MARKDOWN` is shared from `@threahq/types` so
-// the frontend decrypt path can detect it byte-identically; we derive the
-// JSON doc shape locally because ProseMirror types aren't worth shipping.
 const E2E_PLACEHOLDER_CONTENT_JSON: JSONContent = {
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text: E2E_PLACEHOLDER_CONTENT_MARKDOWN }] }],
@@ -241,7 +177,6 @@ interface Dependencies {
   eventService: EventService
   streamService: StreamService
   enqueuedMessageService: EnqueuedMessageService
-  /** Absent when this deployment has no bridge to other regions, so a shared channel's host can't be reached. */
   streamConnectionForwardService: StreamConnectionForwardService | null
 }
 
@@ -262,11 +197,6 @@ export function createMessageHandlers({
     return streamConnectionForwardService
   }
 
-  /**
-   * How a write into an existing message's stream reaches the host, or null
-   * when the stream is this workspace's own. A copy always resolves as `copy`
-   * or throws read-only (archived, or the user isn't a participant).
-   */
   async function resolveCopyWrite(workspaceId: string, userId: string, accessible: Stream) {
     if (!accessible.originWorkspaceId) return null
     const { stream } = await streamService.resolveMessageWriteTarget({
@@ -277,7 +207,6 @@ export function createMessageHandlers({
     return { stream, forward: requireForwardService() }
   }
 
-  /** The copy's own reaction event for a forwarded change, so the actor's answer orders against its echo. */
   async function forwardedReactionSequence(
     workspaceId: string,
     streamId: string,
@@ -323,13 +252,6 @@ export function createMessageHandlers({
               enqueuedMessageService.enqueueInTransaction(client, { workspaceId, streamId, userId, message })
           : undefined
 
-      // INV-E1: a plaintext request must not land in an E2E stream and an E2E
-      // request must not land in a plaintext stream. Either direction would
-      // produce a row that violates the encryption guarantee, so we mismatch
-      // here before any insert occurs. `resolveWritableMessageStream` already
-      // populates `e2eEnabled` off the `e2e_streams` LEFT JOIN, so we read
-      // it off the resolved stream instead of issuing a second SELECT. A copy is
-      // never E2E, so a ciphertext request into one fails this check.
       const isE2eStream = stream.e2eEnabled === true
       const isE2eRequest = "ciphertext" in data
       if (isE2eStream !== isE2eRequest) {
@@ -342,12 +264,6 @@ export function createMessageHandlers({
       }
 
       if ("ciphertext" in data) {
-        // E2E messages are opaque: no slash-command parsing, no markdown
-        // normalization. The projection stores a fixed placeholder so plaintext
-        // consumers (search, summary, outbox) can short-circuit on `isE2eStream`
-        // without crashing on null content. Attachments still bind: the rows are
-        // `e2e_only` ciphertext (no real content to gate on), and the same
-        // workspace + shareable check the plaintext path runs covers them.
         const { message } = await eventService.createMessageForPrincipalReturningConversation(
           { kind: "user", userId },
           {
@@ -369,7 +285,6 @@ export function createMessageHandlers({
       }
 
       if (target.kind === "copy") {
-        // The host dedupes a send by this id, which is what makes a retry across regions safe.
         if (!data.clientMessageId) throw copyWriteUnsupported("A send into a shared channel needs a clientMessageId")
         if ("enqueue" in data && data.enqueue) {
           throw copyWriteUnsupported("Enqueueing isn't available in a shared channel")
@@ -389,25 +304,12 @@ export function createMessageHandlers({
         return res.status(201).json({ message: serializeMessage(message) })
       }
 
-      // Explicit `data.attachmentIds` is the fresh-upload list (each row's
-      // `messageId === null`, claimed by `attachToMessage` on send).
-      // The contentJson-derived list catches inline `attachment:` references
-      // — fresh uploads aren't represented there, references are.
-      // Merging both into the deduped union covers all flavors with one
-      // gate run + one projection write (mirrors the edit path).
       const explicitAttachmentIds = data.attachmentIds ?? []
 
       const { contentJson, contentMarkdown } = normalizeContent(data)
-      // Union of explicit fresh-upload ids and inline references parsed from
-      // the canonical contentJson. Without this, a markdown POST containing
-      // `[filename.png](attachment:att_x)` would skip the access gate AND the
-      // attachment_references projection write.
       const inlineRefIds = collectAttachmentReferenceIds(contentJson)
       const attachmentIds = [...new Set([...explicitAttachmentIds, ...inlineRefIds])]
 
-      // `conversationId` is the id the declared directive assigned the message to
-      // (a fresh mint for a board `new` post) — surfaced so the board composer can
-      // slot an optimistic card keyed by the real id, reconciled by the echo.
       const { message, conversationId } = await eventService.createMessageForPrincipalReturningConversation(
         { kind: "user", userId },
         {
@@ -441,10 +343,6 @@ export function createMessageHandlers({
         throw new MessageNotFoundError()
       }
 
-      // Read-access gate (visibility + workspace + thread inheritance), not
-      // a plain stream_members check — public channels and inherited thread
-      // access need to allow the message author through. The author-only
-      // restriction below still enforces "edit your own".
       const accessibleStream = await streamService.tryAccess(existing.streamId, workspaceId, userId)
       if (!accessibleStream) {
         throw new MessageNotFoundError()
@@ -456,10 +354,6 @@ export function createMessageHandlers({
 
       const { contentJson, contentMarkdown } = normalizeContent(data)
 
-      // Derive inline attachment ids from the new contentJson so event-service
-      // can refresh the `attachment_references` projection in sync (INV-7).
-      // Edits don't accept fresh-upload ids today (the schema only takes
-      // content), so this is reference-only by construction.
       const attachmentIds = collectAttachmentReferenceIds(contentJson)
 
       const copy = await resolveCopyWrite(workspaceId, userId, accessibleStream)
@@ -577,8 +471,6 @@ export function createMessageHandlers({
         throw new MessageNotFoundError()
       }
 
-      // Same read-access reasoning as `update`: gate on tryAccess (visibility
-      // + workspace + thread inheritance), then enforce author-only below.
       const accessibleStream = await streamService.tryAccess(existing.streamId, workspaceId, userId)
       if (!accessibleStream) {
         throw new MessageNotFoundError()
@@ -621,10 +513,6 @@ export function createMessageHandlers({
         throw new MessageNotFoundError()
       }
 
-      // Reactions are participation by anyone who can read the message.
-      // Plain `isMember` would reject workspace members reacting in a public
-      // channel they haven't joined and threads they're reading via root
-      // inheritance — neither is the intent.
       const accessibleStream = await streamService.tryAccess(existing.streamId, workspaceId, userId)
       if (!accessibleStream) {
         throw new MessageNotFoundError()
@@ -681,9 +569,6 @@ export function createMessageHandlers({
         throw new MessageNotFoundError()
       }
 
-      // Mirror addReaction: read-access gate so users can un-react in any
-      // stream they can read, including public channels and inherited
-      // thread access.
       const accessibleStream = await streamService.tryAccess(existing.streamId, workspaceId, userId)
       if (!accessibleStream) {
         throw new MessageNotFoundError()
@@ -738,9 +623,6 @@ export function createMessageHandlers({
         throw new MessageNotFoundError()
       }
 
-      // Edit-history is a pure read of a message the viewer can see.
-      // Same read-access semantics as the message itself — gate on
-      // tryAccess, not bare membership.
       const accessibleStream = await streamService.tryAccess(existing.streamId, workspaceId, userId)
       if (!accessibleStream) {
         throw new MessageNotFoundError()

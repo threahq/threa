@@ -2,12 +2,6 @@ import { WORD_MAGIC_BYTES } from "./config"
 
 export type WordFormat = "docx" | "doc"
 
-/**
- * Detect Word document format from file buffer using magic bytes.
- *
- * @param buffer - First 4+ bytes of the file
- * @returns Detected format or null if not a recognized Word document
- */
 export function detectWordFormat(buffer: Buffer): WordFormat | null {
   if (buffer.length < 4) {
     return null
@@ -33,12 +27,6 @@ function matchesMagicBytes(buffer: Buffer, magicBytes: readonly number[]): boole
   return true
 }
 
-/**
- * Validate that a buffer is a valid Word document.
- *
- * @param buffer - File buffer to validate
- * @returns Validated format or throws if invalid
- */
 export function validateWordFormat(buffer: Buffer): WordFormat {
   const format = detectWordFormat(buffer)
   if (!format) {

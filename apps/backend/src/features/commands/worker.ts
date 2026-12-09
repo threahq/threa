@@ -8,16 +8,6 @@ import { insertCommandCompletedEvent, insertCommandFailedEvent } from "./events"
 import { assertStreamWritable, StreamEventRepository } from "../streams"
 import { commandRequiresWritableAuthority } from "./availability"
 
-export interface CommandCompletedPayload {
-  commandId: string
-  result?: unknown
-}
-
-export interface CommandFailedPayload {
-  commandId: string
-  error: string
-}
-
 export interface CommandWorkerDeps {
   pool: Pool
   commandRegistry: CommandRegistry

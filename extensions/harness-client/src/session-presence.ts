@@ -3,23 +3,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { isSafeSessionFileName } from "./harness-links"
 
-/**
- * The descriptive half of a runtime session's presence: what harnessd needs to
- * keep publishing it while the session's own process is not running.
- *
- * A suspended session cannot answer for itself. Its socket drops, the server
- * marks the instance offline, and every session-control command vanishes from
- * the UI until a message wakes it — so a user has to prompt an agent, stop the
- * prompt, and only then change its model. Harnessd re-posts this record
- * instead. It is a snapshot the live session wrote, never a reconstruction:
- * with no snapshot harnessd holds nothing rather than advertising capabilities
- * it guessed.
- *
- * Status and the BIK are deliberately absent. Harnessd decides the status it
- * publishes, and the keypair is the running process's alone — it is reloaded
- * from disk on resume, so the server keeps the registered key rather than
- * anyone replaying it.
- */
+/** What the live session last published, for harnessd to re-post while it is suspended. Never carries status or the BIK. */
 export interface SessionPresenceSnapshot {
   runtimeKind: string
   instanceId: string
@@ -32,26 +16,12 @@ export interface SessionPresenceSnapshot {
   updatedAt: string
 }
 
-/**
- * The capability that marks presence a supervisor (harnessd, or a connector
- * whose session wound down) published on a session's behalf.
- *
- * The server gates this presence on freshness — the supervisor re-posts it
- * every minute, so a supervisor that stopped takes the commands with it. Nothing
- * else re-posts on a timer, which is why the marker exists at all: the same
- * check over ordinary presence would hide a live session that has simply been
- * quiet for an hour.
- */
+/** Marks presence a supervisor posted on a session's behalf; the server drops it once the supervisor stops re-posting. */
 export const SUPERVISOR_HELD_CAPABILITY = "supervisorHeld"
 
 /**
- * Presence for a session that is not running: available, taking invocations,
- * and advertising exactly what the session itself last advertised.
- *
- * No status text: a user should not have to know their agent is asleep. No
- * BIK either — private key material has no business in a supervisor — and the
- * `supervisorHeld` marker is what tells the server to keep the key the session
- * registered instead of clearing it on a keyless write.
+ * Presence for a suspended session: available and advertising what it last advertised, with no status text and no BIK.
+ * The `supervisorHeld` marker keeps the server from clearing the session's registered key on this keyless write.
  */
 export function heldPresenceBody(snapshot: Omit<SessionPresenceSnapshot, "updatedAt">): Record<string, unknown> {
   return {
@@ -83,17 +53,10 @@ export function writeSessionPresence(snapshot: Omit<SessionPresenceSnapshot, "up
     mkdirSync(sessionPresenceDir(), { recursive: true })
     const record: SessionPresenceSnapshot = { ...snapshot, updatedAt: new Date().toISOString() }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`)
-  } catch {
-    // Losing the snapshot costs held presence while suspended, never the turn.
-  }
+  } catch {}
 }
 
-/**
- * The snapshot for one session, or undefined when there is none to replay.
- *
- * Undefined is a real answer the caller reports — an unreadable or malformed
- * file must not be dressed up as presence.
- */
+/** Undefined when the snapshot is missing, unreadable or malformed. */
 export function readSessionPresence(runtimeSessionId: string): SessionPresenceSnapshot | undefined {
   let parsed: Partial<SessionPresenceSnapshot>
   try {
@@ -127,19 +90,11 @@ export function readSessionPresence(runtimeSessionId: string): SessionPresenceSn
   }
 }
 
-/**
- * Drop the snapshot for a session that published itself offline.
- *
- * A session that shut down cleanly is not one harnessd should speak for: it
- * ended on purpose, and holding its presence would advertise commands with
- * nothing behind them.
- */
+/** For a session that published itself offline, so harnessd stops speaking for it. */
 export function clearSessionPresence(runtimeSessionId: string): void {
   const path = presencePath(runtimeSessionId)
   if (!path) return
   try {
     rmSync(path, { force: true })
-  } catch {
-    // A leftover snapshot is only replayed for a row harnessd suspended itself.
-  }
+  } catch {}
 }

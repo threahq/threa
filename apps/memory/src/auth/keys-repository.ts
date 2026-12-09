@@ -14,7 +14,6 @@ interface PersonalKeyRow {
   keyHash: string
 }
 
-/** The one rule for who may mint or use a personal key, over `ingest_users iu`: not guest, not external, not deactivated. */
 export const KEY_ELIGIBLE_USER = sql.raw("NOT iu.guest AND NOT iu.external AND iu.deactivated_at IS NULL")
 
 export type PersonalKeyCreatedVia = "setup" | "device"
@@ -45,8 +44,8 @@ export const IntegrationKeyRepository = {
   },
 
   async findActiveByPrefix(db: Querier, prefix: string): Promise<IntegrationKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the key prefix discovers the workspace; key rows are never copied
     const result = await db.query<IntegrationKeyLookupRow>(sql`
+      -- threa:cross-workspace integration_keys -- the key prefix discovers the workspace; key rows are never copied
       SELECT id, workspace_id, source, key_hash
       FROM integration_keys
       WHERE key_prefix = ${prefix} AND revoked_at IS NULL
@@ -59,7 +58,6 @@ export const IntegrationKeyRepository = {
     }))
   },
 
-  /** Revokes the active key for (workspace, source); false when none was active. */
   async revokeActive(db: Querier, workspaceId: string, source: string): Promise<boolean> {
     const result = await db.query(sql`
       UPDATE integration_keys SET revoked_at = NOW()
@@ -83,7 +81,6 @@ interface PersonalKeyLookupRow {
 }
 
 export const PersonalKeyRepository = {
-  /** False when the user is not eligible to hold a key. */
   async insertForEligibleUser(
     db: Querier,
     params: {
@@ -109,10 +106,9 @@ export const PersonalKeyRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** Only keys whose user is eligible right now, so a demoted user's key fails on the next request. */
   async findActiveByPrefix(db: Querier, prefix: string): Promise<PersonalKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the key prefix discovers the workspace; key rows are never copied
     const result = await db.query<PersonalKeyLookupRow>(sql`
+      -- threa:cross-workspace k -- the key prefix discovers the workspace; key rows are never copied
       SELECT k.id, k.workspace_id, k.user_id, k.key_hash
       FROM personal_keys k
       JOIN ingest_users iu ON iu.workspace_id = k.workspace_id AND iu.user_id = k.user_id
@@ -139,7 +135,6 @@ export const PersonalKeyRepository = {
     `)
   },
 
-  /** The `createdBefore` bound spares keys minted after the event that revokes. */
   async revokeForUsers(
     db: Querier,
     workspaceId: string,
@@ -169,7 +164,6 @@ export const PersonalKeyRepository = {
     `)
   },
 
-  /** Revokes the keys of every user ingested from `source` that were minted before `createdBefore`. */
   async revokeForSource(db: Querier, workspaceId: string, source: string, createdBefore: string): Promise<void> {
     await db.query(sql`
       UPDATE personal_keys k

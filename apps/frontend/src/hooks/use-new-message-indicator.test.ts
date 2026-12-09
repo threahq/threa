@@ -82,8 +82,6 @@ describe("useNewMessageIndicator", () => {
   })
 
   it("does not flash events that arrive while the viewer is away, even after refocus", () => {
-    // Away-arrivals get the persistent unread divider (blur re-latch) instead;
-    // flashing them too would double-signal the same rows on refocus.
     const initial = [makeEvent({ id: "evt_1", sequence: "1" })]
 
     const { result, rerender } = renderHook(
@@ -96,7 +94,6 @@ describe("useNewMessageIndicator", () => {
     rerender({ events: withAwayArrival, isAttentive: false })
     expect(result.current.size).toBe(0)
 
-    // Refocus: the away-arrival is already known — it must not flash late.
     rerender({ events: withAwayArrival, isAttentive: true })
     expect(result.current.size).toBe(0)
   })

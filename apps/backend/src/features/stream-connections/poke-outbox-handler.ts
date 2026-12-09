@@ -26,14 +26,6 @@ const SHARED_CHANGE_EVENTS = [
   "conversation:updated",
 ] satisfies OutboxEventType[]
 
-/**
- * Pokes the partner of every active connection whose shared tree a batch of
- * events touched, and the other end of every active connection of a workspace
- * whose users changed. A copy's change never pokes the workspace it is a copy
- * of, so a host relays one partner's change to the others without echoing it
- * back. A lost poke only delays the other end until its sweep, so a failed one
- * is logged and the batch still completes.
- */
 export class StreamConnectionPokeHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly bridgeClient: BridgeClient
 

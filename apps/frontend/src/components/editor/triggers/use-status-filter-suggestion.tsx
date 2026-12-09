@@ -4,11 +4,6 @@ import { useSuggestion } from "./use-suggestion"
 import { StatusFilterList } from "./status-filter-list"
 import { STATUS_FILTER_OPTIONS, type StatusFilterItem } from "./status-filter-extension"
 
-/**
- * Filters and ranks status options by query string. Label and inserted value
- * are both visible match targets; the description is a hidden alias scored a
- * tier below.
- */
 export function filterStatusOptions(items: StatusFilterItem[], query: string): StatusFilterItem[] {
   return rankMatches(items, query, (item) => ({
     labels: [item.label, item.value],
@@ -16,9 +11,6 @@ export function filterStatusOptions(items: StatusFilterItem[], query: string): S
   }))
 }
 
-/**
- * Hook for managing status filter suggestions (`status:` trigger).
- */
 export function useStatusFilterSuggestion() {
   const getItems = useCallback(() => STATUS_FILTER_OPTIONS, [])
 

@@ -2,12 +2,6 @@ import { AUDIO_WAVEFORM_BUCKETS } from "./config"
 
 const WINDOW_CAPACITY = 4096
 
-/**
- * Reduces a stream of mono s16le PCM to per-bucket peaks in constant memory
- * without knowing the total length: samples fold into fixed-count windows, and
- * when the window buffer fills, neighbours merge pairwise and each window
- * doubles in span.
- */
 export class PeakReducer {
   private readonly windows = new Uint16Array(WINDOW_CAPACITY)
   private windowCount = 0

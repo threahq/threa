@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { toast } from "sonner"
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import type { ShareFlavor, UnsharedReference, UnsharedReferencesResponse } from "@threahq/types"
 import { messagesApi } from "@/api/messages"
 
@@ -10,11 +11,6 @@ export const unsharedReferenceKeys = {
 
 const NO_REFERENCES: UnsharedReference[] = []
 
-/**
- * The current user's sent messages whose shares or quotes went out without a
- * grant (a scheduled send fired after the source's audience changed). Keyed by
- * carrying message id.
- */
 export function useUnsharedReferences(workspaceId: string | undefined) {
   const { data } = useQuery({
     queryKey: unsharedReferenceKeys.list(workspaceId ?? ""),
@@ -34,7 +30,6 @@ export function useUnsharedReferences(workspaceId: string | undefined) {
   }, [references])
 }
 
-/** The flavor of the unshared reference `sourceMessageId` inside `messageId`, if any. */
 export function useUnsharedReference(
   workspaceId: string | undefined,
   messageId: string | null | undefined,
@@ -45,7 +40,6 @@ export function useUnsharedReference(
   return byMessage.get(messageId)?.find((r) => r.sourceMessageId === sourceMessageId)?.flavor ?? null
 }
 
-/** The flavor a message's whole prompt takes: pointer when any unshared reference is a share, else quote. */
 export function useUnsharedMessageFlavor(
   workspaceId: string | undefined,
   messageId: string | null | undefined
@@ -55,7 +49,6 @@ export function useUnsharedMessageFlavor(
   return references.some((r) => r.flavor === "pointer") ? "pointer" : "quote"
 }
 
-/** Refetch the list only when a cached row matches, so unrelated stream events cost nothing. */
 export function refreshUnsharedReferencesIf(
   queryClient: QueryClient,
   workspaceId: string,
@@ -68,8 +61,9 @@ export function refreshUnsharedReferencesIf(
 
 export function useShareReferences(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (messageId: string) => messagesApi.shareReferences(workspaceId, messageId),
+    resultShownBy: "refetch: onSuccess invalidates the unshared references",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: unsharedReferenceKeys.list(workspaceId) }),
     onError: () => toast.error("Couldn't share"),
   })

@@ -5,10 +5,6 @@ const SESSION_LIMIT = "You've hit your session limit · resets 10:20pm (Europe/S
 const MONTHLY_LIMIT = "You've hit your org's monthly spend limit · ask your admin to raise it"
 const OVERLOADED = "API Error: Overloaded"
 
-// 18:00 UTC = 20:00 in Europe/Stockholm (CEST) — the 10:20pm reset is 2h20m
-// out, safely inside the max-hold window whatever the wall clock says. Only
-// the quota-reset paths pin `now`; transient paths schedule relative delays,
-// so their real timers still fire.
 const NOW = Date.UTC(2026, 6, 5, 18, 0, 0)
 
 const FAST: Partial<CarryOnTiming> = {
@@ -59,8 +55,6 @@ function makeHost(options: { injectOk?: boolean; failCloses?: number } = {}): {
       log.holdEnds += 1
     },
     log: () => undefined,
-    // Pinned clock: delays are computed as (resumeAt - now()) with both sides
-    // on this fake now, so relative (transient) timers still fire for real.
     now: () => NOW,
   }
   return { host, log, inflight }
@@ -87,8 +81,6 @@ describe("CarryOnController", () => {
       invocationId: log.holds[0]?.invocationId,
       mentionsLimit: log.holds[0]?.content.includes("session limit"),
       mentionsStop: log.holds[0]?.content.includes("/stop"),
-      // The reset time renders in the machine's own zone, so only the parts
-      // that do not move with it are pinned.
       statusText: log.holds[0]?.statusText.replace(/~\d\d:\d\d/, "~HH:MM"),
     }).toEqual({
       holds: 1,
@@ -157,12 +149,12 @@ describe("CarryOnController", () => {
     const id = startTurn(controller, inflight)
 
     controller.onApiError(id, OVERLOADED)
-    await wait(30) // resume 1 fires, still blocked
+    await wait(30)
     controller.onApiError(id, OVERLOADED)
-    await wait(60) // resume 2 fires (backoff doubles), still blocked
+    await wait(60)
     expect(log.injects).toHaveLength(2)
 
-    controller.onApiError(id, OVERLOADED) // third failure exceeds the cap
+    controller.onApiError(id, OVERLOADED)
     await wait(10)
     expect(log.closes).toHaveLength(1)
     expect(log.closes[0]!.text).toContain("still blocked after 2 resume attempts")

@@ -3,12 +3,6 @@ import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
-// Tailwind ships no `scrollbar-*` utilities and this project loads no plugin
-// that adds them — every one is hand-written in `index.css`. A name that isn't
-// there compiles, lints and types clean while doing nothing, which is how
-// `scrollbar-none` rode along on three scroll strips and let the stream header
-// paint scrollbars around the label glyphs.
-
 const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 function collectSourceFiles(dir: string): string[] {
@@ -33,8 +27,6 @@ describe("scrollbar utilities", () => {
     for (const file of collectSourceFiles(srcRoot)) {
       const lines = readFileSync(file, "utf8").split("\n")
       lines.forEach((line, i) => {
-        // `(?<!\[)` skips Tailwind arbitrary properties (`[scrollbar-width:none]`),
-        // which are CSS declarations rather than a class this file could define.
         for (const match of line.matchAll(/(?<![[\w-])(scrollbar-[a-z0-9-]+)(?![\w-]|:)/g)) {
           if (!defined.has(match[1])) violations.push(`${relative(srcRoot, file)}:${i + 1} — ${match[1]}`)
         }

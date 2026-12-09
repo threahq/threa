@@ -1,3 +1,7 @@
+import { z } from "zod"
+
+export const loginPageQuerySchema = z.object({ state: z.string().default("") })
+
 function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -7,10 +11,6 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#x27;")
 }
 
-/**
- * HTML template for the stub auth login page.
- * Only used in development when USE_STUB_AUTH=true.
- */
 export function renderLoginPage(state: string): string {
   return `<!DOCTYPE html>
 <html lang="en">

@@ -1,12 +1,3 @@
-/**
- * `threa streams read` and `threa messages send` against an end-to-end-encrypted
- * stream, driven by the key `threa e2e unlock` filed on this machine.
- *
- * The fixtures seal and wrap with the same modules the product does, so a read
- * here proves the CLI opens what the workspace actually wrote, and the captured
- * POST body proves the plaintext never left the process.
- */
-
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from "@hpke/core"
 import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519"
@@ -31,8 +22,6 @@ import { generateUIK, wrapPrivate } from "../../../../apps/frontend/src/lib/cryp
 import { run } from "../cli"
 import { jsonResponse, TEST_CONFIG } from "../test-support"
 
-// Bun's WebCrypto throws on X25519 encap, so the wrap side runs on the noble
-// KEM — the same RFC 9180 DHKEM(X25519), wire-interoperable.
 const nobleSuite = new CipherSuite({
   kem: new DhkemX25519HkdfSha256(),
   kdf: new HkdfSha256(),
@@ -43,7 +32,6 @@ const PASSPHRASE = "correct horse battery staple"
 const KEY_ID = "uik_01HZZ"
 const STREAM = "stream_01SEALED"
 const GENERATION = 4
-// 64 MiB Argon2id is roughly a quarter second per derivation.
 const TIMEOUT_MS = 20_000
 
 const fetchSpy = spyOn(globalThis, "fetch")
@@ -66,7 +54,6 @@ interface Captured {
   body: unknown
 }
 
-/** Route by path so a test states the server's answers, not a call order. */
 function serve(routes: Record<string, (captured: Captured) => Response>): Captured[] {
   const seen: Captured[] = []
   fetchSpy.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -84,7 +71,6 @@ function serve(routes: Record<string, (captured: Captured) => Response>): Captur
   return seen
 }
 
-/** A user identity key the way the web app mints it, plus its wrapped bundle. */
 async function browserKey() {
   const uik = await generateUIK()
   const salt = crypto.getRandomValues(new Uint8Array(16))
@@ -102,7 +88,6 @@ async function browserKey() {
   }
 }
 
-/** The stream key, wrapped to this user the way a grant writes it. */
 async function wrapToUser(publicKey: Uint8Array, streamKey: Uint8Array, keyGeneration: number) {
   const aad = buildWrapAad({ streamId: STREAM, keyGeneration, recipientKeyId: KEY_ID })
   const recipient = await nobleSuite.kem.deserializePublicKey(
@@ -134,7 +119,6 @@ async function sealedRow(
     authorId: "usr_1",
     authorType: "user",
     createdAt: "2026-09-19T09:00:00.000Z",
-    // What the server stores in place of a readable body: a zero-width space.
     content: "​",
     sealed: { ciphertext: bytesToBase64(sealed.ciphertext), envelope: sealed.envelope },
   }
@@ -151,8 +135,6 @@ async function unlockInto(dir: string, body: unknown): Promise<void> {
     config: TEST_CONFIG,
     readStdin: () => Promise.resolve(PASSPHRASE),
   })
-  // A silent failure here leaves no key on disk, and every assertion below
-  // would then be measuring a locked CLI rather than the sealed path.
   if (result.exitCode !== 0) throw new Error(`unlock failed (${result.exitCode}): ${result.stderr}`)
 }
 

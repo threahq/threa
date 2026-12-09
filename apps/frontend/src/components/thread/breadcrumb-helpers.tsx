@@ -17,11 +17,9 @@ interface StreamInfo {
 interface AncestorBreadcrumbItemProps {
   stream: StreamInfo
   getNavigationUrl: (streamId: string) => string
-  /** Max width for the item (responsive) */
   maxWidth?: number
 }
 
-/** Breadcrumb item for an ancestor stream: a link that shows it in this pane. */
 export function AncestorBreadcrumbItem({ stream, getNavigationUrl, maxWidth = 120 }: AncestorBreadcrumbItemProps) {
   const displayName = streamLabel(stream, "breadcrumb")
   const { anchorProps, overlay } = useStreamTitlePreview(displayName)
@@ -53,11 +51,6 @@ interface CurrentBreadcrumbItemProps {
   maxWidth: number
 }
 
-/**
- * The trailing (current) breadcrumb step. Press-and-hold reveals the full label
- * on touch — the same affordance the ancestor links get — since the hover
- * tooltip never fires on a finger.
- */
 export function CurrentBreadcrumbItem({ label, maxWidth }: CurrentBreadcrumbItemProps) {
   const { anchorProps, overlay } = useStreamTitlePreview(label)
 

@@ -60,8 +60,6 @@ export function summarizeResources(
   }
   const rows = [...byService.values()].sort((a, b) => a.service.localeCompare(b.service))
   const findings: Finding[] = []
-  // Railway sums replicas per service, so peaks double during every rollover; compare the
-  // current sample against the prior window's peak instead, and only for app services.
   for (const r of rows) {
     if (!(PROD.logServices as readonly string[]).includes(r.service)) continue
     if (

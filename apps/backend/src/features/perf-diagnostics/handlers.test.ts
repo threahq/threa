@@ -75,9 +75,6 @@ describe("perf-capture create handler", () => {
   })
 
   it("drops samples with unknown mark names and stores the rest", async () => {
-    // A Pages deploy runs ahead of Railway, so a client one release ahead may
-    // send names this build's closed set doesn't know — the capture survives,
-    // the unknown samples never enter storage.
     const res = response()
     await handlers.create(
       request({

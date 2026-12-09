@@ -57,7 +57,6 @@ const THREAD = {
   rootStreamId: CHANNEL.id,
 } as Stream
 
-/** The workspace caches as a bootstrap leaves them: the channel, your level on it, and the server's muted set. */
 async function seedChannelLevel(
   notificationLevel: NotificationLevel | null,
   { archivedAt = null, mutedStreamIds }: { archivedAt?: string | null; mutedStreamIds?: string[] } = {}

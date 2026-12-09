@@ -1,9 +1,3 @@
-/**
- * Agent-block attribution (PR5): a message carrying an `agentBlock` is marked
- * server-side with the agents it credits, on the real `messages.metadata`
- * column and through the metadata filter the API queries with (INV-68).
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTransaction, addTestMember } from "./setup"

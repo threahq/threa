@@ -8,16 +8,10 @@ export type ScheduledActionsVariant = "hover-cluster" | "drawer-list"
 
 interface ScheduledActionsProps {
   scheduled: ScheduledMessageView
-  /**
-   * `hover-cluster` — small icon-only buttons for the desktop row (revealed
-   * on hover via the parent's `group-hover` rule).
-   * `drawer-list` — full-width labelled rows for the mobile bottom sheet.
-   */
   variant: ScheduledActionsVariant
   onEdit?: (id: string) => void
   onSendNow?: (id: string) => void
   onCancel?: (id: string) => void
-  /** Called after any action fires — drawer closes itself, hover cluster ignores it. */
   onAfterAction?: () => void
   className?: string
 }
@@ -26,22 +20,11 @@ interface ActionDescriptor {
   key: "send-now" | "edit" | "cancel"
   icon: LucideIcon
   label: string
-  /** Hover-cluster tooltip; defaults to `label`. */
   hoverLabel?: string
   destructive?: boolean
   onClick: () => void
 }
 
-/**
- * Single source of truth for the Send-now / Edit / Cancel triplet on
- * scheduled-message rows. The desktop hover-cluster, the mobile long-press
- * drawer, and the in-composer popover's drawer all render via this — keeping
- * gating ("pending → all three; failed → cancel-only", "Cancel" vs "Remove")
- * and icon vocabulary in one place.
- *
- * Callers wrap this in their own surface (the row's hover container, a
- * `<Drawer>`, etc.) — the component owns only the action list.
- */
 export function ScheduledActions({
   scheduled,
   variant,

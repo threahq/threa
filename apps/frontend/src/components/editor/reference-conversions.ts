@@ -23,7 +23,6 @@ type LinkRange = MessageRef & { href?: string }
 
 type Convertible = (ref: ComposerReference) => boolean
 
-/** Refs into `streamIds`, except those in `sent`: an edit's earlier refs were already answered for. */
 function convertibleIn(streamIds: string[], sent: ReadonlySet<string> = new Set()): Convertible {
   const streams = new Set(streamIds)
   return (ref) => streams.has(ref.streamId) && !sent.has(referenceKeyOf(ref))
@@ -42,7 +41,6 @@ function messageLinkRanges(doc: PMNode, convertible: Convertible): MessageRef[] 
     if (!node.isText) return true
     const link = linkMarkMessage(node)
     if (!link || !convertible({ kind: "link", streamId: link.streamId, messageId: link.messageId })) return false
-    // A link mark over differently formatted text spans several text nodes.
     const last = ranges[ranges.length - 1]
     if (last?.href === link.href && last.to === pos) last.to = pos + node.nodeSize
     else ranges.push({ from: pos, to: pos + node.nodeSize, ...link })
@@ -75,7 +73,6 @@ function dispatchReplacements(
   editor.view.dispatch(tr)
 }
 
-/** Every message link (chip or link-marked text) into one of `streamIds` becomes a share block. */
 export function linksToShares(editor: Editor, streamIds: string[], sent?: ReadonlySet<string>): void {
   const { schema, doc } = editor.state
   dispatchReplacements(editor, messageLinkRanges(doc, convertibleIn(streamIds, sent)), (tr, ref) => {
@@ -85,9 +82,6 @@ export function linksToShares(editor: Editor, streamIds: string[], sent?: Readon
       tr.replaceRangeWith(ref.from, ref.to, share)
       return
     }
-    // Shares round-trip through markdown only as top-level blocks, so a link
-    // nested in a list or quote lands after the outermost block instead. A
-    // textblock the link filled goes with it, as does every ancestor it leaves empty.
     const emptied = $from.parent.content.size === ref.to - ref.from
     let depth = $from.depth
     while (emptied && depth > 1 && $from.node(depth - 1).childCount === 1) depth--
@@ -101,7 +95,6 @@ export function linksToShares(editor: Editor, streamIds: string[], sent?: Readon
   })
 }
 
-/** Every share or quote block from one of `streamIds` becomes a paragraph with a link chip to that message. */
 export function sharesToLinks(
   editor: Editor,
   workspaceId: string,
@@ -128,7 +121,6 @@ export function sharesToLinks(
   )
 }
 
-/** A question's alternative: a reveal's shares become links, an unreachable link becomes a share. */
 export function convertForAlternative(
   editor: Editor,
   workspaceId: string,

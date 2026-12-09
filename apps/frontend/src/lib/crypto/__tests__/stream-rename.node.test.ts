@@ -46,7 +46,6 @@ describe("sealStreamRename", () => {
     await expect(
       sealStreamRename({ workspaceId: WS, streamId: STREAM, userId: USER, name: "Therapy notes" })
     ).rejects.toBeInstanceOf(StreamNameSealUnavailableError)
-    // The whole point: a locked rename must never reach the seal/plaintext write.
     expect(sealSpy).not.toHaveBeenCalled()
   })
 

@@ -23,15 +23,6 @@ interface GithubWebhookWorkerDeps {
   jobQueue: Pick<ThreaQueueManager, "send">
 }
 
-/**
- * Process one verified GitHub webhook delivery: resolve every workspace on the
- * installation, derive the canonical PR/issue URL from the payload, and
- * force-refresh matching link previews (webhook = invalidation signal, not the
- * data source — the refresh re-fetches through the GitHub API). Lifecycle
- * `installation` events deactivate the integration instead, and
- * `installation_repositories` re-syncs the cached repository grant. A delivery
- * that matches no workspace or no preview row is a clean no-op.
- */
 export function createGithubWebhookWorker(deps: GithubWebhookWorkerDeps): JobHandler<GithubWebhookProcessJobData> {
   return async (job: Job<GithubWebhookProcessJobData>) => {
     const { eventType, action, installationId, repositoryFullName, payload, deliveryGuid } = job.data
@@ -104,11 +95,5 @@ async function handleInstallationEvent(
     return
   }
 
-  // 'suspend'/'unsuspend' are deliberate no-ops. `deactivateInstallation` deletes
-  // this region's CP routes, so treating 'suspend' like 'deleted' would strand the
-  // install permanently — a later 'unsuspend' could never route back to this
-  // region. GitHub already pauses deliveries and API access while an install is
-  // suspended (token mint fails → the refresh path skips gracefully), so keeping
-  // the routes lets 'unsuspend' recover automatically with zero action here.
   log.debug({ deliveryGuid, installationId, action }, "Installation lifecycle event with no deactivating action; no-op")
 }

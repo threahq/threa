@@ -8,13 +8,11 @@ import { resolveInternalAppPath } from "@/lib/internal-url"
 import { isLinkFaviconLoaded, requestLinkFavicon, subscribeLinkFavicons } from "@/lib/link-favicons"
 
 export interface ExternalLinkIconDecorationOptions {
-  /** Null requests no favicons; bundled marks and the globe still draw. */
   workspaceId: string | null
 }
 
 interface IconState {
   decorations: DecorationSet
-  /** Favicon urls drawn as the globe because their image has not loaded. */
   awaitedFavicons: ReadonlySet<string>
 }
 
@@ -25,11 +23,6 @@ function linkHref(node: ProseMirrorNode): string | null {
   return typeof href === "string" ? href : null
 }
 
-/**
- * Draws the site icon a posted message shows before an external link (`ExternalLinkIcon`). The icon is the background
- * of a class the first node of each link run carries, so the caret, IME, copy and serialization never meet an extra
- * node.
- */
 export const ExternalLinkIconDecoration = Extension.create<ExternalLinkIconDecorationOptions>({
   name: "externalLinkIconDecoration",
 
@@ -47,11 +40,9 @@ export const ExternalLinkIconDecoration = Extension.create<ExternalLinkIconDecor
 
       const iconAttrs = (href: string): Record<string, string> | null => {
         const link = describeExternalLink(href)
-        // Same-origin links are the app's own; posted messages draw them without a site icon too.
         if (!link || resolveInternalAppPath(href)) return null
         if (link.provider) return { class: `editor-link-icon external-link-icon-${link.provider}` }
 
-        // A favicon draws only once its image has loaded: CSS cannot fall back to the globe when a background 404s.
         const src = workspaceId ? linkFaviconUrl(workspaceId, link.faviconHost) : null
         if (src && isLinkFaviconLoaded(src)) {
           return { class: "editor-link-icon", style: `--external-link-glyph: url("${src}")` }
@@ -75,7 +66,6 @@ export const ExternalLinkIconDecoration = Extension.create<ExternalLinkIconDecor
       return { decorations: DecorationSet.create(doc, decorations), awaitedFavicons }
     }
 
-    // Icons that load in the same frame share one rebuild.
     const redrawSoon = (view: EditorView) => {
       redrawFrame ??= requestAnimationFrame(() => {
         redrawFrame = null

@@ -1,26 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act, waitFor } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, useLocation } from "react-router-dom"
 import { createElement, type ReactNode } from "react"
 import type { JSONContent } from "@threahq/types"
 import { db, type CachedDraft } from "@/db"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { useDraftComposer } from "./use-draft-composer"
-import { useStashComposer } from "./use-stash-composer"
+import { toast } from "sonner"
+import { RESTORE_REFUSAL_MESSAGE } from "@/lib/drafts/restore-refusal"
+import { planDraftRestore, useStashComposer } from "./use-stash-composer"
 import { upsertLoadedDraft, stashLoadedDraft } from "./use-draft-message"
 import { clearComposerTarget } from "./use-composer-target"
 import * as draftMessageModule from "./use-draft-message"
 import * as currentUserHook from "./use-current-workspace-user-id"
 import * as e2eSessionStore from "@/stores/e2e-session-store"
 
-// Hook-level test (renderHook), like its siblings use-draft-message.test.ts and
-// use-draft-composer.test.ts: it pins the no-limbo DATA invariant of restore
-// against the real data layer (fake-indexeddb). It deliberately does not mount a
-// component — RichEditor is mocked suite-wide, so a mounted flow wouldn't exercise
-// the real editor sync anyway; that hop is unit-tested in apply-external-content.node.test.ts.
-// The only seams are the viewer id + E2E session, defaulted to "no viewer / locked"
-// so the plaintext path runs without an AuthProvider.
 const LOCKED_SESSION = {
   status: "locked",
   keyId: null,
@@ -34,11 +29,6 @@ const workspaceId = "ws_123"
 const streamId = "stream_456"
 const draftKey = `stream:${streamId}`
 
-/**
- * A faithful "large message with an attachment": several text blocks plus an
- * inline `attachmentReference` chip — the shape of the real scratchpad draft
- * that failed to restore (a pasted image embedded in a multi-paragraph note).
- */
 const BIG_BODY: JSONContent = {
   type: "doc",
   content: [
@@ -97,17 +87,12 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     vi.restoreAllMocks()
   })
 
-  /**
-   * Seed the scope with a stashed "big" draft (body + inline attachment) and a
-   * separate loaded ambient draft — the exact shape of the reported bug (a stash
-   * pile where the user restores the long, attachment-carrying entry).
-   */
   async function seedStashAndAmbient(): Promise<{ bigId: string; ambientId: string }> {
     const big = await upsertLoadedDraft(workspaceId, draftKey, {
       contentJson: BIG_BODY,
       attachments: [BIG_ATTACHMENT],
     })
-    await stashLoadedDraft(workspaceId, draftKey) // detach -> big becomes a stash entry
+    await stashLoadedDraft(workspaceId, draftKey)
     const ambient = await upsertLoadedDraft(workspaceId, draftKey, { contentJson: AMBIENT_BODY, attachments: [] })
     await seedDraftCacheFromIdb(workspaceId)
     return { bigId: big.id, ambientId: ambient.id }
@@ -118,21 +103,16 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
 
     const { result } = renderHook(() => useRestoreHarness(), { wrapper })
 
-    // Composer starts on the ambient draft.
     await waitFor(() => expect(result.current.composer.content).toEqual(AMBIENT_BODY))
 
     await act(async () => {
       await result.current.stash.handleRestoreStashed(bigId)
     })
 
-    // 1) The restored body is VISIBLE in the composer (not blank) — no limbo.
     await waitFor(() => expect(result.current.composer.content).toEqual(BIG_BODY))
-    // 2) Its attachment chip came back with it.
     await waitFor(() => expect(result.current.composer.pendingAttachments.map((a) => a.id)).toContain("attach_big"))
-    // 3) The draft row was never destroyed — it is still on disk and now the loaded one.
     expect(await db.drafts.get(bigId)).toBeDefined()
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(bigId)
-    // 4) The previously-loaded ambient draft is preserved as a stash sibling (swap, not clobber).
     await waitFor(() => expect(result.current.stash.drafts.some((d) => d.id === ambientId)).toBe(true))
   })
 
@@ -167,8 +147,6 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
       return createElement(MemoryRouter, { initialEntries: [`/?stash=${bigId}`] }, children)
     }
 
-    // A host on a DIFFERENT scope must not consume the param: pointing its own
-    // loaded slot at the foreign row would split one draft across two composers.
     const foreign = renderHook(() => useRestoreHarness(foreignKey, foreignKey), { wrapper: urlWrapper })
     await waitFor(() => expect(foreign.result.current.composer.isLoaded).toBe(true))
     await act(async () => {
@@ -177,9 +155,31 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     expect((await db.composerLoaded.get([workspaceId, foreignKey]))?.draftId).not.toBe(bigId)
     foreign.unmount()
 
-    // The owning host consumes it and checks the row out.
     renderHook(() => useRestoreHarness(), { wrapper: urlWrapper })
     await waitFor(async () => expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(bigId))
+  })
+
+  it("should keep ?stash= and toast the refusal when the deep-linked restore is refused", async () => {
+    const { bigId } = await seedStashAndAmbient()
+    vi.spyOn(draftMessageModule, "restoreStashedDraftToComposer").mockResolvedValue(false)
+    const toastError = vi.spyOn(toast, "error").mockImplementation(() => "")
+
+    function urlWrapper({ children }: { children: ReactNode }) {
+      return createElement(MemoryRouter, { initialEntries: [`/?stash=${bigId}`] }, children)
+    }
+
+    const { result } = renderHook(() => ({ harness: useRestoreHarness(), location: useLocation() }), {
+      wrapper: urlWrapper,
+    })
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+
+    expect({ search: result.current.location.search, toasts: toastError.mock.calls }).toEqual({
+      search: `?stash=${bigId}`,
+      toasts: [[RESTORE_REFUSAL_MESSAGE.missing]],
+    })
   })
 
   it("restores exactly once when two composers are mounted on the same scope", async () => {
@@ -189,9 +189,6 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
       return createElement(MemoryRouter, { initialEntries: [`/?stash=${bigId}`] }, children)
     }
 
-    // A board card and the conversation panel's footer are the standing case:
-    // both mount the same scope, so membership alone let both restore — the
-    // second restore would stash the first's just-restored row straight back.
     const restoreSpy = vi.spyOn(draftMessageModule, "restoreStashedDraftToComposer")
     const { result } = renderHook(() => ({ first: useRestoreHarness(), second: useRestoreHarness() }), {
       wrapper: urlWrapper,
@@ -206,16 +203,11 @@ describe("stash restore — no-limbo invariant (real data layer)", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50))
     })
-    // One restore, not two: the non-claimant left the param alone.
     expect(restoreSpy.mock.calls.map((call) => call[2])).toEqual([bigId])
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(bigId)
     expect(await db.drafts.get(ambientId)).toBeDefined()
   })
 })
-
-// ---------------------------------------------------------------------------
-// Chunk 4: restoring a row that belongs to another surface.
-// ---------------------------------------------------------------------------
 
 const aoWorkspaceId = "ws_adopt"
 const aoStreamId = "stream_ao"
@@ -266,8 +258,6 @@ function useAoHarness(key: string, targetHost?: string) {
     composer,
     aoWorkspaceId,
     key,
-    // Stands in for `message-input`'s disarm, which also clears its gesture latch;
-    // that half is pinned in `message-input.composer-target.test.tsx`.
     targetHost ? { targetHost, disarmTarget: () => clearComposerTarget(aoWorkspaceId, targetHost) } : undefined
   )
   return { composer, stash }
@@ -311,23 +301,16 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
       await result.current.stash.handleRestoreStashed("draft_conv")
     })
 
-    // The row keeps its filing — this is the whole point of the feature.
     expect((await db.drafts.get("draft_conv"))?.scope).toBe(aoConversationScope)
     expect(await upsertOpsFor("draft_conv")).toHaveLength(0)
-    // Checked out under its OWN scope, with the host pointed at it — that durable
-    // target is what raises the "Replying in <C>" strip and files the send into C.
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_conv")
     expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
-    // The stream's own draft is untouched, still checked out under its own scope.
     expect((await db.composerLoaded.get([aoWorkspaceId, aoHostScope]))?.draftId).toBe("draft_host")
   })
 
   it("moves a stream draft into a conversation composer, preserving the row and forcing the push", async () => {
     await db.drafts.bulkAdd([aoDraft("draft_stream", aoHostScope), aoDraft("draft_host", aoConversationScope)])
     await db.composerLoaded.put({ scope: aoConversationScope, workspaceId: aoWorkspaceId, draftId: "draft_host" })
-    // A push snapshotted before the move whose claim is not visible yet: the
-    // worker claims an op and snapshots the row in separate transactions, so
-    // "never attempted" is exactly what an in-flight push looks like here.
     await db.pendingOperations.add({
       id: "op_inflight",
       workspaceId: aoWorkspaceId,
@@ -338,7 +321,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
     } as never)
     await seedDraftCacheFromIdb(aoWorkspaceId)
 
-    // The board's conversation composer can't be un-armed, so it takes the row.
     const { result } = renderHook(() => useAoHarness(aoConversationScope), { wrapper })
     await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_stream"))
 
@@ -346,25 +328,17 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
       await result.current.stash.handleRestoreStashed("draft_stream")
     })
 
-    // Row-preserving: same id, same baseVersion, only the scope changed.
     const moved = await db.drafts.get("draft_stream")
     expect(moved).toMatchObject({ id: "draft_stream", scope: aoConversationScope, baseVersion: 7 })
-    // A FRESH op carrying the in-flight lineage — never a coalesce onto the
-    // doomed one, whose completion would lose the scope change server-side.
     const ops = await upsertOpsFor("draft_stream")
     expect(ops).toHaveLength(1)
     expect(ops[0].id).not.toBe("op_inflight")
     expect(ops[0].startedAt).toBeUndefined()
     expect(ops[0].payload.priorWriteIds).toContain("write_inflight")
-    // Swap, not clobber: the host's own draft survives as a stash sibling.
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_stream")
     expect(await db.drafts.get("draft_host")).toBeDefined()
   })
 
-  // Move-shaped: the detach here rides `migrateLocalDraftScope` (which re-points
-  // the source pointer as part of the move) — what this case pins is the REMOVAL
-  // of the checked-out refusal. The take-over transaction's own detach is pinned
-  // by the adopt-shaped case below and by use-draft-message's take-over tests.
   it("takes over a row checked out under another scope — never a refusal (v2)", async () => {
     await db.drafts.bulkAdd([aoDraft("draft_stream", aoHostScope), aoDraft("draft_host", aoConversationScope)])
     await db.composerLoaded.put({ scope: aoConversationScope, workspaceId: aoWorkspaceId, draftId: "draft_host" })
@@ -372,17 +346,12 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
 
     const { result } = renderHook(() => useAoHarness(aoConversationScope), { wrapper })
     await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_stream"))
-    // Another composer checks it out between the pile render and the click. The
-    // rendered row is a promise: the restore takes the draft anyway, exactly as a
-    // send on the phone clears the laptop's composer.
     await db.composerLoaded.put({ scope: aoHostScope, workspaceId: aoWorkspaceId, draftId: "draft_stream" })
 
     await act(async () => {
       expect(await result.current.stash.handleRestoreStashed("draft_stream")).toEqual({ ok: true })
     })
 
-    // Moved here, taken here; the old holder's pointer is detached, and nothing
-    // was deleted anywhere.
     expect((await db.drafts.get("draft_stream"))?.scope).toBe(aoConversationScope)
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_stream")
     expect(await db.composerLoaded.get([aoWorkspaceId, aoHostScope])).toBeUndefined()
@@ -396,7 +365,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
 
     const { result } = renderHook(() => useAoHarness(aoConversationScope), { wrapper })
     await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_stream"))
-    // Deleted on another device; the pile the user is looking at is a render old.
     await db.drafts.delete("draft_stream")
 
     await act(async () => {
@@ -410,10 +378,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
     expect(await db.composerTarget.get([aoWorkspaceId, aoHostScope])).toBeUndefined()
   })
 
-  // The E2EE item this feature creates: a plaintext board draft targeted from a
-  // stream that resolves encrypted is deleted by `purgePlaintextScopeDrafts` on
-  // the next composer mount. The pile-time filter can't close it — the resolve
-  // can land after the picker rendered.
   it("refuses to adopt once the host stream resolves encrypted", async () => {
     await db.drafts.bulkAdd([aoDraft("draft_conv", aoConversationScope), aoDraft("draft_host", aoHostScope)])
     await db.composerLoaded.put({ scope: aoHostScope, workspaceId: aoWorkspaceId, draftId: "draft_host" })
@@ -421,8 +385,6 @@ describe("restoring a draft that belongs to another surface (adopt vs move)", ()
 
     const { result } = renderHook(() => useAoHarness(aoHostScope, aoHostScope), { wrapper })
     await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_conv"))
-    // Latch the pile the way an open picker does, so the row stays on screen and
-    // the ONLY thing that can refuse the restore is the mutation's own re-check.
     act(() => result.current.stash.setPileOpen(true))
     await seedAoStream({ e2eEnabled: true })
     await waitFor(() => expect(result.current.stash.drafts.map((d) => d.id)).toContain("draft_conv"))
@@ -459,10 +421,6 @@ describe("restoreDraftHere — re-plan on mid-restore drift", () => {
     vi.restoreAllMocks()
   })
 
-  // The plan (adopt vs move) is made from the row's scope BEFORE the flush; the
-  // flush is the drift window. A row re-homed into a conversation during it must
-  // be ADOPTED by the re-plan — executing the stale move would rewrite its scope
-  // and destroy the filing with no undo.
   it("re-plans a move into an adopt when the row is re-homed during the flush", async () => {
     await seedAoStream()
     await seedAoConversation()
@@ -472,8 +430,6 @@ describe("restoreDraftHere — re-plan on mid-restore drift", () => {
 
     function useDriftHarness() {
       const composer = useDraftComposer({ workspaceId: aoWorkspaceId, draftKey: aoHostScope, scopeId: aoHostScope })
-      // The drift lands inside the flush window: another surface re-homes the
-      // row into the conversation between the plan and the move txn.
       const wrapped = {
         ...composer,
         flushDraft: async () => {
@@ -498,10 +454,21 @@ describe("restoreDraftHere — re-plan on mid-restore drift", () => {
       expect(await result.current.stash.handleRestoreStashed("draft_drift")).toEqual({ ok: true })
     })
 
-    // Re-planned: adopted where it now lives — filing KEPT, host armed at the
-    // conversation; never moved onto the host scope.
     expect((await db.drafts.get("draft_drift"))?.scope).toBe(aoConversationScope)
     expect((await db.composerTarget.get([aoWorkspaceId, aoHostScope]))?.scope).toBe(aoConversationScope)
     expect((await db.composerLoaded.get([aoWorkspaceId, aoConversationScope]))?.draftId).toBe("draft_drift")
+  })
+})
+
+describe("planDraftRestore", () => {
+  it("should plan navigate when a branch-reply draft is restored into a host that can retarget", () => {
+    expect(
+      planDraftRestore({
+        hostScope: "stream:stream_s",
+        targetHost: "stream:stream_s",
+        draftScope: "board:branch-reply:conv_branch",
+        draftSource: { kind: "branch", conversationId: "conv_branch" },
+      })
+    ).toEqual({ action: "navigate", conversationId: "conv_branch" })
   })
 })

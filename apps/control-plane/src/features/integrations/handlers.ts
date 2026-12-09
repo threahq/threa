@@ -1,5 +1,6 @@
 import type { Request, Response } from "express"
-import { extractWorkspaceIdFromGithubInstallState } from "@threahq/backend-common"
+import { z } from "zod/v4"
+import { extractWorkspaceIdFromGithubInstallState, optionalQueryString, validateRequest } from "@threahq/backend-common"
 import type { RegionConfig } from "../../config"
 import type { ControlPlaneWorkspaceService } from "../workspaces"
 
@@ -16,6 +17,8 @@ const HOP_BY_HOP_HEADERS = new Set([
   "upgrade",
 ])
 
+const callbackQuerySchema = z.object({ state: optionalQueryString })
+
 interface Dependencies {
   workspaceService: ControlPlaneWorkspaceService
   regions: Record<string, RegionConfig>
@@ -25,19 +28,13 @@ export function createIntegrationHandlers({ workspaceService, regions }: Depende
   const proxy = createIntegrationProxyCallback({ workspaceService, regions })
   return {
     githubCallback: proxy,
-    /**
-     * Linear uses the same state wire format (`workspaceId.issuedAtMs.hexSig`)
-     * as GitHub — only the HMAC domain differs — so the provider-agnostic
-     * extractor correctly recovers the workspace ID for both.
-     */
     linearCallback: proxy,
   }
 }
 
 function createIntegrationProxyCallback({ workspaceService, regions }: Dependencies) {
   return async function proxyCallback(req: Request, res: Response) {
-    const rawState = req.query.state
-    const state = typeof rawState === "string" ? rawState : null
+    const { state } = validateRequest(callbackQuerySchema, req.query)
     const workspaceId = state ? extractWorkspaceIdFromGithubInstallState(state) : null
     if (!workspaceId) {
       return res.status(400).json({ error: "Missing or invalid state parameter" })

@@ -21,14 +21,10 @@ describe("useLinkPreviewCollapse", () => {
     })
 
     const stored = await db.linkPreviewCollapse.get("msg_1:preview_1")
-    expect(stored?.expanded).toBe(true)
-    expect(stored?.messageId).toBe("msg_1")
-    expect(stored?.previewId).toBe("preview_1")
+    expect(stored).toMatchObject({ expanded: true, messageId: "msg_1", previewId: "preview_1" })
 
     unmount()
 
-    // Drop the in-memory cache and rehydrate from IDB so the remount exercises
-    // the actual persisted-state restore path, not just the still-warm Map.
     __resetCollapseCacheForTests()
     await hydrateCollapseCache()
 

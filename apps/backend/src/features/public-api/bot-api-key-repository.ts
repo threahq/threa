@@ -76,8 +76,8 @@ export const BotApiKeyRepository = {
   },
 
   async findActiveByPrefix(db: Querier, prefix: string): Promise<BotApiKeyRow[]> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- the API key prefix discovers the workspace; key rows are never copied
     const result = await db.query<Record<string, unknown>>(sql`
+      -- threa:cross-workspace bot_api_keys -- the API key prefix discovers the workspace; key rows are never copied
       SELECT ${sql.raw(SELECT_FIELDS)}
       FROM bot_api_keys
       WHERE key_prefix = ${prefix}
@@ -87,7 +87,6 @@ export const BotApiKeyRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Atomic scope update gated on ownership — avoids select-then-update (INV-20). */
   async updateScopesOwned(
     db: Querier,
     workspaceId: string,

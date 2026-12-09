@@ -61,13 +61,10 @@ describe("contextItemsFromEvent", () => {
     expect(rows.every((r) => r.occurredAt === "2026-07-01T10:00:00.000Z")).toBe(true)
     expect(rows.every((r) => r.streamId === "stream_thread" && r.rootStreamId === "stream_root")).toBe(true)
     expect(rows.every((r) => r.sourceMessageId === "msg_1" && r.authorId === "usr_1")).toBe(true)
-    // Snippet is the stripped first line (INV-60), not the raw markdown.
     expect(rows[0].snippet).toBe("Heading")
   })
 
   it("anchors memo rows on the first surviving source and the latest source's timestamp", () => {
-    // msg_9 is cited first but deleted (absent from the window); msg_10 and
-    // msg_11 survive, msg_11 being the later of the two.
     const sources = new Map<string, CachedEvent>([
       [
         "msg_10",
@@ -100,11 +97,7 @@ describe("contextItemsFromEvent", () => {
               knowledgeType: "decision",
               sourceMessageIds: ["msg_10", "msg_11"],
             },
-            // No resolvable source — the server skips it, so must we.
             { memoId: "memo_2", title: "Fact", knowledgeType: "fact", sourceMessageIds: [] },
-            // PARTIALLY resolvable: the server resolves sources workspace-wide,
-            // this sees only a window, so anchoring on the resolvable subset
-            // would key the row differently and never reconcile. Skip it.
             {
               memoId: "memo_3",
               title: "Partial",
@@ -124,6 +117,29 @@ describe("contextItemsFromEvent", () => {
     expect(rows[0].snippet).toBe("Decision")
   })
 
+  it("should emit one link row when hrefs differ only by fragment or tracking params, and none for a localhost href", () => {
+    const link = (href: string): JSONContent => ({
+      type: "text",
+      text: href,
+      marks: [{ type: "link", attrs: { href } }],
+    })
+    const rows = contextItemsFromEvent(
+      messageEvent({
+        messageId: "msg_1",
+        contentMarkdown: "links",
+        contentJson: doc(
+          link("https://example.com/a#intro"),
+          link("https://example.com/a?utm_source=mail"),
+          link("http://localhost:3000/dev"),
+          link("http://192.168.1.10/admin")
+        ),
+      }),
+      CTX
+    )
+
+    expect(rows.map((r) => r.refId)).toEqual(["https://example.com/a#intro"])
+  })
+
   it("emits a doc row per doc chip, never a link row", () => {
     const rows = contextItemsFromEvent(
       messageEvent({
@@ -141,12 +157,6 @@ describe("contextItemsFromEvent", () => {
     ])
   })
 
-  /**
-   * Parity seam: these are the exact keys `contextRowsForMessage`
-   * (apps/backend/src/features/stream-context/extract.ts) produces for the same
-   * message. Pinned as literals — the frontend test setup can't import backend
-   * code, and the whole reconcile collapses if the two spellings drift.
-   */
   it("produces the same keys the backend projection writes for the same message", () => {
     const rows = contextItemsFromEvent(
       messageEvent({

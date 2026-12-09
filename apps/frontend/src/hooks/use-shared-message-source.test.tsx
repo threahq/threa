@@ -11,24 +11,9 @@ async function clearEvents() {
   await clearWorkspaceActorTables()
 }
 
-/** A legacy pointer: no revision, no span. */
-function unpinned(messageId: string) {
+function useUnpinned(messageId: string) {
   return useSharedMessageSource({ workspaceId: "ws_1", messageId, streamId: "stream_src", version: null, range: null })
 }
-
-/**
- * Fake-timer scope: only the threshold tests below switch to fake timers,
- * and they do so WITHOUT `shouldAdvanceTime: true`. With shouldAdvanceTime,
- * `renderHook` itself consumes real-time wall ticks (5–50ms on CI), the
- * fake clock auto-advances by the same amount, and a subsequent
- * `vi.advanceTimersByTime(299)` ends up at ~319ms — past the 300ms
- * SKELETON_DELAY_MS threshold — so the timer fires early and the
- * "showSkeleton: false" assertion flakes. Manual control only.
- *
- * The IDB-fallback test below stays on real timers because it relies on
- * `useLiveQuery` resolving via Dexie's microtask scheduling, which doesn't
- * play well with fake timers.
- */
 
 describe("useSharedMessageSource", () => {
   beforeEach(async () => {
@@ -41,7 +26,7 @@ describe("useSharedMessageSource", () => {
   })
 
   it("resolves from the server hydration map when present", () => {
-    const { result } = renderHook(() => unpinned("msg_1"), {
+    const { result } = renderHook(() => useUnpinned("msg_1"), {
       wrapper: ({ children }) => (
         <SlotsProvider
           map={{
@@ -81,7 +66,7 @@ describe("useSharedMessageSource", () => {
   })
 
   it("maps private hydration state to a privacy placeholder source", () => {
-    const { result } = renderHook(() => unpinned("msg_p"), {
+    const { result } = renderHook(() => useUnpinned("msg_p"), {
       wrapper: ({ children }) => (
         <SlotsProvider
           map={{
@@ -106,7 +91,7 @@ describe("useSharedMessageSource", () => {
     })
   })
 
-  it("falls back to the local IDB event cache when hydration is absent, naming the author from the workspace", async () => {
+  it("falls back to the local IDB event cache when hydration is absent, naming the author from the workspace and keeping its attachments", async () => {
     await seedWorkspaceUser("ws_1", "usr_42", "Grace")
     await db.events.put({
       id: "evt_cached",
@@ -115,14 +100,18 @@ describe("useSharedMessageSource", () => {
       sequence: "1",
       _sequenceNum: 1,
       eventType: "message_created",
-      payload: { messageId: "msg_cached", contentMarkdown: "local snippet" },
+      payload: {
+        messageId: "msg_cached",
+        contentMarkdown: "local snippet",
+        attachments: [{ id: "attach_img", filename: "shot.png", mimeType: "image/png", sizeBytes: 10 }],
+      },
       actorId: "usr_42",
       actorType: "user",
       createdAt: "2026-04-23T10:00:00Z",
       _cachedAt: Date.now(),
     })
 
-    const { result } = renderHook(() => unpinned("msg_cached"))
+    const { result } = renderHook(() => useUnpinned("msg_cached"))
 
     await waitFor(() => {
       expect(result.current).toMatchObject({
@@ -131,6 +120,7 @@ describe("useSharedMessageSource", () => {
         authorId: "usr_42",
         actorType: "user",
         authorName: "Grace",
+        attachments: [{ id: "attach_img", filename: "shot.png", mimeType: "image/png", sizeBytes: 10 }],
       })
     })
   })
@@ -177,7 +167,6 @@ describe("useSharedMessageSource", () => {
   })
 })
 
-/** "this is" — starts inside the bold mark and runs past it. */
 const SPAN = { from: 14, to: 21 }
 
 describe("useSharedMessageSource — pinned references", () => {
@@ -249,7 +238,6 @@ describe("useSharedMessageSource — pinned references", () => {
       actorType: "user",
       authorName: "Ada",
       editedAt: null,
-      // A ranged reference is a span of text, never the message's files.
       attachments: [],
       version: 2,
       currentRevision: 3,
@@ -284,11 +272,8 @@ describe("useSharedMessageSource — pinned references", () => {
       { initialProps: { version: 3 } }
     )
 
-    // The cache does answer this pointer: it holds exactly revision 3.
     await waitFor(() => expect(result.current.status).toBe("resolved"))
 
-    // The same cache must not answer a pointer pinned to revision 2 — showing
-    // v3's text there is the silent rewrite the pin exists to prevent.
     rerender({ version: 2 })
     expect(result.current.status).toBe("pending")
   })

@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { toast } from "sonner"
-import { buildStreamLink, copyStreamLink, buildConversationLink, splitThreadAnchor } from "./stream-links"
+import {
+  buildStreamLink,
+  copyStreamLink,
+  buildConversationLink,
+  matchesDeepLinkTarget,
+  splitThreadAnchor,
+} from "./stream-links"
 
 describe("buildStreamLink", () => {
   it("builds an absolute main-view URL from workspace and stream ids", () => {
@@ -53,5 +59,18 @@ describe("splitThreadAnchor", () => {
       malformedBlock: { blockId: null, eventAnchorId: "blk_not-a-ulid" },
       none: { blockId: null, eventAnchorId: null },
     })
+  })
+})
+
+describe("matchesDeepLinkTarget", () => {
+  it("should match a non-message row when the target is its event id", () => {
+    const delegationCard = { id: "event_delegation", payload: { delegationId: "dlg_1" } }
+    const message = { id: "event_message", payload: { messageId: "msg_1" } }
+
+    expect({
+      delegationByEventId: matchesDeepLinkTarget(delegationCard, "event_delegation"),
+      messageByMessageId: matchesDeepLinkTarget(message, "msg_1"),
+      messageByOtherId: matchesDeepLinkTarget(message, "msg_2"),
+    }).toEqual({ delegationByEventId: true, messageByMessageId: true, messageByOtherId: false })
   })
 })

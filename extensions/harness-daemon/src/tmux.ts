@@ -2,12 +2,6 @@ import { die } from "./errors"
 import { output, run } from "./shell"
 import type { SpawnOptions } from "./types"
 
-/**
- * The tmux session the user is actually looking at: the enclosing session when
- * running inside tmux, otherwise the first session with an attached client.
- * Spawned agent windows land where the user will see them instead of in a
- * hardcoded background session.
- */
 export function attachedTmuxSession(): string | undefined {
   if (process.env.TMUX) {
     const result = output(["tmux", "display-message", "-p", "#{session_name}"], { allowFailure: true })
@@ -47,13 +41,6 @@ export function pickTmuxWindow(session: string, name: string): string {
   return `${name}-${Math.floor(Math.random() * 10000)}`
 }
 
-/**
- * Create a window at the session's first free index (the `session:` target —
- * no `-a`, which inserts relative to the *current* window and fails when the
- * next index is taken) and return its stable window + initial pane ids.
- * Detached (`-d`) so spawning into the user's attached session never yanks
- * focus away from what they're doing.
- */
 export function createWindow(
   session: string,
   name: string,
@@ -90,18 +77,10 @@ export function capturePane(target: string, lines = 30): string {
   }).stdout
 }
 
-/** Send keys/tokens to a target's active program. `tmux send-keys` token rules apply (`Escape`, `Enter`, `-l` for literal text). */
 export function sendKeys(target: string, keys: string[]): void {
   run(["tmux", "send-keys", "-t", target, ...keys])
 }
 
-/**
- * Submit one line of text to the runtime in a pane. Ctrl-U first: an
- * interrupted turn leaves its prompt in the composer, and the line would
- * otherwise concatenate onto it. `-l` keeps punctuation out of tmux's key
- * parser. False when the pane refused the keys (gone between the lookup and
- * the send) — never a throw, so a lost pane cannot abort the caller's pass.
- */
 export function typeLine(target: string, text: string): boolean {
   for (const keys of [["C-u"], ["-l", text], ["Enter"]]) {
     if (output(["tmux", "send-keys", "-t", target, ...keys], { allowFailure: true }).exitCode !== 0) return false

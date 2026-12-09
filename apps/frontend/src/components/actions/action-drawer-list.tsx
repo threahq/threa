@@ -5,13 +5,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils"
 import { type ActionDefinition, type GroupedAction, hasSeparatorBefore, resolveActionLabel } from "./action-model"
 
-/**
- * The action list inside a long-press bottom sheet — the rows themselves, not
- * the sheet. Shared by the timeline's `MessageActionDrawer` (which wraps it in
- * message chrome: preview, emoji bar, quote-selection view) and the drafts
- * explorer's `DraftActionDrawer`, so both long-press surfaces render the same
- * rows and split-button groups over their own context types.
- */
 export function ActionDrawerList<Context>({
   items,
   context,
@@ -73,7 +66,6 @@ function DrawerActionItem<Context>({
   )
 }
 
-/** Single-action row body (used both standalone and as the left half of a split row). */
 function DrawerActionPrimary<Context>({
   action,
   context,
@@ -122,14 +114,6 @@ function DrawerActionPrimary<Context>({
   )
 }
 
-/**
- * Split-row pattern (à la GitHub's merge button): the primary action is the
- * default tap target on the left; a chevron button on the right opens a small
- * dropdown listing ALL group members (primary first). Same data model as the
- * desktop context menu — the action list declares the group via `groupId` and
- * `groupVisibleActions` collapses adjacent same-group entries into the
- * `{ members }` shape this row consumes.
- */
 function DrawerActionSplitRow<Context>({
   members,
   context,

@@ -24,9 +24,7 @@ describe("resolveEffectPath", () => {
     expect(Object.fromEntries(TOOL_EFFECT_KINDS.map((kind, i) => [kind, resolved[i]]))).toEqual({
       settings: "?settings=appearance&setting=theme",
       delegation: "/w/ws_1/delegations/id_1",
-      // Routeless until the subagent card ships.
       subagent: null,
-      // A memo opens in place, so it has no route at all.
       memo: null,
       follow_up: null,
       brief: null,
@@ -57,14 +55,12 @@ describe("EffectRow", () => {
 
     const trigger = screen.getByRole("button", { name: /Saved a memo/ })
     expect(screen.queryByRole("link", { name: /Saved a memo/ })).not.toBeInTheDocument()
-    // Closed: the memo is not fetched until the row is clicked.
     expect(detail).toHaveBeenCalledWith("ws_1", null)
 
     await userEvent.click(trigger)
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
     expect(detail).toHaveBeenLastCalledWith("ws_1", "memo_1")
-    // The row's own label carries the dialog until the memo resolves.
     expect(screen.getByRole("dialog")).toHaveTextContent("Saved a memo")
   })
 })

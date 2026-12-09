@@ -22,11 +22,9 @@ function DrawerHarness() {
       <span>{open ? "drawer-open" : "drawer-closed"}</span>
       <button onClick={() => setOpen(true)}>open-drawer</button>
       <button onClick={() => setOpen(false)}>close-drawer</button>
-      {/* A sidebar-style stream link: closes the overlay and pushes, one tick */}
       <Link to="/other" onClick={() => setOpen(false)}>
         navigate-item
       </Link>
-      {/* A settings-style item: closes the overlay and replace-navigates */}
       <Link to={`${STREAM_PATH}?settings=profile`} replace onClick={() => setOpen(false)}>
         settings-item
       </Link>
@@ -39,11 +37,6 @@ function DrawerHarness() {
   )
 }
 
-/**
- * Two drawers with a same-tick handoff, mirroring the sidebar footer's
- * account-drawer → status-picker flow (`openStatus` closes the drawer and
- * opens the dialog in one click handler).
- */
 function StackedHarness() {
   const [aOpen, setAOpen] = useState(false)
   const [bOpen, setBOpen] = useState(false)
@@ -69,11 +62,9 @@ function StackedHarness() {
       >
         close-both
       </button>
-      {/* An actions-drawer item: closes B and pushes a same-page URL entry */}
       <Link to={`${STREAM_PATH}?panel=1`} onClick={() => setBOpen(false)}>
         reply-item
       </Link>
-      {/* Both overlays close in the commit that pushes (a page change unmounting them) */}
       <Link
         to={`${STREAM_PATH}?panel=1`}
         onClick={() => {
@@ -100,8 +91,6 @@ function StackedHarness() {
 const STREAM_PATH = "/w/ws1/s/stream1"
 
 function makeRouter(ui: React.ReactElement) {
-  // Same shape as production: a pathless layout wrapping every route, and the
-  // router attached — its own subscription is the coordinator's location feed.
   const router = createMemoryRouter(
     [
       {
@@ -117,7 +106,6 @@ function makeRouter(ui: React.ReactElement) {
   return router
 }
 
-/** Every PUSH the router commits from now on, whoever issued it, by where it landed. */
 function countPushes(router: ReturnType<typeof makeRouter>) {
   const pushes = { count: 0, urls: [] as string[] }
   router.subscribe((state) => {
@@ -131,7 +119,6 @@ function countPushes(router: ReturnType<typeof makeRouter>) {
 async function openDrawer(router: ReturnType<typeof makeRouter>, name = "open-drawer") {
   const keyBefore = router.state.location.key
   fireEvent.click(screen.getByText(name))
-  // The sentinel entry lands asynchronously
   await waitFor(() => expect(router.state.location.key).not.toBe(keyBefore))
 }
 
@@ -180,9 +167,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     const drawerKey = router.state.location.key
     const pushes = countPushes(router)
 
-    // A forward push must not close the drawer, and the coordinator must not
-    // stack a second entry over it — the phone's aside sheet is exactly this:
-    // a `?panel=` entry pushed while the sheet's entry sits below.
     await act(async () => {
       await router.navigate(`${STREAM_PATH}?x=1`)
     })
@@ -190,10 +174,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     expect(screen.getByText("drawer-open")).toBeInTheDocument()
     expect(pushes.count).toBe(1)
 
-    // Back lands on the entry the drawer was opened on, drawer still open, and
-    // the coordinator pushes NOTHING after it: Chrome marks every entry
-    // skippable when a pushState follows a back without a user gesture between
-    // them, and Android's next back then leaves the app.
     await act(async () => {
       await router.navigate(-1)
     })
@@ -226,7 +206,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     expect(screen.getByText("a-open")).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(STREAM_PATH)
 
-    // Second back peels the remaining drawer, still without leaving the page
     await act(async () => {
       await router.navigate(-1)
     })
@@ -239,9 +218,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     render(<RouterProvider router={router} />)
     const initialKey = router.state.location.key
 
-    // The phone's shape: the aside sheet (A) holds its entry, the message
-    // actions drawer (B) opens over it, and its "Reply in thread" link closes
-    // B while pushing `?panel=` — B's entry stays under the panel's.
     await openDrawer(router, "open-a")
     const aKey = router.state.location.key
     fireEvent.click(screen.getByText("open-b"))
@@ -253,9 +229,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     expect(screen.getByText("a-open")).toBeInTheDocument()
     const pushes = countPushes(router)
 
-    // One back closes the panel and settles on A's entry with A still open,
-    // consuming B's stale entry by a pop — a push here is what makes Android's
-    // next back leave the app.
     await act(async () => {
       await router.navigate(-1)
     })
@@ -279,7 +252,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     await openDrawer(router)
     fireEvent.click(screen.getByText("navigate-item"))
 
-    // The navigation must survive the sentinel cleanup — not get popped away
     await waitFor(() => expect(router.state.location.pathname).toBe("/other"))
     await act(async () => {})
     expect(router.state.location.pathname).toBe("/other")
@@ -314,7 +286,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     await waitFor(() => expect(screen.getByText("b-open")).toBeInTheDocument())
     expect(screen.getByText("a-closed")).toBeInTheDocument()
 
-    // Let any serialized pop/push settle, then back must close B in place
     await act(async () => {})
     await act(async () => {
       await router.navigate(-1)
@@ -322,7 +293,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
     await waitFor(() => expect(screen.getByText("b-closed")).toBeInTheDocument())
     expect(router.state.location.pathname).toBe(STREAM_PATH)
 
-    // History is balanced: the next back leaves the page
     await waitFor(() => expect(router.state.location.key).toBe(initialKey))
     await act(async () => {
       await router.navigate(-1)
@@ -331,7 +301,6 @@ describe("HistoryBackClose via Drawer (mobile)", () => {
   })
 })
 
-/** A dialog-based overlay (the media gallery's shape: controlled, full-screen). */
 function DialogHarness() {
   const [open, setOpen] = useState(false)
   return (
@@ -375,11 +344,6 @@ describe("HistoryBackClose via Dialog (desktop)", () => {
   })
 })
 
-/**
- * The media gallery deepens history itself (`?media=`) and pops that entry on
- * close, so its dialog takes no sentinel: one entry per open, one back press
- * or one close to land on the bare stream.
- */
 function GalleryHarness() {
   const { mediaAttachmentId, openMedia, closeMedia } = useMediaGallery()
   const open = mediaAttachmentId !== null
@@ -440,7 +404,6 @@ describe.each([
 
     fireEvent.click(screen.getByText("open-gallery"))
     await waitFor(() => expect(screen.getByText("gallery-open")).toBeInTheDocument())
-    // Both the ?media= entry and the sentinel have landed
     await waitFor(() => expect(router.state.location.search).toBe("?media=attach_1"))
     await act(async () => {})
 
@@ -453,7 +416,6 @@ describe.each([
     expect(router.state.location.pathname).toBe(STREAM_PATH)
     expect(router.state.location.search).toBe("")
 
-    // History is balanced: the next back leaves the page
     await act(async () => {
       await router.navigate(-1)
     })
@@ -461,12 +423,6 @@ describe.each([
   })
 })
 
-/**
- * The real two-overlay stack this feature introduces: a markdown attachment
- * open in the gallery (`?media=`, which deepens history itself) with a code
- * block inside it opened full screen on top. One back press must peel exactly
- * one overlay.
- */
 function GalleryWithCodeViewerHarness() {
   const { mediaAttachmentId, openMedia, closeMedia } = useMediaGallery()
   const codeViewer = useCodeViewerOptional()
@@ -490,8 +446,6 @@ function GalleryWithCodeViewerHarness() {
 describe("HistoryBackClose with the code viewer stacked over the gallery (mobile)", () => {
   beforeEach(() => {
     vi.spyOn(mobileModule, "useIsMobile").mockReturnValue(true)
-    // Deterministic first paint: the shiki singleton is unwarmed in jsdom, so
-    // the viewer would otherwise swap in highlighted HTML mid-assertion.
     vi.spyOn(highlighterModule, "tryHighlightSync").mockReturnValue("<pre><code>const a = 1</code></pre>")
   })
 
@@ -516,8 +470,6 @@ describe("HistoryBackClose with the code viewer stacked over the gallery (mobile
     await act(async () => {})
     const pushes = countPushes(router)
 
-    // First back: the viewer goes, the gallery stays open on ?media=, and
-    // nothing is pushed after the back (the viewer had its own entry)
     await act(async () => {
       await router.navigate(-1)
     })
@@ -526,7 +478,6 @@ describe("HistoryBackClose with the code viewer stacked over the gallery (mobile
     expect(router.state.location.search).toBe("?media=attach_1")
     expect(pushes.count).toBe(0)
 
-    // Second back: the gallery goes, and we are back where we started
     await act(async () => {
       await router.navigate(-1)
     })
@@ -534,7 +485,6 @@ describe("HistoryBackClose with the code viewer stacked over the gallery (mobile
     await waitFor(() => expect(router.state.location.key).toBe(initialKey))
     expect(router.state.location.search).toBe("")
 
-    // History is balanced: the next back leaves the page
     await act(async () => {
       await router.navigate(-1)
     })
@@ -551,7 +501,6 @@ describe("HistoryBackClose via Drawer (desktop)", () => {
 
     fireEvent.click(screen.getByText("open-drawer"))
     expect(await screen.findByText("drawer-open")).toBeInTheDocument()
-    // Flush any pending navigation before asserting none happened
     await act(async () => {})
     expect(router.state.location.key).toBe(initialKey)
 

@@ -81,7 +81,6 @@ async function type(text: string) {
   await settle()
 }
 
-/** One transaction per character, the way a real keyboard produces the query. */
 async function typeByKey(text: string) {
   render(
     <Wrapper>
@@ -101,7 +100,6 @@ const pressKey = (key: string) =>
 
 const pickHighlighted = () => pressKey("Enter")
 
-/** Every text and chip in the doc, in order. */
 function docText() {
   return editor!.getText()
 }
@@ -160,8 +158,6 @@ describe("# stream trigger", () => {
     })
     await settle()
 
-    // Enter fell through to the editor instead of picking a channel: the text
-    // survives and the paragraph split (the composer binds send to that key).
     expect(docText().trim()).toBe("##")
     expect(editor!.getJSON().content?.[0].content?.[0]).toMatchObject({ type: "text", text: "##" })
   })

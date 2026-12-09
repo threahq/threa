@@ -2,11 +2,9 @@ import { describe, it, expect } from "vitest"
 import { nearestMode, nearestStep } from "./mobile-call-drawer-snap"
 
 describe("nearestStep — generic detent index", () => {
-  // The desktop dock's side widths: rail 56, panel 320, wide 520, full (content) 900.
   const steps = [56, 320, 520, 900]
 
   it("resolves each midpoint to the nearer detent", () => {
-    // Midpoints: 56|320 = 188, 320|520 = 420, 520|900 = 710.
     expect(nearestStep(187, 0, steps)).toBe(0)
     expect(nearestStep(189, 0, steps)).toBe(1)
     expect(nearestStep(419, 0, steps)).toBe(1)
@@ -31,9 +29,6 @@ describe("nearestStep — generic detent index", () => {
   })
 })
 
-// Detents (px): min 44, compact 80, standard 248, full-snap 420.
-// Midpoints: min|compact 62, compact|standard 164, standard|full 334.
-
 describe("nearestMode — nearest detent (no flick)", () => {
   it("resolves each midpoint to the correct side", () => {
     expect(nearestMode(61, 0)).toBe("min")
@@ -47,9 +42,7 @@ describe("nearestMode — nearest detent (no flick)", () => {
 
 describe("nearestMode — velocity flick bias", () => {
   it("a fast downward flick advances one detent in the drag direction", () => {
-    // Near the tab but flicked down fast → jumps up to compact.
     expect(nearestMode(50, 1)).toBe("compact")
-    // At standard, flicked down → jumps to full even without dragging all the way.
     expect(nearestMode(248, 1)).toBe("full")
   })
 })

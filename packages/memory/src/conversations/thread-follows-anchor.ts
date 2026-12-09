@@ -14,25 +14,10 @@ export interface ThreadMove {
   toConversationId: string
 }
 
-/**
- * Engagement freezes placement: a human who re-filed a message (`'user'`) or
- * engaged with it where it sits (`'engagement'`) has ruled, and no later pass
- * re-files it. `'llm-window'` settles are machine-made and stay decidable.
- */
 export function isPlacementFrozenByHuman(row: { state: string; settledBy: string | null } | null): boolean {
   return row?.state === "settled" && (row.settledBy === "user" || row.settledBy === "engagement")
 }
 
-/**
- * A message-anchored thread lives in its anchor's conversation. Once anchors
- * are filed (`placements`: anchor id → conversation id), their threads follow
- * at every depth, so a thread never stays split between the anchor's old and
- * new conversation. A message declared into a conversation or filed by a human
- * stays where it is, and so does the thread below it.
- *
- * The caller holds the anchors' row locks. Replies are locked a depth at a
- * time, parent before child, the order a reply's own placement takes them in.
- */
 export async function moveThreadsWithAnchors(
   client: PoolClient,
   workspaceId: string,
@@ -111,11 +96,6 @@ export async function moveThreadsWithAnchors(
   }))
 }
 
-/**
- * Outbox events for moves made outside an extraction pass: each conversation a
- * thread left, then each moved message. The receiving conversation's update is
- * the caller's to emit, since it is also where the anchor was placed.
- */
 export async function emitThreadMoves(client: PoolClient, workspaceId: string, moves: ThreadMove[]): Promise<void> {
   const sourceIds = [...new Set(moves.map((m) => m.fromConversationId))]
   const sources = await ConversationRepository.findByIds(client, workspaceId, sourceIds)

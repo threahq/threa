@@ -1,6 +1,6 @@
 import multer, { MulterError } from "multer"
 import multerS3 from "multer-s3"
-import { S3Client } from "@aws-sdk/client-s3"
+import type { S3Client } from "@aws-sdk/client-s3"
 import { HttpError } from "@threahq/backend-common"
 import {
   ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
@@ -10,7 +10,6 @@ import {
   WORKSPACE_ICON_MAX_FILE_BYTES,
 } from "@threahq/types"
 import type { Request, RequestHandler } from "express"
-import type { S3Config } from "../lib/env"
 import { attachmentId } from "../lib/id"
 
 declare global {
@@ -33,16 +32,12 @@ declare module "express" {
 }
 
 export interface UploadMiddlewareConfig {
-  s3Config: S3Config
+  s3Client: S3Client
+  bucket: string
 }
 
 type MulterS3Client = NonNullable<Parameters<typeof multerS3>[0]>["s3"]
 
-/**
- * A rejected upload is the caller's mistake, so it has to reach the error
- * middleware as an `HttpError`; a bare `MulterError` is formatted as an
- * unhandled 500 and reported as an exception.
- */
 function asClientError(handler: RequestHandler): RequestHandler {
   return (req, res, next) =>
     handler(req, res, (err?: unknown) => {
@@ -54,35 +49,13 @@ function asClientError(handler: RequestHandler): RequestHandler {
     })
 }
 
-/**
- * Creates an upload middleware that streams files directly to S3.
- * No temp files are written to disk - prevents DoS via disk exhaustion.
- */
-export function createUploadMiddleware({ s3Config }: UploadMiddlewareConfig): RequestHandler {
-  const s3Client = new S3Client({
-    region: s3Config.region,
-    credentials: {
-      accessKeyId: s3Config.accessKeyId,
-      secretAccessKey: s3Config.secretAccessKey,
-    },
-    ...(s3Config.endpoint && {
-      endpoint: s3Config.endpoint,
-      forcePathStyle: true,
-    }),
-  })
-
+export function createUploadMiddleware({ s3Client, bucket }: UploadMiddlewareConfig): RequestHandler {
   const storage = multerS3({
-    // Bun currently installs two compatible @aws-sdk/client-s3 versions through multer-s3 typings.
-    // Runtime behavior is correct; this narrows the mismatch to the integration boundary.
     s3: s3Client as unknown as MulterS3Client,
-    bucket: s3Config.bucket,
+    bucket,
     contentType: multerS3.AUTO_CONTENT_TYPE,
     key: (req: Request, file: Express.Multer.File, cb) => {
       const { workspaceId } = req.params
-      // Reserved-content route: bytes MUST land at the storage_path fixed at
-      // reserve time — a caller-influenced key (fresh id or filename) would let
-      // the bytes and the row's storage_path diverge. The route's validation
-      // middleware authorized this id; fail loudly if it didn't run.
       if (req.params.attachmentId) {
         const reserved = req.reservedAttachment
         if (!reserved) {
@@ -93,7 +66,6 @@ export function createUploadMiddleware({ s3Config }: UploadMiddlewareConfig): Re
       }
       const id = attachmentId()
       req.attachmentId = id
-      // Workspace-scoped path (no streamId - set when attached to message)
       const key = `${workspaceId}/${id}/${file.originalname}`
       cb(null, key)
     },
@@ -110,10 +82,6 @@ export function createUploadMiddleware({ s3Config }: UploadMiddlewareConfig): Re
   return asClientError(upload.single("file"))
 }
 
-/**
- * Memory storage is correct here: the size cap keeps memory bounded,
- * and we need the buffer for sharp processing before uploading to S3.
- */
 function createImageUploadMiddleware(params: {
   field: string
   maxBytes: number

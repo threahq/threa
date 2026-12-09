@@ -4,11 +4,11 @@ import userEvent from "@testing-library/user-event"
 import { DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD, type CodeBlockWrap } from "@threahq/types"
 import { db } from "@/db"
 import CodeBlock from "./code-block"
+import { ensureHighlight } from "./highlighter"
 import { MarkdownBlockProvider, hashMarkdownBlock, composeBlockCollapseKey } from "./markdown-block-context"
 import * as preferencesModule from "@/contexts/preferences-context"
 import * as lineMeasureModule from "./use-measured-line-count"
 
-// Stubbable preferences mock: each test can override via `currentPrefs`.
 let currentPrefs: {
   codeBlockCollapseEnabled?: boolean
   codeBlockCollapseThreshold?: number
@@ -18,9 +18,6 @@ let currentPrefs: {
   codeBlockCollapseThreshold: DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD,
 }
 
-// JSDOM has no layout engine, so `useMeasuredLineCount` can never observe a
-// real rendered height. Drive it from a mutable value the test controls so we
-// can exercise "short → no chrome" and "long → collapsed clamp" deterministically.
 let measure: lineMeasureModule.MeasuredLines = { lineCount: 2, lineHeightPx: 20 }
 
 function buildPreferencesContext() {
@@ -45,7 +42,6 @@ function renderCodeBlock(code: string, messageId = "msg_test", language = "types
   )
 }
 
-/** Inline `max-height` clamp the collapsed body carries, if any. */
 function clampStyle(): string | undefined {
   const el = document.querySelector<HTMLElement>('[style*="max-height"]')
   return el?.style.maxHeight || undefined
@@ -71,13 +67,20 @@ describe("CodeBlock collapse behavior", () => {
     await db.markdownBlockCollapse.clear()
   })
 
+  it("should render highlighted HTML on first render when the highlighter is warm", async () => {
+    await ensureHighlight("const warm = 1", "typescript")
+
+    renderCodeBlock("const x = 1")
+
+    expect(document.querySelector("pre.shiki")?.textContent).toBe("const x = 1")
+  })
+
   it("renders short code blocks (≤ threshold) with no collapse chrome", async () => {
     measure = { lineCount: 2, lineHeightPx: 20 }
     renderCodeBlock("const x = 1\nconst y = 2")
 
     expect(screen.queryByText(/click to expand/i)).not.toBeInTheDocument()
     expect(clampStyle()).toBeUndefined()
-    // Flush the async highlight so the trailing setState doesn't escape act().
     await waitFor(() => expect(document.querySelector("pre")).toBeInTheDocument())
   })
 
@@ -86,14 +89,11 @@ describe("CodeBlock collapse behavior", () => {
     const code = Array.from({ length: 25 }, (_, i) => `line ${i + 1}`).join("\n")
     renderCodeBlock(code)
 
-    // Header advertises the measured total + the expand affordance.
     expect(screen.getByText(/25 lines, click to expand/i)).toBeInTheDocument()
 
-    // The half-line peek: clamp = (threshold + 0.5) × line-height.
     const expected = `${(DEFAULT_CODE_BLOCK_COLLAPSE_THRESHOLD + 0.5) * 20}px`
     await waitFor(() => expect(clampStyle()).toBe(expected))
 
-    // Full code stays mounted (clamped by CSS, never sliced).
     const pre = document.querySelector("pre")
     expect(pre?.textContent).toContain("line 1")
     expect(pre?.textContent).toContain("line 25")
@@ -124,8 +124,6 @@ describe("CodeBlock collapse behavior", () => {
     renderCodeBlock("const x = 1\nconst y = 2")
 
     const copyButton = screen.getByRole("button", { name: /copy code/i })
-    // The button must be visible at rest — no `opacity-0` gate that would hide
-    // it on touch devices where there's no hover.
     expect(copyButton.className).not.toContain("opacity-0")
 
     await user.click(copyButton)

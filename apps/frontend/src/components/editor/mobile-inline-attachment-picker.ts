@@ -4,10 +4,6 @@ interface HandleMobileInlineAttachmentPickerOptions {
   event: ChangeEvent<HTMLInputElement>
   isMobile: boolean
   inlineEnabled: boolean
-  /**
-   * The pick was started from `/attachment` → "Upload a file…", which asks for
-   * an inline reference outright — device and preference don't enter into it.
-   */
   forceInline?: boolean
   insertFiles: (files: File[]) => boolean
   fallback: (event: ChangeEvent<HTMLInputElement>) => void

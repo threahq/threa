@@ -20,12 +20,6 @@ import type {
   StreamDirectoryStats,
 } from "@threahq/types"
 
-/**
- * Result shape for the events list endpoint. Carries the raw slot carrier
- * (canonical `slots` and/or the temporary legacy `sharedMessages`) straight
- * from the wire; the slot store is the one write boundary that normalizes it
- * (Amendment A2). Paged-in pointers persist without a full bootstrap refetch.
- */
 export interface EventsListResponse extends SlotCarrier {
   events: StreamEvent[]
 }
@@ -65,8 +59,6 @@ export const streamsApi = {
       `/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap${query ? `?${query}` : ""}`,
       { signal: params?.signal }
     )
-    // Raw carrier fields (`slots` / temporary legacy `sharedMessages`) pass
-    // through to the write owner; the slot store normalizes them (Amendment A2).
     return res.data
   },
 
@@ -108,11 +100,6 @@ export const streamsApi = {
     return res.stream
   },
 
-  /**
-   * Set (or clear) a scratchpad's tool-privacy policy. `null` clears the
-   * restriction; an array (including `[]` = no tools) restricts the agent to
-   * those categories. Returns the policy as stored.
-   */
   async updateToolPolicy(
     workspaceId: string,
     streamId: string,
@@ -133,9 +120,6 @@ export const streamsApi = {
     return api.post(`/api/workspaces/${workspaceId}/streams/${streamId}/unarchive`)
   },
 
-  // Returns the raw slot carrier alongside the events so paged-in pointers
-  // persist without waiting for a full bootstrap refetch; the slot store
-  // normalizes the carrier (Amendment A2).
   async getEvents(
     workspaceId: string,
     streamId: string,
@@ -158,9 +142,6 @@ export const streamsApi = {
     targetId: string,
     limit?: number
   ): Promise<EventsAroundResponse> {
-    // The endpoint centers on a message OR a raw timeline event (a non-message
-    // row like a delegation card has no messageId); ids are prefix-typed, so
-    // route by prefix.
     const searchParams = new URLSearchParams(
       targetId.startsWith("event_") ? { eventId: targetId } : { messageId: targetId }
     )
@@ -170,11 +151,6 @@ export const streamsApi = {
     )
   },
 
-  /**
-   * Jump-to-date: events around the first message on or after `isoDate` (else
-   * the last message before it), plus the `anchorMessageId` to scroll to (null
-   * only when the stream has no messages). Shares the `/events/around` endpoint with the id-based jump.
-   */
   async getEventsAroundDate(
     workspaceId: string,
     streamId: string,
@@ -235,8 +211,6 @@ export const streamsApi = {
     return res.data.membership
   },
 
-  /** Returns the whole envelope: the post-write frontier/ordinal/overlay are the
-   *  reconciliation source. An older backend omits them — callers fall back. */
   async markAsRead(workspaceId: string, streamId: string, lastEventId: string): Promise<MarkAsReadResponse> {
     return api.post<MarkAsReadResponse>(`/api/workspaces/${workspaceId}/streams/${streamId}/read`, { lastEventId })
   },

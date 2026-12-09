@@ -94,7 +94,6 @@ describe("useSendAsk", () => {
     const awaitSendWarning = async () => warning()
     const asks = renderAsk({ sendWarning: null, content: DRAFT, awaitSendWarning })
     const askedSend = await submit(asks.result)
-    // The awaited answer lands in the shared query cache, so the next render carries it.
     asks.rerender({ sendWarning: warning(), content: DRAFT, awaitSendWarning: null })
 
     const timesOut = renderAsk({ sendWarning: null, content: DRAFT, awaitSendWarning: async () => null })

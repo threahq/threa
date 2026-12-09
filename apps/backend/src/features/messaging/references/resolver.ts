@@ -39,27 +39,9 @@ function keepBlockId<T extends object>(attrs: ReferenceAttrs, next: T): T & { bl
 export interface ResolveMessageReferencesParams {
   workspaceId: string
   contentJson: JSONContent
-  /**
-   * The body being replaced, on the edit path. A legacy unpinned quote that
-   * was already in it is left alone when its snippet can no longer be located
-   * — see {@link resolveMessageReferences}. Omit on create.
-   */
   previousContentJson?: JSONContent
-  /** The stream the referencing message is being written to. */
   targetStreamId?: string
-  /**
-   * Read gate for a source living in another stream. Supplied by the write
-   * paths with the same access split `ShareService` uses. Without it no gate
-   * runs, so callers that already hold the source (the pin backfill) are
-   * unaffected.
-   */
   canReadSourceStream?: (streamId: string) => Promise<boolean>
-  /**
-   * Scheduled fire: a reference whose source the author can no longer read is
-   * sent instead of rejected, and reveals nothing of it. A share goes out
-   * unpinned, so hydration shows it as private. A quote is replaced by a
-   * private quote: its ids, no snippet, no author.
-   */
   sendUnreadableReferencesPrivate?: boolean
 }
 
@@ -104,7 +86,6 @@ function readRange(raw: unknown): ContentRange | null {
   return { from: candidate.from, to: candidate.to }
 }
 
-/** Identity of an unpinned quote, stable across an edit that doesn't touch it. */
 function legacyQuoteKey(messageId: string, snippet: unknown): string {
   return `${messageId}\u0000${typeof snippet === "string" ? snippet : ""}`
 }
@@ -120,7 +101,6 @@ function collectLegacyQuoteKeys(root: JSONContent | undefined): Set<string> {
   return keys
 }
 
-/** Private quotes already in the body being edited, by quoted message id. */
 function collectPrivateQuotes(root: JSONContent | undefined): Map<string, JSONContent["attrs"]> {
   const found = new Map<string, JSONContent["attrs"]>()
   if (!root) return found
@@ -154,34 +134,6 @@ function validateRange(pinnedDoc: JSONContent, raw: ContentRange): ContentRange 
   return normalized
 }
 
-/**
- * Pin every quote and share node in `contentJson` to a source revision and a
- * span of it, and re-derive each quote's snippet from that span — the server is
- * the only writer of a quote body, so a forged or stale snippet is overwritten
- * rather than trusted.
- *
- * Runs on create and on edit, right after mention resolution and before the
- * version snapshot, the event, the projections and the outbox, so everything
- * downstream reads one already-pinned body. Re-running over its own output
- * produces identical JSON.
- *
- * Soft-deleted sources still resolve — a message that pinned a source keeps
- * resolving after the source is deleted, and the hydration layer decides what a
- * viewer sees. Cross-stream ACCESS is not decided here: `ShareService` still
- * owns it and still runs after this.
- *
- * One node is exempt from rejection: a legacy unpinned quote that was ALREADY
- * in `previousContentJson`. Its snippet may no longer appear anywhere in the
- * source (the source was edited after the quote was written), and refusing the
- * edit would strand the author — they would be unable to fix a typo in their
- * own message forever. Such a node is left exactly as it was; a NEWLY added
- * unlocatable quote is still rejected.
- *
- * A private quote already in `previousContentJson` is kept as it was too:
- * nothing in it came from the source, so there is nothing to re-check. Any
- * other node claiming to be private is resolved like an ordinary quote, so a
- * client can't use the flag to skip the read gate or smuggle in a snippet.
- */
 export async function resolveMessageReferences(
   db: Querier,
   params: ResolveMessageReferencesParams
@@ -211,11 +163,6 @@ export async function resolveMessageReferences(
     ...new Set(references.map((ref) => ref.messageId)),
   ])
 
-  // Read access decides before any version or range work: those steps report
-  // whether a revision exists, how long the body is, and whether a guessed
-  // string appears in it, which would answer questions about a message the
-  // author cannot open. An unreadable source is indistinguishable from a
-  // missing one. `ShareService` still owns recording the share itself.
   const unreadable = new Set<ReferenceNode>()
   if (params.canReadSourceStream) {
     const readable = new Map<string, boolean>()
@@ -236,7 +183,6 @@ export async function resolveMessageReferences(
       if (ref.isQuote) {
         ref.node.attrs = keepBlockId(ref.attrs, privateQuoteAttrs({ streamId: source.streamId, messageId: source.id }))
       } else {
-        // Readers can't open the source either: keep only what a later share needs, not its author.
         const { messageId, streamId, version, range } = ref.attrs
         ref.node.attrs = keepBlockId(ref.attrs, { messageId, streamId, version, range })
       }
@@ -296,9 +242,6 @@ export async function resolveMessageReferences(
     }
 
     if (ref.isQuote) {
-      // A bot-authored source has no name in `resolveActorNames` (users and
-      // personas only), so the client's cached label is the only attribution
-      // available — keeping it beats regressing every bot quote to "Unknown".
       const authorName =
         authorNames.get(source.authorId) ??
         (typeof ref.attrs.authorName === "string" && ref.attrs.authorName.length > 0 ? ref.attrs.authorName : "Unknown")

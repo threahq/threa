@@ -36,8 +36,6 @@ const SearchMessagesSchema = z.object({
     .describe("If true, search for exact phrase matches instead of semantic similarity"),
 })
 
-export type SearchMessagesInput = z.infer<typeof SearchMessagesSchema>
-
 export interface MessageSearchResult {
   id: string
   content: string
@@ -89,8 +87,6 @@ const SearchUsersSchema = z.object({
   query: z.string().describe("The search query to find users by slug, name, or email"),
 })
 
-export type SearchUsersInput = z.infer<typeof SearchUsersSchema>
-
 export interface UserSearchResult {
   id: string
   name: string
@@ -109,8 +105,6 @@ const GetStreamMessagesSchema = z.object({
     .default(10)
     .describe("Maximum number of recent messages to retrieve (default: 10, max: 20)"),
 })
-
-export type GetStreamMessagesInput = z.infer<typeof GetStreamMessagesSchema>
 
 export interface StreamMessagesResult {
   id: string
@@ -144,7 +138,7 @@ You have a \`search_messages\` tool. It rewrites a plain-language query into alt
 - For broad recall ("what did we decide about…", "have I talked about…") prefer \`workspace_research\`, which searches messages, memos and attachments together and follows up on its own.`
 
 export function createSearchMessagesTool(deps: WorkspaceToolDeps) {
-  const { db, workspaceId, accessibleStreamIds, invokingUserId, searchService } = deps
+  const { db, workspaceId, accessibleStreamIds, searchService } = deps
 
   return defineAgentTool({
     name: "search_messages",
@@ -168,8 +162,6 @@ export function createSearchMessagesTool(deps: WorkspaceToolDeps) {
                 message: "No matching messages found",
               }),
             }
-          // Replies live in thread streams under the resolved stream (INV-62);
-          // filtering by the bare id would silently exclude them.
           filterStreamIds = await SearchRepository.expandStreamIdsWithThreads(db, workspaceId, [resolved.id])
         }
 
@@ -368,7 +360,6 @@ async function findStreamsByName(
 
   const rankedResults: RankedStreamSearchResult[] = [
     ...nameMatches.map((stream, index): RankedStreamSearchResult => {
-      // Rank DMs against the viewer-resolved name so ranking aligns with what users see.
       const searchText =
         stream.type === StreamTypes.DM
           ? (dmDisplayNamesById.get(stream.id) ?? stream.displayName ?? stream.slug ?? "")

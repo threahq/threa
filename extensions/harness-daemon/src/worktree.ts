@@ -7,24 +7,9 @@ import { DEFAULT_PROFILE, expandLayout, type Profile } from "./profiles"
 import { output, run } from "./shell"
 import type { ManagedAgent, SpawnOptions } from "./types"
 
-/**
- * Setup can be a full monorepo install; teardown runs while `resume-active.lock`
- * is held, so a hang there blocks every revive — the same reasoning as
- * `REMOVE_TIMEOUT_MS` in `archive-wind-down.ts`.
- */
 const SETUP_TIMEOUT_MS = 600_000
 const TEARDOWN_TIMEOUT_MS = 120_000
 
-/**
- * Where {@link provisionWorkspace} will put this agent, without creating
- * anything — and the single definition of that path, so a caller that has to
- * name the directory before it exists cannot drift from the one that creates it.
- *
- * The parent is canonicalized and the leaf appended, rather than canonicalizing
- * the whole path: the leaf does not exist yet, so `realpathSync` would throw and
- * fall back to the raw path — which then fails to match the resolved path every
- * later reader sees once the directory does exist.
- */
 export function plannedWorktreePath(options: SpawnOptions, profile: Profile = DEFAULT_PROFILE): string {
   if (profile.provision === "existing") {
     return canonicalOrRaw(resolve(options.cwd ?? die("this profile provisions no directory; pass --cwd")))
@@ -79,7 +64,6 @@ function createWorktree(
   return { worktree, branch }
 }
 
-/** The Pi orchestrator directory is not a repo, and `SpawnResult.branch` is required. */
 function currentBranch(dir: string): string | undefined {
   const result = output(["git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD"], { allowFailure: true })
   if (result.exitCode !== 0) return undefined
@@ -132,9 +116,6 @@ function runProfileCommands(
   }
   for (const command of commands) {
     console.log(`harnessd: running ${label}: ${command}`)
-    // killSignal: spawnSync's timeout signals but never escalates, so a command
-    // that traps SIGTERM blocks the reap sweep — and everything waiting on the
-    // lock it holds — for as long as it likes.
     const result = spawnSync("sh", ["-c", command], {
       cwd,
       encoding: "utf8",
@@ -152,11 +133,6 @@ function runProfileCommands(
   return { ok: true }
 }
 
-/**
- * Setup failures warn and continue, as they always have. Teardown failures do
- * not: {@link reapLink} is about to destroy the directory, and a teardown that
- * did not run is not a teardown that had nothing to do.
- */
 export function runSetupCommands(cwd: string, commands: string[], skip = false): void {
   const result = runProfileCommands(cwd, commands, "setup", SETUP_TIMEOUT_MS, skip)
   if (!result.ok) console.warn(`harnessd: ${result.reason}; continuing`)

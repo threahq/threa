@@ -108,7 +108,6 @@ describe("org workspace claim", () => {
     const alice = `user_alice_${run}`
     const bob = `user_bob_${run}`
 
-    // Holding the table until both creator CAS updates wait on it makes the claims overlap.
     const blocker = await pool.connect()
     try {
       await blocker.query("BEGIN")

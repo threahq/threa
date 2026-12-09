@@ -117,7 +117,6 @@ export const PdfPageExtractionRepository = {
   async insertMany(client: Querier, pages: InsertPdfPageExtractionParams[]): Promise<number> {
     if (pages.length === 0) return 0
 
-    // Per-row inserts, kept atomic by the caller's transaction.
     let count = 0
     for (const p of pages) {
       await client.query(sql`
@@ -198,7 +197,6 @@ export const PdfPageExtractionRepository = {
     id: string,
     params: UpdatePdfPageExtractionParams
   ): Promise<PdfPageExtraction | null> {
-    // Read-modify-write the whole row to avoid building dynamic SET clauses.
     const current = await this.findById(client, workspaceId, id)
     if (!current) return null
 

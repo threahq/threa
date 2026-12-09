@@ -3,7 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react"
 import { StreamDropZone, DraggableStreamRow } from "./sidebar-dnd"
 import { STREAM_DRAG_TYPE } from "@/lib/stream-drag"
 
-/** jsdom ships no DataTransfer, so stand one up over a plain map. */
 function stubDataTransfer() {
   const store = new Map<string, string>()
   return {

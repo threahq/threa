@@ -41,7 +41,6 @@ describe("CommandRuntime", () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     runtime.interrupt()
     await expect(second).resolves.toEqual({ ok: false, reason: "interrupted" })
-    // A run against a live, un-interrupted command is still a caller bug.
     const third = runtime.run("three")
     await new Promise((resolve) => setTimeout(resolve, 100))
     await expect(runtime.run("four")).rejects.toThrow("already running")
@@ -54,7 +53,6 @@ describe("CommandRuntime", () => {
     const pending = runtime.run("x")
     await new Promise((resolve) => setTimeout(resolve, 100))
     runtime.interrupt()
-    // A replacement turn parked behind the dying child must not spawn after shutdown.
     const replacement = runtime.run("y")
     const started = Date.now()
     await runtime.shutdown()

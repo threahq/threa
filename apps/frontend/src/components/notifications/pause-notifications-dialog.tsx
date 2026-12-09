@@ -21,12 +21,6 @@ interface PauseNotificationsDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-/**
- * Quick "pause notifications" picker reached from the sidebar account menu —
- * the manual do-not-disturb lever, independent of status. Reuses the shared
- * `useNotificationPauseControls` so it stays in lockstep with the settings
- * surface; only the chrome (a dialog vs. a settings section) differs.
- */
 export function PauseNotificationsDialog({ workspaceId, open, onOpenChange }: PauseNotificationsDialogProps) {
   const { active, statusOnly, busy, pauseFor, pauseUntilDate, pauseUntilLocal, resume } = useNotificationPauseControls(
     workspaceId,
@@ -38,7 +32,6 @@ export function PauseNotificationsDialog({ workspaceId, open, onOpenChange }: Pa
   const [customDate, setCustomDate] = useState("")
   const [customTime, setCustomTime] = useState("")
 
-  // Reset the custom editors each time the dialog opens.
   useEffect(() => {
     if (!open) return
     setCustomOpen(false)

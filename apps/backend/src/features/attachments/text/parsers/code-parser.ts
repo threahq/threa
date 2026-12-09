@@ -55,10 +55,6 @@ function extractImports(content: string, language: string): string[] {
   switch (language) {
     case "javascript":
     case "typescript": {
-      // import { x } from 'y'
-      // import x from 'y'
-      // import 'y'
-      // const x = require('y')
       const esImports = content.match(/import\s+(?:(?:\{[^}]+\}|[\w*]+)\s+from\s+)?['"]([^'"]+)['"]/g)
       const requireImports = content.match(/require\(['"]([^'"]+)['"]\)/g)
 
@@ -72,8 +68,6 @@ function extractImports(content: string, language: string): string[] {
     }
 
     case "python": {
-      // import x
-      // from x import y
       const pyImports = content.match(/^(?:import|from)\s+[\w.]+/gm)
       if (pyImports) {
         imports.push(...pyImports)
@@ -82,8 +76,6 @@ function extractImports(content: string, language: string): string[] {
     }
 
     case "go": {
-      // import "x"
-      // import ( "x" "y" )
       const goImports = content.match(/import\s+(?:\([\s\S]*?\)|"[^"]+")/g)
       if (goImports) {
         imports.push(...goImports.flatMap((i) => i.match(/"[^"]+"/g) || []).map((i) => i.replace(/"/g, "")))
@@ -92,7 +84,6 @@ function extractImports(content: string, language: string): string[] {
     }
 
     case "rust": {
-      // use x::y;
       const rustImports = content.match(/use\s+[\w:]+;/g)
       if (rustImports) {
         imports.push(...rustImports.map((i) => i.replace(/^use\s+|;$/g, "")))
@@ -102,7 +93,6 @@ function extractImports(content: string, language: string): string[] {
 
     case "java":
     case "kotlin": {
-      // import x.y.z;
       const javaImports = content.match(/import\s+[\w.]+;?/g)
       if (javaImports) {
         imports.push(...javaImports.map((i) => i.replace(/^import\s+|;$/g, "")))
@@ -120,11 +110,6 @@ function extractExports(content: string, language: string): string[] {
   switch (language) {
     case "javascript":
     case "typescript": {
-      // export function x
-      // export const x
-      // export class x
-      // export default x
-      // export { x }
       const esExports = content.match(
         /export\s+(?:default\s+)?(?:function|const|let|var|class|interface|type|enum)\s+(\w+)/g
       )
@@ -150,9 +135,6 @@ function extractExports(content: string, language: string): string[] {
     }
 
     case "python": {
-      // def x():
-      // class X:
-      // __all__ = [...]
       const defs = content.match(/^(?:def|class)\s+(\w+)/gm)
       if (defs) {
         exports.push(...defs.map((d) => d.replace(/^(?:def|class)\s+/, "")))
@@ -161,8 +143,6 @@ function extractExports(content: string, language: string): string[] {
     }
 
     case "go": {
-      // func X() - exported if capitalized
-      // type X - exported if capitalized
       const goExports = content.match(/^(?:func|type|var|const)\s+([A-Z]\w*)/gm)
       if (goExports) {
         exports.push(...goExports.map((e) => e.match(/([A-Z]\w*)/)?.[1] || e))
@@ -171,9 +151,6 @@ function extractExports(content: string, language: string): string[] {
     }
 
     case "rust": {
-      // pub fn x
-      // pub struct X
-      // pub enum X
       const rustExports = content.match(/pub\s+(?:fn|struct|enum|trait|type|const|static)\s+(\w+)/g)
       if (rustExports) {
         exports.push(...rustExports.map((e) => e.match(/\s(\w+)$/)?.[1] || e))

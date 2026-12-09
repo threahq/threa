@@ -17,13 +17,8 @@ import { APP_LINK_GO_ROUTE, APP_LINK_SCHEME, parseAppLinkHref } from "@threahq/t
 
 const panesPage = async () => ({ Component: (await import("@/pages/panes")).PanesPage })
 
-// Route-level code splitting: each page lazy-loads its own chunk so heavy
-// dependencies (tiptap/prosemirror, recharts, limax/pinyin-pro, etc.) ride
-// with the pages that actually use them instead of bloating the main bundle.
 export const router = createBrowserRouter([
   {
-    // Pathless layout: renders its children through the default Outlet and
-    // scopes the error boundary over the whole tree.
     errorElement: <ErrorBoundary />,
     children: [
       {
@@ -52,10 +47,6 @@ export const router = createBrowserRouter([
             errorElement: <ErrorBoundary />,
           },
           {
-            // Custom add-account picker. Sits in front of `/api/auth/login?intent=add`
-            // because AuthKit's hosted UI silent-refreshes and can't reliably show an
-            // account picker. Buttons hit provider-direct social URLs or the magic
-            // auth endpoints — see apps/control-plane/src/features/auth/handlers.ts.
             path: "/add-account",
             HydrateFallback: FallbackLoader,
             lazy: async () => ({ Component: (await import("@/pages/add-account")).AddAccountPage }),
@@ -68,24 +59,18 @@ export const router = createBrowserRouter([
             errorElement: <ErrorBoundary />,
           },
           {
-            // Public, unauthenticated. The recipient enters their email to claim the
-            // invitation — no workspace bootstrap needed, lives outside WorkspaceLayout.
             path: "/join/:token",
             HydrateFallback: FallbackLoader,
             lazy: async () => ({ Component: (await import("@/pages/join")).JoinPage }),
             errorElement: <ErrorBoundary />,
           },
           {
-            // `threa-bot connect` approval. Needs a session but no workspace
-            // bootstrap: it lists workspaces and mints a bot key in the chosen one.
             path: "/connect",
             HydrateFallback: FallbackLoader,
             lazy: async () => ({ Component: (await import("@/pages/connect")).ConnectPage }),
             errorElement: <ErrorBoundary />,
           },
           {
-            // Shared-channel invite. Needs a session but no workspace bootstrap:
-            // the partner admin picks which of their workspaces accepts.
             path: "/connections/:token",
             HydrateFallback: FallbackLoader,
             lazy: async () => ({
@@ -94,8 +79,6 @@ export const router = createBrowserRouter([
             errorElement: <ErrorBoundary />,
           },
           {
-            // Setup page lives outside WorkspaceLayout — it's a lightweight form that
-            // doesn't need the full workspace bootstrap (socket, sidebar, etc.)
             path: "/w/:workspaceId/setup",
             HydrateFallback: FallbackLoader,
             lazy: async () => ({ Component: (await import("@/pages/user-setup")).UserSetupPage }),
@@ -113,7 +96,6 @@ export const router = createBrowserRouter([
             index: true,
             element: <WorkspaceHome />,
           },
-          // A pane's route: one parent, so the route moves between the panes on show without remounting any of them.
           {
             HydrateFallback: FallbackLoader,
             lazy: panesPage,
@@ -153,14 +135,9 @@ export const router = createBrowserRouter([
   },
 ])
 
-// The overlay-history coordinator reads router.state directly (never a
-// React-committed location — see history-back-close.tsx).
 attachOverlayHistoryRouter(router)
 keepPanelParamReadable(router)
 
-// WorkspaceLayout mounts its own toast host inside the workspace's PreferencesProvider.
-// Every other page needs this one, or a parked build is never offered and a user who
-// can't reach a workspace stays on the old bundle.
 export function StandaloneLayout() {
   return (
     <>
@@ -170,25 +147,11 @@ export function StandaloneLayout() {
   )
 }
 
-// PWA `start_url` is `/`. A returning user almost always wants the workspace
-// they last had open, which renders instantly from IndexedDB — so jump
-// straight there instead of routing through `/workspaces` and blocking on the
-// control-plane list round trip just to rediscover it. Purely a navigation
-// hint: WorkspaceLayout still enforces auth/membership and a stale/unknown id
-// falls back to the normal bootstrap path. No cached id ⇒ unchanged behavior.
 export function RootRedirect() {
   const { activeWorkosUserId } = useAccountScope()
-  // Pre-auth (or an account this browser has never seen a workspace for) the
-  // list route is the only honest destination — another account's pointer is
-  // not a hint about this one.
   return <Navigate to={activeWorkosUserId ? accountHomePath(activeWorkosUserId) : "/workspaces"} replace />
 }
 
-/**
- * `/go/<place>` opens an `app:` place from outside the app, such as the public
- * guide, which holds no workspace id. It lands in the account's last workspace;
- * with none, or for a place the app does not know, it takes the root landing.
- */
 export function GoRedirect() {
   const place = useParams()["*"] ?? ""
   const { activeWorkosUserId } = useAccountScope()
@@ -200,7 +163,6 @@ export function GoRedirect() {
   return <Navigate to={`${home}?${new URLSearchParams({ [SETTINGS_PARAM]: destination.tab })}`} replace />
 }
 
-/** Workspace index route — redirects to a stream or opens the sidebar. */
 export function WorkspaceHome() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const location = useLocation()
@@ -215,16 +177,11 @@ export function WorkspaceHome() {
     }
   }, [shouldOpenSidebar, state, togglePinned])
 
-  // Verbatim restore after a crash/kill relaunch. Only when the index carries
-  // no search of its own — params like `?settings=` must reach the stream
-  // redirect below, not be silently swallowed by the exact record. The history
-  // beneath the restored page is rebuilt by `useRebuildLaunchAncestors`.
   if (exactPath && workspaceId && !location.search) {
     return <Navigate to={exactPath} replace />
   }
 
   if (boardHref && workspaceId) {
-    // Index params such as `?settings=` open over the restored board rather than being dropped.
     const board = new URL(boardHref, window.location.origin)
     new URLSearchParams(location.search).forEach((value, key) => board.searchParams.set(key, value))
     return <Navigate to={`${board.pathname}${board.search}`} replace />
@@ -249,13 +206,6 @@ export function WorkspaceHome() {
   )
 }
 
-/**
- * `/w/:ws/delegations/:id` has no page of its own — a delegation lives as a card
- * row in its source stream. Resolve the delegation by id, then replace-navigate
- * to that stream's timeline deep-linked to the card (`?m=createdEventId`), so a
- * pasted delegation link opens the card in context. A 404 (missing or no access,
- * collapsed server-side) sends the viewer home with an error toast (INV-63).
- */
 export function DelegationRedirect() {
   const { workspaceId, delegationId } = useParams<{ workspaceId: string; delegationId: string }>()
   const navigate = useNavigate()

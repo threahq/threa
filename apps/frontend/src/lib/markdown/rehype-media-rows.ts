@@ -14,11 +14,6 @@ export function isSingleImage(node: { properties?: Record<string, unknown> } | u
 
 const MEDIA_ROW_CLASS = ["flex", "flex-wrap", "items-start", "gap-x-2"]
 
-/**
- * Inline images never share a line with text. Each run of them, with nothing but whitespace between, moves into a row
- * of its own where the images sit side by side; the text before and after keeps its own lines. Table cells keep their
- * images inline.
- */
 export function rehypeMediaRows() {
   return (tree: HastNode) => {
     rewrite(tree)
@@ -37,11 +32,9 @@ function groupRuns(children: HastNode[]): HastNode[] {
   let run: HastNode[] = []
   for (const child of children) {
     if (isInlineImage(child)) {
-      // The row is a line of its own, so the breaks and spaces that ended the line before it go.
       if (run.length === 0) trimEnd(out)
       run.push(child)
     } else if (run.length > 0 && child.tagName === "br") {
-      // A hard break ends the row, as it ends the line in the composer.
       out.push(mediaRow(run))
       run = []
     } else if (run.length > 0 && isBlank(child)) {

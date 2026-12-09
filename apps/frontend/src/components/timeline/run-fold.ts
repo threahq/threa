@@ -4,11 +4,6 @@ import { isSameAuthorRun } from "@/lib/message-grouping"
 import { isPastFrontier } from "@/lib/read-frontier"
 import { isGroupableMessage, type TimelineItem } from "./event-list"
 
-/**
- * A same-author run folds as one unit: folded, only the head row renders
- * (clamped) and the rest of the run is dropped from the list; open, the last
- * row carries the run's Collapse control and no member folds on its own.
- */
 export type RunFold =
   | {
       state: "folded"
@@ -20,31 +15,16 @@ export type RunFold =
     }
   | { state: "open"; key: string; headMessageId: string; lastMessageId: string; isLast: boolean }
 
-/**
- * Per-timeline memory the fold pass reads and writes. Heights outlive their row
- * so a hidden member still counts toward its run. A run folds only when the
- * viewer collapses it, never by default.
- */
 export interface RunFoldStore {
   subscribe(listener: () => void): () => void
-  /** Bumps only when a report tips a tracked run across the threshold. */
   getVersion(): number
   reportHeight(messageId: string, heightPx: number): void
   heightOf(messageId: string): number | undefined
-  /** The multi-message runs of the last pass, each with whether it measured tall. */
   trackRuns(runs: Array<{ messageIds: string[]; tall: boolean }>, collapseAtHeight: number): void
-  /** A viewer's explicit toggle: persisted, and it supersedes the reveal that opened the run. */
   setCollapsed(fold: RunFold, collapsed: boolean): void
-  /** The run the viewer just toggled; the list restores scroll and focus once. */
   toggledRun: { headMessageId: string; collapsed: boolean } | null
-  /** Run key → the reveal target that opened it. */
   revealedBy: Map<string, string>
-  /** `key\nmessageId` reveals the viewer has since overridden with a toggle. */
   spentReveals: Set<string>
-  /**
-   * Run key → the last member when the run folded. Messages the author adds
-   * afterwards render below the fold instead of popping it open.
-   */
   foldedThrough: Map<string, string>
 }
 
@@ -102,12 +82,9 @@ export function composeRunFoldKey(headMessageId: string): string {
 export interface FoldAuthorRunsOptions {
   store: RunFoldStore
   collapseAtHeight: number
-  /** Read watermark; `undefined` while read state is still resolving, `null` when never read. */
   frontierSequence: bigint | null | undefined
-  /** The viewer's own messages are never unread. */
   viewerId: string | null | undefined
   persisted: (key: string) => boolean | undefined
-  /** Deep-link / search targets: a folded run containing one opens. */
   revealMessageIds: ReadonlyArray<string | null | undefined>
 }
 
@@ -129,14 +106,6 @@ function messageIdOf(item: TimelineItem): string | undefined {
   return (item.event.payload as { messageId?: string } | undefined)?.messageId
 }
 
-/**
- * Folds same-author runs (heads and `groupContinuation` rows, as stamped by the
- * grouping passes) behind one control. Runs of a single message are left to the
- * message's own fold.
- *
- * Writes to `store` are first-write-wins memos (fold boundary, reveals), so
- * re-running the pass over the same input is idempotent.
- */
 export function foldAuthorRuns(items: TimelineItem[], options: FoldAuthorRunsOptions): TimelineItem[] {
   const { store } = options
   const runs: RunMember[][] = []

@@ -460,16 +460,11 @@ describe("@threahq/prosemirror table round-trip", () => {
   })
 
   it("treats a paragraph that just contains pipes as plain text, not a table", () => {
-    // No separator row → not a table, even though the line is pipe-laden.
     const parsed = parseMarkdown("foo | bar")
     expect(parsed.content?.[0]?.type).toBe("paragraph")
   })
 
   it("serializes a CellSelection-style slice of bare tableRows as a single table", () => {
-    // ProseMirror's CellSelection produces a slice whose top-level children
-    // are bare `tableRow` nodes (no enclosing `table`). The copy handler
-    // wraps that in a doc and feeds it to `serializeToMarkdown`, so we need
-    // to recognize this shape.
     const sliceDoc: JSONContent = {
       type: "doc",
       content: [
@@ -489,8 +484,6 @@ describe("@threahq/prosemirror normalizeMarkdownTables", () => {
   })
 
   it("leaves blank lines inside fenced code blocks untouched", () => {
-    // A markdown sample shown inside a code fence must not be rewritten — the
-    // user is documenting the literal source, not asking us to render it.
     const input = ["```", "| a | b |", "", "| --- | --- |", "```"].join("\n")
     expect(normalizeMarkdownTables(input)).toBe(input)
   })

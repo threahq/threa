@@ -22,7 +22,6 @@ import type { UserPrincipal } from "../auth/key-service"
 import { IngestRepository } from "../ingest/repository"
 import { QueryRepository } from "./repository"
 
-/** The most messages a conversation read returns, oldest first. */
 export const CONVERSATION_MESSAGE_LIMIT = 100
 
 export interface MemoSearchQuery {
@@ -32,12 +31,10 @@ export interface MemoSearchQuery {
   limit: number
 }
 
-/** The person an action item names as its owner, with their name; null when it names nobody or nobody the host can name. */
 export type Owned<T> = T & { owner: { id: string; name: string } | null }
 
 export interface MemoWithPermalinks {
   detail: Owned<MemoExplorerDetail>
-  /** The source's link per source message id; a message ingested without one is absent. */
   permalinks: Map<string, string>
 }
 
@@ -49,22 +46,17 @@ interface StreamRef {
   name: string | null
 }
 
-/** The stream something lives in, and the channel it hangs under when that stream is a thread. */
 export interface StreamLocation {
   stream: StreamRef | null
-  /** The channel a thread hangs under; null when the stream is not a thread. */
   rootStream: StreamRef | null
 }
 
-/** Where a message hit came from, so a reader can name it and open it in its source. */
 export interface HitSource extends StreamLocation {
-  /** The source's link to the message; null when it was ingested without one. */
   permalink: string | null
   authorName: string | null
 }
 
 export interface ConversationListQuery {
-  /** Narrows to this stream's root and the threads under it; a thread id narrows to its root. */
   streamId?: string
   limit: number
   after?: { lastActivityAt: Date; id: string }
@@ -80,20 +72,17 @@ export interface ConversationPage {
 export interface ConversationMessage {
   message: RecordMessage
   authorName: string | null
-  /** The source's link to the message; null when it was ingested without one. */
   permalink: string | null
 }
 
 export interface ConversationWithMessages {
   conversation: LocatedConversation
-  /** The oldest readable messages, at most {@link CONVERSATION_MESSAGE_LIMIT}. */
   messages: ConversationMessage[]
   hasMoreMessages: boolean
 }
 
 export interface MessageSearchAnswer {
   search: Omit<SearchClustersResponse, "memos"> & { memos: Owned<MemoExplorerResult>[] }
-  /** Keyed by message id, for every hit in `results` and in every cluster. */
   sources: Map<string, HitSource>
 }
 
@@ -105,7 +94,6 @@ function locateIn(streams: Map<string, RecordStream>, streamId: string): StreamL
   return { stream: ref(streamId), rootStream: ref(streams.get(streamId)?.rootStreamId) }
 }
 
-/** Reads for one user: every stream a returned memo, message or conversation comes from is readable by that user under the record access rule. */
 export class MemoQueryService {
   private readonly pool: Pool
   private readonly host: MemoryHost
@@ -127,9 +115,7 @@ export class MemoQueryService {
     this.searchService = deps.searchService
   }
 
-  /** Threa's search-page pipeline over the streams the user may read. */
   async searchMessages(principal: UserPrincipal, query: MessageSearchQuery): Promise<MessageSearchAnswer> {
-    // The pipeline filters only its message leg by type; its conversation and memo legs read every stream handed in.
     const { permissions } = await this.permissionsFor(principal, query.filters?.streamTypes)
     const search = await this.searchService.searchClusters({
       workspaceId: principal.workspaceId,
@@ -164,7 +150,6 @@ export class MemoQueryService {
     return { search: { ...search, memos }, sources }
   }
 
-  /** The conversations in streams the user may read, newest activity first; null when `streamId` names no stream they may read. */
   async listConversations(principal: UserPrincipal, query: ConversationListQuery): Promise<ConversationPage | null> {
     const { workspaceId, userId } = principal
     let rootStreamId: string | undefined
@@ -192,7 +177,6 @@ export class MemoQueryService {
     }
   }
 
-  /** The conversation and its oldest messages; null when it is missing, unreadable, or every message is deleted. */
   async getConversation(principal: UserPrincipal, conversationId: string): Promise<ConversationWithMessages | null> {
     const { workspaceId, userId } = principal
     const conversation = await ConversationRepository.findById(this.pool, workspaceId, conversationId)
@@ -200,7 +184,6 @@ export class MemoQueryService {
     const streams = await this.streamsWithRoots(workspaceId, [conversation.streamId])
     const stream = streams.get(conversation.streamId)
     if (!stream) return null
-    // A conversation spans its root and the threads under it, so every stream under that root bounds its messages.
     const readable = await QueryRepository.listReadableStreamIds(this.pool, this.host.access, workspaceId, userId, {
       rootStreamId: stream.rootStreamId ?? stream.id,
     })
@@ -239,7 +222,6 @@ export class MemoQueryService {
     }
   }
 
-  /** Names each stream, and the channel it hangs under when it is a thread, from one lookup of the streams and their roots. */
   private async locator(workspaceId: string, streamIds: string[]): Promise<(streamId: string) => StreamLocation> {
     const streams = await this.streamsWithRoots(workspaceId, streamIds)
     return (streamId) => locateIn(streams, streamId)
@@ -294,7 +276,6 @@ export class MemoQueryService {
     return { detail: detail!, permalinks }
   }
 
-  /** Names every owner in one lookup through the host's actor directory; an owner it cannot name keeps only the id on the memo. */
   private async withOwners<T>(
     workspaceId: string,
     items: T[],

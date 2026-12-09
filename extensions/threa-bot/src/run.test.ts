@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
-import { StepBatcher, resolveConfig } from "./run"
+import { describe, expect, spyOn, test } from "bun:test"
+import * as commandRuntime from "./command-runtime"
+import { StepBatcher, resolveConfig, runMentions, runScratchpad } from "./run"
 
 describe("StepBatcher", () => {
   test("coalesces lines into serialized flushes, chunked at the frame cap, and reports send failures", async () => {
@@ -37,7 +38,6 @@ describe("StepBatcher", () => {
       onError: (id, error) => errors.push(`${id}: ${(error as Error).message}`),
     })
     batcher.begin("binv_1", stuck)
-    // The first 50 go out in the one stuck send; 570 more arrive, the cap keeps 500 of them.
     for (let i = 0; i < 620; i++) batcher.push("binv_1", `line ${i}`)
     expect(batcher.dropped.get("binv_1")).toBe(70)
     const started = Date.now()
@@ -75,9 +75,40 @@ describe("resolveConfig", () => {
     )
     const ids = new Set([base.instanceId, red.instanceId, blue.instanceId])
     expect(ids.size).toBe(3)
-    expect(red.instanceId).toBe(redAgain.instanceId)
-    expect(red.runtimeSessionId).toBe(redAgain.runtimeSessionId)
-    expect(red.displayName).toBe("agent (red) - project")
+    expect(red).toMatchObject({
+      instanceId: redAgain.instanceId,
+      runtimeSessionId: redAgain.runtimeSessionId,
+      displayName: "agent (red) - project",
+    })
     expect(blue.displayName).toBe("agent (blue) - project")
+  })
+})
+
+describe("agent command env", () => {
+  test("should withhold THREA_API_KEY from the agent command env when running a scratchpad or mentions", async () => {
+    const constructed: commandRuntime.CommandRuntimeOptions[] = []
+    const runtimeModule = commandRuntime as unknown as {
+      CommandRuntime: (options: commandRuntime.CommandRuntimeOptions) => never
+    }
+    const spy = spyOn(runtimeModule, "CommandRuntime").mockImplementation((options) => {
+      constructed.push(options)
+      throw new Error("stop after the runtime is built")
+    })
+    try {
+      const deps = {
+        env: { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x", PATH: "/usr/bin" },
+        cwd: "/tmp/project",
+        log: () => undefined,
+      }
+      await runScratchpad({ kind: "run", command: ["agent"], mode: "scratchpad" }, deps).catch(() => undefined)
+      await runMentions({ kind: "run", command: ["agent"], mode: "mention" }, deps).catch(() => undefined)
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(constructed.map(({ env }) => env)).toEqual([
+      { THREA_WORKSPACE_ID: "ws_1", PATH: "/usr/bin" },
+      { THREA_WORKSPACE_ID: "ws_1", PATH: "/usr/bin" },
+    ])
   })
 })

@@ -51,11 +51,6 @@ const ctx: TimelineItemRenderContext = {
   callEndedPatches: new Map(),
 }
 
-/**
- * The timeline as one viewer sees it: the author gate runs in grouping, the
- * row renders through the real item path. Each item gets its own wrapper, the
- * way the virtualizer gives each item its own cell.
- */
 function renderTimeline(events: StreamEvent[], viewerId: string) {
   const items = groupTimelineItems(events, viewerId)
   return render(
@@ -71,7 +66,6 @@ function renderTimeline(events: StreamEvent[], viewerId: string) {
   )
 }
 
-/** A card the row can anchor to that renders without the message stack's providers. */
 function cardEvent(id: string, sequence: string): StreamEvent {
   return {
     id,
@@ -104,12 +98,8 @@ describe("AsideAnchorEvent", () => {
     expect(row).toHaveTextContent("9m ago")
     expect(row?.querySelector("[data-aside-id]")).toHaveAttribute("data-aside-id", ASIDE)
     expect(row?.querySelector("[data-aside-id]")).toHaveAttribute("data-state", "closed")
-    // The whole row is the control now; the "Resume" label rides it, revealed on
-    // hover over space it already occupies (INV-21).
     const control = screen.getByRole("button", { name: /^Resume aside:/ })
     expect(control).toHaveAttribute("data-aside-id", ASIDE)
-    // The label is present in the row at rest — reserved space, revealed on
-    // hover — so the row can never change height when it lights up (INV-21).
     expect(control).toHaveTextContent("Resume")
   })
 
@@ -131,8 +121,6 @@ describe("AsideAnchorEvent", () => {
   })
 
   it("renders inside its anchor's cell when the anchor is in the window — no cell of its own", () => {
-    // The anchor card's own body needs the call providers; a marker stands in
-    // for it, the folded row still renders through the real item path.
     spyOnExport(eventItemModule, "EventItem").mockReturnValue(((props: { event: StreamEvent }) => (
       <div data-event-id={props.event.id} />
     )) as never)

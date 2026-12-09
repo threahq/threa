@@ -121,9 +121,9 @@ describe("AI daily spend cap", () => {
       VALUES (${workspaceId}, (NOW() AT TIME ZONE 'UTC')::date, 1)
     `)
 
-    await expect(parts.embeddingService.embed("Synthetic text", { workspaceId })).rejects.toBeInstanceOf(
-      AISpendDeniedError
-    )
+    await expect(
+      parts.embeddingService.embed("Synthetic text", { workspaceId, functionId: "search-query" })
+    ).rejects.toBeInstanceOf(AISpendDeniedError)
   })
 
   test("calls on direct providers charge the workspace's day at their locally computed price", async () => {
@@ -185,7 +185,7 @@ describe("AI daily spend cap", () => {
       })
     }) as unknown as typeof globalThis.fetch)
     try {
-      await parts.embeddingService.embed("Synthetic text", { workspaceId })
+      await parts.embeddingService.embed("Synthetic text", { workspaceId, functionId: "search-query" })
       await parts.messageScorer.score("Synthetic query", [{ abstract: "Synthetic candidate" }], { workspaceId })
     } finally {
       fetchSpy.mockRestore()
@@ -194,7 +194,6 @@ describe("AI daily spend cap", () => {
       SELECT spent_micro_usd FROM ai_daily_spend WHERE workspace_id = ${workspaceId}
     `)
 
-    // 1M embedding tokens at $0.02, plus 1M TypeSafe input tokens at $0.042 with output free
     expect({ urls, spentMicroUsd: Number(spent.rows[0]?.spent_micro_usd) }).toEqual({
       urls: ["https://api.openai.com/v1/embeddings", "https://api.typesafe.ai/v1/systemone"],
       spentMicroUsd: 62_000,

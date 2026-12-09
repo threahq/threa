@@ -37,22 +37,17 @@ export function sniffFaviconType(bytes: Uint8Array): string | null {
   return null
 }
 
-/**
- * An SVG icon is drawn to PNG: an SVG served from the app origin is a document that can carry script, so it is never
- * stored as SVG. Anything sharp reads that is not SVG stays unsupported.
- */
 async function rasterizeSvgIcon(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
-    // Header only: the pixel limit would refuse a large viewBox that renders small once scaled.
     const { format, width, height } = await sharp(bytes, { limitInputPixels: false }).metadata()
     if (format !== "svg" || !width || !height) return null
-    // Scales librsvg's 72 dpi size so the longer side renders at SVG_FAVICON_SIZE; sharp refuses a density below 1.
     const density = Math.max(1, (72 * SVG_FAVICON_SIZE) / Math.max(width, height))
     return await sharp(bytes, { density })
       .resize(SVG_FAVICON_SIZE, SVG_FAVICON_SIZE, { fit: "inside" })
       .png()
       .toBuffer()
   } catch {
+    // INV-11-allow: an icon sharp cannot rasterize is unsupported, the preview renders without it
     return null
   }
 }
@@ -124,11 +119,6 @@ export class LinkFaviconService {
     this.pool = deps.pool
   }
 
-  /**
-   * Resolves whether the host has an icon. Concurrent calls for one host share a single refresh: links in a message
-   * hydrate in parallel. `retryMiss` refetches a host whose remembered miss has not expired yet, so it never joins a
-   * refresh that would answer from that miss.
-   */
   async ensureForPage(
     workspaceId: string,
     pageUrl: string,
@@ -149,7 +139,6 @@ export class LinkFaviconService {
     return refresh
   }
 
-  /** Announces a stored icon to the doc's readers, so editors showing the doc redraw its links without a reload. */
   async ensureForDoc(
     workspaceId: string,
     docId: string | undefined,
@@ -174,8 +163,6 @@ export class LinkFaviconService {
     if (fresh && !retrying) return existing.bytes !== null
 
     const signal = AbortSignal.timeout(FAVICON_FETCH_TIMEOUT_MS)
-    // The host's own icon first: a redirecting host (a link shortener) hands us its destination's
-    // declared icon, which would otherwise be cached under the shortener's name.
     const candidates = new Set([`${new URL(pageUrl).origin}/favicon.ico`])
     if (declaredIconUrl) candidates.add(declaredIconUrl)
     for (const candidate of candidates) {
@@ -197,14 +184,9 @@ export class LinkFaviconService {
       host,
       expiresAt: new Date(Date.now() + FAVICON_RETRY_TTL_MS),
     })
-    // A miss keeps an expired icon's bytes, which are still served.
     return existing?.bytes != null
   }
 
-  /**
-   * The access check runs first and alone, so a host the user cannot see and a host nobody linked
-   * take the same path to the same answer.
-   */
   async getIcon(workspaceId: string, userId: string, host: string): Promise<LinkFaviconIcon | null> {
     if (!(await LinkFaviconRepository.isHostLinkedInReadableStream(this.pool, workspaceId, userId, host))) return null
     const row = await LinkFaviconRepository.find(this.pool, workspaceId, host)

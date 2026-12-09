@@ -10,7 +10,6 @@ import {
 
 const SIZE = { width: 180, height: 44 }
 
-/** The drawer's scrollable region on a phone, already clear of the reserved band. */
 const BOUNDS: Box = { top: 120, bottom: 700, left: 0, right: 400 }
 
 function line(top: number, left = 100, right = 300, height = 20): Box {

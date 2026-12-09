@@ -10,11 +10,6 @@ import type { EnrichedMemoResult } from "./context-formatter"
 import type { PeopleResolverLike } from "./people-resolver"
 import { StubPeopleResolver } from "./people-resolver.stub"
 
-/**
- * Build a stub WorkspaceAgent dep set sufficient to exercise the abort-before-work
- * path. The pool's `connect` is never reached on the abort path, so we can leave
- * most fields as no-op stubs.
- */
 function buildAgent(): WorkspaceAgent {
   const ai = {} as AI
   const configResolver = {
@@ -64,14 +59,8 @@ describe("WorkspaceAgent abort/deadline checkpoints", () => {
   })
 
   test("makePerCallSignal clamps per-call timeout to remaining deadline (PR #333 regression)", async () => {
-    // Regression for PR #333 review finding: planRetrieval was
-    // casting { signal } as WorkspaceAgentInput, dropping deadlineAt and letting the
-    // full per-call cap apply even when the total budget was nearly exhausted.
     const agent = buildAgent()
 
-    // Reach the now-internal-API helper. This is a deliberate white-box test of the
-    // deadline-clamping contract — the public path (planRetrieval)
-    // requires a full pool+AI stub to exercise.
     const makePerCallSignal = (
       agent as unknown as {
         makePerCallSignal: (
@@ -81,14 +70,11 @@ describe("WorkspaceAgent abort/deadline checkpoints", () => {
       }
     ).makePerCallSignal.bind(agent)
 
-    // deadlineAt is 50ms from now; perCallMs is 30_000. Effective timeout should
-    // clamp to ~50ms, not 30_000ms.
     const deadlineAt = Date.now() + 50
     const { signal, cleanup } = makePerCallSignal({ signal: undefined, deadlineAt }, 30_000)
 
     try {
       expect(signal.aborted).toBe(false)
-      // Wait past the deadline — the composed signal should fire.
       await new Promise((resolve) => setTimeout(resolve, 120))
       expect(signal.aborted).toBe(true)
     } finally {
@@ -97,10 +83,6 @@ describe("WorkspaceAgent abort/deadline checkpoints", () => {
   })
 })
 
-/**
- * White-box test of the search loop: the private seams (`planRetrieval`, `executeQueries`) are patched on a concrete
- * agent and `runSearchLoop` is called directly, since the entry point goes through `withClient` + repositories + AI.
- */
 describe("WorkspaceAgent runSearchLoop", () => {
   afterEach(() => mock.restore())
 

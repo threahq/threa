@@ -10,6 +10,7 @@ export function formatCurrency(value: number, maxFractionDigits = 2) {
 }
 
 export function formatShortDate(d: Date, timezone?: string) {
+  // eslint-disable-next-line threa/dates-via-lib-dates -- frozen: forced en-US in the reporting timezone; lib/dates would change the text (deferred)
   return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -24,7 +25,6 @@ export interface BudgetMetrics {
   statusCopy: string
   totalCost: number
   budgetAmount: number
-  /** The limit spend is enforced against: the budget, or Threa's ceiling when that is lower. */
   enforcedLimit: number
   percentUsed: number
   projectedTotal: number
@@ -41,7 +41,6 @@ export interface BudgetMetrics {
 export function computeMetrics(opts: {
   totalCost: number
   budgetAmount: number
-  /** Undefined only while the budget is still loading. */
   operatorCeilingUsd: number | undefined
   aiDisabled: boolean
   operatorAiDisabled: boolean
@@ -58,7 +57,6 @@ export function computeMetrics(opts: {
   const daysRemaining = Math.max(0, daysTotal - Math.floor(daysElapsed))
 
   const enforcedLimit = Math.min(opts.budgetAmount, opts.operatorCeilingUsd ?? opts.budgetAmount)
-  // The gate denies everything at a $0 limit, so it reads as fully used.
   const percentUsed = enforcedLimit > 0 ? (opts.totalCost / enforcedLimit) * 100 : 100
   const dailyAvg = opts.totalCost / daysElapsed
   const projectedTotal = dailyAvg * daysTotal

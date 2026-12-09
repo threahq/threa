@@ -44,7 +44,6 @@ const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragrap
 const text = (value: string, marks?: JSONContent["marks"]): JSONContent =>
   marks ? { type: "text", text: value, marks } : { type: "text", text: value }
 
-/** The message fields the API returns that the shared test client leaves untyped. */
 type WireMessage = Message & Pick<BridgeMessage, "contentJson" | "authorType" | "revision">
 
 describe("Stream connection bridge", () => {
@@ -59,7 +58,6 @@ describe("Stream connection bridge", () => {
     await pool.end()
   })
 
-  /** A host workspace with Connect on, one shared channel, and the partner the channel is shared with. */
   async function setup(options: { partnerWorkspaceId?: string; deferShare?: boolean } = {}) {
     const client = new TestClient()
     n++
@@ -113,7 +111,6 @@ describe("Stream connection bridge", () => {
     return { [INTERNAL_API_KEY_HEADER]: BRIDGE_KEY, [BRIDGE_WORKSPACE_HEADER]: callerWorkspaceId }
   }
 
-  /** The partner region carries no session, only the bridge credential. */
   function bridgeGet(hostWorkspaceId: string, connectionId: string, path: string, headers: Record<string, string>) {
     return new TestClient().request<unknown>(
       "GET",
@@ -142,7 +139,6 @@ describe("Stream connection bridge", () => {
     return data as BridgeEvents
   }
 
-  /** Reads a stream from the start to its head, one page at a time. */
   async function readAll(partner: Awaited<ReturnType<typeof setup>>["partner"], stream: string, limit = 200) {
     const pages: BridgeEvents[] = []
     let after = "0"
@@ -301,7 +297,6 @@ describe("Stream connection bridge", () => {
         },
       ],
     })
-    // A full read of each stream ends exactly at the head the manifest named.
     expect(fullReads.map((read) => read.cursor)).toEqual(shared.streams.map((stream) => stream.head))
   })
 
@@ -682,10 +677,8 @@ describe("Stream connection bridge", () => {
         withBlockId(paragraph(...files.map(fileRef)))
       )
 
-    // Referencing a file in the channel lets the channel's readers open it, partners included.
     expect(await readContent()).toEqual(expectedContent(sharedFile, resentFile))
 
-    // Content older than its reference rows points at a file no reader of the tree can open.
     await pool.query("DELETE FROM attachment_references WHERE attachment_id = $1 AND message_id = $2", [
       resentFile.id,
       sent.data.message.id,

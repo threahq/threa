@@ -5,17 +5,11 @@ import { StreamErrorView } from "./stream-error-view"
 
 interface StreamErrorBoundaryProps {
   streamId: string | undefined
-  /** Additional error from a direct query (useStreamBootstrap, etc.) merged with coordinated loading errors. */
   queryError?: Error | null
-  /** If provided, shows navigation buttons on the error page. */
   workspaceId?: string
   children: ReactNode
 }
 
-/**
- * Wraps stream-dependent content, showing an error view when either a
- * coordinated loading error or a direct query error is present.
- */
 export function StreamErrorBoundary({ streamId, queryError, workspaceId, children }: StreamErrorBoundaryProps) {
   const error = useStreamError(streamId, queryError)
   useRevealReady(!!error)

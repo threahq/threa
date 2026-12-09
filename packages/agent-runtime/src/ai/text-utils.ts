@@ -12,10 +12,6 @@ export interface JsonRepairOptions {
   addDefaults?: (obj: Record<string, unknown>) => Record<string, unknown>
 }
 
-/**
- * Recursively convert all snake_case keys in an object to camelCase,
- * and apply semantic field mappings.
- */
 function normalizeObject(obj: unknown, fieldMappings?: Record<string, SemanticFieldMapping>): unknown {
   if (Array.isArray(obj)) {
     return obj.map((item) => normalizeObject(item, fieldMappings))
@@ -36,15 +32,6 @@ function normalizeObject(obj: unknown, fieldMappings?: Record<string, SemanticFi
   return obj
 }
 
-/**
- * Extract the first valid JSON object from text that may have garbage prefixes.
- *
- * Some models output garbage before JSON like:
- * - "that.{...}"
- * - "{{...}}"  (double braces)
- * - "reason.{...}"
- * - '": true}.{...}' (fragments from previous output)
- */
 function extractJsonObject(text: string): string {
   const firstBrace = text.indexOf("{")
   if (firstBrace === -1) return text
@@ -99,9 +86,7 @@ function extractJsonObject(text: string): string {
       try {
         JSON.parse(extracted)
         return extracted
-      } catch {
-        // Not valid JSON, try next brace
-      }
+      } catch {}
     }
 
     const nextBrace = text.indexOf("{", pos + 1)
@@ -134,15 +119,6 @@ export function createJsonRepair(options: JsonRepairOptions = {}) {
   }
 }
 
-/**
- * Strip markdown code fences and normalize JSON field names.
- *
- * Handles common LLM output issues:
- * - Garbage prefixes before JSON (e.g., "that.{...}")
- * - Double braces (e.g., "{{...}}")
- * - Markdown code fences (```json ... ```)
- * - snake_case field names instead of camelCase
- */
 export async function stripMarkdownFences({ text }: { text: string }): Promise<string> {
   return createJsonRepair()({ text })
 }

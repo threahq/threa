@@ -11,9 +11,7 @@ type Preferences = typeof DEFAULT_USER_PREFERENCES
 type PreferenceKey = Exclude<keyof Preferences & keyof UpdateUserPreferencesInput, "accessibility">
 
 interface SettingDefault {
-  /** The parts of the preferences this setting writes. */
   read: (preferences: Preferences) => unknown
-  /** The write that puts the setting back; absent where resetting would throw away something the user wrote or chose to share. */
   reset?: (preferences: Preferences) => UpdateUserPreferencesInput
 }
 
@@ -39,7 +37,6 @@ type FoldHeightKey =
   | "boardCardCollapseAtHeight"
   | "boardCardCollapseToHeight"
 
-/** A fold's two heights, whose collapsed height never exceeds the one that collapses: each reset keeps the other within it. */
 function foldHeights(at: FoldHeightKey, to: FoldHeightKey): Record<"at" | "to", Required<SettingDefault>> {
   const defaults = DEFAULT_USER_PREFERENCES
   return {
@@ -61,12 +58,6 @@ function keep({ read }: SettingDefault): SettingDefault {
   return { read }
 }
 
-/**
- * The one map from a settings row to the preferences it writes and their
- * defaults. Rows not listed (profile fields, device and workspace settings,
- * consents with no neutral answer, a time zone detected per device) have no
- * default to differ from.
- */
 const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   theme: preference("theme"),
   density: preference("messageDisplay"),
@@ -104,7 +95,6 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "send-side": accessibility("composerActionSide"),
   "file-insert": preference("mobileInlineAttachments"),
   emoticons: preference("convertEmoticons"),
-  // A binding stored as its own default changes nothing.
   shortcuts: {
     read: (preferences) =>
       SHORTCUT_ACTIONS.filter((action) => isCustomBinding(action, preferences.keyboardShortcuts)).map((action) => [
@@ -125,10 +115,8 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   diagnostics: keep(preference("performanceDiagnosticsOptIn")),
 }
 
-/** Settings the changed-from-default view covers, in registry order. */
 export const SETTINGS_WITH_DEFAULTS = Object.keys(SETTING_DEFAULTS) as SettingId[]
 
-/** Order-sensitive for arrays, order-blind for object keys; empty text counts as unset. */
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if ((a === "" || a === null || a === undefined) && (b === "" || b === null || b === undefined)) return true
@@ -150,7 +138,6 @@ export function isSettingChanged(setting: string, preferences: Preferences | nul
   return !sameValue(entry.read(preferences), entry.read(DEFAULT_USER_PREFERENCES))
 }
 
-/** The write that restores a setting's default, or null where the row has no safe one-step reset. */
 export function settingReset(setting: SettingId, preferences: Preferences): UpdateUserPreferencesInput | null {
   return SETTING_DEFAULTS[setting]?.reset?.(preferences) ?? null
 }

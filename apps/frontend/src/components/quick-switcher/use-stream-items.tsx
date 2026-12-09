@@ -42,7 +42,6 @@ const ARCHIVE_STATUS_OPTIONS: { value: "active" | "archived"; label: string }[] 
   { value: "archived", label: "Archived" },
 ]
 
-/** Stream with optional sidebar preview (CachedStream has it, API Stream doesn't) */
 type StreamLike = Stream & { lastMessagePreview?: WorkspaceStream["lastMessagePreview"] }
 
 const pickMutedStreamIds = (state: CachedUnreadState) => ({ mutedStreamIds: state.mutedStreamIds })
@@ -69,10 +68,8 @@ function getStreamTypeLabel(type: StreamType): string {
 }
 
 export interface StreamModeResult extends ModeResult {
-  /** The query without its filters. */
   searchText: string
   hasFilters: boolean
-  /** Some stream or user matches outright, not only within a typo. */
   hasRealMatch: boolean
 }
 
@@ -105,11 +102,10 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
 
   const [addingFilter, setAddingFilter] = useState<FilterType | null>(null)
 
-  // Query string is the single source of truth for active filters.
   const { filters: parsedFilters, text: searchText } = useMemo(() => parseSearchQuery(query), [query])
 
   const statusFilters = useMemo(
-    () => parsedFilters.filter((f) => f.type === "status").map((f) => f.value as "active" | "archived"),
+    () => parsedFilters.filter((f) => f.type === "status").map((f) => f.value),
     [parsedFilters]
   )
 
@@ -132,7 +128,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
   const handleFilterSelect = (value: string, _label: string) => {
     if (!addingFilter) return
     const newQuery = addFilterToQuery(query, addingFilter, value)
-    // Add trailing space so cursor moves out of the filter, closing any popovers
     onQueryChange(newQuery + " ")
     setAddingFilter(null)
   }
@@ -156,10 +151,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
     const usersById = new Map((users ?? []).map((workspaceUser) => [workspaceUser.id, workspaceUser]))
     const dmPeerByStreamId = new Map((dmPeers ?? []).map((peer) => [peer.streamId, peer.userId]))
 
-    // Active streams are CachedStream (with lastMessagePreview), archived come from API as Stream.
-    // The stream cache durably holds archived rows (archived-stream index), so
-    // the active palette must exclude them — archived is its own gated surface
-    // below, and letting both in would double-list every archived stream.
     const allStreams: StreamLike[] = [
       ...(showActive ? activeStreams.filter((s) => !s.archivedAt) : []),
       ...(showArchived && archivedStreams ? archivedStreams : []),
@@ -167,26 +158,17 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
 
     const isSearching = searchText.length > 0
 
-    // Threads are the workspace's long tail — one per reply chain — so they join
-    // the list only once a query or `is:thread` narrows it; an unnarrowed palette
-    // is the streams you navigate BETWEEN. Unnamed ones stay out either way:
-    // their label is the placeholder "Thread", which `thre` would match wholesale.
     const wantsThreads = isSearching || typeFilters.includes(StreamTypes.THREAD)
     const wantsDocs = isSearching || typeFilters.includes(StreamTypes.DOC)
-    // A thread rooted in someone else's aside inherits the aside's invisibility.
     const hiddenRootIds = new Set(
       activeStreams.filter((s) => s.type === StreamTypes.ASIDE && s.createdBy !== currentUserId).map((s) => s.id)
     )
     const isSearchableThread = (s: StreamLike) =>
       wantsThreads && getStreamName(s) != null && !hiddenRootIds.has(s.rootStreamId ?? s.id)
-    // Hosted docs never list in the sidebar, so the palette finds every doc by title the way it finds threads.
-    // A live doc under an archived host is sealed with it, as on the docs page; archived ones list as archived.
     const sealedIds = wantsDocs ? collectSealedStreamIds(activeStreams) : new Set<string>()
     const isSearchableDoc = (s: StreamLike) =>
       wantsDocs && getStreamName(s) != null && (s.archivedAt != null || !sealedIds.has(s.id))
 
-    // Own asides are palette-reachable — the one list surface they appear on
-    // besides their anchor row (the sidebar and pickers hide them).
     let filteredStreams = allStreams.filter(
       (s) =>
         s.type === StreamTypes.SCRATCHPAD ||
@@ -202,7 +184,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       filteredStreams = filteredStreams.filter((s) => typeFilters.includes(s.type))
     }
 
-    // A thread or doc title alone is ambiguous out of context; name where it lives.
     const streamsById = new Map(allStreams.map((s) => [s.id, s]))
     const parentLabelFor = (stream: StreamLike): string | null => {
       const parent = stream.parentStreamId ? streamsById.get(stream.parentStreamId) : undefined
@@ -210,8 +191,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       return resolveDmDisplayName(parent.id, users ?? [], dmPeers ?? []) ?? streamLabel(parent)
     }
 
-    // Score first, enrich the survivors only (sort and item builder both read
-    // these): with threads in the candidate set most of the list never renders.
     const enriched = filteredStreams
       .map((stream) => ({ stream, score: scoreStreamMatch(stream, lowerQuery) }))
       .filter(({ score }) => score !== Infinity)
@@ -224,8 +203,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
         return { stream, score, unreadCount, mentionCount, urgency }
       })
 
-    // Quick-switcher always uses the recency-style browsing order; the share
-    // pickers expose a toggle but reuse the same comparator.
     const sortedStreams = enriched.sort((a, b) => compareStreamEntries(a, b, { isSearching, mode: "recency" }))
     const toStreamItem = ({
       stream,
@@ -233,13 +210,10 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       mentionCount,
       urgency,
     }: (typeof enriched)[number]): QuickSwitcherItem => {
-      // An aside is never a page: selecting one lands on its host and opens the
-      // surface there, the way its anchor row does.
       const asideHost = stream.type === StreamTypes.ASIDE ? stream.parentStreamId : null
       const href = `/w/${workspaceId}/s/${asideHost ?? stream.id}`
       const isArchived = stream.archivedAt != null
       const typeLabel = getStreamTypeLabel(stream.type)
-      // Threads and docs carry no member rows (INV-62), so "Not joined" would be true of all.
       const isNested = stream.type === StreamTypes.THREAD || stream.type === StreamTypes.DOC
       const notJoined = !isNested && !memberStreamIds.has(stream.id) && isOpenVisibility(stream.visibility)
       const parentLabel = isNested ? parentLabelFor(stream) : null
@@ -304,11 +278,6 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       }))
       .filter(({ score }) => score !== Infinity)
 
-    // Streams always render above users, so the two independently scored lists
-    // are compared before they are concatenated: without this a stream matched
-    // only by the typo band outranks a user whose name matches exactly, and
-    // Enter (which fires the first row) opens the wrong thing. Same rule as
-    // rankGroups in use-command-items.
     const hasRealMatch =
       enriched.some(({ score }) => !isToleranceMatch(score)) ||
       scoredVirtualDms.some(({ score }) => !isToleranceMatch(score))
@@ -381,8 +350,8 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
           {addingFilter && (
             <FilterSelect
               type={addingFilter}
-              users={[]} // Not needed for stream status/type
-              streams={[]} // Not needed
+              users={[]}
+              streams={[]}
               streamTypes={STREAM_TYPE_OPTIONS}
               statusOptions={ARCHIVE_STATUS_OPTIONS}
               onSelect={handleFilterSelect}

@@ -108,30 +108,21 @@ function stepBrowserHistory(delta: -1 | 1): void {
   window.history.go(delta)
 }
 
-/** What a drag over the card's padding or toolbar brings; the text itself takes its own drops at the pointer. */
 function dropBesideText(event: DragEvent<HTMLElement>): "files" | "link" | null {
   if ((event.target as Element).closest('[contenteditable="true"]')) return null
   if (carriesAttachment(event.dataTransfer)) return "files"
   return event.dataTransfer.types.includes("text/uri-list") ? "link" : null
 }
 
-/** Platform-appropriate modifier key symbol (⌘ on Mac, Ctrl+ elsewhere) */
 const MOD_SYMBOL = navigator.platform?.toLowerCase().includes("mac") ? "⌘" : "Ctrl+"
 const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Command" : "Control"
 
-/**
- * How long to wait for the keyboard's viewport resize after an editor focus
- * before expanding the mobile chrome anyway. Covers hardware keyboards and
- * browsers that never resize the viewport; the soft-keyboard resize lands
- * well inside this on both Chrome and Firefox Android.
- */
 const KEYBOARD_RESIZE_WAIT_MS = 300
 
 export interface ComposerControlHandle {
   focus(): void
   focusAfterQuoteReply(): void
   getEditor(): Editor | null
-  /** Open the snippet editor in this composer (e.g. from the command palette). */
   openSnippetEditor(): void
 }
 
@@ -145,41 +136,16 @@ export interface MessageComposerProps {
 
   pendingAttachments: PendingAttachment[]
   onRemoveAttachment: (id: string) => void
-  /** Abort an in-flight upload and drop its chip (the × during upload). */
   onCancelAttachmentUpload?: (id: string) => void
-  /**
-   * Context refs attached to the current draft (sidecar). Rendered inline
-   * with `pendingAttachments` as one unified attachment row using the same
-   * `<AttachmentPill>` primitive — matches the user mental model that both
-   * are "things attached to this message" and preps for an eventual
-   * unified bag where attachments live as another ref kind.
-   */
   contextRefs?: DraftContextRef[]
-  /** Stream id; required only when `contextRefs` is non-empty so the strip can build deep-links. */
   streamId?: string
-  /**
-   * Access anchor for the `/memos` picker. Defaults to `streamId`; pass it
-   * explicitly when the composer has no real `streamId` yet (e.g. a draft thread
-   * anchors to its parent stream). May be a thread or root — the backend resolves
-   * the root.
-   */
   memoAnchorStreamId?: string
-  /**
-   * Scopes the `/` command palette to this composer's stream instead of the
-   * route's. Conversation surfaces (board card / panel) pass their own stream —
-   * `null` when it isn't resolved yet, which is still a scoping claim: the route
-   * must not stand in for it.
-   */
   commandStreamId?: string | null
-  /** False keeps workspace/stream/runtime commands out of the `/` menu; the editor's own items stay. */
   includeStreamCommands?: boolean
-  /** Workspace id; without it the `/` command hand-off, mic, link and image previews, and context-ref strip stay off. */
   workspaceId?: string
   fileInputRef: RefObject<HTMLInputElement | null>
   onFileSelect: (e: ChangeEvent<HTMLInputElement>) => void
-  /** Called when files are pasted or dropped into the editor */
   onFileUpload?: (file: File) => Promise<UploadResult>
-  /** Current count of images for sequential naming of pasted images */
   imageCount?: number
 
   onSubmit: (content?: JSONContent, options?: ComposerSubmitOptions) => void
@@ -194,90 +160,43 @@ export interface MessageComposerProps {
   disabled?: boolean
   className?: string
 
-  /** How Enter key behaves: "enter" = Enter sends, "cmdEnter" = Cmd+Enter sends */
   messageSendMode?: MessageSendMode
 
-  /** Auto-focus the editor when mounted */
   autoFocus?: boolean
 
-  /** Show an emoji-only draft at the large size the timeline sends it at; off where sent messages never show large. */
   jumboEmojiPreview?: boolean
 
-  /**
-   * Mount with the mobile chrome (action bar + full editor) already open rather
-   * than the compacted single-line resting state. For tap-to-open inline
-   * composers (e.g. the board reply) the user has explicitly revealed the
-   * composer, so it shouldn't step through the compacted phase before the
-   * toolbar appears. Desktop always shows the chrome, so this is a no-op there.
-   * Default false (the timeline/thread composers rest compacted on mobile).
-   */
   initialMobileChromeOpen?: boolean
-  /** Reports mobile focus/chrome changes so hosts can retire temporary layout slots after the keyboard closes. */
   onMobileChromeOpenChange?: (open: boolean) => void
-  /** Reports focused mobile composition with text so timeline chrome can yield to the draft. */
   onMobileTypingChange?: (typing: boolean) => void
 
-  /** Scope identifier — when it changes, re-focus the editor (if autoFocus) */
   scopeId?: string
 
-  /** Called when ArrowUp is pressed in an empty editor — triggers edit-last-message */
   onEditLastMessage?: () => void
 
-  /**
-   * Called when Escape blurs the editor (only fires when no suggestion popup is
-   * active — the popup consumes Escape first). Lets a host collapse a tap-to-open
-   * inline composer on Escape without fighting the @/emoji/slash popovers.
-   */
   onEscapeBlur?: () => void
 
-  /** Called when the desktop expand button is clicked — opens fullscreen document editor */
   onExpandClick?: () => void
-  /** Where the expand button navigates instead, when the expanded editor lives at a URL. */
   expandHref?: string
-  /** Where opening the expanded editor beside the page navigates, offered beside expand. */
   sideHref?: string
 
-  /** When true, the composer fills its container with full-height editor and always-visible toolbar */
   expanded?: boolean
-  /** Called to collapse the expanded editor back to inline mode */
   onCollapse?: () => void
-  /** Stream context for filtering which broadcast mentions (@channel, @here) are available */
   streamContext?: MentionStreamContext
-  /** Imperative handle ref for programmatic focus from parent */
   composerRef?: React.MutableRefObject<ComposerControlHandle | null>
 
-  /**
-   * Triggered when the user presses Cmd/Ctrl+S with focus inside the composer,
-   * or when they click "Save current" in the stashed-drafts picker. The host
-   * is responsible for snapshotting the current content/attachments, adding a
-   * row to the stash, and clearing the active draft. An
-   * empty composer should no-op; the picker disables its own button when
-   * `canStashCurrent` is false.
-   */
   onStashDraft?: () => void
 
-  /** Draft-pile behavior; the composer owns compact versus FAB presentation. */
   stashedDrafts?: Omit<StashedDraftsPickerProps, "size">
 
-  /**
-   * Slot for the unified scheduled-messages picker — both the "schedule this
-   * draft" entry point and the "what's queued for this stream?" peek live
-   * behind a single trigger. Omit to hide the affordance entirely (used by
-   * edit forms and any composer that isn't sending a fresh message).
-   */
   scheduledMessagesTrigger?: ReactNode
 
-  /** Separate scheduled-messages slot sized for the expanded FAB drawer. */
   scheduledMessagesTriggerFab?: ReactNode
 
-  /** Phone foot only: the aside button beside Attach (the `/aside` command by another handle). */
   onOpenAside?: () => void
 
-  /** Readers the draft's references would expose; Send asks once per exposing source before sending. */
   sendWarning?: ComposerSendWarning | null
-  /** Present while the warning for the current refs is still loading; Send waits on it briefly. */
   awaitSendWarning?: (() => Promise<ComposerSendWarning | null>) | null
-  /** Exposing source streams by id; tints the editor's references to them. */
   audienceByStreamId?: ReadonlyMap<string, ReferenceAudience>
 }
 
@@ -331,8 +250,6 @@ export function MessageComposer({
   awaitSendWarning,
   audienceByStreamId,
 }: MessageComposerProps) {
-  // Controls (buttons, file input) are disabled during both external disable and sending.
-  // The editor itself stays editable during sending so mobile keyboards don't close/reopen.
   const controlsDisabled = disabled || isSubmitting
   const stashedDraftsTrigger = stashedDrafts ? <StashedDraftsPicker {...stashedDrafts} /> : undefined
   const stashedDraftsTriggerFab = stashedDrafts ? <StashedDraftsPicker {...stashedDrafts} size="fab" /> : undefined
@@ -369,10 +286,6 @@ export function MessageComposer({
   const [mobileToolbarEditor, setMobileToolbarEditor] = useState<Editor | null>(null)
   const [isInTable, setIsInTable] = useState(false)
   const [mobileExpanded, setMobileExpanded] = useState(false)
-  // User-chosen composer height from the drag handle (mobile, chrome open).
-  // Once chosen it is an explicit height, so even an empty draft follows the
-  // handle. A never-resized composer remains content-driven under its natural
-  // cap. Persisted per device on release.
   const mobileSizeScope = scopeId ?? streamId
   const [mobileDragHeight, setMobileDragHeightState] = useState<number | null>(() => loadMobileComposerDragHeight())
   const mobileDragHeightRef = useRef(mobileDragHeight)
@@ -388,14 +301,9 @@ export function MessageComposer({
   const handleResizePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const root = mobileRootRef.current
     if (!root) return
-    // Keep focus in the editor (and the keyboard up) through the drag.
     e.preventDefault()
     e.currentTarget.setPointerCapture?.(e.pointerId)
     const rootHeight = root.getBoundingClientRect().height
-    // The max-height caps the whole root — attachment tray and link previews
-    // included — while the floor is defined against the editor card alone, so
-    // the extras' height rides on top of the floor. Without this a tray plus
-    // a preview at the card floor crushed the editor card toward zero.
     const cardHeight = root.querySelector<HTMLElement>("[data-composer-card]")?.getBoundingClientRect().height
     const editorScroll = mobileEditorScrollRef.current
     const scrollBottomPx = editorScroll
@@ -434,8 +342,6 @@ export function MessageComposer({
   const handleResizePointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = resizeDragRef.current
     if (!drag || drag.pointerId !== e.pointerId) return
-    // The last pointermove and pointerup can batch before React commits; keep
-    // the anchor record through that commit so the layout effect can restore it.
     drag.ended = true
     if (mobileDragHeightRef.current !== null) persistMobileComposerDragHeight(mobileDragHeightRef.current)
     const settledAnchor = resizeScrollBottomRef.current
@@ -477,25 +383,10 @@ export function MessageComposer({
   }, [mobileSizeScope, resetMobileComposerSize])
   const [mobileFocused, setMobileFocused] = useState(initialMobileChromeOpen)
   const [mobileLinkPopoverOpen, setMobileLinkPopoverOpen] = useState(false)
-  // True while a dictation take is in flight. Keeps the mobile chrome (and the
-  // mic button it lives in) mounted across a tap-outside blur so the session
-  // isn't torn down mid-take.
   const [voiceActive, setVoiceActive] = useState(false)
   const isMobile = useIsMobileOrCoarse()
-  // The expanded shell opens its format toolbar from the start on a pointer
-  // device: it is a writing surface, and there is no selection bubble to reach
-  // formatting from. On touch it starts closed like every other composer in the
-  // app — `Aa` opens it — so a phone's writing surface doesn't hand two rows of
-  // chrome to a keyboard that is about to take half the screen.
   const [formatOpen, setFormatOpen] = useState(expanded && !isMobile)
 
-  // Height of everything above the editor card (attachment tray, link previews)
-  // — the same "extras" the drag floor reserves, measured live because a
-  // persisted cap outlives the state it was chosen in: shrink the composer with
-  // nothing attached, attach a file later, and the cap no longer fits the tray
-  // plus a usable card. The extras hold their height (shrinking clips their own
-  // chips), so without this the card takes the whole deficit and its action bar
-  // spills below the viewport.
   const [mobileExtrasHeight, setMobileExtrasHeight] = useState(0)
 
   useLayoutEffect(() => {
@@ -631,19 +522,11 @@ export function MessageComposer({
   const actionSide = useComposerActionSide()
   const preferencesCtx = usePreferencesOptional()
   const mirrored = actionSide === "left"
-  // Selection toolbar is a hover/mouse affordance, so it keys off the active
-  // input mode (a finger suppresses it) rather than viewport width — a mouse on
-  // a touchscreen laptop still gets it.
   const disableSelectionToolbar = useInputMode() === "touch"
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const instructionsId = useId()
-  // Marks portaled chrome (the + menu) as this composer's own, so a blur into it
-  // doesn't collapse the mobile chrome while another composer's menu does.
   const chromeId = useId()
 
-  // Mobile chrome (action bar + full editor) stays open while focused OR while
-  // a dictation take is in flight (see mobileChromeOpen below). Mirrored in a
-  // ref so the stable focus handlers can read the current value.
   const mobileChromeOpen = mobileFocused || voiceActive
   const mobileChromeOpenRef = useRef(mobileChromeOpen)
   mobileChromeOpenRef.current = mobileChromeOpen
@@ -694,15 +577,6 @@ export function MessageComposer({
     }
   }, [isMobile, mobileChromeOpen])
 
-  // Defer the mobile chrome expansion until the keyboard's viewport resize
-  // lands. Expanding on focus alone ran ~100ms ahead of the keyboard, so the
-  // open read as two snaps: content nudged up for the taller composer, then
-  // the keyboard jump. Waiting for the first visualViewport resize after the
-  // focus — and rendering synchronously inside that event, in the same frame
-  // useVisualViewport writes --viewport-height — fuses both into ONE snap
-  // (the timeline ResizeObserver sees one combined layout change and pins
-  // once). The timeout is the fallback for keyboards that never resize the
-  // viewport (hardware keyboard); an already-open chrome skips the wait.
   const pendingChromeOpenRef = useRef<(() => void) | null>(null)
   const cancelPendingChromeOpen = useCallback(() => {
     pendingChromeOpenRef.current?.()
@@ -721,22 +595,12 @@ export function MessageComposer({
     }
     const open = () => {
       cancel()
-      // The viewport resize that arrives when focus has already LEFT the
-      // composer is the keyboard closing, not opening — never expand on it.
       const root = mobileRootRef.current
       if (root && !root.contains(document.activeElement)) return
       flushSync(() => setMobileFocused(true))
-      // Re-assert focus for the tap-to-reveal path, where the editor was
-      // focused while still zero-height.
       richEditorRef.current?.focus()
     }
     const timeoutId = window.setTimeout(open, KEYBOARD_RESIZE_WAIT_MS)
-    // Both browsers dispatch `window` resize BEFORE visualViewport resize
-    // (separate events) — useVisualViewport writes --viewport-height on
-    // whichever lands first, so the chrome must open on the first of the two
-    // or it trails the keyboard snap by a dispatch and reads as a second
-    // phase. The handlers run after useVisualViewport's (attached earlier),
-    // so the flushSync render shares the height write's frame.
     vv.addEventListener("resize", open)
     window.addEventListener("resize", open)
     const cancel = () => {
@@ -748,18 +612,10 @@ export function MessageComposer({
     pendingChromeOpenRef.current = cancel
   }, [])
 
-  // Imperative handle to the live mic button so the composer can end the
-  // dictation take when it sends or clears the draft (drops the polish toggle
-  // and any warning chrome rather than letting them ride out a timer).
   const micRef = useRef<MicButtonHandle | null>(null)
-  // Preserve a live ghost while both the mic and editor refs are still mounted.
-  // Hook-level passive cleanup is too late when the whole composer unmounts:
-  // React has already detached the RichEditor imperative ref by then.
   useLayoutEffect(() => {
     return () => micRef.current?.prepareSendAsIs()
   }, [scopeId])
-  // Edge-detect the composer emptying (send-clear, manual delete, stash) so we
-  // tear down the dictation session exactly once on the non-empty → empty transition.
   const wasEmptyRef = useRef(isEmptyContent(content))
   useEffect(() => {
     const empty = isEmptyContent(content)
@@ -768,12 +624,6 @@ export function MessageComposer({
     if (empty && !wasEmpty) micRef.current?.abort()
   }, [content])
 
-  // Close inline format toolbar and collapse expansion when navigating to a different stream/scope.
-  // Clearing voiceActive collapses the mobile chrome; combined with the scopeId-keyed mic below,
-  // an in-flight dictation take ends on navigation rather than carrying over into the next stream.
-  // The first run (mount) is skipped so an opt-in initialMobileChromeOpen isn't cleared before it
-  // shows; the reset only matters on a later scope CHANGE. For every existing caller the mount-time
-  // state is already all-closed, so skipping that run is a no-op for them.
   const didMountScopeResetRef = useRef(false)
   useEffect(() => {
     if (!didMountScopeResetRef.current) {
@@ -792,7 +642,6 @@ export function MessageComposer({
     setVoiceActive(false)
   }, [scopeId, expanded, isMobile, cancelPendingChromeOpen])
 
-  // Reset mobile-only state when viewport crosses the mobile/desktop threshold
   useEffect(() => {
     if (!isMobile) {
       cancelPendingChromeOpen()
@@ -802,15 +651,6 @@ export function MessageComposer({
     }
   }, [isMobile, cancelPendingChromeOpen])
 
-  // The collapsed mobile bar still hosts the live editor at zero height, and a
-  // race can leave DOM focus inside it — e.g. a stream switch collapses the
-  // chrome without blurring (link taps don't blur contentEditable on iOS), and
-  // the draft-swap setContent then re-asserts focus (apply-external-content).
-  // Keystrokes into that hidden editor land with the caret clamped to the doc
-  // start, so text comes out reversed. Typing is proof the user has focus:
-  // reveal the chrome instead of swallowing input. flushSync so the editor is
-  // visible before the browser applies this very input event; the selection is
-  // untouched (the editor never unmounts and nothing calls focus()).
   useEffect(() => {
     if (!isMobile || mobileChromeOpen || expanded) return
     const root = mobileRootRef.current
@@ -827,17 +667,12 @@ export function MessageComposer({
     }
   }, [isMobile, mobileChromeOpen, expanded, cancelPendingChromeOpen])
 
-  // Track focus state for mobile progressive disclosure.
-  // Uses a small delay on blur to avoid flicker when focus moves between editor and action bar buttons.
   const handleFocusCapture = useCallback(
     (e: React.FocusEvent<HTMLElement>) => {
       if (blurTimeoutRef.current) {
         clearTimeout(blurTimeoutRef.current)
         blurTimeoutRef.current = null
       }
-      // An editor focus raises the keyboard — open the chrome together with
-      // its resize (one snap). Focus landing on other controls (the preview
-      // send button) raises no keyboard, so there is nothing to wait for.
       if (e.target instanceof HTMLElement && e.target.isContentEditable) {
         openMobileChromeWithKeyboard()
       } else {
@@ -854,11 +689,6 @@ export function MessageComposer({
         blurTimeoutRef.current = null
       }
       const root = e.currentTarget
-      // Focus hopping to another control *inside* the composer (a toolbar button,
-      // the link popover) must keep the mobile chrome open — never collapse.
-      // The + menu is portaled to <body>, so it is outside the root in the DOM
-      // while being this composer's own chrome; `data-composer-chrome` carrying
-      // this composer's id marks it as inside (another composer's menu is not).
       const within = (node: Node | null) =>
         !!node &&
         (root.contains(node) ||
@@ -868,8 +698,6 @@ export function MessageComposer({
 
       const collapse = () => {
         blurTimeoutRef.current = null
-        // A within-composer refocus that landed a tick later (mobile toolbar taps
-        // where relatedTarget is null) cancels the collapse.
         if (within(document.activeElement)) return
         cancelPendingChromeOpen()
         setMobileFocused(false)
@@ -877,17 +705,11 @@ export function MessageComposer({
         setFormatOpen(false)
         setMobileLinkPopoverOpen(false)
       }
-      // Focus is leaving the composer (tap outside → keyboard closing). Collapse on
-      // the next tick instead of after 150ms, so the chrome shrink runs *together*
-      // with the keyboard-close viewport change rather than landing afterward as a
-      // separate, jarring second step. The one-tick defer (not synchronous) still
-      // lets a refocus into the composer cancel it via the activeElement guard.
       blurTimeoutRef.current = setTimeout(collapse, 0)
     },
     [cancelPendingChromeOpen, chromeId]
   )
 
-  // Cleanup timeouts/listeners on unmount
   useEffect(
     () => () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
@@ -896,10 +718,6 @@ export function MessageComposer({
     [cancelPendingChromeOpen]
   )
 
-  // Track whether the caret is inside a table so we can surface a discoverability
-  // hint on mobile — the floating selection toolbar is suppressed on mobile, so
-  // without this hint there's no visible cue that the format toolbar holds row
-  // and column controls.
   useEffect(() => {
     if (!mobileToolbarEditor) {
       setIsInTable(false)
@@ -915,9 +733,6 @@ export function MessageComposer({
     }
   }, [mobileToolbarEditor])
 
-  // Build the send mode hint text (reactive to preference changes).
-  // Expanded (fullscreen) and mobile always use cmdEnter — on mobile the send button
-  // is the only way to send, so Enter just inserts a newline.
   const effectiveSendMode = expanded || isMobile ? "cmdEnter" : messageSendMode
   const sendHint = useMemo(() => {
     if (effectiveSendMode === "enter") {
@@ -939,22 +754,15 @@ export function MessageComposer({
     return `${sendInstructions} Tab and Shift+Tab indent content. Press Escape to leave the editor.`
   }, [effectiveSendMode, expanded, onCollapse])
 
-  // Plain-text first line for the mobile collapsed preview bar
   const previewText = useMemo(() => collapsedComposerPreview(content), [content])
 
-  // Set for the one pick started from `/attachment` → "Upload a file…", so the
-  // result inserts inline at the caret instead of only joining the tray.
   const inlineUploadRequestRef = useRef(false)
 
-  // An armed inline request that never produced a pick (dialog dismissed) must
-  // not survive into the next, unrelated one.
   const disarmInlineUpload = useCallback(() => {
     inlineUploadRequestRef.current = false
     richEditorRef.current?.cancelPendingInlineUpload()
   }, [])
 
-  // The OS dialog's dismissal fires `cancel` on the input (no `change`), which
-  // React has no prop for — bind it on the ref so an abandoned pick disarms.
   const bindFileInput = useCallback(
     (node: HTMLInputElement | null) => {
       fileInputRef.current = node
@@ -985,7 +793,6 @@ export function MessageComposer({
     [isMobile, onFileSelect, preferencesCtx?.preferences?.mobileInlineAttachments]
   )
 
-  // Files dropped beside the text land at the caret if the composer is being typed in, else at the end.
   const attachDroppedFiles = useMemo(() => {
     if (disabled || !onFileUpload) return null
     return (files: File[]) => {
@@ -1030,9 +837,6 @@ export function MessageComposer({
     openFiles()
   }, [openFiles])
 
-  // Stable wrappers that read the editor handle at call time (not render time),
-  // so they stay fresh whether invoked from an inline toolbar button or a
-  // folded "+" overflow menu item.
   const insertEmoji = useCallback(() => richEditorRef.current?.insertEmoji(), [])
   const insertMention = useCallback(() => richEditorRef.current?.insertMention(), [])
   const insertSlash = useCallback(() => richEditorRef.current?.insertSlash(), [])
@@ -1054,17 +858,12 @@ export function MessageComposer({
     compact: isMobile,
   })
 
-  // Stable, so an answer given after a rerender still sends through the current `onSubmit`.
   const send = useStableCallback((options?: ComposerSubmitOptions) => {
     setFormatOpen(false)
     resetMobileComposerSize()
     setMobileLinkPopoverOpen(false)
-    // End any in-flight take first: this flushes the live hypothesis into the
-    // editor (so the tail lands in the message) and drops the polish toggle +
-    // warnings before we snapshot the content below.
     micRef.current?.prepareSendAsIs()
     const editor = richEditorRef.current?.getEditor()
-    // The send button never reaches the editor's Enter path, where an emoticon at the caret converts.
     editor?.commands.commitEmoticon()
     onSubmit(editor?.getJSON() as JSONContent | undefined, options)
   })
@@ -1085,8 +884,6 @@ export function MessageComposer({
     handleComposerFocus()
   }, [dismissQuestion, handleComposerFocus])
 
-  // Stable ref so TipTap's captured closure always invokes the current handler
-  // without needing to re-register on every render.
   const onContentChangeRef = useRef(onContentChange)
   onContentChangeRef.current = onContentChange
 
@@ -1100,8 +897,6 @@ export function MessageComposer({
     setMobileToolbarEditor((currentEditor) => (currentEditor === nextEditor ? currentEditor : nextEditor))
   }, [])
 
-  // Expose focus() to parent via composerRef so external triggers (e.g. quote reply)
-  // can open the mobile editor and focus it programmatically.
   useEffect(() => {
     if (!composerRef) return
     composerRef.current = {
@@ -1114,8 +909,6 @@ export function MessageComposer({
         requestAnimationFrame(() => richEditorRef.current?.focusAfterQuoteReply())
       },
       getEditor: () => richEditorRef.current?.getEditor() ?? null,
-      // Mirror focus(): on mobile the editor only mounts once focused, so reveal
-      // it first, then open the snippet editor on the next frame.
       openSnippetEditor: () => {
         setMobileFocused(true)
         requestAnimationFrame(() => richEditorRef.current?.openSnippetEditor())
@@ -1142,20 +935,10 @@ export function MessageComposer({
     [onCollapse]
   )
 
-  // `draftStash` stashes the current draft. Attached in the capture phase on
-  // the composer root so it runs before TipTap's contentEditable sees the
-  // event, and before the browser's default "save page" behavior. Capture
-  // scopes the shortcut to whichever composer actually received focus — if
-  // main + thread are both mounted, only the focused one fires. Registered
-  // via `SHORTCUT_ACTIONS`, so the user can remap it in settings.
   const stashBinding = getEffectiveKeyBinding("draftStash", preferencesCtx?.preferences?.keyboardShortcuts ?? {})
 
-  // Cmd/Ctrl+S with nothing to stash flips to "show me my drafts": open the
-  // hosted picker (registered via context — the picker is a slot node).
   const stashedDraftsOpenRef = useRef<(() => void) | null>(null)
   const scheduledMessagesOpenRef = useRef<(() => void) | null>(null)
-  // The picker owns the pending list; the phone foot hides its trigger, so it
-  // publishes the count here for the "+" to wear.
   const [scheduledCount, setScheduledCount] = useState(0)
   const askBeforeSend = useStableCallback(submitAsking)
   const stashedDraftsBridge = useMemo<StashedDraftsComposerBridge>(
@@ -1172,8 +955,6 @@ export function MessageComposer({
 
   const handleComposerKeyDownCapture = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      // Capture phase, ahead of the editor's own Escape (blur) and the expanded
-      // shell's (collapse): the first Escape only takes the question away.
       if (event.key === "Escape" && escapeQuestion(event)) {
         event.stopPropagation()
         return
@@ -1192,9 +973,6 @@ export function MessageComposer({
     [onStashDraft, stashBinding, composerEmpty, escapeQuestion]
   )
 
-  // Chip state is a view of the document: how many references each attachment
-  // has, and — on delete — the references that go with it (INV-15: the cascade
-  // is a command the composer issues, never persistence reaching into a doc).
   const attachmentReferenceCounts = useMemo(() => countAttachmentReferences(content), [content])
   const handleRemoveAttachment = useCallback(
     (id: string) => {
@@ -1300,15 +1078,11 @@ export function MessageComposer({
     </Button>
   )
 
-  // Always available on workspace surfaces so dictation can be resumed after the
-  // composer already has text — appended at the caret like committed speech.
   const insertTranscribedText = useCallback(
     (text: string, options?: { joinPrevious?: boolean }) => richEditorRef.current?.insertTranscribedText(text, options),
     []
   )
   const setDictationInterim = useCallback((text: string) => richEditorRef.current?.setDictationInterim(text), [])
-  // Polished-chunk wiring: the editor tracks each polished chunk by id so a
-  // session-wide toggle can swap them in-place between polished and raw.
   const insertPolishedDictationChunk = useCallback(
     (args: { chunkId: string; contentJson: JSONContent; afterChunkId?: string; joinPrevious?: boolean }) =>
       richEditorRef.current?.insertDictationChunk(args) ?? false,
@@ -1333,20 +1107,12 @@ export function MessageComposer({
     (chunkId: string) => richEditorRef.current?.getDictationChunkContent?.(chunkId) ?? null,
     []
   )
-  // Draft text around the caret, captured when a take starts and sent as
-  // read-only context for the polish model — so dictated corrections can match
-  // the spelling of names/terms already in the message and the polished text
-  // flows with the sentence it lands in. Plain text is intentional here: this
-  // is model context, not message content (the INV-58 contentJson rule governs
-  // what we store/send as content, not what we show a model).
   const getDictationDraftContext = useCallback(() => {
     const editor = richEditorRef.current?.getEditor()
     if (!editor) return null
     const { doc, selection } = editor.state
     return getDictationMarkdownContext(doc, selection, VOICE_DRAFT_CONTEXT_MAX_CHARS)
   }, [])
-  // Keyed by scopeId so navigation ends the old take after its layout cleanup
-  // has preserved any visible interim in the composer.
   const micButton = workspaceId ? (
     <MicButton
       key={`mic-${scopeId ?? ""}`}
@@ -1411,17 +1177,9 @@ export function MessageComposer({
               disabled={controlsDisabled}
             />
 
-            {/* Editor — fills remaining space. Desktop: toolbar + actions in one bar via
-              toolbarTrailingContent. Touch: no toolbar here — Chrome scrolls the focused
-              editor to the top of this scroller once the keyboard shortens it, which would
-              push a top toolbar out of view; the chrome lives at the foot instead. */}
             <div
               className={cn(
                 "flex-1 min-h-0 overflow-y-auto px-4 [&_.tiptap]:max-h-none",
-                // Desktop gives the editor a floor and extra room below so the
-                // writing position can sit mid-screen; on touch the pane is
-                // short and the keyboard eats half of it, so the scroller only
-                // scrolls when the text itself needs it.
                 !isMobile && "[&_.tiptap]:min-h-[200px]"
               )}
               onPointerDownCapture={dismissQuestion}
@@ -1472,8 +1230,6 @@ export function MessageComposer({
 
             {isMobile ? (
               <div className="shrink-0 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
-                {/* Focus guard wraps only the action row — the format toolbar below
-                    hosts the link editor's URL input, which needs native focus. */}
                 <div
                   ref={actionBarWrapperRef}
                   className="relative"
@@ -1697,21 +1453,10 @@ export function MessageComposer({
   return (
     <TooltipProvider delayDuration={300}>
       <StashedDraftsComposerBridgeContext.Provider value={stashedDraftsBridge}>
-        {/* Message input wrapper — dvh units respect the virtual keyboard on mobile */}
         <div
           ref={mobileRootRef}
           data-composer-expanded={mobileExpanded ? true : undefined}
-          className={cn(
-            // No transition on max/min-height: animating the shell's layout box
-            // re-runs layout every frame, and the timeline scroller above resizes
-            // with it — each frame fires its ResizeObserver, re-pins to bottom,
-            // and forces a virtua re-measure (~10fps on low-end Android).
-            // Snap instead, same
-            // as the keyboard choreography.
-            "flex flex-col",
-            "max-h-[380px] min-h-0",
-            className
-          )}
+          className={cn("flex flex-col", "max-h-[380px] min-h-0", className)}
           style={mobileRootStyle}
           onFocusCapture={isMobile ? handleFocusCapture : undefined}
           onBlurCapture={isMobile ? handleBlurCapture : undefined}
@@ -1720,9 +1465,6 @@ export function MessageComposer({
           <p id={instructionsId} className="sr-only">
             {screenReaderInstructions}
           </p>
-          {/* One drag context around the tray and the editor: the tray keeps its
-            own position above the card and its chips still drag into the text.
-            Wrapping it renders no DOM node, so the layout is unchanged. */}
           <ComposerPillDndHost>
             {attachmentTray(isMobile && !mobileChromeOpen)}
 
@@ -1740,19 +1482,9 @@ export function MessageComposer({
                 data-composer-card
                 className={cn(
                   "relative rounded-[16px] border border-input flex flex-col flex-1 min-h-0",
-                  // Floating-composer shadow on the inline (non-expanded) card; the
-                  // expanded fullscreen sheet stays flat.
                   !mobileExpanded && COLLAPSED_COMPOSER_SHADOW,
-                  // Glass (translucent + backdrop-blur) lets the timeline show through
-                  // the floating composer, but backdrop-filter re-rasterizes the blurred
-                  // backdrop on every repaint — cheap on desktop, a frame-killer on
-                  // mobile over a long, image-heavy timeline while typing. Opaque on
-                  // mobile; keep the glass on desktop where the GPU absorbs it.
                   !mobileExpanded && !isMobile ? "bg-card/75 backdrop-blur-md" : "bg-card",
-                  // Compact padding when mobile-unfocused (single line), normal otherwise
                   isMobile && !mobileChromeOpen ? "px-3 py-2" : "p-3 gap-2",
-                  // The outer editor viewport stays the sole scroll owner on
-                  // mobile, including before the first drag.
                   isMobile && mobileChromeOpen && "[&_.tiptap]:max-h-none"
                 )}
                 onDragOver={onDragOverBesideText}
@@ -1760,9 +1492,6 @@ export function MessageComposer({
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button,a,input,textarea,[contenteditable],[role='button']"))
                     return
-                  // On mobile unfocused, focus the (still zero-height) editor now —
-                  // raising the keyboard — and expand the chrome together with the
-                  // keyboard's viewport resize, so the open is a single snap.
                   if (isMobile && !mobileChromeOpen) {
                     openMobileChromeWithKeyboard()
                     richEditorRef.current?.focus()
@@ -1772,9 +1501,6 @@ export function MessageComposer({
                 }}
               >
                 <PaneAttachTarget root={mobileRootRef} attach={attachDroppedFiles} />
-                {/* Drag handle: resize the open composer by its top edge. A
-                    pointer control only (no keyboard path) — the expand toggle
-                    in the action bar remains the accessible size control. */}
                 {isMobile && mobileChromeOpen && (
                   <div
                     data-testid="composer-resize-handle"
@@ -1807,8 +1533,6 @@ export function MessageComposer({
                         <span className="flex-1 min-w-0 truncate text-muted-foreground">
                           {previewText ? <EmojiText>{previewText}</EmojiText> : placeholder}
                         </span>
-                        {/* Focusing Send would open the chrome and unmount this row's
-                            button before mouseup, so the tap's click never fires. */}
                         <div className="pointer-events-auto" onMouseDown={(e) => e.preventDefault()}>
                           {sendButton}
                         </div>
@@ -1817,10 +1541,6 @@ export function MessageComposer({
                   </div>
                 )}
 
-                {/* Mobile-only table hint — the floating selection toolbar is
-               suppressed on mobile (it conflicts with the OS selection popup),
-               so without this banner there's no visible cue that the row /
-               column / delete controls live behind the Aa button. */}
                 {isMobile && mobileChromeOpen && isInTable && !formatOpen && (
                   <button
                     type="button"
@@ -1834,7 +1554,6 @@ export function MessageComposer({
                   </button>
                 )}
 
-                {/* Editor — always mounted to preserve state; hidden in preview mode */}
                 <div
                   ref={mobileEditorScrollRef}
                   data-testid="composer-editor-scroll"
@@ -1846,34 +1565,15 @@ export function MessageComposer({
                     isMobile && mobileChromeOpen && !mobileExpanded && mobileDragHeight === null && "max-h-[200px]"
                   )}
                 >
-                  {/* Desktop: the editor element keeps its own scroll cap, so the
-                      toolbars above it and the selection bubble stay outside any
-                      scroller. The flex chain slot → this wrapper → RichEditor's
-                      container → EditorContent → .tiptap lets that cap shrink
-                      with the card when a tall attachment tray squeezes it. */}
                   <div className={isMobile ? "h-full" : "flex min-h-0 flex-1 flex-col"}>{sharedEditor}</div>
                 </div>
 
-                {/* Bottom action bar — visible on desktop always, on mobile when focused or dictating.
-               onMouseDown preventDefault keeps editor focus on mobile so the virtual keyboard
-               stays open when tapping any button in this bar.
-
-               Subtlety: React synthetic events bubble through the *React component
-               tree*, not the DOM tree. Slots like `scheduledMessagesTrigger` host
-               Radix Popover/Dialog whose content is portaled into <body>, but
-               their synthetic events still bubble back here through the React
-               tree. A blanket `preventDefault` therefore cancels native focus on
-               inputs (date/time pickers, search inputs) inside those portals. The
-               DOM-subtree guard below limits the suppression to elements actually
-               living under this wrapper — buttons in our own action bar — and
-               leaves portaled content untouched. */}
                 {(!isMobile || mobileChromeOpen) && (
                   <div
                     ref={actionBarWrapperRef}
                     className="relative"
                     onMouseDown={(e) => {
                       if (!actionBarWrapperRef.current?.contains(e.target as Node)) return
-                      // Cancelling mousedown also cancels a drag, and a link here drags out as a pane.
                       if (!isMobile && e.target instanceof Element && e.target.closest("a[href]")) return
                       e.preventDefault()
                     }}
@@ -1908,9 +1608,6 @@ export function MessageComposer({
                           trailingContent={
                             <>
                               {micButton}
-                              {/* Drafts and Schedule are rows in the + menu on a phone; the
-                                pickers stay mounted (hidden) so their popovers and open
-                                bridges survive, the same way the desktop overflow keeps them. */}
                               {stashedDraftsTrigger && <div hidden>{stashedDraftsTrigger}</div>}
                               {scheduledMessagesTrigger && <div hidden>{scheduledMessagesTrigger}</div>}
                             </>

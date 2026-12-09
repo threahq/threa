@@ -16,7 +16,6 @@ const PAYLOAD: E2eRewrapNeededPayload = {
   rootStreamId: "stream_root",
 }
 
-/** Minimal Socket.io stand-in: registers handlers and lets the test emit to them. */
 function makeFakeSocket() {
   const handlers = new Map<string, Set<(payload: unknown) => void>>()
   return {

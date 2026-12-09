@@ -1,4 +1,5 @@
-import { __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
+import { useEffect, useState, type ComponentProps, type ReactElement } from "react"
+import { resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -45,12 +46,11 @@ import { panelIdsOf } from "@/lib/panel-tabs"
 import { resetAgentActivityStore } from "@/stores/agent-activity-store"
 import { UNREAD_MARKER_TOP_GAP_PX } from "@/hooks/use-scroll-to-message"
 import * as virtualizedScrollerModule from "@/components/timeline/virtualized-scroller"
+import { useFloatingComposerAnchor } from "@/components/composer/floating-composer-anchor"
 
 const WORKSPACE_ID = "ws_1"
 const CONVERSATION_ID = "conv_1"
 
-/** A stashed draft row on disk — what a `?stash=` deep link points at. */
-/** The conversation pane as the board's panel host mounts it: scoped to its own tab beside the board. */
 function BoardConversationPane({ workspaceId }: { workspaceId: string }) {
   const { layout } = usePanel()
   const panelId = panelIdsOf(layout).find(isConversationPanel)
@@ -130,11 +130,6 @@ function asCached(post: BoardPost): BoardViewPost {
   return { ...post, id: post.conversation.id, workspaceId: WORKSPACE_ID, _lastActivityMs: 0, _cachedAt: 0 }
 }
 
-/**
- * jsdom has no layout: give every element a scrollable box and a real scrollTop
- * so the panel's scroll wiring (which reads/writes exactly those three) is
- * observable. Restored per test.
- */
 function installScrollMetrics({ scrollHeight = 1000, clientHeight = 300 } = {}) {
   const tops = new WeakMap<HTMLElement, number>()
   const descriptors = {
@@ -161,28 +156,8 @@ function installScrollMetrics({ scrollHeight = 1000, clientHeight = 300 } = {}) 
   }
 }
 
-/**
- * Opt-in windowing for the scroller stub below, which otherwise renders every
- * row. Keys listed here are left out of the DOM and the stub reports the first
- * RENDERED index through a minimal `VirtualizerHandle` — the shape the panel
- * falls back to when a row it needs to place is outside the window. Off by
- * default: every other test wants real nodes for every row.
- */
 let hiddenRowKeys: string[] | null = null
 
-/**
- * A synthetic vertical layout for the panel's rows: every `[data-message-id]`
- * row is `rowHeight` tall, stacked in DOM order, inside a `viewportHeight`
- * scroller whose top edge is at y=0. jsdom returns an all-zero rect for
- * everything, which the timeline scroll engine reads as "already aligned" — so
- * without this, every landing assertion passes vacuously.
- *
- * Unlike `installScrollMetrics` this gives `getBoundingClientRect` real numbers,
- * which is what the refine loop in `useScrollToMessage` steers on. Landed
- * `scrollTop` then names the row the landing chose: with the defaults below,
- * `rowStartScrollTop`/`rowCenterScrollTop` give the top- and centre-aligned
- * positions for a row index; the tail is `rowHeight` times the row count.
- */
 function installRowLayout({ rowHeight = 400, viewportHeight = 300 } = {}) {
   const tops = new WeakMap<HTMLElement, number>()
   const descriptors = {
@@ -227,15 +202,34 @@ function installRowLayout({ rowHeight = 400, viewportHeight = 300 } = {}) {
   }
 }
 
-/** Landed `scrollTop` for `installRowLayout` row `index` pinned near the top —
- *  the unread-marker landing (`align: "start"`, `UNREAD_MARKER_TOP_GAP_PX`). */
 function rowStartScrollTop(index: number, { rowHeight = 400 } = {}) {
   return index * rowHeight - UNREAD_MARKER_TOP_GAP_PX
 }
 
-/** Landed `scrollTop` for row `index` centred in the viewport — a `?m=` link. */
 function rowCenterScrollTop(index: number, { rowHeight = 400, viewportHeight = 300 } = {}) {
   return index * rowHeight + rowHeight / 2 - viewportHeight / 2
+}
+
+let renderComposer: (
+  props: ComponentProps<typeof boardReplyComposerModule.BoardReplyComposer>
+) => ReactElement = () => <></>
+
+const slotClaim: { mounts: number; setHeld: (held: boolean) => void } = { mounts: 0, setHeld: () => {} }
+
+function SlotClaimant() {
+  const [held, setHeld] = useState(false)
+  slotClaim.setHeld = setHeld
+  const anchor = useFloatingComposerAnchor()
+  const claim = anchor?.claim
+  const release = anchor?.release
+  useEffect(() => {
+    slotClaim.mounts++
+  }, [])
+  useEffect(() => {
+    if (held) claim?.("mobile-composer")
+    else release?.("mobile-composer")
+  }, [held, claim, release])
+  return <div data-testid="slot-claimant" />
 }
 
 function scroller(): HTMLElement {
@@ -246,15 +240,11 @@ function scroller(): HTMLElement {
 
 function mountPanel(opts: {
   cached?: BoardViewPost | null
-  /** Per-conversation store rows, for a switch between two open conversations. */
   cachedById?: Record<string, BoardViewPost>
   getBoardPost?: () => Promise<BoardPost>
   getBoardMessages?: () => Promise<BoardPostMessage[]>
-  /** `?m=` deep-link target appended to the panel URL. */
   highlightMessageId?: string
-  /** `?stash=` drafts-explorer restore param appended to the panel URL. */
   stashParam?: string
-  /** Conversation the panel opens on (defaults to the shared fixture id). */
   conversationId?: string
 }) {
   const getBoardPost = vi.fn(opts.getBoardPost ?? (async () => makePost()))
@@ -273,8 +263,6 @@ function mountPanel(opts: {
     (opts.highlightMessageId ? `&m=${opts.highlightMessageId}` : "") +
     (opts.stashParam ? `&stash=${opts.stashParam}` : "")
   const startId = opts.conversationId ?? CONVERSATION_ID
-  // Captures the router's navigate so a test can switch the panel to another
-  // conversation in place (initialEntries only apply at mount).
   const nav: {
     openConversation: (id: string) => void
     openMessage: (messageId: string) => void
@@ -310,11 +298,7 @@ function mountPanel(opts: {
       </TooltipProvider>
     </QueryClientProvider>
   )
-  // A fresh element per render: re-rendering the SAME element object lets React
-  // bail out of the subtree, and the new store snapshot would never be read.
   const { rerender } = render(tree())
-  /** Push a new board-store snapshot (e.g. a `conversation:updated` membership
-   *  change) and re-render the mounted panel against it. */
   const setCached = (post: BoardViewPost) => {
     vi.spyOn(boardStoreModule, "useBoardPost").mockReturnValue(post as never)
     rerender(tree())
@@ -323,18 +307,10 @@ function mountPanel(opts: {
 }
 
 beforeEach(async () => {
-  // The panel seeds its backfill into IDB now, so a leaked conversation's rows
-  // would widen the next test's member set.
   hiddenRowKeys = null
   await db.conversationMessages.clear()
   await db.drafts.clear()
-  __resetConversationMessageSnapshots()
-  // `virtua` measures its viewport through a ResizeObserver, which jsdom's
-  // zero-height layout never fires, so the real scroller renders zero rows here.
-  // Swap it for a passthrough with the same DOM shape — same scroller element,
-  // same `contentRef` box, same row wrappers — so `useTimelineScroll`, the
-  // auto-read observer and every row assertion still run against real nodes.
-  // The windowing itself is verified in a browser spec.
+  resetConversationMessageSnapshots()
   vi.spyOn(virtualizedScrollerModule, "VirtualizedScroller").mockImplementation(
     ({
       items,
@@ -402,25 +378,14 @@ beforeEach(async () => {
       )
     }
   )
-  // Default composer stub: the real form (desktop always-open since the
-  // thread-semantics ruling) pulls auth/mention providers this harness doesn't
-  // mount. Tests that inspect composer props install their own spy.
-  vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation(() => (
-    <button type="button">Write a reply…</button>
-  ))
+  renderComposer = () => <button type="button">Write a reply…</button>
+  vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => renderComposer(props))
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspacePersonas").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceBots").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceMetadata").mockReturnValue(undefined as never)
-  // The panel holds its first paint until read state is decidable for every
-  // stream it spans (the reveal gate). In production the workspace unread
-  // bootstrap is already in IDB before the panel can mount (CoordinatedLoading
-  // gates the app on `idbUnreadState !== undefined`), so the harness seeds the
-  // same baseline: the conversation's stream, fully read. Per-STREAM decidability
-  // is not guaranteed by that gate — see the "reveals anyway" test above. Tests
-  // about the divider install their own frontier over this (installReadState).
   vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue({
     workspaceId: WORKSPACE_ID,
     readMessageIds: {},
@@ -428,12 +393,9 @@ beforeEach(async () => {
     _cachedAt: 0,
   } as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreamReadStates").mockReturnValue([] as never)
-  // The panel resolves its host stream type from the synced IDB row.
   vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue({ id: "stream_1", type: "channel" } as never)
   vi.spyOn(useWorkspacesModule, "useWorkspaceUserId").mockReturnValue("usr_me")
   vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_usr_me" } as ReturnType<typeof authModule.useUser>)
-  // BoardCard hosts the inline branch composer, whose queue hook needs the
-  // pending-messages provider — stub the hook so the harness stays lean.
   vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
     queueDraftMessage: vi.fn().mockResolvedValue({ clientId: "client_1" }),
     currentUserId: "usr_me",
@@ -444,7 +406,6 @@ beforeEach(async () => {
     toggleReaction: vi.fn(),
     toggleByEmoji: vi.fn(),
   } as unknown as ReturnType<typeof messageReactionsModule.useMessageReactions>)
-  // The panel declares its conversation's streams to the SyncEngine (own slot).
   vi.spyOn(syncEngineModule, "useSyncEngine").mockReturnValue({
     setBoardStreamIds: vi.fn(),
     setPanelStreamIds: vi.fn(),
@@ -460,13 +421,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// 43 cases, each mounting the real panel tree (INV-39) with IDB seeding and a
-// user-event session. In isolation the file is comfortably inside the 5s
-// default and passes repeatedly; in a full-suite run on a loaded machine
-// individual cases starve past it — a different one each time, which is
-// contention, not a hang. This raise reduces that but does not eliminate it, so
-// a failure here still deserves a look rather than a re-run. Every assertion is
-// unchanged.
 vi.setConfig({ testTimeout: 20_000 })
 
 describe("ConversationPanel", () => {
@@ -477,9 +431,6 @@ describe("ConversationPanel", () => {
   })
 
   it("holds the column at the skeleton until read state is decidable (one reveal, not three)", async () => {
-    // The workspace unread bootstrap hasn't landed: the divider can't be placed
-    // yet, so painting rows now would show them once and then re-paint with the
-    // marker. Nothing from the conversation renders until it resolves.
     vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue(undefined as never)
     mountPanel({ cached: asCached(makePost()) })
 
@@ -487,16 +438,59 @@ describe("ConversationPanel", () => {
     expect(screen.queryByText("Opening message body.")).toBeNull()
   })
 
+  it("should reveal the rows without a divider when a spanned thread leg's read state can never resolve", async () => {
+    vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue({
+      workspaceId: WORKSPACE_ID,
+      readMessageIds: {},
+      unreadCounts: {},
+      _cachedAt: 0,
+    } as never)
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamReadStates").mockReturnValue([] as never)
+    mountPanel({ cached: asCached(makePost()) })
+
+    await waitFor(() => expect(document.querySelector(".animate-pulse")).toBeTruthy())
+    expect(await screen.findByText("Opening message body.", undefined, { timeout: 5000 })).toBeTruthy()
+  })
+
+  it("should give the reply composer the thread when a thread-anchored conversation has no replies yet", async () => {
+    let lastActiveStreamId: string | null | undefined
+    renderComposer = (props) => {
+      lastActiveStreamId = props.lastActiveStreamId
+      return <></>
+    }
+    const post = makePost()
+    post.conversation = { ...post.conversation, streamId: "stream_thread", messageIds: ["msg_1"] }
+    post.openingMessage = makeMessage({ id: "msg_1", streamId: "stream_1" })
+    post.recentMessages = []
+    post.totalReplies = 0
+    mountPanel({ cached: asCached(post), getBoardMessages: async () => [] })
+
+    await screen.findByText("Opening message body.")
+    expect(lastActiveStreamId).toBe("stream_thread")
+  })
+
+  it("should keep the reply composer mounted when a mobile composer takes the floating slot", async () => {
+    slotClaim.mounts = 0
+    renderComposer = () => <SlotClaimant />
+    mountPanel({ cached: asCached(makePost()) })
+    await screen.findByText("Opening message body.")
+
+    act(() => slotClaim.setHeld(true))
+
+    const claimant = await screen.findByTestId("slot-claimant")
+    expect({ hidden: claimant.closest("div.hidden") !== null, mounts: slotClaim.mounts }).toEqual({
+      hidden: true,
+      mounts: 1,
+    })
+  })
+
   it("opens the reply composer for a ?stash= deep link whose row belongs to its reply scope", async () => {
-    // The drafts explorer deep-links a stashed board reply to the panel; the
-    // collapsed resting affordance mounts no composer, so the panel itself must
-    // open the form for the stash restore to have a consumer.
     await seedStashRow("draft_owned", boardReplyDraftKey(CONVERSATION_ID))
     let captured: number | undefined
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       captured = props.openReplySignal
       return <></>
-    })
+    }
     mountPanel({ cached: asCached(makePost()), stashParam: "draft_owned" })
     await screen.findByText("Opening message body.")
     await waitFor(() => expect(captured).toBe(1))
@@ -513,7 +507,6 @@ describe("ConversationPanel", () => {
 
   it("shares a conversation row with a conversation-aware pointer (conversationId in the handoff)", async () => {
     const user = userEvent.setup()
-    // Give the share picker one selectable target channel.
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
       { id: "stream_target", type: "channel", slug: "general", displayName: null, visibility: "public" },
     ] as never)
@@ -526,7 +519,6 @@ describe("ConversationPanel", () => {
     await user.click(firstRowMenu)
     await user.click(await screen.findByText("Share message"))
 
-    // The cross-stream picker opens; selecting a target queues the share.
     await user.click(await screen.findByText("#general"))
 
     expect(queueSpy).toHaveBeenCalledWith(
@@ -544,19 +536,11 @@ describe("ConversationPanel", () => {
       },
     })
     expect(await screen.findByText("Couldn't open this conversation")).toBeTruthy()
-    // `notFound` is terminal with `post` null, so a readiness signal keyed only on
-    // `post` latches the phase at "skeleton" and shimmers the header forever above
-    // a state that has already resolved. The skeleton only appears once
-    // SKELETON_DELAY_MS has elapsed, so the assertion has to outlive that timer to
-    // mean anything.
     await new Promise((resolve) => setTimeout(resolve, SKELETON_DELAY_MS + 150))
     expect(document.querySelectorAll(".animate-pulse").length).toBe(0)
   })
 
   it("lets the author edit their own row in place, swapping the body for the editor", async () => {
-    // The shared row hosts the timeline's MessageEditForm; stub the real
-    // tiptap editor to a textarea (name = ariaLabel) so we assert the wiring,
-    // not the editor internals.
     spyOnExport(editorModule, "RichEditor").mockReturnValue((({
       ariaLabel,
       placeholder,
@@ -580,7 +564,6 @@ describe("ConversationPanel", () => {
     await user.click(firstRowMenu)
     await user.click(await screen.findByText("Edit message"))
 
-    // The inline editor takes over the row; the rendered body is gone.
     expect(screen.getByRole("textbox", { name: "Edit message" })).toBeTruthy()
     expect(screen.queryByText("Opening message body.")).toBeNull()
   })
@@ -599,17 +582,10 @@ describe("ConversationPanel", () => {
     await user.click(firstRowMenu)
     await user.click(await screen.findByText("Delete message"))
 
-    // The owner-only action opens the same confirm dialog as clear-to-empty.
     await user.click(await screen.findByRole("button", { name: "Delete" }))
     await waitFor(() => expect(deleteMessage).toHaveBeenCalledWith(WORKSPACE_ID, "msg_1"))
   })
 
-  /**
-   * The panel's read state comes from the workspace caches (INV-62: read state
-   * lives in stream_read_state, never on membership) — seed a frontier row and
-   * the unread singleton so `deriveRowState` resolves for real. `frontier` is a
-   * live box so a test can flip rows to read mid-session (what auto-read does).
-   */
   function installReadState(initial: { lastReadAt: string | null }) {
     const box = { lastReadAt: initial.lastReadAt }
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreamReadStates").mockImplementation((() => [
@@ -632,9 +608,6 @@ describe("ConversationPanel", () => {
     return box
   }
 
-  /** Two rows from another author, an hour apart, so a frontier can split them.
-   *  The backfill returns the same rows, so the server path can't quietly
-   *  replace the unread reply with the default own-authored fixture. */
   function unreadFixture() {
     const reply = makeMessage({
       id: "msg_2",
@@ -663,12 +636,6 @@ describe("ConversationPanel", () => {
     return post
   }
 
-  /**
-   * True adjacency, not just ordering: the divider must follow `afterMessageId`
-   * and precede `messageId`. Asserting only "the divider comes before the row"
-   * passes for a divider misplaced any number of rows earlier, which is the
-   * failure this helper exists to catch.
-   */
   function dividerIsRightBefore(messageId: string, afterMessageId: string | null) {
     const divider = screen.getByText("New")
     const row = document.querySelector(`[data-message-id="${messageId}"]`)
@@ -688,7 +655,6 @@ describe("ConversationPanel", () => {
       mountPanel(unreadFixture())
       await screen.findByText("Reply two body.")
 
-      // msg_2 (row 1) pinned near the top, not the tail (scrollTop 800).
       await waitFor(() => expect(scroller().scrollTop).toBe(rowStartScrollTop(1)))
       expect(dividerIsRightBefore("msg_2", "msg_1")).toBe(true)
     } finally {
@@ -700,14 +666,10 @@ describe("ConversationPanel", () => {
     installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
     const restore = installRowLayout()
     try {
-      // Deep link to the READ row while msg_2 is the marker: only one of the two
-      // can own the viewport, and the explicit link is the user's intent.
       mountPanel({ ...unreadFixture(), highlightMessageId: "msg_1" })
       await screen.findByText("Reply two body.")
 
-      // msg_1 (row 0) centred; the marker's own landing (scrollTop 344) lost.
       await waitFor(() => expect(scroller().scrollTop).toBe(rowCenterScrollTop(0)))
-      // The divider still draws — the marker is a landmark, not a scroll claim.
       expect(dividerIsRightBefore("msg_2", "msg_1")).toBe(true)
     } finally {
       restore()
@@ -723,10 +685,6 @@ describe("ConversationPanel", () => {
       await screen.findByText("Reply two body.")
       await waitFor(() => expect(scroller().scrollTop).toBe(rowStartScrollTop(1)))
 
-      // The reader scrolls past the marker row, which puts it above the viewport.
-      // `pointerDown` first: without a real gesture the landing's refine loop
-      // keeps re-pinning row 1 on its own for MAX_MS, and the banner-click
-      // assertion below would hold whether or not the click did anything.
       const el = scroller()
       await new Promise((r) => setTimeout(r, 200))
       act(() => fireEvent.pointerDown(el))
@@ -746,10 +704,6 @@ describe("ConversationPanel", () => {
   })
 
   it("re-scrolls to the marker when the panel returns to a conversation it already opened at", async () => {
-    // The body is not keyed on the conversation, so a switch away and back keeps
-    // the same mount: the one-shot must reset per conversation, or the revisit
-    // re-latches the same message id, matches the stale ref, and scrolls nowhere
-    // at all (skipInitialScroll suppresses the tail scroll too).
     installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
     const restore = installRowLayout()
     try {
@@ -759,8 +713,6 @@ describe("ConversationPanel", () => {
         id: "msg_9",
         authorId: "usr_other",
         contentMarkdown: "Second conversation opener.",
-        // Below the frontier: B is fully read, so its marker is null and the
-        // one-shot effect early-returns without ever touching the ref.
         createdAt: "2026-06-22T11:00:00.000Z",
       })
       second.recentMessages = []
@@ -791,9 +743,6 @@ describe("ConversationPanel", () => {
   })
 
   it("keeps the divider in place when auto-read marks the rows read (R6)", async () => {
-    // The regression the whole chunk exists to avoid: auto-read starts clearing
-    // the live unread the moment the panel paints. A marker latched anywhere but
-    // in render would move to the tail or vanish on that commit.
     const frontier = installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
     const restore = installScrollMetrics()
     try {
@@ -801,7 +750,6 @@ describe("ConversationPanel", () => {
       await screen.findByText("Reply two body.")
       expect(dividerIsRightBefore("msg_2", "msg_1")).toBe(true)
 
-      // Everything is read now; force a re-render through an unrelated signal.
       frontier.lastReadAt = "2026-06-22T23:00:00.000Z"
       act(() => requestConversationReplyOpen(WORKSPACE_ID, CONVERSATION_ID))
 
@@ -812,12 +760,44 @@ describe("ConversationPanel", () => {
     }
   })
 
+  it("should land a new ?m= in the same conversation after the reader has scrolled", async () => {
+    installReadState({ lastReadAt: "2026-06-22T11:30:00.000Z" })
+    const restore = installRowLayout()
+    try {
+      const { nav } = mountPanel(unreadFixture())
+      await screen.findByText("Reply two body.")
+      await waitFor(() => expect(scroller().scrollTop).toBe(rowStartScrollTop(1)))
+
+      const el = scroller()
+      await new Promise((r) => setTimeout(r, 200))
+      act(() => fireEvent.pointerDown(el))
+      el.scrollTop = 600
+      act(() => fireEvent.scroll(el))
+
+      act(() => nav.workIn(`conv:${CONVERSATION_ID}`))
+      act(() => nav.openMessage("msg_1"))
+      await waitFor(() => expect(el.scrollTop).toBe(rowCenterScrollTop(0)))
+    } finally {
+      restore()
+    }
+  })
+
+  it("should lift the settle mask when ?m= names a message outside the conversation", async () => {
+    const restore = installRowLayout()
+    try {
+      mountPanel({ cached: asCached(makePost()), highlightMessageId: "msg_elsewhere" })
+      await screen.findByText("Reply two body.")
+
+      await waitFor(() => expect(screen.queryByTestId("settle-mask")).toBeNull(), { timeout: 3000 })
+    } finally {
+      restore()
+    }
+  })
+
   it("keeps the deep-linked row when the backfill lands", async () => {
     const restore = installRowLayout()
     try {
       const post = makePost()
-      // Rail is short of the server's count → the panel backfills, growing the
-      // row list after first paint.
       post.conversation.messageIds = ["msg_1", "msg_2", "msg_3", "msg_4"]
       post.totalReplies = 3
       mountPanel({
@@ -831,8 +811,6 @@ describe("ConversationPanel", () => {
       })
       await screen.findByText("Backfilled reply four.")
 
-      // msg_2 (row 1) stays centred; the three rows the backfill appended below
-      // it must not drag the viewport to the new tail (scrollTop 1600).
       await waitFor(() => expect(scroller().scrollTop).toBe(rowCenterScrollTop(1)))
     } finally {
       restore()
@@ -840,8 +818,6 @@ describe("ConversationPanel", () => {
   })
 })
 
-/** A non-message event on the conversation's stream, seeded into IDB so the panel
- *  reads it off the same rail the board card does. */
 function cachedStreamEvent(eventType: EventType, seconds: number, payload: Record<string, unknown>): CachedEvent {
   return {
     id: `${eventType}_${seconds}`,
@@ -899,10 +875,10 @@ describe("ConversationPanel event rows", () => {
     const socket = { on: () => socket, off: () => socket, emit: () => socket } as unknown as Socket
     vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
     let openReplySignal: number | undefined
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       openReplySignal = props.openReplySignal
       return <div data-testid="panel-composer" />
-    })
+    }
     await db.events.bulkPut([
       cachedStreamEvent("agent_session:started", 30, {
         sessionId: "sess_run",
@@ -919,8 +895,6 @@ describe("ConversationPanel event rows", () => {
   })
 })
 
-/** A `message_created` row on the conversation's stream, seeded into IDB so the
- *  panel reads it off the same rail the board card does. */
 function cachedMessageEvent(messageId: string, contentMarkdown: string, seconds: number, deletedAt?: string) {
   const event = cachedStreamEvent("message_created", seconds, { messageId, contentMarkdown, reactions: {}, deletedAt })
   return { ...event, id: `evt_${messageId}`, actorId: "usr_me", actorType: "user" as const }
@@ -937,11 +911,6 @@ function postWithDeletedReply(): BoardPost {
   return post
 }
 
-/**
- * The call count once it stops moving: polls until two consecutive reads agree,
- * so "no further fetch" is decided by the query actually going idle rather than
- * by a fixed sleep.
- */
 async function stableCallCount(spy: { mock: { calls: unknown[] } }): Promise<number> {
   let last = -1
   let repeats = 0
@@ -965,8 +934,6 @@ describe("ConversationPanel backfill merge", () => {
   })
 
   it("renders every member, whichever cache holds its body", async () => {
-    // Membership comes from the conversation; bodies come from whichever layer has
-    // them. msg_3 rides the rail, msg_2 and msg_9 come off the backfill.
     const post = makePost()
     post.conversation.messageIds = ["msg_1", "msg_2", "msg_3", "msg_9"]
     post.totalReplies = 3
@@ -988,8 +955,6 @@ describe("ConversationPanel backfill merge", () => {
   })
 
   it("never renders a backfilled row the membership doesn't list", async () => {
-    // Membership is the rendering authority: a fetched snapshot supplies bodies,
-    // never members, so a row the conversation no longer lists stays invisible.
     const post = makePost()
     post.conversation.messageIds = ["msg_1", "msg_2", "msg_3"]
     post.totalReplies = 2
@@ -1014,9 +979,6 @@ describe("ConversationPanel backfill merge", () => {
   })
 
   it("a response that predates a re-file cannot resurrect the moved row, and does not loop", async () => {
-    // The race: the fetch left the server BEFORE `msg_9` was re-filed elsewhere,
-    // so its rows name a non-member. It must not render, and because
-    // `hasUnknownMembers` reads membership (all local) there is no refetch loop.
     const post = makePost()
     post.conversation.messageIds = ["msg_1", "msg_2"]
     post.totalReplies = 1
@@ -1046,9 +1008,6 @@ describe("ConversationPanel deleted messages", () => {
   })
 
   it("shows a tombstone, not the pre-deletion body, when the conversation is backfilled from the server", async () => {
-    // No rail rows: the panel takes the server backfill path. The body is included
-    // on the wire row deliberately — the panel must render the tombstone off
-    // `deletedAt` alone, not trust the payload to be blank.
     const post = postWithDeletedReply()
     mountPanel({
       cached: asCached({ ...post, totalReplies: 2 }),
@@ -1083,8 +1042,6 @@ describe("ConversationPanel settling mark", () => {
   }
 
   it("marks a settling row and leaves its settled neighbour untouched", async () => {
-    // msg_1 provisional, msg_2 settled — one panel mount proves both directions
-    // and that the mark rides the row, not the surface.
     mountPanel({ cached: settlingPost(["msg_1"]) })
     await screen.findByText("Opening message body.")
     await screen.findByText("Reply two body.")
@@ -1110,10 +1067,6 @@ describe("backfill invalidation — mounted panel", () => {
     makeMessage({ id: "msg_1" }),
     makeMessage({ id: "msg_2", contentMarkdown: "Reply two body." }),
   ]
-  /** The mount-time fetch and the cold-start invalidation it answers both settle
-   *  before the assertions below, which are about what the MEMBERSHIP CHANGE adds:
-   *  wait until the response has landed in the store (the gate's "locally present"
-   *  condition), then let any in-flight refetch drain. */
   async function settledCallCount(spy: ReturnType<typeof vi.fn>): Promise<number> {
     await waitFor(async () =>
       expect((await db.conversationMessages.toArray()).map((row) => row.messageId).sort()).toEqual(["msg_1", "msg_2"])
@@ -1135,7 +1088,6 @@ describe("backfill invalidation — mounted panel", () => {
 })
 
 describe("ConversationPanel — archived is read-only (INV-62)", () => {
-  /** Per-id stream rows, so the anchor and its root can differ. */
   function seedStreams(rows: Record<string, Record<string, unknown>>) {
     vi.spyOn(streamStoreModule, "useStreamFromStore").mockImplementation(((
       workspaceId: string | undefined,
@@ -1147,10 +1099,9 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
     ) => select(Object.entries(rows).map(([id, row]) => ({ id, ...row })))) as never)
   }
 
-  /** Captures the docked composer's gating props without mounting the editor. */
   function captureComposer() {
     const captured: { disabled?: boolean; disabledReason?: string } = {}
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       captured.disabled = props.disabled
       captured.disabledReason = props.disabledReason
       return props.disabled && props.disabledReason ? (
@@ -1158,7 +1109,7 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
       ) : (
         <div data-testid="composer-form" />
       )
-    })
+    }
     return captured
   }
 
@@ -1179,8 +1130,6 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
   })
 
   it("seals from the post's verdict when the anchor stream row is absent entirely", async () => {
-    // Cold load with no resolvable chain: an absent anchor means "unknown", so
-    // the post's effective-root verdict still applies.
     seedStreams({})
     const captured = captureComposer()
     mountPanel({ cached: asCached({ ...makePost(), rootArchived: true }) })

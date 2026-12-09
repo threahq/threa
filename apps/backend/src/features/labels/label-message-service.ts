@@ -21,13 +21,6 @@ interface LabelMessageServiceDeps {
   botChannelService: BotChannelService
 }
 
-/**
- * Reads the messages an actor has filed under a label, hydrated for the label
- * landing page's Messages section. Labeled messages span streams, so each row
- * carries its own `streamId` (to render context + open in place). The read is
- * re-gated on stream access: a message the actor can no longer reach is dropped,
- * even though their owner-scoped assignment row still exists.
- */
 export class LabelMessageService {
   private readonly pool: Pool
   private readonly botChannelService: BotChannelService
@@ -48,13 +41,9 @@ export class LabelMessageService {
     if (messageIds.length === 0) return []
 
     const byId = await MessageRepository.findByIds(this.pool, workspaceId, messageIds)
-    // Preserve the newest-stowed-first order of the assignments; drop ids that
-    // resolved to nothing and messages deleted after they were labeled.
     const ordered = messageIds.map((id) => byId.get(id)).filter((m): m is Message => Boolean(m) && !m!.deletedAt)
     if (ordered.length === 0) return []
 
-    // Re-check reachability: access can change after labeling, and a message
-    // inherits its stream's access (thread→root resolves in the shared helper).
     const streamIds = [...new Set(ordered.map((m) => m.streamId))]
     const accessible = await this.accessibleStreamIds(workspaceId, actor, streamIds)
     const visible = ordered.filter((m) => accessible.has(m.streamId))
@@ -67,8 +56,6 @@ export class LabelMessageService {
     ])
 
     const summariesByMessage = await hydrateAttachmentSummaries(this.pool, workspaceId, attachmentsByMessage)
-    // Labeled rows span streams, so the resolver buckets them by their own roots
-    // — a memo readable from one row's room may not be from another's.
     const memoEmbedsByMessage = await resolveMemoEmbedSummariesForMessages(this.pool, workspaceId, visible)
     return visible.map((message) => {
       const attachments = summariesByMessage.get(message.id) ?? []
@@ -92,7 +79,6 @@ export class LabelMessageService {
   }
 }
 
-/** Project a hydrated message down to the label-view rendering shape. */
 function toLabeledMessage(
   message: Message,
   attachments: AttachmentSummary[],

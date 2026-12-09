@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Codex Cloud quick test pass: unit tests only, excluding DB/browser/intent-heavy suites.
-# Runs backend unit tests from src/ and excludes agent/intent paths.
 
 cd "$(dirname "$0")/.."
 

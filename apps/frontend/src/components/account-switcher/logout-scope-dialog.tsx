@@ -16,21 +16,9 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
 
-// Search-param sentinel that opens the dialog. Exported so the sidebar (and
-// any other "log out" surface) sets the same key — drifting strings would
-// silently leave the confirm dialog closed and skip the multi-account check.
 export const LOGOUT_CONFIRM_PARAM = "logout-confirm"
 const LOGOUT_CONFIRM_COVER = [LOGOUT_CONFIRM_PARAM] as const
 
-/**
- * The "Log out" action every surface uses. Single-account: full logout is
- * unambiguous. Multi-account: defer to `LogoutScopeDialog` (which the surface
- * must mount) so the user picks current-only vs all. The accounts query is the
- * same one the switcher uses, so a cached value usually answers instantly; a
- * cold call still costs one request. Network failure falls back to the
- * all-accounts path — refusing to log out because we couldn't count accounts
- * is the worse failure mode.
- */
 export function useLogout(): () => Promise<void> {
   const queryClient = useQueryClient()
   const [, setSearchParams] = useSearchParams()
@@ -55,23 +43,11 @@ export function useLogout(): () => Promise<void> {
         )
         return
       }
-    } catch {
-      // Fall through to all-accounts logout.
-    }
+    } catch {}
     logout()
   }, [queryClient, setSearchParams, logout])
 }
 
-/**
- * Confirm dialog shown when the user clicks "Log out" with more than one
- * account signed in on this browser. Lets them pick between signing out of
- * just the active account (the parked alt is promoted in its place, no full
- * logout) or every account on this browser (the existing scope=all behavior).
- *
- * Mounted globally alongside `AccountSwitcherDialog`. Opens via the
- * `?logout-confirm` search param so the sidebar menu can defer the decision
- * to the dialog without owning any state itself.
- */
 export function LogoutScopeDialog() {
   const [searchParams] = useSearchParams()
   const close = useCoverClose(LOGOUT_CONFIRM_COVER)
@@ -79,8 +55,6 @@ export function LogoutScopeDialog() {
   const isOpen = searchParams.get(LOGOUT_CONFIRM_PARAM) !== null
   const { logout, user } = useAuth()
 
-  // Mirror AccountSwitcherDialog: defer until after hydration so the
-  // ResponsiveDialog doesn't briefly mount on the server-shaped tree.
   useEffect(() => {
     setMounted(true)
   }, [])
@@ -95,9 +69,6 @@ export function LogoutScopeDialog() {
 
   const liveAccounts = data?.accounts.filter((a) => a.state !== "stale") ?? []
   const otherCount = Math.max(0, liveAccounts.length - 1)
-  // Name first then email mirrors AccountRow (name as title, email as
-  // subtitle). Showing an email as the primary label is identifying but
-  // less friendly, and long emails overflow narrow drawers.
   const activeLabel = user?.name || user?.email || "this account"
 
   return (

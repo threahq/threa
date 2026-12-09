@@ -1,12 +1,5 @@
 import { useSyncExternalStore } from "react"
 
-// Whether touch input is AVAILABLE on this device — not whether it is the
-// primary pointer. Touch gestures (long-press, swipe, pull-to-refresh) are
-// enabled additively whenever a finger *could* be used: a finger then fires the
-// gesture, a mouse simply never emits touch events, so enabling them on a
-// hybrid (touchscreen laptop) costs nothing and strands no one. Keying gesture
-// enablement on the *primary* pointer instead would exclude hybrids — that
-// exclusion was the dead zone this fixes.
 const anyCoarseQuery = "(any-pointer: coarse)"
 
 const anyCoarseMql =

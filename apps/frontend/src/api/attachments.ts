@@ -21,7 +21,6 @@ export interface AttachmentSearchItem extends Attachment {
   uploaderSlug: string | null
   uploaderName: string | null
   referenceCount: number
-  /** The first block of the doc embedding a doc-bound file; null for a message's file. */
   docBlockId: string | null
 }
 
@@ -51,14 +50,6 @@ export function resetAttachmentUrlCache(): void {
   resolvedDownloadUrlCache.clear()
 }
 
-/**
- * Deterministic, cookie-authenticated URL for an attachment's bytes. Stable
- * across sessions — unlike presigned URLs from `getDownloadUrl`, whose fresh
- * signature changes the cache key — so the browser HTTP cache serves warm
- * opens with zero presign round trips and zero media bytes. Synchronous: safe
- * to use directly as an `<img src>` in render. The backend serves ready
- * variants with long-lived immutable caching.
- */
 export function attachmentContentUrl(
   workspaceId: string,
   attachmentId: string,
@@ -101,11 +92,6 @@ function attachmentUrl(workspaceId: string, attachmentId: string, action: string
 }
 
 export const attachmentsApi = {
-  /**
-   * Reserve an attachment id BEFORE its bytes exist. The id is immediately
-   * bindable to a message (send-while-uploading); the upload manager streams
-   * the bytes to the returned content URL afterwards.
-   */
   reserve(
     workspaceId: string,
     input: AttachmentReservationInput,
@@ -118,11 +104,6 @@ export const attachmentsApi = {
     )
   },
 
-  /**
-   * Presign parts of a multipart reservation. `uploaded` lists every part
-   * storage already holds, not only the requested ones; an empty request just
-   * asks for that list. Resolves `{ status, body }` like `xhrUpload`.
-   */
   signUploadParts(
     workspaceId: string,
     attachmentId: string,
@@ -136,10 +117,6 @@ export const attachmentsApi = {
     })
   },
 
-  /**
-   * Assemble the uploaded parts; answers like the single-request content
-   * upload, or 409 `parts_missing` with `missingPartNumbers`.
-   */
   completeMultipartUpload(
     workspaceId: string,
     attachmentId: string,
@@ -148,10 +125,6 @@ export const attachmentsApi = {
     return xhrPostJson({ url: attachmentUrl(workspaceId, attachmentId, "complete"), body: {}, signal: options?.signal })
   },
 
-  /**
-   * Report a terminal upload failure for a reserved attachment so viewers of
-   * a message that already bound it stop seeing "Uploading…". Idempotent.
-   */
   reportUploadFailure(workspaceId: string, attachmentId: string, errorMessage?: string): Promise<void> {
     return api.post(
       `/api/workspaces/${workspaceId}/attachments/${attachmentId}/upload-failure`,
@@ -159,15 +132,9 @@ export const attachmentsApi = {
     )
   },
 
-  /**
-   * Upload a file at workspace level; streamId is set when attached to a message.
-   */
   async upload(workspaceId: string, file: File, options?: { e2e?: boolean }): Promise<Attachment> {
     const formData = new FormData()
     formData.append("file", file)
-    // E2E: `file` is already client-side ciphertext. The flag tells the server
-    // to store it opaquely — skip scanning/processing and keep no real
-    // filename/mime (the real metadata rides in the message's attachmentRefs).
     if (options?.e2e) formData.append("e2e", "true")
 
     const body = await requestMultipart<{ attachment?: Attachment }>(
@@ -181,11 +148,6 @@ export const attachmentsApi = {
     return body.attachment
   },
 
-  /**
-   * Get a presigned download URL for an attachment.
-   * URL is valid for 15 minutes. `fresh` signs a new one even when a cached URL has time left, for a
-   * consumer whose cached URL already stopped working.
-   */
   async getDownloadUrl(
     workspaceId: string,
     attachmentId: string,
@@ -226,34 +188,18 @@ export const attachmentsApi = {
     return request
   },
 
-  /**
-   * Delete an unattached file.
-   * Attached files cannot be deleted.
-   */
   delete(workspaceId: string, attachmentId: string): Promise<void> {
     return api.delete(`/api/workspaces/${workspaceId}/attachments/${attachmentId}`)
   },
 
-  /**
-   * Search attachments for the explorer modal. Server-side gates results to
-   * streams the caller can read, expands threads into their root scope when
-   * `streamIds` is set, and applies category/date/free-text filters with
-   * keyset cursor pagination.
-   */
   search(workspaceId: string, body: AttachmentSearchRequest): Promise<AttachmentSearchResponse> {
     return api.post<AttachmentSearchResponse>(`/api/workspaces/${workspaceId}/attachments/search`, body)
   },
 
-  /**
-   * Fetch the full extracted text for an attachment. Used by the explorer
-   * preview pane when the user expands the truncated summary or copies the
-   * full content.
-   */
   getExtraction(workspaceId: string, attachmentId: string): Promise<AttachmentExtractionContent> {
     return api.get<AttachmentExtractionContent>(`/api/workspaces/${workspaceId}/attachments/${attachmentId}/extraction`)
   },
 
-  /** Asks for the video's scrub storyboard; the first ask queues its generation. */
   ensureStoryboard(workspaceId: string, attachmentId: string): Promise<VideoStoryboard> {
     return api.post<VideoStoryboard>(`/api/workspaces/${workspaceId}/attachments/${attachmentId}/storyboard`)
   },

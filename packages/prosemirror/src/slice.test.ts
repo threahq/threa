@@ -5,8 +5,6 @@ import { isEmptySlice, isRangeValid, sliceContent } from "./slice"
 
 const mention: JSONContent = { type: "mention", attrs: { id: "usr_1", slug: "alice", mentionType: "user" } }
 
-// Positions: paragraph one spans 0–13 ("Hello " at 1–6, "world" at 7–11),
-// paragraph two spans 13–18 ("a" at 14, the mention at 15, "b" at 16).
 const doc: JSONContent = {
   type: "doc",
   content: [

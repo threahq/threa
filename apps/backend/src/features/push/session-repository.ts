@@ -65,10 +65,6 @@ export const UserSessionRepository = {
     return mapRowToSession(result.rows[0])
   },
 
-  /**
-   * Batch upsert sessions in a single SQL statement (INV-56).
-   * All entries in a batch share the same focused/interacted state (same browser tab).
-   */
   async upsertBatch(
     db: Querier,
     entries: Array<{ workspaceId: string; userId: string; deviceKey: string }>,
@@ -108,18 +104,11 @@ export const UserSessionRepository = {
     return result.rows.map(mapRowToSession)
   },
 
-  /**
-   * Return which of the given device keys have had any session activity within
-   * the given window across ALL workspaces. Auth sessions are global (single
-   * cookie), so a device active in workspace A proves the auth is still valid
-   * for workspace B. Cross-workspace by design (INV-8 infra exception, same
-   * rationale as cleanupStale).
-   */
   async getRecentDeviceKeys(db: Querier, deviceKeys: string[], windowMs: number): Promise<Set<string>> {
     if (deviceKeys.length === 0) return new Set()
     const result = await db.query<{ device_key: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- the device key is a user-agent hash, so liveness counts the browser's activity in every workspace
       sql`
+      -- threa:cross-workspace user_sessions -- the device key is a user-agent hash, so liveness counts the browser's activity in every workspace
       SELECT DISTINCT device_key FROM user_sessions
       WHERE device_key = ANY(${deviceKeys})
         AND last_active_at > now() - (${windowMs}::text || ' milliseconds')::interval
@@ -130,8 +119,8 @@ export const UserSessionRepository = {
 
   async cleanupStale(db: Querier, olderThanMs: number): Promise<number> {
     const result = await db.query(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- retention sweep across every workspace
       sql`
+      -- threa:cross-workspace user_sessions -- retention sweep across every workspace
       DELETE FROM user_sessions
       WHERE last_active_at < now() - (${olderThanMs}::text || ' milliseconds')::interval
     `

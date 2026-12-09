@@ -1,9 +1,3 @@
-/**
- * The researcher reads a thread reply together with the post that opened its thread, and searches the room the
- * question was asked in on top of the workspace. It runs the real `WorkspaceAgent.search` against the test schema;
- * only the planner model and the embedding model are stubbed.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { StreamTypes, Visibilities } from "@threahq/types"
@@ -93,9 +87,6 @@ describe("WorkspaceAgent thread and room context", () => {
       await StreamMemberRepository.insert(pool, ws, id, member)
     }
 
-    // The busy notes and the reply match the query on keywords and embedding, so those five fill the workspace-wide
-    // limit; the room's messages match on embedding alone and rank below them. The room's earlier messages sit
-    // closest to the query in the room, so they would take every room slot if already-read messages counted.
     msg.roomHit = await post(stream.room, "The gardening budget came up here")
     msg.root = await post(stream.launch, "Kicking off the launch checklist")
     await StreamRepository.insert(pool, {

@@ -9,19 +9,8 @@ import { suspendPlaceholderNotice } from "./suspend"
 import { failureExcerpt, postThrea, type ThreaTarget } from "./threa-http"
 import type { ManagedAgent, RuntimeKind } from "./types"
 
-/**
- * `/done` answered for a session that is suspended, so the operator never has
- * to wake an agent to finish with it.
- *
- * The claim is what makes this safe to run beside the runtime: whoever holds it
- * owns the command, and a suspended session holds nothing. It is taken by
- * invocation id — the id the availability hint named — because a claim cannot
- * be released, so claiming whatever FIFO offers would strand a command this
- * process has no way to run.
- */
 export type SupervisedDoneOutcome =
   | { status: "done" }
-  /** Nothing to answer: another runtime took it, or it is already gone. The caller resumes the session as usual. */
   | { status: "unclaimed"; reason: string }
   | { status: "failed"; reason: string }
 
@@ -80,12 +69,6 @@ function parseClaim(payload: unknown): ClaimedCommand | undefined {
   return fields as unknown as ClaimedCommand
 }
 
-/**
- * The placeholder `suspendAgent` left in the pane. Matched by its notice rather
- * than by the recorded pane id: the id survives the respawn, but a row that
- * outlived a tmux server restart points at whatever took the id since, and
- * killing a stranger's pane is worse than refusing the command.
- */
 function findPlaceholderPane(agent: ManagedAgent, panes: LocalTmuxPane[]): LocalTmuxPane | undefined {
   const notice = suspendPlaceholderNotice(agent)
   const matches = panes.filter((pane) => pane.startCommand.includes(notice))
@@ -139,10 +122,6 @@ export async function supervisedDone(
     instanceId,
     claimToken: claimed.claimToken,
   }
-  // Claim first, validate after: the checks the running session would have made
-  // need the command's own arguments and the thread it was typed in, and those
-  // arrive with the claim. A violation is reported into the command rather than
-  // dropped, because there is no way to hand it back.
   const refusal = refuse(claimed, placeholder)
   if (refusal) {
     const reporter = deps.reporter(claim)
@@ -154,17 +133,12 @@ export async function supervisedDone(
     return { status: "failed", reason: refusal }
   }
 
-  // The placeholder is what makes the worktree look occupied to the wind-down's
-  // vetoes. Killing the pane takes its window with it, leaving the empty
-  // worktree `decideWindow` expects.
   if (placeholder) deps.killPane(placeholder.paneId)
   deps.log(`harnessd: answering /done for suspended ${agent.name} (${claimed.invocationId})`)
   try {
     await deps.done({ ref: agent.id, rootStreamId: claimed.rootStreamId, claim })
     return { status: "done" }
   } catch (error) {
-    // `doneAgent` already failed the command through its own reporter; the row
-    // stays suspended, and the next message revives it the ordinary way.
     return { status: "failed", reason: error instanceof Error ? error.message : String(error) }
   }
 }

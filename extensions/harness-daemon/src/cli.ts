@@ -235,7 +235,6 @@ export interface SuspendRequest {
   idleMinutes: number
 }
 
-/** Minutes of runtime idleness a session must show before `suspend` winds it down. */
 export const DEFAULT_SUSPEND_IDLE_MINUTES = 90
 
 export function parseSuspend(args: string[]): SuspendRequest {
@@ -252,7 +251,6 @@ export function parseSuspend(args: string[]): SuspendRequest {
   }
 }
 
-/** How long a hold lasts when the caller names no duration. */
 export const DEFAULT_SUSPEND_HOLD_MINUTES = 60
 
 export function parseHold(args: string[]): { ref: string; minutes: number } {
@@ -290,8 +288,6 @@ export function parseSpawn(args: string[]): SpawnOptions {
   if (!name) die("spawn requires --name")
   const cwd = stringFlag(flags, "cwd")
   if (cwd !== undefined) {
-    // --cwd means "use this folder": there is nothing to create a branch off,
-    // and nothing to create it in. Accepting both would silently ignore one.
     const conflicting = (["repo", "branch", "base"] as const).filter((flag) => flags[flag] !== undefined)
     if (conflicting.length > 0) {
       die(`--cwd provisions nothing, so it cannot be combined with ${conflicting.map((f) => `--${f}`).join(", ")}`)

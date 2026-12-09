@@ -1,7 +1,3 @@
-/**
- * Each runtime's own on-disk model catalog. Read here, not from a live session,
- * so a Claude desk can offer Pi's models when it spawns Pi and back again.
- */
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,15 +8,6 @@ export interface ModelSuggestion {
   description?: string
 }
 
-/**
- * Claude Code's built-in `/model` aliases. Only the stable aliases live here —
- * models beyond them (e.g. Fable) arrive via `discoverAdditionalClaudeModels`,
- * so a new release shows up without a code change.
- *
- * The copy names the role, never the version: the alias is stable but the model
- * behind it moves every release. Version-bearing copy comes only from the
- * client's own cache, which updates with the client.
- */
 const CLAUDE_BASELINE_MODELS: ModelSuggestion[] = [
   {
     value: "default",
@@ -44,14 +31,7 @@ const CLAUDE_BASELINE_MODELS: ModelSuggestion[] = [
   },
 ]
 
-/**
- * Claude Code caches the extra model options its own /model picker offers in
- * `~/.claude.json` as `additionalModelOptionsCache: [{ value, label,
- * description }]`. Reading that cache keeps the advertised model list in step
- * with what the local client can actually switch to. The `value` is what the
- * client itself uses for model selection, so it round-trips through
- * `/model <value>` unchanged (verified live: `/model claude-fable-5[1m]`).
- */
+/** The extra models Claude Code's /model picker caches in `additionalModelOptionsCache`; each `value` works as `/model <value>`. */
 export function discoverAdditionalClaudeModels(configPath = join(homedir(), ".claude.json")): ModelSuggestion[] {
   try {
     const parsed = JSON.parse(readFileSync(configPath, "utf8")) as { additionalModelOptionsCache?: unknown }
@@ -90,11 +70,8 @@ interface PiStoreProvider {
 }
 
 /**
- * Pi caches every model its configured providers offer in
- * `~/.pi/agent/models-store.json`, keyed by provider. The key plus the model id
- * is exactly what `pi --model` takes (`openai-codex/gpt-5.6-sol`). Models that
- * accept text input are kept; the store is Pi's own refresh cache, so a model
- * added since its last refresh is missing here but still launches when typed.
+ * Text-input models from Pi's `models-store.json`, as `provider/model` ids `pi --model` takes. The store is Pi's refresh
+ * cache, so a model added since its last refresh is missing but still launches when typed.
  */
 export function piModelSuggestions(
   storePath = join(homedir(), ".pi", "agent", "models-store.json")

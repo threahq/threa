@@ -5,7 +5,6 @@ import { logger } from "../../lib/logger"
 import type { OutboxEvent } from "../../lib/outbox"
 import type { SystemMessageService } from "./service"
 
-/** Converts outbox events into system messages posted to each user's system stream. */
 export class SystemMessageOutboxHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly systemMessageService: SystemMessageService
 

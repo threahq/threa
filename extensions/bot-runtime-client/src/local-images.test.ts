@@ -80,7 +80,6 @@ describe("findLocalFileLinks", () => {
     }
     fastest(400)
     fastest(1_600)
-    // Linear work grows 4x; a quadratic scan would grow 16x.
     expect(fastest(1_600) / fastest(400)).toBeLessThan(8)
   })
 })

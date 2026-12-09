@@ -2,10 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname } from "node:path"
 import { parseConfigFile, type RawConfig } from "./identity"
 
-/**
- * A connector's optional JSON config file. Absent is undefined; a damaged file
- * is logged and ignored so env vars can still carry the config.
- */
+/** A missing file returns undefined; a damaged one is logged and ignored so env vars can still carry the config. */
 export function readConfigFile(path: string, log: (message: string) => void): RawConfig | undefined {
   if (!existsSync(path)) return undefined
   try {
@@ -16,11 +13,7 @@ export function readConfigFile(path: string, log: (message: string) => void): Ra
   }
 }
 
-/**
- * Owner-only from the first byte, then swapped in whole: an existing file's
- * looser mode never applies to the new content, and a reader or a crash never
- * sees a half-written file.
- */
+/** Owner-only from the first byte and swapped in whole: an existing looser mode never applies, and no reader or crash sees a half-written file. */
 export function writeFileAtomic(path: string, content: string, mode = 0o600): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const temp = `${path}.${process.pid}.tmp`

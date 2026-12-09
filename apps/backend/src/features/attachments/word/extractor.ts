@@ -11,7 +11,6 @@ export interface ExtractedImage {
 
 export interface ExtractionResult {
   text: string
-  /** Embedded images (DOCX only - DOC doesn't support image extraction) */
   images: ExtractedImage[]
   properties: DocumentProperties
 }
@@ -20,7 +19,6 @@ export interface DocumentProperties {
   author: string | null
   createdAt: Date | null
   modifiedAt: Date | null
-  /** Often unavailable; the extractors don't reliably surface page count */
   pageCount: number | null
 }
 
@@ -44,11 +42,6 @@ export async function extractDocx(buffer: Buffer): Promise<ExtractionResult> {
   return { text, images, properties }
 }
 
-/**
- * Extract embedded images from DOCX file.
- *
- * DOCX files are ZIP archives with images stored in word/media/
- */
 async function extractDocxImages(buffer: Buffer): Promise<ExtractedImage[]> {
   const images: ExtractedImage[] = []
 
@@ -82,7 +75,7 @@ async function extractDocxImages(buffer: Buffer): Promise<ExtractedImage[]> {
       }
     }
   } catch {
-    // If image extraction fails, continue without images
+    // INV-11-allow: embedded images are best-effort, the document's text still extracts without them
   }
 
   return images
@@ -120,7 +113,6 @@ export async function extractDoc(buffer: Buffer): Promise<ExtractionResult> {
 
   const text = doc.getBody()
 
-  // word-extractor doesn't support image extraction for DOC files
   const images: ExtractedImage[] = []
 
   const properties: DocumentProperties = {

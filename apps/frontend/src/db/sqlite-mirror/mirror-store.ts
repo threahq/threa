@@ -13,7 +13,6 @@ export type MirrorMutation =
   | { store: string; op: "delete"; keys: Uint8Array[] }
   | { store: string; op: "deleteRange"; range: EncodedRange }
 
-/** A write of a read-write transaction: an `add` fails, per entry, on a key the store already holds. */
 export type MirrorWrite = MirrorMutation | { store: string; op: "add"; entries: MirrorEntry[] }
 
 export interface MirrorIndexSchema {
@@ -27,7 +26,6 @@ export interface MirrorStoreSchema {
   indexes: MirrorIndexSchema[]
 }
 
-/** Where a query resumes: past (`open`) or at `key`, and within it past or at `primaryKey`. */
 export interface MirrorQueryStart {
   key: Uint8Array
   primaryKey: Uint8Array | null
@@ -35,25 +33,21 @@ export interface MirrorQueryStart {
 }
 
 export interface MirrorQuery {
-  /** `null` reads the store in primary key order. */
   index: string | null
   range: EncodedRange
   reverse: boolean
-  /** Only the lowest primary key of each index key, as IndexedDB's `nextunique` and `prevunique` yield. */
   unique: boolean
   values: boolean
   limit: number | null
   from: MirrorQueryStart | null
 }
 
-/** `key` is the index key, or the primary key when reading the store; `value` is set when values were asked for. */
 export interface MirrorRow {
   key: Uint8Array
   primaryKey: Uint8Array
   value?: string
 }
 
-/** A read-write commit, named by the tab that asked for it and its transaction there. */
 export interface CommitLedger {
   tab: string
   tx: number
@@ -63,9 +57,7 @@ const META_TABLE = "_mirror_meta"
 const COMMITS_TABLE = "_mirror_commits"
 const COMMIT_FLOORS_TABLE = "_mirror_commit_floors"
 const SCHEMA_KEY = "schema"
-/** Rows per progress report of a long request. */
 const ROWS_PER_STEP = 500
-/** Ledger rows kept; a pruned row's tab keeps its highest pruned transaction, so asking about it answers unknown. */
 const KEPT_COMMITS = 1000
 const STORE_NAME_PATTERN = /^[A-Za-z0-9_]+$/
 
@@ -108,20 +100,14 @@ export class MirrorStore {
 
   constructor(private readonly db: Database) {}
 
-  /**
-   * Brings the tables in line with the schema: removed stores and indexes are
-   * dropped, new or redefined indexes are rebuilt from the stored values.
-   */
   ensureSchema(schema: MirrorStoreSchema[], progress: () => void = () => {}): void {
     for (const { name } of schema) {
       if (!STORE_NAME_PATTERN.test(name)) throw new Error(`Invalid store name for mirroring: ${name}`)
     }
     this.closeStatements()
     const serialized = JSON.stringify(schema)
-    // One commit: on OPFS every commit is flushed, and a first boot creates every table.
     this.db.transaction(() => {
       this.db.exec(`CREATE TABLE IF NOT EXISTS ${META_TABLE} (key TEXT PRIMARY KEY, value TEXT)`)
-      // Left by the removed copy-back into IndexedDB.
       this.db.exec(`DROP TABLE IF EXISTS _idb_backlog`)
       this.db.exec(`DROP TABLE IF EXISTS _mirror_writers`)
       this.db.exec(
@@ -152,11 +138,6 @@ export class MirrorStore {
     for (const store of schema) this.schema.set(store.name, store)
   }
 
-  /**
-   * Applies one write inside the caller's transaction. An `add` entry whose key
-   * the store holds, or an earlier entry of the same write added, is skipped
-   * and reported.
-   */
   write(write: MirrorWrite): { failures: number[] } {
     if (write.op !== "add") {
       this.applyMutation(write)
@@ -173,7 +154,6 @@ export class MirrorStore {
     return { failures }
   }
 
-  /** Inside the committing transaction, so the ledger row lands exactly when its writes do. */
   recordCommit({ tab, tx }: CommitLedger): void {
     this.run(`INSERT INTO ${COMMITS_TABLE} (tab, tx) VALUES (?, ?)`, [tab, tx])
     const pruned = `seq <= (SELECT MAX(seq) FROM ${COMMITS_TABLE}) - ?`
@@ -185,14 +165,12 @@ export class MirrorStore {
     this.run(`DELETE FROM ${COMMITS_TABLE} WHERE ${pruned}`, [KEPT_COMMITS])
   }
 
-  /** `null` once its row was pruned: whether it landed is no longer known. */
   committed({ tab, tx }: CommitLedger): boolean | null {
     if (this.all(`SELECT 1 FROM ${COMMITS_TABLE} WHERE tab = ? AND tx = ?`, [tab, tx]).length > 0) return true
     const floor = this.all(`SELECT tx FROM ${COMMIT_FLOORS_TABLE} WHERE tab = ?`, [tab])[0]?.[0]
     return floor !== undefined && Number(floor) >= tx ? null : false
   }
 
-  /** Empties `stores` in one commit, writing only the tables that hold rows: on OPFS every page a commit writes is flushed. */
   beginBackfill(stores: readonly string[]): void {
     const tables = stores
       .flatMap((store) => [storeTable(store), ...this.storeSchema(store).indexes.map((i) => indexTable(store, i.name))])
@@ -219,7 +197,6 @@ export class MirrorStore {
     return keys.map((key) => this.get(store, key))
   }
 
-  /** Rows in IndexedDB's order: by key, then by primary key, both descending when reversed. */
   query(store: string, query: MirrorQuery): MirrorRow[] {
     const { index, range, reverse, values, limit, from } = query
     const direction = reverse ? "DESC" : "ASC"
@@ -240,7 +217,6 @@ export class MirrorStore {
       })
     }
     const table = this.indexTableFor(store, index)
-    // A unique read filters inside its grouping subquery, where the columns are unqualified.
     const column = query.unique ? "" : "i."
     const conditions = rangeConditions(`${column}ik`, range, bind)
     if (from && (query.unique || !from.primaryKey)) {

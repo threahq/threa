@@ -2,7 +2,6 @@ import { encodeKey } from "./key-codec"
 
 const FAILURE = Symbol("failure")
 
-// IndexedDB's "evaluate a key path on a value": only own properties count, plus the length of strings and arrays.
 function evaluatePath(value: unknown, keyPath: string): unknown {
   if (keyPath === "") return value
   let current = value
@@ -26,11 +25,6 @@ function tryEncode(value: unknown): Uint8Array | null {
   }
 }
 
-/**
- * The encoded keys IndexedDB files `value` under in an index: none when the
- * key path is missing or yields an invalid key, one per valid element for a
- * multiEntry index over an array (duplicates collapse in the index table).
- */
 export function indexKeys(value: unknown, keyPath: string | string[], multiEntry: boolean): Uint8Array[] {
   const extracted = Array.isArray(keyPath)
     ? keyPath.map((path) => evaluatePath(value, path))

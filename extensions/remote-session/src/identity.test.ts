@@ -45,19 +45,21 @@ describe("loadConfig", () => {
       },
       IDENTITY
     )
-    expect("config" in result).toBe(true)
+    expect(result).toMatchObject({
+      config: {
+        workspaceId: "ws_1",
+        apiKey: "threa_bk_x",
+        baseUrl: "https://app.threa.io",
+        permissionRelay: true,
+        coldStartIfArchived: "replace",
+        coldStartIfMissing: "create",
+        delegations: false,
+        traceMode: "headline",
+      },
+    })
     if ("config" in result) {
-      expect(result.config.workspaceId).toBe("ws_1")
-      expect(result.config.apiKey).toBe("threa_bk_x")
-      expect(result.config.baseUrl).toBe("https://app.threa.io")
       expect(result.config.instanceId).toMatch(ID_CHARSET)
       expect(result.config.runtimeSessionId).toMatch(ID_CHARSET)
-      expect(result.config.permissionRelay).toBe(true)
-      expect(result.config.coldStartIfArchived).toBe("replace")
-      expect(result.config.coldStartIfMissing).toBe("create")
-      expect(result.config.delegations).toBe(false)
-      expect(result.config.traceMode).toBe("headline")
-      // Same host+cwd resolves to the same scratchpad on the next launch.
       const again = loadConfig({ ...base, env: { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_x" } }, IDENTITY)
       if ("config" in again) expect(again.config.instanceId).toBe(result.config.instanceId)
     }
@@ -92,12 +94,9 @@ describe("loadConfig", () => {
       },
       IDENTITY
     )
-    expect("config" in result).toBe(true)
-    if ("config" in result) {
-      expect(result.config.coldStartIfArchived).toBe("wait")
-      expect(result.config.coldStartIfMissing).toBe("error")
-      expect(result.config.expectedRootStreamId).toBe("stream_expected")
-    }
+    expect(result).toMatchObject({
+      config: { coldStartIfArchived: "wait", coldStartIfMissing: "error", expectedRootStreamId: "stream_expected" },
+    })
   })
 
   test("rejects an unsupported trace mode", () => {

@@ -10,6 +10,7 @@ import {
   MemoryModes,
   StreamTypes,
   type MemoryMode,
+  AgentSessionStatuses,
 } from "@threahq/types"
 import type {
   BotInvocationCapability,
@@ -20,10 +21,10 @@ import type {
   BotRuntimeStatus,
   BotTrait,
 } from "@threahq/types"
-import { withClient, withTransaction } from "../../db"
+import { advisoryXactLock, withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { endSessionLinksForStreams } from "./session-archive"
-import { BotRepository, type Bot } from "../public-api/bot-repository"
+import { BotRepository, type Bot } from "../public-api"
 import {
   botInvocationId,
   botRuntimeInstanceId,
@@ -47,7 +48,7 @@ import {
   type BotRuntimeSessionLink,
   type StreamActiveActor,
 } from "./repository"
-import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-keys"
+import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
 import { parseRuntimeCommandInvocationMetadata } from "../commands"
 import type { LabelAssignmentService } from "../labels"
 import {
@@ -57,7 +58,7 @@ import {
   type Stream,
   type StreamService,
 } from "../streams"
-import { AgentSessionRepository, SessionStatuses, failSessionWithLifecycleInTransaction } from "../agents"
+import { AgentSessionRepository, failSessionWithLifecycleInTransaction } from "../agents"
 import {
   E2E_GRANT_BOOTSTRAP_LIMIT,
   E2eStreamActorsRepository,
@@ -90,12 +91,6 @@ interface BotRuntimeServiceDeps {
 
 class ClaimCandidateFenceLost extends Error {}
 
-/**
- * Set by a supervisor posting presence on behalf of a session that is wound
- * down, so the operator's commands still reach it. Read by
- * `supervisorHeldPresenceExpired` (the freshness gate that ordinary presence is
- * exempt from) and by the presence write's BIK retention.
- */
 export const SUPERVISOR_HELD_CAPABILITY = "supervisorHeld"
 
 export function isSupervisorHeld(capabilities: Record<string, unknown> | undefined): boolean {
@@ -104,7 +99,6 @@ export function isSupervisorHeld(capabilities: Record<string, unknown> | undefin
 
 const DELETED_SOURCE_SESSION_REPAIR_BATCH_SIZE = 100
 
-/** The pending reaction row is locked FOR UPDATE and claims skip locked rows, so a pinned write cannot miss. */
 function pendingReactionVanished(invocationId: string): Error {
   return new Error(`Pending reaction invocation ${invocationId} changed while its row was locked`)
 }
@@ -129,15 +123,6 @@ function serializeBotForOutbox(bot: Bot) {
   return { ...common, type: "shared" as const, ownerUserId: null, readsAsOwner: false as const }
 }
 
-/**
- * What a presence write states this instance's keyring to be, or `undefined`
- * for "leave the stored one alone". A runtime that carries no key material at
- * all is stating it holds none, so its keys are unregistered — the rule the
- * single-BIK column already had, with `retainBik` still marking the
- * server-internal writes that simply don't carry keys. The legacy scalar pair
- * is one unscoped key, so a runtime from before the keyring registers exactly
- * as it always did.
- */
 function resolveAdvertisedKeys(params: {
   publicKey?: string | null
   publicKeyId?: string | null
@@ -149,7 +134,6 @@ function resolveAdvertisedKeys(params: {
   return params.retainBik ? undefined : []
 }
 
-/** Where a brief lands: the message its turn reads from and the thread it answers into. */
 type BriefTarget = { anchorId: string; responseStreamId: string }
 
 export class BotRuntimeService {
@@ -192,14 +176,6 @@ export class BotRuntimeService {
     return BotRuntimeInstanceRepository.findLatestForBots(this.pool, params.workspaceId, params.botIds)
   }
 
-  /**
-   * A supervisor-held presence write carries no key material — the session it
-   * speaks for is not running, and its keys are on that session's disk — so it
-   * states nothing about the keyring and the registered keys stand. Without
-   * this the held instance drops its `runtime_e2e_keys` holdings, which the
-   * sealed-stream claim gate and the wrap lookups match on, and every command
-   * queued for it on an E2E stream becomes unclaimable while it is held.
-   */
   async upsertPresenceFromBotKey(params: {
     workspaceId: string
     botId: string
@@ -256,19 +232,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * Ask the owner to wrap the stream key to a key this instance has just begun
-   * holding. A bot cannot seal the SSK to itself (INV-E7), so a sealed
-   * scratchpad the bot was granted while holding no wrap — a stream-scoped
-   * runtime's first key for it, or any install that comes back with a fresh
-   * one — leaves every turn there unclaimable until the owner's unlocked tab
-   * heals it. `newlyHeld` is empty on a steady heartbeat, so this costs one
-   * query per genuinely new key, not one per presence write.
-   *
-   * Runs in the presence transaction so the dedup clock and the event commit
-   * together (INV-7); the nudge is deduped per root stream, so several new keys
-   * on one scratchpad ask once.
-   */
   private async nudgeOwnerForUnwrappedKeys(
     db: Querier,
     params: { workspaceId: string; botId: string; keyIds: string[] }
@@ -290,16 +253,6 @@ export class BotRuntimeService {
     return withTransaction(this.pool, (db) => this.setActiveActorInTransaction(db, params))
   }
 
-  /**
-   * Single mutation path for `stream_active_actors`. Reads the existing row in
-   * the same tx, upserts, and emits `bot:active_actor_changed` only when the
-   * actor identity actually changed. `affectedBotIds` lists both the displaced
-   * and the new bot (if either is a bot) so the dispatcher can fan out to both.
-   *
-   * Direct calls to `StreamActiveActorRepository.upsert` skip the outbox emit
-   * and leave bots without the "you've been displaced" hint — go through this
-   * wrapper instead.
-   */
   async setActiveActorInTransaction(
     db: Querier,
     params: {
@@ -310,15 +263,7 @@ export class BotRuntimeService {
       createdBy: string
     }
   ): Promise<StreamActiveActor> {
-    // Advisory lock keyed by (workspaceId, rootStreamId) serializes the whole
-    // read→upsert pair. `SELECT ... FOR UPDATE` alone doesn't help when the
-    // row doesn't exist yet: two concurrent inserts both see `existing=null`
-    // and the loser's ON CONFLICT UPDATE then emits `bot:active_actor_changed`
-    // with `previousActorId=null`, silently dropping the displaced bot from
-    // `affectedBotIds`. The advisory lock holds for the transaction (INV-20).
-    await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      `stream_active_actors:${params.workspaceId}:${params.rootStreamId}`,
-    ])
+    await advisoryXactLock(db, "stream_active_actors", params.workspaceId, params.rootStreamId)
     const existing = await StreamActiveActorRepository.findByRootStream(db, params.workspaceId, params.rootStreamId)
     const upserted = await StreamActiveActorRepository.upsert(db, {
       id: streamActiveActorId(),
@@ -350,7 +295,6 @@ export class BotRuntimeService {
     botId: string
     instanceId: string
     runtimeSessionId: string
-    /** Passed by session-create so reuse is kind-exact; omitted by rename (any kind). */
     runtimeKind?: BotRuntimeKind
   }): Promise<BotRuntimeSessionLink | null> {
     return BotRuntimeSessionLinkRepository.findActiveByRuntimeSession(this.pool, params)
@@ -417,16 +361,8 @@ export class BotRuntimeService {
     localCwd?: string
     memoryMode?: MemoryMode
     labelName?: string
-    /** Markdown description set on the new scratchpad (e.g. a handover note). */
     description?: string
     traits: readonly BotTrait[]
-    /**
-     * Create the scratchpad end-to-end encrypted. The flag + owner key land in
-     * the create transaction (INV-E1) together with the bot's own actor grant,
-     * so the very first invocation resolves a `sealed` delivery verdict; the
-     * harness provisions the generation-0 SSK wraps in a follow-up call (the
-     * wrap AAD binds to the stream id minted here).
-     */
     e2e?: { ownerKeyId: string }
   }): Promise<{ link: BotRuntimeSessionLink; stream: Stream }> {
     const { streamService, labelAssignmentService } = this
@@ -439,20 +375,12 @@ export class BotRuntimeService {
         workspaceId: params.workspaceId,
         displayName: params.displayName,
         description: params.description,
-        // Attribute the at-creation description note to the bot so the timeline
-        // row reads "<bot> set the description".
         descriptionActor: params.description ? { id: params.botId, type: AuthorTypes.BOT } : undefined,
-        // GAM extraction short-circuits on E2E streams (INV-E2), so an
-        // encrypted scratchpad's memory mode is OFF regardless of the request.
         memoryMode: params.e2e ? MemoryModes.OFF : (params.memoryMode ?? MemoryModes.OFF),
         createdBy: params.ownerUserId,
         ...(params.e2e ? { e2e: { ownerKeyId: params.e2e.ownerKeyId } } : {}),
       })
       if (params.e2e) {
-        // The creating harness is the scratchpad's sealed runner — grant it in
-        // the same transaction so the first message's delivery verdict already
-        // sees the actor row (a grant, not liveness: the claim predicate still
-        // requires BIK wrap coverage before handing it a sealed turn).
         await E2eStreamActorsRepository.add(client, params.workspaceId, stream.id, "bot", params.botId, null)
         stream.e2eActors = [{ kind: "bot", actorId: params.botId, keyId: null }]
       }
@@ -488,10 +416,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * Create and link a thread atomically without replacing the root's active
-   * actor. Refuse a thread that already has an active link (INV-4/6/7).
-   */
   async attachRuntimeSessionToThread(params: {
     workspaceId: string
     botId: string
@@ -507,8 +431,6 @@ export class BotRuntimeService {
   }): Promise<{ link: BotRuntimeSessionLink; stream: Stream }> {
     return withTransaction(this.pool, async (client) => {
       await this.assertOwnedLiveScratchpad(client, params)
-      // The brief that follows an attach is plaintext, so an E2E root would leave a
-      // thread, a link and a running agent that can never be briefed (INV-11).
       if (await E2eStreamsRepository.isE2eStream(client, params.workspaceId, params.rootStreamId)) {
         throw new HttpError("Scratchpad is end-to-end encrypted; attach is unsupported", {
           status: 400,
@@ -549,8 +471,6 @@ export class BotRuntimeService {
     })
   }
 
-  // Exclusive, not shared: the thread create that follows locks the root FOR
-  // UPDATE, and two transactions upgrading a shared lock on it deadlock.
   private async assertOwnedLiveScratchpad(
     client: Querier,
     params: { workspaceId: string; rootStreamId: string; ownerUserId: string }
@@ -568,7 +488,6 @@ export class BotRuntimeService {
     }
   }
 
-  /** Opens (or reopens) the bot's thread on `anchorId`, refusing one another runtime session is linked to. */
   private async openBotThreadInTransaction(
     client: PoolClient,
     params: {
@@ -585,13 +504,6 @@ export class BotRuntimeService {
       throw new Error("BotRuntimeService missing scratchpad session dependencies")
     }
 
-    // The bot writes the thread as itself, and a thread's access resolves
-    // through its root (INV-62), so it needs a grant on the scratchpad or
-    // `resolveLockedStreamAuthorities` refuses the create as a non-member.
-    // Same grant `createLinkedScratchpadSession` applies to the scratchpad it
-    // mints, and idempotent — the owner asking for the attach or brief IS the
-    // approval a `bot_access_requests` card would collect, and the caller has
-    // already checked ownership.
     await streamService.addBotToStreamOn(
       client,
       params.rootStreamId,
@@ -607,18 +519,11 @@ export class BotRuntimeService {
         workspaceId: params.workspaceId,
         parentStreamId: params.rootStreamId,
         parentAnchorId: params.anchorId,
-        // The session name is the only title this thread can get: nothing
-        // anchors it that a reader can skim, and dynamic naming only fires on
-        // a user's message, which never lands in an agent's own thread.
         displayName: params.displayName,
         createdBy: params.botId,
         createdByType: "bot",
       }
     )
-    // An anchor keeps its thread, so a spawn after `/done` finds the thread
-    // that command archived: reopen it rather than link a runtime to a
-    // read-only thread. Only the bot's own thread reopens this way; one a
-    // user closed stays closed.
     const thread = await this.reopenOwnArchivedThread(client, params.workspaceId, params.botId, found)
     await labelAssignmentService.inheritInTransaction(client, {
       workspaceId: params.workspaceId,
@@ -732,8 +637,6 @@ export class BotRuntimeService {
         runtimeKind: link.runtimeKind,
         instanceId: params.newInstanceId,
         runtimeSessionId: params.runtimeSessionId,
-        // The new instance usually said hello (with its own capabilities)
-        // before rebinding; merge the bootstrap set instead of replacing it.
         mergeCapabilities: true,
       })
       await this.moveSessionToInstanceInTransaction(db, link)
@@ -761,11 +664,6 @@ export class BotRuntimeService {
       instanceId: params.instanceId,
       status: "available",
       acceptingInvocations: true,
-      // Bootstrap capabilities until the runtime's own heartbeat lands. Pi gets a
-      // default session-control set here. The Claude Code channel advertises its
-      // own set in `bot:hello` (gated on running inside tmux), so we don't
-      // presume one for it;
-      // its real capabilities land within a frame of connecting.
       capabilities: {
         runtimeSessionId: params.runtimeSessionId,
         supportsActiveScratchpad: true,
@@ -777,34 +675,15 @@ export class BotRuntimeService {
             }
           : {}),
       },
-      // Session-link writes don't carry the runtime's BIK; keep the key the
-      // live session registered via bot:hello rather than nulling it.
       retainBik: true,
       retainManifest: true,
     })
   }
 
-  /**
-   * A stream was archived: end every active runtime link attached to it or to
-   * a descendant that inherits the archive (the payload's cascade ids), and
-   * tell each linked runtime over the /bot socket so it can wind itself down
-   * (the Claude channel pushes its branch and kills its own tmux window). Link
-   * ending and the notify events commit together (INV-4/INV-7); the set-based
-   * UPDATE makes consumer retries idempotent — already-ended links return no
-   * rows, so nothing re-notifies.
-   */
   async endSessionsForArchivedStream(params: { workspaceId: string; streamIds: readonly string[] }): Promise<number> {
     return withTransaction(this.pool, (db) => endSessionLinksForStreams(db, { ...params, cause: "stream_archived" }))
   }
 
-  /**
-   * The unarchive counterpart: revive exactly the links the archive ended
-   * (status 'archived' → 'active'; normal-shutdown 'ended' links stay dead) and
-   * tell each linked runtime over the /bot socket so a live agent reattaches
-   * without a restart. Same INV-4/INV-7 shape as the archive path: revival and
-   * the notify events commit together, and the set-based UPDATE makes consumer
-   * retries idempotent.
-   */
   async restoreSessionsForUnarchivedStream(params: {
     workspaceId: string
     streamIds: readonly string[]
@@ -830,10 +709,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * Revive an archive-ended link. Only a root link reclaims the root's active
-   * actor. `archived_stream` means the linked scratchpad remains archived.
-   */
   async reattachArchivedRuntimeSession(params: {
     workspaceId: string
     botId: string
@@ -844,12 +719,6 @@ export class BotRuntimeService {
     return withTransaction(this.pool, async (db) => {
       const link = await BotRuntimeSessionLinkRepository.reactivateArchivedByRuntimeSession(db, params)
       if (!link) {
-        // A concurrent reattach/unarchive that already committed leaves the
-        // link 'active' (SKIP LOCKED skipped nothing; the CTE just found no
-        // 'archived' row) — report it as the reattach rather than
-        // misclassifying via the stale 'archived' read below. A racer that is
-        // still uncommitted can't be told apart without blocking; that case
-        // stays a transient archived_stream the client's probe absorbs.
         const active = await BotRuntimeSessionLinkRepository.findActiveByRuntimeSession(db, params)
         if (active) return { status: "reattached" as const, link: active }
         const archived = await BotRuntimeSessionLinkRepository.findArchivedByRuntimeSession(db, params)
@@ -879,15 +748,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * Session-create `ifArchived: "replace"`: the caller is a cold-started
-   * runtime whose deterministic identity points at an archived scratchpad the
-   * user is done with. Retire that link (terminal, identity renamed out of the
-   * unique key's way) so a fresh scratchpad can be created under the same
-   * identity. Returns false when there was nothing to retire — either the
-   * scratchpad got unarchived concurrently (the caller should retry the
-   * reattach) or the link is already gone.
-   */
   async retireArchivedRuntimeSession(params: {
     workspaceId: string
     botId: string
@@ -911,11 +771,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * Ends the link and cancels the invocations still routed at it, in one
-   * transaction (INV-4/6/7). `exceptInvocationId` spares the command that is
-   * ending the link, so it can still complete or fail after the link is gone.
-   */
   async endRuntimeSession(params: {
     workspaceId: string
     botId: string
@@ -954,14 +809,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * `/done` winds a session down on purpose, so the thread it ran in is
-   * finished work: the archive greys its card and drops it from the sidebar.
-   * The bot closes only what it opened — a `/done` run in a scratchpad, or in
-   * a thread a user opened, leaves the stream alone. Ending a session link
-   * archives nothing; only the command does. Runs in the completion's own
-   * transaction, so the closing chip and the archive land together.
-   */
   async archiveOwnCommandThread(
     db: Querier,
     params: { workspaceId: string; botId: string; streamId: string }
@@ -978,15 +825,6 @@ export class BotRuntimeService {
     return thread.id
   }
 
-  /**
-   * Briefs a linked runtime session with the caller's prompt, as a turn on the
-   * thread's own anchor message: the invocation reads from the anchor in the
-   * root and answers into the thread, so a brief writes no message of its own.
-   * `brief` is unrouted, so the caller's prompt survives instead of being
-   * rewritten from the anchor the way a routed trigger's would be. With
-   * `thread`, a session linked to the scratchpad itself first opens a bot
-   * thread on that anchor and answers into it.
-   */
   async briefRuntimeSession(params: {
     workspaceId: string
     botId: string
@@ -1027,10 +865,6 @@ export class BotRuntimeService {
         targetInstanceId: link.instanceId,
         targetRuntimeSessionId: link.runtimeSessionId,
       })
-      // A brief's identity is the anchor, so a second brief on the same anchor
-      // resolves to the invocation that is already there. Same prompt is the
-      // retry this makes safe; a different one was never delivered, and saying
-      // so beats a 201 the runtime will never act on.
       if (!wasNewlyInserted && invocation.promptMarkdown !== params.contentMarkdown) {
         throw new HttpError("An invocation for this thread's anchor is already in flight", {
           status: 409,
@@ -1041,13 +875,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * A human reacted to, or un-reacted from, a bot's own message. The runtime
-   * session linked to that stream is told what a person watching would notice:
-   * a reaction still waiting in a pending invocation is withdrawn silently, one
-   * the agent already received is reported as removed, and one it never heard
-   * of changes nothing. Only runtimes advertising `supportsReactions` take part.
-   */
   async recordReactionChange(params: {
     workspaceId: string
     messageId: string
@@ -1128,11 +955,6 @@ export class BotRuntimeService {
     })
   }
 
-  /**
-   * The runtime session that covers the stream a bot's message sits in: a link
-   * on that thread itself, else the link on its root. Null unless the bot can
-   * still write there and its instance advertises reaction turns.
-   */
   private async findReactionTargetInTransaction(
     db: Querier,
     source: InvocationSourceState,
@@ -1231,14 +1053,14 @@ export class BotRuntimeService {
     status: "deleted" | "superseded"
   ): Promise<void> {
     for (const invocation of invocations) {
-      // A completed turn's session stays open (running or completed) for late
-      // delivery; a deleted source ends it, a superseding route never does.
       const terminal = invocation.status === "cancelled" || (invocation.status === "completed" && status === "deleted")
       if (!terminal) continue
       const updated = await AgentSessionRepository.updateStatus(db, workspaceId, invocation.id, status, {
         error: status === "deleted" ? "Invocation source deleted" : "Invocation route superseded",
         onlyIfStatusIn:
-          status === "deleted" ? [SessionStatuses.RUNNING, SessionStatuses.COMPLETED] : [SessionStatuses.RUNNING],
+          status === "deleted"
+            ? [AgentSessionStatuses.RUNNING, AgentSessionStatuses.COMPLETED]
+            : [AgentSessionStatuses.RUNNING],
       })
       if (!updated || status !== "deleted") continue
       const streamEvent = await StreamEventRepository.insert(db, {
@@ -1275,7 +1097,7 @@ export class BotRuntimeService {
   }
 
   private async cancelInvocationsForDeletedSourceInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string },
     options: { locksHeld?: boolean } = {}
   ): Promise<number> {
@@ -1305,11 +1127,6 @@ export class BotRuntimeService {
     return true
   }
 
-  /**
-   * Repair rows a migration cancelled before application lifecycle code could
-   * run. The RUNNING-session predicate is the CAS: concurrent backend startups
-   * may discover the same source, but only one transaction emits each deletion.
-   */
   async repairDeletedSourceSessions(): Promise<number> {
     let repairedSources = 0
     for (;;) {
@@ -1326,7 +1143,7 @@ export class BotRuntimeService {
   }
 
   private async insertCanonicalRoute(
-    db: Querier,
+    db: PoolClient,
     source: InvocationSourceState,
     sourceMessageId: string,
     route: CanonicalInvocationRoute,
@@ -1436,7 +1253,7 @@ export class BotRuntimeService {
   }
 
   private async reconcileInvocationSourceInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string },
     options: { locksHeld?: boolean; source?: InvocationSourceState | null } = {}
   ): Promise<Array<{ botId: string; streamId: string; rootStreamId: string; contentMarkdown: string }>> {
@@ -1522,14 +1339,8 @@ export class BotRuntimeService {
     return withTransaction(this.pool, (db) => this.createInvocationInTransaction(db, params))
   }
 
-  /**
-   * Inserts this bot's canonical route for a just-sent message as a queued
-   * message. Reconcile computes the same route for the message, so its insert
-   * hits this row's idempotency key and the claim-time route check matches.
-   * Returns false when the router would not deliver the message to this bot.
-   */
   async enqueueMessageInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string; botId: string }
   ): Promise<boolean> {
     await BotInvocationRepository.lockSource(db, params)
@@ -1550,15 +1361,8 @@ export class BotRuntimeService {
     return true
   }
 
-  /**
-   * Inserts a `bot_invocations` row and emits `bot_invocation:available` in the
-   * same tx — but only when the insert actually created a new row. The idempotent
-   * conflict path returns the existing invocation untouched (`wasNewlyInserted:
-   * false`) so we do not re-push duplicates to listeners after a retried HTTP
-   * call, and so dispatch can report the turn as deduplicated.
-   */
   async createInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       rootStreamId: string
@@ -1628,20 +1432,6 @@ export class BotRuntimeService {
     return { invocation, wasNewlyInserted }
   }
 
-  /**
-   * Snapshot the runtime needs on socket connect or resync. Runs all reads on
-   * one connection inside a `REPEATABLE READ READ ONLY` tx so all four sub-
-   * selects (available, ownedClaims, active actors, session links) see the
-   * same MVCC point-in-time — otherwise an invocation claimed mid-bootstrap
-   * could appear in neither list.
-   *
-   * Cursor floor is the smaller of `sinceCursor` and `now - 24h`. A future
-   * cursor (clock-skewed bot) falls back to the 24h floor rather than
-   * silently emptying the result set.
-   *
-   * The `serverGeneratedAt` echo lets the runtime reuse this exact timestamp
-   * as `sinceCursor` on the next bootstrap without trusting its local clock.
-   */
   async getBootstrapForRuntime(params: {
     workspaceId: string
     botId: string
@@ -1662,9 +1452,9 @@ export class BotRuntimeService {
     const lookbackFloor = new Date(now.getTime() - 24 * 60 * 60 * 1000)
     const cursor = params.sinceCursor ?? null
     const since = cursor && cursor > lookbackFloor && cursor <= now ? cursor : lookbackFloor
-    return withClient(this.pool, async (db) => {
-      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-      try {
+    return withTransaction(
+      this.pool,
+      async (db) => {
         const bootstrap = await BotInvocationRepository.findBootstrapInvocations(db, {
           workspaceId: params.workspaceId,
           botId: params.botId,
@@ -1683,14 +1473,11 @@ export class BotRuntimeService {
           botId: params.botId,
           instanceId: params.instanceId,
         })
-        // Catch-up for `bot:e2e_grant`: an instance that was offline when the
-        // invite landed learns here which sealed scratchpads it can key to.
         const e2eGrantedStreamIds = await E2eStreamActorsRepository.listSealedRootsForBot(db, {
           workspaceId: params.workspaceId,
           botId: params.botId,
           limit: E2E_GRANT_BOOTSTRAP_LIMIT,
         })
-        await db.query("COMMIT")
         return {
           serverGeneratedAt: now,
           available: bootstrap.available,
@@ -1700,11 +1487,9 @@ export class BotRuntimeService {
           activeSessionLinks,
           e2eGrantedStreamIds,
         }
-      } catch (err) {
-        await db.query("ROLLBACK").catch(() => {})
-        throw err
-      }
-    })
+      },
+      { isolation: "repeatable read", readOnly: true }
+    )
   }
 
   async startInvocationSessionInTransaction(
@@ -1828,16 +1613,10 @@ export class BotRuntimeService {
     claimToken: string
     supportedCapabilities: BotInvocationCapability[]
     claimTtlSeconds: number
-    /** Only claim invocations answering into this stream (see `claimOne`). */
     responseStreamId?: string
-    /** Skip invocations answering into these streams (see `claimOne`). */
     excludeResponseStreamIds?: string[]
-    /** Claim this invocation or nothing (see `claimOne`). */
     invocationId?: string
   }): Promise<BotInvocation | null> {
-    // Parking is independent lifecycle cleanup. Commit it before taking any
-    // stream authority locks so exhausted-row cleanup can never invert the
-    // stream-first order used by invocation creation and callback acceptance.
     const parked = await withTransaction(this.pool, (db) =>
       BotInvocationRepository.parkExhausted(db, {
         workspaceId: params.workspaceId,
@@ -1859,10 +1638,6 @@ export class BotRuntimeService {
 
     try {
       return await withTransaction(this.pool, async (db) => {
-        // Snapshot only: authority must lock the effective stream/root and grant
-        // before claimOne takes the invocation row lock. claimOne is then scoped
-        // to the same response stream; if this exact candidate lost a race it may
-        // claim the next FIFO row for that already-authorized stream, or no-op.
         const candidate = await BotInvocationRepository.findNextClaimable(db, {
           ...params,
           maxAttempts: BOT_CLAIM_MAX_ATTEMPTS,
@@ -1918,9 +1693,6 @@ export class BotRuntimeService {
               await cancelCandidate(source?.deleted ? "source_deleted" : "routing_changed")
               continue
             }
-            // A bot that lost write authority fails below with the reason; the
-            // resolver would only drop it as undesired and hide why. An unrouted
-            // trigger has no canonical route to re-resolve at all.
             const promptMarkdown =
               authorityDenial || UNROUTED_BOT_INVOCATION_TRIGGERS.includes(claimed.trigger)
                 ? claimed.promptMarkdown
@@ -1949,7 +1721,6 @@ export class BotRuntimeService {
             if (!refreshed) throw new ClaimCandidateFenceLost()
             pinned = refreshed
           }
-          // The pin above is what lets failClaim's source-revision fence match.
           if (authorityDenial) {
             await BotInvocationRepository.failClaim(db, {
               workspaceId: pinned.workspaceId,
@@ -1962,9 +1733,6 @@ export class BotRuntimeService {
             return null
           }
 
-          // Siblings on the same bot need to stop racing this invocation. The
-          // narrow payload deliberately omits the winning instance — see
-          // `BotInvocationClaimedOutboxPayload`.
           await OutboxRepository.insert(db, "bot_invocation:claimed", {
             workspaceId: pinned.workspaceId,
             botId: pinned.actorId,
@@ -2019,7 +1787,7 @@ export class BotRuntimeService {
   }
 
   async findActiveClaimForUpdate(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2034,7 +1802,7 @@ export class BotRuntimeService {
   }
 
   async findActiveClaimForUpdateByToken(
-    db: Querier,
+    db: PoolClient,
     params: { workspaceId: string; botId: string; invocationId: string; claimToken: string }
   ): Promise<BotInvocation | null> {
     return this.findActiveClaimForUpdate(db, params)
@@ -2053,7 +1821,6 @@ export class BotRuntimeService {
     return BotInvocationRepository.findCompletedForReplay(db, params)
   }
 
-  /** Share-lock the active runtime identity that authorizes a completed claim's late writes. */
   async findActiveSessionLinkForCompletedClaim(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string; runtimeSessionId: string }
@@ -2082,7 +1849,7 @@ export class BotRuntimeService {
     )
   }
 
-  async reconcileStaleCompletionInTransaction(db: Querier, claim: BotInvocation): Promise<void> {
+  async reconcileStaleCompletionInTransaction(db: PoolClient, claim: BotInvocation): Promise<void> {
     const source =
       claim.trigger === "session-control" || claim.trigger === "runtime-origin"
         ? null
@@ -2114,7 +1881,7 @@ export class BotRuntimeService {
   }
 
   async renewInvocationClaimInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2136,10 +1903,6 @@ export class BotRuntimeService {
         workspaceId: params.workspaceId,
         messageId: control.sourceMessageId,
       })
-      // `findClaimControl` owns the source and current-actor advisory locks, but
-      // reconciliation can discover other actors after opening the canonical
-      // source. Let the repositories acquire that complete actor set rather
-      // than pretending the one claim's actor lock covers every route.
       await this.reconcileInvocationSourceInTransaction(
         db,
         { workspaceId: params.workspaceId, sourceMessageId: control.sourceMessageId },
@@ -2235,10 +1998,8 @@ export class BotRuntimeService {
     return withTransaction(this.pool, (db) => this.completeInvocationInTransaction(db, params))
   }
 
-  // `instanceId` is optional: the sealed bot completion authenticates by the
-  // per-claim callback token and omits it (see `completeClaim`).
   async completeInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2265,7 +2026,7 @@ export class BotRuntimeService {
   }
 
   async failInvocationInTransaction(
-    db: Querier,
+    db: PoolClient,
     params: {
       workspaceId: string
       botId: string
@@ -2280,11 +2041,6 @@ export class BotRuntimeService {
     return BotInvocationRepository.failClaim(db, params)
   }
 
-  /**
-   * Tells one bot, one instance, or all bots in a workspace to drop their
-   * in-memory state and re-bootstrap over WebSocket. Routing narrows to the
-   * most-specific target available — `instanceId` requires `botId`.
-   */
   async requestResync(params: {
     workspaceId: string
     botId?: string | null

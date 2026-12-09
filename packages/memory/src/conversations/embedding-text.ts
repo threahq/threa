@@ -10,11 +10,6 @@ function hasText(value: string | null | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0
 }
 
-/**
- * A conversation is worth embedding once extraction has described it (topic
- * summary or summary) and it still owns at least one primary message. The
- * SQL twin of this rule is `ELIGIBLE_PREDICATE` in `embedding-backfill.ts`.
- */
 export function isConversationEmbeddable(
   conversation: Pick<Conversation, "topicSummary" | "summary" | "messageIds">
 ): boolean {
@@ -35,11 +30,6 @@ export function buildConversationEmbeddingText(input: ConversationEmbeddingTextI
   return lines.join("\n")
 }
 
-/**
- * Build the embedding text for each conversation, keyed by conversation id.
- * The opening message (`message_ids[0]`) is read in one batch; a deleted or
- * missing opener just drops that line.
- */
 export async function loadConversationEmbeddingTexts(
   db: Querier,
   workspaceId: string,

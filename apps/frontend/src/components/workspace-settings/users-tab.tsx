@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useQuery, useMutation } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSearchParams } from "react-router-dom"
 import { Check, Copy, KeyRound, Link as LinkIcon, Mail, MoreHorizontal, Pencil } from "lucide-react"
 import { toast } from "sonner"
@@ -129,7 +130,6 @@ function isUsedUp(invitation: WorkspaceInvitation): boolean {
   return invitation.maxUses !== null && invitation.useCount >= invitation.maxUses
 }
 
-/** Where an invitation lists: still usable, taken up, or no longer usable. Revoked ones don't list. */
 export function invitationGroup(invitation: WorkspaceInvitation, now: number): InvitationGroup | null {
   if (invitation.status === "revoked") return null
   if (invitation.status === "accepted") return "accepted"
@@ -157,7 +157,6 @@ function InvitationList({
 }: {
   label: string
   invitations: WorkspaceInvitation[]
-  /** Rows sit in a card's own frame, as in a disclosure, rather than in a setting row's padding. */
   inset?: boolean
   actions: InvitationRowActions
 }) {
@@ -326,9 +325,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
   const [copiedInvitationId, setCopiedInvitationId] = useState<string | null>(null)
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceUserRow | null>(null)
 
-  // Tokens are returned exactly once at create time; we keep them in-memory so
-  // the admin can copy the link from the pending list. Refreshing the page
-  // discards the map — there's no API to retrieve a token after creation.
   const tokensRef = useRef<Map<string, string>>(new Map())
 
   const { formatDate } = useFormattedDate()
@@ -357,16 +353,18 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
     enabled: canManageMembers,
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (invitationId: string) => invitationsApi.revoke(workspaceId, invitationId),
+    resultShownBy: "refetch of the invitations list",
     onSuccess: (_, invitationId) => {
       tokensRef.current.delete(invitationId)
       invitationsQuery.refetch()
     },
   })
 
-  const resendMutation = useMutation({
+  const resendMutation = useActionMutation({
     mutationFn: (invitationId: string) => invitationsApi.resend(workspaceId, invitationId),
+    resultShownBy: "refetch of the invitations list",
     onSuccess: () => invitationsQuery.refetch(),
   })
 
@@ -385,8 +383,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
   const openLink = (value: string) => {
     const next = new URLSearchParams(searchParams)
     next.set(INVITE_LINK_COVER[0], value)
-    // A stale id already in the URL (a revoked link) is the same cover: swap
-    // it rather than stack a second entry Back would land on.
     setSearchParams(next, { replace: selectedLink !== null })
   }
 
@@ -459,7 +455,6 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
               {shownUsers.map((user) => {
                 const isSelf = user.workosUserId === authUser?.id
                 const name = user.name || user.slug
-                // Owners aren't demotable here — ownership transfer is its own flow.
                 const canEditRole =
                   canManageMembers &&
                   !isSelf &&

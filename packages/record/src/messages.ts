@@ -26,15 +26,8 @@ export interface RecordMessage {
   authorType: AuthorType
   contentJson: JSONContent
   contentMarkdown: string
-  /** External references (e.g. GitHub PR id). Always present; `{}` when unset. */
   metadata: Record<string, string>
-  /**
-   * How this message's conversation was decided. `null` → the boundary-extractor
-   * inferred it; a value → the sender declared it at send time, so the extractor
-   * leaves it locked (never re-clusters or reassigns it).
-   */
   conversationIntent: ConversationIntent | null
-  /** 1 for the original body, +1 on every edit and on deletion. */
   revision: number
   editedAt: Date | null
   deletedAt: Date | null
@@ -50,16 +43,6 @@ export interface RecordThreadTreeMessage {
   depth: number
 }
 
-// `reply_count` is derived, not stored: the message's replies live in the
-// thread stream anchored on it (`streams.parent_anchor_id = <message id>`), so
-// the count is that thread row's maintained `reply_count` (0 when no thread).
-// Correlate the workspace and BOTH anchor columns (`workspace_id`, `parent_stream_id = <msg>.stream_id`,
-// `parent_anchor_id = <msg>.id`) so the lookup seeks `idx_streams_thread_anchor_typed
-// (workspace_id, parent_stream_id, parent_anchor_id)` instead of scanning `streams` per row —
-// this fires on every message read (lists, search, bootstrap). A thread's parent
-// stream is always its anchor's stream (the move path relinks both together).
-// Shared with search (INV-33/35): interpolate via `sql.raw(...)` inside `sql`
-// templates, or embed in a `sql.raw` field string.
 export const REPLY_COUNT_SUBQUERY = (messageAlias: string) => `
   COALESCE((
     SELECT t.reply_count FROM streams t
@@ -138,10 +121,6 @@ export const RecordMessageRepository = {
     return result.rows.map(mapRowToRecordMessage)
   },
 
-  /**
-   * Share-locks the messages no writer holds and returns their revisions, never
-   * waiting: a message an in-flight edit or delete holds is absent.
-   */
   async shareLockRevisionsSkipLocked(db: Querier, workspaceId: string, ids: string[]): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map()
     const result = await db.query<{ id: string; revision: number }>(sql`
@@ -152,11 +131,6 @@ export const RecordMessageRepository = {
     return new Map(result.rows.map((row) => [row.id, row.revision]))
   },
 
-  /**
-   * Messages by id, scoped to a workspace AND a set of accessible streams,
-   * excluding soft-deleted rows. The ids may come from untrusted content, so
-   * the caller's access scope filters them.
-   */
   async findByIdsInStreams(
     db: Querier,
     workspaceId: string,
@@ -174,13 +148,6 @@ export const RecordMessageRepository = {
     return toMap(result.rows)
   },
 
-  /**
-   * Find the newest messages of each thread anchored on the given anchor ids
-   * that were sent by `sentBy`: at least `minReplies`, then more up to
-   * `maxReplies` while their markdown fits `maxChars`. Keyed by anchorId in
-   * chronological order. Anchors may be message ids (`msg_…`) or card event
-   * ids (`event_…`).
-   */
   async findThreadMessages(
     db: Querier,
     workspaceId: string,
@@ -225,11 +192,6 @@ export const RecordMessageRepository = {
     return byParent
   },
 
-  /**
-   * Find messages surrounding a target in the same stream: up to `messagesBefore`
-   * before and `messagesAfter` after, always including the target, in ascending
-   * sequence order.
-   */
   async findSurrounding(
     db: Querier,
     workspaceId: string,
@@ -269,11 +231,6 @@ export const RecordMessageRepository = {
     return result.rows.map(mapRowToRecordMessage)
   },
 
-  /**
-   * Every message in the message-anchored threads below `anchorIds`, at any
-   * depth and including deleted ones: a reply's own thread hangs off the reply.
-   * `anchorId` is the message each row replies to; `depth` 1 is a direct reply.
-   */
   async findThreadTrees(db: Querier, workspaceId: string, anchorIds: string[]): Promise<RecordThreadTreeMessage[]> {
     if (anchorIds.length === 0) return []
 

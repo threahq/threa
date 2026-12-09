@@ -21,13 +21,6 @@ import {
 } from "@/components/settings/setting-primitives"
 import { SETTING_INPUT_FRAME, SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT } from "@/components/settings/setting-text"
 
-/**
- * The Brief row: read/correct a stream's brief from settings (roadmap 4.3). The brief is
- * plain markdown (no `content_json` twin — 4.1), so this edits a textarea and
- * renders the markdown for the view, rather than reusing the rich message
- * editor. A concurrent edit surfaces inline (no toast, INV-63); saving again
- * overwrites, or the editor can load the other version first.
- */
 export function BriefSection({
   workspaceId,
   stream,
@@ -37,7 +30,6 @@ export function BriefSection({
   workspaceId: string
   stream: Stream
   locked?: boolean
-  /** Copy that depends on the stream, replacing the registry description. */
   description?: ReactNode
 }) {
   const queryClient = useQueryClient()
@@ -50,7 +42,6 @@ export function BriefSection({
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const counterId = useId()
 
-  // The button that opened the editor is gone, so focus follows into it.
   useEffect(() => {
     if (isEditing) editorRef.current?.focus()
   }, [isEditing])
@@ -78,9 +69,6 @@ export function BriefSection({
         onSuccess: closeEditor,
         onError: (error) => {
           if (ApiError.isApiError(error) && error.code === "BRIEF_VERSION_CONFLICT") {
-            // Refresh the known row to the writer's version so the next save
-            // carries the current version (overwrites), and keep the editor
-            // open with the user's in-progress text — nothing is lost silently.
             const current = (error.details?.current ?? null) as StreamBrief | null
             if (current) {
               queryClient.setQueryData<StreamBrief | null>(streamKeys.brief(workspaceId, stream.id), current)

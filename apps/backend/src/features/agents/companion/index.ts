@@ -1,6 +1,5 @@
-export { buildAgentContext, type ContextDeps, type ContextParams, type AgentContext } from "./context"
-export { buildToolSet, type ToolSetConfig } from "./tool-set"
+export { buildAgentContext, type AgentContext } from "./context"
+export { buildToolSet } from "./tool-set"
 export { withCompanionSession, type WithSessionResult } from "./session"
-export { truncateMessages, MAX_MESSAGE_CHARS } from "@threahq/agent-runtime"
-export type { DroppedRef, DroppedRefReason } from "./strip-inaccessible-refs"
-export { buildAgentMessageContent, type AgentMessageContent } from "./agent-message-content"
+
+export { buildAgentMessageContent } from "./agent-message-content"

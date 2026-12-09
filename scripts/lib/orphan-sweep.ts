@@ -7,9 +7,6 @@ export interface ProcessInfo {
   args: string
 }
 
-// Commands playwright.config.ts starts as webServer entries. When Playwright
-// itself dies by SIGKILL (an agent's shell timeout, the OOM killer) it runs no
-// teardown, so these servers are reparented to init and live until a reboot.
 const webServerMarkers = [
   "tests/browser/fake-cf-runner.ts",
   "tests/browser/fake-github-runner.ts",
@@ -28,7 +25,6 @@ export function parseProcessInfo(psOutput: string): ProcessInfo[] {
   return rows
 }
 
-// A webServer process is owned while any ancestor is a live Playwright run.
 export function findOrphanedWebServers(rows: ProcessInfo[]): ProcessInfo[] {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const orphans: ProcessInfo[] = []
@@ -64,8 +60,6 @@ export async function sweepOrphanedWebServers(): Promise<void> {
   )) {
     try {
       process.kill(pid, "SIGKILL")
-    } catch {
-      // already gone
-    }
+    } catch {}
   }
 }

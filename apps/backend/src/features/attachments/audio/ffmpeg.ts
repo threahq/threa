@@ -8,7 +8,6 @@ import {
 } from "./config"
 import { INPUT_PROTOCOLS, runTool, toolFailure, type MediaTools } from "../ffmpeg"
 
-/** Returns null when the input has no audio stream. */
 export async function probeAudio(tools: MediaTools, inputUrl: string): Promise<AudioProbe | null> {
   const result = await runTool(
     [
@@ -47,14 +46,12 @@ export async function probeAudio(tools: MediaTools, inputUrl: string): Promise<A
 
 export interface NormalizeParams {
   inputUrl: string
-  /** AAC .m4a destination; null decodes PCM only (passthrough). */
   outputPath: string | null
   channels: number
   timeoutMs: number
   onPcm: (chunk: Uint8Array) => void
 }
 
-/** One decode pass: the optional AAC output plus mono s16le PCM at {@link AUDIO_PCM_SAMPLE_RATE} on stdout. */
 export async function runNormalize(tools: MediaTools, params: NormalizeParams): Promise<void> {
   const channels = Math.max(1, Math.min(AUDIO_MAX_CHANNELS, params.channels))
   const aacOutput = params.outputPath

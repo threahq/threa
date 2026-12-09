@@ -48,7 +48,6 @@ interface StreamContextRowProps {
   onOpenThread: (threadId: string) => void
   onOpenMemo: (memoId: string) => void
   onOpenGallery: (key: string) => void
-  /** Free-text terms to <mark> in the row's labels; empty for an unfiltered feed. */
   searchTerms?: string[]
 }
 
@@ -60,7 +59,6 @@ function prettyHost(url: string): string {
   }
 }
 
-/** Thumbnail for an image/gif/video item, with an icon fallback on load error. */
 function MediaThumb({ workspaceId, item }: { workspaceId: string; item: MediaContextItem }) {
   const [failed, setFailed] = useState(false)
   const src =
@@ -126,7 +124,6 @@ function LinkLeading({ item }: { item: LinkContextItem }) {
 
 const PR_STATE_ICONS = { open: GitPullRequest, merged: GitMerge, closed: GitPullRequestClosed } as const
 
-/** State-tinted PR glyph; neutral until the PR's GitHub preview has landed. */
 function PullRequestLeading({ item }: { item: PullRequestContextItem }) {
   if (!item.state) {
     return (
@@ -191,8 +188,6 @@ export function StreamContextRow({
   let badge: React.ReactNode = null
   let primaryAction: React.ReactNode
   let jumpTarget: string | null = item.sourceMessageId
-  // Set when the row's primary action opens the in-stream gallery; the value is
-  // the gallery key (`?smedia=`) — an attachment id or a `giphy:` sentinel.
   let galleryKey: string | null = null
   let opensExternally = false
 
@@ -232,10 +227,6 @@ export function StreamContextRow({
         const tones = { linear: "linear", "in-app": "in-app", github: "github", generic: "github" } as const
         badge = <BadgePill label={item.badge} tone={tones[item.previewKind]} />
       }
-      // A link to our own origin routes in-app (react-router), matching how the
-      // message body renders links (lib/markdown/components.tsx). Modifier- and
-      // middle-clicks fall through to the native <a> so "open in new tab" still
-      // works. External links keep opening in a new browsing context.
       const internalPath = resolveInternalAppPath(item.url)
       opensExternally = internalPath == null
       primaryAction = internalPath ? (
@@ -300,8 +291,6 @@ export function StreamContextRow({
       )
       primaryText = item.filename
       secondaryText = formatFileSize(item.sizeBytes)
-      // Gallery-previewable documents (pdf/markdown/html/text) open in place;
-      // everything else jumps to the message that posted it.
       const previewable = documentViewer(item) != null
       galleryKey = previewable ? item.attachmentId : null
       const fileKey = galleryKey
@@ -369,13 +358,8 @@ export function StreamContextRow({
         </span>
       )
       secondaryText = [item.claimedByLabel, item.statusNote].filter(Boolean).join(" · ") || "Delegated task"
-      // Primary lands on the delegation card in the timeline (sourceMessageId
-      // carries the created event's id) — the card has the full prompt, Copy,
-      // Cancel, and the result link, so the panel row doesn't duplicate them.
-      // The join can come back null (event missing); render the row inert then
-      // rather than presenting a focusable button whose click silently no-ops.
       const cardTarget = item.sourceMessageId
-      jumpTarget = null // primary already jumps to the card
+      jumpTarget = null
       primaryAction = cardTarget ? (
         <button
           type="button"
@@ -411,8 +395,6 @@ export function StreamContextRow({
         </span>
       )
       secondaryText = item.scheduledFor ? formatRelative(new Date(item.scheduledFor)) : "Follow-up"
-      // Same precedent as the delegation row: the anchor event can be missing,
-      // and an inert row beats a focusable button whose click silently no-ops.
       const followUpTarget = item.sourceMessageId
       jumpTarget = null
       primaryAction = followUpTarget ? (
@@ -442,7 +424,7 @@ export function StreamContextRow({
         secondaryTime = formatRelative(new Date(liveThread.latest.createdAt), undefined, { terse: true })
       }
       unreadCount = liveThread?.unreadCount ?? 0
-      jumpTarget = null // primary already opens the thread
+      jumpTarget = null
       primaryAction = (
         <button
           type="button"
@@ -475,18 +457,12 @@ export function StreamContextRow({
     }
   }
 
-  // Rows whose primary click goes somewhere other than the source message
-  // (a link opens the URL; a media/previewable-file row opens the gallery) keep
-  // a secondary "go to message" affordance. Rows that already jump on primary
-  // (non-previewable files) don't need it.
   const showJump =
     (item.category === "link" || item.category === "pull_request" || item.category === "doc" || galleryKey != null) &&
     jumpTarget != null
 
   return (
     <div className="group relative flex gap-3">
-      {/* spine node — the leading visual sits on the timeline, its ring masking
-          the line passing behind it (the line is drawn once by the panel). */}
       <div className="flex w-12 shrink-0 justify-center">
         <div className="mt-2 rounded-md ring-4 ring-background">{leading}</div>
       </div>
@@ -500,13 +476,7 @@ export function StreamContextRow({
                 <HighlightedText text={primaryText} terms={searchTerms} />
               </span>
               <UnreadBadge count={unreadCount} className="h-4 min-w-4 shrink-0 px-1 text-[10px]" />
-              {opensExternally && (
-                // Persistent (not hover-gated) so a link row reads as "opens
-                // externally" at a glance, distinct from the rows that jump to
-                // the message — and visible on touch, where there is no hover.
-                // In-app links navigate inside Threa, so they don't get it.
-                <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />
-              )}
+              {opensExternally && <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
             </div>
             {secondaryText && (
               <p className="mt-0.5 flex gap-1.5 text-xs text-muted-foreground">

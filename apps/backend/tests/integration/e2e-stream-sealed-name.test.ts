@@ -1,12 +1,3 @@
-/**
- * E2E sealed-stream-name integration tests.
- *
- * Exercises the runtime path that unit tests can't: the additive migration
- * columns on `e2e_streams`, `updateSealedName`'s BYTEA + JSONB binding, the
- * `streams ⋈ e2e_streams` read projection, and `mapRowToStream`'s base64
- * surfacing — end-to-end against a real Postgres.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { StreamTypes } from "@threahq/types"
@@ -29,7 +20,6 @@ describe("E2E sealed stream name", () => {
     await pool.end()
   })
 
-  /** Insert a workspace + member + scratchpad, optionally marking it E2E. */
   async function seedStream(e2e: boolean): Promise<{ wsId: string; sId: string; ownerId: string }> {
     const wsId = workspaceId()
     let ownerId = userId()
@@ -92,9 +82,7 @@ describe("E2E sealed stream name", () => {
     expect(await E2eStreamsRepository.getSealedName(pool, wsId, sId)).toEqual({ ciphertext, envelope: ENVELOPE })
 
     const stream = await StreamRepository.findById(pool, wsId, sId)
-    expect(stream?.e2eEnabled).toBe(true)
-    expect(stream?.sealedNameCiphertext).toBe(ciphertext)
-    expect(stream?.sealedNameEnvelope).toEqual(ENVELOPE)
+    expect(stream).toMatchObject({ e2eEnabled: true, sealedNameCiphertext: ciphertext, sealedNameEnvelope: ENVELOPE })
   })
 
   test("updateSealedName is fenced by the observed key generation", async () => {

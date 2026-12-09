@@ -2,15 +2,6 @@ import { type ReactNode } from "react"
 import { AlertTriangle, CheckCircle2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/**
- * Inline status banner used inside form/section bodies. Distinct from a toast
- * (which is transient and global) — these live in the layout and document the
- * outcome of the surrounding action.
- *
- * Wired as a live region so screen readers announce async success/error
- * outcomes without needing focus changes. Errors use `assertive` so they
- * interrupt; successes are `polite`.
- */
 export function InlineBanner({
   tone,
   className,

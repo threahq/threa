@@ -13,12 +13,6 @@ interface RollingNumberProps {
   format?: (value: number) => string
 }
 
-/**
- * A counter that rolls its old text out and the new text in when the value
- * changes. A count leaving zero appears in place: a roll only reads as a change
- * when there was something to change from. Settled, it is bare text, so it
- * reads as part of the label around it; style it from the parent.
- */
 export function RollingNumber({ value, format = String }: RollingNumberProps) {
   const text = format(value)
   const [shown, setShown] = useState({ value, text })

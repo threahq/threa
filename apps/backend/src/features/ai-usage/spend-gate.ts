@@ -12,10 +12,8 @@ import { AIBudgetRepository, type SpendPosition } from "./budget-repository"
 import { AI_FUNCTIONS } from "./categories"
 import { resolveBudgetMonthRange } from "./billing-window"
 
-/** How long a job blocked by an AI spend limit waits before it asks again. */
 const SPEND_DENIAL_DEFER_MS = 30 * 60 * 1000
 
-/** The queue's deferral for a job the spend gate refused; null for any other failure. */
 export function deferSpendDeniedJob(error: Error): number | null {
   return error instanceof AISpendDeniedError ? SPEND_DENIAL_DEFER_MS : null
 }
@@ -24,7 +22,6 @@ const AGENT_FUNCTION_IDS = Object.entries(AI_FUNCTIONS)
   .filter(([, fn]) => fn.stage === "agents")
   .map(([functionId]) => functionId)
 
-/** The workspace budget as enforced: the admin's own budget, never above the operator ceiling. */
 export function workspaceSpendLimitUsd(limits: Pick<SpendPosition, "monthlyBudgetUsd" | "operatorCeilingUsd">): number {
   return Math.min(limits.monthlyBudgetUsd, limits.operatorCeilingUsd)
 }

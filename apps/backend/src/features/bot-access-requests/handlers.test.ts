@@ -48,7 +48,7 @@ function makeRequest() {
 
 function makeHandlers(overrides: { botAccessRequestService?: Partial<BotAccessRequestService>; isMember?: boolean }) {
   const streamService: StreamMemberChecker = {
-    isMember: mock(async () => overrides.isMember ?? true),
+    participatesViaRoot: mock(async () => overrides.isMember ?? true),
   }
   return createBotAccessRequestHandlers({
     botAccessRequestService: (overrides.botAccessRequestService ?? {}) as BotAccessRequestService,

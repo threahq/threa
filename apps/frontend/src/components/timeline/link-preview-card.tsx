@@ -78,15 +78,7 @@ function isLinearPreview(
 
 interface LinkPreviewCardProps {
   preview: LinkPreviewSummary
-  /**
-   * Scopes the per-preview "Show more" persistence key. Optional so tests and
-   * transient previews without a host message still render.
-   */
   messageId?: string
-  /**
-   * Workspace scope for the image gallery. Unused for external link-preview
-   * images (their download/copy are gated off), so optional for tests.
-   */
   workspaceId?: string
   isHighlighted?: boolean
   isCollapsed?: boolean
@@ -389,19 +381,9 @@ function PreviewCardHeader({
   )
 }
 
-// Below this width/height (px) an og:image is a logo/icon rather than a hero
-// shot: filling the box would upscale and crop it, so switch to a contained,
-// centered fit. The box height is fixed either way, so this never reflows the
-// timeline (INV-21) — only object-fit changes.
 const HERO_MIN_WIDTH = 400
 const HERO_MIN_HEIGHT = 200
 
-/**
- * Image link preview: fixed-height hero inside the shared card chrome. Clicking
- * opens the full media gallery (zoom/pan) rather than leaving the app — the
- * image rides the gallery via a `link-preview:` sentinel id, so its bytes never
- * touch the attachment API (download/copy are gated off there).
- */
 function ImagePreviewContent({ preview, messageId }: { preview: LinkPreviewSummary; messageId: string }) {
   const [imageError, setImageError] = useState(false)
   const { openMedia } = useMediaGallery()
@@ -409,10 +391,6 @@ function ImagePreviewContent({ preview, messageId }: { preview: LinkPreviewSumma
 
   const src = preview.imageUrl ?? preview.url
 
-  // A link preview is PATCHed in place as its metadata resolves (a real
-  // `imageUrl` can replace the raw url on the same mounted card), so a stale
-  // error or a `contain` fit measured off the previous image must not carry
-  // over to the new one.
   useEffect(() => {
     setImageError(false)
     setFit("cover")
@@ -452,20 +430,11 @@ function ImagePreviewContent({ preview, messageId }: { preview: LinkPreviewSumma
   )
 }
 
-/**
- * Video link preview: a click-to-play facade. The poster + play button occupy a
- * fixed-aspect box (reserved up front so neither the poster nor the iframe swap
- * reflows the timeline — INV-21). The third-party iframe only mounts after an
- * explicit click, so no external JS/cookies load until the user opts in. A
- * separate expand control opens the same embed fullscreen in the media gallery.
- */
 function VideoPreviewContent({ video, workspaceId }: { video: VideoPreview; workspaceId?: string }) {
   const [playing, setPlaying] = useState(false)
   const [posterError, setPosterError] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
 
-  // Previews are PATCHed in place as metadata resolves; if the embed target
-  // changes on the same mounted card, drop any in-progress playback/error state.
   useEffect(() => {
     setPlaying(false)
     setPosterError(false)
@@ -526,16 +495,9 @@ function VideoPreviewContent({ video, workspaceId }: { video: VideoPreview; work
             </span>
           </button>
         )}
-        {/* Expand-to-gallery stays mounted in both the facade and playing states
-            (z-10 above the iframe) so fullscreen is reachable after playback
-            starts. Anchored top-LEFT: every provider's interactive chrome
-            (share/logo/fullscreen) lives top-right or along the bottom, so the
-            left corner avoids colliding with the player's own controls. */}
         <button
           type="button"
           onClick={() => {
-            // The gallery mounts its own playing embed; stop the facade's iframe
-            // so the same video doesn't autoplay twice behind the overlay.
             setPlaying(false)
             setGalleryOpen(true)
           }}
@@ -642,10 +604,6 @@ function GenericPreviewContent({
   imageError: boolean
   onImageError: () => void
 }) {
-  // Text intentionally flows at natural height — `LinkPreviewBody` clips the
-  // whole card to a shared ceiling and reveals a "Show more" toggle when
-  // overflow occurs. Pre-truncating with `line-clamp-*` hid overflow from
-  // `scrollHeight`, which suppressed the toggle and left blank space below.
   return (
     <div className="relative overflow-hidden p-3">
       <AccentGlow />
@@ -658,10 +616,6 @@ function GenericPreviewContent({
           )}
         </div>
         {Boolean(preview.imageUrl) && (
-          // Fixed footprint so neither the lazy image swapping in NOR a dead
-          // image URL reflows the card (INV-21). Unmounting the box on error
-          // shrank every stale-og-image card ~28px one beat after first paint —
-          // a whole-timeline bounce on reload of any card-heavy stream.
           <div className="h-[4.5rem] w-28 shrink-0 overflow-hidden rounded-md border bg-muted/40 shadow-sm">
             {imageError ? (
               <div className="flex h-full w-full items-center justify-center text-muted-foreground/40">

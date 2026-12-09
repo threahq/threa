@@ -41,14 +41,11 @@ const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Comman
 interface MessageEditFormProps {
   messageId: string
   workspaceId: string
-  /** The stream this message belongs to — scopes the `/memos` picker. */
   streamId: string
   initialContentJson?: JSONContent
   onSave: () => void
   onCancel: () => void
-  /** Called when the user submits with empty content, signalling intent to delete */
   onDelete?: () => void
-  /** Author display name — shown in the mobile drawer header for context */
   authorName?: string
 }
 
@@ -66,14 +63,7 @@ export function MessageEditForm({
   const messageService = useMessageService()
   const stream = useStreamFromStore(workspaceId, streamId)
   const streamContext = useMentionStreamContext(workspaceId, stream)
-  // Latch the surface at mount: input mode is live, so reading it directly would
-  // flip drawer<->inline mid-edit and remount the editor, dropping unsaved text.
   const [isTouch] = useState(useInputMode() === "touch")
-  // The `data-inline-edit` wrapper below drives the mobile composer visibility
-  // through the body-level inline-edit presence attribute.
-  // Re-chip in-app stream/message links the composer once chipped: the stored
-  // body carries them as plain link marks, so without this an edit shows raw
-  // links instead of the chips the message renders.
   const [contentJson, setContentJson] = useState<JSONContent>(() =>
     inAppLinkMarksToNodes(initialContentJson ?? EMPTY_DOC)
   )
@@ -82,7 +72,6 @@ export function MessageEditForm({
   const [isSaving, setIsSaving] = useState(false)
   const [docEditorOpen, setDocEditorOpen] = useState(false)
   const [initialContent] = useState(contentJson)
-  // Chips stamp their resolved labels in on mount; an untouched edit must still read as unchanged.
   const [initialMarkdown] = useState(() => unstampedMarkdown(contentJson))
   const { sendWarning, audienceByStreamId, awaitSendWarning, sentReferenceKeys } = useReferenceAudience({
     workspaceId,
@@ -119,10 +108,8 @@ export function MessageEditForm({
   })
 
   useEffect(() => {
-    if (isTouch) return // vaul handles Escape via onOpenChange
-    // A background tab keeps its edit open; Escape belongs to the tab on show.
+    if (isTouch) return
     if (covered) return
-    // The full editor owns Escape while it is open.
     if (docEditorOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
@@ -159,7 +146,6 @@ export function MessageEditForm({
         queryClient.invalidateQueries({ queryKey: messageKeys.versions(workspaceId, messageId) })
         onSave()
       } catch (err) {
-        // Typing during the save moved the form on; the toast asks about what it shows now.
         if (isPrivacyConfirmationError(err)) {
           blockOnPrivacy(contentRef.current)
           return
@@ -173,7 +159,7 @@ export function MessageEditForm({
           contentJson: json,
           confirmedPrivacyWarning,
         })
-        onSave() // Close the edit form — the edit will be retried
+        onSave()
         toast.info("Edit queued — will be saved when back online")
       } finally {
         setIsSaving(false)
@@ -182,14 +168,12 @@ export function MessageEditForm({
     [workspaceId, messageId, onSave, queryClient, messageService, clearPrivacyBlock, blockOnPrivacy]
   )
 
-  // Stable, so an answer given after a rerender saves through the current `saveEdit`.
   const save = useStableCallback((options?: ComposerSubmitOptions) => {
     const editor = richEditorRef.current?.getEditor()
     if (editor && isDocCreatePending(editor)) return
     setFormatOpen(false)
     setMobileExpanded(false)
     setMobileLinkPopoverOpen(false)
-    // The Save button never reaches the editor's Enter path, where an emoticon at the caret converts.
     const content = editor?.commands.commitEmoticon() ? editor.getJSON() : contentRef.current
     void saveEdit(content, options?.confirmedPrivacyWarning)
   })
@@ -207,7 +191,6 @@ export function MessageEditForm({
     void submitAsking(save, "Save")
   }, [isSaving, contentJson, initialMarkdown, onCancel, onDelete, submitAsking, save])
 
-  // The full editor's content has to render before the ask can see its refs.
   const submitDocEditorOnRender = useRef(false)
   useEffect(() => {
     if (!submitDocEditorOnRender.current) return
@@ -229,7 +212,6 @@ export function MessageEditForm({
         onCancel()
         return
       }
-      // A refused or questioned save keeps the form open, so it must hold what the full editor sent.
       setContentJson(content)
       submitDocEditorOnRender.current = true
     },
@@ -317,7 +299,6 @@ export function MessageEditForm({
               event.preventDefault()
           }}
           onPointerDownOutside={(e) => {
-            // The "Save anyway" toast lives outside the drawer; pressing it must not close the edit.
             if ((e.target as HTMLElement).closest("[data-sonner-toaster]")) e.preventDefault()
           }}
           className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "max-h-[85dvh]"}

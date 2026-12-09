@@ -17,10 +17,6 @@ interface CommandDispatchedEventPayload {
 
 export type CommandHandlerConfig = DebouncedOutboxHandlerConfig
 
-/**
- * Handler that dispatches command execution jobs when
- * `command:dispatched` events appear in the outbox.
- */
 export class CommandHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: ThreaQueueManager
 

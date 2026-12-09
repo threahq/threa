@@ -1,11 +1,3 @@
-/**
- * Turn an image inside a link into the link's text.
- *
- * Images render as links to their source, so a linked image (`[![alt](src)](href)`,
- * or a README badge `<a href><img alt></a>`) would nest one anchor inside another.
- * The outer link is the one the author meant; the image contributes the text its
- * own renderer would show, the alt text or else its source.
- */
 interface HastNode {
   type: string
   tagName?: string

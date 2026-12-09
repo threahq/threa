@@ -69,7 +69,6 @@ const pressKey = (key: string) => {
 
 const pickHighlighted = () => pressKey("Enter")
 
-/** Dispatches a key and reports whether the grid consumed it. */
 async function press(key: string) {
   let event!: KeyboardEvent
   await act(async () => {
@@ -102,9 +101,6 @@ describe("emoji suggestion lifecycle", () => {
   it("drops the picker when a suggestion update resolves after the pick", async () => {
     await openPicker()
 
-    // What a phone keyboard produces: its pending text change reaches the
-    // editor in the same task as the pick, so the suggestion plugin's async
-    // update lands after the pick has already ended the suggestion.
     await act(async () => {
       editor!.commands.insertContent("i")
       pickHighlighted()
@@ -132,10 +128,20 @@ describe("emoji suggestion lifecycle", () => {
     expect(document.querySelector("[data-emoji-grid]")).toBeNull()
   })
 
+  it("should keep the picker open when a keyboard word correction lands while it is open", async () => {
+    await openPicker()
+
+    await act(async () => {
+      editor!.commands.insertContentAt({ from: 1, to: 4 }, ": smirk")
+    })
+    await settle()
+
+    expect({ active, text: editor!.getText() }).toEqual({ active: true, text: ": smirk" })
+  })
+
   it("leaves Left/Right to the caret until a vertical arrow commits to the grid", async () => {
     await openPicker()
 
-    // Left off the first cell still hands the caret back to the editor.
     const keys = ["ArrowLeft", "ArrowRight", "End", "ArrowDown", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowLeft"]
     const consumed: boolean[] = []
     for (const key of keys) consumed.push(await press(key))

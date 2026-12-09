@@ -33,15 +33,6 @@ interface PersonaEditorFormProps {
   onSyncStateChange?: (sync: SyncState) => void
 }
 
-/**
- * The restricted editor for a BUILT-IN (system) persona: identity and prompt are
- * locked; only the toolset, model, and the two style PRESETS are editable. It
- * computes the SPARSE override patch against the built-in defaults — restricted
- * to `BUILTIN_EDITABLE_FIELDS` so a locked field can never enter it (the backend
- * 400s `PERSONA_FIELD_LOCKED`) — debounces edits into the server draft, and
- * commits with optimistic concurrency (a concurrent admin edit surfaces inline,
- * INV-63). Custom personas render the full {@link CustomPersonaEditor} instead.
- */
 export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateChange }: PersonaEditorFormProps) {
   const queryClient = useQueryClient()
   const { toEmoji } = useWorkspaceEmoji(workspaceId)
@@ -68,12 +59,6 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
     [config.availableModels, values.model, defaults.model]
   )
 
-  // Escalation answers to the workspace's delegation set, not the whole registry
-  // — the backend rejects anything else. The persona's own current and default
-  // values are folded in so a set narrowed after the fact still renders and saves.
-  // An unresolved bootstrap falls back to the shipped default set rather than an
-  // empty one: "no models are governed" is a claim, not a loading state, and the
-  // picker is disabled until the real set lands anyway.
   const workspaceSettings = bootstrap?.workspaceSettings ?? null
   const governedModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const escalationOptions = useMemo(
@@ -90,11 +75,8 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
     [config.availableModels, governedModels, values.escalationModel, defaults.escalationModel]
   )
 
-  // Adopt another admin's committed override as the known baseline (Save/restore
-  // 409). The local edits stay; nothing is lost silently (INV-63).
   const applyOverrideConflict = useCallback(
     (current: PersonaOverrideConflict | PersonaCustomConflict | null) => {
-      // A built-in conflict always carries a sparse patch; ignore the custom shape.
       const patch = current && "patch" in current ? current.patch : null
       queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
         old

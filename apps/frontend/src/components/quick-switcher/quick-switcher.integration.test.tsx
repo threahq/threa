@@ -28,12 +28,6 @@ import * as contextsModule from "@/contexts"
 import * as streamSettingsModule from "@/components/stream-settings/use-stream-settings"
 import * as deviceModule from "@/lib/device"
 
-// Note: DOM polyfills (ResizeObserver, Range, Element.getClientRects, etc.)
-// are in src/test/setup.ts which runs before tests via vitest config
-
-// react-router-dom's ESM namespace is frozen, so we can't spy on useNavigate.
-// Instead we render with a bare <Router> that carries a custom `navigator` which
-// records every push/replace into `mockNavigate`.
 const mockNavigate = vi.fn()
 
 const mockSearchState = {
@@ -43,16 +37,11 @@ const mockSearchState = {
   clear: vi.fn(),
 }
 
-// Contextual stream-command collaborators, asserted on across tests.
 const mockArchiveMutateAsync = vi.fn()
 const mockUnarchiveMutateAsync = vi.fn()
 const mockDeleteDraft = vi.fn()
 const mockOpenStreamSettings = vi.fn()
 
-// The encrypted-scratchpad create hook is stubbed (it reaches into the sync
-// engine). Kept at module scope so the onboarding tests can assert whether the
-// palette created the scratchpad directly or routed through the unlock modal
-// first.
 const mockCreateEncryptedScratchpad = vi.fn(async () => "stream_e2e_test")
 type CreateDoc = ReturnType<typeof createDocModule.useCreateDoc>
 let mockCreateDoc: Omit<CreateDoc, "run"> & { run: Mock<CreateDoc["run"]> }
@@ -87,7 +76,6 @@ function toPathString(to: { pathname: string; search?: string; hash?: string }):
   return `${to.pathname}${to.search ?? ""}${to.hash ?? ""}`
 }
 
-// The page the switcher opens over; a stream page lays panes out beside its stream.
 let routerPathname = "/"
 
 function RouterWrapper({ children }: { children: React.ReactNode }) {
@@ -136,11 +124,6 @@ function RouterWrapper({ children }: { children: React.ReactNode }) {
   )
 }
 
-/**
- * Exposes the search panel provider state so tests can assert that the
- * "Search messages" command opens the dedicated search surface (and that
- * nothing else in the palette does).
- */
 function SearchPanelProbe() {
   const { isOpen, query } = useSearchPanel()
   return <div data-testid="search-panel-probe" data-open={String(isOpen)} data-query={query} />
@@ -207,8 +190,6 @@ function installSpies() {
     mutate: vi.fn(),
     isPending: false,
   } as unknown as ReturnType<typeof hooksModule.useUnarchiveStream>)
-  // `useSaveMessage` (backs the Add To-do command) resolves the saved service
-  // from ServicesProvider, which this harness doesn't mount — stub the hook.
   vi.spyOn(hooksModule, "useSaveMessage").mockReturnValue({
     mutateAsync: vi.fn(async () => ({})),
     mutate: vi.fn(),
@@ -220,15 +201,11 @@ function installSpies() {
   vi.spyOn(hooksModule, "useCreateStream").mockReturnValue({
     mutateAsync: vi.fn(),
   } as unknown as ReturnType<typeof hooksModule.useCreateStream>)
-  // `useCreateEncryptedScratchpad` reaches into `useSyncEngine`, which throws
-  // outside a SyncEngineProvider. The QuickSwitcher tests don't mount one, so
-  // stub the hook out instead of wiring a sync engine into the test harness.
   vi.spyOn(createEncryptedScratchpadModule, "useCreateEncryptedScratchpad").mockReturnValue(
     mockCreateEncryptedScratchpad as unknown as ReturnType<
       typeof createEncryptedScratchpadModule.useCreateEncryptedScratchpad
     >
   )
-  // `useCreateDoc` also reaches into `useSyncEngine`; its gating is covered in `use-create-doc.test.ts`.
   mockCreateDoc = {
     enabled: false,
     pending: false,
@@ -328,7 +305,6 @@ describe("QuickSwitcher Integration Tests", () => {
     vi.restoreAllMocks()
     mockNavigate.mockReset()
     routerPathname = "/"
-    // Reset configurable state that spies read from
     mockSearchState.results = []
     mockSearchState.isLoading = false
     mockSearchState.search = vi.fn()
@@ -426,14 +402,45 @@ describe("QuickSwitcher Integration Tests", () => {
       ]
       renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
 
-      // Browsing: threads are the long tail, not a navigation target list.
       expect(screen.queryByText("Retry budget for the outbox")).not.toBeInTheDocument()
 
       await user.type(screen.getByLabelText("Quick switcher input"), "retry budget")
 
       expect(await screen.findByText("Retry budget for the outbox")).toBeInTheDocument()
-      // The row says where the thread lives, so a bare title isn't ambiguous.
       expect(screen.getByText("Thread · in #general")).toBeInTheDocument()
+    })
+
+    it("should hide a named thread rooted in another member's aside when searching", async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 })
+      mockWorkspaceBootstrap.data.streams = [
+        ...mockStreamsList,
+        createMockStream({
+          id: "stream_aside_theirs",
+          type: StreamTypes.ASIDE,
+          displayName: "Member's private aside",
+          createdBy: "member_2",
+        }),
+        createMockStream({
+          id: "stream_thread_in_their_aside",
+          type: StreamTypes.THREAD,
+          displayName: "Retry budget in private",
+          parentStreamId: "stream_aside_theirs",
+          rootStreamId: "stream_aside_theirs",
+        }),
+        createMockStream({
+          id: "stream_thread_named",
+          type: StreamTypes.THREAD,
+          displayName: "Retry budget for the outbox",
+          parentStreamId: "stream_channel1",
+          rootStreamId: "stream_channel1",
+        }),
+      ]
+      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
+
+      await user.type(screen.getByLabelText("Quick switcher input"), "retry budget")
+
+      expect(await screen.findByText("Retry budget for the outbox")).toBeInTheDocument()
+      expect(screen.queryByText("Retry budget in private")).not.toBeInTheDocument()
     })
 
     it("ranks a thread below a top-level stream when both match only partially", async () => {
@@ -442,7 +449,6 @@ describe("QuickSwitcher Integration Tests", () => {
         createMockStream({
           id: "stream_thread_partial",
           type: StreamTypes.THREAD,
-          // "budget" is a prefix here (partial band) — the stronger score of the two.
           displayName: "Budgeting the retry window",
           parentStreamId: "stream_channel1",
           rootStreamId: "stream_channel1",
@@ -493,30 +499,24 @@ describe("QuickSwitcher Integration Tests", () => {
   })
 
   describe("keyboard navigation", () => {
-    // Helper to check if an item is selected (component uses bg-muted class, not aria-selected)
     const isItemSelected = (element: Element | null) => {
       return element?.classList.contains("bg-muted")
     }
 
     describe("when popover is closed", () => {
-      // Items are sorted by urgency, then activity time, then alphabetically: #general, #random, Martin, My Notes
       it("should navigate down through results with ArrowDown", async () => {
         const user = userEvent.setup()
         renderWithProviders(<QuickSwitcher {...defaultProps} />)
 
-        // Wait for items to render (sorted alphabetically)
         await waitFor(() => {
           expect(screen.getByText("#general")).toBeInTheDocument()
         })
 
-        // First item should be selected by default (#general is first alphabetically)
         const firstItem = screen.getByText("#general").closest("a")
         expect(isItemSelected(firstItem)).toBe(true)
 
-        // Press ArrowDown
         await user.keyboard("{ArrowDown}")
 
-        // Second item should now be selected (#random)
         const secondItem = screen.getByText("#random").closest("a")
         expect(isItemSelected(secondItem)).toBe(true)
         expect(isItemSelected(firstItem)).toBe(false)
@@ -530,11 +530,8 @@ describe("QuickSwitcher Integration Tests", () => {
           expect(screen.getByText("#general")).toBeInTheDocument()
         })
 
-        // First item (#general = stream_channel1) is already selected
-        // Press Enter to select it
         await user.keyboard("{Enter}")
 
-        // Should navigate to the stream
         expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1")
       })
     })
@@ -555,10 +552,6 @@ describe("QuickSwitcher Integration Tests", () => {
     })
   })
 
-  // Message search no longer lives inside the palette — the "Search messages"
-  // command is the palette's entry point to the dedicated surface. The search
-  // behaviors themselves (results, filters, popovers) are covered in
-  // sidebar-search-panel.integration.test.tsx.
   describe("search messages command", () => {
     it("should close the palette and open the search panel", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
@@ -576,7 +569,6 @@ describe("QuickSwitcher Integration Tests", () => {
 
       expect(onOpenChange).toHaveBeenCalledWith(false)
       expect(screen.getByTestId("search-panel-probe")).toHaveAttribute("data-open", "true")
-      // The palette itself never searches — the panel owns that
       expect(mockSearchState.search).not.toHaveBeenCalled()
     })
   })
@@ -605,16 +597,12 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(screen.getByText("#general")).toBeInTheDocument()
       })
 
-      // Cmd+click on a stream item - Link components handle this natively
-      // The test validates the Link is rendered correctly
       const item = screen.getByText("#general").closest("a")
       expect(item).toHaveAttribute("href", "/w/workspace_1/s/stream_channel1")
 
       windowOpenSpy.mockRestore()
     })
 
-    // `?panel=` lists the page's columns left to right; a stream worked in becomes the route's stream, a page pane
-    // opens beside the route's stream and leaves it the route.
     describe("Ctrl+Enter", () => {
       const pickGeneral = async (keys: string, onOpenChange = vi.fn()) => {
         const user = userEvent.setup()
@@ -659,7 +647,6 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(screen.getByText("My Notes")).toBeInTheDocument()
       })
 
-      // Type to filter
       const input = screen.getByLabelText("Quick switcher input")
       await user.type(input, "general")
 
@@ -687,10 +674,6 @@ describe("QuickSwitcher Integration Tests", () => {
     it("ranks an exact user match above a stream that only matches by typo", async () => {
       const user = userEvent.setup()
       mockWorkspaceBootstrap.data.dmPeers = undefined
-      // "alise" is one substitution from "alice" and is not a subsequence of
-      // it, so it reaches the typo band and nothing above it; the member
-      // "Alice" matches her name exactly. Streams render above users and Enter
-      // fires the first row, so the guess must not take that slot.
       mockWorkspaceBootstrap.data.streams = [
         ...mockStreamsList,
         {
@@ -710,7 +693,6 @@ describe("QuickSwitcher Integration Tests", () => {
       await waitFor(() => {
         expect(document.querySelector('a[href="/w/workspace_1/s/draft_dm_member_3"]')).toBeInTheDocument()
       })
-      // The typo-band stream is dropped entirely while a real match exists.
       expect(document.querySelector('a[href="/w/workspace_1/s/stream_typo_only"]')).not.toBeInTheDocument()
     })
   })
@@ -766,7 +748,6 @@ describe("QuickSwitcher Integration Tests", () => {
     it("should surface current-stream commands under a stream-named section in command mode", async () => {
       renderWithProviders(<QuickSwitcher {...defaultProps} initialMode="command" currentStreamId="stream_channel1" />)
 
-      // Section header names the stream so it stays clear these are stream-specific.
       await waitFor(() => {
         expect(screen.getByText("This stream — #general")).toBeInTheDocument()
       })
@@ -774,7 +755,6 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.getByText("Open stream settings")).toBeInTheDocument()
       expect(screen.getByText("Browse files in this stream")).toBeInTheDocument()
       expect(screen.getByText("Labels…")).toBeInTheDocument()
-      // Global commands remain available below the contextual section.
       expect(screen.getByText("New Channel")).toBeInTheDocument()
     })
 
@@ -896,7 +876,6 @@ describe("QuickSwitcher Integration Tests", () => {
       })
       await user.click(screen.getByText("Archive this stream"))
 
-      // Confirmation modal appears; nothing is archived yet.
       await waitFor(() => {
         expect(screen.getByText("Archive #general?")).toBeInTheDocument()
       })
@@ -910,10 +889,6 @@ describe("QuickSwitcher Integration Tests", () => {
     })
   })
 
-  // Asking for an encrypted scratchpad from the palette IS the onboarding
-  // trigger (mirrors the sidebar): a locked / not-yet-set-up session must open
-  // the shared unlock/setup modal and finish the create afterwards — not throw
-  // the "called without an unlocked E2E session" error and dead-end on a toast.
   describe("encrypted scratchpad onboarding", () => {
     const mockOpenUnlock = vi.fn()
     const mockOpenSetup = vi.fn()
@@ -945,12 +920,10 @@ describe("QuickSwitcher Integration Tests", () => {
         expect(screen.queryByLabelText("Quick switcher input")).not.toBeInTheDocument()
       })
 
-      // Routed through the unlock modal; the create is deferred, not thrown.
       expect(mockOpenUnlock).toHaveBeenCalledTimes(1)
       expect(mockOpenSetup).not.toHaveBeenCalled()
       expect(mockCreateEncryptedScratchpad).not.toHaveBeenCalled()
 
-      // Completing the unlock runs the deferred create and navigates to it.
       const onUnlocked = mockOpenUnlock.mock.calls[0][0]?.onUnlocked as () => void
       onUnlocked()
 

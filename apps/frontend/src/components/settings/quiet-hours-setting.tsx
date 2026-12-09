@@ -11,19 +11,13 @@ import {
 } from "@threahq/types"
 import { usePreferences } from "@/contexts"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
-import { formatFutureTime, formatTime } from "@/lib/dates"
+import { deviceTimezone, formatFutureTime, formatTime } from "@/lib/dates"
 import { SwitchSetting } from "./setting-primitives"
 import { settingDef } from "./settings-registry"
 import { WorkScheduleLine } from "./work-schedule-editor"
 
 const DAYS_AHEAD = 8
 
-/**
- * Whether it's quiet now on this device's clock, and when that next flips: the
- * first shift start or end ahead of `now` where being inside working hours
- * changes. `changesAt` is null when it never does (no working hours, or every
- * minute is one).
- */
 export function quietHoursState(
   schedule: WorkSchedule,
   now: Date,
@@ -47,12 +41,10 @@ export function quietHoursState(
 }
 
 function formatChange(at: Date, now: Date, timeFormat: TimeFormat): string {
-  // Within the hour formatFutureTime counts minutes; a clock time reads better beside "resumes".
   if (at.getTime() - now.getTime() < 60 * 60_000) return formatTime(at, { timeFormat })
   return formatFutureTime(at, now, { timeFormat })
 }
 
-/** Re-reads the clock each minute, so "Quiet now" turns over while the page is open. */
 function useMinuteClock(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -62,13 +54,9 @@ function useMinuteClock(): Date {
   return now
 }
 
-/**
- * Push reads quiet hours in the zone of your most recently active device,
- * falling back to your Time zone setting; this device is the one open now.
- */
 function QuietHoursNow({ schedule, timeFormat }: { schedule: WorkSchedule; timeFormat: TimeFormat }) {
   const now = useMinuteClock()
-  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const deviceZone = deviceTimezone()
   const { quiet, changesAt } = quietHoursState(schedule, now, deviceZone)
   let state: string
   if (quiet) state = changesAt ? `Quiet now · resumes ${formatChange(changesAt, now, timeFormat)}` : "Quiet now"
@@ -81,7 +69,6 @@ function QuietHoursNow({ schedule, timeFormat }: { schedule: WorkSchedule; timeF
   )
 }
 
-/** Shows the hours it follows and whose they are, beside the link to edit them. */
 export function QuietHoursSetting({ workspaceId }: { workspaceId: string }) {
   const { preferences, updatePreference } = usePreferences()
   const schedule = useEffectiveWorkSchedule(workspaceId)

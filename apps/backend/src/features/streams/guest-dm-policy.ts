@@ -19,12 +19,10 @@ function isGuestDmPolicy(value: unknown): value is GuestDmPolicy {
   return (Object.values(GUEST_DM_POLICIES) as unknown[]).includes(value)
 }
 
-/** Null when nobody among `userIds` is a guest or the policy is open: nothing can be closed, so no further lookups. */
 async function loadPolicyFacts(db: Querier, workspaceId: string, userIds: readonly string[]) {
   const guestIds = await findUserIdsWithoutBrowse(db, workspaceId, userIds)
   if (guestIds.size === 0) return null
   const override = await WorkspaceSettingsRepository.findOverride(db, workspaceId, GUEST_DM_POLICY_KEY)
-  // Validated at write time; re-check so a hand-edited row falls to the closed default, never to `admins` by accident.
   const policy = isGuestDmPolicy(override?.value) ? override.value : DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy
   if (policy === GUEST_DM_POLICIES.OPEN) return null
   const adminIds =
@@ -35,7 +33,6 @@ async function loadPolicyFacts(db: Querier, workspaceId: string, userIds: readon
   }
 }
 
-/** The ids among the DM streams in `streams` that the guest DM policy currently closes to every writer. */
 export async function findGuestPolicyClosedDmIds(
   db: Querier,
   workspaceId: string,
@@ -55,7 +52,6 @@ export async function findGuestPolicyClosedDmIds(
   return new Set([...partiesByDm].filter(([, parties]) => !isGuestDmOpen(facts.policy, parties)).map(([id]) => id))
 }
 
-/** Whether a DM between `userIds` may exist, for a pair that has no stream yet. */
 export async function isGuestDmOpenForUsers(
   db: Querier,
   workspaceId: string,

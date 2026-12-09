@@ -66,7 +66,6 @@ describe("alt session cookies", () => {
       [`${NAME}_alt_1`]: "slot1",
       [`${NAME}_alt_0`]: "slot0",
       [`${NAME}_alt_${MAX_ALT_SLOTS}`]: "out-of-range",
-      // Parses to slot 1; taking it would return slot 1 twice.
       [`${NAME}_alt_01`]: "non-canonical",
       [`${NAME}_alt_2`]: "",
       wos_session_alt_0: "prod-foreign",

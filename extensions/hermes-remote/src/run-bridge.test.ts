@@ -138,7 +138,6 @@ function makeRunner(client: HermesRunsClient, session: BridgeSession): HermesTur
   })
 }
 
-/** A tool frame with its trace content reduced to the headline. */
 function readable(frame: StepFrame): Record<string, unknown> {
   if (frame.stepType === "thinking") return { ...frame }
   const { content, ...rest } = frame
@@ -147,7 +146,6 @@ function readable(frame: StepFrame): Record<string, unknown> {
   return { ...rest, headline: parsed.headline }
 }
 
-/** deliverTurn resolves at admission; let the background consumer settle. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
 }
@@ -307,7 +305,6 @@ describe("HermesTurnRunner", () => {
   })
 })
 
-/** An event stream the test drives frame by frame, so a run can stay open across assertions. */
 function makeGatedClient() {
   const created: Array<Record<string, unknown>> = []
   const steers: Array<{ runId: string; input: string }> = []
@@ -377,12 +374,10 @@ function makeGatedClient() {
       closed = true
     },
     failNextSteer: (error: Error) => steerErrors.push(error),
-    /** The next steer is acknowledged with `accepted: false`. */
     declineNextSteer: () => {
       steerDeclines += 1
     },
     failNextAdmission: (error: Error) => admissionErrors.push(error),
-    /** Park the next createRun until `release` is called. */
     holdAdmission: () => {
       releaseAdmission = () => {}
       return () => releaseAdmission?.()

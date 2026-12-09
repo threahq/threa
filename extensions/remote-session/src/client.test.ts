@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fetchAttachmentBytes } from "./attachments"
 import { ThreaApiError, ThreaClient } from "./client"
+import { DelegationClient } from "./delegation-client"
 
 const fetchSpy = spyOn(globalThis, "fetch")
 
 afterEach(() => fetchSpy.mockReset())
 
-/** 200 whose body never produces bytes and errors when the request aborts — a stalled server/proxy after headers. */
 function stalledResponse(init: RequestInit | undefined): Response {
   const signal = init?.signal as AbortSignal | undefined
   const stalled = new ReadableStream({
@@ -19,10 +20,6 @@ function stalledResponse(init: RequestInit | undefined): Response {
   return new Response(stalled, { status: 200, headers: { "content-type": "application/json" } })
 }
 
-// The 2026-08-10 incident: bodies that stalled after headers hung the channel's
-// request forever, the MCP server went unresponsive, and Claude Code
-// SIGINT-restarted it, failing in-flight invocations as "channel shut down".
-// Every HTTP body read must reject at the timeout instead.
 const stalledFetch = (async (_input: string | URL | Request, init?: RequestInit) =>
   stalledResponse(init)) as unknown as typeof fetch
 
@@ -37,7 +34,33 @@ describe("stalled response bodies reject at the fetch timeout", () => {
     })
     await expect(client.getMe()).rejects.toThrow()
   })
+
+  it("should reject a delegation request when its body stalls past the fetch timeout", async () => {
+    fetchSpy.mockImplementation(stalledFetch)
+    const client = new DelegationClient({
+      baseUrl: "https://example.test",
+      workspaceId: "ws_1",
+      apiKey: "key",
+      fetchTimeoutMs: 25,
+    })
+    expect(await settleWithin(client.get("dlg_1"))).toBe("rejected")
+  })
+
+  it("should reject an attachment download when its body stalls past the timeout", async () => {
+    fetchSpy.mockImplementation(stalledFetch)
+    expect(await settleWithin(fetchAttachmentBytes("https://storage.test/x", 25))).toBe("rejected")
+  })
 })
+
+function settleWithin(promise: Promise<unknown>): Promise<string> {
+  return Promise.race([
+    promise.then(
+      () => "resolved",
+      () => "rejected"
+    ),
+    Bun.sleep(1_000).then(() => "still stalled"),
+  ])
+}
 
 function jsonFetch(body: unknown): typeof fetch {
   return (async () =>

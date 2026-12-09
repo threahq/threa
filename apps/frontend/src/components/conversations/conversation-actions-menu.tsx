@@ -47,41 +47,19 @@ import { copyConversationLink } from "@/lib/stream-links"
 interface ConversationActionsMenuProps {
   workspaceId: string
   conversationId: string
-  /** The conversation's stream — the anchor for the AI-split mint. Omit to hide
-   *  the "Split with AI" item (surfaces without a resolved stream id). */
   streamId?: string
-  /** Current topic — prefilled into the rename dialog; null renders as empty. */
   topicSummary: string | null
   topicSummarySource?: TitleSource | null
-  /** Current status — selects the resolve vs. reopen item. */
   status: string
-  /** Whether this conversation is currently hidden from the viewer's board —
-   *  selects "Unhide" vs "Hide from board". */
   isHidden?: boolean
-  /** The stream this conversation lives in (`#general`, a DM name): the drawer's
-   *  meta line, and its title when the conversation has no topic of its own. */
   contextLabel?: string
-  /** Extra classes for the default trigger, so each surface can size it to its icon cluster. */
   triggerClassName?: string
-  /** Replaces the default `⋮` trigger (the panel header uses the `⋯` its stream/thread peers use). */
   trigger?: ReactElement<{ onClick?: () => void }>
-  /** Controlled open — lets a second affordance (the panel's title) drive the same menu. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** Actions of the surface the menu sits in, listed first with a separator after. */
   leadingActions?: readonly SidebarActionItem[]
 }
 
-/**
- * The overflow on a board card / conversation panel: rename the topic, resolve,
- * copy, split, hide. Built as {@link SidebarActionItem}s so it renders through
- * the same two surfaces every other menu in the app does — a dropdown on a fine
- * pointer, the bottom drawer on touch — instead of a dropdown a thumb has to
- * hit. Both edits go through {@link useUpdateConversation} — optimistic, silent
- * on success (the title/label change is the confirmation, INV-63). Rename opens
- * a {@link RenameConversationDialog} rather than editing inline, so the card
- * never shifts layout mid-edit (INV-21).
- */
 export function ConversationActionsMenu({
   workspaceId,
   conversationId,
@@ -142,8 +120,6 @@ export function ConversationActionsMenu({
       id: "regenerate",
       label: regeneration.isPending ? "Regenerating…" : "Regenerate title",
       icon: Sparkles,
-      // The hook toasts its own failures; swallow so the menu doesn't toast twice.
-      // Action rows carry no disabled state, so the in-flight guard lives here.
       onSelect: () => {
         if (regeneration.isPending) return
         void regeneration.regenerate().catch(() => undefined)
@@ -174,10 +150,7 @@ export function ConversationActionsMenu({
       id: "aside",
       label: "Open an aside",
       icon: MessageSquareDashed,
-      onSelect: () =>
-        openAside({ kind: "conversation", hostStreamId: streamId!, conversationId }).catch(() => {
-          /* toast already surfaced inside the hook */
-        }),
+      onSelect: () => openAside({ kind: "conversation", hostStreamId: streamId!, conversationId }).catch(() => {}),
     })
   }
   actions.push({
@@ -281,9 +254,6 @@ function RenameConversationDialog({ open, onOpenChange, initialTopic, onSave, ti
   const [value, setValue] = useState(initialTopic)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  // Re-seed only on an open transition (a different card, or a re-open after
-  // cancel) — NOT whenever `initialTopic` changes, so a concurrent rename landing
-  // via the live query while you're typing doesn't wipe your in-progress input.
   const wasOpen = useRef(false)
   useEffect(() => {
     if (open && !wasOpen.current) setValue(initialTopic)

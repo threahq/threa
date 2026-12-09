@@ -6,10 +6,6 @@ import { BACKFILL_MICROS } from "./reconciler"
 
 const DAY_MICROS = 24 * 60 * 60 * 1_000_000
 
-/**
- * One conversation the token lists. `counts` is null when the backfill would not read it: off the allowlist, shared
- * with another organization (memory starts those off), or unreadable (`error`, Slack's code).
- */
 export interface PreviewConversation {
   id: string
   name: string | null
@@ -23,19 +19,12 @@ export interface PreviewConversation {
 export interface BackfillPreview {
   teamId: string
   slackUserId: string
-  /** The backfill window's start, as a Slack ts. */
   floorTs: string
   conversations: PreviewConversation[]
   totals: { listed: number; allowed: number; read: number; topLevel: number; replies: number }
-  /** One per top-level message memory receives (memory runbook, Cost); replies join their thread's conversation. */
   boundaryExtractionCalls: number
 }
 
-/**
- * What an install of `token` would backfill, read from Slack and written nowhere. Top-level messages are those the
- * bridge ingests (`classifyMessage`) in the window. Replies are Slack's `reply_count` of each thread parent in the
- * window, bots and system messages included, which is the set of threads the backfill reads.
- */
 export async function previewBackfill(
   deps: { slack: SlackClient; channelAllowlist: ChannelAllowlist; nowMs: number },
   token: string
@@ -118,7 +107,6 @@ function conversationStatus(row: PreviewConversation): string {
   return ""
 }
 
-/** The preview as a plain-text table with totals. */
 export function renderBackfillPreview(preview: BackfillPreview): string {
   const header = ["CHANNEL", "NAME", "KIND", "ALLOWLISTED", "TOP-LEVEL", "REPLIES", "NOTE"]
   const rows = preview.conversations.map((row) => [

@@ -8,13 +8,7 @@ export interface WakeBrief {
   step: { stepType: string; content: string }
 }
 
-/**
- * What a session that harnessd wound down and brought back needs told.
- *
- * The transcript survives a suspension but the process does not, so the brief
- * leads with what is actually gone rather than with the suspension itself, and
- * says outright that none of this is the user's message to answer.
- */
+/** The brief for a session harnessd wound down and revived: what died with the process, marked as not the user's message. */
 export function formatWakeBrief(note: SessionWakeNote): WakeBrief | undefined {
   const suspendedAt = Date.parse(note.suspendedAt)
   const wokeAt = Date.parse(note.wokeAt)

@@ -11,8 +11,6 @@ describe("aside mobile snap", () => {
   })
 
   it("advances a detent on a flick, in the flick's direction", () => {
-    // Barely off the peek, flicked up — the pull counts even though the pointer
-    // never travelled to fullscreen.
     expect(nearestAsideDetent(380, 1.2, VIEWPORT)).toBe("full")
     expect(nearestAsideDetent(340, -1.2, VIEWPORT)).toBe("closed")
   })

@@ -3,18 +3,13 @@ import type { Pool } from "pg"
 import { createGithubWebhookWorker } from "./worker"
 import type { Job } from "@threahq/backend-common"
 import type { GithubWebhookProcessJobData } from "../../lib/queue/job-queue"
-import { LinkPreviewService } from "../link-previews"
-import { LinkPreviewRepository, type LinkPreview } from "../link-previews/repository"
-import * as githubPreview from "../link-previews/github-preview"
+import { LinkPreviewService, LinkPreviewRepository, githubPreview, type LinkPreview } from "../link-previews"
 import { MessageRepository } from "../messaging"
 import { OutboxRepository } from "../../lib/outbox"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 
 const WORKSPACE_ID = "ws_1"
 
-// A "pool" that satisfies withTransaction's PoolClient branch (has `release`),
-// so the service runs its overwrite + outbox writes against this fake directly.
-// Every repository call is spied, so the canned query result is never read.
 function fakePool(): Pool {
   return {
     query: async () => ({ rows: [], rowCount: 0 }),
@@ -126,7 +121,6 @@ describe("github webhook worker — refresh flow", () => {
 
     await worker(prJob())
 
-    // The per-message ready events land as one batched insertMany (INV-56).
     const entries = outboxSpy.mock.calls.flatMap((call) => call[1] as Array<{ eventType: string; payload: unknown }>)
     const readyEntry = entries.find((entry) => entry.eventType === "link_preview:ready")
     expect(readyEntry).toBeDefined()

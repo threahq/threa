@@ -1,8 +1,9 @@
+import { AgentSessionStatuses } from "@threahq/types"
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { EventService } from "../../src/features/messaging"
 import { DraftsRepository } from "../../src/features/drafts"
-import { AgentSessionRepository, SessionStatuses } from "../../src/features/agents"
+import { AgentSessionRepository } from "../../src/features/agents"
 import { StreamEventRepository, StreamMemberRepository, StreamRepository } from "../../src/features/streams"
 import { eventId, messageId, personaId, sessionId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testMessageContent } from "./setup"
@@ -59,7 +60,7 @@ describe("message move integration", () => {
       streamId: sourceStreamId,
       personaId: personaId(),
       triggerMessageId: messageId(),
-      status: SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
     })
 
     const target = await eventService.createMessage({
@@ -146,14 +147,14 @@ describe("message move integration", () => {
       leaseKey: validation.leaseKey,
     })
 
-    expect(result.thread.parentStreamId).toBe(sourceStreamId)
-    expect(result.thread.parentAnchorId).toBe(target.id)
-    expect(result.thread.rootStreamId).toBe(sourceStreamId)
-    expect(result.thread.companionMode).toBe("on")
-    expect(result.thread.replyCount).toBe(2)
+    expect(result.thread).toMatchObject({
+      parentStreamId: sourceStreamId,
+      parentAnchorId: target.id,
+      rootStreamId: sourceStreamId,
+      companionMode: "on",
+      replyCount: 2,
+    })
 
-    // Move-in bumps the destination thread's streams.reply_count set-based by the
-    // number of moved messages (chunk 2 projections; INV-56 single UPDATE).
     const destThreadRow = await StreamRepository.findById(pool, testWorkspaceId, result.thread.id)
     expect(destThreadRow?.replyCount).toBe(2)
 
@@ -177,9 +178,6 @@ describe("message move integration", () => {
       types: ["agent_session:started", "agent_session:completed"],
     })
     const sourceTraceEventIds = sourceTraceEvents.map((event) => event.id)
-    // INV-23: assert the specific trace events are absent from source rather
-    // than coupling to a count, so unrelated trace events on this stream don't
-    // break the test in the future.
     expect(sourceTraceEventIds).not.toContain(traceStartedEventId)
     expect(sourceTraceEventIds).not.toContain(traceCompletedEventId)
 
@@ -191,12 +189,6 @@ describe("message move integration", () => {
       "agent_session:completed",
     ])
 
-    // Tombstone is inserted into BOTH streams so each side keeps a clickable
-    // trace of the move. The renderer collapses each row to "Actor moved N
-    // messages" + a drill-in drawer; this assertion locks in the wire shape
-    // (per-message previews + stream metadata) the drawer depends on.
-    // Find by id rather than asserting count (INV-23) — future test setup
-    // could add a second move call without breaking these assertions.
     const sourceTombstoneRows = await StreamEventRepository.list(pool, testWorkspaceId, sourceStreamId, {
       types: ["messages:moved"],
     })
@@ -213,18 +205,9 @@ describe("message move integration", () => {
     }
     expect(sourceTombstonePayload.sourceStreamId).toBe(sourceStreamId)
     expect(sourceTombstonePayload.destinationStreamId).toBe(result.thread.id)
-    // Order is by source-stream sequence (chronological), not the order the
-    // user happened to click checkboxes in. The validate request above
-    // passed `[movedB, movedA]` deliberately to verify this.
     expect(sourceTombstonePayload.messages.map((message) => message.id)).toEqual([movedA.id, movedB.id])
 
-    // INV-61: the source tombstone declares the broadcast slots the move
-    // vacated, so clients don't mistake them for missed events. Source
-    // broadcast order here: target=1, keep=2, movedA=3, movedB=4,
-    // session started=5, session completed=6 — the move relocates 3..6.
     expect(sourceTombstonePayload.vacatedBroadcastSequences).toEqual(["3", "4", "5", "6"])
-    // The tombstone's own slot is the next dense value, above everything it
-    // declares — any window that can see the hole also sees the declaration.
     expect(sourceTombstone.broadcastSequence).toBe(7n)
 
     const destinationTombstoneRows = await StreamEventRepository.list(pool, testWorkspaceId, result.thread.id, {
@@ -234,13 +217,9 @@ describe("message move integration", () => {
       (event) => (event.payload as { destinationStreamId: string }).destinationStreamId === result.thread.id
     )
     expect(destinationTombstone).toBeDefined()
-    // Destination side gained dense fresh slots — nothing to declare, so its
-    // payload is the shared base WITHOUT the source-only vacated list.
     const { vacatedBroadcastSequences: _vacated, ...sharedTombstonePayload } = sourceTombstonePayload
     expect(destinationTombstone?.payload).toEqual(sharedTombstonePayload)
 
-    // The destination's broadcast chain is dense over the relocated events
-    // (in source chronological order) plus the destination tombstone (INV-61).
     const destinationEvents = await StreamEventRepository.list(pool, testWorkspaceId, result.thread.id)
     expect(destinationEvents.map((event) => [event.eventType, event.broadcastSequence])).toEqual([
       ["message_created", 1n],
@@ -250,49 +229,30 @@ describe("message move integration", () => {
       ["messages:moved", 5n],
     ])
 
-    // Wire shape: bigint fields cross as strings (sourceTombstoneEvent is the
-    // pre-serialized outbox payload).
     expect(result.sourceTombstoneEvent.broadcastSequence).toBe("7")
     expect(
       (result.sourceTombstoneEvent.payload as { vacatedBroadcastSequences?: string[] }).vacatedBroadcastSequences
     ).toEqual(["3", "4", "5", "6"])
 
-    // The outbox payload carries the source tombstone separately so source
-    // clients can append it after applying `removedEventIds` (the tombstone
-    // is NOT in `events`, which is the destination-side write set).
     expect(result.sourceTombstoneEvent.streamId).toBe(sourceStreamId)
     expect(result.events.find((event) => event.id === destinationTombstone?.id)).toBeDefined()
     expect(result.removedEventIds).not.toContain(sourceTombstone.id)
 
-    // Relocated `message_created` payloads carry `movedFrom` provenance so
-    // the destination timeline can show a per-message origin badge without
-    // joining a separate provenance table. Locks in the full provenance
-    // shape — including the snapshotted source slug/displayName the
-    // tooltip depends on, and the explicit movedByType.
     const relocatedMessageCreated = await StreamEventRepository.list(pool, testWorkspaceId, result.thread.id, {
       types: ["message_created"],
     })
     for (const event of relocatedMessageCreated) {
-      const payload = event.payload as {
-        movedFrom?: {
-          sourceStreamId: string
-          sourceStreamSlug: string | null
-          sourceStreamDisplayName: string | null
-          movedAt: string
-          movedBy: string
-          movedByType: string
-          moveTombstoneId: string
-        }
-      }
-      expect(payload.movedFrom?.sourceStreamId).toBe(sourceStreamId)
-      expect(payload.movedFrom?.sourceStreamSlug).toBe(null)
-      expect(payload.movedFrom?.sourceStreamDisplayName).toBe(null)
-      expect(payload.movedFrom?.movedBy).toBe(actor.id)
-      expect(payload.movedFrom?.movedByType).toBe("user")
-      expect(typeof payload.movedFrom?.movedAt).toBe("string")
-      // `moveTombstoneId` points at the destination-side tombstone so the
-      // per-message context-menu drill-in can fetch it from IDB.
-      expect(payload.movedFrom?.moveTombstoneId).toBe(destinationTombstone?.id)
+      expect(event.payload).toMatchObject({
+        movedFrom: {
+          sourceStreamId,
+          sourceStreamSlug: null,
+          sourceStreamDisplayName: null,
+          movedBy: actor.id,
+          movedByType: "user",
+          movedAt: expect.any(String),
+          moveTombstoneId: destinationTombstone?.id,
+        },
+      })
     }
   })
 
@@ -328,9 +288,6 @@ describe("message move integration", () => {
       ...testMessageContent("moved"),
     })
 
-    // Two authors are each composing a reply to `target` (no thread yet), so
-    // both hold a draft scoped to `thread:{target.id}`. A draft on an unrelated
-    // message must NOT move.
     const insertDraftParams = {
       workspaceId: testWorkspaceId,
       rootStreamId: null,
@@ -391,19 +348,12 @@ describe("message move integration", () => {
     const otherReply = otherDrafts.find((draft) => draft.id === "draft_other")
     const unrelated = actorDrafts.find((draft) => draft.id === "draft_unrelated")
 
-    // Both authors' reply drafts followed the message into the new thread, with
-    // root_stream_id set and version bumped so the client adopts the new scope.
-    expect(actorReply?.scope).toBe(newScope)
-    expect(actorReply?.rootStreamId).toBe(result.thread.rootStreamId)
-    expect(actorReply?.version).toBe(2)
-    expect(otherReply?.scope).toBe(newScope)
-    expect(otherReply?.rootStreamId).toBe(result.thread.rootStreamId)
+    expect(actorReply).toMatchObject({ scope: newScope, rootStreamId: result.thread.rootStreamId, version: 2 })
+    expect(otherReply).toMatchObject({ scope: newScope, rootStreamId: result.thread.rootStreamId })
 
-    // A draft on a different message is untouched.
     expect(unrelated?.scope).toBe(`thread:${moved.id}`)
     expect(unrelated?.version).toBe(1)
 
-    // One user-scoped draft:upserted per re-scoped draft, delivered to its owner.
     const draftEvents = await pool.query<{ payload: { targetUserId: string; draft: { id: string; scope: string } } }>(
       `SELECT payload FROM outbox WHERE event_type = 'draft:upserted'`
     )

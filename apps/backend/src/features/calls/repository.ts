@@ -22,8 +22,6 @@ export interface ParticipantRef {
   participantId: string
 }
 
-// ── calls ────────────────────────────────────────────────────────────────────
-
 interface CallRow {
   id: string
   workspace_id: string
@@ -96,12 +94,6 @@ function mapCall(row: CallRow): Call {
 }
 
 export const CallRepository = {
-  /**
-   * Product-glare resolution (INV-20): insert a new active call, but do nothing
-   * if the one-active-call-per-stream partial index already holds a row. Returns
-   * the inserted call, or `null` when another caller already owns the slot — the
-   * service then re-reads the winner in the same transaction.
-   */
   async insertIfNoActiveCall(
     db: Querier,
     params: {
@@ -124,7 +116,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /** The one joinable (active|empty_grace) call for a stream, if any. */
   async findOpenByStream(db: Querier, workspaceId: string, streamId: string): Promise<Call | null> {
     const result = await db.query<CallRow>(sql`
       SELECT ${sql.raw(CALL_COLUMNS)} FROM calls
@@ -134,12 +125,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /**
-   * The live calls (`active`/`empty_grace`) on any of `streamIds`, each with its
-   * current joined-participant count — the workspace bootstrap's `activeCalls`
-   * sidebar-dot seed. Caller passes only stream ids the viewer can access (INV-62
-   * is enforced upstream, at the accessible-stream projection). Batched (INV-56).
-   */
   async listActiveByStreamIds(
     db: Querier,
     workspaceId: string,
@@ -163,13 +148,6 @@ export const CallRepository = {
     }))
   },
 
-  /**
-   * The `call_started` event id for a call — the anchor for its chat thread. Read
-   * from the host stream's timeline (there is exactly one per call, appended in the
-   * start transaction). Null when the row is missing (e.g. a pre-timeline legacy
-   * call). Kept in the calls feature so the chat-anchor association resolves
-   * without a streams→calls dependency.
-   */
   async findCallStartedEventId(
     db: Querier,
     workspaceId: string,
@@ -187,7 +165,6 @@ export const CallRepository = {
     return result.rows[0]?.id ?? null
   },
 
-  /** Read a call, workspace-scoped (INV-8). */
   async findById(db: Querier, workspaceId: string, id: string): Promise<Call | null> {
     const result = await db.query<CallRow>(sql`
       SELECT ${sql.raw(CALL_COLUMNS)} FROM calls
@@ -196,7 +173,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /** Lock a call row for the join/leave lifecycle (serializes revive-vs-reap). */
   async findByIdForUpdate(db: Querier, workspaceId: string, id: string): Promise<Call | null> {
     const result = await db.query<CallRow>(sql`
       SELECT ${sql.raw(CALL_COLUMNS)} FROM calls
@@ -206,16 +182,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /**
-   * Lock a batch of call rows in ascending id order (INV-56). The reaper takes
-   * these BEFORE touching any endpoint or participant, matching the
-   * call→endpoint→participant lock order every interactive path already uses via
-   * {@link findByIdForUpdate}; without it the endpoint-first reap would AB-BA
-   * deadlock a concurrent leave/remove that locks call-first. `ORDER BY id,
-   * workspace_id` under a single `FOR UPDATE` fixes acquisition order so lockers
-   * never cross. The sweeper spans workspaces, so calls are named by
-   * `(workspace, id)` pair.
-   */
   async lockForUpdateInOrder(db: Querier, refs: readonly CallRef[]): Promise<void> {
     if (refs.length === 0) return
     await db.query(sql`
@@ -228,10 +194,6 @@ export const CallRepository = {
     `)
   },
 
-  /**
-   * CAS `empty_grace → active` on a join-during-grace, clearing the deadline and
-   * the provisional end reason so a revived call can never carry a stale one.
-   */
   async reviveFromGrace(db: Querier, workspaceId: string, id: string): Promise<Call | null> {
     const result = await db.query<CallRow>(sql`
       UPDATE calls SET
@@ -243,14 +205,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /**
-   * CAS `active → empty_grace`, recording the provisional end reason at the
-   * moment grace is entered (`completed` on a normal last-leave, `reaped` on a
-   * sweeper cascade). The reason is carried through to the eventual `ended` row,
-   * so `ended_reason` reads the same value whether grace ends normally or by
-   * timeout; a revive clears it. Guarded on the absence of any joined
-   * participant so a concurrent join wins the row.
-   */
   async enterGraceIfEmpty(
     db: Querier,
     params: { workspaceId: string; id: string; graceDeadline: Date; reason: CallEndedReason }
@@ -269,17 +223,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /**
-   * CAS `active → ended` on an explicit last-leave: end the call in the same tx
-   * as the leave instead of parking it in `empty_grace` for the 15s sweeper. The
-   * guard mirrors {@link enterGraceIfEmpty} — `status = 'active'` AND no joined
-   * participant (INV-20), a roster predicate not a bare flag — so a concurrent
-   * join wins the row and a double last-leave ends it exactly once (the loser
-   * gets `null`, not an error). Records `ended_reason` + `ended_at` so the
-   * caller's `appendCallEnded` reads the same summary the grace-end sweep
-   * produces. Grace is retained for disconnect-driven emptiness (the reaper);
-   * this is only the explicit-leave path.
-   */
   async endActiveIfEmpty(
     db: Querier,
     params: { workspaceId: string; id: string; reason: CallEndedReason }
@@ -298,12 +241,6 @@ export const CallRepository = {
     return result.rows[0] ? mapCall(result.rows[0]) : null
   },
 
-  /**
-   * Batch cascade for the endpoint reaper (INV-56): flip the named calls to
-   * `empty_grace` (reason `reaped`) when their last joined participant just went
-   * away. The `NOT EXISTS` re-verifies emptiness against the current
-   * participant set, so a call that still has a live joined member is skipped.
-   */
   async enterGraceIfEmptyBatch(
     db: Querier,
     params: { refs: readonly CallRef[]; graceDeadline: Date }
@@ -325,18 +262,10 @@ export const CallRepository = {
     return result.rows.map(mapCall)
   },
 
-  /**
-   * Set-based grace-expiry (INV-56): end every `empty_grace` call past its
-   * deadline in one statement. The UPDATE takes each call's row lock, which
-   * serializes against `joinCall`'s `FOR UPDATE`, and the `NOT EXISTS` re-checks
-   * emptiness — so a call revived (or rejoined) between grace entry and the
-   * sweep is not ended (no join-vs-reap write skew). `ended_reason` is left as
-   * set on grace entry.
-   */
   async endGraceExpired(db: Querier, now: Date): Promise<Call[]> {
     const result = await db.query<CallRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- grace-expiry sweep covers every workspace
       sql`
+      -- threa:cross-workspace c -- grace-expiry sweep covers every workspace
       UPDATE calls c SET
         status = 'ended', ended_at = ${now}, status_changed_at = NOW(), updated_at = NOW()
       WHERE c.status = 'empty_grace' AND c.grace_deadline <= ${now}
@@ -350,12 +279,6 @@ export const CallRepository = {
     return result.rows.map(mapCall)
   },
 
-  /**
-   * Monotonically bump the roster version (INV-66). Every membership/media-state
-   * change bumps it so clients drop a stale snapshot by version. Single atomic
-   * increment — no read-modify-write. Returns the new version (`null` if the
-   * call vanished).
-   */
   async commitTransportGeneration(
     db: Querier,
     params: {
@@ -385,12 +308,6 @@ export const CallRepository = {
     return result.rows[0]?.roster_version ?? null
   },
 
-  /**
-   * Batch roster-version bump for the reaper cascade (INV-56, INV-66): one atomic
-   * increment across every call whose membership the sweep just changed (the
-   * sweeper already holds these call rows FOR UPDATE), matching
-   * {@link lockForUpdateInOrder}.
-   */
   async bumpRosterVersionBatch(db: Querier, refs: readonly CallRef[]): Promise<void> {
     if (refs.length === 0) return
     await db.query(sql`
@@ -401,8 +318,6 @@ export const CallRepository = {
     `)
   },
 }
-
-// ── call_invitations ──────────────────────────────────────────────────────────
 
 interface CallInvitationRow {
   id: string
@@ -479,11 +394,6 @@ export const CallInvitationRepository = {
     return result.rows[0] ? mapInvitation(result.rows[0]) : null
   },
 
-  /**
-   * CAS every `ringing` invitation for this user on this call to `accepted`
-   * (join is a change of mind even after a decline, so only live rings are
-   * accepted). Returns the accepted rows.
-   */
   async acceptRingingForUser(
     db: Querier,
     params: { workspaceId: string; callId: string; inviteeUserId: string }
@@ -497,7 +407,6 @@ export const CallInvitationRepository = {
     return result.rows.map(mapInvitation)
   },
 
-  /** CAS `ringing → declined` for the invitee. `null` when it was not ringing. */
   async decline(
     db: Querier,
     params: { workspaceId: string; id: string; inviteeUserId: string }
@@ -511,7 +420,6 @@ export const CallInvitationRepository = {
     return result.rows[0] ? mapInvitation(result.rows[0]) : null
   },
 
-  /** CAS `ringing → cancelled` by the inviter. `null` when it was not ringing. */
   async cancel(
     db: Querier,
     params: { workspaceId: string; id: string; inviterUserId: string }
@@ -525,12 +433,6 @@ export const CallInvitationRepository = {
     return result.rows[0] ? mapInvitation(result.rows[0]) : null
   },
 
-  /**
-   * CAS every `ringing` invitation on a call to `cancelled` (INV-56). The caller
-   * abandoned the call (last participant left, or a sweeper ended it), so every
-   * outstanding ring is retracted in the same transaction. Returns the cancelled
-   * rows so the service can settle each one; a ring already terminal is skipped.
-   */
   async cancelRingingForCall(db: Querier, params: { workspaceId: string; callId: string }): Promise<CallInvitation[]> {
     const result = await db.query<CallInvitationRow>(sql`
       UPDATE call_invitations SET status = 'cancelled', status_changed_at = NOW()
@@ -540,11 +442,6 @@ export const CallInvitationRepository = {
     return result.rows.map(mapInvitation)
   },
 
-  /**
-   * CAS every `ringing` invitation on a call whose inviter is the given user to
-   * `cancelled`: an inviter leaving a DM call abandons their outgoing ring even
-   * when other participants remain. Returns the cancelled rows.
-   */
   async cancelRingingByInviter(
     db: Querier,
     params: { workspaceId: string; callId: string; inviterUserId: string }
@@ -558,13 +455,6 @@ export const CallInvitationRepository = {
     return result.rows.map(mapInvitation)
   },
 
-  /**
-   * Batch cancel for the sweeper cascades (INV-56): CAS every `ringing`
-   * invitation across the given calls to `cancelled` in one statement, when those
-   * calls just graced/ended with no live participant. Cancelling here (rather than
-   * letting the ring lapse to `expired`) is what keeps an abandoned call from
-   * landing a spurious missed-call activity.
-   */
   async cancelRingingForCalls(db: Querier, refs: readonly CallRef[]): Promise<CallInvitation[]> {
     if (refs.length === 0) return []
     const result = await db.query<CallInvitationRow>(sql`
@@ -577,11 +467,10 @@ export const CallInvitationRepository = {
     return result.rows.map(mapInvitation)
   },
 
-  /** Set-based ring expiry (INV-56): `ringing → expired` past `expires_at`. */
   async expireStaleRings(db: Querier, now: Date): Promise<CallInvitation[]> {
     const result = await db.query<CallInvitationRow>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- ring-expiry sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_invitations -- ring-expiry sweep covers every workspace
       UPDATE call_invitations SET status = 'expired', status_changed_at = NOW()
       WHERE status = 'ringing' AND expires_at <= ${now}
       RETURNING ${sql.raw(INVITATION_COLUMNS)}
@@ -590,8 +479,6 @@ export const CallInvitationRepository = {
     return result.rows.map(mapInvitation)
   },
 }
-
-// ── call_participants ─────────────────────────────────────────────────────────
 
 interface CallParticipantRow {
   id: string
@@ -646,15 +533,6 @@ function mapParticipant(row: CallParticipantRow): CallParticipant {
 }
 
 export const CallParticipantRepository = {
-  /**
-   * Actor-conditional membership admission (INV-20). A first join inserts a
-   * `joined` row; a `left` participant rejoins (fresh `joined_at`); a `joined`
-   * participant is idempotent. A `removed` participant is NOT revived — the
-   * `ON CONFLICT` update predicate excludes `removed`, so the statement returns
-   * no row, and the caller reads that as the removed-rejoin rejection. Only a
-   * fresh invitation by another member (a new grant) may revive a removed user,
-   * which is a later-PR path.
-   */
   async admit(
     db: Querier,
     params: { id: string; workspaceId: string; callId: string; userId: string; invitedBy: string | null }
@@ -682,11 +560,6 @@ export const CallParticipantRepository = {
     return result.rows[0] ? mapParticipant(result.rows[0]) : null
   },
 
-  /**
-   * Count currently-joined participants, optionally excluding one user. The
-   * capacity gate counts everyone but the joining user, so a rejoin by an
-   * already-joined user never trips the cap.
-   */
   async countJoined(
     db: Querier,
     workspaceId: string,
@@ -702,11 +575,6 @@ export const CallParticipantRepository = {
     return Number(result.rows[0]?.count ?? 0)
   },
 
-  /**
-   * CAS a participant to `left` only when they hold no live endpoint (a leave
-   * from one of several devices keeps the participant joined). `null` when the
-   * participant still has a live endpoint or is not `joined`.
-   */
   async markLeftIfNoLiveEndpoint(
     db: Querier,
     params: { workspaceId: string; callId: string; userId: string }
@@ -725,11 +593,6 @@ export const CallParticipantRepository = {
     return result.rows[0] ? mapParticipant(result.rows[0]) : null
   },
 
-  /**
-   * Batch cascade for the endpoint reaper (INV-56): CAS the named participants
-   * to `left` once none of their endpoints is live. Returns the affected rows so
-   * the sweeper can decide which calls to grace.
-   */
   async markLeftWhereNoLiveEndpoint(db: Querier, refs: readonly ParticipantRef[]): Promise<CallParticipant[]> {
     if (refs.length === 0) return []
     const result = await db.query<CallParticipantRow>(sql`
@@ -747,12 +610,6 @@ export const CallParticipantRepository = {
     return result.rows.map(mapParticipant)
   },
 
-  /**
-   * CAS a non-removed participant to `removed`, recording who removed them. The
-   * removal is terminal for the removed actor — self-rejoin is rejected by
-   * {@link admit}; only a fresh invitation may revive them. `null` when already
-   * removed or absent.
-   */
   async remove(
     db: Querier,
     params: { workspaceId: string; callId: string; targetUserId: string; removedBy: string }
@@ -768,19 +625,6 @@ export const CallParticipantRepository = {
     return result.rows[0] ? mapParticipant(result.rows[0]) : null
   },
 
-  /**
-   * The versioned roster's per-participant rows: every currently-joined
-   * participant with their single live endpoint's connection status, server-owned
-   * media state, and published-track registry (LEFT JOIN — a participant momentarily
-   * without a live endpoint still appears). CF pushes no track notifications, so this
-   * registry is how peers learn what to pull. Read alongside `calls.roster_version`
-   * for the snapshot version.
-   */
-  /**
-   * Distinct UserIds of everyone who was EVER a participant on each of `callIds`
-   * (any status), keyed by call id — the `call_ended` card's avatar set. Batched
-   * (INV-56) so the grace-end sweep can end many calls in one read.
-   */
   async listUserIdsByCall(
     db: Querier,
     workspaceId: string,
@@ -854,7 +698,6 @@ export const CallParticipantRepository = {
   },
 }
 
-/** One participant's row in the versioned roster snapshot (see `listRoster`). */
 export interface CallRosterEntry {
   userId: string
   participantStatus: CallParticipantStatus
@@ -868,8 +711,6 @@ export interface CallRosterEntry {
   transportCapability: string | null
   transferCapability?: string | null
 }
-
-// ── call_endpoints ────────────────────────────────────────────────────────────
 
 interface CallEndpointRow {
   id: string
@@ -967,29 +808,6 @@ export const CallEndpointRepository = {
     return mapEndpoint(result.rows[0])
   },
 
-  /**
-   * Re-bind a participant's existing live endpoint to a (possibly new)
-   * incarnation on a reconnect/reload: CAS a live endpoint back to `connected`,
-   * set the incoming incarnation, and renew the lease — keeping the same row and
-   * epoch (the lease is the authority, INV — a transient socket drop or a reload
-   * within the lease returns to the same endpoint). `null` when the endpoint is
-   * no longer live.
-   *
-   * A reload mints a NEW incarnation, so its old `cf_session_id`/`published_tracks`
-   * belong to a dead peer connection the reloaded page can no longer drive; clear
-   * both when the incoming incarnation differs from the stored one so
-   * `createEndpointCfSession` mints a fresh session instead of short-circuiting on
-   * the stale id. A same-incarnation transient reconnect keeps both. `IS DISTINCT
-   * FROM` reads the pre-update `media_incarnation` (Postgres evaluates SET
-   * expressions against the old row).
-   *
-   * `connection_seq` bumps on every bind (INV-66): a fast same-incarnation
-   * reconnect rebinds to `connected` at the same epoch before the old socket's
-   * fire-and-forget demotion commits; the demotion's (epoch, status) fence would
-   * still match and wedge the endpoint at `reconnecting`, so `markReconnecting`
-   * additionally fences on the seq the socket bound at — advancing it here makes
-   * the stale demotion a no-op.
-   */
   async rebind(
     db: Querier,
     params: {
@@ -1026,15 +844,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * Fenced `connected → reconnecting` on a socket disconnect (INV-66): the lease
-   * still holds the slot, so a reconnect within it re-binds. Fenced on the
-   * `connection_seq` the disconnecting socket bound at — a faster same-incarnation
-   * reconnect bumps the seq via {@link rebind}, so this stale demotion matches
-   * nothing and cannot wedge the freshly re-bound endpoint at `reconnecting`. The
-   * epoch fence is retained as belt for the superseded-instance case. `null` when
-   * nothing matched.
-   */
   async markReconnecting(
     db: Querier,
     params: { workspaceId: string; id: string; epoch: number; connectionSeq: number }
@@ -1048,13 +857,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * CAS the CF session id onto a live endpoint, fenced on the incarnation
-   * (INV-66) and only when none is set yet — so a committed row can never claim
-   * a `cf_session_id` for a superseded incarnation. `null` when the endpoint is
-   * gone, the incarnation no longer matches, or a session was already set (the
-   * caller re-reads to distinguish idempotency from a stale fence).
-   */
   async setCfSessionIfUnset(
     db: Querier,
     params: { workspaceId: string; id: string; mediaIncarnation: string; cfSessionId: string }
@@ -1069,12 +871,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * Overwrite the server-owned media state (mute/camera claims), fenced on
-   * `media_incarnation` (INV-66): a stale incarnation that passed `fenceEndpoint`
-   * before a rebind cannot write its state onto the NEW incarnation after its CF
-   * call returns. `null` when the endpoint is gone or the incarnation moved on.
-   */
   async setMediaState(
     db: Querier,
     params: { workspaceId: string; id: string; mediaIncarnation: string; mediaState: MediaState }
@@ -1089,12 +885,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * Overwrite the published-track registry, fenced on `media_incarnation`
-   * (INV-66): the post-CF registry write of a stale incarnation must not land on
-   * the incarnation that replaced it. `null` when the endpoint is gone or the
-   * incarnation moved on.
-   */
   async setPublishedTracks(
     db: Querier,
     params: {
@@ -1120,7 +910,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /** Read an endpoint by id, workspace-scoped (INV-8). Used to verify leave ownership. */
   async findById(db: Querier, workspaceId: string, id: string): Promise<CallEndpoint | null> {
     const result = await db.query<CallEndpointRow>(sql`
       SELECT ${sql.raw(ENDPOINT_COLUMNS)} FROM call_endpoints
@@ -1129,7 +918,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /** The participant's current live endpoint, if any (second-device arbitration). */
   async findLiveByParticipant(db: Querier, workspaceId: string, participantId: string): Promise<CallEndpoint | null> {
     const result = await db.query<CallEndpointRow>(sql`
       SELECT ${sql.raw(ENDPOINT_COLUMNS)} FROM call_endpoints
@@ -1139,12 +927,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * Every live endpoint on a call (connected/reconnecting), workspace-scoped
-   * (INV-8). The pull authorization set: a pull ref is only honored when its
-   * `(cf_session_id, trackName)` belongs to a live endpoint of THIS call, so a
-   * hostile participant cannot replay a `cfSessionId` learned from another call.
-   */
   async listLiveByCall(
     db: Querier,
     workspaceId: string,
@@ -1160,7 +942,6 @@ export const CallEndpointRepository = {
     return result.rows.map(mapEndpoint)
   },
 
-  /** Highest epoch ever issued to a participant (over all endpoints), or 0. */
   async maxEpochForParticipant(db: Querier, workspaceId: string, participantId: string): Promise<number> {
     const result = await db.query<{ max_epoch: number | null }>(sql`
       SELECT MAX(epoch) AS max_epoch FROM call_endpoints
@@ -1169,7 +950,6 @@ export const CallEndpointRepository = {
     return result.rows[0]?.max_epoch ?? 0
   },
 
-  /** Close a specific endpoint (takeover / leave). `null` when absent or already closed. */
   async close(db: Querier, workspaceId: string, id: string): Promise<CallEndpoint | null> {
     const result = await db.query<CallEndpointRow>(sql`
       UPDATE call_endpoints SET status = 'closed', status_changed_at = NOW()
@@ -1179,7 +959,6 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /** Close every live endpoint of a participant (removal cascade). Returns the closed rows. */
   async closeByParticipant(db: Querier, workspaceId: string, participantId: string): Promise<CallEndpoint[]> {
     const result = await db.query<CallEndpointRow>(sql`
       UPDATE call_endpoints SET status = 'closed', status_changed_at = NOW()
@@ -1190,11 +969,6 @@ export const CallEndpointRepository = {
     return result.rows.map(mapEndpoint)
   },
 
-  /**
-   * Fenced lease renewal (INV-20 identity pinning, INV-66): a single UPDATE
-   * guarded on `(id, epoch, live status)`. A stale incarnation carrying a
-   * superseded epoch matches nothing and cannot resurrect a closed endpoint.
-   */
   async renewLease(
     db: Querier,
     params: { workspaceId: string; id: string; epoch: number; leaseExpiresAt: Date }
@@ -1208,15 +982,10 @@ export const CallEndpointRepository = {
     return result.rows[0] ? mapEndpoint(result.rows[0]) : null
   },
 
-  /**
-   * First pass of the lease reaper: the distinct calls that own a lapsed live
-   * endpoint, read WITHOUT locking so the reaper can lock those call rows first
-   * (call→endpoint order) before closing the endpoints under the lock.
-   */
   async findLapsedCallIds(db: Querier, now: Date): Promise<CallRef[]> {
     const result = await db.query<{ workspace_id: string; call_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- lease-reaper sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_endpoints -- lease-reaper sweep covers every workspace
       SELECT DISTINCT workspace_id, call_id FROM call_endpoints
       WHERE status IN ('connected', 'reconnecting') AND lease_expires_at <= ${now}
     `
@@ -1226,8 +995,8 @@ export const CallEndpointRepository = {
 
   async findLapsedWorkspaceIds(db: Querier, now: Date): Promise<string[]> {
     const result = await db.query<{ workspace_id: string }>(
-      // eslint-disable-next-line threa/workspace-scoped-sql -- lease-reaper sweep covers every workspace
       sql`
+      -- threa:cross-workspace call_endpoints -- lease-reaper sweep covers every workspace
       SELECT DISTINCT workspace_id FROM call_endpoints
       WHERE status IN ('connected', 'reconnecting') AND lease_expires_at <= ${now}
     `
@@ -1235,13 +1004,6 @@ export const CallEndpointRepository = {
     return result.rows.map((r) => r.workspace_id)
   },
 
-  /**
-   * Set-based lease reaping (INV-56): close every live endpoint past its lease on
-   * the given calls in one statement. Scoped to `refs` — the rows the reaper
-   * has already locked FOR UPDATE — so it only ever writes endpoints whose call
-   * it holds (call→endpoint lock order). Returns the closed rows so the sweeper
-   * can cascade participant/call state.
-   */
   async reapLapsed(db: Querier, now: Date, refs: readonly CallRef[]): Promise<CallEndpoint[]> {
     if (refs.length === 0) return []
     const result = await db.query<CallEndpointRow>(sql`

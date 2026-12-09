@@ -10,10 +10,6 @@ import { HistoryBackClose, type HistoryEntryProp } from "./history-back-close"
 
 const InsideDrawerContext = React.createContext(false)
 
-/**
- * True inside another drawer's content. A drawer opened there passes `nested`, or
- * closing it restores the body styles the parent drawer still needs on Safari.
- */
 const useInsideDrawer = () => React.useContext(InsideDrawerContext)
 
 const Drawer = ({
@@ -26,8 +22,6 @@ const Drawer = ({
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root> & HistoryEntryProp) => {
   const isMobile = useIsMobile()
-  // Open state is lifted out of vaul (mirroring uncontrolled usage into local
-  // state) so HistoryBackClose can close trigger-driven drawers too.
   const isControlled = open !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false)
   const resolvedOpen = isControlled ? open : uncontrolledOpen
@@ -42,10 +36,6 @@ const Drawer = ({
   return (
     <>
       {isMobile && historyEntry && <HistoryBackClose open={resolvedOpen} onClose={() => handleOpenChange(false)} />}
-      {/* repositionInputs=false disables Vaul's built-in visualViewport keyboard
-          handling which sets inline style.height on the drawer content. This conflicts
-          with our dvh units that already account for the virtual keyboard, causing
-          drawers to shrink to strange sizes after focus/blur cycles on mobile. */}
       <DrawerPrimitive.Root
         shouldScaleBackground={shouldScaleBackground}
         repositionInputs={repositionInputs}

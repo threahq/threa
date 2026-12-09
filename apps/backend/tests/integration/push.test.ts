@@ -47,12 +47,10 @@ class RecordingReporter implements AnalyticsReporter {
   async shutdown(): Promise<void> {}
 }
 
-/** A browser-shaped registration: p256dh is an uncompressed P-256 point, auth 16 random bytes. */
 function registrationKeys(): { p256dh: string; auth: string } {
   return { p256dh: webpush.generateVAPIDKeys().publicKey, auth: randomBytes(16).toString("base64url") }
 }
 
-// Stub web-push to avoid real HTTP calls
 const sendSpy = spyOn(webpush, "sendNotification").mockResolvedValue({} as any)
 
 describe("Push Notifications", () => {
@@ -102,12 +100,8 @@ describe("Push Notifications", () => {
         auth: "updated-auth",
       })
 
-      // Same subscription row, not a new one
-      expect(second.id).toBe(first.id)
-      expect(second.p256dh).toBe("updated-p256dh")
-      expect(second.auth).toBe("updated-auth")
+      expect(second).toMatchObject({ id: first.id, p256dh: "updated-p256dh", auth: "updated-auth" })
 
-      // Verify only one row exists
       const all = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)
       expect(all).toHaveLength(1)
     })
@@ -136,14 +130,12 @@ describe("Push Notifications", () => {
     })
 
     test("getActiveSessions returns sessions within window, excludes stale ones", async () => {
-      // Create an active session (just upserted = now)
       await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
         deviceKey: "active-device",
       })
 
-      // Create a stale session by manually backdating last_active_at
       const staleSession = await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -153,7 +145,6 @@ describe("Push Notifications", () => {
         staleSession.id,
       ])
 
-      // 60_000ms window should only return the active session
       const active = await UserSessionRepository.getActiveSessions(pool, testWorkspaceId, testUserId, 60_000)
 
       expect(active).toHaveLength(1)
@@ -189,7 +180,6 @@ describe("Push Notifications", () => {
     test("evicts oldest subscription when at cap", async () => {
       const service = createService()
 
-      // Fill to cap (10 subscriptions)
       for (let i = 0; i < 10; i++) {
         await service.subscribe({
           workspaceId: testWorkspaceId,
@@ -201,13 +191,11 @@ describe("Push Notifications", () => {
         })
       }
 
-      // Mark the first subscription as oldest
       const allBefore = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)
       expect(allBefore).toHaveLength(10)
-      const oldestId = allBefore[allBefore.length - 1].id // findByUserId orders DESC by created_at
+      const oldestId = allBefore[allBefore.length - 1].id
       await pool.query(`UPDATE push_subscriptions SET updated_at = now() - interval '1 hour' WHERE id = $1`, [oldestId])
 
-      // Subscribe with a new endpoint — should evict the oldest
       const newSub = await service.subscribe({
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -225,7 +213,6 @@ describe("Push Notifications", () => {
   })
 
   describe("PushService activity push (planned, then sent by the push.deliver worker)", () => {
-    /** Current activity rows by id, standing in for the activity feature's fresh-source lookup. */
     const plannedActivities = new Map<string, ActivityCreatedOutboxPayload["activity"]>()
     let nextEventId = 1n
 
@@ -235,18 +222,11 @@ describe("Push Notifications", () => {
       await drainDuePushJobs(pool, service, testWorkspaceId)
     }
 
-    /** Create a session that's stale for the 60s active window but within the 30-day expiry window. */
     async function createRecentInactiveSession(wId: string, uId: string, deviceKey = "d") {
       const s = await UserSessionRepository.upsert(pool, { workspaceId: wId, userId: uId, deviceKey })
       await pool.query(`UPDATE user_sessions SET last_active_at = now() - interval '2 minutes' WHERE id = $1`, [s.id])
     }
 
-    /**
-     * Backdate a subscription's updated_at (its last-registration time) so the
-     * "recent re-registration" signal no longer keeps it alive. Lets tests
-     * exercise the genuine-expiry path (a subscription must be stale on BOTH
-     * the heartbeat and the re-registration signal to be expired).
-     */
     async function backdateSubscriptionRegistration(endpoint: string, interval: string) {
       await pool.query(`UPDATE push_subscriptions SET updated_at = now() - $2::interval WHERE endpoint = $1`, [
         endpoint,
@@ -327,7 +307,6 @@ describe("Push Notifications", () => {
     test("pref=none skips push", async () => {
       const service = createServiceWithLookups({ notificationLevel: PrefNotificationLevels.NONE })
 
-      // Create a subscription so we can verify it's NOT called
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -373,7 +352,6 @@ describe("Push Notifications", () => {
     test("focused device with recent interaction → only pushes to that device", async () => {
       const service = createServiceWithLookups()
 
-      // Two subscriptions on different devices, both with recent sessions
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -389,14 +367,11 @@ describe("Push Notifications", () => {
         deviceKey: "device-2",
       })
 
-      // device-2 is live (heartbeat fresh) but unattended — proves attended
-      // routing wins over a live-but-idle peer, not just over a stale session.
       await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
         deviceKey: "device-2",
       })
-      // device-1 is the device the user is on: focused and just interacted
       await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -407,7 +382,6 @@ describe("Push Notifications", () => {
 
       await deliver(service, makePayload())
 
-      // Only device-1 receives push — SW decides whether to display
       expect(sendSpy).toHaveBeenCalledTimes(1)
       expect(sendSpy.mock.calls[0][0]).toMatchObject({
         endpoint: "https://push.example.com/sub/device-1",
@@ -417,7 +391,6 @@ describe("Push Notifications", () => {
     test("focused but idle (no recent interaction) → fans out to all active devices", async () => {
       const service = createServiceWithLookups()
 
-      // Two subscriptions on different devices
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -433,17 +406,12 @@ describe("Push Notifications", () => {
         deviceKey: "device-2",
       })
 
-      // device-1 is focused but the user hasn't touched it recently
-      // (e.g. they walked away leaving Threa focused, or the PWA bug where
-      // hasFocus() reports true on a background window). Without an interaction
-      // signal we don't trust focus alone.
       await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
         deviceKey: "device-1",
         focused: true,
       })
-      // device-2 is also live (heartbeat recent) but not focused
       await UserSessionRepository.upsert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -452,8 +420,6 @@ describe("Push Notifications", () => {
 
       await deliver(service, makePayload())
 
-      // No device proves the user is on it → push everywhere so they see it
-      // on whichever device they pick up next.
       expect(sendSpy).toHaveBeenCalledTimes(2)
       const calledEndpoints = sendSpy.mock.calls.map((c) => c[0].endpoint).sort()
       expect(calledEndpoints).toEqual([
@@ -465,7 +431,6 @@ describe("Push Notifications", () => {
     test("no recent session on any device → sends session_expired to all and cleans up", async () => {
       const service = createServiceWithLookups()
 
-      // Two subscriptions, no sessions at all (user never connected or sessions GC'd)
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -480,19 +445,16 @@ describe("Push Notifications", () => {
         ...registrationKeys(),
         deviceKey: "device-2",
       })
-      // No socket session AND no recent re-registration → genuinely expired.
       await backdateSubscriptionRegistration("https://push.example.com/sub/expired-1", "60 days")
       await backdateSubscriptionRegistration("https://push.example.com/sub/expired-2", "60 days")
 
       await deliver(service, makePayload())
 
-      // Should have sent session_expired push to both devices
       expect(sendSpy).toHaveBeenCalledTimes(2)
       const payloads = sendSpy.mock.calls.map((c) => JSON.parse(c[1] as string))
       expect(payloads[0].data).toMatchObject({ action: "session_expired", workspaceId: testWorkspaceId })
       expect(payloads[1].data).toMatchObject({ action: "session_expired", workspaceId: testWorkspaceId })
 
-      // All subscriptions should be cleaned up
       const remaining = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)
       expect(remaining).toHaveLength(0)
     })
@@ -500,7 +462,6 @@ describe("Push Notifications", () => {
     test("mixed: one device has recent session, other expired → normal push to active, session_expired to expired", async () => {
       const service = createServiceWithLookups()
 
-      // device-1 has a recent session, device-2 has no session (expired)
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -516,14 +477,11 @@ describe("Push Notifications", () => {
         deviceKey: "device-2",
       })
 
-      // Only device-1 has a recent session (within 30-day expiry window)
       await createRecentInactiveSession(testWorkspaceId, testUserId, "device-1")
-      // device-2 has neither a session nor a recent re-registration → expired.
       await backdateSubscriptionRegistration("https://push.example.com/sub/expired-device", "60 days")
 
       await deliver(service, makePayload())
 
-      // Should send 2 pushes: normal to device-1, session_expired to device-2
       expect(sendSpy).toHaveBeenCalledTimes(2)
       const calls = sendSpy.mock.calls.map((c) => ({
         endpoint: (c[0] as { endpoint: string }).endpoint,
@@ -540,7 +498,6 @@ describe("Push Notifications", () => {
       expect(expiredCall).toBeDefined()
       expect(expiredCall!.payload.data).toMatchObject({ action: "session_expired", workspaceId: testWorkspaceId })
 
-      // Only the expired subscription should be cleaned up
       const remaining = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)
       expect(remaining).toHaveLength(1)
       expect(remaining[0].deviceKey).toBe("device-1")
@@ -550,7 +507,6 @@ describe("Push Notifications", () => {
       const service = createServiceWithLookups()
       const otherWorkspaceId = "ws_other_workspace"
 
-      // Subscription in testWorkspaceId, but NO session in this workspace
       await PushSubscriptionRepository.insert(pool, {
         workspaceId: testWorkspaceId,
         userId: testUserId,
@@ -558,12 +514,8 @@ describe("Push Notifications", () => {
         ...registrationKeys(),
         deviceKey: "device-1",
       })
-      // Backdate the local re-registration so ONLY the cross-workspace session
-      // can keep this subscription alive — that's what this test asserts.
       await backdateSubscriptionRegistration("https://push.example.com/sub/cross-ws", "60 days")
 
-      // Session exists on the SAME device but in a DIFFERENT workspace.
-      // Auth is global (single cookie), so this proves the device is still logged in.
       await UserSessionRepository.upsert(pool, {
         workspaceId: otherWorkspaceId,
         userId: "user_other_workspace_id",
@@ -572,13 +524,11 @@ describe("Push Notifications", () => {
 
       await deliver(service, makePayload())
 
-      // Should send normal push — device is still authenticated
       expect(sendSpy).toHaveBeenCalledTimes(1)
       const payload = JSON.parse(sendSpy.mock.calls[0][1] as string)
       expect(payload.data.action).toBeUndefined()
       expect(payload.data.activityType).toBe(ActivityTypes.MENTION)
 
-      // Subscription should still exist
       const subs = await PushSubscriptionRepository.findByUserId(pool, testWorkspaceId, testUserId)
       expect(subs).toHaveLength(1)
     })
@@ -646,7 +596,6 @@ describe("Push Notifications", () => {
         stage: "received",
         reason: null,
       })
-      // A lost provider response is not proof of non-delivery: the device's late report still lands.
       await service.recordReceipt({
         workspaceId: testWorkspaceId,
         token: tokenFor(down.endpoint)!,
@@ -657,7 +606,6 @@ describe("Push Notifications", () => {
       telemetry.flush()
 
       const receiptOf = (id: string) => progress.devices.find((d) => d.subscriptionId === id)?.receipt
-      // A pre-receipt worker copies `data` into notification data; the capability rides beside it.
       const envelopeOf = (endpoint: string) => {
         const { data, ...rest } = payloadFor(endpoint)
         return { dataKeys: Object.keys(data).sort(), envelopeKeys: Object.keys(rest).sort() }

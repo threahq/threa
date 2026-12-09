@@ -4,16 +4,12 @@ import { open } from "node:fs/promises"
 export const SINGLE_REQUEST_UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 const REQUEST_TIMEOUT_MS = 30_000
-// The server assembles every part and scans the file before answering, which takes minutes for gigabytes.
 const COMPLETE_TIMEOUT_MS = 5 * 60_000
-// A part's deadline grows with its size. The floor is ~1 Mbit/s across the parts in flight; at that
-// rate a whole sign batch still lands inside the signed URLs' one-hour life.
 const PART_MIN_BYTES_PER_MS = 32
 const SIGN_BATCH = 16
 const PARTS_IN_FLIGHT = 4
 const PART_TRIES = 3
 const PART_RETRY_DELAYS_MS = [1_000, 2_000] as const
-// Together these outlast the upload routes' 60-second rate-limit window.
 const JSON_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 40_000] as const
 const MAX_SERVER_WAIT_MS = 60_000
 
@@ -76,20 +72,15 @@ async function errorFrom(response: Response): Promise<LargeUploadError> {
   let body: { error?: unknown; code?: unknown; details?: unknown } = {}
   try {
     body = JSON.parse((await response.text()).slice(0, 4_000))
-  } catch {
-    // Not a JSON error envelope: the status line is all there is.
-  }
+  } catch {}
   const details =
     body.details && typeof body.details === "object" && !Array.isArray(body.details)
       ? (body.details as Record<string, unknown>)
       : undefined
   const maxSizeBytes = details?.maxSizeBytes
-  const message =
-    typeof maxSizeBytes === "number"
-      ? `Over the ${formatSizeLimit(maxSizeBytes)} limit`
-      : typeof body.error === "string"
-        ? body.error
-        : `Threa API ${response.status} ${response.statusText}`
+  let message = `Threa API ${response.status} ${response.statusText}`
+  if (typeof maxSizeBytes === "number") message = `Over the ${formatSizeLimit(maxSizeBytes)} limit`
+  else if (typeof body.error === "string") message = body.error
   return new LargeUploadError({
     status: response.status,
     code: typeof body.code === "string" ? body.code : undefined,
@@ -103,7 +94,6 @@ function serverWaitMs(response: Response): number | undefined {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds * 1000, MAX_SERVER_WAIT_MS) : undefined
 }
 
-/** Presigned URLs are bearer credentials, and runtimes put request URLs into fetch errors. */
 function networkError(step: string, error: unknown): LargeUploadError {
   const text = error instanceof Error ? error.message : ""
   const safe = text && !/[a-z][a-z0-9+.-]*:\/\//i.test(text) ? `: ${text}` : ""
@@ -116,7 +106,6 @@ async function withTimeout<T>(
   run: (signal: AbortSignal) => Promise<T>,
   cancel?: AbortSignal
 ): Promise<T> {
-  // One controller for both reasons to stop: `AbortSignal.any` needs Node 20.3, the package supports 20.0.
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
@@ -159,7 +148,6 @@ export async function uploadFileInParts(
     if (size !== file.sizeBytes) throw fileChanged(`it is ${size} bytes, not ${file.sizeBytes}`)
 
     type JsonResult<T> = { ok: true; data: T } | { ok: false; error: LargeUploadError }
-    // `idempotent` calls are safe to repeat after a lost response; a repeated start could reserve twice.
     const postJson = async <T>(
       path: string,
       opts: { step: string; idempotent: boolean; timeoutMs?: number; body?: unknown }
@@ -267,7 +255,6 @@ export async function uploadFileInParts(
       }
     }
 
-    // One part buffer per worker, reused for the whole upload.
     const buffers: Uint8Array<ArrayBuffer>[] = []
     const uploadParts = async (partNumbers: number[]): Promise<void> => {
       for (let i = 0; i < partNumbers.length; i += SIGN_BATCH) {

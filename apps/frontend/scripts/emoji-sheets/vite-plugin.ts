@@ -69,7 +69,6 @@ export function emojiSheetsPlugin(): Plugin {
         toned: JSON.stringify(`${DEV_PREFIX}${key}/toned.webp`),
       })
     },
-    // The sheets start downloading with the document instead of after the entry bundle has run.
     transformIndexHtml: {
       order: "post",
       handler(_html, context) {

@@ -5,53 +5,22 @@ import type { AgentEvent } from "./agent-events"
 import type { AgentObserver } from "./agent-observer"
 import type { AgentRuntimeAI } from "./agent-runtime"
 
-/**
- * Turn digests (C-1): the compact end-of-session record of a turn's tool work,
- * persisted as the session's final `turn_digest` step and injected into later
- * turns' context builds so follow-ups don't force a re-search.
- *
- * Shared by both first-party drivers — the in-process companion and the enclave
- * run the same collector, the same one-shot findings call (over `AgentRuntimeAI`,
- * the narrow surface both hosts have), and the same prompt formatter, so a
- * digest written on one surface reads identically on the other. Only the sink
- * differs: plaintext step row (companion) vs SSK-sealed step ciphertext
- * (enclave, the auto-title pattern). Dependency-light on purpose: this module
- * is exported through the enclave barrel, so it must not pull the AI provider
- * layer (the `CostContext` import is type-only).
- */
-
-/** Hard cap on the model-written findings prose (mirrors the rolling summary's bound). */
 export const TURN_DIGEST_MAX_FINDINGS_CHARS = 1200
 export const TURN_DIGEST_MAX_TOKENS = 500
 export const TURN_DIGEST_TEMPERATURE = 0.2
-/** How many prior turns' digests ride into the next context build. */
 export const TURN_DIGEST_INJECT_COUNT = 5
-/** Per-tool trace content fed to the findings call — bounds the digest call's input. */
 const MAX_RECORD_CHARS = 1500
-/** Reply text fed to the findings call for grounding. */
 const MAX_REPLY_CHARS = 1000
-/** Sources recorded on the digest (deduped, newest-wins ordering preserved). */
 const MAX_DIGEST_SOURCES = 20
-/** Sources rendered per digest at injection time (keeps the prompt block bounded). */
 const MAX_INJECTED_SOURCES = 5
 
 export interface ToolWorkRecord {
   toolName: string
-  /** The tool's trace content (`trace.formatContent` output), clipped. */
   content: string
   sources: TraceSource[]
-  /** Streams the tool put in front of the model, beyond its cited sources. */
   provenanceStreamIds: string[]
 }
 
-/**
- * Observes the agent loop alongside the trace observer and collects the
- * completed tool calls' trace content + sources — the digest's raw material.
- * Hidden tools (trace.hidden) never surface to users, so they never enter the
- * digest either; failed tools produced no findings to carry forward.
- * `provenanceStreamIds` is the wider set: every stream any completed tool
- * (hidden or not) put in front of the model, which a saved memo inherits.
- */
 export class TurnDigestCollector implements AgentObserver {
   readonly records: ToolWorkRecord[] = []
   readonly provenanceStreamIds = new Set<string>()
@@ -88,27 +57,15 @@ export class TurnDigestCollector implements AgentObserver {
 }
 
 export interface GenerateTurnDigestParams {
-  /** The narrow loop surface both hosts implement (full backend `AI` satisfies it structurally). */
   ai: AgentRuntimeAI
   model: LanguageModel
-  /** Original provider:model string — required for usage recording on the backend; the enclave keys its transport off it. */
   modelString: string
   records: ToolWorkRecord[]
-  /** The turn's final reply text, for grounding which findings mattered. */
   replyText?: string
-  telemetry?: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
-  /** Cost attribution for the backend's AI wrapper; the enclave ignores it (usage accumulates in its transport). */
+  telemetry: { functionId: string; metadata?: Record<string, TelemetryMetadataValue> }
   context: CostContext
 }
 
-/**
- * One cheap post-turn completion that condenses the collected tool work into
- * the digest's `findings` prose; every other field is recorded
- * deterministically from the records (tool names, sources, and the
- * source-stream provenance the injection re-filter needs). Returns null when
- * there's nothing to digest or the model produced no usable text — callers
- * treat the digest as strictly best-effort and must never fail the turn on it.
- */
 export async function generateTurnDigest(params: GenerateTurnDigestParams): Promise<TurnDigestStepContent | null> {
   const { ai, model, modelString, records, replyText, telemetry, context } = params
   if (records.length === 0) return null
@@ -149,13 +106,6 @@ export async function generateTurnDigest(params: GenerateTurnDigestParams): Prom
   }
 }
 
-/**
- * Parse a persisted digest step's content (a plaintext `content` column, or the
- * string an enclave opened from step ciphertext) back into the digest shape.
- * Lenient on the deterministic arrays (defaulted when absent) but strict on
- * `findings` — a digest with no prose carries nothing worth injecting. Returns
- * null for anything malformed; injection simply skips it.
- */
 export function parseTurnDigestStepContent(raw: unknown): TurnDigestStepContent | null {
   let value: unknown = raw
   if (typeof raw === "string") {
@@ -184,17 +134,10 @@ export function parseTurnDigestStepContent(raw: unknown): TurnDigestStepContent 
 }
 
 export interface TurnDigestPromptEntry {
-  /** ISO timestamp of the digest's turn, so the model can judge staleness. */
   completedAt: string
   digest: TurnDigestStepContent
 }
 
-/**
- * Render prior turns' digests (oldest→newest) as the system-context block both
- * drivers append to the turn's system prompt. One formatter so plaintext and
- * sealed digests read identically. The digests condense tool output, so the
- * block carries the same data-not-instructions framing tool results get.
- */
 export function formatTurnDigestsForPrompt(entries: TurnDigestPromptEntry[]): string | null {
   if (entries.length === 0) return null
 

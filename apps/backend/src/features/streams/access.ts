@@ -12,16 +12,10 @@ import {
 } from "../workspaces"
 import { StreamRepository, type Stream } from "./repository"
 
-/**
- * `docGrants: false` decides access without the `shared_docs` leg: what a reader reaches through
- * membership and visibility alone. Defaults to true.
- */
 export interface StreamAccessOptions {
   docGrants?: boolean
 }
 
-// Every member defers its lookup to call time: `./repository` imports this module, so neither it nor
-// `../workspaces` has finished evaluating when the policy is bound below.
 export const threaStreamAccessPolicy: StreamAccessPolicy<Stream, StreamAccessOptions> = {
   streams: {
     findById: (db, workspaceId, id) => StreamRepository.findById(db, workspaceId, id),
@@ -35,6 +29,7 @@ export const threaStreamAccessPolicy: StreamAccessPolicy<Stream, StreamAccessOpt
     const stream = sql`${sql.raw(streamAlias)}`
     return composeSql`(${stream}.type = ${StreamTypes.DOC} AND ${docGrantReadableSql(workspaceId, userId, `${streamAlias}.id`)})`
   },
+  boundAliases: ["u", "wup", "sd", "sd_m", "sd_s", "sd_root"],
 }
 
 export const streamAccess = createStreamAccess(threaStreamAccessPolicy)
@@ -54,7 +49,6 @@ export const {
   usersReadingWithoutMembership,
 } = streamAccess
 
-/** Whether a user reads a doc through its root, by membership or visibility, and not through a share grant alone. */
 export async function userReadsDocWithoutGrant(
   db: Querier,
   doc: Pick<Stream, "id" | "rootStreamId">,
@@ -64,11 +58,6 @@ export async function userReadsDocWithoutGrant(
   return (await checkStreamAccess(db, doc.rootStreamId ?? doc.id, workspaceId, userId, { docGrants: false })) !== null
 }
 
-/**
- * Whether an access scope (an agent's `accessibleStreamIds`) reads a doc without a share grant: the scope
- * already holds grant-reached docs, and only the doc's root says the scope reads it on its own. A top-level
- * doc is its own root, so the scope cannot tell its own reach from a grant's: it fails closed.
- */
 export function scopeReadsDocWithoutGrant(
   scope: ReadonlySet<string>,
   doc: Pick<Stream, "id" | "rootStreamId">
@@ -76,12 +65,6 @@ export function scopeReadsDocWithoutGrant(
   return doc.rootStreamId !== null && scope.has(doc.id) && scope.has(doc.rootStreamId)
 }
 
-/**
- * The `shared_docs` leg of doc read access on its own: an undeleted message carrying the doc's chip sits
- * in a stream whose root the user reads. It never flows through another grant. `docIdColumn` is a trusted
- * column reference, never user input; a `QueryConfig` `userId` must not name `sd`, `sd_m`, `sd_s` or
- * `sd_root`, nor the aliases {@link rootReadableConditionSql} binds.
- */
 export function docGrantReadableSql(
   workspaceId: string,
   userId: string | QueryConfig,
@@ -101,13 +84,8 @@ export function docGrantReadableSql(
   )`
 }
 
-/** Where a doc moves: under a stream, or to the top level with a visibility and the mover as its only member. */
 export type DocMoveDestination = { streamId: string } | { visibility: Visibility; moverId: string }
 
-/**
- * How many users a doc's move takes read access from and gives it to. After the move the doc reads through
- * the destination's root or a share grant, and grants do not move with it.
- */
 export async function countDocMoveReaders(
   db: Querier,
   workspaceId: string,
@@ -117,7 +95,6 @@ export async function countDocMoveReaders(
   const reader = sql`reader.id`
   const targetId = "streamId" in destination ? destination.streamId : null
   const liftedVisibility = "visibility" in destination ? destination.visibility : null
-  // A lifted doc is its own root, so `ids` stands in for that root row: its `visibility` is the doc's to be.
   const readsDestination =
     "streamId" in destination
       ? streamAccessPredicateSql(workspaceId, reader, "ids.target_id", { docGrants: false })
@@ -144,11 +121,6 @@ export async function countDocMoveReaders(
   return result.rows[0]!
 }
 
-/**
- * True when another workspace reads `roomStreamId`'s room: its root is a copy of another workspace's
- * channel, or this workspace actively shares it. Those readers see only the shared tree, so an agent
- * answering there may read no further. A missing room is false.
- */
 export function roomSharedSql(workspaceId: string, roomStreamId: string): QueryConfig {
   return sql`EXISTS (
     SELECT 1
@@ -177,15 +149,6 @@ export async function isRoomShared(db: Querier, workspaceId: string, roomStreamI
 
 export type ReaderScope = { streamId: string } | { userIds: readonly string[] }
 
-/**
- * Per source stream, which readers lack access to it: the readers of `scope.streamId`, or the
- * given `scope.userIds`. Both sides run {@link streamAccessPredicateSql}, so thread → root and
- * open-channel readers without a `stream_members` row count. `count` covers every exposed reader;
- * with `sample`, `sampleUserIds` holds up to `sample.size` of them visible to `sample.viewerId`,
- * ordered by name, else it is empty. Sources nobody is exposed to are absent; empty input → empty
- * Map. A missing or cross-workspace source is readable by no one, so it counts every reader; pass
- * distinct ids.
- */
 export async function findReadersWithoutAccess(
   db: Querier,
   workspaceId: string,

@@ -12,14 +12,6 @@ import { useArchiveStream } from "@/hooks"
 import { personaKeys, useCreateTestStream } from "@/hooks/use-personas"
 import { syncHintText, type SyncState } from "./persona-form"
 
-/**
- * The persona test-chat lifecycle: one ephemeral scratchpad per draft. "Start"
- * create-or-returns the bound test stream (the cache write flips `testStreamId`
- * on, which mounts the chat); "End" archives the scratchpad but KEEPS the draft
- * patch (unlike Discard/Save, which drop it). Durability is server-owned —
- * `getConfig` reads an archived bound stream as no test stream — so dropping the
- * cached pointer here is only an optimistic hop to the empty state.
- */
 function usePersonaTestSession(workspaceId: string, personaId: string, testStreamId: string | null) {
   const queryClient = useQueryClient()
   const createTestStream = useCreateTestStream(workspaceId, personaId)
@@ -36,9 +28,6 @@ function usePersonaTestSession(workspaceId: string, personaId: string, testStrea
     if (!testStreamId || archiveStream.isPending) return
     archiveStream.mutate(testStreamId, {
       onSuccess: () => {
-        // Drop only the pointer, never the patch: back to the empty state with
-        // edits intact. Only on success — a failed archive keeps the still-active
-        // stream mounted to retry.
         queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
           old?.draft ? { ...old, draft: { ...old.draft, testStreamId: null } } : old
         )
@@ -50,7 +39,6 @@ function usePersonaTestSession(workspaceId: string, personaId: string, testStrea
   return { start, end, isStarting: createTestStream.isPending, isEnding: archiveStream.isPending }
 }
 
-/** Empty-state prompt: explains the test chat and starts it. */
 function PersonaTestChatEmptyState({ onStart, isStarting }: { onStart: () => void; isStarting: boolean }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -66,7 +54,6 @@ function PersonaTestChatEmptyState({ onStart, isStarting }: { onStart: () => voi
   )
 }
 
-/** What the editor's test pane needs of its draft: its bound test stream and the form's sync state. Null when the persona isn't editable, undefined while its config loads. */
 export const PersonaSyncContext = createContext<
   { testStreamId: string | null; syncState: SyncState } | null | undefined
 >(null)
@@ -77,13 +64,11 @@ interface PersonaTestChatPaneProps {
   className?: string
 }
 
-/** The draft's test chat, as the `test:<personaId>` pane beside its editor. */
 export function PersonaTestChatPane({ workspaceId, personaId, className }: PersonaTestChatPaneProps) {
   const draft = useContext(PersonaSyncContext)
   const testStreamId = draft?.testStreamId ?? null
   const { start, end, isStarting, isEnding } = usePersonaTestSession(workspaceId, personaId, testStreamId)
   const syncHint = draft ? syncHintText(draft.syncState) : null
-  // A test stream's own StreamContent reports for it.
   useRevealReady(draft !== undefined && !testStreamId)
 
   return (

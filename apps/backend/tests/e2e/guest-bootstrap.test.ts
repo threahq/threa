@@ -193,7 +193,6 @@ describe("guest people surfaces", () => {
       guest.id,
       WORKSPACE_ROLE_SLUGS.GUEST,
     ])
-    // User-key auth 401s OWNER_INACTIVE without a mirror row; the e2e harness has no control plane to write one.
     for (const [user, role] of [
       [guest, WORKSPACE_ROLE_SLUGS.GUEST],
       [coMember, WORKSPACE_ROLE_SLUGS.MEMBER],

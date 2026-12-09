@@ -8,12 +8,6 @@ interface FeatureFlagsTabProps {
   workspaceId: string
 }
 
-/**
- * Read-only view of the viewer's feature flags that differ from the default.
- * Flags at their default value are intentionally not listed, and the tab
- * itself is hidden by the dialog when this list is empty — flag state never
- * leaks beyond what is actually enabled for the viewer.
- */
 export function FeatureFlagsTab({ workspaceId }: FeatureFlagsTabProps) {
   const flags = useOverriddenFeatureFlags(workspaceId)
 

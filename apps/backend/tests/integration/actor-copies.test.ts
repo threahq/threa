@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import {
   AuthorTypes,
@@ -22,7 +22,7 @@ import { ActorCopyRepository, WorkspaceRepository } from "../../src/features/wor
 import { ARIADNE_AGENT_ID, PersonaRepository } from "../../src/features/agents"
 import { BotRepository } from "../../src/features/public-api"
 import { EventService, MessageRepository } from "../../src/features/messaging"
-import { StreamRepository } from "../../src/features/streams"
+import { StreamEventRepository, StreamRepository } from "../../src/features/streams"
 import { FeatureFlagOverrideRepository, FeatureFlagService } from "../../src/features/feature-flags"
 import {
   BridgeClient,
@@ -30,12 +30,10 @@ import {
   StreamConnectionPullService,
   StreamConnectionRepository,
 } from "../../src/features/stream-connections"
-import { streamId, userId, workspaceId } from "../../src/lib/id"
+import { eventId, streamId, userId, workspaceId } from "../../src/lib/id"
 
-/** Returns the page as the wire carries it, where a host that predates actor copies sends no `actors`. */
 type Tamper = (page: BridgeEvents) => Omit<BridgeEvents, "actors"> & Partial<Pick<BridgeEvents, "actors">>
 
-/** Answers the partner's bridge calls from the host's export service in-process, so a test can alter a page on the way. */
 class DirectBridgeClient extends BridgeClient {
   constructor(
     private readonly exporter: StreamConnectionExportService,
@@ -135,7 +133,6 @@ describe("Actor copies", () => {
     })
   }
 
-  /** A host with a shared channel, an active partner, and a host persona and bot with names of their own. */
   async function seedWorld() {
     const host = await seedWorkspace("Actors host")
     const partner = await seedWorkspace("Actors partner")
@@ -231,6 +228,15 @@ describe("Actor copies", () => {
         { id: world.bot.id, name: "Deploy Bot", avatarEmoji: null },
       ])
     )
+  })
+
+  test("should leave a personal persona out of the actors the host lists when it authors in the shared channel", async () => {
+    const world = await seedWorld()
+    const personal = await seedPersona(world.host.id, "Mine only", ":lock:", world.host.adminId)
+    await say(world, personal.id, AuthorTypes.PERSONA, "from a personal persona")
+    await say(world, world.persona.id, AuthorTypes.PERSONA, "from the workspace persona")
+
+    expect(await exportedActors(world)).toEqual([{ id: world.persona.id, name: "Hostly", avatarEmoji: ":robot_face:" }])
   })
 
   test("should write a copy and announce it once per actor when the partner pulls pages that name host actors", async () => {
@@ -363,5 +369,63 @@ describe("Actor copies", () => {
         })
       })
     }
+  })
+
+  describe("when the host serves a page", () => {
+    test("should carry no author, content or times for a deleted message when the partner pulls", async () => {
+      const world = await seedWorld()
+      const message = await say(world, world.host.adminId, AuthorTypes.USER, "said then taken back")
+      await eventService.deleteMessageInternal({
+        workspaceId: world.host.id,
+        messageId: message.id,
+        streamId: world.channel.id,
+        actorId: world.host.adminId,
+      })
+
+      const page = await exporter.listEvents({ ...world.caller, streamId: world.channel.id, after: 0n, limit: 200 })
+
+      expect({ changes: page.changes, users: page.users, actors: page.actors }).toEqual({
+        changes: [{ kind: "message_removed", messageId: message.id }],
+        users: [],
+        actors: [],
+      })
+    })
+
+    test("should not move the cursor past a sequence whose writer has not committed when a page is served mid-write", async () => {
+      const world = await seedWorld()
+      await say(world, world.host.adminId, AuthorTypes.USER, "committed before the page")
+      const committedHead = (
+        await StreamEventRepository.listHeadSequences(pool, world.host.id, [world.channel.id])
+      ).get(world.channel.id)!
+      const writer = await pool.connect()
+      const list = StreamEventRepository.list.bind(StreamEventRepository)
+      const listSpy = spyOn(StreamEventRepository, "list").mockImplementation(async (...args) => {
+        const events = await list(...args)
+        await writer.query("COMMIT")
+        return events
+      })
+      try {
+        await writer.query("BEGIN")
+        await StreamEventRepository.insert(writer, {
+          id: eventId(),
+          workspaceId: world.host.id,
+          streamId: world.channel.id,
+          eventType: "message_created",
+          payload: { messageId: "msg_still_writing" },
+          actorId: world.host.adminId,
+          actorType: AuthorTypes.USER,
+        })
+
+        const page = await exporter.listEvents({ ...world.caller, streamId: world.channel.id, after: 0n, limit: 200 })
+
+        expect({ cursor: page.cursor, hasMore: page.hasMore }).toEqual({
+          cursor: committedHead.toString(),
+          hasMore: false,
+        })
+      } finally {
+        listSpy.mockRestore()
+        writer.release()
+      }
+    })
   })
 })

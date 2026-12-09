@@ -14,7 +14,6 @@ import {
 
 const db = {} as Querier
 
-/** Answers the browse lookup for a public root: no user lacks browse. */
 const viewerDb = { query: async () => ({ rows: [] }) } as unknown as Querier
 
 function stream(overrides: Partial<Stream> = {}): Stream {

@@ -74,7 +74,6 @@ describe("UserDeviceContextRepository", () => {
     )
 
     expect({
-      // The write treats "no override" as sharing on, so the default must stay on.
       default: DEFAULT_USER_PREFERENCES.shareDeviceWithAgents,
       first: await UserDeviceContextRepository.find(pool, first.wsId, first.usrId),
       second: await UserDeviceContextRepository.find(pool, second.wsId, second.usrId),

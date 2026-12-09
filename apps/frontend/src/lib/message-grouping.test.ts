@@ -17,14 +17,10 @@ interface Row {
 const SEQUENCE: Row[] = [
   { id: "m1", authorId: "usr_1", authorType: "user", offsetMs: 0 },
   { id: "m2", authorId: "usr_1", authorType: "user", offsetMs: 1_000 },
-  // Author change.
   { id: "m3", authorId: "usr_2", authorType: "user", offsetMs: 2_000 },
-  // Same id, different actor type.
   { id: "m4", authorId: "usr_2", authorType: "persona", offsetMs: 3_000 },
   { id: "m5", authorId: "usr_2", authorType: "persona", offsetMs: 4_000 },
-  // Beyond the window.
   { id: "m6", authorId: "usr_2", authorType: "persona", offsetMs: 4_000 + AUTHOR_RUN_WINDOW_MS + 1 },
-  // A tombstone breaks the run on both surfaces.
   { id: "m7", authorId: "usr_2", authorType: "persona", offsetMs: 4_000 + AUTHOR_RUN_WINDOW_MS + 2, deleted: true },
   { id: "m8", authorId: "usr_2", authorType: "persona", offsetMs: 4_000 + AUTHOR_RUN_WINDOW_MS + 3 },
 ]
@@ -55,7 +51,6 @@ function asTimelineItem(row: Row): TimelineItem {
   return { type: "event", event }
 }
 
-/** Run heads: the ids that start a run on each surface. */
 function messageItemHeads(rows: Row[]): string[] {
   const messages = rows.map(asMessage)
   return messages

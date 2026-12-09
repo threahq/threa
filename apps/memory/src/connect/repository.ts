@@ -13,7 +13,6 @@ export interface PolledGrant {
   id: string
   status: DeviceAuthorizationStatus
   expired: boolean
-  /** The poll came sooner than the interval allows; the stored interval has grown by `slowDownSeconds`. */
   early: boolean
   workspaceId: string | null
   userId: string | null
@@ -37,18 +36,13 @@ function parseStatus(status: string): DeviceAuthorizationStatus {
   return status as DeviceAuthorizationStatus
 }
 
-/**
- * Every row is reached through the hash of a secret or the pending user code, never a workspace: the workspace is
- * unknown until the vouch. Each state change is one conditional UPDATE that pins the row and its `from` status and
- * returns the row only when it moved (INV-20). `now` is the service's clock, so every expiry compares against one time.
- */
 export const DeviceAuthorizationRepository = {
   async purgeExpired(db: Querier, now: Date): Promise<void> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; rows carry no workspace until vouched
-    await db.query(sql`DELETE FROM device_authorizations WHERE expires_at < ${now}`)
+    await db.query(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; rows carry no workspace until vouched
+      DELETE FROM device_authorizations WHERE expires_at < ${now}`)
   },
 
-  /** False when the user code collides with another pending grant (the caller mints a new one). */
   async insert(
     db: Querier,
     row: {
@@ -62,8 +56,8 @@ export const DeviceAuthorizationRepository = {
       now: Date
     }
   ): Promise<boolean> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; rows carry no workspace until vouched
     const result = await db.query(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; rows carry no workspace until vouched
       INSERT INTO device_authorizations (
         id, device_code_hash, user_code, client_id, requested_host, interval_seconds, created_at, expires_at
       )
@@ -76,10 +70,9 @@ export const DeviceAuthorizationRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** A pending grant no browser has confirmed yet. */
   async findConfirmable(db: Querier, userCode: string, now: Date): Promise<ConfirmableGrant | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; rows carry no workspace until vouched
     const result = await db.query<{ user_code: string; requested_host: string | null }>(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; rows carry no workspace until vouched
       SELECT user_code, requested_host
       FROM device_authorizations
       WHERE user_code = ${userCode} AND status = 'pending' AND browser_binding_hash IS NULL AND expires_at > ${now}
@@ -88,13 +81,12 @@ export const DeviceAuthorizationRepository = {
     return row ? { userCode: row.user_code, requestedHost: row.requested_host } : null
   },
 
-  /** Binds the grant to the confirming browser and stores its sign-in link; once per grant. */
   async confirm(
     db: Querier,
     params: { userCode: string; linkTokenHash: string; browserBindingHash: string; now: Date }
   ): Promise<{ id: string; expiresAt: Date } | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; rows carry no workspace until vouched
     const result = await db.query<{ id: string; expires_at: Date }>(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; rows carry no workspace until vouched
       UPDATE device_authorizations
       SET link_token_hash = ${params.linkTokenHash}, browser_binding_hash = ${params.browserBindingHash}
       WHERE user_code = ${params.userCode} AND status = 'pending' AND browser_binding_hash IS NULL
@@ -105,10 +97,6 @@ export const DeviceAuthorizationRepository = {
     return row ? { id: row.id, expiresAt: row.expires_at } : null
   },
 
-  /**
-   * pending → vouched for a user who may hold a key. The link is spent here: its hash is cleared, so a replayed vouch
-   * finds nothing.
-   */
   async vouch(
     db: Querier,
     params: {
@@ -120,8 +108,8 @@ export const DeviceAuthorizationRepository = {
       now: Date
     }
   ): Promise<boolean> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- found by the link hash; the workspace is written here
     const result = await db.query(sql`
+      -- threa:cross-workspace da -- found by the link hash; the workspace is written here
       UPDATE device_authorizations da
       SET status = 'vouched', link_token_hash = NULL, finish_nonce_hash = ${params.finishNonceHash},
           workspace_id = ${params.workspaceId}, user_id = ${params.userId},
@@ -134,17 +122,12 @@ export const DeviceAuthorizationRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /**
-   * vouched → approved when the browser that confirmed (one of its bindings) brings the nonce the vouch minted;
-   * vouched → denied when any other browser, or one with no binding, brings it. The nonce is spent either way, so a
-   * link forwarded out of the confirming browser can never finish there after.
-   */
   async finish(
     db: Querier,
     params: { finishNonceHash: string; browserBindingHashes: string[]; now: Date }
   ): Promise<{ id: string; status: DeviceAuthorizationStatus } | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by the finish nonce hash
     const result = await db.query<{ id: string; status: string }>(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; found by the finish nonce hash
       UPDATE device_authorizations
       SET status = CASE WHEN browser_binding_hash = ANY(${params.browserBindingHashes}::text[])
             THEN 'approved' ELSE 'denied' END,
@@ -158,16 +141,12 @@ export const DeviceAuthorizationRepository = {
     return row ? { id: row.id, status: parseStatus(row.status) } : null
   },
 
-  /**
-   * Records a token poll and reports whether it came early, from the row as it stood before this poll. The sub-select
-   * locks the row, so two concurrent polls are judged one after the other.
-   */
   async recordPoll(
     db: Querier,
     params: { deviceCodeHash: string; clientId: string; slowDownSeconds: number; now: Date }
   ): Promise<PolledGrant | null> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by the device code hash
     const result = await db.query<PolledGrantRow>(sql`
+      -- threa:cross-workspace da, device_authorizations -- global auth-flow table; found by the device code hash
       UPDATE device_authorizations da
       SET last_polled_at = ${params.now},
           interval_seconds = da.interval_seconds + CASE WHEN prev.early THEN ${params.slowDownSeconds}::int ELSE 0 END
@@ -196,20 +175,18 @@ export const DeviceAuthorizationRepository = {
     }
   },
 
-  /** pending → denied when the integration refuses the person who signed in; the link is spent as a vouch spends it. */
   async refuse(db: Querier, params: { linkTokenHash: string; now: Date }): Promise<void> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by the link hash
     await db.query(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; found by the link hash
       UPDATE device_authorizations
       SET status = 'denied', link_token_hash = NULL
       WHERE link_token_hash = ${params.linkTokenHash} AND status = 'pending' AND expires_at > ${params.now}
     `)
   },
 
-  /** approved → claimed. Runs in the transaction that mints the key, so a lost race mints nothing. */
   async claim(db: Querier, id: string, now: Date): Promise<boolean> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by primary key
     const result = await db.query(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; found by primary key
       UPDATE device_authorizations
       SET status = 'claimed', claimed_at = ${now}
       WHERE id = ${id} AND status = 'approved' AND expires_at > ${now}
@@ -218,9 +195,9 @@ export const DeviceAuthorizationRepository = {
     return (result.rowCount ?? 0) > 0
   },
 
-  /** approved → denied, for a user who stopped being eligible between the vouch and the claim. */
   async deny(db: Querier, id: string): Promise<void> {
-    // eslint-disable-next-line threa/workspace-scoped-sql -- global auth-flow table; found by primary key
-    await db.query(sql`UPDATE device_authorizations SET status = 'denied' WHERE id = ${id} AND status = 'approved'`)
+    await db.query(sql`
+      -- threa:cross-workspace device_authorizations -- global auth-flow table; found by primary key
+      UPDATE device_authorizations SET status = 'denied' WHERE id = ${id} AND status = 'approved'`)
   },
 }

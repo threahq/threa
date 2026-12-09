@@ -14,12 +14,6 @@ const COMPATIBILITY_MOUSE_WINDOW_MS = 400
 
 export type ComposerPillGestureKind = "mouse" | "touch"
 
-/**
- * One gesture's immutable identity, snapshotted by the sensor at pointer-down.
- * The host's own fields are overwritten by the next pointer-down on any pill —
- * which can land before the previous gesture ends — so anything acting on behalf
- * of the gesture that is ending reads this, never the host.
- */
 export interface ComposerPillGesture {
   kind: ComposerPillGestureKind
   touchId: number
@@ -28,13 +22,6 @@ export interface ComposerPillGesture {
   startY: number
 }
 
-/**
- * The editor-side effects of a drag. Driven straight from the sensor rather than
- * from dnd-kit's React callbacks: a gesture can start and be cancelled inside a
- * single tick (a hold that the OS immediately steals), and the callbacks only
- * fire once dnd-kit's `active` state has rendered — teardown would be skipped
- * and the drag decoration would stick.
- */
 export interface ComposerPillDragLifecycle {
   start(gesture: ComposerPillGesture): void
   move(gesture: ComposerPillGesture, x: number, y: number): void
@@ -50,12 +37,6 @@ function touchById(list: TouchList, id: number): Touch | null {
   return null
 }
 
-/**
- * Editor-side half of the pill drag: it owns the `view.dom` listeners, hands the
- * gesture to dnd-kit's activator, and keeps the compatibility-event suppression
- * windows that outlive any single drag (a touch's synthesised mouse events land
- * after the sensor is gone).
- */
 export class ComposerPillDragHost {
   private view: EditorView | null = null
   private editorSlotOwner: string | null = null
@@ -64,29 +45,17 @@ export class ComposerPillDragHost {
   private suppressClickUntil = 0
   private readonly awaitingTouchCompletions = new Set<number>()
 
-  /** Mutable payload read through the draggable's `data` ref at activation. */
   readonly dragData: { source: ComposerPillDragSource | null } = { source: null }
   gestureKind: ComposerPillGestureKind = "mouse"
   gestureTouchId = 0
   gestureTouchEligible = false
   gestureStartX = 0
   gestureStartY = 0
-  /** True once the gesture has produced a pointer move the drop point may follow. */
   engaged = false
-  /** True between the sensor's activation and its teardown. */
   dragActive = false
   cancelActiveGesture: (() => void) | null = null
   lifecycle: ComposerPillDragLifecycle | null = null
 
-  /**
-   * A host drives exactly one editor. The slot is keyed by the provider that
-   * binds it, not by the editor, so the provider holds it from its first render
-   * — before its editor exists — and a *different* editor inside this host's
-   * tree (a dialog's composer) is refused and opens its own context instead of
-   * taking a binding the composer is still building towards. The key is a
-   * `useId()`, stable across a re-render, a StrictMode double-invoke and a
-   * remount at the same position, so re-claiming is idempotent.
-   */
   claimEditorSlot(ownerId: string): boolean {
     if (this.editorSlotOwner !== null && this.editorSlotOwner !== ownerId) return false
     this.editorSlotOwner = ownerId
@@ -130,28 +99,14 @@ export class ComposerPillDragHost {
     return this.dragData.source
   }
 
-  /**
-   * True while the click that ends a just-activated drag is still travelling.
-   * The tray chip is also a button (it opens the lightbox), so it asks before
-   * acting on a click it may have produced by being dragged.
-   */
   get activationClickSuppressed(): boolean {
     return Date.now() <= this.suppressClickUntil
   }
 
-  /**
-   * A fresh pointer-down means the click it produces belongs to that press, not
-   * to the drag that ended before it — otherwise the window swallows a chip tap
-   * for as long as it runs.
-   */
   clearActivationClickSuppression() {
     this.suppressClickUntil = 0
   }
 
-  /**
-   * Entry point for a drag that starts outside the editor. Same activator, same
-   * sensor: only the source differs, so the tray never grows a parallel path.
-   */
   startTrayGesture(source: Extract<ComposerPillDragSource, { kind: "tray" }>, event: MouseEvent | TouchEvent) {
     if (!this.view?.editable) return
     if ("touches" in event) {
@@ -176,10 +131,6 @@ export class ComposerPillDragHost {
     this.forward("onMouseDown", event)
   }
 
-  /**
-   * Point the editor at the attachment whose references should light up. The
-   * drag half is derived from the drag state, so this carries only hover.
-   */
   highlightAttachment(attachmentId: string | null) {
     const view = this.view
     if (!view) return

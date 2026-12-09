@@ -3,20 +3,10 @@ import type { EvalContext, CaseResult, EvaluatorResult } from "../../framework/t
 import { writeDecisionEvaluator, briefContentEvaluator, chitchatNoWriteRateEvaluator } from "./evaluators"
 import type { BriefCorrectionInput, BriefCorrectionOutput, BriefCorrectionExpected } from "./types"
 
-// The deterministic and run-level evaluators are pure functions of the readback,
-// so they are gradeable without the live agent. The LLM-judged briefContent
-// evaluator needs a real ctx.ai and is exercised by the `/eval` run.
-
 const ctx = {} as EvalContext
 
 type JudgeVerdict = { assertsRequired: boolean | null; stillAssertsForbidden: boolean | null }
 
-/**
- * An EvalContext whose `ai.generateObject` returns a fixed judge verdict (or
- * throws), so briefContentEvaluator's requiredOk/forbiddenOk logic is testable
- * without a live model. Throwing when a verdict isn't expected proves the early
- * returns don't reach the model.
- */
 function judgeCtx(verdict: JudgeVerdict | Error): EvalContext {
   return {
     ai: {

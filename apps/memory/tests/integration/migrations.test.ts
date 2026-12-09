@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { runMigrations } from "@threahq/backend-common"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "../../src/db/migrations"
-import type { TestDatabase } from "@threahq/backend-common/test-database"
+import { tablesWithTenancyColumn, tenancyViolations, type TestDatabase } from "@threahq/backend-common/test-database"
+import { workspaceIdExemptTables, workspaceIdNullableTables } from "../../../../eslint/threa-plugin.js"
 import { createTestDatabase } from "../database"
 
 describe("memory service migrations", () => {
@@ -50,5 +51,18 @@ describe("memory service migrations", () => {
       "personal_keys",
       "queue_messages",
     ])
+  })
+
+  test("every table carries workspace_id NOT NULL unless allowlisted", async () => {
+    await runMigrations(db.pool, MEMORY_SERVICE_MIGRATION_DIRS)
+    const rows = await tablesWithTenancyColumn(db.pool, "workspace_id")
+
+    expect(
+      tenancyViolations(rows, {
+        column: "workspace_id",
+        exempt: workspaceIdExemptTables,
+        nullable: workspaceIdNullableTables.memoryService,
+      })
+    ).toEqual([])
   })
 })

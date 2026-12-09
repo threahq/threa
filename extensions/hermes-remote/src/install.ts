@@ -25,7 +25,6 @@ export function renderSystemdUnit(input: SystemdUnitInput): string {
     logDir: input.logDir,
     envFile: input.envFile,
     wants: ["hermes-gateway.service"],
-    // The profile is what this unit IS, so an env file shared between agents must not repoint it.
     ...(input.profile ? { pinnedEnvironment: { THREA_HERMES_PROFILE: input.profile } } : {}),
   })
 }
@@ -60,11 +59,6 @@ function readPackageFile(packageDir: string, ...parts: string[]): string {
   return readFileSync(join(packageDir, ...parts), "utf8")
 }
 
-/**
- * The skill tells the agent where its work dir and MCP config are, and the
- * shipped copy names the default install's. A profile's copy names its own, so
- * a named agent is not sent to another agent's files.
- */
 function forInstall(text: string, install: HermesInstall): string {
   return text.replaceAll("~/.threa/hermes-remote", `~/.threa/${basename(install.configDir)}`)
 }
@@ -72,11 +66,9 @@ function forInstall(text: string, install: HermesInstall): string {
 interface InstallFile {
   path: string
   content: () => string
-  /** Set when an existing file is left alone; unset means it is always overwritten. */
   ifExists?: { keep: boolean; reason: string }
 }
 
-/** The one list both the plan and the install walk, so a dry run shows exactly what a real run does. */
 function installFiles(options: InstallOptions, unit: string): InstallFile[] {
   const { install, packageDir } = options
   return [
@@ -123,9 +115,6 @@ export function planInstall(options: InstallOptions): InstallPlan {
 export function runInstall(options: InstallOptions): InstallPlan {
   const log = options.log ?? (() => {})
   const { install } = options
-  // A named profile's home is Hermes's to create: writing a persona and a skill
-  // into a directory `hermes profile list` knows nothing about would look
-  // installed and never run.
   if (install.profile && !existsSync(install.hermesHome)) {
     throw new Error(
       `Hermes profile "${install.profile}" has no home at ${install.hermesHome}. ` +
@@ -151,7 +140,6 @@ export function runInstall(options: InstallOptions): InstallPlan {
     log(`${options.dryRun ? "would write" : "writing"} ${file.path}`)
     if (options.dryRun) continue
     try {
-      // Exclusive when an existing file matters: it may have appeared since the plan looked.
       writeFileSync(file.path, file.content(), { mode: 0o600, flag: file.ifExists ? "wx" : "w" })
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !file.ifExists) throw error
@@ -180,7 +168,6 @@ export interface ParsedArgs {
   dryRun: boolean
 }
 
-/** `--profile` takes a value, so the arguments are walked rather than set-tested. */
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags = new Set<string>()
   let profile: string | undefined

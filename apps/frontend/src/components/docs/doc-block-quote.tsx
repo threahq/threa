@@ -20,7 +20,6 @@ interface DocBlockQuoteProps {
   replyCount: number
 }
 
-/** The doc block a section thread hangs on, as it reads now. */
 export function DocBlockQuote({ workspaceId, docId, blockId, replyCount }: DocBlockQuoteProps) {
   const { getPanelUrl } = usePanel()
   const docName = useStreamName(workspaceId, docId) ?? "Doc"

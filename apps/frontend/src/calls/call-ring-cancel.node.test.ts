@@ -11,10 +11,8 @@ describe("planRingCancel", () => {
     expect(plan).toMatchObject({
       show: true,
       title: "Ada's call ended",
-      // Reuses the ring tag so a late ring push replaces it; quiet close.
       options: { tag: "call-callinv_1", silent: true, renotify: false },
     })
-    // Never vibrates — the ring is over.
     expect((plan as Extract<typeof plan, { show: true }>).options).not.toHaveProperty("vibrate")
   })
 })

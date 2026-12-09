@@ -46,12 +46,9 @@ const memoryHost = createThreaMemoryHost({ residency: unpinnedResidency })
 
 type Address = Parameters<BridgeClient["getManifest"]>[0]
 
-/** Answers the partner's bridge calls from the host's export service in-process. */
 class DirectBridgeClient extends BridgeClient {
   readonly memoFetches: string[][] = []
-  /** Rewrites what the host answers, standing in for a host that misbehaves or raced the partner's pull. */
   tamper: ((memos: BridgeMemo[]) => BridgeMemo[]) | null = null
-  /** Runs once after the host answers the next fetch, before the partner writes what it got. */
   beforeNextWrite: (() => Promise<void>) | null = null
 
   constructor(private readonly exporter: StreamConnectionExportService) {
@@ -182,7 +179,6 @@ describe("Memos in a shared channel's copy", () => {
     return id
   }
 
-  /** A memo the host captured from `conversation` while the channel was shared, unless `overrides` say otherwise. */
   async function hostMemo(
     world: World,
     conversation: string,

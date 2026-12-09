@@ -79,6 +79,17 @@ describe("PersonalDefaultCompanionSection", () => {
     expect(updatePreference).toHaveBeenCalledWith("defaultCompanionPersonaId", "persona_coach")
   })
 
+  it("should store null when the workspace-default row is picked", async () => {
+    mockPreferences("persona_coach")
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.click(screen.getByRole("combobox", { name: settingDef("default-companion").label }))
+    await user.click(await screen.findByRole("option", { name: /Workspace default/i }))
+
+    expect(updatePreference.mock.calls).toEqual([["defaultCompanionPersonaId", null]])
+  })
+
   it("degrades an archived (off-roster) override to the workspace-default option", () => {
     mockPreferences("persona_archived")
     renderSection()

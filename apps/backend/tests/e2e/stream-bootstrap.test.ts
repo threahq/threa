@@ -56,7 +56,7 @@ describe("Stream Bootstrap E2E", () => {
     const ownerClient = new TestClient()
     const memberClient = new TestClient()
 
-    const owner = await loginAs(ownerClient, testEmail("owner-append"), "Owner Append")
+    await loginAs(ownerClient, testEmail("owner-append"), "Owner Append")
     const workspace = await createWorkspace(ownerClient, `Stream Bootstrap Append ${testRunId}`)
 
     const member = await loginAs(memberClient, testEmail("member-append"), "Member Append")
@@ -91,14 +91,12 @@ describe("Stream Bootstrap E2E", () => {
     expect(incrementalBootstrap.unreadCount).toBe(memberWorkspaceBootstrap.unreadCounts[channel.id] ?? 0)
     expect(incrementalBootstrap.mentionCount).toBe(memberWorkspaceBootstrap.mentionCounts[channel.id] ?? 0)
     expect(incrementalBootstrap.activityCount).toBe(memberWorkspaceBootstrap.activityCounts[channel.id] ?? 0)
-    // The mention resolves to a real member, so it comes back in pointer form (INV-64).
     const mentionMessageResolved = `hey [@${memberSlug}](user:${memberUserId}) ${testRunId}`
     expect(getMessageContents(incrementalBootstrap)).toEqual([plainMessage, mentionMessageResolved])
 
     const fullBootstrap = await getBootstrap(memberClient, workspace.id, channel.id)
     expect(incrementalBootstrap.latestSequence).toBe(fullBootstrap.latestSequence)
 
-    // The latest window remains a replace-style bootstrap even after append catch-up.
     expect(fullBootstrap.syncMode).toBe("replace")
   })
 

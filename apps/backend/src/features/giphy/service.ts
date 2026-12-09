@@ -4,7 +4,6 @@ import { GiphyClient } from "./client"
 
 export interface GiphyServiceDeps {
   config: GiphyConfig
-  /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch
 }
 
@@ -20,13 +19,6 @@ export class GiphyDisabledError extends Error {
   }
 }
 
-/**
- * Orchestrates the Giphy picker: gates on whether a key is configured and
- * exposes search/trending. The picked GIF is embedded by its CDN URL on the
- * client (no byte download), so this service never touches GIF bytes. The
- * client is constructed once (only when enabled) and reused — no per-call
- * dependency assembly (INV-13).
- */
 export class GiphyService {
   private readonly client: GiphyClient | null
 

@@ -3,7 +3,6 @@ import { SYNTHETIC_TEAM_ID } from "./app"
 
 type Op<K extends IngestOp["op"]> = Extract<IngestOp, { op: K }>
 
-/** A µs timestamp in the shape a chat source versions by; `at(n)` is `n` seconds after a fixed synthetic instant. */
 export const SYNTHETIC_EPOCH_US = 1_765_000_000_000_000
 export const at = (seconds: number) => SYNTHETIC_EPOCH_US + seconds * 1_000_000
 export const isoAt = (seconds: number) => new Date(at(seconds) / 1000).toISOString()
@@ -45,7 +44,6 @@ export function members(externalId: string, memberExternalIds: string[], version
   return { op: "container.members.set", externalId, memberExternalIds, version }
 }
 
-/** A message keyed `<container>:<seconds>` and versioned by its own timestamp, the way a chat source keys them. */
 export function message(
   containerExternalId: string,
   seconds: number,
@@ -69,7 +67,6 @@ export function message(
   }
 }
 
-/** The same message edited at `editedSeconds`: its version is the edit's timestamp. */
 export function edit(original: Op<"message.upsert">, editedSeconds: number, markdown: string): Op<"message.upsert"> {
   return { ...original, markdown, editedAt: isoAt(editedSeconds), version: at(editedSeconds) }
 }

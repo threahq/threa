@@ -83,7 +83,6 @@ describe("subagent read handler", () => {
         statusChangedAt: NOW.toISOString(),
       },
     })
-    // The brief never crosses: it is the delegation prompt, not card state.
     expect(JSON.stringify(ok.payloads[0])).not.toContain("Review the plan")
 
     access.mockResolvedValue(null as never)
@@ -109,8 +108,6 @@ describe("subagent cancel handler", () => {
       expect.objectContaining({ workspaceId: "ws_1", id: "subagent_1", parentStreamId: "stream_1" })
     )
 
-    // A run that settled first (report_back landed, the sweep expired it, a
-    // second click) CASes nothing — the handler says so rather than erroring.
     cancel.mockResolvedValue(null)
     const second = createResponse()
     await handlers.cancel(makeRequest(), second.res)

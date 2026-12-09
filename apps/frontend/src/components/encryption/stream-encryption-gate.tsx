@@ -6,20 +6,6 @@ import { useE2eSession } from "@/stores/e2e-session-store"
 import { useE2eUnlockOptional } from "./e2e-unlock-provider"
 import { useRevealReady } from "@/contexts"
 
-/**
- * Full-page gate for an encrypted scratchpad. While the viewer's E2E session is
- * locked (or not yet set up), the stream's timeline and composer are replaced
- * entirely by a single unlock/setup page — rather than mounting the timeline with
- * per-message "locked" placeholders and a composer banner. Once unlocked, the
- * children render unchanged and the gate is invisible.
- *
- * The session is per-(workspace, user), not per-stream, so unlocking here unlocks
- * every encrypted scratchpad at once; the provider mounted at the workspace layer
- * drives the load, so `unknown` is a brief hydration window, not a dead end.
- *
- * Passes children through verbatim for non-encrypted streams or when the unlock
- * provider is absent (unit harnesses), so callers can wrap unconditionally.
- */
 export function StreamEncryptionGate({
   workspaceId,
   encrypted,
@@ -32,14 +18,10 @@ export function StreamEncryptionGate({
   const unlock = useE2eUnlockOptional()
   const userId = useWorkspaceUserId(workspaceId)
   const session = useE2eSession(workspaceId, userId ?? "")
-  // The unlock or setup panel is this stream's content until the session opens.
   useRevealReady(encrypted && !!unlock && !!userId && session.status !== "unknown" && session.status !== "unlocked")
 
   if (!encrypted || !unlock) return <>{children}</>
 
-  // For an encrypted stream we never reveal the timeline until we know the
-  // session is unlocked: while the user is unresolved or the session is still
-  // hydrating, show a quiet spinner instead of flashing the gate or placeholders.
   if (!userId || session.status === "unknown") {
     return (
       <div className="flex h-full items-center justify-center">

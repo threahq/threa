@@ -37,10 +37,6 @@ function setFavicon(href: string) {
   }
 }
 
-/**
- * Updates the document title and favicon to reflect unread message count.
- * Reads unread counts from IDB via useLiveQuery — reactive and offline-capable.
- */
 const pickBadgeInputs = (state: CachedUnreadState) => ({
   unreadCounts: state.unreadCounts,
   mutedStreamIds: state.mutedStreamIds,
@@ -55,9 +51,6 @@ export function useUnreadTabIndicator(workspaceId: string) {
   const mutedStreamIds = unreadState?.mutedStreamIds ?? []
 
   const muted = new Set(mutedStreamIds)
-  // A hidden stream (an aside, or a thread inside one) is a pull surface: its
-  // unread never lights the badge — the anchor row's state text is its whole
-  // signal.
   const hidden = hiddenStreamIds(streams)
   let totalUnread = 0
   for (const [streamId, count] of Object.entries(unreadCounts)) {

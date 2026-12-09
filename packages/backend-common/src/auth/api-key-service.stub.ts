@@ -1,14 +1,5 @@
 import type { ApiKeyService, ValidatedApiKey } from "./api-key-service"
 
-/**
- * Stub API key service for testing.
- *
- * Keys can be registered explicitly via addKey(), or the stub auto-accepts
- * keys matching the format `test__<orgId>__<permissions>` (double-underscore delimited)
- * where permissions is a comma-separated list.
- *
- * Example: `test__org_123__messages:search,streams:list`
- */
 export class StubApiKeyService implements ApiKeyService {
   private keys = new Map<string, ValidatedApiKey>()
 

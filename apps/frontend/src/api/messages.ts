@@ -16,10 +16,8 @@ import type {
 
 export type { CreateMessageInput, CreateDmMessageInput, UpdateMessageInput, MoveMessagesToThreadInput }
 
-/** `reaction.emoji` is the server-resolved shortcode, the same key the reaction socket events carry. */
 export interface ReactionAnswer {
   message: Message
-  /** `sequence` is the reaction event's stream sequence; absent when the request changed nothing. */
   reaction?: { emoji: string; userId: string; sequence?: string }
 }
 
@@ -28,12 +26,6 @@ export const messageKeys = {
 }
 
 export const messagesApi = {
-  /**
-   * Send a message. Returns the created `message` and — when the send declared a
-   * conversation directive (a board post's `intent: "new"`) — the `conversationId`
-   * the backend assigned it synchronously, so the board composer can slot an
-   * optimistic card keyed by the real id (reconciled by the `conversation:*` echo).
-   */
   async create(
     workspaceId: string,
     streamId: string,

@@ -8,11 +8,9 @@ import { useLiveDocTitle } from "./use-live-doc-title"
 interface DocChipLinkProps {
   docId: string
   blockId?: string | null
-  /** The link text the pointer was sent with. */
   fallbackTitle: string
 }
 
-/** A `doc:` pointer in rendered content: the chip, opening the doc in a pane beside, or as a page outside one. */
 export function DocChipLink({ docId, blockId, fallbackTitle }: DocChipLinkProps) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const href = useDocHref(workspaceId, docId)

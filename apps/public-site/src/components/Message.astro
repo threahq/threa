@@ -1,8 +1,4 @@
 ---
-/*
- * The one message row every chat illustration on the site renders, after the
- * app's timeline row. Decorative only: no hover state, no actions.
- */
 const AUTHORS = {
   maya: { name: "Maya Reyes", initials: "MR", kind: "user" },
   jordan: { name: "Jordan Lee", initials: "JL", kind: "user" },
@@ -18,7 +14,6 @@ const AUTHORS = {
 interface Props {
   author: keyof typeof AUTHORS
   time: string
-  /** Minutes before page load; the agent demo rewrites the time from it. */
   ago?: number
   class?: string
 }

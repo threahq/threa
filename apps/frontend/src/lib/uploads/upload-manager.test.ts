@@ -20,6 +20,7 @@ import {
   getUploadJobByAttachmentId,
   subscribeUploads,
   resumeUploadFromHandle,
+  resumeUploadWithFile,
 } from "./upload-manager"
 
 const WS = "ws_test"
@@ -41,7 +42,6 @@ function mockReserve(id = "attach_1") {
   }))
 }
 
-/** Wait until the job for `id` reaches `status` (or disappears when null). */
 function waitForJobStatus(id: string, status: string | null): Promise<void> {
   return new Promise((resolve) => {
     const check = () => {
@@ -82,14 +82,12 @@ describe("upload-manager", () => {
     const reserved = await waitForReservation(job.jobId)
     expect(reserved.attachmentId).toBe("attach_ok")
     expect(reserved.status).toBe("uploading")
-    // Durable from reservation on — a reload would resume this transfer.
     expect(await db.uploadJobs.get("attach_ok")).toMatchObject({ workspaceId: WS, status: "pending" })
 
     await waitForJobStatus(job.jobId, "uploaded")
     expect(xhr).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringContaining(`/attachments/attach_ok/content`) })
     )
-    // Settled: nothing left to resume.
     expect(await db.uploadJobs.get("attach_ok")).toBeUndefined()
   })
 
@@ -109,7 +107,6 @@ describe("upload-manager", () => {
 
     await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
 
-    // The composer sent the message and cleared — the transfer must survive.
     releaseUploads([job.jobId])
     expect(findUploadJob(job.jobId)?.status).toBe("uploading")
 
@@ -150,7 +147,6 @@ describe("upload-manager", () => {
     const job = startUpload(WS, makeFile())
     await waitForReservation(job.jobId)
     await vi.waitFor(() => expect(aborted || xhrTransport.xhrUpload !== undefined).toBe(true))
-    // Wait until the transfer actually started before cancelling.
     await vi.waitFor(() => expect(vi.mocked(xhrTransport.xhrUpload)).toHaveBeenCalledTimes(1))
 
     removeUpload("attach_cancel")
@@ -167,10 +163,6 @@ describe("upload-manager", () => {
     vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
     let jobId!: string
     vi.spyOn(attachmentsApi, "reserve").mockImplementation(async (_ws, input) => {
-      // The × lands while the reservation round-trip is still in flight — the
-      // job carries no attachmentId yet, so removeUpload can't clean up the
-      // durable bits; the in-flight flow must undo them itself. (The tick
-      // defer lets startUpload return first so the test knows the jobId.)
       await new Promise((r) => setTimeout(r, 0))
       removeUpload(jobId)
       return {
@@ -186,7 +178,6 @@ describe("upload-manager", () => {
       expect(del).toHaveBeenCalledWith(WS, "attach_orphan")
       expect(await db.uploadJobs.get("attach_orphan")).toBeUndefined()
     })
-    // Nothing to resume: a reload must not resurrect the cancelled upload.
     await resumeWorkspaceUploads(WS)
     expect(getUploadJobByAttachmentId("attach_orphan")).toBeUndefined()
   })
@@ -202,9 +193,6 @@ describe("upload-manager", () => {
     const job = startUpload(WS, makeFile())
     await waitForJobStatus(job.jobId, null)
 
-    // No local job left: the chip falls through to the message summary
-    // ("Blocked by malware scan") — identical to every other viewer, with no
-    // retryable-looking "Upload failed" on the uploader's own device.
     expect(getUploadJobByAttachmentId("attach_blocked")).toBeUndefined()
     expect(await db.uploadJobs.get("attach_blocked")).toBeUndefined()
     expect(report).not.toHaveBeenCalled()
@@ -219,17 +207,11 @@ describe("upload-manager", () => {
     await waitForJobStatus(job.jobId, "error")
 
     expect(findUploadJob(job.jobId)?.error).toBe("size mismatch")
-    // Failure is durable (resume shows it as failed) and server-visible
-    // (viewers of a message that bound the id see "Upload failed").
     expect(await db.uploadJobs.get("attach_fail")).toMatchObject({ status: "failed" })
     await vi.waitFor(() => expect(report).toHaveBeenCalledWith(WS, "attach_fail", "size mismatch"))
   })
 
   it("a reservation refused because the account moved leaves the file alone, not marked failed", async () => {
-    // The account that picked this file switched away mid-reservation. A 4xx is
-    // normally terminal, but this one says nothing about the payload: the bytes
-    // are still that account's to send, so its owner must not be shown a failed
-    // upload — and the server must not be told the upload failed.
     vi.spyOn(attachmentsApi, "reserve").mockRejectedValue(
       new ApiError(409, AuthErrorCodes.ACCOUNT_MISMATCH, "This browser is signed in as a different account")
     )
@@ -273,8 +255,6 @@ describe("upload-manager", () => {
     const job = startUpload(WS, makeFile())
     await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
 
-    // The rate-limit schedule (5s, then 15s) — deliberately longer than the
-    // whole network backoff, which a 429 must not consume.
     await vi.advanceTimersByTimeAsync(5_000)
     await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(2))
     await vi.advanceTimersByTimeAsync(15_000)
@@ -298,7 +278,6 @@ describe("upload-manager", () => {
     const jobs = Array.from({ length: 5 }, () => startUpload(WS, makeFile()))
     for (const job of jobs) await waitForReservation(job.jobId)
 
-    // All five are reserved (send can bind every id), but only three stream.
     await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(3))
     expect(settlers).toHaveLength(3)
 
@@ -314,15 +293,14 @@ describe("upload-manager", () => {
     vi.useFakeTimers()
     mockReserve("attach_heal")
     vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
-    const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockRejectedValue(new XhrNetworkError()) // every quick retry fails
+    const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockRejectedValue(new XhrNetworkError())
     const job = startUpload(WS, makeFile())
     await vi.waitFor(() => expect(xhr).toHaveBeenCalled())
-    await vi.advanceTimersByTimeAsync(30_000) // exhaust 2s/5s/15s backoff
+    await vi.advanceTimersByTimeAsync(30_000)
     await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("error"))
     expect(findUploadJob(job.jobId)?.retryable).toBe(true)
     vi.useRealTimers()
 
-    // The tunnel ends: connectivity returns and the job heals itself.
     xhr.mockResolvedValue({ status: 201, body: {} })
     window.dispatchEvent(new Event("online"))
     await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
@@ -344,6 +322,50 @@ describe("upload-manager", () => {
     expect(xhr).toHaveBeenCalledTimes(2)
   })
 
+  it("should keep a released job and its bytes when its upload fails, so retryUpload can finish it", async () => {
+    mockReserve("attach_sent_fail")
+    vi.spyOn(attachmentsApi, "reportUploadFailure").mockResolvedValue(undefined)
+    let rejectUpload!: () => void
+    const xhr = vi
+      .spyOn(xhrTransport, "xhrUpload")
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (rejectUpload = () => resolve({ status: 422, body: { error: "nope" } })))
+      )
+      .mockResolvedValueOnce({ status: 201, body: {} })
+
+    const job = startUpload(WS, makeFile())
+    await vi.waitFor(() => expect(xhr).toHaveBeenCalledTimes(1))
+    releaseUploads([job.jobId])
+    rejectUpload()
+    await waitForJobStatus(job.jobId, "error")
+    const failed = findUploadJob(job.jobId)
+
+    await retryUpload("attach_sent_fail")
+    await waitForJobStatus(job.jobId, null)
+    expect({ failed, uploads: xhr.mock.calls.length }).toEqual({
+      failed: expect.objectContaining({ status: "error", released: true }),
+      uploads: 2,
+    })
+  })
+
+  it("should keep reserving and settle when the reservation answers 429 before succeeding", async () => {
+    vi.useFakeTimers()
+    const succeed = mockReserve("attach_reserve_paced").getMockImplementation()!
+    const reserve = vi
+      .spyOn(attachmentsApi, "reserve")
+      .mockRejectedValueOnce(new ApiError(429, "RATE_LIMITED", "Rate limit exceeded"))
+      .mockImplementation(succeed)
+    vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
+
+    const job = startUpload(WS, makeFile())
+    await vi.waitFor(() => expect(reserve).toHaveBeenCalledTimes(1))
+    const whileWaiting = findUploadJob(job.jobId)?.status
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(findUploadJob(job.jobId)?.status).toBe("uploaded"))
+    expect({ whileWaiting, reserves: reserve.mock.calls.length }).toEqual({ whileWaiting: "reserving", reserves: 2 })
+  })
+
   it("resumes persisted jobs after a reload: pending and retryably-failed rows restart, terminal ones stay dead", async () => {
     const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
     const row = (
@@ -363,9 +385,6 @@ describe("upload-manager", () => {
     })
     await db.uploadJobs.bulkPut([
       row("attach_resume", "resume.txt", { status: "pending" }),
-      // Network-class failure from a previous session (an app kill mid-stream):
-      // reopening IS the back-online moment, so it restarts like a pending row.
-      // A legacy row without the flag gets the same benefit of the doubt.
       row("attach_heal", "heal.txt", { status: "failed", error: "Network error during upload", retryable: true }),
       row("attach_legacy", "legacy.txt", { status: "failed", error: "Network error during upload" }),
       row("attach_dead", "dead.txt", { status: "failed", error: "size mismatch", retryable: false }),
@@ -374,8 +393,6 @@ describe("upload-manager", () => {
     await resumeWorkspaceUploads(WS)
 
     await vi.waitFor(() => {
-      // One exact set: proves the three restartable rows streamed AND that
-      // attach_dead did not (INV-23/24).
       const requested = xhr.mock.calls.map((call) => call[0].url.split("/attachments/")[1]).sort()
       expect(requested).toEqual(["attach_heal/content", "attach_legacy/content", "attach_resume/content"])
     })
@@ -395,14 +412,33 @@ describe("upload-manager", () => {
     const input = reserve.mock.calls[0][1]
     expect(input.e2e).toBe(true)
     expect(input.filename).toBe("encrypted")
-    // AES-GCM ciphertext (plaintext + tag) — never the plaintext length.
     expect(input.sizeBytes).toBeGreaterThan(plaintext.length)
 
-    // The IDB copy is ciphertext, the ref bridge holds the key + real facts.
     const row = await db.uploadJobs.get("attach_e2e")
-    expect(row).toBeUndefined() // settled — deleted
+    expect(row).toBeUndefined()
     const ref = getAttachmentRef("attach_e2e")
     expect(ref).toMatchObject({ filename: "plans.txt", sizeBytes: plaintext.length })
+  })
+
+  it("should persist only ciphertext in the upload job when the stream is E2E", async () => {
+    mockReserve("attach_e2e_job")
+    vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
+    const put = vi.spyOn(db.uploadJobs, "put")
+
+    const plaintext = "super secret plans"
+    const job = startUpload(WS, makeFile("plans.txt", plaintext), { e2e: true })
+    await waitForJobStatus(job.jobId, "uploaded")
+
+    const storedBlobs = put.mock.calls.map(([row]) => row.blob).filter((blob): blob is Blob => blob !== undefined)
+    const readText = (blob: Blob) =>
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsText(blob)
+      })
+    const stored = await Promise.all(storedBlobs.map(async (blob) => ({ type: blob.type, text: await readText(blob) })))
+    expect(stored).toEqual([{ type: "application/octet-stream", text: expect.not.stringContaining(plaintext) }])
   })
 })
 
@@ -435,8 +471,6 @@ describe("upload-manager across an account switch", () => {
 
   it("leaves a half-sent transfer in its own account's database and resumes it on the way back", async () => {
     mockReserve("attach_switch")
-    // Never settles and ignores the abort: the transfer is still mid-stream when
-    // the account leaves, which is the case the switch has to survive.
     const xhr = vi.spyOn(xhrTransport, "xhrUpload").mockImplementation(() => new Promise(() => {}))
 
     const accountA = openAccountDatabase(ACCOUNT_A)
@@ -445,8 +479,6 @@ describe("upload-manager across an account switch", () => {
     await waitForReservation(job.jobId)
     await vi.waitFor(async () => expect(await accountA.uploadJobs.get("attach_switch")).toBeDefined())
 
-    // Away to B — the switch's teardown, then B's own connect resume. B has no
-    // row to find: A's bytes are in A's database, not in the one B is reading.
     resetUploadManager()
     setActiveDb(openAccountDatabase(ACCOUNT_B))
     await resumeWorkspaceUploads(WS)
@@ -454,7 +486,6 @@ describe("upload-manager across an account switch", () => {
     expect(await db.uploadJobs.toArray()).toEqual([])
     expect(xhr).toHaveBeenCalledTimes(1)
 
-    // Back to A: the row was A's the whole time, and the transfer restarts.
     resetUploadManager()
     setActiveDb(accountA)
     await resumeWorkspaceUploads(WS)
@@ -477,7 +508,6 @@ function mockMultipartReserve(id: string) {
   }))
 }
 
-/** Sign/PUT/complete seams over an in-memory set of landed parts. */
 function fakeMultipartServer(
   options: {
     landed?: number[]
@@ -655,7 +685,6 @@ describe("upload-manager multipart", () => {
     expect(findUploadJob(job.jobId)).toBeUndefined()
   })
 
-  /** First session lands parts 1 and 3, part 2 hangs; then the page reloads. */
   async function uploadHalfThenReload(id: string, file: File, handle?: FileSystemFileHandle) {
     mockMultipartReserve(id)
     const server = fakeMultipartServer()
@@ -670,7 +699,6 @@ describe("upload-manager multipart", () => {
     resetUploadManager()
     vi.restoreAllMocks()
     if (handle) {
-      // fake-indexeddb cannot clone a handle with methods, so the stored row is read back with one.
       const row = { ...(await db.uploadJobs.get(id))!, handle }
       const realGet = db.uploadJobs.get.bind(db.uploadJobs)
       const realWhere = db.uploadJobs.where.bind(db.uploadJobs)
@@ -747,6 +775,18 @@ describe("upload-manager multipart", () => {
     return new File([content], "big.bin", { type: "application/octet-stream", lastModified })
   }
 
+  it("should answer mismatch and leave the job needs_file when the re-picked file has the same size but different content", async () => {
+    const { put } = await uploadHalfThenReload("attach_repick", makeDatedFile("abcdefghij"))
+    await waitForJobStatus("attach_repick", "needs_file")
+
+    const result = await resumeUploadWithFile("attach_repick", makeDatedFile("Xbcdefghij"))
+    expect({ result, job: getUploadJobByAttachmentId("attach_repick")?.status, puts: put.mock.calls.length }).toEqual({
+      result: "mismatch",
+      job: "needs_file",
+      puts: 0,
+    })
+  })
+
   describe("device copy", () => {
     const FREE = { quota: 1_000_000, usage: 0 }
 
@@ -777,11 +817,27 @@ describe("upload-manager multipart", () => {
       const release = holdParts(put)
 
       const job = startUpload(WS, makeBigFile())
-      // fake-indexeddb stores a Blob as a plain object, so presence is what can be checked.
       await vi.waitFor(async () => expect((await db.uploadJobs.get("attach_copy"))?.blob).toBeDefined())
       release()
       await waitForJobStatus(job.jobId, "uploaded")
       expect(await db.uploadJobs.get("attach_copy")).toBeUndefined()
+    })
+
+    it("should not recreate the row when the upload is removed before the device copy lands", async () => {
+      let answerEstimate!: (estimate: StorageEstimate) => void
+      const estimate = vi.fn(() => new Promise<StorageEstimate>((resolve) => (answerEstimate = resolve)))
+      stubEstimate(estimate)
+      mockMultipartReserve("attach_gone")
+      vi.spyOn(attachmentsApi, "delete").mockResolvedValue(undefined)
+      holdParts(fakeMultipartServer().put)
+
+      const job = startUpload(WS, makeBigFile())
+      await vi.waitFor(() => expect(estimate).toHaveBeenCalled())
+      removeUpload(job.jobId)
+      await vi.waitFor(async () => expect(await db.uploadJobs.get("attach_gone")).toBeUndefined())
+      answerEstimate(FREE)
+      await settle()
+      expect(await db.uploadJobs.get("attach_gone")).toBeUndefined()
     })
 
     it.each([
@@ -819,7 +875,6 @@ describe("upload-manager multipart", () => {
         status: "pending" as const,
         createdAt: Date.now(),
       }
-      // fake-indexeddb cannot round-trip a Blob, so the row is read back with real bytes.
       vi.spyOn(db.uploadJobs, "where").mockReturnValue({
         equals: () => ({ toArray: async () => [row] }),
       } as never)
@@ -842,7 +897,6 @@ describe("upload-manager multipart", () => {
   describe("while another tab sends the upload", () => {
     type LockCallback = (lock: Lock | null) => unknown
 
-    /** A per-origin Web Locks stand-in: `holdElsewhere` plays a second tab mid-transfer. */
     function installLocks() {
       const tails = new Map<string, Promise<unknown>>()
       const queued = new Map<string, number>()
@@ -888,7 +942,6 @@ describe("upload-manager multipart", () => {
       }
     }
 
-    /** fake-indexeddb cannot round-trip a Blob or a handle, so the row is read back as given until deleted. */
     function serveRow(row: CachedUploadJob) {
       let current: CachedUploadJob | undefined = row
       const realGet = db.uploadJobs.get.bind(db.uploadJobs)

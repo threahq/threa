@@ -19,12 +19,9 @@ import {
 
 interface ScriptStep {
   status: string
-  /** Items as of this poll; each replaces the thread's item at its position. */
   items?: ThreadItem[]
   replaceItems?: boolean
-  /** The run the wait answers for, when T3 continued the waited one as a new run. */
   runId?: string
-  /** The thread's model as of this poll, as when the user switches it in T3. */
   model?: ModelSelection
 }
 
@@ -90,9 +87,7 @@ export function fakeT3() {
   const latestRuns = new Map<string, string>()
   const archived = new Set<string>()
   const threadRuns = new Map<string, string[]>()
-  // Like T3, a wait on a run that already ended returns at once with how it ended.
   const ended = new Map<string, string>()
-  // A run waiting on the user has finished its provider turn, so it takes no steer.
   const waiting = new Set<string>()
 
   const pendingRequest = (tool: T3ToolName, requestId: string) => {
@@ -107,7 +102,6 @@ export function fakeT3() {
     return runId
   }
   const notSendable = () => new T3ToolError("t3_thread_send", "thread_not_sendable", "not sendable")
-  // A queued run starts once the runs ahead of it end, so the running run is the earliest one still going.
   const activeRun = (threadId: string) =>
     threadRuns.get(threadId)?.find((runId) => !ended.has(runId) && !waiting.has(runId))
   const runStatus = (threadId: string, runId: string): T3Tools["t3_thread_wait"]["result"]["status"] => {
@@ -116,14 +110,17 @@ export function fakeT3() {
     if (waiting.has(runId)) return "waiting"
     return activeRun(threadId) === runId ? "running" : "queued"
   }
-  // Like T3, only a running run takes a steer; with none, the send is refused.
+  const threadStatus = (threadId: string): "running" | "waiting" | "idle" => {
+    if (activeRun(threadId)) return "running"
+    if (threadRuns.get(threadId)?.some((runId) => !ended.has(runId) && waiting.has(runId))) return "waiting"
+    return "idle"
+  }
   const steerRun = (threadId: string) => {
     if (steerDelivery !== "steered") return startRun(threadId)
     const runId = activeRun(threadId)
     if (!runId) throw notSendable()
     return runId
   }
-  // An answer sent as a message joins the running run when the provider steers, else starts the next run.
   const answerAsMessage = (threadId: string) => {
     if (steerDelivery !== "steered" || !activeRun(threadId)) startRun(threadId)
   }
@@ -140,7 +137,6 @@ export function fakeT3() {
     items.set(threadId, current)
   }
 
-  // Takes a step and records what it did at once, so every other waiter on the run sees it end.
   async function nextStep(threadId: string, runId: string): Promise<{ runId: string; status: string }> {
     for (;;) {
       const step = scripts.get(runId)?.shift()
@@ -194,11 +190,7 @@ export function fakeT3() {
       const thread = {
         threadId: args.threadId,
         title: "Fake thread",
-        status: activeRun(args.threadId)
-          ? ("running" as const)
-          : threadRuns.get(args.threadId)?.some((runId) => !ended.has(runId) && waiting.has(runId))
-            ? ("waiting" as const)
-            : ("idle" as const),
+        status: threadStatus(args.threadId),
         latestRunId: latestRuns.get(args.threadId) ?? null,
         activeRunId: activeRun(args.threadId) ?? null,
         providerInstanceId: models.get(args.threadId)?.instanceId ?? "codex",
@@ -258,7 +250,6 @@ export function fakeT3() {
       const targetThreadId = `thread_${++threads}`
       const model = models.get(args.threadId)
       if (model) models.set(targetThreadId, model)
-      // Like T3, a fork reads its source's items as inherited, with the source's run ids.
       const inherited = (items.get(args.threadId) ?? []).map((source) => ({
         ...source,
         visibility: "inherited" as const,
@@ -306,7 +297,6 @@ export function fakeT3() {
           questions: pendingRequest("t3_pending_request", args.requestId).questions,
         }
       const request = pendingRequest("t3_pending_request", args.requestId)
-      // Like T3, only an answer sent as a message is checked.
       if (request.startsRun) {
         for (const question of request.questions) {
           if (question.required !== false && !args.answers[question.id]?.trim()) throw new Error("Answer each question")

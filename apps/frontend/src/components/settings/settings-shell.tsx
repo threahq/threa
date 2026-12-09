@@ -26,11 +26,6 @@ import { SETTING_GROUP_BAND_CLASS, SettingBadge, SettingScopeBadges } from "./se
 import { SETTING_LEGIBLE_MUTED, SETTING_NOTE_TEXT } from "./setting-text"
 import { useSettingsLinkHistory, type SettingsLinkHistory } from "./settings-link-history"
 
-/**
- * The settings window's frame: sizes, nav rows, header, search and the phone
- * drill-down, for your pages, the workspace's and a stream's alike.
- */
-
 export const SETTINGS_WINDOW_CLASSNAMES = {
   desktop: `w-[min(92vw,1720px)] max-w-none h-[min(1280px,calc(100vh-4rem))] sm:flex flex-col overflow-hidden p-0 gap-0 ${SETTING_LEGIBLE_MUTED}`,
   drawer: `flex h-[94dvh] flex-col gap-0 ${SETTING_LEGIBLE_MUTED}`,
@@ -38,11 +33,6 @@ export const SETTINGS_WINDOW_CLASSNAMES = {
 
 const RESULTS_ID = "settings-search-results"
 
-/**
- * Below this width the window is one column, as on a phone: beside the 260px
- * nav, a row needs 64px of page padding, 32px of card padding, a 288px control,
- * a 16px gap and ~200px of label, 860px of a 96vw window.
- */
 const SINGLE_COLUMN_QUERY = "(max-width: 899px)"
 
 function subscribeSingleColumn(onChange: () => void) {
@@ -51,7 +41,6 @@ function subscribeSingleColumn(onChange: () => void) {
   return () => query.removeEventListener("change", onChange)
 }
 
-/** Whether the window shows one column (index, then page) rather than nav beside page. */
 export function useSettingsSingleColumn(): boolean {
   const narrow = useSyncExternalStore(subscribeSingleColumn, () => window.matchMedia(SINGLE_COLUMN_QUERY).matches)
   return useIsMobile() || narrow
@@ -71,7 +60,6 @@ function SettingsCloseButton({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** Who may change a page, where that is not everyone who sees it. */
 export type SettingsPageAccess = "admins" | "view-only"
 
 const PAGE_ACCESS_TEXT: Record<SettingsPageAccess, { shown: string; hidden: string }> = {
@@ -79,10 +67,6 @@ const PAGE_ACCESS_TEXT: Record<SettingsPageAccess, { shown: string; hidden: stri
   "view-only": { shown: "View only", hidden: "" },
 }
 
-/**
- * Marks a page only workspace admins get, or one the viewer can't change. Kept
- * out of its link's name: the link points `aria-describedby` at `id`.
- */
 function PageAccessChip({ access, id }: { access: SettingsPageAccess; id?: string }) {
   const { shown, hidden } = PAGE_ACCESS_TEXT[access]
   return (
@@ -96,11 +80,6 @@ function PageAccessChip({ access, id }: { access: SettingsPageAccess; id?: strin
 const NAV_ROW_CLASSNAME =
   "flex min-h-7 items-center gap-2.5 rounded-md px-2 text-sm outline-none transition-colors scroll-my-8 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
 
-/**
- * A page in the nav. `href` is `null` while permissions decide whether it
- * shows: drawn as the row it becomes, so nothing moves when it does, but inert
- * and hidden from assistive tech, which the nav's `aria-busy` tells why.
- */
 export function SettingsNavLink({
   href,
   active,
@@ -156,19 +135,11 @@ export interface SettingsIndexItem {
   href: string
   icon: LucideIcon
   label: string
-  /** Key current values: "Dark · Compact". */
   value?: string
-  /** What the page holds: "Theme, text size, motion". */
   covers?: string
   access?: SettingsPageAccess
 }
 
-/**
- * A card of page links: the overview, a phone's index, the stream picker. The
- * page, then its current value and what it covers, each wrapping to two lines
- * at most. `columns` lays the rows out two across on wide screens, the last of
- * an odd count spanning both.
- */
 export function SettingsIndexRows({
   items,
   history,
@@ -233,11 +204,6 @@ function optionId(result: SettingSearchResult): string {
   return `settings-result-${result.target.kind}-${result.id}`
 }
 
-/**
- * Query, results and the keys over them, for the search field and the results
- * list alike: arrows move the active result, Enter opens it. `search` must be
- * stable between renders.
- */
 export function useSettingsSearch(
   search: (query: string) => SettingSearchResult[],
   open: (result: SettingSearchResult) => void
@@ -276,7 +242,6 @@ export function SettingsSearch({
 }: {
   inputRef: RefObject<HTMLInputElement | null>
   query: string
-  /** The results listbox is rendered, so the field may point at it. */
   hasResults: boolean
   activeId: string | undefined
   onQueryChange: (query: string) => void
@@ -332,11 +297,9 @@ export function SettingsSearchResults({
   query: string
   results: SettingSearchResult[]
   activeId: string | undefined
-  /** The search field's keys: the list is a tab stop of its own, so Tab past the field reaches the results too. */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
   hrefOf: (result: SettingSearchResult) => string
   history: SettingsLinkHistory
-  /** A result's current value, where one reads in a few words. */
   valueOf: (result: SettingSearchResult) => string | undefined
   onPicked: () => void
 }) {
@@ -463,15 +426,6 @@ function SettingsSearchOption({
   )
 }
 
-/**
- * Focus for a window's pages: opening lands it in search when a desktop window
- * shows search, else on the heading (on phones search would raise the
- * keyboard), unless a link names a
- * setting to land on; a new page lands it on that page's heading, which
- * announces the page. On phones a page shows search once asked for
- * (`pageSearchOpen`), which closes again on the next page; dismissing it
- * returns focus to its trigger, or the heading.
- */
 export function useSettingsPageFocus(
   page: string | null,
   landing: string | null,
@@ -516,7 +470,6 @@ export function useSettingsPageFocus(
   return { searchRef, headingRef, searchTriggerRef, pageSearchOpen, setPageSearchOpen, dismissPageSearch }
 }
 
-/** `/` outside a field, or the user's "Search in stream" chord from anywhere, as in macOS System Settings. */
 export function isSearchKey(
   event: KeyboardEvent<HTMLElement>,
   capturingShortcut = false,
@@ -534,15 +487,12 @@ export function isSearchKey(
 }
 
 interface SettingsDesktopLayoutProps {
-  /** The dialog's screen-reader description. */
   description: ReactNode
   search: ReactNode
   nav: ReactNode
   eyebrow: string | null
-  /** Null while it isn't known yet, such as the overview before permissions. */
   heading: string | null
   headingRef: Ref<HTMLHeadingElement>
-  /** Under the heading, such as a page's section jumps. */
   headerExtra?: ReactNode
   onClose: () => void
   contentRef: Ref<HTMLDivElement>
@@ -567,7 +517,6 @@ export function SettingsDesktopLayout({
     <div className="grid min-h-0 flex-1 grid-cols-[260px_minmax(0,1fr)]" onKeyDown={onKeyDown}>
       <aside className="flex min-h-0 flex-col border-r bg-muted/30">
         <div className="space-y-2 px-3 pb-2 pt-3">
-          {/* The dialog's name, not a heading: the page title is the window's h2. */}
           <ResponsiveDialogTitle asChild>
             <p className="truncate px-2 text-base font-semibold leading-5">Settings</p>
           </ResponsiveDialogTitle>
@@ -605,19 +554,14 @@ export function SettingsDesktopLayout({
 }
 
 interface SettingsMobileLayoutProps {
-  /** Back to the index, on a page; the index itself has none. */
   back: { href: string; label: string; onClick?: (event: MouseEvent) => void } | null
   eyebrow: string | null
-  /** The dialog's accessible title. */
   title: string
   titleRef: Ref<HTMLHeadingElement>
   description: ReactNode
-  /** Header buttons before close, such as opening search on a page. */
   actions?: ReactNode
   onClose: () => void
-  /** Jumps under search, such as a page's sections or the index's scopes. */
   subheader?: ReactNode
-  /** Fixed under the header with `subheader`, so neither scrolls away. */
   search: ReactNode
   contentRef: Ref<HTMLDivElement>
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void

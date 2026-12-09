@@ -45,9 +45,6 @@ const x = 1
   describe("mentions and channels", () => {
     describe("serialization", () => {
       it("should wrap mention with bold when adjacent text is bold", () => {
-        // When user selects "@here hello" and applies bold, ProseMirror produces:
-        // [mention @here] [text " hello" with bold mark]
-        // This should serialize as **@here hello** (not @here ** hello**)
         const doc: JSONContent = {
           type: "doc",
           content: [
@@ -68,7 +65,6 @@ const x = 1
       })
 
       it("should preserve trailing whitespace outside bold marks", () => {
-        // "Hello @ariadne " with bold should become "**Hello @ariadne** " not "**Hello @ariadne **"
         const doc: JSONContent = {
           type: "doc",
           content: [
@@ -168,11 +164,10 @@ const x = 1
     describe("parsing", () => {
       it("should not confuse regular links with attachment references", () => {
         const result = parseMarkdown("[link](https://example.com)")
-        const content = result.content?.[0]?.content
-
-        expect(content?.[0]?.type).toBe("text")
-        expect(content?.[0]?.marks?.[0]?.type).toBe("link")
-        expect(content?.[0]?.marks?.[0]?.attrs?.href).toBe("https://example.com")
+        expect(result.content?.[0]?.content?.[0]).toMatchObject({
+          type: "text",
+          marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+        })
       })
     })
   })

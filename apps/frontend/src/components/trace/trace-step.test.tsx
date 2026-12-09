@@ -131,8 +131,6 @@ describe("TraceStep", () => {
                         messageId: "msg_dm_1",
                         authorName: "Pierre",
                         createdAt: "2026-02-19T17:30:00.000Z",
-                        // Markdown syntax that must NOT leak as literal characters
-                        // into the trace preview surface (INV-60).
                         content: "**AI** for Prometheus rules looks great",
                       },
                       {
@@ -159,13 +157,10 @@ describe("TraceStep", () => {
       "/w/ws_1/s/stream_dm_1?m=msg_focal"
     )
 
-    // Messages are tucked behind a disclosure so the step stays compact;
-    // expanding it reveals the actual content fed to the model.
     expect(screen.queryByText(/AI for Prometheus rules looks great/)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: /Show 2 messages fed to the model/i }))
     expect(screen.getByText(/AI for Prometheus rules looks great/)).toBeInTheDocument()
     expect(screen.getByText(/PromQL queries too/)).toBeInTheDocument()
-    // INV-60: markdown literals must not leak through the preview.
     expect(screen.queryByText(/\*\*AI\*\*/)).not.toBeInTheDocument()
   })
 
@@ -250,10 +245,6 @@ describe("TraceStep", () => {
   })
 
   it("renders tool_call args as a pretty-printed code block to prevent overflow", () => {
-    // Regression for the case where wide JSON args (e.g. GitHub tool calls
-    // with long repo paths) were rendered as a single inline span, which
-    // forced the trace dialog to scroll horizontally. The fix renders args
-    // in a <pre> with overflow-x-auto so the scroll is contained.
     render(
       <MemoryRouter>
         <TraceStep
@@ -274,14 +265,10 @@ describe("TraceStep", () => {
     const pre = code.closest("pre")
     expect(pre).not.toBeNull()
     expect(pre?.className).toMatch(/overflow-x-auto/)
-    // Pretty-printed (multiline) rather than a single long line.
     expect(code.textContent).toContain("\n")
   })
 
   it("renders tool_error with the Error output section open by default", () => {
-    // For tool_error steps the reader almost always wants to see the failure
-    // message immediately — keeping it collapsed buries the most relevant
-    // detail. Arguments stay collapsed so the failure isn't crowded out.
     const content = JSON.stringify({
       format: PI_TOOL_TRACE_FORMAT,
       headline: "Running git commit -F .tmp/commit-msg.txt",
@@ -306,9 +293,7 @@ describe("TraceStep", () => {
     )
 
     expect(screen.getByText("Running git commit -F .tmp/commit-msg.txt")).toBeInTheDocument()
-    // Error body is visible immediately.
     expect(screen.getByText(/did not match any files/)).toBeInTheDocument()
-    // Arguments body stays collapsed.
     expect(screen.queryByText(/git commit -F \.tmp\/commit-msg\.txt"/)).not.toBeInTheDocument()
   })
 
@@ -344,8 +329,6 @@ describe("TraceStep", () => {
       </MemoryRouter>
     )
 
-    // The sealed step has no cleartext `sources` column — the list renders
-    // from the decrypted payload, exactly like a plaintext step's column does.
     await user.click(screen.getByRole("button", { name: /sources/i }))
     expect(screen.getByRole("link", { name: "Tide Atlas" })).toHaveAttribute("href", "https://tides.example/atlas")
     expect(screen.getByText("tides.example")).toBeInTheDocument()
@@ -393,10 +376,6 @@ describe("TraceStep guardian verification", () => {
     )
   }
 
-  // A guarded step is in-progress for the whole review window, so this must be
-  // rendered with `completedAt: undefined` — the state every real guarded call
-  // passes through. With a completed fixture the assertion below passes
-  // vacuously and the contradiction it guards against goes unnoticed.
   it("shows the check running while the guardian decides", () => {
     renderStep(
       createStep({ stepType: "tool_call", content: "", completedAt: undefined, verification: { status: "pending" } })
@@ -410,8 +389,6 @@ describe("TraceStep guardian verification", () => {
       createStep({ stepType: "tool_call", content: "", completedAt: undefined, verification: { status: "pending" } })
     )
 
-    // "Running…" alongside "Checking" reads as "it already started" — the exact
-    // ambiguity the badge exists to remove.
     expect(screen.queryByText("Running…")).not.toBeInTheDocument()
   })
 
@@ -425,8 +402,6 @@ describe("TraceStep guardian verification", () => {
     )
 
     expect(screen.getByText("Not taken")).toBeInTheDocument()
-    // The reason is body text, not a tooltip — readable and copyable without
-    // hovering, and it can't shift the layout (INV-21).
     expect(screen.getByText(/never asked for a delegation/)).toBeInTheDocument()
   })
 })
@@ -439,7 +414,6 @@ describe("TraceStep effects", () => {
     )) as unknown as typeof relativeTimeModule.RelativeTime)
   })
 
-  // A memo row mounts a `MemoPreviewDialog`, which reads the memo cache.
   function renderStep(step: AgentSessionStep) {
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

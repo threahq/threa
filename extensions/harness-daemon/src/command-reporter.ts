@@ -1,20 +1,13 @@
 import type { CommandClaim } from "@threahq/harness-client"
 import { failureExcerpt, postThrea, type ThreaTarget } from "./threa-http"
 
-/** Drives a slash command whose claim was handed to this process: keeps it alive, shows its steps, closes it. */
 export interface CommandReporter {
   progress(step: string): Promise<void>
   complete(): Promise<void>
   fail(message: string): Promise<void>
-  /** Stops renewing the claim; the command is closed by then, or abandoned on purpose. */
   stop(): void
 }
 
-/**
- * Well inside the 120 s lease: waiting for `resume-active.lock` can take
- * minutes, and a claim that lapses meanwhile gets re-dispatched to a runtime
- * that is about to be killed.
- */
 export const CLAIM_RENEW_EVERY_MS = 30_000
 export const CLAIM_TTL_SECONDS = 120
 
@@ -58,11 +51,6 @@ export interface ClaimReporterDeps {
   commandReporter: (claim: CommandClaim) => CommandReporter
 }
 
-/**
- * Parses a command's arguments. When they don't parse, the claim file they name is still read, which removes it, and
- * its command fails with the parse error: otherwise the file's token outlives this process and the command waits out
- * its lease.
- */
 export async function parseOrFailClaim<T>(
   args: string[],
   parse: (args: string[]) => T,
@@ -90,7 +78,6 @@ export async function parseOrFailClaim<T>(
   }
 }
 
-/** A command typed at the terminal has no Threa command to drive; its steps go to stdout. */
 export function consoleCommandReporter(command: string): CommandReporter {
   return {
     progress: async (step) => console.log(`${command}\t${step}`),

@@ -12,10 +12,8 @@ import {
 const UNTRUSTED_INPUT = ["-protocol_whitelist", INPUT_PROTOCOLS, "-format_whitelist", STORYBOARD_INPUT_FORMATS]
 const LOCAL_INPUT = ["-protocol_whitelist", "file"]
 const FFMPEG_FLAGS = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
-/** ffmpeg's exit message when the seek landed after the last video frame: audio outlasting the picture, or sparse frames. */
 const NO_FRAME_STDERR = /Nothing was written into output file/
 
-/** Returns null when the input has no video stream or no positive duration. */
 export async function probeVideoDurationMs(tools: MediaTools, inputUrl: string): Promise<number | null> {
   const result = await runTool(
     [
@@ -47,7 +45,6 @@ export async function probeVideoDurationMs(tools: MediaTools, inputUrl: string):
   return Math.round(seconds * 1000)
 }
 
-/** Seeks over ranged HTTP and writes the first frame at or after `seconds`, scaled; writes nothing when there is none. */
 export async function grabTile(
   tools: MediaTools,
   params: { inputUrl: string; seconds: number; outputPath: string; timeoutMs: number }
@@ -81,7 +78,6 @@ export async function grabTile(
   if (failure instanceof UndecodableMediaError || !NO_FRAME_STDERR.test(result.stderrTail)) throw failure
 }
 
-/** Tiles the numbered frames matching `tilePattern` into one sprite, row-major. */
 export async function tileSprite(
   tools: MediaTools,
   params: { tilePattern: string; columns: number; rows: number; outputPath: string }

@@ -1,13 +1,10 @@
 import tsParser from "@typescript-eslint/parser"
-import { dotenvRestrictedImportPattern, testRestrictedProperties } from "../../eslint/threa-plugin.js"
+import threaPlugin, {
+  aiProviderImportRestriction,
+  dotenvRestrictedImportPattern,
+  exemptionBlock,
+} from "../../eslint/threa-plugin.js"
 
-/**
- * ESLint configuration for the enclave service.
- *
- * - Runtime: do not import dotenv (Bun loads .env automatically)
- * - INV-47: no nested ternaries
- * - INV-26 / INV-48: no skipped/todo tests and no mock.module()
- */
 export default [
   {
     files: ["src/**/*.ts"],
@@ -19,20 +16,19 @@ export default [
       },
     },
     rules: {
-      "no-nested-ternary": "error",
       "no-restricted-imports": [
         "error",
         {
-          patterns: [dotenvRestrictedImportPattern],
+          patterns: [dotenvRestrictedImportPattern, ...aiProviderImportRestriction.patterns],
+          paths: aiProviderImportRestriction.paths,
         },
       ],
     },
   },
-
   {
-    files: ["src/**/*.{test,spec}.ts"],
-    rules: {
-      "no-restricted-properties": ["error", ...testRestrictedProperties],
-    },
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-inline-id-minting": "error" },
   },
+  exemptionBlock(["src/ids.ts", "src/**/*.test.ts"], ["threa/no-inline-id-minting"]),
 ]

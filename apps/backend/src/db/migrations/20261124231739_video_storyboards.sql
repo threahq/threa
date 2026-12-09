@@ -1,5 +1,3 @@
--- On-demand hover-preview sprites for video attachments (tracking state, INV-57).
--- status: pending | ready | failed (validated in code, INV-3).
 
 CREATE TABLE IF NOT EXISTS video_storyboards (
   workspace_id TEXT NOT NULL,

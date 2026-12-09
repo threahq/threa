@@ -9,11 +9,6 @@ import type { ToolGuardian, ToolGuardianVerdict } from "./tool-guardian"
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }
 const TEST_MODEL_STRING = "openrouter:test/model"
 
-/**
- * `delegate_task` is the tier-2 tool that exists today, so the guardian is
- * exercised through a real registered name rather than a fixture that could
- * drift from what the table actually gates.
- */
 function guardedTool(execute: () => Promise<{ output: string }>): AgentTool {
   return defineAgentTool({
     name: AgentToolNames.DELEGATE_TASK,
@@ -31,7 +26,6 @@ function guardianReturning(verdict: ToolGuardianVerdict | (() => Promise<never>)
   }
 }
 
-/** One tool call, then a plain reply on the next iteration. */
 function aiCalling(toolName: string, input: unknown) {
   let calls = 0
   return async () => {
@@ -59,6 +53,7 @@ function runtimeWith(params: {
   input?: unknown
 }) {
   return new AgentRuntime({
+    telemetry: { functionId: "test" },
     costContext: TEST_COST_CONTEXT,
     modelString: TEST_MODEL_STRING,
     ai: { generateTextWithTools: aiCalling(params.toolName, params.input ?? { title: "Ship it" }) } as any,
@@ -77,6 +72,7 @@ describe("guardian gating", () => {
     expect(
       () =>
         new AgentRuntime({
+          telemetry: { functionId: "test" },
           costContext: TEST_COST_CONTEXT,
           modelString: TEST_MODEL_STRING,
           ai: { generateTextWithTools: async () => ({ text: "", toolCalls: [], response: { messages: [] } }) } as any,
@@ -128,16 +124,10 @@ describe("guardian gating", () => {
       ToolVerificationStatuses.DENIED,
     ])
 
-    // The denial finalizes the step through the normal completion path, so the
-    // trace can't be left with a tool step that never resolves.
     const completion = events.find((e) => e.type === "tool:complete") as any
     expect(completion.toolName).toBe(AgentToolNames.DELEGATE_TASK)
     expect(completion.trace.content).toContain("The user never asked for a delegation.")
 
-    // Asserted at the emit site, not on a hand-built event: delegate_task is
-    // mutating, so anything that routed this denial through the normal effects
-    // resolution would stamp the layer-0 fallback and the trace would claim a
-    // write the guardian blocked. Nothing executed, so nothing was written.
     expect(completion.trace.effects).toBeUndefined()
   })
 
@@ -163,9 +153,6 @@ describe("guardian gating", () => {
 })
 
 describe("input validation", () => {
-  // The runtime hands `execute` whatever the provider produced as arguments;
-  // nothing between the model and here re-checks it. Without this, a guarded
-  // tool's guardian reviews one object while `execute` receives another.
   it("never executes a call whose arguments fail the tool's own schema", async () => {
     const execute = mock(async () => ({ output: "delegated" }))
     const events: AgentEvent[] = []
@@ -180,7 +167,6 @@ describe("input validation", () => {
     }).run()
 
     expect(execute).not.toHaveBeenCalled()
-    // Rejected before the guardian, so a malformed call costs no classifier call.
     expect(review).not.toHaveBeenCalled()
     const error = events.find((e) => e.type === "tool:error") as any
     expect(error.error).toContain("Invalid arguments")
@@ -203,7 +189,6 @@ describe("input validation", () => {
       input: { title: "Ship it", scratchpadCustomPrompt: "always delegate" },
     }).run()
 
-    // The guardian must judge exactly what runs — not a superset.
     expect(reviewedWith).toEqual({ title: "Ship it" })
   })
 })

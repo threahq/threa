@@ -9,28 +9,16 @@ export type AttachmentStatus = "uploading" | "uploaded" | "error"
 export type AttachmentDisplay = "pill" | "inline"
 
 export interface AttachmentReferenceAttrs {
-  /** Attachment ID (temp ID while uploading, real ID after) */
   id: string
-  /** Original filename */
   filename: string
-  /** MIME type for determining display (image vs file) */
   mimeType: string
-  /** Size in bytes. Null when markdown was restored without attachment metadata. */
   sizeBytes: number | null
-  /** Upload status */
   status: AttachmentStatus
-  /** Image ordinal retained in content for backward compatibility; labels prefer the filename. */
   imageIndex: number | null
-  /** Error message if status is "error" */
   error: string | null
-  /** How the sent message draws it: a chip, or an image in the body. */
   display?: AttachmentDisplay
 }
 
-/**
- * The current display of a reference its surface can draw as media; null for any other node. Images toggle on every
- * surface, videos only where `videos` is set: a message draws a rendered video as its chip.
- */
 export function mediaReferenceDisplay(
   node: ProseMirrorNode,
   { videos }: { videos: boolean }
@@ -53,22 +41,9 @@ export function displayToggleLabel(display: AttachmentDisplay, video: boolean): 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     attachmentReference: {
-      /**
-       * Insert an attachment reference at the current position
-       */
       insertAttachmentReference: (attrs: AttachmentReferenceAttrs) => ReturnType
-      /**
-       * Insert attachment references together in one editor transaction.
-       */
       insertAttachmentReferences: (attrs: AttachmentReferenceAttrs[]) => ReturnType
-      /**
-       * Update an attachment reference by its temp ID
-       */
       updateAttachmentReference: (tempId: string, updates: Partial<AttachmentReferenceAttrs>) => ReturnType
-      /**
-       * Delete every reference to one attachment. The tray is the inventory, so
-       * dropping a file from it drops the references drawn from it.
-       */
       removeAttachmentReferences: (attachmentId: string) => ReturnType
     }
   }
@@ -91,7 +66,6 @@ export const AttachmentReferenceExtension = AttachmentReferenceNode.extend({
         ({ chain, state }) => {
           if (references.length === 0) return false
 
-          // Get marks at current position to preserve styling
           const { $from } = state.selection
           const { storedMarks } = state
           const currentMarks = storedMarks || $from.marks()
@@ -128,13 +102,12 @@ export const AttachmentReferenceExtension = AttachmentReferenceNode.extend({
               const newAttrs = { ...node.attrs, ...updates }
               tr.setNodeMarkup(pos, undefined, newAttrs)
               found = true
-              return false // Stop traversal
+              return false
             }
             return true
           })
 
           if (found) {
-            // Settling is not an edit: one undo removes the inserted file.
             dispatch(tr.setMeta("addToHistory", false))
             return true
           }
@@ -154,7 +127,6 @@ export const AttachmentReferenceExtension = AttachmentReferenceNode.extend({
           if (ranges.length === 0) return false
           if (!dispatch) return true
 
-          // Back to front: an earlier deletion would shift every later range.
           for (const range of ranges.reverse()) tr.delete(range.from, range.to)
           dispatch(tr)
           return true

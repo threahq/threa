@@ -1,6 +1,5 @@
 name: Dependency Advisory Report
 
-# Success means a report was generated, not that its findings are resolved.
 on:
   pull_request:
     paths:

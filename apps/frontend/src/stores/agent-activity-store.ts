@@ -3,31 +3,10 @@ import { StreamTypes } from "@threahq/types"
 import type { ActiveAgentSession, AgentStepType, StreamEvent, StreamType } from "@threahq/types"
 import { deriveAgentSessionLifecycle, type AgentSessionLifecycle } from "@/lib/agent-session-lifecycle"
 
-/**
- * Ephemeral, non-persisted store of the agent sessions running RIGHT NOW,
- * keyed by their exact stream so a stream row can paint an "agent working"
- * state without inheriting activity from a parent or child. The same sessions
- * are keyed a second way, by the timeline rows they hang under — `parentAnchorId`
- * (the parent-timeline row a thread session hangs off) and `triggerMessageId` —
- * so a row can paint a session that runs in another stream. A full workspace
- * bootstrap seeds `activeAgentSessions`. Stream bootstraps reconcile the same
- * cached lifecycle events that drive the open timeline, while live starts/ends
- * fold in from the `agent_session:*` room events (INV-53). Removal is by session
- * id (stream-agnostic) so a terminal event clears every surface regardless of
- * which path observed it.
- *
- * Not in IDB: this is transient presence, not durable state — a cold reload
- * re-derives it from the fresh bootstrap.
- */
-
-// workspaceId -> sessionId -> session
 const workspaces = new Map<string, Map<string, ActiveAgentSession>>()
-// Terminal events are final for a session id. Keep enough recent ids to fence
-// in-flight snapshots and duplicate delivery without retaining page-lifetime history.
 const TERMINAL_FENCE_LIMIT = 1024
 const terminalSessions = new Map<string, Set<string>>()
 
-// `${workspaceId}:${sessionId}` -> listeners subscribed to that one session
 const sessionListeners = new Map<string, Set<() => void>>()
 
 const EMPTY: readonly ActiveAgentSession[] = Object.freeze([])
@@ -36,11 +15,6 @@ function subKey(workspaceId: string, id: string): string {
   return `${workspaceId}:${id}`
 }
 
-/**
- * One keyed view over the running set. `equal` decides whether a recompute is
- * worth notifying; `snapshots` holds one content-stable array per key
- * (referential stability for `useSyncExternalStore`).
- */
 type SessionIndex = {
   keysOf: (session: ActiveAgentSession) => readonly string[]
   equal: (a: ActiveAgentSession, b: ActiveAgentSession) => boolean
@@ -57,8 +31,6 @@ const byStream: SessionIndex = {
 
 const byAnchor: SessionIndex = {
   keysOf: anchorKeysOf,
-  // Full comparison, unlike the stream index: the thinking row under an anchor
-  // renders the step type and `substep`, so a progress tick has to reach it.
   equal: sameSession,
   listeners: new Map(),
   snapshots: new Map(),
@@ -66,9 +38,6 @@ const byAnchor: SessionIndex = {
 
 const INDEXES = [byStream, byAnchor] as const
 
-// workspaceId -> the stream ids with a running session; rebuilt only when a
-// stream gains its first session or loses its last, so progress ticks never
-// reach the one workspace-wide subscriber.
 const activeStreamIdSnapshots = new Map<string, ReadonlySet<string>>()
 const activeStreamIdListeners = new Set<() => void>()
 const EMPTY_IDS: ReadonlySet<string> = new Set()
@@ -87,7 +56,6 @@ function readActiveStreamIds(workspaceId: string): ReadonlySet<string> {
   return ids
 }
 
-/** The timeline rows a session hangs under: its parent anchor and its trigger. */
 function anchorKeysOf(session: ActiveAgentSession): string[] {
   const ids: string[] = []
   if (session.parentAnchorId) ids.push(session.parentAnchorId)
@@ -97,11 +65,6 @@ function anchorKeysOf(session: ActiveAgentSession): string[] {
   return ids
 }
 
-/**
- * Every rendered field, plus the anchors — those are index keys, and
- * `upsertAgentSession` early-returns on this, so leaving them out would let an
- * upsert that moves a session between anchor rows be swallowed.
- */
 function sameSession(a: ActiveAgentSession, b: ActiveAgentSession): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -117,12 +80,6 @@ function sameSession(a: ActiveAgentSession, b: ActiveAgentSession): boolean {
   )
 }
 
-/**
- * Identity and keys — no progress fields. The stream-key snapshot compares with
- * this so a progress/substep tick (several per second in a research loop) cannot
- * churn the array every sidebar row subscribes to; by-id subscribers still get
- * every tick through `notifySession`.
- */
 function sameSessionIdentity(a: ActiveAgentSession, b: ActiveAgentSession): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -134,7 +91,6 @@ function sameSessionIdentity(a: ActiveAgentSession, b: ActiveAgentSession): bool
   )
 }
 
-/** Exactly what a board card's running chip renders. */
 function sameSessionChip(a: ActiveAgentSession, b: ActiveAgentSession): boolean {
   return a.sessionId === b.sessionId && a.personaName === b.personaName && a.stepCount === b.stepCount
 }
@@ -172,12 +128,10 @@ function markTerminalSession(workspaceId: string, sessionId: string): void {
   if (oldest !== undefined) sessions.delete(oldest)
 }
 
-/** Recompute the cached snapshot for one key and notify iff its content changed. */
 function recompute(index: SessionIndex, workspaceId: string, id: string): void {
   const key = subKey(workspaceId, id)
   const sessions = [...(workspaces.get(workspaceId)?.values() ?? [])]
     .filter((entry) => index.keysOf(entry).includes(id))
-    // Most-recently-started first: the row's primary label picks [0].
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 
   const prev = index.snapshots.get(key)
@@ -192,7 +146,6 @@ function recompute(index: SessionIndex, workspaceId: string, id: string): void {
   for (const listener of index.listeners.get(key) ?? []) listener()
 }
 
-/** Refresh every key the given entries appear under, in every index. */
 function recomputeFor(workspaceId: string, entries: readonly (ActiveAgentSession | undefined)[]): void {
   for (const index of INDEXES) {
     const ids = new Set<string>()
@@ -204,13 +157,6 @@ function recomputeFor(workspaceId: string, entries: readonly (ActiveAgentSession
   }
 }
 
-/**
- * Replace the whole running set for a workspace (bootstrap / reconnect re-seed).
- * Membership is authoritative — an entry absent from the seed is dropped (INV-53).
- * Progress the seed doesn't carry (the bootstrap projection has no
- * `stepCount`/`messageCount`/`substep`) keeps the tracked value, so a reconnect
- * re-seed can't reset a still-running session's counts to undefined.
- */
 export function seedAgentActivity(workspaceId: string, sessions: ActiveAgentSession[]): void {
   const previous = workspaces.get(workspaceId)
   const next = new Map<string, ActiveAgentSession>()
@@ -235,15 +181,6 @@ export function seedAgentActivity(workspaceId: string, sessions: ActiveAgentSess
   for (const sessionId of affectedSessions) notifySession(workspaceId, sessionId)
 }
 
-/**
- * Add or refresh one running session (live `started`/`progress`). Progress fields
- * the incoming event doesn't carry (`stepCount`/`messageCount`/`substep` are
- * absent on `started`/`activity_started` and on the bootstrap projection) keep the
- * value already tracked, so a late `started` can't wipe counts a progress tick
- * already delivered. The anchor fields are kept the same way: a stream row cached
- * by an older bundle carries neither anchor field, so a reconcile off that row
- * must not null out an anchor the workspace bootstrap already resolved.
- */
 export function upsertAgentSession(workspaceId: string, session: ActiveAgentSession): void {
   if (isTerminalSession(workspaceId, session.sessionId)) return
   let ws = workspaces.get(workspaceId)
@@ -273,12 +210,6 @@ export function upsertAgentSession(workspaceId: string, session: ActiveAgentSess
   notifySession(workspaceId, next.sessionId)
 }
 
-/**
- * Fold a live progress tick into an already-tracked session. No-op for an
- * untracked id — the caller upserts in that case (it needs the resolved root
- * stream, which this path deliberately avoids re-reading per step). A step
- * advance drops the previous step's substep, which is stale by definition.
- */
 export function updateAgentSessionProgress(
   workspaceId: string,
   sessionId: string,
@@ -310,7 +241,6 @@ export function updateAgentSessionProgress(
   notifySession(workspaceId, sessionId)
 }
 
-/** Stop the live indicator without fencing a retry that reuses the session id. */
 export function clearAgentSession(workspaceId: string, sessionId: string): void {
   const ws = workspaces.get(workspaceId)
   const existing = ws?.get(sessionId)
@@ -320,28 +250,17 @@ export function clearAgentSession(workspaceId: string, sessionId: string): void 
   notifySession(workspaceId, sessionId)
 }
 
-/** Remove a session by id on any terminal signal. */
 export function removeAgentSession(workspaceId: string, sessionId: string): void {
   markTerminalSession(workspaceId, sessionId)
   clearAgentSession(workspaceId, sessionId)
 }
 
-/** Where a session found in a stream's events runs, and the row it hangs under. */
 export type AgentActivityStreamContext = {
   streamId: string
   rootStreamId: string
   parentAnchorId: string | null
 }
 
-/**
- * Only a THREAD reports an anchor. An aside carries `parent_anchor_id` too, and
- * its companion is not the anchor row's reply — reporting it would light the host
- * message as working and point "Reply in thread" at the aside. Same rule the
- * backend applies in `parentActivityTarget` before it emits to the parent room.
- *
- * `parentMessageId` is the pre-`parentAnchorId` field name, still the only anchor
- * on IDB rows cached by an earlier bundle.
- */
 export function agentActivityStreamContext(stream: {
   id: string
   type: StreamType
@@ -391,7 +310,6 @@ export function reconcileAgentActivityFromStreamLifecycle(
   }
 }
 
-/** True if a session with this id is already tracked in the workspace. */
 export function hasAgentSession(workspaceId: string, sessionId: string): boolean {
   return workspaces.get(workspaceId)?.has(sessionId) ?? false
 }
@@ -429,16 +347,10 @@ function useIndex(
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/** Non-reactive read of a stream's running sessions (most recent first). */
 export function getAgentActivityForStream(workspaceId: string, streamId: string): readonly ActiveAgentSession[] {
   return readIndex(byStream, workspaceId, streamId)
 }
 
-/**
- * The agent sessions running directly in `streamId`, most recently started
- * first; empty when idle. Reactive per-row read for the sidebar — subscribes
- * only to this stream's slice, so parent and thread activity stay independent.
- */
 export function useAgentActivityForStream(
   workspaceId: string | undefined,
   streamId: string | undefined
@@ -451,22 +363,15 @@ function subscribeActiveStreamIds(onChange: () => void): () => void {
   return () => activeStreamIdListeners.delete(onChange)
 }
 
-/** The workspace's streams with an agent session running right now. */
 export function useAgentActiveStreamIds(workspaceId: string): ReadonlySet<string> {
   const getSnapshot = useCallback(() => readActiveStreamIds(workspaceId), [workspaceId])
   return useSyncExternalStore(subscribeActiveStreamIds, getSnapshot)
 }
 
-/** Non-reactive read of an anchor row's running sessions (most recent first). */
 export function getAgentActivityForAnchor(workspaceId: string, anchorId: string): readonly ActiveAgentSession[] {
   return readIndex(byAnchor, workspaceId, anchorId)
 }
 
-/**
- * The agent sessions running under the timeline row `anchorId` — a thread
- * session hanging off that row, or a session triggered from it — most recently
- * started first; empty when idle.
- */
 export function useAgentActivityForAnchor(
   workspaceId: string | undefined,
   anchorId: string | undefined
@@ -474,7 +379,6 @@ export function useAgentActivityForAnchor(
   return useIndex(byAnchor, workspaceId, anchorId)
 }
 
-/** Non-reactive read of one running session by id; undefined when not running. */
 export function getAgentSession(workspaceId: string, sessionId: string): ActiveAgentSession | undefined {
   return workspaces.get(workspaceId)?.get(sessionId)
 }
@@ -502,11 +406,6 @@ function subscribeSessions(workspaceId: string | undefined, sessionIds: readonly
   }
 }
 
-/**
- * Reactive read of ONE session's live state by id — the board's running-session
- * row reads its own session here instead of keeping a workspace-wide subscription
- * per row, so an unrelated session's tick doesn't re-render it.
- */
 export function useAgentSessionActivity(
   workspaceId: string | undefined,
   sessionId: string | null | undefined
@@ -520,12 +419,6 @@ export function useAgentSessionActivity(
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/**
- * Reactive read of a caller-chosen SET of sessions (a board card's own
- * conversation rows), most recently started first, skipping ids that aren't
- * running. Scoping by id — not by stream — is what keeps a sibling conversation's
- * agent off this card.
- */
 export function useAgentSessionActivities(
   workspaceId: string | undefined,
   sessionIds: readonly string[]
@@ -552,7 +445,6 @@ export function useAgentSessionActivities(
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/** Drop every workspace's agent sessions — an account switch, or a test between cases. */
 export function resetAgentActivityStore(): void {
   workspaces.clear()
   terminalSessions.clear()

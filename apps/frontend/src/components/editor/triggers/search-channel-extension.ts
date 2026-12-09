@@ -1,10 +1,3 @@
-/**
- * TipTap extension for #channels in search mode.
- * Shows channel suggestions when user types #.
- *
- * Unlike the regular ChannelExtension, this inserts plain text, not a styled node.
- * This is used in the search editor where channel references are search terms, not rich formatting.
- */
 import { Extension } from "@tiptap/core"
 import Suggestion from "@tiptap/suggestion"
 import { PluginKey } from "@tiptap/pm/state"

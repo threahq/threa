@@ -49,10 +49,6 @@ const recordIdOf = (result: IngestOpResult | undefined) => (result?.status === "
 
 const topicsOf = (page: ConversationPage) => page.data.map((row) => row.topicSummary)
 
-/**
- * Ada and Bea share the public #general; #planning is Ada's alone. In #general, the inspection message has two thread
- * replies; the ferry reply sits in a conversation of its own, anchored on the thread.
- */
 describe("conversations through the memory service", () => {
   let app: MemoryTestApp
   let workspaceId: string
@@ -98,7 +94,6 @@ describe("conversations through the memory service", () => {
     `)
     ids = { general: general!, planning: planning!, thread: thread.rows[0]!.id, ada: ada!, bea: bea! }
 
-    // The stub files every thread reply in its anchor's conversation; a thread-anchored one is seeded directly.
     const inspectionConversation = await ConversationRepository.findPrimaryByMessageId(pool, workspaceId, inspectionId!)
     const ferry = await ConversationRepository.insert(pool, {
       id: conversationId(),
@@ -239,5 +234,26 @@ describe("conversations through the memory service", () => {
       read: (await read(keys.ada, conversations.quarry)).status,
       filter: (await list(keys.ada, `?stream=${ids.planning}`)).status,
     }).toEqual({ hidden: ["applied"], listed: false, read: 404, filter: 404 })
+  })
+
+  test("should list every conversation exactly once across pages when activity timestamps carry microseconds", async () => {
+    const visible = (await list(keys.bea)).body.data.map((row) => row.id)
+    await app.db.pool.query(sql`
+      UPDATE conversations
+      SET last_activity_at = '2026-01-01T00:00:00.123000Z'::timestamptz
+        + make_interval(secs => (array_position(${visible}::text[], id) * 100)::float8 / 1000000)
+      WHERE workspace_id = ${workspaceId} AND id = ANY(${visible}::text[])
+    `)
+
+    const paged: string[] = []
+    let cursor: string | undefined
+    do {
+      const query: string = cursor ? `?limit=1&cursor=${encodeURIComponent(cursor)}` : "?limit=1"
+      const page: ConversationPage = (await list(keys.bea, query)).body
+      paged.push(...page.data.map((row) => row.id))
+      cursor = page.hasMore ? page.cursor : undefined
+    } while (cursor && paged.length <= visible.length)
+
+    expect({ count: paged.length, ids: paged.toSorted() }).toEqual({ count: visible.length, ids: visible.toSorted() })
   })
 })

@@ -28,7 +28,6 @@ const BLOCKED_RANGES = new Set([
   "teredo",
 ])
 
-/** Private, reserved or otherwise non-public addresses in any notation ipaddr.js parses; unparseable counts as unsafe. */
 function isPrivateOrReservedIP(ip: string): boolean {
   try {
     const addr = ipaddr.parse(ip)
@@ -43,10 +42,6 @@ function isPrivateOrReservedIP(ip: string): boolean {
   }
 }
 
-/**
- * The synchronous half of the check: literal internal hostnames and bare private or reserved addresses. Null
- * means nothing is obviously internal; the DNS half in `validateUrlWithDns` still has to pass.
- */
 export function staticInternalHostReason(rawHostname: string): string | null {
   const hostname = rawHostname.toLowerCase().replace(/\.$/, "")
   if (hostname === "localhost") {
@@ -68,7 +63,6 @@ export function staticInternalHostReason(rawHostname: string): string | null {
   return null
 }
 
-/** Why a URL may not be requested. `unresolved`: its host has no address to check, which may be transient. */
 export interface UrlRefusal {
   reason: string
   unresolved: boolean
@@ -78,7 +72,6 @@ function refused(reason: string, unresolved = false): UrlRefusal {
   return { reason, unresolved }
 }
 
-/** Null when the URL is http(s) and every address its host resolves to is public; fails closed otherwise. */
 export async function validateUrlWithDns(urlString: string): Promise<UrlRefusal | null> {
   let url: URL
   try {
@@ -125,10 +118,6 @@ export async function validateUrlWithDns(urlString: string): Promise<UrlRefusal 
 
 export type GuardedResponse = { response: Response; url: string } | { error: string; refusal: UrlRefusal | null }
 
-/**
- * Fetches a URL only after `validateUrlWithDns` passes it, and follows each redirect only after the same check
- * passes its target, so a refused address is never requested. `component` names the caller in the User-Agent.
- */
 export async function fetchWithRedirectValidation(
   url: string,
   options: { signal: AbortSignal; accept: string; component: string },
@@ -145,7 +134,6 @@ export async function fetchWithRedirectValidation(
   const response = await fetch(url, {
     signal: options.signal,
     headers: {
-      // Resolved per request, so a redirect into Reddit gets its crawler token too.
       "User-Agent": resolveFetchUserAgent(options.component, url),
       Accept: options.accept,
     },
@@ -164,7 +152,6 @@ export async function fetchWithRedirectValidation(
   return { response, url }
 }
 
-/** At most `maxBytes` of the body; `truncated` when there was more. Stops reading once past the cap. */
 export async function readBytesUpTo(
   response: Response,
   maxBytes: number
@@ -188,23 +175,17 @@ export async function readTextUpTo(response: Response, maxBytes: number): Promis
   return new TextDecoder().decode(bytes)
 }
 
-/**
- * What a guarded read came back with. `refused`: the guard would not request the URL or one of its redirects.
- * `failed`: a non-success status, or a redirect chain that could not be followed (`status` null).
- */
 export type GuardedRead =
   | { kind: "ok"; bytes: Buffer; url: string }
   | { kind: "refused" }
   | { kind: "too_large" }
   | { kind: "failed"; status: number | null }
 
-/** Throws on network errors, timeouts and hosts that do not resolve, all of which may pass on a retry. */
 export type GuardedReader = (
   url: string,
   options: { accept: string; maxBytes: number; timeoutMs: number }
 ) => Promise<GuardedRead>
 
-/** A whole-body reader for untrusted URLs, built on the same guard as `fetchWithRedirectValidation`. */
 export function createGuardedReader(component: string): GuardedReader {
   return async (url, { accept, maxBytes, timeoutMs }) => {
     const { signal, cleanup } = composeAbortSignal({ timeoutMs, timeoutReason: `${component} timeout` })

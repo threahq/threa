@@ -1,29 +1,3 @@
-/**
- * Stream Naming Evaluation Suite
- *
- * Tests the stream naming service's ability to generate descriptive,
- * concise titles (2-5 words) for conversations.
- *
- * ## Usage
- *
- *   # Run all stream naming tests
- *   bun run eval -- -s stream-naming
- *
- *   # Run specific cases
- *   bun run eval -- -s stream-naming -c technical-api-discussion-001
- *
- *   # Compare models
- *   bun run eval -- -s stream-naming -m openrouter:openai/gpt-5.4-nano,openrouter:anthropic/claude-haiku-4.5
- *
- * ## Key Evaluators
- *
- * - word-count: Is the name 2-5 words?
- * - name-contains: Does it contain expected topic words?
- * - name-not-contains: Does it avoid unwanted phrases?
- * - avoids-generic: Does it avoid generic names like "Quick Question"?
- * - action: Does minimal context defer while forced checkpoints rename?
- */
-
 import type { EvalSuite, EvalContext } from "../../framework/types"
 import { streamNamingCases } from "./cases"
 import type { StreamNamingInput, StreamNamingOutput, StreamNamingExpected } from "./types"
@@ -42,7 +16,6 @@ import {
   DynamicNamingEvaluator,
 } from "../../../src/features/dynamic-naming"
 
-/** Calls the production structured evaluator directly (INV-45). */
 async function runStreamNamingTask(input: StreamNamingInput, ctx: EvalContext): Promise<StreamNamingOutput> {
   const checkpoint = input.checkpoint ?? 3
   const forced = input.forced ?? checkpoint >= 3
@@ -78,9 +51,6 @@ async function runStreamNamingTask(input: StreamNamingInput, ctx: EvalContext): 
   }
 }
 
-/**
- * Stream Naming Evaluation Suite
- */
 export const streamNamingSuite: EvalSuite<StreamNamingInput, StreamNamingOutput, StreamNamingExpected> = {
   name: "stream-naming",
   description: "Tests stream naming quality (2-5 word descriptive titles)",
@@ -106,5 +76,3 @@ export const streamNamingSuite: EvalSuite<StreamNamingInput, StreamNamingOutput,
     },
   ],
 }
-
-export default streamNamingSuite

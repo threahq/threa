@@ -38,21 +38,12 @@ interface ReactionMotion {
   pillLeftAt: Map<string, number>
 }
 
-/** An arrival time that makes something re-added mid-shrink grow back from
- *  about the size it had shrunk to, rather than from nothing. */
 function returnedAt(now: number, leftAt: number | undefined) {
   if (leftAt === undefined) return now
   const shrunk = Math.min(1, (now - leftAt) / SHRINK_MS)
   return now - (1 - shrunk) * GROW_MS
 }
 
-/**
- * The pills to render, with the ones added while the message is on screen
- * growing in and the ones removed still shrinking out. The first render only
- * seeds, so reactions the message loaded with paint in place. The row as a
- * whole grows in on the first reaction and shrinks out on the last, its pills
- * holding still inside it.
- */
 function useReactionMotion(visible: readonly Reaction[]) {
   const ref = useRef<ReactionMotion>({
     seen: null,
@@ -111,10 +102,6 @@ function useReactionMotion(visible: readonly Reaction[]) {
     for (const [shortcode, t] of motion.pillAt) if (at - t >= GROW_MS) motion.pillAt.delete(shortcode)
   })
 
-  // Leaving pills stay rendered until the last shrink ends, then one re-render
-  // drops them all. A later leave moves `leavingUntil` and re-arms the timer, so
-  // everything still leaving when it fires is done; re-checking the clock instead
-  // strands them, since browsers truncate the delay and fire a fraction early.
   const leavingUntil = Math.max(motion.rowLeftAt ?? -Infinity, ...motion.pillLeftAt.values()) + SHRINK_MS
   useEffect(() => {
     if (!Number.isFinite(leavingUntil)) return
@@ -136,8 +123,6 @@ function useReactionMotion(visible: readonly Reaction[]) {
   }
 }
 
-/** Mounted for every message, with or without reactions, so a first reaction
- *  can tell itself apart from reactions the message loaded with. */
 export const MessageReactions = memo(function MessageReactions(props: MessageReactionsProps) {
   const sorted = Object.entries(props.reactions)
     .filter(([, users]) => users.length > 0)
@@ -234,14 +219,12 @@ interface ReactionPillProps {
   onToggle?: () => void
 }
 
-// Forwards ref and spreads extra props so Radix HoverCardTrigger `asChild` can inject handlers.
 export const ReactionPill = forwardRef<
   HTMLButtonElement,
   ReactionPillProps & React.ButtonHTMLAttributes<HTMLButtonElement>
 >(({ workspaceId, shortcode, userIds, currentUserId, onToggle: toggle, ...rest }, ref) => {
   const { getEmoji } = useWorkspaceEmoji(workspaceId)
   const hasReacted = currentUserId ? userIds.includes(currentUserId) : false
-  // A deleted custom emoji can still be removed but no longer added: the server rejects it.
   const onToggle = hasReacted || getEmoji(shortcode) ? toggle : undefined
 
   return (
@@ -260,8 +243,6 @@ export const ReactionPill = forwardRef<
       aria-disabled={!onToggle || undefined}
       {...rest}
     >
-      {/* Remove affordance: a mouse hover reveals the X over the emoji; touch
-            taps the pill to toggle, so the X stays hidden there. */}
       <span className="relative text-sm leading-none min-w-4 h-4 flex items-center justify-center">
         <span>
           <WorkspaceEmoji workspaceId={workspaceId} emoji={shortcode} />

@@ -50,13 +50,11 @@ function tap(target: EventTarget) {
   pointer(target, "pointerup")
 }
 
-/** Chrome hands a touch that pans over to scrolling and ends it with pointercancel, never pointerup. */
 function scroll(target: EventTarget) {
   pointer(target, "pointerdown")
   pointer(target, "pointercancel", 40)
 }
 
-/** A drag whose touchmove a page handler cancelled (pull-to-refresh, pill drag) still ends in pointerup. */
 function drag(target: EventTarget) {
   pointer(target, "pointerdown")
   pointer(target, "pointerup", 40)
@@ -66,26 +64,22 @@ function spellcheck() {
   return editor.view.dom.getAttribute("spellcheck")
 }
 
-/** The keyboard is up, the user taps a squiggled word, and Chrome's menu drops the keyboard while the editor keeps focus. */
 function menuOpensOnTappedWord() {
   resizeViewport(VIEWPORT_WITH_KEYBOARD)
   tap(editor.view.dom)
   resizeViewport(VIEWPORT_WITHOUT_KEYBOARD)
 }
 
-/** The menu was swiped away (no input reaches the page), then the user taps the same word again. */
 function tapAfterDismissedMenu() {
   menuOpensOnTappedWord()
   tap(editor.view.dom)
 }
 
-/** Dispatches the input and runs the timers the extension defers its work to, as a user would see it settle. */
 function input(inputType: string, data: string | null = null) {
   editor.view.dom.dispatchEvent(new InputEvent("beforeinput", { inputType, data, bubbles: true }))
   vi.runAllTimers()
 }
 
-/** Chrome's menu fires this for a picked suggestion and for its Delete (a replacement with ""). */
 function applySuggestion() {
   input("insertReplacementText")
 }

@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test"
+import { parseMarkdown } from "@threahq/prosemirror"
 import {
   normalizeUrl,
   extractUrls,
@@ -57,7 +58,7 @@ describe("extractUrls", () => {
       ],
     }
 
-    expect(extractUrls("ignored serialized markdown", ["https://app.threa.io"], contentJson)).toEqual([
+    expect(extractUrls(contentJson, ["https://app.threa.io"])).toEqual([
       "https://github.com/threahq/threa/pull/1316",
       "https://app.threa.io/w/ws_1/s/stream_1?m=msg_1",
     ])
@@ -65,22 +66,22 @@ describe("extractUrls", () => {
 
   test("handles bare URLs with balanced parentheses (Wikipedia-style)", () => {
     const md = "See https://en.wikipedia.org/wiki/Foo_(bar) for details"
-    expect(extractUrls(md)).toEqual(["https://en.wikipedia.org/wiki/Foo_(bar)"])
+    expect(extractUrls(parseMarkdown(md))).toEqual(["https://en.wikipedia.org/wiki/Foo_(bar)"])
   })
 
   test("strips unbalanced trailing paren from bare URL in prose", () => {
     const md = "(see https://example.com/page)"
-    expect(extractUrls(md)).toEqual(["https://example.com/page"])
+    expect(extractUrls(parseMarkdown(md))).toEqual(["https://example.com/page"])
   })
 
   test("deduplicates by normalized URL", () => {
     const md = "Check [link](https://example.com/page?utm_source=twitter) and https://example.com/page"
-    expect(extractUrls(md)).toEqual(["https://example.com/page?utm_source=twitter"])
+    expect(extractUrls(parseMarkdown(md))).toEqual(["https://example.com/page?utm_source=twitter"])
   })
 
   test("skips attachment: links", () => {
     const md = "[file](attachment:abc123)"
-    expect(extractUrls(md)).toEqual([])
+    expect(extractUrls(parseMarkdown(md))).toEqual([])
   })
 })
 
@@ -138,13 +139,13 @@ describe("isBlockedUrl", () => {
 describe("extractUrls SSRF filtering", () => {
   test("filters out private/internal URLs", () => {
     const md = "Check http://127.0.0.1:3000/admin and https://example.com/page"
-    expect(extractUrls(md)).toEqual(["https://example.com/page"])
+    expect(extractUrls(parseMarkdown(md))).toEqual(["https://example.com/page"])
   })
 
   test("allows known app origins to bypass SSRF check", () => {
     const md = "See http://localhost:5173/w/ws_123/s/stream_456?m=msg_789"
-    expect(extractUrls(md)).toEqual([])
-    expect(extractUrls(md, ["http://localhost:5173"])).toEqual([
+    expect(extractUrls(parseMarkdown(md))).toEqual([])
+    expect(extractUrls(parseMarkdown(md), ["http://localhost:5173"])).toEqual([
       "http://localhost:5173/w/ws_123/s/stream_456?m=msg_789",
     ])
   })

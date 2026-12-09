@@ -28,18 +28,8 @@ import {
   type ConversationSplitResponse,
 } from "./config"
 
-/** Below this, a conversation is too short to split meaningfully — skip the AI call. */
 const MIN_MESSAGES_TO_SPLIT = 4
 
-/**
- * Upper bound on the messages fed into one split prompt. A drifted conversation
- * can in principle be large; without a cap the prompt is unbounded and can
- * exceed what `applySplit` will accept on confirm (its 500-message ceiling),
- * wasting the call. We consider the most recent window — older messages beyond
- * it stay in the source conversation (the apply path only moves messages that
- * land in a proposed group). Kept under the apply ceiling so a proposal always
- * fits.
- */
 const MAX_SPLIT_MESSAGES = 300
 
 function indent(text: string, prefix: string): string {
@@ -82,9 +72,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
 
       return this.validateResult(value, context)
     } catch (error) {
-      // Handle parsing errors gracefully - LLMs sometimes return JSON wrapped in markdown
-      // This is NOT a silent fallback per INV-11: we log the error and only handle this
-      // specific error type. API errors, rate limits, etc. still propagate for retry.
       if (error instanceof NoObjectGeneratedError) {
         logger.warn(
           { error: error.message, text: error.text?.slice(0, 200) },
@@ -101,9 +88,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
   }
 
   async splitConversation(context: SplitContext): Promise<SplitProposal> {
-    // Too short (or empty) to split — return the whole thing as one group without
-    // an AI call. `groups.length === 1` is the caller's "no split needed" signal.
-    // An empty conversation (a resolved/emptied thread-split shell) lands here too.
     if (context.messages.length < MIN_MESSAGES_TO_SPLIT) {
       return {
         groups: [{ title: this.splitFallbackTitle(context), messageIds: context.messages.map((m) => m.id) }],
@@ -112,9 +96,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
       }
     }
 
-    // Bound the prompt: consider only the most recent MAX_SPLIT_MESSAGES. Anything
-    // older stays in the source (apply only moves messages that land in a group),
-    // and the proposal always fits applySplit's ceiling.
     const scoped =
       context.messages.length > MAX_SPLIT_MESSAGES
         ? { ...context, messages: context.messages.slice(-MAX_SPLIT_MESSAGES) }
@@ -147,9 +128,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
 
       return this.validateSplit(value, scoped)
     } catch (error) {
-      // Same narrow handling as extract(): an unparseable object degrades to "no
-      // split" (INV-11 — not a silent fallback: logged, and only this error type;
-      // API/rate-limit errors still propagate for the request to surface).
       if (error instanceof NoObjectGeneratedError) {
         logger.warn(
           { conversationId: context.conversationId, text: error.text?.slice(0, 200) },
@@ -165,8 +143,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
     }
   }
 
-  /** Empty-safe title for a no-split proposal: the stored topic, else the first
-   *  message's opening, else a neutral label (an emptied conversation has neither). */
   private splitFallbackTitle(context: SplitContext): string {
     if (context.topicSummary) return context.topicSummary
     const first = context.messages[0]
@@ -187,13 +163,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
       .replace("{{MESSAGES}}", messagesSection)
   }
 
-  /**
-   * Coerce the raw response into a partition of the input messages: keep only
-   * known ids, drop duplicates (first group wins), and sweep any message the
-   * model left unassigned into the largest group so nothing is lost. Groups
-   * emptied by that filtering are dropped; groups are ordered largest-first so
-   * the caller keeps the most representative group as the source conversation.
-   */
   private validateSplit(parsed: ConversationSplitResponse, context: SplitContext): SplitProposal {
     const validIds = new Set(context.messages.map((m) => m.id))
     const orderIndex = new Map(context.messages.map((m, i) => [m.id, i]))
@@ -208,7 +177,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
       groups.push({ title: g.title, summary: g.summary ?? undefined, messageIds: ids })
     }
 
-    // Nothing survived (all ids unknown) — treat as no split.
     if (groups.length === 0) {
       return {
         groups: [{ title: this.splitFallbackTitle(context), messageIds: [...validIds] }],
@@ -217,12 +185,8 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
       }
     }
 
-    // Order largest-first so the "kept" group (the caller keeps groups[0] in the
-    // source conversation) is the most representative — fewest messages move.
     groups.sort((a, b) => b.messageIds.length - a.messageIds.length)
 
-    // Sweep any unassigned messages into the largest group so the partition is
-    // total (the apply path only moves messages that ARE in a group).
     const leftover = context.messages.map((m) => m.id).filter((id) => !assigned.has(id))
     if (leftover.length > 0) {
       const target = groups[0]
@@ -292,9 +256,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
   private renderAttachments(attachments: AttachmentExtractContext[], maxChars: number): string {
     const lines = attachments.map((a) => {
       const kind = a.contentType ?? a.mimeType
-      // Prefer fullText (transcript / OCR / parse). Fall back to summary so the
-      // model at least sees what the attachment is about when extraction is
-      // still summary-only (or has no fullText, e.g. image captions).
       const body = (a.fullText ?? a.summary ?? "").trim()
       if (!body) return `  [attachment ${a.filename} (${kind}): no extracted content]`
       const truncated = body.length > maxChars ? cutText(body, maxChars) + "…" : body
@@ -342,8 +303,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
       primaryCount = 1
     }
 
-    // Validate reassignments: messageId must be in scope; toConversationId must be
-    // a valid existing conv OR null (when this call creates a new conv).
     const candidateMessageIds = new Set<string>()
     for (const m of context.recentMessages) candidateMessageIds.add(m.id)
     for (const c of context.activeConversations) {
@@ -396,7 +355,6 @@ export class LLMBoundaryExtractor implements BoundaryExtractor {
     }
   }
 
-  /** Wire completeness updates carry `summary: string | null`; internal shape uses optional. */
   private normalizeCompletenessUpdates(parsed: ExtractionResponse): ExtractionResult["completenessUpdates"] {
     if (!parsed.completenessUpdates) return undefined
     return parsed.completenessUpdates.map((u) => ({

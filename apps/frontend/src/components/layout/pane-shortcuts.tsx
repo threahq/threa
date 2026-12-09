@@ -16,20 +16,12 @@ type PaneAction =
   | "previousPane"
   | "togglePaneFocus"
 
-/** How long a pane may take to come out from under the one it was behind. */
 const UNCOVER_WAIT_MS = 2000
-/** How long an uncovered pane may take to mount its composer before its tab takes focus. */
 const EDITOR_WAIT_FRAMES = 10
-/** How long a press waits for the page to catch up with the URL before it is dropped. */
 const CATCH_UP_WAIT_MS = 2000
 
 const NO_PANES: readonly string[] = []
 
-/**
- * The pane shortcuts, acting on the tab this is scoped to: the pane worked in.
- * `panes` is every pane on screen in order, or empty where panes don't sit side
- * by side.
- */
 export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] }) {
   const {
     panelId,
@@ -55,7 +47,6 @@ export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] 
     navigate(getTabUrl(next), { replace: true })
     setCurrentPane(next)
     landFocus(landing, next)
-    // A section folded on screen can switch to a tab its own section already shows, which leaves the URL as it was.
     return activatePanelTab(layout, next) !== layout
   }
 
@@ -68,7 +59,6 @@ export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] 
     return false
   }
 
-  /** Each action says whether it navigated. */
   const actions: Record<PaneAction, () => boolean> = {
     closePane: () => {
       if (!panelId) return false
@@ -91,27 +81,18 @@ export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] 
     },
   }
 
-  // A shortcut with nothing to act on leaves its key to typing, except a held
-  // key: a held ⌘W must not go on to close the window once the tabs run out.
   const tabs = section?.ids.length ?? 0
   const available: Record<PaneAction, boolean> = {
     closePane: canClosePanel,
     reopenPane: canReopenTab(),
     nextPaneTab: tabs > 1,
     previousPaneTab: tabs > 1,
-    // Panes under a floating one are out of reach.
     nextPane: layout.focused === undefined && panes.length > 1,
     previousPane: layout.focused === undefined && panes.length > 1,
-    // Only a pane beside others can float; whatever floats can always go back.
     togglePaneFocus:
       panes.length > 1 && (layout.focused !== undefined || (panelId !== null && !isPinnedPagePane(panelId))),
   }
 
-  // The router commits a navigation in a transition, so the URL can be a step
-  // ahead of what this render saw, and a close that pops history moves the URL
-  // only once the pop lands. A press waits for the render that shows both,
-  // rather than acting on the layout the URL already left behind, and queued
-  // presses act one per render so each sees what the one before it did.
   const queue = usePaneShortcutQueue()
   const [, nextRender] = useReducer((n: number) => n + 1, 0)
   const rendered = panesAt(location.pathname, location.search)
@@ -135,13 +116,11 @@ export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] 
   })
 
   const handle = (action: PaneAction) => (event: KeyboardEvent) => {
-    // The aside's sheet is no pane, so from inside it the rest would act on one the user isn't working in.
     if (event.target instanceof Element && event.target.closest("[data-aside-surface]")) {
       if (action !== "closePane") return event.repeat
       closeAside()
       return true
     }
-    // A held key's repeats outrun the router, and must not go on acting after it is let go.
     if (queue.current.pending.length > 0 || !caughtUp()) {
       if (event.repeat) return true
       if (queue.current.pending.length === 0) queue.current.waitingSince = performance.now()
@@ -163,7 +142,6 @@ export function PaneShortcuts({ panes = NO_PANES }: { panes?: readonly string[] 
   return null
 }
 
-/** What a URL says about the panes on show; other params come and go without a navigation. */
 function panesAt(pathname: string, search: string): string {
   return `${pathname}?${new URLSearchParams(search).get("panel") ?? ""}`
 }
@@ -172,12 +150,6 @@ function findPane(paneId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(paneId)}"]`)
 }
 
-/**
- * Focus the pane's composer once the pane has come out from under the one it
- * was behind, or its tab on show (a page pane: its `data-pane-landing`) when it
- * has no composer. A later landing, or
- * the user moving focus first, calls it off.
- */
 export function landFocus(landing: MutableRefObject<number>, paneId: string | null) {
   if (paneId === null) return
   const run = ++landing.current
@@ -194,7 +166,6 @@ export function landFocus(landing: MutableRefObject<number>, paneId: string | nu
       focusAtEnd(editor)
       return
     }
-    // A pane gliding in mounts its composer once the glide lands; the frames count from there.
     if (uncovered && !pane.hasAttribute("data-pane-gliding") && ++uncoveredFrames >= EDITOR_WAIT_FRAMES) {
       pane.querySelector<HTMLElement>('[aria-current="page"],[data-pane-landing]')?.focus()
       return

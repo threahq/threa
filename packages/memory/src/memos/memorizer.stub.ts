@@ -1,14 +1,12 @@
+import { assertNoHeldConnection } from "@threahq/backend-common"
 import { KnowledgeTypes } from "@threahq/types"
 import type { ConversationMemorizer, MemoSet, MemorizerContext } from "./memorizer"
 
 const STUB_TITLE_MAX_CHARS = 80
 
-/**
- * Stub memorizer for `useStubAI` hosts that still want memos: one `decision` memo per conversation, titled by its
- * first message and citing every message, so search, get and recall have something deterministic to find.
- */
 export class StubMemorizer implements ConversationMemorizer {
   async memorizeConversation(_formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
+    assertNoHeldConnection("stub:memorizer.memorizeConversation")
     const messages = (Array.isArray(context.content) ? context.content : [context.content]).toSorted(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
     )
@@ -33,6 +31,7 @@ export class StubMemorizer implements ConversationMemorizer {
   }
 
   async reviseMemo(): Promise<MemoSet> {
+    assertNoHeldConnection("stub:memorizer.reviseMemo")
     return { memos: [], retiresMemoIds: [] }
   }
 }

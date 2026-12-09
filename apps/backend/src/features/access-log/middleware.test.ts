@@ -22,8 +22,6 @@ async function requestAndAwaitRow(app: express.Express, path: string, rows: unkn
   try {
     const port = (server.address() as AddressInfo).port
     await fetch(`http://127.0.0.1:${port}${path}`, { method: "POST" })
-    // The record hook fires on the response 'finish' event, after the fetch
-    // resolves — poll briefly rather than racing it.
     const deadline = Date.now() + 2000
     while (rows.length < expected && Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 5))
@@ -54,6 +52,23 @@ describe("audit() denied-row forensics", () => {
       detail: { status: 409 },
       subjects: [{ type: "param", id: "sched_1" }],
     })
+  })
+})
+
+describe("audit() inbound-webhook denial", () => {
+  it("should not record the secret route param when an inbound webhook request is denied", async () => {
+    const { service, rows } = recordingService()
+    const audit = createAuditMiddleware(service)
+    const app = express()
+    app.post(
+      "/api/v1/workspaces/:workspaceId/hooks/:hookId/:secret",
+      audit("webhooks.receive", "write"),
+      (_req, res) => void res.status(401).json({ error: "bad secret" })
+    )
+
+    await requestAndAwaitRow(app, "/api/v1/workspaces/ws_1/hooks/hook_1/Zm9vYmFyLXNlY3JldA", rows)
+
+    expect(rows[0]).toMatchObject({ outcome: "denied", subjects: [{ type: "param", id: "hook_1" }] })
   })
 })
 
@@ -169,7 +184,6 @@ describe("assertAuditCoverage", () => {
     app.get("/api/thing", audit("streams.get", "read"), (_req, res) => res.end())
     app.post("/api/other", audit("streams.create", "write"), (_req, res) => res.end())
     app.get("/api/avatar/:file", audit.none("unauthenticated avatar serve"), (_req, res) => res.end())
-    // Non-/api routes are exempt from the guard.
     app.get("/readyz", (_req, res) => res.end())
 
     expect(() => assertAuditCoverage(app)).not.toThrow()

@@ -15,19 +15,11 @@ interface StreamSheetProps {
   onOpenChange: (open: boolean) => void
   workspaceId: string
   streamId: string
-  /** Persisted stream only — drafts keep the inline header affordances. */
   stream: VirtualStream
   streamName: string
   actions: SidebarActionItem[]
 }
 
-/**
- * Mobile bottom sheet for the stream topbar: the single home for everything a
- * phone-width header can't afford to keep inline — the full name (wraps, never
- * truncates), type/shared/archived/labels, the agent settings the header pill's
- * popover holds on desktop (companion mode, tool access, external-agent
- * status), invite + encryption affordances, and the action list.
- */
 export function StreamSheet({
   open,
   onOpenChange,

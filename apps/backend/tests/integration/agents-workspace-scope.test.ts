@@ -233,7 +233,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
     test("should treat only its own workspace's live claim as keeping a stale session alive", async () => {
       const orphans = await seedScope("orphans")
       const liveClaim = { claim_expires_at: new Date(Date.now() + 3_600_000) }
-      // Uncommitted, so the preloaded server's orphan sweeper cannot fail these rows mid-test.
       const { seeded, expected, found } = await withTestTransaction(pool, async (client) => {
         const addStaleSession = async () => {
           const stream = await addStream(orphans.wsA, orphans.userA)
@@ -250,7 +249,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
           return { id, stream }
         }
         const bare = await addStaleSession()
-        // B's live claim under the id of A's stale session must not keep it from being swept.
         const withForeignClaim = await addStaleSession()
         await addInvocation(orphans.wsB, withForeignClaim.id, withForeignClaim.stream, "claimed", liveClaim, client)
         const withOwnClaim = await addStaleSession()
@@ -342,7 +340,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
           startedAt: new Date(),
         })
       ).rejects.toThrow(/row not found for session id/)
-      // Step 1 already exists under B's session: the conflict arm must not overwrite it.
       await expect(
         AgentSessionRepository.upsertStep(pool, wsA, {
           id: stepId(),
@@ -424,7 +421,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
         lastAgentMessageAt: "2026-01-01T00:00:00.000Z",
       })
 
-      // B's rows under A's stream id, and B's anchor events for A's bare outcomes.
       await addTask(wsB, streamOwn, { statusChangedAt: at(55) })
       await followUp(wsB, streamOwn, at(45))
       await subagent(wsB, streamOwn, at(20))
@@ -434,7 +430,6 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
         subagentId: subagentBare,
         lastAgentMessageAt: "2026-02-02T00:00:00.000Z",
       })
-      // A's own rows pointing at B's stream.
       await addTask(wsA, streamForeign, { statusChangedAt: at(15) })
 
       expected = [

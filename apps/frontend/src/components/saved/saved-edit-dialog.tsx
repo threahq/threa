@@ -30,20 +30,12 @@ interface SavedEditDialogProps {
   saved: SavedMessageView
 }
 
-/**
- * Edit a saved item's own text: title (standalone items only — message-
- * anchored rows display the live message instead) and note (both variants).
- * Title and note save together as one content PATCH, so the row updates in a
- * single socket event.
- */
 export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: SavedEditDialogProps) {
   const isStandalone = saved.messageId === null
   const updateMutation = useUpdateSaved(workspaceId)
   const [title, setTitle] = useState(saved.title ?? "")
   const [note, setNote] = useState(saved.note ?? "")
 
-  // Re-seed from the row each time the dialog opens so stale edits from a
-  // previously cancelled session don't leak in.
   useEffect(() => {
     if (open) {
       setTitle(saved.title ?? "")
@@ -75,9 +67,6 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
   }
 
   return (
-    // disableSnapPoints: the snap-point drawer is forced to h-[100dvh], so the
-    // on-screen keyboard pushes the header and first field off-screen. A
-    // content-height, bottom-anchored drawer rides above the keyboard instead.
     <ResponsiveDialog open={open} onOpenChange={onOpenChange} disableSnapPoints>
       <ResponsiveDialogContent
         desktopClassName="max-w-[480px] gap-0 p-0 overflow-hidden"
@@ -106,9 +95,6 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
 
         <div className="border-t border-border" />
 
-        {/* Scrollable so a shrunken visual viewport (keyboard) can never trap
-            fields off-screen — the body scrolls within whatever height the
-            drawer has left. */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">
           {!isStandalone && <SourceMessagePreview workspaceId={workspaceId} saved={saved} />}
           {isStandalone && (
@@ -151,8 +137,6 @@ export function SavedEditDialog({ open, onOpenChange, workspaceId, saved }: Save
           </div>
         </div>
 
-        {/* pb-[max(...)] keeps the buttons above the home indicator on mobile;
-            resolves to the same 16px as py-4 on desktop. */}
         <div className="border-t border-border px-4 sm:px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] flex items-center justify-end gap-2 bg-muted/30">
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
@@ -178,13 +162,6 @@ interface SourceMessagePreviewProps {
   saved: SavedMessageView
 }
 
-/**
- * Quoted preview of the message this saved item is anchored to, so the note
- * is written with its subject in view. Read-only context — the row itself is
- * the navigation surface. Preview text goes through `resolveSavedPreview`
- * (markdown stripped per INV-60; deleted/access-lost/encrypted fallbacks
- * shared with the saved row).
- */
 function SourceMessagePreview({ workspaceId, saved }: SourceMessagePreviewProps) {
   const { getActorName } = useActors(workspaceId)
   const streamLabel = useStreamName(workspaceId, saved.streamId ?? "") ?? saved.message?.streamName ?? "Unknown"

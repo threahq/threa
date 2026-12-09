@@ -77,9 +77,6 @@ describe("tmuxAvailable", () => {
     ])
   })
 
-  // Captured 2026-08-10 (v2.1.226): /model in a session with history confirms
-  // behind this dialog; without the answering Enter the pane sat blocked while
-  // the channel reported the model as set.
   const SWITCH_DIALOG = [
     "Switch model?",
     "Your next response will be slower and use more tokens",
@@ -154,7 +151,6 @@ describe("tmuxAvailable", () => {
     "✻ Thinking… (3s · esc to interrupt)",
   ].join("\n")
 
-  // Real Claude Code panes put a no-break space after ❯.
   const withNbsp = (screen: string) => screen.replace(/❯ /g, "❯\u00a0")
 
   it("reads a modal from dialog chrome, never from transcript text", () => {

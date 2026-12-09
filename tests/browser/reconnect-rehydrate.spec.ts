@@ -156,15 +156,6 @@ test.describe("Reconnect Rehydration", () => {
     }
   })
 
-  // Overflow → replace path is covered at the server level by
-  // apps/backend/tests/e2e/stream-bootstrap.test.ts: "falls back to replace
-  // with the latest 50 events when the cursor is too old". A browser-level
-  // version of this test was attempted but proved flaky because Playwright's
-  // `setOffline` does not reliably sever an already-open WebSocket, so the
-  // client either keeps receiving broadcasts during the "offline" window or
-  // sends `?after=<latest>` and legitimately receives an empty delta. Trust
-  // the backend e2e for the overflow-replace contract.
-
   test("rehydrates the main stream and open thread panel together on reconnect", async ({ browser, page }) => {
     test.setTimeout(120000)
 

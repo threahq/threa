@@ -16,24 +16,12 @@ import { buildSnapshot, renderDelta, renderStable } from "./render"
 import { summarizeThread } from "./summarizer"
 import type { LastRenderedSnapshot, RenderableMessage, ResolvedRef, StoredContextBag, SummaryInput } from "./types"
 
-/**
- * Per-ref grouping returned alongside the flat `items` list. Callers that need
- * to render "what's attached to this turn" — most notably the agent-session
- * trace's `context_received` step — use this to keep the source-stream
- * metadata (displayName/slug/itemCount) and the actual messages associated.
- *
- * `source` mirrors the shape that `fetchStreamBag` produces for the timeline
- * pill so the trace can render an identical "50 messages in #foo" chip with
- * no extra lookups on the frontend.
- */
 export interface ResolvedBagRef {
   kind: ContextRefKind
   streamId: string
-  /** The conversation for `kind: "conversation"` refs; null for thread refs. */
   conversationId: string | null
   fromMessageId: string | null
   toMessageId: string | null
-  /** Cosmetic deep-link anchor; the focal message the discussion was started from. */
   originMessageId: string | null
   source: {
     displayName: string | null
@@ -47,29 +35,10 @@ export interface ResolvedBagRef {
 export interface ResolvedBag {
   bagId: string
   intent: StoredContextBag["intent"]
-  /** Rendered prompt region that SHOULD stay byte-identical across turns for a stable cache prefix. */
   stable: string
-  /** Rendered "since last turn" region. Empty string when there's no drift. */
   delta: string
-  /**
-   * Renderable items from every resolved ref, concatenated in ref order. Used
-   * by callers that want to surface the raw messages behind the bag (e.g. the
-   * agent-session trace `context_received` step) regardless of whether the
-   * stable region inlined them or collapsed them into a summary.
-   */
   items: RenderableMessage[]
-  /**
-   * Per-ref breakdown of `items` paired with source-stream metadata. The
-   * agent-session trace renders one chip per entry and lists the underlying
-   * messages so users can see exactly what context was fed to the turn.
-   */
   refs: ResolvedBagRef[]
-  /**
-   * Snapshot the caller should persist after the agent turn completes. This
-   * is NOT co-committed with the message insert — see `persistSnapshot` for
-   * the crash-window safety model (session COMPLETED guard + `clientMessageId`
-   * dedup + idempotent UPDATE).
-   */
   nextSnapshot: LastRenderedSnapshot
 }
 
@@ -80,23 +49,9 @@ export interface ResolveBagDeps {
 }
 
 export interface ResolveBagOptions {
-  /**
-   * When true, return null if the bag's `lastRendered` is already non-null.
-   * Used by the pre-compute worker so a retried job skips the resolver +
-   * summarization pass once the initial snapshot has been written.
-   */
   skipIfAlreadyRendered?: boolean
 }
 
-/**
- * Resolve the bag attached to a stream (if any), producing a cache-friendly
- * prompt region pair (stable + delta) plus the `nextSnapshot` the caller
- * should persist after the AI turn.
- *
- * INV-41: we acquire and release the DB connection before kicking off the
- * (potentially slow) summarization AI call. If summarization is needed, we
- * write the resulting summary back through a fresh short-lived connection.
- */
 export async function resolveBagForStream(
   deps: ResolveBagDeps,
   streamId: string,
@@ -104,14 +59,10 @@ export async function resolveBagForStream(
 ): Promise<ResolvedBag | null> {
   const { pool, ai, costContext } = deps
 
-  // Phase 1 (DB): load the bag, resolve its refs, compute diff + inputs.
   const phase1 = await withClient(pool, async (db) => {
     const bag = await ContextBagRepository.findByStream(db, costContext.workspaceId, streamId)
     if (!bag) return null
 
-    // Short-circuit for idempotent callers (pre-compute worker): if the bag
-    // has already been rendered once, don't waste a resolver pass or a
-    // summarization AI call — the caller will skip its downstream work.
     if (options?.skipIfAlreadyRendered && bag.lastRendered !== null) {
       return "already-rendered" as const
     }
@@ -124,11 +75,6 @@ export async function resolveBagForStream(
         logger.warn({ intent: bag.intent, kind: ref.kind }, "context-bag: unsupported ref kind for intent, skipping")
         continue
       }
-      // The agent sees exactly what the bag's creator can see, re-checked every
-      // turn: a source the creator has lost access to since the bag was
-      // attached drops out (the other refs survive), mirroring what the
-      // context chip shows them (`fetchStreamBag`). Anything other than a clean
-      // FORBIDDEN is a real failure and still surfaces.
       if (!(await canCreatorRead(db, bag.createdBy, bag.workspaceId, ref))) {
         logger.info(
           { workspaceId: bag.workspaceId, streamId, refKind: ref.kind, refStreamId: ref.streamId },
@@ -140,9 +86,6 @@ export async function resolveBagForStream(
         const part = await fetchRef(db, bag.workspaceId, ref, { intent: bag.intent })
         resolveds.push({ ref, ...part })
       } catch (err) {
-        // A viewport whose on-screen messages are all gone has no snapshot to
-        // show: the agent is told so in the source's place rather than handed
-        // something else as "what you saw" (INV-11).
         if (!(err instanceof HttpError && err.code === CONTEXT_VIEWPORT_GONE)) throw err
         logger.warn(
           { workspaceId: bag.workspaceId, streamId, refStreamId: ref.streamId },
@@ -152,12 +95,6 @@ export async function resolveBagForStream(
       }
     }
 
-    // Source-stream enrichment for the trace UI's "X messages in #foo" pill.
-    // Mirrors `fetchStreamBag` so the agent-session trace renders the same
-    // label as the inline message badge — INV-35: don't fork the formatting
-    // logic, share the data shape via `formatContextRefLabel` on the FE.
-    // Enrich from each resolver's authoritative `sourceStreamId`, never the
-    // client-supplied `ref.streamId`, which a conversation ref never access-checks.
     const refStreamIds = [...new Set(resolveds.map((r) => r.sourceStreamId))]
     const [sourceStreams, itemCounts] = refStreamIds.length
       ? await Promise.all([
@@ -174,8 +111,6 @@ export async function resolveBagForStream(
 
   const { bag, config, resolveds, goneRefs, streamById, itemCounts } = phase1
 
-  // Phase 2 (maybe AI): for each ref, decide inline vs summary. Summaries use
-  // the shared cache keyed by (workspace, refKind, refKey, fingerprint).
   const stableParts: string[] = []
   const deltaParts: string[] = []
   const allItems: RenderableMessage[] = []
@@ -183,12 +118,6 @@ export async function resolveBagForStream(
   const nextItems: SummaryInput[] = []
   let nextTail: string | null = null
 
-  // For windowed bags (DISCUSS_THREAD, ASIDE), the trace pill should report the
-  // actual resolved item count, not the global cap. `ThreadResolver` prepends
-  // the thread root on top of the discuss window, so the resolved length can
-  // exceed `DISCUSS_WINDOW_TOTAL` by one — the trace exists to show what the
-  // AI actually saw, so the chip and the disclosure must agree on the same
-  // number. Non-windowed intents fall back to the raw source-stream count.
   const isWindowedIntent = bag.intent === ContextIntents.DISCUSS_THREAD || bag.intent === ContextIntents.ASIDE
 
   for (const resolved of resolveds) {
@@ -285,12 +214,6 @@ async function canCreatorRead(db: Querier, userId: string, workspaceId: string, 
   }
 }
 
-/**
- * Look up a cached summary for a resolved ref, or produce one and upsert.
- * Exported so the standalone precompute service can reuse the exact same
- * cache logic as the stream-attached resolver path (INV-35). INV-41: the AI
- * call runs without holding a DB connection.
- */
 export async function loadOrCreateSummary(params: {
   pool: Pool
   ai: AI
@@ -321,16 +244,6 @@ export async function loadOrCreateSummary(params: {
   return stored.summaryText
 }
 
-/**
- * Persist the snapshot from a successful render.
- *
- * Idempotent standalone UPDATE — callers run it as the final step of a render
- * pass. The pre-compute worker writes this after `resolveBagForStream`
- * finishes; retries short-circuit via `skipIfAlreadyRendered` rather than
- * re-writing the same snapshot. See `context-bag-precompute-handler.ts`.
- *
- * Workspace-scoped per INV-8.
- */
 export async function persistSnapshot(
   db: Querier,
   workspaceId: string,

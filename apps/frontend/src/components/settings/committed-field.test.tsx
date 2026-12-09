@@ -5,7 +5,6 @@ import { useState } from "react"
 import { useCommittedText } from "./committed-field"
 import { SaveIndicator } from "./setting-primitives"
 
-/** A commit that stays in flight until the test settles it. */
 function deferredCommits() {
   const calls: { value: string; resolve: () => void }[] = []
   const commit = (value: string) =>

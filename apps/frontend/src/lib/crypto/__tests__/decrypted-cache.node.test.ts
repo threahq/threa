@@ -65,7 +65,6 @@ describe("lock-clear registry", () => {
   it("runs every registered clear even when one throws, then surfaces the failure", async () => {
     const cache = makeCache()
     await cache.request("k", async () => ({ status: "decrypted", value: "x" }))
-    // Throw once so the registered clear doesn't poison later clearAllDecrypted calls.
     let armed = true
     registerDecryptedCache(() => {
       if (armed) {
@@ -74,7 +73,6 @@ describe("lock-clear registry", () => {
       }
     })
     expect(() => clearAllDecrypted()).toThrow()
-    // The healthy cache was still cleared despite the sibling throwing.
     expect(cache.peek("k")).toBeUndefined()
   })
 })

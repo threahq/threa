@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { ExternalLink, MoreHorizontal, RefreshCw, Plus } from "lucide-react"
 import { ApiError } from "@/api/client"
 import { integrationKeys, integrationsApi } from "@/api/integrations"
@@ -47,13 +48,11 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
     enabled: canManage,
   })
 
-  // Sync/disconnect failures render inside the row that was acted on — with N
-  // installation rows, a section-level error can sit off-screen and a failed
-  // disconnect would read as a silent no-op.
   const [actionError, setActionError] = useState<{ integrationId: string; message: string } | null>(null)
 
-  const disconnectMutation = useMutation({
+  const disconnectMutation = useActionMutation({
     mutationFn: (integrationId: string) => integrationsApi.disconnectGithub(workspaceId, integrationId),
+    resultShownBy: "refetch: onSuccess invalidates the GitHub integration",
     onMutate: () => setActionError(null),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "github") })
@@ -66,10 +65,10 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
     },
   })
 
-  const syncMutation = useMutation({
+  const syncMutation = useActionMutation({
     mutationFn: (integrationId: string) => integrationsApi.syncGithub(workspaceId, integrationId),
     onMutate: () => setActionError(null),
-    onSuccess: (data) => {
+    showResult: (data) => {
       queryClient.setQueryData(integrationKeys.provider(workspaceId, "github"), data)
     },
     onError: (error, integrationId) => {
@@ -77,19 +76,15 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         integrationId,
         message: error instanceof Error ? error.message : "Failed to sync GitHub repositories.",
       })
-      // Exactly one sync failure changes the row: an installation GitHub no longer
-      // knows gets parked in `error` server-side, so refetch to replace the stale
-      // Connected badge. Refetching on the transient failures too would resolve
-      // back to Connected and leave this message sitting under it with nothing to
-      // clear it, so they leave the row alone.
       if (ApiError.isApiError(error) && error.code === "GITHUB_INSTALLATION_GONE") {
         queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "github") })
       }
     },
   })
 
-  const disconnectLinearMutation = useMutation({
+  const disconnectLinearMutation = useActionMutation({
     mutationFn: () => integrationsApi.disconnectLinear(workspaceId),
+    resultShownBy: "refetch: onSuccess invalidates the Linear integration",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "linear") })
     },
@@ -345,7 +340,6 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   )
 }
 
-/** Connect, held in place while this installation can't connect the provider; the row's reason says why. */
 function UnavailableConnect({ setting, children }: { setting: SettingId; children: ReactNode }) {
   const describedBy = useSettingDescribedBy(setting, { extra: [settingIds(setting).reason] })
   return (

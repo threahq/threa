@@ -56,7 +56,7 @@ describe("WorkosAuthzRepository", () => {
   describe("upsertMembershipFromBackfill", () => {
     test("overwrites existing rows unconditionally even if observedAt is older than last_event_at", async () => {
       const tEvent = new Date("2026-02-01T00:00:00Z")
-      const tBackfill = new Date("2026-01-01T00:00:00Z") // older than persisted event
+      const tBackfill = new Date("2026-01-01T00:00:00Z")
 
       await WorkosAuthzRepository.upsertMembershipFromEvent(pool, {
         organizationMembershipId: "om_1",
@@ -88,7 +88,7 @@ describe("WorkosAuthzRepository", () => {
     test("ignores stale delete events (INV-20)", async () => {
       const t0 = new Date("2026-01-01T00:00:00Z")
       const tEvent = new Date("2026-01-01T00:00:10Z")
-      const tStaleDelete = new Date("2026-01-01T00:00:05Z") // between t0 and tEvent
+      const tStaleDelete = new Date("2026-01-01T00:00:05Z")
 
       await WorkosAuthzRepository.upsertMembershipFromEvent(pool, {
         organizationMembershipId: "om_1",
@@ -111,7 +111,6 @@ describe("WorkosAuthzRepository", () => {
       expect(stillThere).not.toBeNull()
       expect(stillThere!.role_slugs).toEqual(["admin"])
 
-      // sanity: t0 was overwritten by tEvent
       void t0
     })
   })
@@ -121,7 +120,6 @@ describe("WorkosAuthzRepository", () => {
       const observedAt = new Date("2026-01-01T00:00:00Z")
       const tFreshEvent = new Date("2026-01-01T00:00:30Z")
 
-      // Membership added by a concurrent event AFTER the backfill snapshot.
       await WorkosAuthzRepository.upsertMembershipFromEvent(pool, {
         organizationMembershipId: "om_new",
         workosOrganizationId: orgId,

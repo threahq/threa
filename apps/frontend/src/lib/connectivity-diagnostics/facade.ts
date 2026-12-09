@@ -1,11 +1,4 @@
-import type {
-  ConnectivityEvent,
-  ConnectivityObservation,
-  DiagnosticFields,
-  DropReason,
-  RoomCategory,
-  RouteCategory,
-} from "./index"
+import type { ConnectivityEvent, ConnectivityObservation, DiagnosticFields, RoomCategory, RouteCategory } from "./index"
 
 interface ConnectivityDiagnosticsRuntime {
   begin(fields?: DiagnosticFields): ConnectivityObservation
@@ -86,9 +79,6 @@ export function suspendConnectivityDiagnostics(): void {
   runtime?.suspend()
 }
 
-export type { ConnectivityEvent, ConnectivityObservation, DiagnosticFields, DropReason, RoomCategory, RouteCategory }
+export type { ConnectivityEvent, ConnectivityObservation, DiagnosticFields, RoomCategory, RouteCategory }
 
-/** Requests at least this old when a phase event is recorded are "slow" — the
- * threshold below which phase detail is dropped to keep telemetry volume down.
- * Shared by the stall mark so both definitions of "slow" agree. */
 export const SLOW_REQUEST_MS = 5_000

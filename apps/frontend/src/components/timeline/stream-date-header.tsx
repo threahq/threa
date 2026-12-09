@@ -8,31 +8,14 @@ import { useForwardScroll } from "@/hooks/use-forward-scroll"
 import { cn } from "@/lib/utils"
 
 interface StreamDateHeaderProps {
-  /** Local start-of-day (ms) of the topmost visible row, or null when unknown. */
   dayStartMs: number | null
-  /** Whether the pill is shown (faded out while parked near the top/tail). */
   visible: boolean
-  /** Jump the timeline to the message nearest the chosen date. */
   onJumpToDate: (date: Date) => void
-  /**
-   * The timeline scroller. The pill is an overlay sibling of the scroller (not a
-   * descendant), so a wheel landing on its `pointer-events-auto` button would
-   * otherwise scroll the wrong ancestor and leave the timeline stuck. Forward
-   * the wheel to the scroller so wheeling over the pill scrolls the messages.
-   */
   scrollerRef?: React.RefObject<HTMLElement | null>
 }
 
-/**
- * Slack-style floating date pill: shows the day of the topmost visible row and,
- * on click, opens a jump menu (quick presets + a calendar). Positioned over the
- * scroll area (absolute, pointer-events only on the control) so it never shifts
- * timeline layout (INV-21). Labels render in the device's local time (INV-42).
- */
 export function StreamDateHeader({ dayStartMs, visible, onJumpToDate, scrollerRef }: StreamDateHeaderProps) {
   const [open, setOpen] = useState(false)
-  // Forward a wheel/touch scroll begun on the pill to the timeline scroller —
-  // gated off while the jump popover is open so it scrolls its own list.
   const forwardScroll = useForwardScroll(scrollerRef, !open)
 
   if (dayStartMs == null) return null
@@ -57,16 +40,9 @@ export function StreamDateHeader({ dayStartMs, visible, onJumpToDate, scrollerRe
           <button
             type="button"
             aria-label={`Jump to date — showing ${label}`}
-            // Drop out of the tab order while faded out — otherwise keyboard
-            // focus lands on an invisible control with a focus ring.
             tabIndex={visible ? undefined : -1}
-            // Forward wheel/touch to the scroller (see scrollerRef doc): without
-            // this, a gesture over the pill leaves the timeline stuck. Gated off
-            // while the jump menu is open so the popover handles its own scroll.
             {...forwardScroll}
             className={cn(
-              // A faded-out pill must not capture clicks or wheel — drop pointer
-              // events so they reach the scroller beneath it.
               visible ? "pointer-events-auto" : "pointer-events-none",
               "inline-flex items-center gap-1 rounded-full border bg-background/95 px-3 py-1.5",
               "text-xs font-medium text-muted-foreground shadow-sm backdrop-blur",

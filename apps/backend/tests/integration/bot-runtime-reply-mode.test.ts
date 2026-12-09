@@ -137,7 +137,6 @@ describe("linked session reply mode", () => {
     const thread = await StreamRepository.findByAnchor(pool, scenario.workspace, scenario.root, message.id)
     expect(thread).toMatchObject({ type: "thread", rootStreamId: scenario.root, createdBy: scenario.bot })
 
-    // An edit reconciles again: it must find the same thread, not supersede the invocation.
     await service.reconcileInvocationSource({ workspaceId: scenario.workspace, sourceMessageId: message.id })
     expect(await invocationsFor(message.id)).toEqual([{ response_stream_id: thread!.id, status: "pending" }])
 

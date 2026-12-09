@@ -1,10 +1,3 @@
-/**
- * E2E tests for large uploads on the public API: start a reservation, sign
- * parts, PUT them straight to storage, and complete.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-large-upload.test.ts
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -53,7 +46,6 @@ async function setupWorkspace(pool: Pool, name: string) {
   const client = new TestClient()
   const user = await loginAs(client, `${name}-large-${testRunId}@test.com`, `${name} ${testRunId}`)
   const workspace = await createWorkspace(client, `${name} large WS ${testRunId}`)
-  // No control-plane in the e2e harness: seed the permissions mirror user keys and sandbox tokens check.
   await pool.query(
     `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
      VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,

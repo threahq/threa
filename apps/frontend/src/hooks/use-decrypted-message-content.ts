@@ -12,25 +12,6 @@ import { useStreamFromStore } from "@/stores/stream-store"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import type { SealedSourceItem } from "@threahq/crypto"
 
-/**
- * Render-time decryption hook for E2E `message_created` events.
- *
- * Phase 3.5 keeps ciphertext + envelope on `db.events.payload` and decrypts
- * only in memory. This hook is the single read path: callers get back the
- * effective content to render, plus a status discriminator so locked /
- * decrypting / failed states can show distinct UI.
- *
- *  - `plaintext`  — event has no envelope; payload is plaintext on the wire.
- *  - `locked`     — payload has an envelope but the session isn't unlocked.
- *  - `pending`    — unlocked, decrypt in flight (cache miss on first paint).
- *  - `decrypted`  — unlocked, decrypt succeeded; render the returned content.
- *  - `failed`     — decrypt threw (wrong recipient, tampered AAD, etc.).
- *
- * Subscribes to both the per-event cache entry and the workspace-scoped
- * session state, so the component re-renders when a decrypt resolves or the
- * user unlocks.
- */
-
 export type DecryptedMessageContent =
   | { status: "plaintext"; contentMarkdown: string; contentJson: JSONContent | undefined }
   | { status: "locked" }
@@ -40,7 +21,6 @@ export type DecryptedMessageContent =
       contentMarkdown: string
       contentJson: JSONContent
       attachmentRefs: AttachmentRef[]
-      /** Citation sources sealed in the payload (agent replies) — E2EE-9. */
       sources: SealedSourceItem[]
     }
   | { status: "failed" }
@@ -71,9 +51,6 @@ export function useDecryptedMessageContent(
 ): DecryptedMessageContent {
   const session = useE2eSession(workspaceId, userId ?? "")
   const eventId = event.id
-  // The session + root-SSK resolution and the "hold until the stream row hydrates"
-  // guard (a doomed thread-id decrypt poisons the cache forever) live in
-  // `resolveDecryptContext` — see it for why an unhydrated row must hold.
   const stream = useStreamFromStore(workspaceId, event.streamId, pickDecryptStreamFields)
   const ctx = resolveDecryptContext(workspaceId, event.streamId, session, stream)
   const opts = ctx.ready ? ctx.opts : null
@@ -84,8 +61,6 @@ export function useDecryptedMessageContent(
     () => undefined
   )
 
-  // Memoize so useEffect deps don't churn on every render — a fresh wrapper
-  // object every render would re-fire the effect even though nothing changed.
   const envelopePayload = useMemo(() => readEnvelopePayload(event), [event])
   const needsDecrypt = !!envelopePayload && opts !== null && (cached === undefined || cached.status === "pending")
 
@@ -100,8 +75,6 @@ export function useDecryptedMessageContent(
       },
       opts
     )
-    // Depend on the opts fields (primitives) rather than the per-render opts object
-    // so an unrelated stream-row update doesn't re-fire a settled decrypt.
   }, [
     needsDecrypt,
     envelopePayload,
@@ -122,10 +95,6 @@ export function useDecryptedMessageContent(
     }
   }
 
-  // `locked` is specifically "session not unlocked". When the session is
-  // unlocked but the stream row hasn't hydrated (root still unknown), fall
-  // through to `pending` — the decrypt fires once the row lands and `rootStreamId`
-  // is trustworthy, never against the bare thread id.
   if (!ctx.ready && ctx.reason === "locked") return { status: "locked" }
   if (cached?.status === "decrypted" && cached.value) {
     return {

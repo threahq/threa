@@ -19,7 +19,6 @@ const launch = message(PUBLIC, 10, ADA, "Synthetic launch moves to the second we
 const respond = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
 
-/** What the model answers for each structured-output schema the engine sends, told apart by the schema's fields. */
 function answerFor(fields: string[]): unknown {
   if (fields.includes("assignments")) {
     return {
@@ -58,10 +57,6 @@ function answerFor(fields: string[]): unknown {
 
 const realFetch = globalThis.fetch
 
-/**
- * OpenAI's chat and embedding endpoints, recording each provider URL and, per chat call, the schema field that names
- * its task. Calls to the service under test go through; any other host gets a 404.
- */
 function fakeOpenAI(record: { urls: string[]; tasks: string[] }) {
   return spyOn(globalThis, "fetch").mockImplementation((async (
     input: Parameters<typeof fetch>[0],
@@ -108,8 +103,6 @@ describe("a deployment on an OpenAI key alone, with a language model on the deci
   let spendDb: TestDatabase
   let app: MemoryTestApp
   let fetchSpy: ReturnType<typeof fakeOpenAI>
-  // A decision-model call on a language model fails before any request and falls back to the language twin, so only
-  // the failure it records shows that one was attempted.
   const decisionsFailures = spyOn(DecisionsAvailability.prototype, "recordFailure")
   const record = { urls: [] as string[], tasks: [] as string[] }
   let workspaceId: string

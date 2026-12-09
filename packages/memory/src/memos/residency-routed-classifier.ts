@@ -8,18 +8,6 @@ import type {
 } from "./classifier"
 import type { Memo } from "./repository"
 
-/**
- * Picks the classification path by the workspace's AI residency pin, the same
- * way `ResidencyRoutedBoundaryExtractor` picks the extraction path: pinned
- * keeps the models Threa can run in the workspace's own region, unpinned — the
- * default — takes the decision model, which runs in one region only.
- *
- * Fallback only ever runs toward the stricter path. A decision-model failure on
- * an unpinned workspace degrades to inference, which costs more and promises
- * nothing the workspace did not already accept; a pinned workspace never
- * reaches the decision model at all. A spend denial is not a path failure and
- * is rethrown: inference would only spend more.
- */
 export class ResidencyRoutedMemoClassifier implements ConversationClassifier {
   private readonly residency: AIResidencyPolicy
   private readonly decisions: ConversationClassifier

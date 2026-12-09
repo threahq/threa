@@ -14,11 +14,6 @@ type SendState = "idle" | "sending" | "sent"
 
 const SAVE_FAILED = "Couldn't save. Try again."
 
-/**
- * The consent surface for client performance capture. The toggle IS the
- * consent. Connectivity events send automatically while online; performance
- * measurements send from this screen.
- */
 export function DiagnosticsSettings() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
   const { preferences, updatePreference } = usePreferences()
@@ -36,8 +31,6 @@ export function DiagnosticsSettings() {
     []
   )
 
-  // Samples accumulate outside React; re-read on a slow tick while the row is
-  // mounted so the count reflects the live buffer without instrumenting renders.
   useEffect(() => {
     if (!optIn) return
     const interval = setInterval(() => setTick((value) => value + 1), 1000)
@@ -51,9 +44,6 @@ export function DiagnosticsSettings() {
 
   async function toggle(checked: boolean) {
     if (!checked) {
-      // Clearing here as well as on disarm keeps the promise literal: the
-      // buffer is empty the moment the user says stop, whatever the provider
-      // does with the observers afterwards.
       getPerfCapture().clear()
       setSendState("idle")
     }
@@ -108,8 +98,6 @@ export function DiagnosticsSettings() {
             onClick: () => void send(),
             children: (
               <>
-                {/* Confirm in place: the icon swaps, the label and footprint do
-                    not, and there is no success toast (INV-63, INV-21). */}
                 {sendState === "sent" ? (
                   <Check className="size-4" aria-hidden />
                 ) : (

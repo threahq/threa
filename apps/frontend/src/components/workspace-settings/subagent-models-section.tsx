@@ -8,12 +8,6 @@ import { SettingsDisclosure, settingIds } from "@/components/settings/setting-pr
 import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
 
-/**
- * A row the picker offers. Catalog entries come first in catalog order; a model
- * stored by an earlier admin (or the API) that the catalog no longer lists is
- * appended as a checked row with no price, so unticking it stays possible and
- * saving an unrelated change can't silently drop it.
- */
 function pickerRows(selected: string[]): Array<{ id: string; label: string; entry: SubagentModelCatalogEntry | null }> {
   const catalogIds = new Set(SUBAGENT_MODEL_CATALOG.map((entry) => entry.id))
   return [
@@ -22,29 +16,14 @@ function pickerRows(selected: string[]): Array<{ id: string; label: string; entr
   ]
 }
 
-/**
- * Which models a persona may hand a subagent to (INV-33 — the same list the
- * `start_subagent` tool re-resolves against at execution, and the list a
- * built-in persona's escalation model must come from). Admin-editable; other
- * members see the set read-only, because it explains why a delegation they
- * asked for was refused.
- */
 export function SubagentModelsSection({ workspaceId }: { workspaceId: string }) {
   const access = useWorkspaceAccess(workspaceId)
   const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
-  // Show the shipped default until the bootstrap resolves — an unresolved
-  // bootstrap is not the same claim as "this workspace allows nothing", and the
-  // rows below say exactly that when the set is empty. Same `?? DEFAULT` shape
-  // as `FollowUpLimitSection`; edits stay disabled until `settings` is real.
   const selected = settings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
   const rows = pickerRows(selected)
 
   const mutation = useWorkspaceSettingMutation(workspaceId, "subagentModels", "Failed to save the delegation models")
 
-  // Toggling writes the whole list in the picker's own order (catalog first,
-  // then anything stored the catalog dropped). Canonical order is what makes
-  // untick-then-retick round-trip to the shipped default and actually elide the
-  // override, instead of storing a permutation that only looks different.
   const toggle = (modelId: string, next: boolean) => {
     const updated = new Set(selected)
     if (next) updated.add(modelId)

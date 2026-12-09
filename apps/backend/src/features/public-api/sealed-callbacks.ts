@@ -19,10 +19,6 @@ import { StreamRepository, type Stream } from "../streams"
 import { BotRepository, type Bot } from "./bot-repository"
 import { serializeTraceStep } from "./trace-steps"
 
-/**
- * The resolved identity of one sealed bot-session callback: the session, its
- * stream, and the bot the API key belongs to, all cross-checked.
- */
 export interface SealedCallbackContext {
   session: AgentSession
   stream: Stream
@@ -30,17 +26,6 @@ export interface SealedCallbackContext {
   callbackToken: string
 }
 
-/**
- * Resolve and authorize a sealed bot session callback — the transport-neutral
- * core shared by the sealed HTTP handlers (`/sealed-steps`, `/sealed-steps/started`,
- * `/sealed-complete`, `/sealed-messages`) and the `bot:invocation:sealed-steps`
- * WS frame. Bot invocations reuse the invocation id as the agent session id, so
- * `invocationId` is the session id. The neutral callback token (model A — the
- * claim token, delivered only inside the winning sealed claim) is the binding;
- * the workspace + persona checks are defense-in-depth isolation (INV-8) on top
- * of it. Mirrors the enclave's `assertRunning`/`assertCallbackBound` + stream
- * resolution.
- */
 export async function authorizeSealedCallback(
   pool: Pool | PoolClient,
   params: { workspaceId: string; botId: string; invocationId: string; callbackToken: string | undefined },
@@ -64,12 +49,6 @@ export async function authorizeSealedCallback(
   return { session, stream, bot, callbackToken: params.callbackToken! }
 }
 
-/**
- * Drive the inline stream-view indicator at a sealed step boundary — the same
- * `agent_session:progress` payload the plaintext sink emits, step type only
- * (never sealed content). Emitted at step start (and on the finalize fallback
- * when the start was dropped) so "<bot> is …" tracks the live step.
- */
 export function emitBotSealedProgress(
   io: Server,
   ctx: Pick<SealedCallbackContext, "stream" | "session" | "bot">,
@@ -92,7 +71,6 @@ export function emitBotSealedProgress(
   })
 }
 
-/** One sealed step to finalize (the `/sealed-steps` wire shape, transport-neutral). */
 export interface SealedStepFinalizeFrame {
   stepId: string
   stepType: AgentStepType
@@ -102,15 +80,6 @@ export interface SealedStepFinalizeFrame {
   durationMs?: number
 }
 
-/**
- * Finalize one sealed trace step in place when it completes — set the sealed
- * content + completed_at on the row opened at sealed `/steps/started`, keeping
- * its original started_at so the duration is real. The content is ciphertext
- * only; the owner's browser decrypts it (INV-E7). If the start write was
- * dropped, fall back to a race-safe completed insert so the trace still lands.
- * Shared verbatim by the HTTP `/sealed-steps` handler and the WS frame — the
- * external sibling of the enclave's `/steps`.
- */
 export async function finalizeSealedStep(
   deps: { pool: Pool | PoolClient; io: Server },
   ctx: SealedCallbackContext,
@@ -121,8 +90,6 @@ export async function finalizeSealedStep(
   assertReplyKeyGeneration(session, frame.envelope)
 
   const completedAt = new Date()
-  // Scope the finalize to this session: frame.stepId is caller-supplied, so an
-  // unscoped update would let a bot overwrite another session's step row.
   let persisted = await AgentSessionRepository.updateStep(pool, session.workspaceId, frame.stepId, {
     sessionId: session.id,
     contentCiphertext: frame.ciphertext,
@@ -131,9 +98,6 @@ export async function finalizeSealedStep(
     completedAt,
   })
 
-  // Fallback: the start write never landed (dropped/raced), so there's no row
-  // to finalize. Insert a completed row + advance current_step_type (INV-6,
-  // INV-20) so the trace and inline indicator still reflect this step.
   if (!persisted) {
     const startedAt = new Date(completedAt.getTime() - (frame.durationMs ?? 0))
     persisted = await withTransaction(pool, async (tx) => {

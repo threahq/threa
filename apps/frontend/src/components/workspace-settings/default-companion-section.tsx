@@ -15,14 +15,11 @@ interface DefaultCompanionSectionProps {
   workspaceId: string
 }
 
-/** A scratchpad pins its agent when it's created, so a change only reaches new scratchpads. */
 export function DefaultCompanionSection({ workspaceId }: DefaultCompanionSectionProps) {
   const access = useWorkspaceAccess(workspaceId)
   const settings = useCachedWorkspaceBootstrap(workspaceId)?.workspaceSettings ?? null
   const { data: personas } = usePersonas(workspaceId)
 
-  // Resolve the stored id (null = Ariadne) against the roster so the trigger and
-  // the read-only fallback both name the persona that actually runs.
   const { selectedPersonaId, companionName } = resolveCompanionSelection(personas, settings?.defaultCompanionPersonaId)
 
   const mutation = useWorkspaceSettingMutation(

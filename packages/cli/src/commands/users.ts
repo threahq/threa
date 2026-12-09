@@ -1,5 +1,5 @@
 import { listUsers } from "../ops"
-import { cursorFooter, intFlag, renderList, stringFlag, type NounSpec, type VerbSpec } from "../output"
+import { intFlag, renderList, stringFlag, type NounSpec, type VerbSpec } from "../output"
 
 const listVerb: VerbSpec = {
   name: "list",

@@ -9,10 +9,6 @@ import { isSettingChanged } from "./setting-defaults"
 import { SETTING_NOTE_TEXT } from "./setting-text"
 import { useSettingsVisibility } from "./use-settings-visibility"
 
-/**
- * A dot beside a row's label while its value differs from the default. `changed`
- * decides it for rows whose default the defaults map doesn't own, such as one shortcut.
- */
 export function SettingChangedMark({ setting, changed }: { setting: string; changed?: boolean }) {
   const differs = isSettingChanged(setting, usePreferencesOptional()?.preferences)
   if (!(changed ?? differs)) return null
@@ -33,10 +29,6 @@ export function SettingChangedMark({ setting, changed }: { setting: string; chan
   )
 }
 
-/**
- * The link from a personal setting to the workspace setting it falls back to,
- * and back, or to the setting it depends on, when the viewer can see that page.
- */
 export function SettingTwinLink({ setting }: { setting: string }) {
   const twin = relatedSetting(setting)
   return twin ? <TwinLink twin={twin} /> : null

@@ -1,10 +1,3 @@
-/**
- * "In this stream" doc rows against the real schema (INV-68): the row a doc's
- * creation writes on its host, chip rows rebuilt with their message body, the
- * live title join, archive and access filtering on read, and the backfill that
- * rebuilds both kinds from stored state.
- */
-
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import type { JSONContent, ListStreamContextResponse, Stream, StreamContextDocDetail } from "@threahq/types"
@@ -239,7 +232,6 @@ describe("stream context doc rows", () => {
     const host = await createChannel("private")
     const doc = await createDoc(host.id, "Secret plan")
     const open = await createChannel("public", [peer])
-    // The peer cannot read the doc, so a consented send carries the chip without granting it.
     await post(open.id, body(chip(doc.id)), { authorId: peer, consentedShareSourceIds: new Set([doc.id]) })
 
     const outsiderView = await list(outsider, open.id)

@@ -6,7 +6,6 @@ describe("statusDurationToExpiry", () => {
   const now = new Date("2026-06-04T12:00:00Z")
 
   it("resolves a calendar preset to the next working day's start", () => {
-    // 2026-06-04 is a Thursday; tomorrow-start lands on Friday 09:00 local (UTC here).
     const expiry = statusDurationToExpiry(
       { kind: "calendar", calendar: "tomorrow-start" },
       "UTC",
@@ -16,7 +15,6 @@ describe("statusDurationToExpiry", () => {
     expect(expiry).toBe(new Date("2026-06-05T09:00:00Z").toISOString())
   })
 
-  // A user who works Sun–Thu starting at 11:00 — not the Mon–Fri 09:00 default.
   const sunThuElevenToSeven: WorkSchedule = {
     days: {
       0: [{ start: "11:00", end: "19:00" }],
@@ -30,8 +28,6 @@ describe("statusDurationToExpiry", () => {
   }
 
   it("next-working-day-start follows the viewer's own working days, not Mon–Fri", () => {
-    // Thursday 2026-06-04 under a Sun–Thu week: Fri + Sat are days off, so the
-    // next working day is Sunday 2026-06-07 — not Friday.
     const expiry = statusDurationToExpiry(
       { kind: "calendar", calendar: "next-working-day-start" },
       "UTC",

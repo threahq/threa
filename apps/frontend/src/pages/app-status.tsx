@@ -36,11 +36,6 @@ import { cn } from "@/lib/utils"
 type AppUpdate = ReturnType<typeof useAppUpdate>
 type UpdateStatus = Pick<AppUpdate, "phase" | "failure" | "readyVersion" | "readyBuildId">
 
-/**
- * `readyBuildId` — set only from a worker that reported a complete local build —
- * not `phase`, is what says a reload has somewhere to land: a background check
- * moves the phase off `ready` while that build is still parked.
- */
 function hasReadyBuild(status: UpdateStatus): boolean {
   return status.readyBuildId !== null
 }
@@ -184,12 +179,6 @@ function offlineSupportLabel(isControlled: boolean): string {
   return isControlled ? "Ready" : "Starting"
 }
 
-/**
- * `applying` keeps the button busy until the page navigates: the phase leaves
- * `applying` only on a bounded failure, so no click ever looks unhandled.
- * Without a downloaded build to land on, `apply()` could only fail, so the card
- * offers a check instead.
- */
 function UpdateAction({ update }: { update: AppUpdate }) {
   const { phase, check, apply } = update
   if (phase === "applying") {

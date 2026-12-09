@@ -3,7 +3,6 @@ import type { UploadResult } from "@/hooks/use-attachments"
 import { isRenderableImageAttachment, isVideoAttachment } from "@/lib/attachment-kind"
 import type { AttachmentDisplay, AttachmentReferenceAttrs } from "./attachment-reference-extension"
 
-/** Pasted images arrive as `image.png`; number them after the images already in the draft. */
 export function namePastedImages(files: File[], existingImageCount: number): File[] {
   let pastedImages = 0
   return files.map((file) => {
@@ -15,20 +14,12 @@ export function namePastedImages(files: File[], existingImageCount: number): Fil
 }
 
 interface InsertFilesOptions {
-  /** False once the editor no longer owns the uploads it started, so a late result never lands in the wrong document. */
   isStillTargeting?: () => boolean
-  /** Receives the placeholder ids once they are in the document. */
   onPlaceholdersInserted?: (tempIds: string[]) => void
-  /** Takes over a failed upload's placeholder; without it the placeholder settles to an error chip. */
   onUploadFailed?: (tempId: string, error: unknown) => void
-  /** How images and videos land; unset, they land as chips. */
   mediaDisplay?: AttachmentDisplay
 }
 
-/**
- * Inserts a placeholder attachment reference per file at the selection, then
- * settles each one to its uploaded (or failed) attachment as uploads resolve.
- */
 export function insertFilesIntoEditor(
   editor: Editor,
   files: File[],
@@ -52,9 +43,6 @@ export function insertFilesIntoEditor(
     return { file, tempId, isImage: file.type.startsWith("image/"), attrs }
   })
 
-  // A picked batch must reach a controlled editor as one document update;
-  // intermediate renders can otherwise overwrite one placeholder while the
-  // near-simultaneous reservations settle.
   if (!editor.commands.insertAttachmentReferences(insertions.map(({ attrs }) => attrs))) return false
   onPlaceholdersInserted?.(insertions.map(({ tempId }) => tempId))
 
@@ -67,10 +55,6 @@ export function insertFilesIntoEditor(
         if (result.attachment.status === "error" && onUploadFailed) {
           return onUploadFailed(tempId, new Error(result.attachment.error || "Upload failed"))
         }
-        // uploadFile resolves once the id is RESERVED — the bytes may still be
-        // streaming in the background. The node is a reference marker, so it
-        // settles to "uploaded" here; live transfer state is the uploader's,
-        // not the node's.
         editor.commands.updateAttachmentReference(tempId, {
           id: result.attachment.id,
           status: result.attachment.status === "error" ? "error" : "uploaded",

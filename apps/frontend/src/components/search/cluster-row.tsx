@@ -9,7 +9,6 @@ import { ResultRow } from "./result-row"
 import { SearchRowMenu, useSearchRowMenu } from "./search-row-menu"
 import type { SearchStreamLabels } from "./use-search-stream-labels"
 
-/** Hits shown before a row folds the rest behind "N more". */
 const VISIBLE_HITS = 3
 const VISIBLE_PARTICIPANTS = 3
 
@@ -22,7 +21,6 @@ export interface ClusterRowProps {
   exploreHref: string
   streamLabels: SearchStreamLabels
   getActorName: (id: string, type: SearchResultItem["authorType"]) => string
-  /** False inside a group, where the stream header already names the stream. */
   showStreamLabel: boolean
   expanded: boolean
   onExpand: () => void
@@ -30,15 +28,9 @@ export interface ClusterRowProps {
   onResultSelect: (result: SearchResultItem) => void
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
-  /** Absent while refining is unavailable; the row menu then omits More like this / Drop. */
   onRefine?: (refine: SearchRefinement) => void
 }
 
-/**
- * One conversation in the result list: its topic header, the memos it points
- * at, and the matched messages nested inside. A single stray message with
- * nothing around it renders as the bare message row instead.
- */
 export function ClusterRow({
   workspaceId,
   cluster,

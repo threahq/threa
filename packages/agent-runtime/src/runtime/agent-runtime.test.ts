@@ -38,6 +38,7 @@ describe("AgentRuntime message counting", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -58,11 +59,11 @@ describe("AgentRuntime message counting", () => {
     const result = await runtime.run()
 
     expect(generateTextWithTools).toHaveBeenCalledTimes(1)
-    expect(result.messagesSent).toBe(0)
-    expect(result.noMessageReason).toBe("The greeting edit does not change what the previous response should say.")
-    // A deliberate keep_response is not a validation failure — it must not
-    // trigger model escalation on the next rerun (roadmap 2.3).
-    expect(result.responseValidationFailed).toBe(false)
+    expect(result).toMatchObject({
+      messagesSent: 0,
+      noMessageReason: "The greeting edit does not change what the previous response should say.",
+      responseValidationFailed: false,
+    })
   })
 
   it("stops early when rerun drafts repeatedly fail validation", async () => {
@@ -76,6 +77,7 @@ describe("AgentRuntime message counting", () => {
     }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -103,15 +105,10 @@ describe("AgentRuntime message counting", () => {
       "Kept the previous response because revised drafts repeatedly failed validation after context updates."
     )
     expect(events.some((event) => event.type === "response:kept")).toBe(true)
-    // The structured signal dispatch persists so the NEXT rerun of this work
-    // escalates to the persona's escalationModel (roadmap 2.3).
     expect(result.responseValidationFailed).toBe(true)
   })
 
   it("keeps revising past the ordinary cap when a rerun's rejected drafts differ", async () => {
-    // Supersede reruns get the full iteration budget: an LLM judge's reason
-    // text varies, so drafts are never byte-identical and the ordinary
-    // 3-rejection cap would kill a turn that is still converging.
     let calls = 0
     const generateTextWithTools = mock(async () => {
       calls++
@@ -130,6 +127,7 @@ describe("AgentRuntime message counting", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_final", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -152,9 +150,6 @@ describe("AgentRuntime message counting", () => {
   })
 
   it("commits captured content text when a supersede rerun ends in keep_response", async () => {
-    // Reproduces the bug where a scratchpad rerun produces real assistant
-    // text alongside a keep_response tool call, then resolves with no message
-    // sent. The runtime should fall back to committing the captured text.
     const events: AgentEvent[] = []
     const sendMessage = mock(async (input: { content: string }) => ({
       messageId: "msg_recovered",
@@ -182,6 +177,7 @@ describe("AgentRuntime message counting", () => {
     }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -208,8 +204,6 @@ describe("AgentRuntime message counting", () => {
     expect(sendMessage.mock.calls[0]?.[0].content).toBe(
       "Found it! You shared this in your Casual Greeting conversation."
     )
-    // We sent a message, so we must NOT also have emitted a misleading
-    // "kept previous response" trace step.
     expect(events.some((event) => event.type === "response:kept")).toBe(false)
     expect(events.some((event) => event.type === "message:sent")).toBe(true)
   })
@@ -244,6 +238,7 @@ describe("AgentRuntime final iteration", () => {
     const commits: string[] = []
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -272,8 +267,6 @@ describe("AgentRuntime final iteration", () => {
 })
 
 describe("AgentRuntime source commitment", () => {
-  // §2.8 q4 spike: the required-sources commit payload must not be quietly
-  // defeated — a turn whose tool results carried sources commits them non-empty.
   it("commits non-empty sources when a tool result carried sources", async () => {
     const committed: Array<{ content: string; sources: SourceItem[] }> = []
     const citingTool = defineAgentTool({
@@ -309,6 +302,7 @@ describe("AgentRuntime source commitment", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -388,6 +382,7 @@ describe("AgentRuntime reasoning replay", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -455,6 +450,7 @@ describe("AgentRuntime tool progress + signal plumbing", () => {
     }
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -477,12 +473,11 @@ describe("AgentRuntime tool progress + signal plumbing", () => {
     const progressEvents = events.filter(
       (e): e is Extract<AgentEvent, { type: "tool:progress" }> => e.type === "tool:progress"
     )
-    expect(progressEvents).toHaveLength(3)
-    expect(progressEvents[0]?.substep).toBe("Planning queries…")
-    expect(progressEvents[0]?.toolCallId).toBe("tc_1")
-    expect(progressEvents[0]?.stepType).toBe(AgentStepTypes.WORKSPACE_SEARCH)
-    expect(progressEvents[1]?.substep).toBe("Searching memos and messages…")
-    expect(progressEvents[2]?.substep).toBe("Evaluating results…")
+    expect(progressEvents).toMatchObject([
+      { substep: "Planning queries…", toolCallId: "tc_1", stepType: AgentStepTypes.WORKSPACE_SEARCH },
+      { substep: "Searching memos and messages…" },
+      { substep: "Evaluating results…" },
+    ])
   })
 })
 
@@ -495,8 +490,6 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
 
   it("cancels a pending LLM iteration when the signal aborts mid-call, returning gracefully", async () => {
     const controller = new AbortController()
-    // A user Stop lands while the LLM request is in flight: the call sees the
-    // aborted signal and rejects, exactly as the AI SDK does on abort.
     const generateTextWithTools = mock(async ({ abortSignal }: { abortSignal?: AbortSignal }) => {
       controller.abort("user_abort")
       if (abortSignal?.aborted) {
@@ -509,6 +502,7 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_1", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -535,6 +529,7 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -551,9 +546,6 @@ describe("AgentRuntime runAbortSignal (graceful session Stop)", () => {
 })
 
 describe("AgentRuntime mid-turn reconsideration", () => {
-  // Regression for the Ariadne/Pierre production failure: a mention question was
-  // drafted correctly, an unrelated interjection landed mid-turn, and the model —
-  // believing its draft had already been sent — replied only to the interjection.
   const interjection = {
     sequence: BigInt(4265),
     messageId: "msg_banter",
@@ -606,6 +598,7 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     const sendMessage = mock(async () => ({ messageId: "msg_reply", operation: "created" as const }))
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -625,15 +618,12 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     const result = await runtime.run()
 
     expect(generateTextWithTools).toHaveBeenCalledTimes(2)
-    // Injected interjection carries the same author surface as turn-start history.
     const secondCall = prompts[1]!
     const injected = secondCall.find((m) => typeof m.content === "string" && m.content.includes("msg_banter"))
     expect(injected).toMatchObject({
       role: "user",
       content: `[msg:msg_banter author:usr_pierre] [@Pierre Boberg] Now you know how to fix sessions ;)`,
     })
-    // The reconsideration prompt must not imply the draft was delivered, and must
-    // keep the original request as the thing to answer.
     const runtimePrompt = secondCall.at(-1)!
     expect(runtimePrompt.role).toBe("user")
     expect(runtimePrompt.content).toContain("NOT sent")
@@ -649,9 +639,6 @@ describe("AgentRuntime mid-turn reconsideration", () => {
 })
 
 describe("AgentRuntime prompt-cache wiring", () => {
-  // The `applyCacheBreakpoints` unit tests would all still pass if the runtime
-  // stopped forwarding the halves, so assert the seam this file owns: what the
-  // loop actually hands the AI wrapper.
   it("forwards both prompt halves and opts into cache breakpoints", async () => {
     const calls: Array<{ system?: string; volatileSystem?: string; cachePrefix?: boolean }> = []
     const generateTextWithTools = mock(async (opts: any) => {
@@ -664,6 +651,7 @@ describe("AgentRuntime prompt-cache wiring", () => {
     })
 
     const runtime = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       ai: { generateTextWithTools } as any,
       model: {} as any,
@@ -715,6 +703,7 @@ describe("AgentRuntime untrusted tool output", () => {
     }
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -767,6 +756,7 @@ describe("AgentRuntime spend denial", () => {
     }
 
     const run = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -806,6 +796,7 @@ describe("AgentRuntime opening calls", () => {
     const commits: Array<{ content: string; sources: SourceItem[] }> = []
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -869,6 +860,7 @@ describe("AgentRuntime tool concurrency", () => {
     }
 
     await new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: { generateTextWithTools } as any,
@@ -928,6 +920,7 @@ describe("AgentRuntime tool concurrency", () => {
     }))
 
     const run = new AgentRuntime({
+      telemetry: { functionId: "test" },
       costContext: TEST_COST_CONTEXT,
       modelString: TEST_MODEL_STRING,
       ai: {

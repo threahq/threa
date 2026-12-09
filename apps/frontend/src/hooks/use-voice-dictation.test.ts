@@ -1,6 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, it, expect, vi } from "vitest"
-import type { JSONContent, VoiceStartAck } from "@threahq/types"
+import {
+  VOICE_POLISH_FINAL_DEADLINE_MS,
+  VOICE_PROVIDER_FLUSH_WAIT_MS,
+  type JSONContent,
+  type VoiceStartAck,
+} from "@threahq/types"
 import {
   friendlyTranscriptionError,
   shouldWarnNoAudio,
@@ -15,8 +20,11 @@ class FakeSocket {
   stopCallbacks: Array<() => void> = []
   stopPayloads: unknown[] = []
   disconnected = false
-  private timeoutMs: number | null = null
-  constructor(private readonly ack: VoiceStartAck) {}
+  timeoutMs: number | null = null
+  constructor(
+    private readonly ack: VoiceStartAck,
+    readonly url: string
+  ) {}
   on(event: string, callback: (...args: unknown[]) => void) {
     this.handlers.set(event, callback)
     return this
@@ -103,8 +111,8 @@ function hookHarness(acks: VoiceStartAck[], callbacks: Partial<Parameters<typeof
   let session = 0
   const abortSession = vi.fn(async () => {})
   const dependencies = {
-    createSocket: (() => {
-      const socket = new FakeSocket(acks[sockets.length])
+    createSocket: ((url: string) => {
+      const socket = new FakeSocket(acks[sockets.length], url)
       sockets.push(socket)
       return socket
     }) as never,
@@ -522,12 +530,173 @@ describe("useVoiceDictation lifecycle", () => {
       { operationId: "operation_1", status: "applied" },
     ])
   })
+
+  it("should put /voice in the path before the region query when wsUrl carries ?region", async () => {
+    localStorage.setItem(
+      "threa-ws-config:ws_1",
+      JSON.stringify({ region: "test", wsUrl: "https://voice.test/?region=eu-north" })
+    )
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }])
+    act(() => harness.result.current.start())
+    await waitFor(() => expect(harness.result.current.state).toBe("recording"))
+    expect(harness.sockets.map((socket) => socket.url)).toEqual(["https://voice.test/voice?region=eu-north"])
+  })
+
+  it("should hold a format stop open past the backend flush barrier and final polish deadline", async () => {
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }])
+    act(() => harness.result.current.start())
+    await waitFor(() => expect(harness.result.current.state).toBe("recording"))
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    try {
+      act(() => harness.result.current.stop())
+      expect(harness.sockets[0].timeoutMs).toBeGreaterThan(
+        VOICE_PROVIDER_FLUSH_WAIT_MS + VOICE_POLISH_FINAL_DEADLINE_MS
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    [
+      "stop()",
+      (harness: ReturnType<typeof hookHarness>) => {
+        harness.result.current.stop()
+        harness.sockets[0].stopCallbacks[0]()
+      },
+    ],
+    [
+      "the tab hiding",
+      () => {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+    ],
+  ])("should commit the visible interim when the take ends by %s", async (_, endTake) => {
+    const inserted = vi.fn(() => true)
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }], { onPolishedChunkInserted: inserted })
+    act(() => harness.result.current.start())
+    await waitFor(() => expect(harness.result.current.state).toBe("recording"))
+    act(() =>
+      harness.sockets[0].fire("voice:transcript:delta", {
+        voiceSessionId: "voicesess_1",
+        revision: 1,
+        text: "the tail words",
+        isFinal: false,
+      })
+    )
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    try {
+      act(() => endTake(harness))
+      expect({ inserted: inserted.mock.calls, state: harness.result.current.state }).toEqual({
+        inserted: [[{ chunkId: "local_recovery_1", contentJson: paragraph("the tail words") }]],
+        state: "idle",
+      })
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it("should create and resume a native-rate AudioContext before any await, auto-resume on suspend, and request raw getUserMedia audio", async () => {
+    const contexts: RecordingAudioContext[] = []
+    class RecordingAudioContext extends FakeAudioContext {
+      readonly args: unknown[]
+      resumes = 0
+      constructor(...args: unknown[]) {
+        super()
+        this.args = args
+        contexts.push(this)
+      }
+      resume = async () => {
+        this.resumes++
+      }
+    }
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: RecordingAudioContext })
+    const getUserMedia = vi.fn(async (_constraints: MediaStreamConstraints) => stream)
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } })
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }])
+    let releaseSession!: () => void
+    const sessionGate = new Promise<void>((resolve) => (releaseSession = resolve))
+    const createSession = harness.dependencies.createSession.getMockImplementation()!
+    harness.dependencies.createSession.mockImplementationOnce(async () => {
+      await sessionGate
+      return createSession()
+    })
+
+    act(() => harness.result.current.start())
+    const beforeAnyAwait = contexts.map((context) => ({ args: context.args, resumes: context.resumes }))
+    contexts[0].state = "suspended"
+    contexts[0].onstatechange?.()
+    const resumesAfterSuspend = contexts[0].resumes
+    releaseSession()
+    await waitFor(() => expect(harness.result.current.state).toBe("recording"))
+
+    expect({ beforeAnyAwait, resumesAfterSuspend, getUserMedia: getUserMedia.mock.calls }).toEqual({
+      beforeAnyAwait: [{ args: [], resumes: 1 }],
+      resumesAfterSuspend: 2,
+      getUserMedia: [
+        [{ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }],
+      ],
+    })
+  })
+
+  it("should abort the session without opening the mic when stop lands before createSession resolves", async () => {
+    const getUserMedia = vi.fn(async () => stream)
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } })
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }])
+    let releaseSession!: () => void
+    const sessionGate = new Promise<void>((resolve) => (releaseSession = resolve))
+    const createSession = harness.dependencies.createSession.getMockImplementation()!
+    harness.dependencies.createSession.mockImplementationOnce(async () => {
+      await sessionGate
+      return createSession()
+    })
+
+    act(() => harness.result.current.start())
+    act(() => harness.result.current.stop())
+    releaseSession()
+
+    await waitFor(() => expect(harness.abortSession).toHaveBeenCalledWith("ws_1", "voicesess_1"))
+    expect({
+      micRequests: getUserMedia.mock.calls.length,
+      sockets: harness.sockets.length,
+      state: harness.result.current.state,
+    }).toEqual({ micRequests: 0, sockets: 0, state: "idle" })
+  })
+
+  it("should stop the mic tracks and abort the session when stop lands before getUserMedia resolves", async () => {
+    const stopTrack = vi.fn()
+    const gatedStream = {
+      getAudioTracks: () => [{ label: "Test mic", onmute: null, onunmute: null }],
+      getTracks: () => [{ stop: stopTrack }],
+    }
+    let releaseMic!: () => void
+    const micGate = new Promise<void>((resolve) => (releaseMic = resolve))
+    const getUserMedia = vi.fn(async () => {
+      await micGate
+      return gatedStream
+    })
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } })
+    const harness = hookHarness([{ ok: true, protocolVersion: 4 }])
+
+    act(() => harness.result.current.start())
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled())
+    act(() => harness.result.current.stop())
+    releaseMic()
+
+    await waitFor(() => expect(harness.abortSession).toHaveBeenCalledWith("ws_1", "voicesess_1"))
+    expect({
+      trackStops: stopTrack.mock.calls.length,
+      sockets: harness.sockets.length,
+      state: harness.result.current.state,
+    }).toEqual({ trackStops: 1, sockets: 0, state: "idle" })
+  })
 })
 
 describe("friendlyTranscriptionError", () => {
   it("never echoes a raw provider string — unknown/leaky codes fall back to generic copy", () => {
     expect(friendlyTranscriptionError(undefined)).toBe("Dictation hit a problem")
-    // Even if a raw provider message arrives in `code`, we don't surface it.
     expect(friendlyTranscriptionError("ElevenLabs realtime closed (code 1000)")).toBe("Dictation hit a problem")
   })
 })
@@ -547,10 +716,6 @@ describe("shouldWarnNoAudio — initial silence branch (peak still below floor)"
 
 describe("shouldWarnNoAudio — lost-signal branch (peak above floor, was working)", () => {
   it("flags inputs that produced audio briefly and then went dead — the actual headphone-dropout case", () => {
-    // The reported bug: a single "yes" came through (peak crossed threshold),
-    // then headphones dropped HFP and the analyser went back to zeros. The
-    // initial-silence check above already passed, so we need the silence-since-last-signal
-    // check to catch the drop.
     expect(shouldWarnNoAudio({ elapsedMs: 10_000, silenceMs: NO_AUDIO_SILENCE_WAIT_MS, peakLevel: 0.4 })).toBe(true)
     expect(shouldWarnNoAudio({ elapsedMs: 12_000, silenceMs: 7_000, peakLevel: 0.4 })).toBe(true)
   })

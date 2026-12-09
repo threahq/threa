@@ -23,7 +23,6 @@ describe("host user copies in a partner workspace", () => {
     await pool.end()
   })
 
-  /** A partner workspace with a local owner, a local member, and a copy of a host user. */
   async function seed() {
     const wsId = workspaceId()
     const ownerWorkosUserId = userId()
@@ -34,7 +33,6 @@ describe("host user copies in a partner workspace", () => {
       createdBy: ownerWorkosUserId,
     })
     const owner = await addTestMember(pool, wsId, ownerWorkosUserId, "owner")
-    // Mention resolution matches slugs lowercased, as real slugs are.
     const slugSuffix = wsId.toLowerCase()
     const added = await addTestMember(pool, wsId, userId())
     const member = (await UserRepository.update(pool, wsId, added.id, { slug: `mia-${slugSuffix}` }))!

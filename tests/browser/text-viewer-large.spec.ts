@@ -1,13 +1,6 @@
 import { test, expect } from "@playwright/test"
 import { createChannel, loginAndCreateWorkspace } from "./helpers"
 
-/**
- * A large text file mounts only the rows near the screen. virtua lays nothing
- * out under jsdom, so what the windowing has to keep (the end of the file
- * reachable, a wide line reachable sideways from anywhere) needs a real
- * scroller.
- */
-
 test.describe.configure({ timeout: 120_000 })
 
 const LINE_COUNT = 30_000
@@ -41,7 +34,6 @@ test("a large text file opens a screen at a time, with its end and its widest li
   await send.click()
   await posted
 
-  // The file tile, whose name starts with the filename: not the composer's "Remove server.log".
   await page.getByRole("button", { name: /^server\.log/ }).click({ timeout: 30_000 })
   const viewer = page.locator("[data-gallery-text-viewer]")
   await expect(viewer.getByText("row 0 synthetic", { exact: false })).toBeVisible({ timeout: 30_000 })
@@ -54,12 +46,10 @@ test("a large text file opens a screen at a time, with its end and its widest li
   await viewer.evaluate((el) => el.scrollTo(0, el.scrollHeight))
   await expect(viewer.getByText(`row ${LINE_COUNT - 1} synthetic`, { exact: false })).toBeVisible()
 
-  // The widest line is far off screen from both ends, and the sideways range already has room for it.
   await viewer.evaluate(
     (el, at) => el.scrollTo(el.scrollWidth, el.scrollHeight * at - el.clientHeight / 2),
     WIDE_LINE / LINE_COUNT
   )
-  // The row's own box is one panel wide and its text overflows it, so what has to be on screen is the text.
   await expect
     .poll(() =>
       viewer.evaluate((el, marker) => {

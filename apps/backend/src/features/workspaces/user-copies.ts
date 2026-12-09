@@ -4,13 +4,6 @@ import type { BridgeUser } from "@threahq/types"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository, type User } from "./user-repository"
 
-/**
- * Keeps a copy here of each host user a shared channel's changes name, under
- * the host's id and current name, so the partner renders who wrote and
- * reacted. A copy's slug is qualified by the host workspace's name when it is
- * first written and never moves after, so mentions of it stay put. Returns
- * the copies it inserted, which have no avatar yet.
- */
 export async function syncUserCopies(
   client: Querier,
   params: { workspaceId: string; originWorkspaceId: string; originWorkspaceName: string; users: BridgeUser[] }

@@ -20,7 +20,6 @@ function useConfig(config: SidebarConfig) {
   })
 }
 
-/** Render dialog content inline so the radix portal/open-state doesn't gate assertions. */
 function Passthrough({ children }: { children?: React.ReactNode }) {
   return <div>{children}</div>
 }

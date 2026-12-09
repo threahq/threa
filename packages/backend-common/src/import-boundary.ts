@@ -2,21 +2,19 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { builtinModules } from "node:module"
 import { basename, dirname, join, relative, resolve, sep } from "node:path"
 
-/** A package whose `src` may import only its own files, node and bun builtins, and `allowedPackages`. */
 export interface ImportBoundary {
   packageRoot: string
   allowedPackages: readonly string[]
 }
 
 const BUILTINS = new Set(builtinModules)
-// Matched against code with comments removed and prose literals emptied (see `withoutProse`), and statement-shaped,
-// so a sentence never reads as an import. Type-only imports count: Bun's own import scanner drops them.
 const SPECIFIERS = [
   /(?:^|;)\s*(?:import|export)\s+[\w\s{},*$]*?\bfrom\s*["']([^"'\s]+)["']/gm,
   /(?:^|;)\s*import\s*["']([^"'\s]+)["']/gm,
   /\b(?:import|require)\s*\(\s*["'`]([^"'`\s]+)["'`]\s*\)/g,
 ]
 const REGEX_FOLLOWS = new Set(["", ..."(,=:[!&|?{};+-*%<>~^"])
+// oxlint-disable-next-line threa/no-natural-language-regex -- JavaScript keywords that can precede a regex literal, not prose
 const REGEX_FOLLOWS_KEYWORD = /\b(?:return|typeof|case|do|else|in|of|void|yield|await)$/
 
 function regexMayStartAfter(code: string): boolean {
@@ -25,10 +23,6 @@ function regexMayStartAfter(code: string): boolean {
   return REGEX_FOLLOWS.has(code.charAt(end - 1)) || REGEX_FOLLOWS_KEYWORD.test(code.slice(Math.max(0, end - 12), end))
 }
 
-/**
- * The source with comments removed and every string, template or regex literal that holds whitespace or a
- * substitution emptied. A module specifier never holds whitespace; prose always does.
- */
 function withoutProse(source: string): string {
   let i = 0
 
@@ -133,7 +127,6 @@ export function importViolation(boundary: ImportBoundary, file: string, specifie
   return allowed ? null : "is not an allowed dependency"
 }
 
-/** Every import in the package's `src` that crosses the boundary, as `file: "specifier" reason`. */
 export function importBoundaryViolations(boundary: ImportBoundary): string[] {
   return collectSourceFiles(join(boundary.packageRoot, "src")).flatMap((file) =>
     importSpecifiers(readFileSync(file, "utf8")).flatMap((specifier) => {

@@ -6,7 +6,6 @@ import { renderMentions, processChildrenForMentions } from "./mention-renderer"
 import { ChannelLinkProvider } from "./channel-link-context"
 import { commandChipStyle, commandFlagChipStyle, commandValueStyle } from "./chip-styles"
 
-// No-op emoji lookup for mention tests (not testing emoji rendering here)
 const noEmoji = () => null
 
 describe("mention-renderer", () => {
@@ -52,7 +51,6 @@ describe("mention-renderer", () => {
     it("should not parse email addresses as mentions", () => {
       const result = renderMentions("Contact test@example.com", noEmoji)
 
-      // Email addresses should NOT extract mentions (@ preceded by alphanumeric)
       expect(result).toHaveLength(1)
       expect(result[0]).toBe("Contact test@example.com")
     })

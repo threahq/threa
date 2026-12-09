@@ -66,17 +66,14 @@ describe("AttachmentList gallery under a data router (createBrowserRouter machin
     const user = userEvent.setup()
     const router = renderWithDataRouter()
 
-    // Open the 3rd image.
     await user.click(await screen.findByRole("button", { name: /photo3\.png/i }))
     await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument())
 
-    // Close it — closeMedia pops history (navigate(-1)).
     const closeButtons = screen.getAllByRole("button", { name: /close/i })
     await user.click(closeButtons[0])
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(router.state.location.search).toBe("")
 
-    // Re-open a different image — must land on it, not the first.
     await user.click(await screen.findByRole("button", { name: /photo2\.png/i }))
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument())
     expect(screen.getByText("2 / 3")).toBeInTheDocument()

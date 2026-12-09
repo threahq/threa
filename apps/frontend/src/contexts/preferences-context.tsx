@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useCallback, useMemo, type ReactNode } from "react"
-import { useQueryClient, useMutation } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { preferencesApi } from "@/api"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -16,17 +17,6 @@ import type {
 
 const APPEARANCE_STORAGE_KEY = "threa-appearance"
 
-/**
- * Caches appearance-related preferences to localStorage for early application
- * before React mounts. See index.html inline script.
- *
- * Writes the account-scoped key (authoritative per account) AND the global
- * key: the render-blocking inline script in index.html runs before any
- * account is known, so it can only read the un-namespaced key. The global
- * copy is therefore a one-frame pre-auth fallback (it may briefly show the
- * prior account's theme); this provider re-applies the correct per-account
- * appearance on mount.
- */
 function cacheAppearanceToLocalStorage(prefs: UserPreferences, accountId: string | null) {
   const appearance = {
     theme: prefs.theme,
@@ -44,7 +34,6 @@ function cacheAppearanceToLocalStorage(prefs: UserPreferences, accountId: string
 }
 
 interface SaveOptions {
-  /** The caller shows a failure beside the field, so no toast repeats it. */
   errorShownInPlace?: boolean
 }
 
@@ -57,8 +46,6 @@ interface PreferencesContextValue {
     value: UpdateUserPreferencesInput[K],
     options?: SaveOptions
   ) => Promise<void>
-  /** Write several keys in one request — use when two fields must move together
-   *  (e.g. setting the board home lens must also clear `boardDefaultViewId`). */
   updatePreferences: (input: UpdateUserPreferencesInput) => Promise<void>
   updateAccessibility: (updates: Partial<AccessibilityPreferences>) => Promise<void>
   updateKeyboardShortcut: (actionId: string, keyBinding: string) => Promise<void>
@@ -76,7 +63,6 @@ interface PreferencesProviderProps {
 export function PreferencesProvider({ workspaceId, children }: PreferencesProviderProps) {
   const queryClient = useQueryClient()
 
-  // Read preferences from IDB via useLiveQuery — reactive and offline-capable
   const idbPrefs = useWorkspaceUserPreferences(workspaceId)
   const preferences = (idbPrefs as UserPreferences | undefined) ?? null
 
@@ -87,14 +73,12 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
 
   const accountId = useAccountScopeOptional()?.activeWorkosUserId ?? null
 
-  // Apply preferences to DOM and cache for early application on next load
   useEffect(() => {
     if (!preferences) return
     applyPreferencesToDOM(preferences)
     cacheAppearanceToLocalStorage(preferences, accountId)
   }, [preferences, accountId])
 
-  // Listen for system theme changes when in "system" mode
   useEffect(() => {
     if (!preferences || preferences.theme !== "system") return
 
@@ -107,23 +91,22 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
     return () => mediaQuery.removeEventListener("change", handleChange)
   }, [preferences])
 
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: (input: UpdateUserPreferencesInput) => preferencesApi.update(workspaceId, input),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
 
+      // eslint-disable-next-line threa/bootstrap-cache-read -- rollback snapshot of the entry this mutation patches
       const previousBootstrap = queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId))
 
       if (previousBootstrap?.userPreferences) {
         const newPreferences: UserPreferences = {
           ...previousBootstrap.userPreferences,
           ...input,
-          // Handle partial accessibility updates
           accessibility:
             input.accessibility !== undefined
               ? { ...previousBootstrap.userPreferences.accessibility, ...input.accessibility }
               : previousBootstrap.userPreferences.accessibility,
-          // Keyboard shortcuts: callers provide the complete desired state, so replace entirely
           keyboardShortcuts:
             input.keyboardShortcuts !== undefined
               ? input.keyboardShortcuts
@@ -136,8 +119,6 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
           userPreferences: newPreferences,
         })
 
-        // Write to IDB immediately so useLiveQuery consumers see the change
-        // without waiting for the socket event round-trip.
         db.userPreferences.put({
           ...newPreferences,
           id: workspaceId,
@@ -149,7 +130,6 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
       return { previousBootstrap }
     },
     onError: (_err, _input, context) => {
-      // Rollback on error — both TanStack and IDB
       if (context?.previousBootstrap) {
         queryClient.setQueryData(workspaceKeys.bootstrap(workspaceId), context.previousBootstrap)
         if (context.previousBootstrap.userPreferences) {
@@ -162,7 +142,7 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
         }
       }
     },
-    onSuccess: (newPreferences) => {
+    showResult: (newPreferences) => {
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
         if (!old) return old
         return { ...old, userPreferences: newPreferences }
@@ -267,20 +247,6 @@ export function usePreferences(): PreferencesContextValue {
   return context
 }
 
-/**
- * Same as `usePreferences`, but returns `null` when no provider is mounted.
- * Used by components that can render in both workspace and standalone
- * contexts (markdown previews, tests) without forcing every caller to
- * bundle the provider.
- */
 export function usePreferencesOptional(): PreferencesContextValue | null {
   return useContext(PreferencesContext)
-}
-
-/**
- * Hook to get the current theme (for components that need to know the resolved theme)
- */
-export function useResolvedTheme(): "light" | "dark" {
-  const { resolvedTheme } = usePreferences()
-  return resolvedTheme
 }

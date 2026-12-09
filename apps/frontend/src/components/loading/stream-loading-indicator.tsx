@@ -8,11 +8,6 @@ interface StreamLoadingIndicatorProps {
   className?: string
 }
 
-/**
- * A subtle loading indicator shown in the stream header when fetching data.
- * Uses a delayed render to avoid flashing for fast loads.
- * Renders as an indeterminate progress bar at the bottom of the header.
- */
 export function StreamLoadingIndicator({ isLoading, className }: StreamLoadingIndicatorProps) {
   const [showIndicator, setShowIndicator] = useState(false)
 

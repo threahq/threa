@@ -6,7 +6,7 @@ export interface StepRecorder {
   recordSteps(invocationId: string, frames: StepFrame[], statusText?: string): Promise<unknown>
 }
 
-/** Buffers one turn's trace frames so a chatty run does not post one steps call per event; posts stay in order. */
+/** Coalesces one turn's trace frames into fewer steps posts, which stay in order. */
 export class StepBatcher {
   private frames: StepFrame[] = []
   /** The chip of the latest frame added; a batch carries the one current when it posts. */
@@ -43,7 +43,6 @@ export class StepBatcher {
     const batch = this.frames
     const { statusText } = this
     this.frames = []
-    // recordSteps chunks to the wire limit and logs its own failures; a recorder that rejects fails only its own batch.
     const posted = this.tail.then(async () => {
       await this.recorder.recordSteps(this.invocationId, batch, statusText)
     })

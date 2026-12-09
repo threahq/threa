@@ -8,7 +8,6 @@ function aborted(): DOMException {
   return new DOMException("The transaction was aborted.", "AbortError")
 }
 
-/** A macrotask that hidden tabs do not throttle, as they do timers. */
 function nextTask(callback: () => void): void {
   const { port1, port2 } = new MessageChannel()
   port1.onmessage = () => {
@@ -18,28 +17,17 @@ function nextTask(callback: () => void): void {
   port2.postMessage(null)
 }
 
-/**
- * Stands in for an IndexedDB transaction whose requests SQLite serves, with
- * the surface Dexie's Transaction uses. Like IndexedDB's auto-commit it
- * completes once no request is pending and a macrotask passes without a new
- * one. The worker admits every one in creation order, as IndexedDB orders
- * overlapping ones, so a readonly one sees no write made after it was created.
- * A readwrite one completes once SQLite acknowledges the commit; an abort
- * rolls back first.
- */
 export class EmulatedTransaction extends EventTarget {
   error: DOMException | null = null
   oncomplete: ((event: Event) => void) | null = null
   onabort: ((event: Event) => void) | null = null
   onerror: ((event: Event) => void) | null = null
-  /** The worker transaction ordering it among the others. */
   readonly id: number
   private pending = 0
   private requests = 0
   private commitRequested = false
   private state: "active" | "finishing" | "complete" | "aborted" = "active"
   private rejectPending: (error: DOMException) => void = () => {}
-  /** Rejects every pending request at abort, as IndexedDB fails them, without waiting for SQLite to answer. */
   private readonly abortedWhilePending = new Promise<never>((_, reject) => (this.rejectPending = reject))
 
   constructor(
@@ -73,7 +61,6 @@ export class EmulatedTransaction extends EventTarget {
     return Promise.race([request, this.abortedWhilePending])
   }
 
-  /** Like IndexedDB's: no new requests, and the commit follows the pending ones without waiting a macrotask. */
   commit(): void {
     if (this.state !== "active") throw inactive()
     this.commitRequested = true

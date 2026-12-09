@@ -2,7 +2,6 @@ import { T3AuthError, type FetchLike } from "./auth"
 import type { T3Access } from "./config"
 
 const PROTOCOL_VERSION = "2025-06-18"
-// A hung connection fails the call instead of stalling its turn forever; T3's slowest answers (a launch) take seconds.
 const REQUEST_TIMEOUT_MS = 60_000
 /** T3 Code releases `bun run compat` passed against; the client refuses any other server. */
 export const TESTED_T3_VERSIONS: readonly string[] = ["0.1.6"]
@@ -30,7 +29,6 @@ export interface ModelSelection {
   options?: ModelOption[]
 }
 
-/** A setting a model offers, like its reasoning effort, with the values it takes. */
 export interface ModelOptionDescriptor {
   id: string
   values?: Array<string | boolean>
@@ -87,7 +85,7 @@ export interface ProviderInfo {
   models: Array<{ id: string; label?: string; options?: ModelOptionDescriptor[] }>
 }
 
-/** The orchestrator tools the connector calls, with the slice of each argument and result it uses. */
+/** Only the slice of each orchestrator tool's arguments and result the connector uses. */
 export interface T3Tools {
   t3_thread_launch: {
     args: {
@@ -234,7 +232,6 @@ export class T3Client {
       message = (await this.rpc("tools/call", { name, arguments: args }, this.sessionId)).message
     } catch (error) {
       if (!(error instanceof SessionLostError)) throw error
-      // A concurrent call may have re-opened the session already.
       if (this.sessionId === error.sessionId) this.sessionId = undefined
       await this.open()
       message = (await this.rpc("tools/call", { name, arguments: args }, this.sessionId)).message

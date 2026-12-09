@@ -3,25 +3,10 @@ import { cn } from "@/lib/utils"
 import { useCallLaunch } from "./call-launch-context"
 import { PreJoinGate } from "./pre-join-gate"
 
-/**
- * The dark "island" surface — the mobile call chrome, pairing with the iOS
- * Dynamic Island. Deliberately dark in BOTH themes (like the OS island) so it
- * never fights light mode. Shared class so the connected drawer's collapsed
- * modes and the joining surface read as one shape (INV-35).
- */
 export const ISLAND_SURFACE = "bg-call-stage text-white shadow-lg ring-1 ring-white/10"
 
-/** Top-centered, non-interactive wrapper; the child re-enables pointer events. */
 const ISLAND_WRAP = "pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center"
 
-/**
- * The mobile joining surface. Renders in the SAME top position as the connected
- * island so joining → connected is one surface morphing in place — no desktop
- * dock at the bottom, no bottom→top jump, no orphan spinner box (the plan's
- * call-open fix). A slim spinner pill while connecting; the permission / join-
- * error taxonomy drops into a top card (the shared {@link PreJoinGate}), still
- * top-anchored, reachable, and cancelable.
- */
 export function MobileCallJoining() {
   const { state, cancel } = useCallLaunch()
   const isError = state.status === "permission_error" || state.status === "join_error"

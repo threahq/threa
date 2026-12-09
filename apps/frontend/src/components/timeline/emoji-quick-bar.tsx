@@ -4,11 +4,8 @@ import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph } from "@/components/workspace-emoji"
 
 interface EmojiQuickBarProps {
-  /** Emojis the current user has already reacted with — shown with ring highlight */
   activeEmojis: EmojiEntry[]
-  /** Emojis other users have reacted with that the current user hasn't — shown without ring */
   othersEmojis?: EmojiEntry[]
-  /** Fresh quick-pick emojis (all message reactions already excluded) */
   quickEmojis: EmojiEntry[]
   onReact: (shortcode: string) => void
   onOpenFullPicker: () => void
@@ -17,7 +14,6 @@ interface EmojiQuickBarProps {
 const btnClass = "flex items-center justify-center w-10 h-10 rounded-full transition-colors text-xl"
 const iconClass = "h-5 w-5"
 
-// Max top-section (mine + others) buttons before collapsing into "+N" overflow
 const MAX_ACTIVE_VISIBLE = 5
 
 export function EmojiQuickBar({
@@ -27,7 +23,6 @@ export function EmojiQuickBar({
   onReact,
   onOpenFullPicker,
 }: EmojiQuickBarProps) {
-  // Mine first, then others — truncate the combined total
   const visibleMine = activeEmojis.slice(0, MAX_ACTIVE_VISIBLE)
   const remainingSlots = MAX_ACTIVE_VISIBLE - visibleMine.length
   const visibleOthers = othersEmojis.slice(0, remainingSlots)

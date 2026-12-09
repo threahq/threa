@@ -71,11 +71,6 @@ export function useTrace(): TraceContextValue {
   return context
 }
 
-/**
- * The trace value as it is when called, with no render subscription: a message
- * row only needs the trace url once its menu opens, and the value changes on
- * every navigation.
- */
 export function useLatestTrace(): () => TraceContextValue {
   const latest = useContext(LatestTraceContext)
   if (!latest) {

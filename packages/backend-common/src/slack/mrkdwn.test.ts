@@ -81,6 +81,7 @@ describe("slackTextToMarkdown", () => {
       "**one**\n*two*\n~~three~~",
     ],
     ["should return an empty string when given an empty string", "", ""],
+    ["should render only the label when given a non-web scheme like <user:usr_x|ada>", "hi <user:usr_x|ada>", "hi ada"],
   ]
 
   for (const [name, input, expected] of cases) {
@@ -298,5 +299,18 @@ describe("slackPayloadToMarkdown rich_text list layout", () => {
         ],
       })
     ).toEqual({ markdown: ["- parent", "    - child", "3. three", "4. four"].join("\n") })
+  })
+
+  test("should clamp list indentation to MAX_LIST_INDENT when given an enormous indent", () => {
+    expect(
+      slackPayloadToMarkdown({
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [{ type: "rich_text_list", style: "bullet", indent: 1_000_000_000, elements: [section("deep")] }],
+          },
+        ],
+      })
+    ).toEqual({ markdown: `${" ".repeat(32)}- deep` })
   })
 })

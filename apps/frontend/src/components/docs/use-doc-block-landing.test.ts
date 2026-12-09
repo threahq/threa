@@ -33,7 +33,6 @@ describe("useDocBlockLanding", () => {
     const editor = createEditor()
     editor.commands.insertContent("first")
     editor.commands.updateAttributes("paragraph", { blockId: "blk_first" })
-    // Past Yjs's capture window, so the next typing is its own undo step.
     vi.advanceTimersByTime(1000)
 
     requestBlockFocus(DOC_ID, "blk_first")

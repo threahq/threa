@@ -22,16 +22,6 @@ export interface HeldPresenceOutcome {
   detail: string
 }
 
-/**
- * Keep every wound-down session reachable, so nobody has to wake an agent to
- * reach its commands: the queued command is what wakes it.
- *
- * The snapshot is the one `suspendAgent` copied onto the row before killing
- * the session. A row without one is skipped and said out loud, never invented
- * (INV-11) — presence assembled from the inventory would advertise a command
- * set harnessd made up. Reporting is change-only: the pass runs every minute,
- * and a line per suspended session per minute buries everything else.
- */
 export function createHeldPresence(deps: HeldPresenceDeps = defaultHeldPresenceDeps()) {
   const reported = new Map<string, string>()
   return async function holdPresenceForSuspended(agents: ManagedAgent[]): Promise<HeldPresenceOutcome[]> {

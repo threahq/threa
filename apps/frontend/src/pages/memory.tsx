@@ -36,7 +36,6 @@ const ALL_MEMO_TYPES = "all-memo-types"
 const ALL_KNOWLEDGE_TYPES = "all-knowledge-types"
 const ALL_SCOPES = "all-scopes"
 
-// Drafts are never user-facing; the explorer browses these three lifecycle states.
 const EXPLORER_STATUSES: { value: MemoStatus; label: string }[] = [
   { value: "active", label: "Active" },
   { value: "archived", label: "Archived" },
@@ -161,9 +160,7 @@ function StreamCombobox({
   )
 }
 
-/** The list's 22rem beside a 400px detail; narrower, the detail stacks under the list. */
 const SIDE_BY_SIDE_MIN_WIDTH = 752
-/** The refresh button and the header's gap before it. */
 const MEMORY_REFRESH_WIDTH = 40
 
 export function MemoryPage() {
@@ -174,8 +171,6 @@ export function MemoryPage() {
   const contentRef = useRef<HTMLDivElement>(null)
   const sideBySide = useElementWidth(contentRef) >= SIDE_BY_SIDE_MIN_WIDTH
 
-  // Local filter state — initialized from URL params once, then app-owned.
-  // URL params are written as a debounced side effect for bookmarkability.
   const [localQuery, setLocalQuery] = useState(() => searchParams.get("q") ?? "")
   const [selectedStreamId, setSelectedStreamId] = useState(() => searchParams.get("stream"))
   const [selectedMemoType, setSelectedMemoType] = useState(() => searchParams.get("memoType") as MemoType | null)
@@ -186,13 +181,10 @@ export function MemoryPage() {
     () => (searchParams.get("status") as MemoStatus | null) ?? "active"
   )
   const [selectedScope, setSelectedScope] = useState<MemoScope | null>(() => {
-    // Validate the URL param so a hand-crafted `?scope=garbage` can't reach the
-    // backend search (which Zod-rejects an unknown scope with a 400).
     const raw = searchParams.get("scope")
     return raw && (MEMO_SCOPES as readonly string[]).includes(raw) ? (raw as MemoScope) : null
   })
 
-  // Debounced query for the API — updates 300ms after the user stops typing
   const [debouncedQuery, setDebouncedQuery] = useState(localQuery)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null)
 
@@ -212,8 +204,6 @@ export function MemoryPage() {
     }
   }, [])
 
-  // Write local filter state to URL params (debounced for query, immediate for filters).
-  // replace: true avoids polluting history.
   function syncToUrl(updates: Record<string, string | null | undefined>) {
     startTransition(() => {
       setSearchParams((prev) => updateParams(prev, updates), { replace: true })
@@ -236,7 +226,6 @@ export function MemoryPage() {
       ...("stream" in updates && { stream: updates.stream }),
       ...("memoType" in updates && { memoType: updates.memoType }),
       ...("knowledgeType" in updates && { knowledgeType: updates.knowledgeType }),
-      // "active" is the default view, so keep it out of the URL.
       ...(updates.status && { status: updates.status === "active" ? null : updates.status }),
       ...("scope" in updates && { scope: updates.scope }),
       memo: null,
@@ -267,8 +256,6 @@ export function MemoryPage() {
   const results = searchResponse.data?.results ?? []
   const memoParam = searchParams.get("memo")
 
-  // On desktop, fall back to the first result so the detail pane isn't empty.
-  // On mobile, only show the drawer when the user explicitly taps a memo.
   const selectedMemoId = memoParam ?? (isMobile ? null : (results[0]?.memo.id ?? null))
   const selectedMemo = useMemoDetail(workspaceId ?? "", selectedMemoId)
   const isRefreshing = searchResponse.isFetching || selectedMemo.isFetching
@@ -301,10 +288,6 @@ export function MemoryPage() {
       ? {
           isMutating,
           onSave: async (fields: MemoUpdateRequest) => {
-            // Pin the acted memo in the URL first (same as archive/unarchive): a
-            // re-embed changes the search ranking, and without an explicit ?memo=
-            // the invalidation-triggered refetch could re-rank the edited memo off
-            // results[0] and swap the detail pane away from what the user just saved.
             syncToUrl({ memo: selectedMemoId })
             try {
               await updateMemo.mutateAsync({ memoId: selectedMemoId, update: fields })
@@ -314,10 +297,6 @@ export function MemoryPage() {
             }
           },
           onArchive: async () => {
-            // Pin the acted memo in the URL first: archiving drops it from the
-            // active list, and without an explicit ?memo= the detail pane would
-            // fall back to results[0] — silently swapping to an unrelated memo
-            // instead of showing the just-archived one flip to its Restore state.
             syncToUrl({ memo: selectedMemoId })
             try {
               await archiveMemo.mutateAsync(selectedMemoId)
@@ -336,8 +315,6 @@ export function MemoryPage() {
           onDelete: async () => {
             try {
               await deleteMemo.mutateAsync(selectedMemoId)
-              // The memo is gone; clear the pinned selection so the pane falls back
-              // to the list instead of 404-fetching the deleted id.
               syncToUrl({ memo: null })
             } catch {
               toast.error("Couldn't delete the memo — try again")
@@ -346,7 +323,6 @@ export function MemoryPage() {
         }
       : undefined
 
-  // Brief confirmation flash when a manual refresh completes
   const [refreshConfirmed, setRefreshConfirmed] = useState(false)
   const manualRefresh = useRef(false)
   useEffect(() => {
@@ -515,14 +491,8 @@ export function MemoryPage() {
         </div>
       </div>
 
-      {/* Content — relative wrapper for the loading bar overlay */}
       <div ref={contentRef} className={cn("relative flex min-h-0 flex-1", sideBySide ? "flex-row" : "flex-col")}>
-        {/* Delayed loading bar — covers the header/content divider */}
         <LoadingBar visible={isRefreshing} />
-        {/* Results list — full width on mobile, fixed sidebar on desktop.
-            `[&>div>div]:!block [&>div>div]:!w-full` overrides Radix ScrollArea's
-            internal `display:table` wrapper so the cards can't be pushed past
-            the column by descendant min-content (matches saved/activity/scheduled). */}
         <ScrollArea
           className={cn(
             "min-w-0 flex-1 border-border/50 [&>div>div]:!block [&>div>div]:!w-full",
@@ -567,15 +537,6 @@ export function MemoryPage() {
           </div>
         </ScrollArea>
 
-        {/* Desktop detail pane. Uses `flex-1 min-h-0 overflow-y-auto` on a
-            plain div rather than Radix ScrollArea: narrower than
-            SIDE_BY_SIDE_MIN_WIDTH the parent is a
-            flex-col with TWO flex-1 siblings (list + detail), and Radix
-            ScrollArea's `h-full` Viewport height chain is brittle when
-            sharing vertical space — the Root relies on `overflow-hidden`
-            implying min-height:0 on flex items, which some flex-col +
-            sibling-ScrollArea combinations don't resolve reliably. Native
-            `overflow-y-auto` + explicit `min-h-0` is unambiguous. */}
         {!isMobile && (
           <div className="min-w-0 flex-1 min-h-0 overflow-y-auto">
             <main className="mx-auto min-w-0 max-w-3xl p-5 sm:p-8">
@@ -598,17 +559,6 @@ export function MemoryPage() {
           }}
         >
           <DrawerContent className="max-h-[85dvh]">
-            {/*
-              Scrollable content inside a Vaul drawer needs an explicit flex
-              scroll container: DrawerContent is a flex-col with max-h, so the
-              child must `flex-1 min-h-0 overflow-y-auto` to claim remaining
-              height and actually scroll. `data-vaul-no-drag` stops Vaul from
-              intercepting touch-drags as close gestures once the user is
-              inside the scrollable body. Radix ScrollArea doesn't fit here
-              because its Root has fixed overflow:hidden and no intrinsic
-              flex sizing — a plain div is the codebase convention (see
-              message-action-drawer.tsx).
-            */}
             <div data-vaul-no-drag className="min-w-0 flex-1 min-h-0 overflow-y-auto p-4 pb-8">
               <MemoDetailContent
                 data={selectedMemoData}

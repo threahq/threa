@@ -29,10 +29,6 @@ describe("activity for user copies", () => {
     return { id, ownerWorkosUserId }
   }
 
-  /**
-   * A partner workspace with one local member and a copy of a host user, who
-   * stays a local member of the host under the same id.
-   */
   async function seed() {
     const host = await insertWorkspace("Host")
     const partner = await insertWorkspace("Partner")

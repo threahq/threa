@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import { createPublicApiAuthMiddleware, requireApiKeyScope, requireSandboxOperation } from "./public-api-auth"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
-import { CURRENT_API_VERSION } from "../features/public-api/versions"
+import { CURRENT_API_VERSION } from "../features/public-api"
 
 function createPoolStub() {
   return {
@@ -138,13 +138,10 @@ describe("createPublicApiAuthMiddleware", () => {
           workspaceId: "ws_1",
           userId: "user_1",
           name: "My Key",
-          // Key was minted while owner was admin; persisted scopes include
-          // admin-only members:write alongside member-tier messages:read.
           scopes: new Set(["messages:read", "members:write"]),
         }),
       },
       pool: { query: async () => ({ rows: [userRow("member")], rowCount: 1 }) } as any,
-      // Owner is now a member — admin-only scopes must fall away on this request.
       ownerPermissions: ["messages:read"],
     })
 

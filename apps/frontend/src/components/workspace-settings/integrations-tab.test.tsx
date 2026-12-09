@@ -121,8 +121,6 @@ describe("IntegrationsTab GitHub installations", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /sync repos/i }))
 
-    // The message stands on its own; a refetch here would resolve back to
-    // Connected and strand it with nothing to clear it.
     await waitFor(() => expect(screen.getByText("Failed to sync GitHub repositories")).toBeInTheDocument())
     expect(getGithub.mock.calls.length).toBe(fetchesBefore)
 

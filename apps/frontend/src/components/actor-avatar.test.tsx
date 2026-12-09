@@ -21,7 +21,6 @@ describe("ActorAvatar persona branch", () => {
 
     const { container } = render(<ActorAvatar actorId="persona_1" actorType="persona" workspaceId="ws_1" />)
 
-    // The persona image is decorative (alt=""), so query the element directly.
     await waitFor(() => {
       const img = container.querySelector("img")
       expect(img).toHaveAttribute("src", "/api/workspaces/ws_1/personas/persona_1/avatar/123.64.webp")

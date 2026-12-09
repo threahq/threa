@@ -17,14 +17,12 @@ const ROSTER: RosterPerson[] = [
   person("usr_john_far", 3),
 ]
 
-/** Per reference key, the probability each listed user gets; candidates absent from a call's criteria are dropped. */
 type Beliefs = Record<string, Record<string, number>>
 
 function createResolver(options: {
   beliefs?: Beliefs
   pinned?: boolean
   throws?: Error
-  /** Calls listing this user fail; the others answer. */
   failsFor?: string
   sparseChoice?: string
 }) {

@@ -12,10 +12,8 @@ const TAB_TYPES: Record<Exclude<DirectoryTab, "all">, StreamType> = {
   threads: StreamTypes.THREAD,
 }
 
-/** Query param narrowing the explorer to the streams rooted in one stream. */
 export const DIRECTORY_ROOT_PARAM = "in"
 
-/** The explorer's Threads tab, narrowed to one stream's threads. */
 export function streamThreadsHref(workspaceId: string, streamId: string): string {
   return `/w/${workspaceId}/streams/threads?${DIRECTORY_ROOT_PARAM}=${encodeURIComponent(streamId)}`
 }
@@ -42,17 +40,9 @@ export interface DirectoryRow<S extends DirectoryStream> {
   stream: S
   name: string
   member: boolean
-  /** A public channel the viewer can open but is not a member of. */
   joinable: boolean
 }
 
-/**
- * The explorer's rows for one tab: every listable stream of the tab's type,
- * in the chosen order (newest activity by default). Asides and anything rooted in one never list, same as
- * the sidebar. Threads carry no member rows (INV-62), so they are never joinable. A thread under an
- * archived stream is sealed with it and never lists as active. `rootStreamId` narrows to the streams rooted
- * in that stream (its threads, at any depth).
- */
 export function buildDirectoryRows<S extends DirectoryStream>({
   streams,
   memberStreamIds,
@@ -104,7 +94,6 @@ export function buildDirectoryRows<S extends DirectoryStream>({
   return rows.sort(byActivity)
 }
 
-/** The busiest rows over the stats window, busiest first; idle streams never qualify. */
 export function pickMostActive<S extends DirectoryStream>(
   rows: readonly DirectoryRow<S>[],
   messageCountOf: (streamId: string) => number,

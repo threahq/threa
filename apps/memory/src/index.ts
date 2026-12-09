@@ -29,8 +29,6 @@ async function shutdown(code: number) {
     timeoutMs: SHUTDOWN_TIMEOUT_MS,
     shutdown: async () => {
       try {
-        // An idle keep-alive connection otherwise holds `close` open indefinitely. Under Bun this also stops the
-        // listener, so `close` reports ERR_SERVER_NOT_RUNNING: the listener is down either way.
         server.closeAllConnections()
         await new Promise<void>((resolve, reject) =>
           server.close((err) =>

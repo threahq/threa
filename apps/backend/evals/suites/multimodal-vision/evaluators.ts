@@ -1,20 +1,7 @@
-/**
- * Evaluators for Multimodal Vision Evaluation
- *
- * Tests whether the agent can see and describe images accurately.
- */
-
 import type { Evaluator, EvalContext, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import { llmJudgeEvaluator } from "../../framework/evaluators/llm-judge"
 import type { MultimodalVisionOutput, MultimodalVisionExpected } from "./types"
 
-// =============================================================================
-// Case-Level Evaluators
-// =============================================================================
-
-/**
- * Evaluates whether the agent responded at all.
- */
 export const respondedEvaluator: Evaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "responded",
   evaluate: (output: MultimodalVisionOutput): EvaluatorResult => {
@@ -29,10 +16,6 @@ export const respondedEvaluator: Evaluator<MultimodalVisionOutput, MultimodalVis
   },
 }
 
-/**
- * Evaluates whether the response contains expected keywords.
- * This verifies the agent actually saw and understood the image.
- */
 export const contentMentionsEvaluator: Evaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "content-mentions",
   evaluate: (output: MultimodalVisionOutput, expected: MultimodalVisionExpected): EvaluatorResult => {
@@ -47,7 +30,7 @@ export const contentMentionsEvaluator: Evaluator<MultimodalVisionOutput, Multimo
     const missing = shouldMention.filter((phrase) => !fullContent.includes(phrase.toLowerCase()))
 
     const score = found.length / shouldMention.length
-    const passed = score >= 0.5 // At least half of expected keywords found
+    const passed = score >= 0.5
 
     return {
       name: "content-mentions",
@@ -58,9 +41,6 @@ export const contentMentionsEvaluator: Evaluator<MultimodalVisionOutput, Multimo
   },
 }
 
-/**
- * Evaluates whether the response avoids hallucinated content.
- */
 export const noHallucinationEvaluator: Evaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "no-hallucination",
   evaluate: (output: MultimodalVisionOutput, expected: MultimodalVisionExpected): EvaluatorResult => {
@@ -85,10 +65,6 @@ export const noHallucinationEvaluator: Evaluator<MultimodalVisionOutput, Multimo
   },
 }
 
-/**
- * LLM-as-judge evaluator for image understanding quality.
- * Verifies the agent genuinely understood the image content.
- */
 export function createImageUnderstandingEvaluator(): Evaluator<MultimodalVisionOutput, MultimodalVisionExpected> {
   const baseJudge = llmJudgeEvaluator<MultimodalVisionOutput, MultimodalVisionExpected>({
     name: "image-understanding",
@@ -117,13 +93,6 @@ export function createImageUnderstandingEvaluator(): Evaluator<MultimodalVisionO
   }
 }
 
-// =============================================================================
-// Run-Level Evaluators
-// =============================================================================
-
-/**
- * Overall vision accuracy across all cases.
- */
 export const visionAccuracyEvaluator: RunEvaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "vision-accuracy",
   evaluate: (results: CaseResult<MultimodalVisionOutput, MultimodalVisionExpected>[]) => {
@@ -132,7 +101,6 @@ export const visionAccuracyEvaluator: RunEvaluator<MultimodalVisionOutput, Multi
       return { name: "vision-accuracy", score: 0, passed: false, details: "No valid results" }
     }
 
-    // Count cases where all evaluations passed
     const allPassed = validResults.filter((r) => r.evaluations.every((e) => e.passed)).length
     const accuracy = allPassed / validResults.length
 
@@ -145,9 +113,6 @@ export const visionAccuracyEvaluator: RunEvaluator<MultimodalVisionOutput, Multi
   },
 }
 
-/**
- * Average image understanding score.
- */
 export const averageUnderstandingEvaluator: RunEvaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "average-understanding",
   evaluate: (results: CaseResult<MultimodalVisionOutput, MultimodalVisionExpected>[]) => {
@@ -172,9 +137,6 @@ export const averageUnderstandingEvaluator: RunEvaluator<MultimodalVisionOutput,
   },
 }
 
-/**
- * Hallucination rate across all cases.
- */
 export const hallucinationRateEvaluator: RunEvaluator<MultimodalVisionOutput, MultimodalVisionExpected> = {
   name: "hallucination-rate",
   evaluate: (results: CaseResult<MultimodalVisionOutput, MultimodalVisionExpected>[]) => {
@@ -193,7 +155,7 @@ export const hallucinationRateEvaluator: RunEvaluator<MultimodalVisionOutput, Mu
     return {
       name: "hallucination-rate",
       score,
-      passed: score >= 0.9, // 90% should not hallucinate
+      passed: score >= 0.9,
       details: `${passedCount}/${hallucinationResults.length} cases passed hallucination check (${(score * 100).toFixed(1)}%)`,
     }
   },

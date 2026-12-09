@@ -7,14 +7,9 @@ import type { SavedMessagesService } from "./service"
 const TITLE_MAX_LENGTH = 300
 const NOTE_MAX_LENGTH = 4000
 
-// Create is either a message save (messageId) or a standalone to-do (title).
-// Notes are only accepted with a title — message saves start without one and
-// gain it via PATCH, so the upsert's conflict path never has to merge notes.
 const saveSchema = z
   .object({
     messageId: z.string().min(1).optional(),
-    // Conversation origin — a display hint the server re-validates; only
-    // meaningful for a message save, never a standalone to-do.
     conversationId: z.string().min(1).optional(),
     title: z.string().trim().min(1).max(TITLE_MAX_LENGTH).optional(),
     note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional(),
@@ -30,11 +25,6 @@ const saveSchema = z
     message: "'conversationId' is only allowed together with 'messageId'",
   })
 
-// Status, remindAt, and content (title/note) must be changed in separate
-// requests so each mutation is one transaction and one socket event. A single
-// PATCH that combined groups would emit two outbox events and leave an
-// observable intermediate state between them. Title and note are one group:
-// the edit dialog saves them together as a single content change.
 const updateSchema = z
   .object({
     status: z.enum(SAVED_STATUSES).optional(),
@@ -73,7 +63,6 @@ export function createSavedMessagesHandlers({ savedMessagesService }: Dependenci
 
       const remindAt = parsed.data.remindAt ? new Date(parsed.data.remindAt) : null
 
-      // Schema guarantees exactly one of messageId or title is present.
       const saved = parsed.data.messageId
         ? await savedMessagesService.save({
             workspaceId,
@@ -123,7 +112,6 @@ export function createSavedMessagesHandlers({ savedMessagesService }: Dependenci
         throw new HttpError("Invalid update request", { status: 400, code: "VALIDATION_ERROR" })
       }
 
-      // Schema guarantees exactly one mutation group is present.
       let saved
       if (parsed.data.remindAt !== undefined) {
         saved = await savedMessagesService.updateReminder({
@@ -145,7 +133,6 @@ export function createSavedMessagesHandlers({ savedMessagesService }: Dependenci
           userId,
           savedId,
           title: parsed.data.title,
-          // Trimmed-empty notes clear like null — "  " is not a note.
           note: parsed.data.note === "" ? null : parsed.data.note,
         })
       }

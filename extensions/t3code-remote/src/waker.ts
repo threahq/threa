@@ -10,10 +10,7 @@ export interface WakerOptions {
   log: (message: string) => void
 }
 
-/**
- * Starts hibernating connector units again. It holds no session and no T3 client: one supervisor socket hears every
- * restore and every message for the bot's sessions, and starting a unit that is already up is a no-op.
- */
+/** Starts hibernating connector units again from one supervisor socket; starting a unit that is already up is a no-op. */
 export function createWaker(options: WakerOptions) {
   const startUnit = (record: HibernationRecord, why: string) => {
     options.log(`${why}; starting ${record.unit}`)
@@ -47,7 +44,6 @@ export function createWaker(options: WakerOptions) {
 }
 
 const WAKE_RECONNECT_MS = 60_000
-/** A restore pushed while its connector was still winding down, before its record existed, wakes nothing. */
 const WAKE_SWEEP_MS = 10 * 60_000
 
 /** `threa-t3code wake`: the one resident process while connectors hibernate, starting each again when it is wanted. */
@@ -78,7 +74,6 @@ export function createWakeService(config: T3RemoteConfig, deps: { log: (message:
   return {
     start(): void {
       log(`waking hibernating connectors (${hibernation.list().length} now) from ${dir}`)
-      // A refused or failed connect drops the socket; connecting again is a no-op while one is up.
       timers = [
         setInterval(() => void transport.connect(), WAKE_RECONNECT_MS),
         setInterval(() => void waker.sweep(), WAKE_SWEEP_MS),

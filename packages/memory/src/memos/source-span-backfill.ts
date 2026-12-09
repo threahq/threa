@@ -4,7 +4,6 @@ const MEMO_SOURCE_SPAN_BACKFILL_NAME = "memo-source-span"
 
 type MemoSourceSpanChunk = { ids: string[] }
 
-/** Memos written before the span columns existed. */
 export async function plan(ctx: BackfillContext, workspaceId: string): Promise<MemoSourceSpanChunk[]> {
   const result = await ctx.pool.query<{ id: string }>(composeSql`
     SELECT id FROM memos WHERE workspace_id = ${workspaceId} AND latest_source_at IS NULL ORDER BY id
@@ -12,11 +11,6 @@ export async function plan(ctx: BackfillContext, workspaceId: string): Promise<M
   return chunkIds(result.rows.map((row) => row.id)).map((ids) => ({ ids }))
 }
 
-/**
- * Fills each memo's span from its sources' post times, as `MemoRepository.insert`
- * does. A memo none of whose sources resolve stays null, and a row filled in the
- * meantime is left alone, so a redelivered chunk changes nothing.
- */
 export async function processChunk(
   ctx: BackfillContext,
   workspaceId: string,

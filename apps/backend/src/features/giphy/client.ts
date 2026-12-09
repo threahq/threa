@@ -1,7 +1,6 @@
 import type { GiphyGif } from "@threahq/types"
 import { GIPHY_API_BASE, GIPHY_FETCH_TIMEOUT_MS, GIPHY_PAGE_SIZE, GIPHY_RATING } from "./config"
 
-/** The shape we care about from a Giphy GIF object's `images` map. */
 interface GiphyRendition {
   url?: string
   width?: string
@@ -21,7 +20,6 @@ interface GiphyListResponse {
 
 export interface GiphyPage {
   items: GiphyGif[]
-  /** Offset for the next page, or null when there are no more results. */
   nextOffset: number | null
 }
 
@@ -35,11 +33,6 @@ export class GiphyApiError extends Error {
   }
 }
 
-/**
- * Thin wrapper over the Giphy REST API. Holds the API key, parses the subset of
- * each response we need, and maps GIFs to the {@link GiphyGif} wire shape. `fetch`
- * is injectable so tests can drive it without network access.
- */
 export class GiphyClient {
   constructor(
     private readonly apiKey: string,

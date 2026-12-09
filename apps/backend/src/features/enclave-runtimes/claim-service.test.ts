@@ -18,11 +18,26 @@ import type { UserPreferencesService } from "../user-preferences"
 import {
   ENCLAVE_CLAIM_MAX_ATTEMPTS,
   ENCLAVE_CLAIM_TTL_SECONDS,
+  ENCLAVE_PENDING_PARK_AFTER_MS,
   EnclaveInvocationsRepository,
   type EnclaveInvocation,
 } from "./invocations-repository"
 import { RewrapNotificationsRepository } from "../e2e-streams"
-import { EnclaveClaimService, enqueueEnclaveInvocation } from "./claim-service"
+import {
+  ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+  ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+  ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+  AgentSessionStatuses,
+} from "@threahq/types"
+import {
+  EnclaveClaimService,
+  enqueueEnclaveInvocation,
+  MAX_INLINE_ATTACHMENT_COUNT,
+  REWRAP_WEBPUSH_GRACE_MS,
+  REWRAP_WEBPUSH_REEMIT_MS,
+  STALE_RUNNING_HEARTBEAT_MS,
+} from "./claim-service"
+import { ENCLAVE_CLAIM_LONG_POLL_MAX_MS } from "./handlers"
 import { ENCLAVE_INVOCATION_CHANNEL } from "./claim-nudge"
 
 const pool = {} as Pool
@@ -77,7 +92,6 @@ afterEach(() => mock.restore())
 const FAKE_STORAGE = { getObject: async () => Buffer.from("") } as unknown as StorageProvider
 const FAKE_PREFERENCES = { getPreferences: async () => ({}) } as unknown as UserPreferencesService
 
-/** Stub everything up to the session insert; returns the sentinel tx withTransaction runs on plus the claim-lifecycle spies. */
 function arrangeClaim(invocation: EnclaveInvocation = INVOCATION) {
   const findNextClaimable = spyOn(EnclaveInvocationsRepository, "findNextClaimable")
     .mockResolvedValueOnce(invocation)
@@ -134,10 +148,6 @@ describe("EnclaveClaimService.claimTurn", () => {
     const assignment = await service().claimTurn("eik_live")
 
     expect(assignment).not.toBeNull()
-    // All three writes ran on the same transaction client — a crash between
-    // them can't leave a RUNNING session with no started event (invisible to
-    // the stream view yet blocking the one-running guard) or an unaddressable
-    // claim the session callbacks can't flip.
     expect(insertSession.mock.calls[0]![0]).toBe(tx)
     expect(insertEvent.mock.calls[0]![0]).toBe(tx)
     expect(attach.mock.calls[0]![0]).toBe(tx)
@@ -167,26 +177,18 @@ describe("EnclaveClaimService.claimTurn", () => {
       callbackTokenHash: string
       replyKeyGeneration: number
     }
-    // The cleartext secret travels to exactly one place — inside the claim
-    // response to the winning instance — so echoing it proves the caller is
-    // that runner. The row stores only the digest: a DB read can't
-    // impersonate the runner.
     expect(typeof assignment!.callbackToken).toBe("string")
     expect(assignment!.callbackToken!.length).toBeGreaterThan(0)
     expect(inserted.callbackTokenHash).toBe(hashCallbackToken(assignment!.callbackToken!))
     expect(inserted.serverId).toBe("eik_live")
-    // The row records the generation the assignment prescribes, so a callback
-    // sealed under any other generation is rejected instead of persisted.
     expect(inserted.replyKeyGeneration).toBe(assignment!.reply.keyGeneration)
   })
 
   it("resolves the SSK + wraps from the invocation's root for a thread trigger (reply still lands in the thread)", async () => {
     arrangeClaim({ ...INVOCATION, rootStreamId: "stream_root" })
-    // The trigger lives in a THREAD whose root is stream_root; the thread shares
-    // the root's SSK and carries no wraps of its own.
     spyOn(StreamRepository, "findById").mockImplementation((async (_p: unknown, _workspaceId: string, id: string) =>
       id === "stream_1"
-        ? { id: "stream_1", workspaceId: "ws_1", rootStreamId: "stream_root" }
+        ? { id: "stream_1", workspaceId: "ws_1", type: "thread", rootStreamId: "stream_root" }
         : { id: "stream_root", workspaceId: "ws_1", rootStreamId: null }) as never)
     const getE2e = spyOn(E2eStreamsRepository, "getByStreamId").mockResolvedValue({ ...E2E, streamId: "stream_root" })
     const listWraps = spyOn(StreamE2eKeyWrapsRepository, "listForStream").mockResolvedValue([WRAP])
@@ -200,20 +202,19 @@ describe("EnclaveClaimService.claimTurn", () => {
 
     const assignment = await service().claimTurn("eik_live")
 
-    // Key material (e2e row + wraps) and the tool policy are fetched against the root...
     expect(getE2e).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
     expect(listWraps).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
-    expect(getPolicy).toHaveBeenCalledWith(pool, "ws_1", "stream_root")
-    // ...the assignment carries the root id, so the enclave unwraps under the
-    // AAD the wraps were sealed with...
+    expect(getPolicy).toHaveBeenCalledWith(
+      pool,
+      "ws_1",
+      expect.objectContaining({ id: "stream_1", rootStreamId: "stream_root" })
+    )
     expect(assignment!.streamId).toBe("stream_root")
-    // ...but the session (and therefore Ariadne's reply) lands in the thread.
     expect(insertSession.mock.calls[0]![1]).toMatchObject({ streamId: "stream_1" })
   })
 
   it("ships attachment ciphertext for the trigger AND recent history, trigger first", async () => {
     arrangeClaim()
-    // One prior message in the window carrying its own E2E attachment.
     spyOn(MessageRepository, "findSurrounding").mockResolvedValue([
       {
         id: "msg_history",
@@ -254,15 +255,12 @@ describe("EnclaveClaimService.claimTurn", () => {
 
   it("fails loudly — leaving the row claimed for the TTL to recycle — when the wraps no longer cover the claiming key", async () => {
     const { completeClaimed } = arrangeClaim()
-    // The claim predicate proved coverage moments ago, but the wrap was revoked
-    // between claim and build (rotation race): never a silent skip, and no
-    // session row for a turn no runner will drive.
     spyOn(StreamE2eKeyWrapsRepository, "listForStream").mockResolvedValue([{ ...WRAP, recipientKeyId: "eik_dead" }])
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip")
 
     await expect(service().claimTurn("eik_live")).rejects.toThrow(/no longer covers/)
     expect(insertSession).not.toHaveBeenCalled()
-    expect(completeClaimed).not.toHaveBeenCalled() // claimed, not completed — retryable
+    expect(completeClaimed).not.toHaveBeenCalled()
   })
 
   it("completes the claim as a no-op and keeps claiming when the one-running guard skips the session", async () => {
@@ -274,18 +272,14 @@ describe("EnclaveClaimService.claimTurn", () => {
 
     expect(insertEvent).not.toHaveBeenCalled()
     expect(completeClaimed).toHaveBeenCalledWith(pool, "ws_1", "einv_1")
-    // The loop went back for the next item (and found the queue empty).
     expect(findNextClaimable).toHaveBeenCalledTimes(2)
   })
 
   it("defers — leaving the claim to its TTL — when the trigger's RUNNING session looks runnerless (stale heartbeat)", async () => {
     const { completeClaimed, findNextClaimable } = arrangeClaim()
-    // A lost claim response: the session row exists but nothing heartbeats it.
-    // Completing the invocation would silently drop the turn; orphan cleanup is
-    // about to fail the session, after which a later claim re-assigns it.
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
       id: "session_prior",
-      status: agents.SessionStatuses.RUNNING,
+      status: AgentSessionStatuses.RUNNING,
       heartbeatAt: new Date(Date.now() - 120_000),
     } as never)
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip")
@@ -293,14 +287,27 @@ describe("EnclaveClaimService.claimTurn", () => {
     expect(await service().claimTurn("eik_live")).toBeNull()
     expect(insertSession).not.toHaveBeenCalled()
     expect(completeClaimed).not.toHaveBeenCalled()
-    expect(findNextClaimable).toHaveBeenCalledTimes(1) // defer ends the poll, no spin
+    expect(findNextClaimable).toHaveBeenCalledTimes(1)
+  })
+
+  it("should still claim a turn when the unservable-owner nudge sweep throws", async () => {
+    arrangeClaim()
+    spyOn(EnclaveInvocationsRepository, "findUnservablePending").mockRejectedValue(new Error("nudge query failed"))
+    spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
+      id: "session_1",
+      createdAt: new Date("2026-06-02T09:27:01.000Z"),
+    } as never)
+    spyOn(StreamEventRepository, "insert").mockResolvedValue({ id: "evt_1" } as never)
+    spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+
+    expect(await service().claimTurn("eik_live")).not.toBeNull()
   })
 
   it("re-assigns a fresh session when the trigger's prior session FAILED", async () => {
     arrangeClaim()
     spyOn(AgentSessionRepository, "findByTriggerMessage").mockResolvedValue({
       id: "session_prior",
-      status: agents.SessionStatuses.FAILED,
+      status: AgentSessionStatuses.FAILED,
     } as never)
     const insertSession = spyOn(AgentSessionRepository, "insertRunningOrSkip").mockResolvedValue({
       id: "session_2",
@@ -402,7 +409,6 @@ describe("enqueueEnclaveInvocation wake-up nudge", () => {
 })
 
 describe("EnclaveClaimService re-wrap nudge sweep", () => {
-  /** Stub the claim poll so it does nothing but run the nudge sweep, with one unservable stream. */
   function arrangeNudge(createdAt: Date) {
     spyOn(EnclaveInvocationsRepository, "parkExhausted").mockResolvedValue([])
     spyOn(EnclaveInvocationsRepository, "findNextClaimable").mockResolvedValue(null)
@@ -419,17 +425,14 @@ describe("EnclaveClaimService re-wrap nudge sweep", () => {
   it("nudges the owner of a stuck stream over the socket immediately, holding web-push for the grace window", async () => {
     spyOn(RewrapNotificationsRepository, "claimSocketNudge").mockResolvedValue(true)
     const webpush = spyOn(RewrapNotificationsRepository, "claimWebpushNudge").mockResolvedValue(true)
-    // Just enqueued — inside the web-push grace window.
     const { insertOutbox } = arrangeNudge(new Date())
 
     await service().claimTurn("eik_fresh")
 
     const types = insertOutbox.mock.calls.map((c) => c[1])
     expect(types).toContain("e2e:rewrap_needed")
-    // Grace not yet elapsed → the web-push slot is never even claimed.
     expect(webpush).not.toHaveBeenCalled()
     expect(types).not.toContain("e2e:rewrap_nudge")
-    // The signal carries the owner + the root the heal targets — never plaintext.
     const socketCall = insertOutbox.mock.calls.find((c) => c[1] === "e2e:rewrap_needed")!
     expect(socketCall[2]).toEqual({ workspaceId: "ws_1", targetUserId: "usr_owner", rootStreamId: "stream_root" })
   })
@@ -437,7 +440,6 @@ describe("EnclaveClaimService re-wrap nudge sweep", () => {
   it("escalates to a web-push once the stuck turn has outlived the grace window", async () => {
     spyOn(RewrapNotificationsRepository, "claimSocketNudge").mockResolvedValue(true)
     spyOn(RewrapNotificationsRepository, "claimWebpushNudge").mockResolvedValue(true)
-    // Stuck for five minutes — past the two-minute grace.
     const { insertOutbox } = arrangeNudge(new Date(Date.now() - 5 * 60 * 1000))
 
     await service().claimTurn("eik_fresh")
@@ -445,5 +447,24 @@ describe("EnclaveClaimService re-wrap nudge sweep", () => {
     const types = insertOutbox.mock.calls.map((c) => c[1])
     expect(types).toContain("e2e:rewrap_needed")
     expect(types).toContain("e2e:rewrap_nudge")
+  })
+})
+
+describe("EnclaveClaimService contract with the enclave and its own timers", () => {
+  it("should keep claim caps within the enclave assignment limits when either side changes", () => {
+    expect({
+      inlineAttachments: MAX_INLINE_ATTACHMENT_COUNT <= ENCLAVE_ASSIGNMENT_MAX_INLINE_ATTACHMENTS,
+      historyMessages: agents.CONTEXT_WINDOW_CANDIDATE_CEILING <= ENCLAVE_ASSIGNMENT_MAX_HISTORY_MESSAGES,
+      longPollAnswersBeforeEnclaveTimeout: ENCLAVE_CLAIM_LONG_POLL_MAX_MS < ENCLAVE_CLAIM_REQUEST_TIMEOUT_MS,
+    }).toEqual({ inlineAttachments: true, historyMessages: true, longPollAnswersBeforeEnclaveTimeout: true })
+  })
+
+  it("should keep the enclave timers ordered when one window changes", () => {
+    expect({
+      staleHeartbeatMatchesOrphanCleanup:
+        STALE_RUNNING_HEARTBEAT_MS === agents.ORPHAN_SESSION_STALE_THRESHOLD_SECONDS * 1000,
+      graceBeforeReemit: REWRAP_WEBPUSH_GRACE_MS < REWRAP_WEBPUSH_REEMIT_MS,
+      reemitBeforePark: REWRAP_WEBPUSH_REEMIT_MS < ENCLAVE_PENDING_PARK_AFTER_MS,
+    }).toEqual({ staleHeartbeatMatchesOrphanCleanup: true, graceBeforeReemit: true, reemitBeforePark: true })
   })
 })

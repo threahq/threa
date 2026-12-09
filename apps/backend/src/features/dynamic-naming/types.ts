@@ -3,11 +3,7 @@ import type { TitleSource } from "@threahq/types"
 import { z } from "zod"
 import type { TypeReadOnlyRule } from "../streams"
 import { DYNAMIC_NAMING_CHECKPOINTS } from "./config"
-export {
-  DynamicNamingEvaluateJobSchema,
-  DynamicNamingTargetKinds,
-  DynamicNamingTargetKindSchema,
-} from "../../lib/queue/dynamic-naming-contract"
+
 import type { DynamicNamingEvaluateJobData, DynamicNamingTargetKind } from "../../lib/queue/dynamic-naming-contract"
 export type { DynamicNamingEvaluateJobData, DynamicNamingTargetKind } from "../../lib/queue/dynamic-naming-contract"
 
@@ -54,10 +50,8 @@ export interface DynamicNamingEvaluationInput {
 
 export interface DynamicNamingTargetContext {
   context: string
-  /** The title as the context's reader may see it: a shared channel withholds one its partner never saw. */
   currentTitle: string | null
   existingTitles: string[]
-  /** The shared channel the context was read for, as its partner reads it. */
   sharedRootStreamId: string | null
 }
 
@@ -72,7 +66,6 @@ export interface DynamicNamingTargetLockParams {
 
 export interface DynamicNamingTargetAdapter {
   resolveAuthorityStreamId(client: PoolClient, params: DynamicNamingTargetLockParams): Promise<string | null>
-  /** Which of the authority stream's type read-only reasons naming answers to; defaults to message writes. */
   readonly authorityTypeReadOnly?: TypeReadOnlyRule
   lockAndValidate(
     client: PoolClient,

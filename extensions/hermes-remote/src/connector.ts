@@ -63,7 +63,6 @@ export function createHermesConnector(
   let session: RemoteSession
   const runner = new HermesTurnRunner({
     client: hermes,
-    // The session is constructed below; the runner only reaches it once a turn runs.
     session: {
       get rootStreamId() {
         return session.rootStreamId
@@ -73,12 +72,8 @@ export function createHermesConnector(
       failTurn: (id, message) => session.failTurn(id, message),
       requestDecision: (input, opts) => session.requestDecision(input, opts),
     },
-    // X-Hermes-Session-Key scopes an external memory provider and the prompt cache
-    // per stream tree. Built-in memory (MEMORY.md, USER.md) is profile-wide and
-    // ignores it. The conversation itself is selected by session_id.
     sessionKeyFor: (rootStreamId) => `threa:${config.workspaceId}:${rootStreamId}`,
     conversationStore: createFileConversationStore(join(config.install.workDir, "conversations.json")),
-    // The session control is constructed below; a fork only happens once a turn runs.
     onForked: (sourceId, forkId) => sessionControl.inheritModel(sourceId, forkId),
     log,
   })

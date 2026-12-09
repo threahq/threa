@@ -92,19 +92,10 @@ import { AsidePanel } from "@/components/aside/aside-panel"
 import { StreamContextPane } from "@/components/stream-context"
 import { PersonaTestChatPane } from "@/components/persona-editor/persona-test-chat"
 
-/**
- * A draft thread promoted to its real stream keeps the draft's key, so its pane
- * survives the handoff; an overview keeps one key across its filters.
- */
 function panelKeyFor(workspaceId: string, panelId: string): string {
   return getDraftPromotionSource(workspaceId, panelId) ?? paneIdentity(panelId)
 }
 
-/**
- * Keys the panes `ids` names as {@link panelKeyFor} does, except a page whose filter or tab changed in place: one
- * page gone and one of its route come in its stead, it keeps the key the gone one had, so it stays mounted the way
- * its route keeps it. A page that comes in any other way takes a key no pane on show holds.
- */
 function usePaneKeys(workspaceId: string, ids: readonly string[]): (panelId: string) => string {
   const committed = useRef(new Map<string, string>())
   const idsKey = ids.join(".")
@@ -135,7 +126,6 @@ function usePaneKeys(workspaceId: string, ids: readonly string[]): (panelId: str
   )
 }
 
-/** A route's own `page:` pane: what it shows, and whether the first reveal can show it yet. */
 export interface PageContent {
   node: ReactNode
   ready: boolean
@@ -143,7 +133,6 @@ export interface PageContent {
 
 export const PagePaneContext = createContext<PageContent | null>(null)
 
-// Its own component, so a page's re-render reaches only the pane showing it.
 function PagePane() {
   const page = useContext(PagePaneContext)
   useRevealReady(page?.ready ?? true)
@@ -155,26 +144,9 @@ interface PanelHostProps {
   className?: string
 }
 
-/**
- * Picks the side panel's content by panel kind: a `conv:<id>` panel opens a
- * conversation projection (Mechanism B), a `compose:<draftKey>` panel a
- * draft, an `aside:<id>` panel the aside open on a stream, a `convs:<id>` panel
- * a stream's conversations list, a `context:<id>`
- * panel a stream's overview, a `test:<id>` panel a persona draft's test
- * chat, every other id is a stream/thread/draft handled
- * by {@link StreamPanel}, and a route's `page:` pane what its page provides
- * through {@link PagePaneContext}. Keyed on the panel id so
- * switching targets remounts cleanly — except a draft thread promoted to its real
- * stream, which keeps the draft's key so the panel carries its state across the
- * handoff instead of remounting. Hosts must not key this element themselves: an
- * outer `key={panelId}` unmounts the whole host on promotion, before the key
- * below can preserve anything.
- */
 export function PanelHost({ workspaceId, className }: PanelHostProps) {
   const { panelId } = usePanel()
-  // A page wraps its own routes; on a phone its links stay in the pane, which a breakpoint mustn't remount.
   const content = <PaneContent workspaceId={workspaceId} panelId={panelId} className={className} />
-  // Every kind's content reports through `useRevealReady`; one that never does holds the first reveal to its cap.
   return (
     <RevealParticipant label={panelId ?? "empty pane"} covered={usePaneCovered()}>
       {panelId && pagePatternOf(panelId) ? content : <PaneNavigation>{content}</PaneNavigation>}
@@ -238,10 +210,8 @@ function PaneContent({ workspaceId, panelId, className }: PanelHostProps & { pan
   )
 }
 
-// A stream's header and composer with about 120px of timeline between them.
 const MIN_STACKED_SECTION_HEIGHT = 320
 
-/** How many sections fit down a column of the page's grid `height` pixels tall. */
 export function panelMaxRows(height: number): number {
   return height > 0 ? Math.max(1, Math.floor(height / MIN_STACKED_SECTION_HEIGHT)) : Infinity
 }
@@ -258,20 +228,13 @@ const NO_EDGES: readonly PaneEdge[] = []
 
 interface PanelTabStackProps {
   workspaceId: string
-  /** How many of the arrangement's columns fit side by side; the rest fold into the last. */
   maxColumns: number
-  /** How many sections fit down a column; the rest fold into the last. */
   maxRows: number
-  /** Show every tab in one section (a phone). */
   stacked: boolean
-  /** The page's arrangement, without the panes a sheet over it holds. */
   layout: PanelLayout
-  /** The tabs on show, from {@link useFittedPanelLayout}, placed on the page's grid by {@link usePanelGrid}. */
   display: PanelLayout
   grid: PanelGridState
-  /** Pixels the columns after the first share, or null where every tab fills the page (a phone). */
   width: number | null
-  /** Pixels the first column fills, which a floating tab's map shows too. */
   firstColumnWidth: number
 }
 
@@ -287,10 +250,6 @@ interface PlacedTab {
 
 type PanelGridState = ReturnType<typeof usePanelGrid>
 
-/**
- * The page's grid for `display`, fitted from `layout`: its row tracks, each section's area, the sizes as
- * last dragged, and `heights`, each column's sections as `height` pixels show them, none under its least.
- */
 export function usePanelGrid(display: PanelLayout, layout: PanelLayout, height: number) {
   const [sizes, setSizes] = usePanelGridSizes(display, layout)
   const heights = useMemo(
@@ -301,7 +260,6 @@ export function usePanelGrid(display: PanelLayout, layout: PanelLayout, height: 
   return { sizes, setSizes, heights, rows, areas }
 }
 
-/** `layout` as a window `maxColumns` wide and `maxRows` tall arranges it, or a phone when `stacked`. */
 export function useFittedPanelLayout(
   layout: PanelLayout,
   maxColumns: number,
@@ -309,27 +267,19 @@ export function useFittedPanelLayout(
   maxRows = Infinity
 ): PanelLayout {
   const current = useCurrentPane()
-  // Working in the first column leaves a folded section showing the pane last worked in outside it.
   const [lastPanel, setLastPanel] = useState(current)
   if (current !== null && current !== lastPanel && !firstColumnHolds(layout, current)) setLastPanel(current)
   return useMemo(() => {
-    // A floating tab is always on show, even from a folded column.
     if (!stacked) {
       const shown = layout.focused?.[0] ?? current
       return fitPanelRows(fitPanelLayout(layout, maxColumns, false, shown, lastPanel), maxRows, shown, lastPanel)
     }
-    // A phone shows a drawer over a page, so the page is on show behind it.
     const pages = panelIdsOf(layout).filter(presentsAsDrawer).reduce(closePanelTab, layout)
     const shown = current !== null && presentsAsDrawer(current) ? pageUnder(layout, current) : current
     return fitPanelLayout(pages, maxColumns, true, shown)
   }, [layout, maxColumns, maxRows, stacked, current, lastPanel])
 }
 
-/**
- * `layout` as the grid places it: a pane opened while focus is on floats with the
- * group and takes no cell until focus ends, so exiting only drops the scrim. A
- * group loaded from the URL was never laid out without its members, so each keeps its cell.
- */
 export function useFocusGridLayout(layout: PanelLayout, stacked: boolean): PanelLayout {
   const [beforeFocus, setBeforeFocus] = useState(layout)
   if (layout.focused === undefined && beforeFocus !== layout) setBeforeFocus(layout)
@@ -340,24 +290,16 @@ export function useFocusGridLayout(layout: PanelLayout, stacked: boolean): Panel
   }, [layout, stacked, beforeFocus])
 }
 
-/** The page a drawer pane sits over: its stream's, else the first page. */
 function pageUnder(layout: PanelLayout, drawer: string): string | null {
   const cover = coverPaneOf(layout, drawer)
   if (cover !== drawer) return cover
   return panelIdsOf(layout).find((id) => !presentsAsDrawer(id)) ?? null
 }
 
-/** The drawer pane over `page` (null for none), when one is open. */
 function drawerOver(layout: PanelLayout, page: string | null): string | null {
   return panelIdsOf(layout).find((id) => presentsAsDrawer(id) && pageUnder(layout, id) === page) ?? null
 }
 
-/**
- * A pane that can't sit beside its stream (a phone) as a bottom
- * drawer over the page showing that stream. Its id stays in `?panel=`, so Back
- * closes and reopens it like any pane; the last one shown stays rendered while
- * the drawer animates out.
- */
 export function PaneDrawer({ workspaceId, page }: { workspaceId: string; page: string | null }) {
   const { layout, closeTab } = usePanel()
   const id = drawerOver(layout, page)
@@ -366,7 +308,6 @@ export function PaneDrawer({ workspaceId, page }: { workspaceId: string; page: s
   const section = useMemo(() => (shown ? { ids: [shown], active: shown } : null), [shown])
 
   return (
-    // The URL is its history entry: opening pushed `?panel=`, so Back already closes it.
     <Drawer open={id !== null} onOpenChange={(open) => !open && id && closeTab(id)} historyEntry={false}>
       <DrawerContent className="h-[88dvh] outline-none md:mx-auto md:max-w-2xl">
         <DrawerTitle className="sr-only">In this stream</DrawerTitle>
@@ -387,15 +328,6 @@ export function PaneDrawer({ workspaceId, page }: { workspaceId: string; page: s
   )
 }
 
-/**
- * Every open panel tab as a flat child of one grid: each section's tabs stack
- * in its cell, the active one shows and the rest stay mounted under it, so
- * switching tabs keeps each one's scroll and draft and a split never re-parents
- * a tab. Tabs are keyed the way {@link PanelHost} keys its content, so a draft
- * promoted in its tab keeps its pane. They render in key order with `grid-area`
- * placing them, because moving a mounted element in the DOM resets its scroll;
- * focus order can differ from the visual order as a result.
- */
 export function PanelTabStack({
   workspaceId,
   maxColumns,
@@ -413,7 +345,6 @@ export function PanelTabStack({
   const panelShares = sizes.columns.slice(1)
   const columnWidths = width === null ? null : panelColumnWidths(panelShares, width)
 
-  // A folded section shows more than its own tabs, so a split from it would move a tab it doesn't hold.
   const folded = display !== layout
   const besideFits = layout.columns.length < maxColumns
   const splitsOf = (section: PanelSection, column: number) => {
@@ -422,7 +353,6 @@ export function PanelTabStack({
     if (besideFits) return belowFits ? SPLIT_ANY : SPLIT_RIGHT
     return belowFits ? SPLIT_DOWN : NO_SPLITS
   }
-  // Dropped beside a folded section, a tab would land in a column that doesn't show.
   const edgesOf = (column: number) => {
     if (folded) return NO_EDGES
     const belowFits = layout.columns[column].length < maxRows
@@ -433,7 +363,6 @@ export function PanelTabStack({
   const keyOf = usePaneKeys(workspaceId, panelIdsOf(layout))
   const members = floatingPanelTabs(layout, stacked)
   const floating = members.length > 0
-  // Members the grid doesn't show (no cell, or folded under another tab) float from outside it, so they keep their element across the exit.
   const unplaced: PlacedTab[] = members.flatMap((id) => {
     const section = isPanelOnShow(display, id) ? null : panelSectionOf(layout, id)
     if (!section) return []
@@ -470,25 +399,21 @@ export function PanelTabStack({
     .sort((a, b) => (a.key < b.key ? -1 : 1))
 
   const sections = display.columns.flat()
-  // The pane worked in, else the first on show.
   const shownSection = sections.find((section) => section.active === current) ?? sections[0]
   const panes = stacked ? undefined : sections.map((section) => section.active)
 
   const firstShare = firstColumnWidth + (width ?? 0) > 0 ? firstColumnWidth / (firstColumnWidth + (width ?? 0)) : 1
   const restore = useCallback(() => focusTab(null), [focusTab])
-  // Dismissing a floating draft sends it back inline rather than leaving it beside the stream.
   const draft = members.find((id) => parseComposeDraft(id) !== null)
   const dismiss = useCallback(() => (draft ? closeTab(draft) : restore()), [draft, closeTab, restore])
   usePaneFocusEscape(floating, dismiss)
   useShellCover(floating)
-  // Only Restore draws the map, so resizing with nothing floating leaves every pane's header alone.
   const map = useMemo(
     () => (floating ? paneMap(display, sizes, members, firstShare) : NO_MAP),
     [floating, display, sizes, members, firstShare]
   )
   const focus = useMemo(() => (stacked ? null : { focused: members, map }), [stacked, members, map])
   const unplacedKey = unplaced.map((tab) => tab.id).join(".")
-  // Members floating from outside the grid are on screen too.
   const screen = useMemo(() => {
     if (unplacedKey === "") return display
     const ids = unplacedKey.split(".")
@@ -498,9 +423,6 @@ export function PanelTabStack({
   const ghosts = tabs.filter((tab) => tab.area !== "auto" && members.includes(tab.id))
   const brought = broughtWidth(layout, draggedTab(), [firstColumnWidth, ...(columnWidths ?? [])])
 
-  // The first column fills what the rest leave, so only the dividers between the rest share sizes. Each is
-  // keyed by the section it leads, so it glides with that section's edge when one before it closes.
-  // Dragged in the pixels on show, which a held minimum can set apart from the shares.
   const shownWidths = columnWidths ?? []
   const columnResizers = shownWidths
     .slice(1)
@@ -547,10 +469,8 @@ export function PanelTabStack({
             return (
               <Pane
                 key={tab.key}
-                // Out of its cell: fixed in the shell's translated box, the group floats as a row over the sidebar and every header.
                 area={member === -1 ? tab.area : "auto"}
                 covered={tab.id !== tab.section.active}
-                // Focus mode is a class on the same pane, never a dialog: a portal would remount it and lose its draft and scroll.
                 inert={floating && member === -1}
                 className={cn(
                   "bg-background",
@@ -562,8 +482,6 @@ export function PanelTabStack({
                 data-panel-tab={tab.id}
                 data-front-panel={tab.id === current || undefined}
                 data-focused-pane={member !== -1 || undefined}
-                // A pressed pane becomes the route's once the click lands: the route's stream shows chrome the
-                // others don't, which would shift a header button or fold a tab out from under the pointer.
                 onClickCapture={() => setCurrentPane(tab.id)}
                 onFocusCapture={(event) => {
                   if (event.target.matches(":focus-visible")) setCurrentPane(tab.id)
@@ -600,14 +518,12 @@ export function PanelTabStack({
         </div>
       ))}
       {floating && (
-        // Over the whole shell, above the sidebar (z-40) and the loading hairline (z-45).
         <div
           data-testid="pane-focus-scrim"
           className="fixed inset-0 z-[46] bg-[rgba(30,20,10,0.22)] dark:bg-black/55"
           onClick={dismiss}
         />
       )}
-      {/* Under a floating tab they would still take Tab and the arrow keys. */}
       {!floating && columnResizers}
       {!floating && rowResizers}
       {shownSection?.active && (
@@ -621,7 +537,6 @@ export function PanelTabStack({
 
 const sum = (shares: readonly number[]) => shares.reduce((total, share) => total + share, 0)
 
-/** The `index`th of `count` floating panes, sharing the width inside a 20px margin with 12px between them. */
 function floatingSlot(index: number, count: number): CSSProperties {
   return {
     left: `calc(20px + (100% - 28px) * ${index} / ${count})`,
@@ -629,7 +544,6 @@ function floatingSlot(index: number, count: number): CSSProperties {
   }
 }
 
-/** Each section on show: the first column at `firstShare` of the width, the rest by their shares of what is left. */
 function paneMap(
   display: PanelLayout,
   sizes: PanelGridSizes,
@@ -653,12 +567,6 @@ function paneMap(
   })
 }
 
-/**
- * Section sizes last dragged for the shape on show, so a window that folds a
- * column finds them again when it widens. A section opening or closing leaves
- * the columns their widths and the sections that stay their heights; a column
- * opening or closing shares the widths anew.
- */
 function usePanelGridSizes(display: PanelLayout, layout: PanelLayout) {
   const arrangement = panelGridShape(layout)
   const shape = panelGridShape(display)
@@ -683,7 +591,6 @@ function usePanelGridSizes(display: PanelLayout, layout: PanelLayout) {
   return [(stored.arrangement === arrangement && stored.byShape[shape]) || fallback, setSizes] as const
 }
 
-/** The page grid's height, measured before paint so a short window never shows sections it folds. */
 export function useHostHeight(host: RefObject<HTMLElement | null>) {
   const [height, setHeight] = useState(0)
   useLayoutEffect(() => {
@@ -700,25 +607,19 @@ export function useHostHeight(host: RefObject<HTMLElement | null>) {
 
 interface SectionResizerProps {
   axis: "x" | "y"
-  /** The trailing section's area: the divider is its leading edge, as a border would be. */
   area: string
-  /** Pixel size of the section before the divider. */
   size: number
-  /** Pixel size of the sections either side of the divider together. */
   span: number
   min: number
   onResize: (size: number) => void
   onReset: () => void
 }
 
-/** The divider between two sections, dragged or arrow-keyed like the panel's own edge. */
 function SectionResizer({ axis, area, size, span, min, onResize, onReset }: SectionResizerProps) {
-  // Sections squeezed below twice the minimum share what there is, rather than the leading one snapping to it.
   const floor = Math.min(min, span / 2)
   const max = span - floor
   const clamp = useCallback((next: number) => Math.max(floor, Math.min(max, next)), [floor, max])
   const resize = useCallback((next: number) => onResize(clamp(next)), [onResize, clamp])
-  // Sizes kept from a wider window can sit outside what fits now; drag and step from what shows.
   const shown = clamp(size)
   const { isResizing, handleResizeStart, handleResizeMove, handleResizeEnd } = useResizeDrag({
     width: shown,

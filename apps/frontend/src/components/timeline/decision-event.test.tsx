@@ -110,7 +110,6 @@ describe("DecisionEvent", () => {
       note: "only if CI is green",
       version: 3,
     })
-    // Flips in place: the other options drop, the chosen one stays. INV-63: no success toast.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Wait for me" })).not.toBeInTheDocument())
     expect(screen.getByRole("button", { name: /Force-push/ })).toHaveAttribute("aria-disabled", "true")
     expect(screen.getByText("only if CI is green")).toBeInTheDocument()
@@ -205,12 +204,6 @@ describe("DecisionEvent", () => {
   })
 })
 
-/**
- * A sealed card on an encrypted stream: the wire carries placeholders where the
- * question is, and the words live in `ciphertext`. These cases drive the card
- * through the decrypt layer's states with the cache and session stubbed — the
- * crypto itself is covered in `lib/crypto/decision-card.node.test.ts`.
- */
 describe("DecisionEvent (sealed card)", () => {
   const PLACEHOLDER = "\u200b"
 

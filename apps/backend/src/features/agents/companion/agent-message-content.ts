@@ -15,7 +15,6 @@ export async function buildAgentMessageContent(params: {
   workspaceId: string
   streamId: string
   content: string
-  /** Omit to skip ref stripping; event-service then rejects the message on any ref the author cannot reach. */
   accessibleStreamIds?: string[]
 }): Promise<AgentMessageContent> {
   const initialMarkdown = normalizeMessage(params.content)
@@ -33,8 +32,6 @@ export async function buildAgentMessageContent(params: {
     contentJson = stripped.contentJson
     contentMarkdown = stripped.contentMarkdown
   }
-  // Read from the cleaned tree: event-service gates access on these ids and
-  // refreshes the `attachment_references` projection from them (INV-7).
   const attachmentIds = collectAttachmentReferenceIds(contentJson)
   return {
     contentJson,

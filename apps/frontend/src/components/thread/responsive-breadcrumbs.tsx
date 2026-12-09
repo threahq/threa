@@ -14,13 +14,9 @@ interface StreamInfo {
 }
 
 const BREAKPOINTS = {
-  /** Below: only current item */
   MINIMAL: 160,
-  /** Below: root > current */
   COMPACT: 300,
-  /** Below: root + 1 ancestor > current */
   MEDIUM: 450,
-  /** Above: show all or root + 2 ancestors > current */
   FULL: 600,
 }
 
@@ -28,7 +24,6 @@ interface ResponsiveBreadcrumbsProps {
   ancestors: StreamInfo[]
   currentLabel: string
   getNavigationUrl: (streamId: string) => string
-  /** Show loading placeholder instead of ancestors */
   isLoading?: boolean
 }
 
@@ -71,7 +66,6 @@ export function ResponsiveBreadcrumbs({
     const visibleAncestorCount = Math.min(ancestors.length, maxVisibleAncestors)
     const hasEllipsis = ancestors.length > maxVisibleAncestors && ancestors.length > 0
 
-    // Each visible ancestor has a separator; the ellipsis has its own separator too
     const separatorCount = visibleAncestorCount + (hasEllipsis ? 1 : 0)
     const fixedOverhead = separatorCount * separatorWidth + (hasEllipsis ? ellipsisWidth : 0)
     const available = Math.max(0, containerWidth - fixedOverhead)

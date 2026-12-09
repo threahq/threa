@@ -17,7 +17,6 @@ const COOKIE = "bridge_oauth_state"
 const INSTALLER = "U0SYNTHA1"
 const LINK = "c3ludGhldGljLWxpbmstdG9rZW4tZm9yLXRoZS10ZXN0cw"
 
-// The OAuth routes allow 20 requests a minute per client address; each request here comes from its own.
 let clientCount = 0
 const browserFetch = (url: string, cookie?: string) =>
   fetch(url, {

@@ -92,15 +92,11 @@ export const T3CODE_RUNTIME: RuntimeDescriptor = {
 
 export type RunTraceMode = TraceMode | "full"
 
-// `t3_thread_wait` returns as soon as the run settles, so its timeout is the trace poll cadence.
 const WAIT_TIMEOUT_MS = 2000
 const MAX_CARD_WAIT_MS = 30_000
-// About five minutes of T3 being unreachable at the WAIT_TIMEOUT_MS retry cadence, enough to ride out a restart.
 const MAX_CONSECUTIVE_POLL_FAILURES = 150
 const READ_PAGE_LIMIT = 100
-// Under the step content limit with room for the trace envelope.
 const MAX_CHARS_PER_ITEM = 8000
-// What T3 takes as an image attachment; anything else reaches the model only through the manifest's paths.
 const IMAGE_MIME_TYPES = new Set(["image/gif", "image/jpeg", "image/png", "image/webp"])
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_IMAGES_PER_MESSAGE = 8
@@ -108,7 +104,6 @@ export const TERMINAL_RUN_STATUSES = new Set<string>(["completed", "failed", "ca
 const GOING_RUN_STATUSES = new Set<string>(["preparing", "queued", "starting", "running", "waiting"])
 const UNANSWERED_MESSAGE = "T3 Code asked a question that went unanswered."
 const OPEN_ITEM_STATUSES = new Set<string>(["idle", "pending", "running", "waiting"])
-// Chips are fixed text per item type: a chip is shown to everyone in the stream, whatever the trace mode.
 const TOOLS: Record<string, { label: string; statusText: string }> = {
   command_execution: { label: "Shell command", statusText: "Running a command…" },
   background_command: { label: "Background command", statusText: "Running a command…" },
@@ -123,7 +118,6 @@ const TOOLS: Record<string, { label: string; statusText: string }> = {
   todo_list: { label: "Todo list", statusText: "Updating the todo list…" },
 }
 const NOTE_TYPES = new Set(["reasoning", "system_notice", "compaction", "error"])
-// T3's MCP can't answer these, so the turn tells the user where to and keeps following the run.
 const WAIT_NOTICES: Record<string, string> = {
   approval_request:
     "T3 Code is waiting for an approval. Threa can't approve T3 Code requests, so approve or decline it in T3 Code and this turn carries on.",
@@ -144,7 +138,6 @@ function isUpdate(text: string | null | undefined): boolean {
     .startsWith(UPDATE_PREFIX)
 }
 
-/** A finished message as posted: its reaction directives and update prefix removed. */
 function withoutUpdatePrefix(text: string): string {
   const stripped = parseReactDirectives(text).text
   return isUpdate(stripped) ? stripped.trimStart().slice(UPDATE_PREFIX.length).trim() : stripped
@@ -159,7 +152,6 @@ const PREAMBLE = [
   "A run that starts without a message from Threa, such as one started when background work finishes, has its final message posted there too.",
 ].join(" ")
 
-/** T3 item ids run long; the step id only has to be stable per item. */
 function stepIdFor(itemId: string): string {
   return `t3_${createHash("sha256").update(itemId).digest("hex").slice(0, 32)}`
 }
@@ -168,7 +160,6 @@ function firstLine(text: string): string {
   return text.split("\n", 1)[0]!.trim()
 }
 
-/** T3 lists each step of a todo list as `[status] text`; the count shows progress without the steps' text. */
 function todoProgress(text: string): string | undefined {
   const statuses = text.split("\n").flatMap((line) => /^\[(\w+)\] /.exec(line)?.slice(1) ?? [])
   if (statuses.length === 0) return undefined
@@ -180,7 +171,6 @@ function toolStepContent(item: ThreadItem, mode: RunTraceMode): string {
   const text = item.text ?? ""
   if (item.type === "command_execution" || item.type === "background_command") {
     if (mode === "headline") return toolTraceContent({ headline: label, sections: [] })
-    // T3 joins the command and its output with a newline, so only the first line is surely the command.
     const command = firstLine(text).replace(/^\$ /, "")
     return toolTraceContent({
       headline: item.title ?? command,
@@ -202,7 +192,6 @@ function toolDetail(item: ThreadItem, text: string, mode: RunTraceMode): string 
       return firstLine(text).split("/").pop()
     case "todo_list":
       return todoProgress(text)
-    // A subagent's title is the one its parent gave it, or the start of its prompt, so a headline trace leaves it out.
     case "subagent":
       return mode === "headline" ? undefined : (item.title ?? undefined)
   }
@@ -213,7 +202,6 @@ function noteFrame(item: ThreadItem, mode: RunTraceMode): StepFrame {
   const text = item.text ?? ""
   switch (item.type) {
     case "reasoning":
-      // Reasoning can quote what the agent read, so only a full trace carries it; otherwise the step is dropped.
       return { stepType: "thinking", content: mode === "full" ? text : "" }
     case "error":
       return {
@@ -296,7 +284,6 @@ export class RunTrace {
       if (!open) this.waits.delete(item.itemId)
       else if (!this.waits.has(item.itemId)) {
         this.waits.add(item.itemId)
-        // What T3 asks is as revealing as the command it would run.
         this.updates.push(this.mode === "headline" ? { ...item, text: null, nextTextOffset: null } : item)
       }
     } else if (item.type === "user_input_request") {
@@ -338,13 +325,10 @@ interface ActivityCursor {
   itemId: string
 }
 
-/** Runs T3 started by itself, followed one by one until each ends; a turn that takes one over continues its trace. */
 interface Relay {
   ready: ReturnType<typeof Promise.withResolvers<void>>
   runId: string
-  /** Runs found after this one, relayed next. */
   queue: string[]
-  /** Where each run's read starts: the read of the run before may have passed a queued run's settled items. */
   from: ActivityCursor | undefined
   abort: AbortController
   read: Pick<OpenRun, "threadId" | "trace" | "cursor">
@@ -352,36 +336,25 @@ interface Relay {
 
 interface OpenRun {
   threadId: string
-  /** The latest run of the turn's chain, the one to wait on and stop. */
   runId: string
   streamId: string
   trace: RunTrace
   abort: AbortController
   runtimeOrigin?: boolean
   delivered?: boolean
-  /** Steers still uploading or sending: the run is not over until they land, since one may start its next run. */
   steers: Set<Promise<boolean>>
-  /** The last read position this run no longer needs to re-read. */
   cursor?: ActivityCursor
-  /** Set while the run's questions are being put to the user; aborting it withdraws the card. */
   asking?: {
     done: Promise<void>
     abort: AbortController
     requestId?: string
-    /** Set while a card that takes a written answer is up: a message typed meanwhile answers it, as T3's composer does. */
     answerTyped?: (text: string) => boolean
   }
-  /** Requests never to put to the user: answered from Threa, or pending before the turn began. */
   asked: Set<string>
-  /** Set once the run ends with a question open, whose answer, given anywhere, starts the run that carries on. */
   endedAsking?: boolean
-  /** The run T3 started for an answer sent from Threa, which carries on once this one ends. */
   answerRunId?: string
-  /** Why the turn fails instead of settling, once a question goes unanswered. */
   unanswered?: string
-  /** The delivered mark at admission and the runs queued ahead of this turn's, the only marks its reply moves on from. */
   before: Set<string>
-  /** The relay posting runs queued ahead of this turn's, which moves the mark itself while it runs. */
   aheadRelay?: Relay
 }
 
@@ -397,32 +370,19 @@ export class T3TurnRunner {
   private readonly log: (message: string) => void
   private readonly sleep: (ms: number) => Promise<void>
   private state: ThreadState
-  // Per thread, where the next run's read starts; lost on restart, which only costs one full re-read.
   private readonly cursors = new Map<string, ActivityCursor>()
-  // Per thread, the `instance::model` last read, so only a switch in T3 moves the model new threads launch on.
   private readonly threadModels = new Map<string, string>()
-  // Turns inside admission: an interrupt that lands meanwhile stops the run once T3 returns its id.
   private readonly admitting = new Map<string, { abort: AbortController; streamId: string }>()
   readonly runs = new Map<string, OpenRun>()
-  // Per thread, the runs a turn or relay already accounts for, or that ended before the first look; any other was started in T3 itself.
   private readonly accounted = new Map<string, Set<string>>()
-  // Per thread, the runs T3 started on their own that are being followed until they end.
   private readonly unprompted = new Map<string, Relay>()
-  // Per stream, whether it is end-to-end encrypted. A post outside a turn can't be sealed, so those never get one.
   private readonly encrypted = new Map<string, boolean>()
-  // Runs still going at the connector's first look at their thread, as one a restart cut off from its turn, with the
-  // items that look read.
   private readonly cutOff = new Map<string, ReadonlySet<string>>()
-  // Turns whose run ended but whose reply may not have posted yet, so a look at the thread can't record it delivered.
   private readonly settling = new Set<OpenRun>()
-  // Threads whose relay gave up with runs still owed. Until a delivery catches the mark up to the thread's latest run,
-  // only posted runs move it, so a restart posts the owed ones.
   private readonly undelivered = new Set<string>()
-  // Per thread, the last watch failure logged, so a T3 outage logs once rather than every poll.
   private readonly watchErrors = new Map<string, string>()
   private readonly attaching = new Map<string, Promise<string>>()
   private watching = false
-  // Counts shutdowns, so a look that read the thread before one posts nothing after it.
   private generation = 0
 
   constructor(options: T3TurnRunnerOptions) {
@@ -508,8 +468,6 @@ export class T3TurnRunner {
     const key = `compact:${randomUUID()}`
     this.admitting.set(key, { abort: admission, streamId })
     try {
-      // The connector's first look at the thread accounts for the runs already delivered; accounting the compaction
-      // alone would leave those to be posted by the next turn.
       if (!this.accounted.has(threadId)) await this.unaccountedRuns(threadId)
       if (admission.signal.aborted) return
       const { runId } = await this.client.call("t3_thread_send", { threadId, message: "/compact", mode: "queue" })
@@ -575,9 +533,6 @@ export class T3TurnRunner {
             attachments: images,
           })
         : await this.sendText(run.threadId, `${PREAMBLE}\n\n${text}`, edit)
-      // A /stop that landed during the send has already stopped the chain it knew about. T3 folds a steer into
-      // whichever run is going, which can be one ahead of this turn's: a relay posts that run's answer, and without
-      // one the turn traces it but still settles on its own run.
       if (run.abort.signal.aborted) this.stopRun(run.threadId, sent.runId)
       else if (sent.runId !== run.runId && !this.relaying(run.threadId, sent.runId)) {
         if (this.accounted.get(run.threadId)?.has(sent.runId)) run.trace.runIds.add(sent.runId)
@@ -658,7 +613,6 @@ export class T3TurnRunner {
           continue
         }
         if (this.generation !== generation) return
-        // A turn that opened during the read owns what it saw, and a /clear during it let the thread go.
         if (this.hasOpenTurns(streamId) || this.attaching.has(streamId) || this.threadFor(streamId) !== threadId)
           continue
         if (runs.length > 0) this.relayUnaccounted(streamId, threadId, runs)
@@ -807,10 +761,8 @@ export class T3TurnRunner {
   }
 
   /**
-   * The thread's runs no turn or relay accounts for, oldest first, and its latest run. The first look at a thread
-   * accounts for every run through the last one delivered, so a run that ended while the connector was down still
-   * posts its final message. Without that record it accounts for every run that already ended, and posts only a run
-   * still going.
+   * Runs no turn or relay accounts for, oldest first. A first look accounts for runs through the delivered mark, so a
+   * run that ended while the connector was down still posts; with no mark, only a run still going posts.
    */
   private async unaccountedRuns(threadId: string): Promise<{ runs: string[]; latest: string | null }> {
     const { items, thread, recentRuns } = await this.readActivity(threadId, this.cursors.get(threadId), 1)
@@ -870,7 +822,6 @@ export class T3TurnRunner {
       const owed = [
         ...new Set([...retainedOwed, ...(through === -1 ? going : after.filter((runId) => !posted.includes(runId)))]),
       ]
-      // Their updates went to a turn the restart closed, or were never seen; only what comes after this read posts.
       const postedItems = new Set(items.map((item) => item.itemId))
       for (const runId of owed) this.cutOff.set(runId, postedItems)
       this.account(
@@ -949,7 +900,6 @@ export class T3TurnRunner {
       if (relay.abort.signal.aborted) return
       this.recordPosted(relay.read.threadId, relay.runId, relay.read.trace.runIds)
       const next = relay.queue.shift()
-      // Released in the tick the queue runs dry, so a run found meanwhile starts a relay of its own.
       if (!next) return this.release(relay)
       relay.runId = next
       relay.read = {
@@ -1043,7 +993,6 @@ export class T3TurnRunner {
     let ahead: string[] = []
     this.encrypted.set(turn.streamId, turn.sealed)
     try {
-      // A question an earlier turn left open belongs to that turn, not this one.
       const existing = this.threadFor(turn.streamId)
       if (existing) {
         const [pending, unaccounted] = await Promise.all([
@@ -1070,22 +1019,21 @@ export class T3TurnRunner {
       this.unprompted.delete(threadId)
       if (!turn.sealed) this.relay(turn.streamId, threadId, takenOver.queue, takenOver.from)
     }
-    // Runs T3 started by itself since the last look, which this turn's message queued behind. A post outside a turn
-    // can't be sealed, so on a sealed stream they are only accounted for.
     if (turn.sealed) {
       this.account(threadId, ahead)
       for (const runId of ahead) this.cutOff.delete(runId)
     } else this.relayUnaccounted(turn.streamId, threadId, ahead)
     if (aborted) return
-    // A takeover's new relay posts runs queued after this turn's.
     const aheadRelay = takenOver ? undefined : this.unprompted.get(threadId)
     const mark = this.state.delivered?.[threadId]
     const settling = [...this.settling].filter((open) => open.threadId === threadId)
     const mode: RunTraceMode = turn.sealed && this.options.sealedFullTrace ? "full" : this.options.traceMode
+    let resumed: { cursor?: ActivityCursor } = {}
+    if (takenOver) resumed = { cursor: takenOver.read.cursor }
+    else if (this.cursors.has(started.threadId)) resumed = { cursor: this.cursors.get(started.threadId)! }
     const run: OpenRun = {
       ...started,
       streamId: turn.streamId,
-      // Taking a relayed run over continues its trace, so the updates it already posted aren't posted again.
       trace: takenOver?.read.trace ?? this.traceFor(started.runId, mode),
       abort: new AbortController(),
       steers: new Set(),
@@ -1097,11 +1045,7 @@ export class T3TurnRunner {
         ...settling.flatMap((open) => [...open.trace.runIds]),
       ]),
       aheadRelay,
-      ...(takenOver
-        ? { cursor: takenOver.read.cursor }
-        : this.cursors.has(started.threadId)
-          ? { cursor: this.cursors.get(started.threadId)! }
-          : {}),
+      ...resumed,
     }
     this.runs.set(turn.invocationId, run)
     void this.follow(turn.invocationId, run).catch((error) => {
@@ -1122,7 +1066,6 @@ export class T3TurnRunner {
     if (spawn) return this.launch(turn, spawn.title, spawn.model ?? this.state.model)
     const root = this.session.rootStreamId
     const rootThread = root ? this.threadFor(root) : undefined
-    // Only a thread under the scratchpad inherits; a mention elsewhere starts its own, so scratchpad context never leaks into a channel.
     if (rootThread && turn.streamId !== root && turn.rootStreamId === root) {
       const fork = await this.client
         .call("t3_thread_transfer", {
@@ -1150,7 +1093,6 @@ export class T3TurnRunner {
   }
 
   private requireLaunchModel(model: ModelSelection | undefined): void {
-    // A scratch thread's project is new, so it has no default model to fall back on.
     if (this.options.projectId === undefined && !model) {
       throw new Error("T3 Code needs a model for new threads: pick one with /model.")
     }
@@ -1215,10 +1157,7 @@ export class T3TurnRunner {
     return { threadId, runId: sent.runId }
   }
 
-  /**
-   * Uploads the images on the messages being sent, which T3 takes natively; context
-   * messages' images were sent with their own turn. The manifest still lists every file by path.
-   */
+  /** Only the sent messages' images; context messages' images went with their own turn. The manifest still lists every file by path. */
   private async uploadImages(attachments: DownloadedAttachment[]): Promise<ImageAttachment[]> {
     const uploaded: ImageAttachment[] = []
     const seen = new Set<string>()
@@ -1307,7 +1246,6 @@ export class T3TurnRunner {
             timeoutMs: WAIT_TIMEOUT_MS,
           })
           if (signal.aborted) break
-          // T3 continues a restarted run as a new one; a steer's adoption meanwhile wins.
           if (waited.runId && waited.runId !== waitedOn) {
             if (run.runtimeOrigin && this.turnOwnsOther(run, waited.runId)) {
               run.abort.abort()
@@ -1352,7 +1290,6 @@ export class T3TurnRunner {
             if (result.retryable) throw new Error(`update not posted: ${result.message}`)
             this.log(`run ${run.runId} update not posted: ${result.message}`)
           })
-          // Like an open card, a request waiting on T3 Code keeps the turn from timing out under it.
           if (trace.waits.size > 0) this.session.keepAlive(run.streamId)
           await this.withdrawAnsweredCard(run)
           if ((trace.questions.size > 0 || (run.runtimeOrigin && waited.status === "waiting")) && !run.asking)
@@ -1364,11 +1301,8 @@ export class T3TurnRunner {
               await Promise.allSettled(run.steers)
               continue
             }
-            // A run can end with its question still open, as Codex's async questions do, or with the answer
-            // queued behind it. The answer starts the run that carries on, so the turn follows that one.
             if (run.asking) {
               run.endedAsking = true
-              // Only the card is left; T3 is checked less often the longer it goes unanswered.
               const wait = Math.min(WAIT_TIMEOUT_MS * 2 ** cardWaits++, MAX_CARD_WAIT_MS)
               await Promise.race([run.asking.done, this.sleep(wait)])
               if (run.asking || run.unanswered || signal.aborted) continue
@@ -1392,8 +1326,6 @@ export class T3TurnRunner {
       }
     } finally {
       run.asking?.abort.abort()
-      // Released before any await, so a steer can't join a run already judged over, and before the
-      // turn closes, so a command right after the reply sees no open run.
       if (this.runs.get(invocationId) === run) this.runs.delete(invocationId)
       if (!run.runtimeOrigin || !signal.aborted) this.account(run.threadId, run.trace.runIds)
       if (!signal.aborted) await batcher.flush()
@@ -1417,8 +1349,6 @@ export class T3TurnRunner {
       return
     }
     run.delivered = true
-    // A relay still posting runs queued ahead of this one moves the mark itself, so this run is only recorded posted;
-    // one that already marked a later run keeps the mark there.
     const mark = this.state.delivered?.[run.threadId]
     if (run.aheadRelay && this.unprompted.get(run.threadId) === run.aheadRelay)
       return this.markPosted(run.threadId, run.trace.runIds)
@@ -1462,12 +1392,10 @@ export class T3TurnRunner {
           const { questions } = read.result
           const answers: Record<string, string> = {}
           for (const [index, question] of questions.entries()) {
-            // T3 refuses a reply with no answers, so the last optional question can't be skipped too.
             const skippable =
               Object.keys(answers).length > 0 || questions.slice(index + 1).some((later) => later.required !== false)
             const card = questionCard(question, { skippable })
             for (;;) {
-              // The card posts before the SDK checks the signal.
               if (signal.aborted) return
               const typed = Promise.withResolvers<CardAnswer>()
               const withdraw = new AbortController()
@@ -1498,7 +1426,6 @@ export class T3TurnRunner {
               break
             }
           }
-          // An answer to a question asked as a message starts a run; one the user queued in T3 meanwhile isn't it.
           const before = await this.latestRunId(run.threadId)
           const sent = await this.whilePending(run, requestId, () =>
             this.client.call("t3_pending_request", { action: "respond", threadId: run.threadId, requestId, answers })
@@ -1506,7 +1433,6 @@ export class T3TurnRunner {
           run.asked.add(requestId)
           if (!sent) continue
           const after = await this.latestRunId(run.threadId)
-          // The turn follows the last answer's run; earlier ones still belong to it.
           if (after && after !== before) {
             run.answerRunId = after
             run.trace.runIds.add(after)
@@ -1514,7 +1440,6 @@ export class T3TurnRunner {
         }
       } catch (error) {
         if (signal.aborted) return
-        // An archived scratchpad abandons the card without stopping the run.
         run.unanswered =
           error instanceof DecisionAbandonedError
             ? UNANSWERED_MESSAGE
@@ -1590,7 +1515,6 @@ export class T3TurnRunner {
         maxCharsPerItem,
         ...(position === undefined || position === 0 ? {} : { afterPosition: position - 1 }),
       })
-      // Include the anchor in the same response: a position shift between requests must never skip activity.
       if (position !== undefined && (page.items[0]?.itemId !== anchor!.itemId || page.items[0]?.position !== position))
         throw new Error("T3 Code activity moved while reading; retrying from the saved item.")
       items.push(...(items.length === 0 || position === undefined ? page.items : page.items.slice(1)))
@@ -1633,7 +1557,6 @@ export class T3TurnRunner {
           text = withoutUpdatePrefix(full)
         }
         if (run.abort.signal.aborted) return false
-        // Nobody is waiting on a runtime-started run, so narration before a closing sentinel is noise.
         if (run.runtimeOrigin && text.trim() && !endsWithNoResponse(text)) {
           await this.session.postToInvocation(invocationId, { content: text, clientMessageId: `t3run-${run.runId}` })
           if (run.abort.signal.aborted) return false
@@ -1687,8 +1610,6 @@ export class T3TurnRunner {
     if (!notice) return this.replyText(threadId, item)
     const detail = (await this.fullText(threadId, item)).trim()
     if (!detail) return notice
-    // A ``` line indented under four spaces would close the block, and a `THREA_ATTACH:` line anywhere reads as an
-    // upload; indented four spaces, each stays code.
     return `${notice}\n\n\`\`\`\n${detail.replace(/^(?= {0,3}```|THREA_ATTACH:)/gm, "    ")}\n\`\`\``
   }
 
@@ -1697,7 +1618,6 @@ export class T3TurnRunner {
     post: (item: ThreadItem, text: string) => Promise<void>
   ): Promise<void> {
     const { updates } = run.trace
-    // Taken before posting, so a relay and the turn that took its run over never post one twice.
     for (let item = updates.shift(); item; item = updates.shift()) {
       try {
         const text = await this.updateText(run.threadId, item)

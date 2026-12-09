@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test"
-import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
+import { AuthorTypes, CompanionModes, StreamTypes, AgentSessionStatuses } from "@threahq/types"
 import { mockCursorLock } from "../../lib/outbox/cursor-lock.test-helper"
 import { OutboxRepository } from "@threahq/backend-common"
 import { StreamRepository } from "../streams"
@@ -9,6 +9,7 @@ import { PersonaRepository } from "./persona-repository"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { AgentSessionRepository } from "./session-repository"
 import { SubagentRunRepository } from "../subagents"
+import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeStream(overrides: Partial<Record<string, any>>): any {
   return {
@@ -71,7 +72,6 @@ function createHandler() {
   return { handler, completed, jobQueue }
 }
 
-/** A thread hanging off a channel — a surface with no companion mode of its own. */
 function makeChannelThread() {
   const thread = makeStream({
     id: "stream_subagent_thread",
@@ -97,10 +97,7 @@ function makeChannelThread() {
 describe("CompanionHandler", () => {
   beforeEach(() => {
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
-    // Default: no stream is a draft test stream. Overridden in the draft-test case.
     spyOn(PersonaConfigDraftRepository, "findByTestStreamId").mockResolvedValue(null)
-    // Default: no thread hosts a live subagent, so companion mode decides.
-    // Overridden in the subagent-wake cases.
     spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
   })
 
@@ -164,7 +161,7 @@ describe("CompanionHandler", () => {
     const rootChannel = makeStream({
       id: "stream_channel_root",
       type: StreamTypes.CHANNEL,
-      companionMode: CompanionModes.ON, // even if on, channel threads must not auto-invoke
+      companionMode: CompanionModes.ON,
       companionPersonaId: "persona_channel",
     })
 
@@ -274,8 +271,6 @@ describe("CompanionHandler", () => {
     handler.handle()
     await completed
 
-    // Defaults resolve at CREATE and pin; dispatch never re-resolves them —
-    // a legacy NULL pointer degrades to the built-in only.
     expect(findById).not.toHaveBeenCalled()
     expect(systemDefault).toHaveBeenCalledWith({}, "ws_1")
     expect(jobQueue.send).toHaveBeenCalledWith(
@@ -373,8 +368,6 @@ describe("CompanionHandler", () => {
   it("stops waking a subagent thread once the run is terminal", async () => {
     mockUserMessageEvent("stream_subagent_thread")
     makeChannelThread()
-    // A settled run is not returned by the active lookup, so the thread falls
-    // back to its root's companion mode — off, for a channel.
     spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
     spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
 
@@ -384,4 +377,41 @@ describe("CompanionHandler", () => {
 
     expect(jobQueue.send).not.toHaveBeenCalled()
   })
+
+  it("should not dispatch when the message carries slash-command metadata", async () => {
+    mockUserMessageEvent("stream_cmd", { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" })
+    spyOn(StreamRepository, "findById").mockResolvedValue(
+      makeStream({ id: "stream_cmd", companionMode: CompanionModes.ON, companionPersonaId: "persona_scratchpad" })
+    )
+    spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
+    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
+
+    const { handler, completed, jobQueue } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(jobQueue.send).not.toHaveBeenCalled()
+  })
+
+  it.each([AgentSessionStatuses.PENDING, AgentSessionStatuses.RUNNING])(
+    "should not dispatch when the stream's last session is still %s",
+    async (status) => {
+      mockUserMessageEvent("stream_busy")
+      spyOn(StreamRepository, "findById").mockResolvedValue(
+        makeStream({ id: "stream_busy", companionMode: CompanionModes.ON, companionPersonaId: "persona_scratchpad" })
+      )
+      spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
+      spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue({
+        id: "session_busy",
+        status,
+        lastSeenSequence: null,
+      } as any)
+
+      const { handler, completed, jobQueue } = createHandler()
+      handler.handle()
+      await completed
+
+      expect(jobQueue.send).not.toHaveBeenCalled()
+    }
+  )
 })

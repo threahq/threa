@@ -3,13 +3,6 @@ import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { defaultConfigResolver } from "../../../lib/ai/static-config-resolver"
 import { GeneralResearcher } from "./general-researcher"
 
-/**
- * The bounded research LOOP is covered in the shared package
- * (`@threahq/agent-runtime` `runGeneralResearch`). This suite covers only the
- * backend adapter's job: resolve the overridable config + model off the full
- * `AI`/`ConfigResolver` and forward them to the loop. We script a one-turn
- * text-only answer and assert the resolved values flowed through.
- */
 function buildAI(): AI {
   return {
     getLanguageModel: mock(() => ({}) as never),
@@ -24,7 +17,6 @@ function buildAI(): AI {
   } as unknown as AI
 }
 
-/** `configModelId` mirrors the resolver: production registers none, an override sets one. */
 function buildResearcher(configModelId?: string) {
   const ai = buildAI()
   const resolve = mock(async () => ({
@@ -63,8 +55,6 @@ describe("GeneralResearcher (backend adapter)", () => {
 
   describe("model precedence", () => {
     test("a resolved config model wins over the caller's turn model", async () => {
-      // An eval's componentOverrides / a -m permutation must isolate the
-      // researcher from whichever model the turn under test is running.
       const { ai, researcher } = buildResearcher("openrouter:anthropic/claude-sonnet-5")
 
       await researcher.research(researchInput({ modelId: "openrouter:openai/gpt-5.6-terra" }))

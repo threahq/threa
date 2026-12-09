@@ -8,7 +8,6 @@ const PHONE = { width: 390, height: 800 }
 
 test.describe.configure({ timeout: 180_000 })
 
-/** A presigned part upload, whichever port the storage service listens on. */
 function isPartUrl(url: URL | string): boolean {
   return new URL(url).searchParams.has("partNumber")
 }
@@ -19,7 +18,6 @@ function tempPath(...segments: string[]): string {
   return file
 }
 
-/** Two files with the same name and size but different bytes. */
 function bigFiles(): { right: string; wrong: string } {
   const right = tempPath("right", "big.bin")
   const wrong = tempPath("wrong", "big.bin")
@@ -48,11 +46,6 @@ async function pickInComposer(page: Page, file: string): Promise<void> {
   await composer(page).locator('input[type="file"][multiple]').setInputFiles(file)
 }
 
-/**
- * The composer stores a draft's attachments asynchronously, and a reload before that write lands
- * restores the body without them. The draft's push to the server carries the attachments only once
- * the local row holds them.
- */
 function draftSavedWithAttachment(page: Page) {
   return page.waitForRequest((request) => {
     if (request.method() !== "PUT" || !/\/drafts\/[^/]+$/.test(new URL(request.url()).pathname)) return false
@@ -61,7 +54,6 @@ function draftSavedWithAttachment(page: Page) {
   })
 }
 
-/** Leaves no room for a device copy, so a reload has to ask for the file again. */
 async function withoutRoomForCopies(page: Page): Promise<void> {
   await page.addInitScript(() => {
     navigator.storage.estimate = async () => ({ quota: 1_000_000, usage: 1_000_000 })
@@ -93,7 +85,6 @@ function uploadRowHasCopy(page: Page): Promise<boolean> {
   })
 }
 
-/** Attaches with every part but the first held, until the draft has saved the attachment. */
 async function attachWithPartsHeld(page: Page, attach: () => Promise<void>): Promise<void> {
   let passed = 0
   const holdParts = async (route: Route) => {

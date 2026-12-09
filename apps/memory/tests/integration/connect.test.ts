@@ -32,7 +32,6 @@ interface ConnectEnv {
   cookieNames: { csrf: string; bindingPrefix: string }
 }
 
-/** The binding cookies `browser` holds: one per sign-in it confirmed and has not finished. */
 function bindingCookies(env: ConnectEnv, browser: Browser): string[] {
   return [...browser.cookies.keys()].filter((name) => name.startsWith(env.cookieNames.bindingPrefix))
 }
@@ -73,13 +72,11 @@ function token(env: ConnectEnv, deviceCode: string, clientId = "memory-cli") {
   })
 }
 
-/** Polls after the interval has passed, as a well-behaved device does. */
 async function pollOnTime(env: ConnectEnv, deviceCode: string) {
   advance(POLL_STEP_MS)
   return token(env, deviceCode)
 }
 
-/** GET then POST /connect in `browser`; returns the link token the continue page sends to the sign-in page. */
 async function confirm(browser: Browser, userCode: string): Promise<string> {
   const page = await browser.request("GET", `/connect?code=${encodeURIComponent(userCode)}`)
   const posted = await browser.request("POST", "/connect", { code: userCode, csrf: hiddenField(page.html, "csrf") })
@@ -103,7 +100,6 @@ function finishPath(finishUrl: string): string {
   return `${url.pathname}${url.search}`
 }
 
-/** authorize → confirm → vouch → finish, leaving the grant approved. */
 async function approveGrant(env: ConnectEnv, externalUserId = env.externalUserId) {
   const grant = await authorize(env)
   const browser = new Browser(env.app.baseUrl)
@@ -157,10 +153,6 @@ async function activeKeysOf(env: ConnectEnv, userId: string) {
   return result.rows
 }
 
-/**
- * An ingest batch that makes `userId` a guest, run through the statements a batch runs for it and left open until
- * `commit`: the source lock, the standing change, the revocation of the user's keys.
- */
 async function holdDemotion(env: ConnectEnv, userId: string) {
   const client = await env.app.db.pool.connect()
   await client.query("BEGIN")
@@ -199,7 +191,6 @@ async function me(env: ConnectEnv, key: string) {
   return env.app.query(key, "GET", env.workspaceId, "/me")
 }
 
-/** A confirmed grant: bound to its browser, holding its link, no user yet. */
 const CONFIRMED_ROW = {
   status: "pending",
   workspace_id: null,
@@ -348,6 +339,22 @@ describe("memory connect device grant", () => {
       expect(await grantRow(env, grant.device_code)).toMatchObject({ status: "claimed", has_nonce: false })
     })
   }
+
+  test("should keep one rate-limit bucket when a client varies the X-Forwarded-For prefix", async () => {
+    const statuses: number[] = []
+    for (let attempt = 0; attempt < 21; attempt++) {
+      const response = await fetch(`${unconfigured.baseUrl}/connect`, {
+        headers: { "x-forwarded-for": `198.51.100.${attempt}, 192.0.2.77` },
+      })
+      await response.arrayBuffer()
+      statuses.push(response.status)
+    }
+
+    expect({ limitedEarly: statuses.slice(0, 20).includes(429), last: statuses[20] }).toEqual({
+      limitedEarly: false,
+      last: 429,
+    })
+  })
 
   test("stolen device code: a guessed code and a code under another client id are invalid_grant", async () => {
     const { grant } = await approveGrant(http)

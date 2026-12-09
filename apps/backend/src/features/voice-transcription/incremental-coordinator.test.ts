@@ -1,5 +1,4 @@
 import { describe, expect, it, mock } from "bun:test"
-import { logger } from "../../lib/logger"
 import { IncrementalVoiceEngine } from "./incremental-engine"
 import { IncrementalPolishCoordinator } from "./incremental-coordinator"
 

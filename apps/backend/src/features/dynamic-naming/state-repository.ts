@@ -1,6 +1,6 @@
-import { ulid } from "ulid"
 import type { Querier } from "../../db"
 import { sql } from "../../db"
+import { dynamicNamingClaimId, dynamicNamingStateId } from "../../lib/id"
 import { DYNAMIC_NAMING_SETTLING_KEEPS } from "./config"
 import { DYNAMIC_NAMING_FRONTIER_ADVANCING_REASONS } from "./policy"
 import type {
@@ -113,10 +113,6 @@ function mapRow(row: StateRow): DynamicNamingState {
   }
 }
 
-export function dynamicNamingClaimId(): string {
-  return `dnclaim_${ulid()}`
-}
-
 export const DynamicNamingStateRepository = {
   async ensure(
     db: Querier,
@@ -129,7 +125,7 @@ export const DynamicNamingStateRepository = {
   ): Promise<DynamicNamingState> {
     const result = await db.query<StateRow>(sql`
       INSERT INTO dynamic_naming_state (id, workspace_id, target_kind, target_id, last_evaluated_message_count)
-      VALUES (${`dnstate_${ulid()}`}, ${params.workspaceId}, ${params.targetKind}, ${params.targetId}, ${params.initialLastEvaluatedMessageCount ?? 0})
+      VALUES (${dynamicNamingStateId()}, ${params.workspaceId}, ${params.targetKind}, ${params.targetId}, ${params.initialLastEvaluatedMessageCount ?? 0})
       ON CONFLICT (workspace_id, target_kind, target_id) DO UPDATE
       SET workspace_id = EXCLUDED.workspace_id
       RETURNING ${sql.raw(COLUMNS)}

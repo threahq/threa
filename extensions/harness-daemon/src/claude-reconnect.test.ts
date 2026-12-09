@@ -129,10 +129,6 @@ describe("resolveClaudeNativeSession", () => {
 
 describe("reconnectClaude", () => {
   test("reconnects a pane whose identity only the ledger attests", async () => {
-    // The pane this whole stack is about: launched without THREA_* env, so the
-    // hostname derivation yields an id that is not the one recorded for it.
-    // Finding the pane through the ledger and then re-deriving to check it
-    // rejected the very session the ledger had just identified.
     const attested = "ccs-attested"
     const bare = `/opt/claude --name threa.feature --mcp-config /tmp/threa.json --dangerously-load-development-channels server:threa-channel`
     let paneReads = 0

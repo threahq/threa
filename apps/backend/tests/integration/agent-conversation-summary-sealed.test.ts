@@ -1,13 +1,3 @@
-/**
- * Sealed rolling-summary integration tests.
- *
- * Exercises the runtime path unit tests can't: the additive sealed columns on
- * `agent_conversation_summaries`, the BYTEA + JSONB binding, base64 surfacing on
- * read, and the monotonic-cursor guard moving every representation column
- * together — end-to-end against a real Postgres. The plaintext companion shape
- * and the enclave sealed shape share one (stream, persona) row.
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase } from "./setup"
@@ -63,7 +53,6 @@ describe("ConversationSummaryRepository sealed rolling summary", () => {
       lastSummarizedSequence: 5n,
     })
 
-    // A lower sequence is a stale write — it must not overwrite the stored summary.
     await ConversationSummaryRepository.upsert(pool, {
       id: recordId,
       workspaceId: wsId,
@@ -77,8 +66,6 @@ describe("ConversationSummaryRepository sealed rolling summary", () => {
     expect(afterStale?.sealed?.ciphertext).toBe(firstCiphertext)
     expect(afterStale?.lastSummarizedSequence).toBe(5n)
 
-    // A higher sequence advances. Flipping to a plaintext representation clears
-    // the sealed columns so a row never carries both at once.
     await ConversationSummaryRepository.upsert(pool, {
       id: recordId,
       workspaceId: wsId,

@@ -101,9 +101,7 @@ function writeTombstone(tombstone: RevocationTombstone): void {
     for (const entry of tombstones) {
       if (!retained.has(entry.key)) localStorage.removeItem(entry.key)
     }
-  } catch {
-    // Storage is optional. The active runtime and IndexedDB state still revoke.
-  }
+  } catch {}
 }
 
 function tombstonesFor(key: string): RevocationTombstone[] {
@@ -153,9 +151,7 @@ export function cacheConnectivityAuthorization(
 
   try {
     localStorage.setItem(key, JSON.stringify(authorized))
-  } catch {
-    // A blocked cache disables next-launch restoration, never the current app.
-  }
+  } catch {}
 
   if (decisionIsBlocked(key, authorized.decisionVersion) || isConnectivityConsentTombstoned(authorized.consentId)) {
     return null
@@ -221,8 +217,6 @@ export function clearConnectivityConsentTombstone(consentId: string): void {
         entry.key,
         JSON.stringify({ ...entry.value, cleanupPending: false, updatedAt: Date.now() } satisfies RevocationTombstone)
       )
-    } catch {
-      // Cleanup will retry from the still-pending in-memory request.
-    }
+    } catch {}
   }
 }

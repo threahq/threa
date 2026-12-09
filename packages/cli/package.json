@@ -42,6 +42,7 @@
     "zod": "^4.2.0"
   },
   "devDependencies": {
+    "@threahq/types": "workspace:*",
     "bun-types": "latest",
     "typescript": "^5"
   }

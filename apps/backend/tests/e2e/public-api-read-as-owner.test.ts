@@ -1,11 +1,3 @@
-/**
- * E2E — a personal bot with `readsAsOwner` reads through the public API
- * wherever its owner can read, but still cannot write anywhere it hasn't been
- * added: reads widen, participation stays consent-gated.
- *
- * Run with: bun test --preload ./tests/setup.ts tests/e2e/public-api-read-as-owner.test.ts
- */
-
 import { describe, test, expect, beforeAll } from "bun:test"
 import {
   TestClient,
@@ -51,7 +43,6 @@ beforeAll(async () => {
   const thread = await createThread(client, workspace.id, privateChannel.id, anchor.id)
   await sendMessage(client, workspace.id, thread.id, `thread ${keyword}`)
 
-  // Neither bot is granted any stream; the only difference is the setting.
   const readerBot = await createBot(client, workspace.id, {
     type: "personal",
     name: `Reader ${testRunId}`,
@@ -112,8 +103,6 @@ describe("read-as-owner over the public API", () => {
   })
 
   test("should still refuse writes everywhere the bot is not added — read widens, participation does not", async () => {
-    // A stream the bot can read fails writes with the truthful terminal 403
-    // READ_ONLY; existence hiding (404) is kept for streams it cannot read.
     const privateAttempt = await botApiPost<{ code: string }>(
       ctx.client,
       ctx.workspaceId,

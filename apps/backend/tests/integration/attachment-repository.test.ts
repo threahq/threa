@@ -1,10 +1,3 @@
-/**
- * Attachment Repository Integration Tests
- *
- * Tests verify:
- * 1. searchWithExtractions: search by filename, summary, full_text with optional content type filter
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction, addTestMember } from "./setup"
@@ -120,10 +113,7 @@ describe("AttachmentRepository", () => {
           query: "quarterly",
         })
 
-        expect(results.length).toBe(1)
-        expect(results[0].id).toBe(attId)
-        expect(results[0].filename).toBe("quarterly-report-2026.pdf")
-        expect(results[0].extraction).toBeNull()
+        expect(results).toMatchObject([{ id: attId, filename: "quarterly-report-2026.pdf", extraction: null }])
       })
     })
 
@@ -174,7 +164,6 @@ describe("AttachmentRepository", () => {
           storagePath: "/test/secret2",
         })
 
-        // Search only in stream1
         const results = await AttachmentRepository.searchWithExtractions(client, {
           workspaceId: testWorkspaceId,
           streamIds: [stream1Id],
@@ -217,6 +206,47 @@ describe("AttachmentRepository", () => {
       })
 
       expect(result).toEqual({ held: null, free: `/test/${free}`, heldRow: testStreamId, freeRow: null })
+    })
+  })
+
+  describe("attachToStream", () => {
+    test("should leave another user's unbound upload unclaimed when attachToStream names it", async () => {
+      const own = attachmentId()
+      const foreign = attachmentId()
+      const otherUserId = userId()
+
+      const result = await withTestTransaction(pool, async (client) => {
+        await addTestMember(client, testWorkspaceId, otherUserId)
+        for (const [id, uploadedBy] of [
+          [own, testUserId],
+          [foreign, otherUserId],
+        ]) {
+          await AttachmentRepository.insert(client, {
+            id,
+            workspaceId: testWorkspaceId,
+            uploadedBy,
+            filename: "diagram.png",
+            mimeType: "image/png",
+            sizeBytes: 512,
+            storagePath: `/test/${id}`,
+            safetyStatus: "clean",
+          })
+        }
+        const claimed = await AttachmentRepository.attachToStream(
+          client,
+          testWorkspaceId,
+          [own, foreign],
+          testStreamId,
+          testUserId
+        )
+        return {
+          claimed,
+          own: (await AttachmentRepository.findById(client, testWorkspaceId, own))?.streamId,
+          foreign: (await AttachmentRepository.findById(client, testWorkspaceId, foreign))?.streamId,
+        }
+      })
+
+      expect(result).toEqual({ claimed: 1, own: testStreamId, foreign: null })
     })
   })
 })

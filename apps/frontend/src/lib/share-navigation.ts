@@ -2,13 +2,6 @@ import type { useLocation, useNavigate } from "react-router-dom"
 import { afterOverlayHistory } from "@/components/ui/history-back-close"
 import { panelIdsOf, type PanelLayout } from "@/lib/panel-tabs"
 
-/**
- * Brings the share target's composer on show after `queueShareHandoff`, for the message menu's fast paths and the
- * share picker alike. A target among the panes becomes the pane worked in; another opens as a link to it would,
- * beside the pane shared from. A phone's route goes to the target, dropping the pane over it. The composer picks
- * the share up from the handoff store wherever it mounts. Waits for the share's overlay to leave history, so Back
- * lands where the share began.
- */
 export function navigateAfterShareHandoff({
   workspaceId,
   targetStreamId,

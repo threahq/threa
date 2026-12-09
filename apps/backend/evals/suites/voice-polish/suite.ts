@@ -124,4 +124,3 @@ export const voicePolishSuite: EvalSuite<VoicePolishInput, VoicePolishOutput, Vo
   defaultPermutations: [{ model: voicePolishConfig.model, temperature: voicePolishConfig.temperature }],
   promptVariants: { "without-previous": "Do not provide a previous accepted polish." },
 }
-export default voicePolishSuite

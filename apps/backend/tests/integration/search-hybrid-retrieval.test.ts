@@ -18,14 +18,12 @@ import { Visibilities, StreamTypes } from "@threahq/types"
 
 const EMBEDDING_DIMS = 1536
 
-/** Unit basis vector: 1.0 at index i, 0 elsewhere. */
 function unit(i: number): number[] {
   const v = new Array(EMBEDDING_DIMS).fill(0)
   v[i] = 1
   return v
 }
 
-/** Normalized blend of two basis vectors: w on i, (1 - w) on j. */
 function blend(i: number, j: number, w: number): number[] {
   const a = w
   const b = 1 - w
@@ -36,7 +34,6 @@ function blend(i: number, j: number, w: number): number[] {
   return v
 }
 
-/** Fake embedding service returning a fixed vector for every query. */
 function fakeEmbeddingService(vector: number[]): EmbeddingServiceLike {
   return {
     embed: async () => vector,
@@ -44,7 +41,6 @@ function fakeEmbeddingService(vector: number[]): EmbeddingServiceLike {
   }
 }
 
-/** SearchService with inert deep-mode deps: these tests never pass `deep: true`. */
 function makeService(pool: Pool, vector: number[] = unit(0)) {
   return new SearchService({
     pool,
@@ -75,11 +71,6 @@ describe("Message hybrid search retrieval", () => {
     await pool.end()
   })
 
-  /**
-   * Seeds a workspace with one member and one private scratchpad the member
-   * belongs to. Returns everything needed to build production-shaped
-   * permissions and post messages.
-   */
   async function seedWorkspaceWithStream(): Promise<{
     workspaceId: string
     userId: string
@@ -130,10 +121,6 @@ describe("Message hybrid search retrieval", () => {
     return { accessibleStreamIds }
   }
 
-  /**
-   * Seeds a two-term match, a one-term match, and an unrelated message, all
-   * embedding-free, for the query "why did the railway deploy break".
-   */
   async function seedRailwayMessages(wsId: string, sid: string, uid: string) {
     const twoTermMatch = await postMessage({
       workspaceId: wsId,
@@ -160,9 +147,6 @@ describe("Message hybrid search retrieval", () => {
     const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
     const { twoTermMatch, oneTermMatch } = await seedRailwayMessages(wsId, sid, uid)
 
-    // None of the seeded messages carry an embedding, so the semantic leg
-    // contributes nothing here — the ranking below is decided purely by the
-    // OR-joined keyword leg's term overlap.
     const service = makeService(pool)
     const { results } = await service.search({
       workspaceId: wsId,
@@ -176,8 +160,6 @@ describe("Message hybrid search retrieval", () => {
   test("should rank a message present in both legs above messages present in only one leg", async () => {
     const { workspaceId: wsId, userId: uid, streamId: sid } = await seedWorkspaceWithStream()
 
-    // Present in both legs: matches all query terms, and its embedding sits
-    // between the query and an unrelated direction.
     const both = await postMessage({
       workspaceId: wsId,
       streamId: sid,
@@ -186,7 +168,6 @@ describe("Message hybrid search retrieval", () => {
     })
     await seedEmbedding(wsId, both.id, blend(0, 1, 0.6))
 
-    // Semantic leg only: perfect embedding match, no shared words.
     const semanticOnly = await postMessage({
       workspaceId: wsId,
       streamId: sid,
@@ -195,7 +176,6 @@ describe("Message hybrid search retrieval", () => {
     })
     await seedEmbedding(wsId, semanticOnly.id, unit(0))
 
-    // Keyword leg only: partial term match, embedding orthogonal to the query.
     const keywordOnly = await postMessage({
       workspaceId: wsId,
       streamId: sid,
@@ -204,7 +184,6 @@ describe("Message hybrid search retrieval", () => {
     })
     await seedEmbedding(wsId, keywordOnly.id, unit(5))
 
-    // 4 tokens, no digits -> "general" intent (keywordWeight 0.4, semanticWeight 0.6).
     const service = makeService(pool)
     const { results } = await service.search({
       workspaceId: wsId,
@@ -235,7 +214,6 @@ describe("Message hybrid search retrieval", () => {
       ownerId = (await addTestMember(client, testWorkspaceId, ownerId)).id
       memberId = (await addTestMember(client, testWorkspaceId, memberId)).id
 
-      // Private channel the searching user IS a member of.
       await StreamRepository.insert(client, {
         id: memberChannelId,
         workspaceId: testWorkspaceId,
@@ -247,7 +225,6 @@ describe("Message hybrid search retrieval", () => {
       await StreamMemberRepository.insert(client, testWorkspaceId, memberChannelId, ownerId)
       await StreamMemberRepository.insert(client, testWorkspaceId, memberChannelId, memberId)
 
-      // Private channel the searching user is NOT a member of.
       await StreamRepository.insert(client, {
         id: outsiderChannelId,
         workspaceId: testWorkspaceId,
@@ -273,8 +250,6 @@ describe("Message hybrid search retrieval", () => {
     })
 
     await withTransaction(pool, async (client) => {
-      // Threads carry no access of their own (INV-62): no stream_members row
-      // for `memberId` on either thread.
       await StreamRepository.insert(client, {
         id: memberThreadId,
         workspaceId: testWorkspaceId,

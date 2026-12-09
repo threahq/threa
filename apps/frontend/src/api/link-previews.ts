@@ -49,11 +49,6 @@ export const linkPreviewsApi = {
     return request
   },
 
-  /**
-   * Resolve an in-app link straight from its URL (no persisted preview row),
-   * for the composer rendering a draft as you type. Returns the same
-   * per-viewer, access-tiered data as {@link resolveInAppLink}.
-   */
   async resolveInAppLinkByUrl(workspaceId: string, url: string): Promise<InAppLinkPreviewData> {
     const key = `${workspaceId}:${url}`
     const existing = inFlightResolvedInAppUrlRequests.get(key)

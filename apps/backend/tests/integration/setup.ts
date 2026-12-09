@@ -1,8 +1,3 @@
-/**
- * Shared setup for integration tests.
- * Ensures the test database exists and provides connection helpers.
- */
-
 import { expect } from "bun:test"
 import { getIsolatedTestTemplate, trackIsolatedTestDatabase } from "../setup"
 import { Pool, type PoolClient } from "pg"
@@ -13,7 +8,7 @@ import { botChannelAccessId, linkPreviewId, streamId, userId, workspaceId } from
 import type { Querier } from "../../src/db"
 import { UserRepository, type InsertUserParams } from "../../src/features/workspaces"
 import { getTestDatabaseTarget, quoteDatabaseIdentifier, testDatabaseUrl } from "../test-database"
-import { createS3Storage, type StorageProvider } from "../../src/lib/storage/s3-client"
+import { createS3Client, createS3Storage, type StorageProvider } from "../../src/lib/storage/s3-client"
 import { BotRuntimeService } from "../../src/features/bot-runtimes"
 import { StreamService } from "../../src/features/streams"
 import { LabelAssignmentService, LabelService } from "../../src/features/labels"
@@ -22,10 +17,8 @@ import { BotRepository } from "../../src/features/public-api/bot-repository"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { LinkPreviewRepository, normalizeUrl } from "../../src/features/link-previews"
 
-// Re-export production helpers for tests that need to persist data
 export { withClient, withTransaction } from "../../src/db"
 
-/** A `BotRuntimeService` wired the way `server.ts` wires it, for scratchpad session tests. */
 export function botRuntimeServiceFor(pool: Pool): BotRuntimeService {
   const labelAssignmentService = new LabelAssignmentService({
     pool,
@@ -35,36 +28,26 @@ export function botRuntimeServiceFor(pool: Pool): BotRuntimeService {
   return new BotRuntimeService({ pool, streamService: new StreamService(pool), labelAssignmentService })
 }
 
-/** Storage on the test bucket the preloaded test server created; call it from a hook, after the preload has set the S3 env. */
 export function createTestStorage(): StorageProvider {
   const env = (name: string) => {
     const value = process.env[name]
     if (!value) throw new Error(`${name} is unset: call createTestStorage from a hook, after the test-server preload`)
     return value
   }
-  return createS3Storage({
+  const config = {
     bucket: env("S3_BUCKET"),
     region: env("S3_REGION"),
     accessKeyId: env("S3_ACCESS_KEY_ID"),
     secretAccessKey: env("S3_SECRET_ACCESS_KEY"),
     endpoint: env("S3_ENDPOINT"),
-  })
+  }
+  return createS3Storage(config, createS3Client(config))
 }
 
-/**
- * A pool on the database the preloaded test server runs against. Its outbox
- * handlers and workers react to every row written here, so only tests that
- * drive that server belong on it.
- */
 export function createTestServerPool(): Pool {
   return createDatabasePool(getTestDatabaseTarget().connectionUrl)
 }
 
-/**
- * A pool on a fresh clone of the migrated template that no server or worker
- * watches. Ending the pool drops the clone; the preload's teardown drops any
- * left open.
- */
 export async function setupTestDatabase(): Promise<Pool> {
   return (await setupIsolatedTestDatabase("file")).pool
 }
@@ -73,7 +56,6 @@ export async function setupIsolatedTestDatabase(label: string): Promise<{ pool: 
   return createTrackedTestDatabase(label, await getIsolatedTestTemplate())
 }
 
-/** Like `setupIsolatedTestDatabase`, but on a database with no migrations run, for tests that build a schema themselves. */
 export async function setupEmptyTestDatabase(label: string): Promise<{ pool: Pool; cleanup: () => Promise<void> }> {
   return createTrackedTestDatabase(label, null)
 }
@@ -132,12 +114,6 @@ export interface BotRuntimeFixture {
   cleanup: () => Promise<void>
 }
 
-/**
- * Isolated database plus the standard bot-runtime fixture: a private
- * scratchpad, a bot carrying the runtime traits, one available runtime
- * instance per requested id, and the bot installed as the stream's active
- * actor. `cleanup` drops the database.
- */
 export async function seedBotRuntimeFixture(options: {
   label: string
   instanceIds: string[]
@@ -200,19 +176,11 @@ export async function seedBotRuntimeFixture(options: {
   }
 }
 
-/**
- * Test transaction wrapper that ALWAYS rolls back.
- * Use this instead of withTransaction in tests to ensure data isolation.
- *
- * Unlike the production withTransaction which commits on success,
- * this always rolls back to prevent test data pollution.
- */
 export async function withTestTransaction<T>(pool: Pool, callback: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
     const result = await callback(client)
-    // Always rollback, even on success - tests should not persist data
     await client.query("ROLLBACK")
     return result
   } catch (error) {
@@ -223,7 +191,6 @@ export async function withTestTransaction<T>(pool: Pool, callback: (client: Pool
   }
 }
 
-/** The doc as the write sink stores it: every block carries a minted id. */
 export function withMintedBlockIds(doc: JSONContent): JSONContent {
   const stamp = (node: JSONContent): JSONContent => {
     const content = node.content?.map(stamp)
@@ -235,11 +202,6 @@ export function withMintedBlockIds(doc: JSONContent): JSONContent {
   return stamp(doc)
 }
 
-/**
- * Deletes every stream but `exceptId`. The preloaded server's workers lock
- * stream rows in id order (`StreamRepository.findByIdsForUpdateBlocking`); a
- * plain table-wide DELETE locks them in heap order and deadlocks against them.
- */
 export async function deleteAllStreams(db: Querier, exceptId?: string): Promise<void> {
   await db.query(
     "DELETE FROM streams WHERE id IN (SELECT id FROM streams WHERE id IS DISTINCT FROM $1 ORDER BY id FOR UPDATE)",
@@ -247,29 +209,10 @@ export async function deleteAllStreams(db: Querier, exceptId?: string): Promise<
   )
 }
 
-/**
- * Creates a minimal ProseMirror JSON document from text.
- * Used in tests to construct contentJson field for messages.
- */
 export function testContentJson(text: string) {
   return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }
 }
 
-/**
- * Transforms a simple content string into the contentJson/contentMarkdown format
- * required by MessageRepository.insert. Use this in tests to avoid verbose JSON.
- *
- * @example
- * await MessageRepository.insert(client, {
- *   id: msgId,
- *   workspaceId,
- *   streamId,
- *   sequence: BigInt(1),
- *   authorId,
- *   authorType: "user",
- *   ...testMessageContent("Hello world"),
- * })
- */
 export function testMessageContent(content: string) {
   return {
     contentJson: testContentJson(content),
@@ -277,11 +220,6 @@ export function testMessageContent(content: string) {
   }
 }
 
-/**
- * Adds a workspace user with auto-generated id/slug for test convenience.
- * Wraps UserRepository.insert with sensible defaults.
- */
-/** The status and code a rejected call failed with, or null when it succeeded. */
 export async function refusal(pending: Promise<unknown>): Promise<{ status?: number; code?: string } | null> {
   try {
     await pending
@@ -311,7 +249,6 @@ export async function addTestMember(
   })
 }
 
-/** A preview of `url` on `messageId`, completed as the worker leaves it after fetching. */
 export async function seedCompletedLinkPreview(
   db: Querier,
   params: { workspaceId: string; messageId: string; url: string; title: string }

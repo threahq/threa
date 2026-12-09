@@ -4,7 +4,6 @@ import { calculateBackoffMs, logger, sql, withClient } from "@threahq/backend-co
 
 export interface WorkosEventPollerLockConfig {
   pool: Pool
-  /** Identifier for the poller — Phase 1 uses "workos-events". */
   name: string
   lockDurationMs: number
   refreshIntervalMs: number
@@ -20,23 +19,6 @@ interface PollerStateRow {
   retry_after: Date | null
 }
 
-/**
- * Time-based lease for the WorkOS event poller. Modeled on
- * `packages/backend-common/src/outbox/cursor-lock.ts` but simpler:
- *
- * - Cursor type is `string | null` (WorkOS opaque event id), not `bigint`.
- * - No sliding-window dedup — WorkOS event ids are globally unique and
- *   idempotency in the mirror comes from the row-level `last_event_at` guard
- *   on upsert (see `WorkosAuthzRepository.upsertMembershipFromEvent`).
- *
- * Atomic claim uses `UPDATE ... WHERE locked_until IS NULL OR locked_until < now()`
- * (with a small clock-drift pad) so multiple control-plane instances can compete
- * safely without `pg_advisory_lock`, which this repo avoids everywhere it
- * coordinates: an advisory lock lives on its connection, so who holds it is
- * invisible to any other query, and a dropped connection releases it silently. A
- * time-based lease is a row anyone can read, and it expires on a clock rather
- * than on a socket.
- */
 export class WorkosEventPollerLock {
   private readonly pool: Pool
   private readonly name: string
@@ -57,7 +39,6 @@ export class WorkosEventPollerLock {
     this.baseBackoffMs = config.baseBackoffMs
   }
 
-  /** Ensure the poller-state row exists. Idempotent — safe to call on every boot. */
   async ensureRow(): Promise<void> {
     await this.pool.query(sql`
       INSERT INTO workos_event_poller_state (name)
@@ -66,22 +47,11 @@ export class WorkosEventPollerLock {
     `)
   }
 
-  /**
-   * Try to claim the lease. Returns the persisted cursor on success, or
-   * `null` if the lease is held by someone else or this poller is in retry
-   * backoff. Holder must call {@link release} when done.
-   */
   async tryAcquire(now: Date = new Date()): Promise<{ lastEventId: string | null; lastEventAt: Date | null } | null> {
     const lockedUntil = new Date(now.getTime() + this.lockDurationMs)
-    // Pad delays takeover past apparent expiry so a holder whose clock is
-    // slightly ahead of ours still wins the lease; we subtract (not add) so
-    // the pad tightens mutual exclusion under clock skew rather than weakening it.
     const clockDriftPadMs = 100
     this.runId = randomUUID()
 
-    // Backoff is part of the same atomic UPDATE as the lease check — a separate
-    // SELECT-then-UPDATE would let another holder set retry_after in
-    // recordError() between the read and the write, and we'd trample it.
     const result = await this.pool.query<PollerStateRow>(sql`
       UPDATE workos_event_poller_state
       SET
@@ -103,7 +73,6 @@ export class WorkosEventPollerLock {
     return { lastEventId: row.last_event_id, lastEventAt: row.last_event_at }
   }
 
-  /** Persist cursor advance. Resets retry state because forward progress proves health. */
   async advance(lastEventId: string, lastEventAt: Date, now: Date = new Date()): Promise<void> {
     if (!this.runId) return
     await this.pool.query(sql`
@@ -120,7 +89,6 @@ export class WorkosEventPollerLock {
     `)
   }
 
-  /** Stamp last_backfill_at after a successful backfill. */
   async stampBackfill(at: Date = new Date()): Promise<void> {
     await this.pool.query(sql`
       UPDATE workos_event_poller_state
@@ -129,16 +97,6 @@ export class WorkosEventPollerLock {
     `)
   }
 
-  /**
-   * Record a poller error and apply exponential backoff via `retry_after`.
-   * Returns whether to keep retrying (false once `maxRetries` is exceeded —
-   * the caller should fall back to whatever escalation it wants; this lock
-   * does not have a DLQ analog).
-   *
-   * SELECT-then-UPDATE runs on the same client (see `CursorLock.recordError`)
-   * so retry_count and retry_after are written together in one round-trip,
-   * and the `lock_run_id` guard ensures only the current lease holder writes.
-   */
   async recordError(message: string, now: Date = new Date()): Promise<{ shouldRetry: boolean }> {
     if (!this.runId) return { shouldRetry: false }
     const runId = this.runId
@@ -180,7 +138,6 @@ export class WorkosEventPollerLock {
     })
   }
 
-  /** Release the lease. Idempotent — safe to call on shutdown even if nothing held. */
   async release(): Promise<void> {
     if (!this.runId) return
     const runId = this.runId
@@ -192,7 +149,6 @@ export class WorkosEventPollerLock {
     `)
   }
 
-  /** Start the lease-refresh timer. Caller is responsible for calling {@link stopRefreshTimer}. */
   startRefreshTimer(): void {
     if (this.refreshTimer) return
     this.refreshTimer = setInterval(() => {
@@ -218,13 +174,7 @@ export class WorkosEventPollerLock {
       SET locked_until = ${lockedUntil}, updated_at = ${now}
       WHERE name = ${this.name} AND lock_run_id = ${runId}
     `)
-    // If the row no longer matches our run id, another instance has taken
-    // over. Drop local ownership so subsequent advance/recordError calls
-    // observe `runId === null` and stop writing, and surface the loss so
-    // the poller can abort the in-flight tick.
     if (result.rowCount === 0) {
-      // A refresh already in flight when release() ran lands after it; the
-      // lease was given up, not lost.
       if (this.runId !== runId) return
       this.runId = null
       this.stopRefreshTimer()

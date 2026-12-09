@@ -98,7 +98,7 @@ export async function preparePoliteRecoveryGlare(page: Page): Promise<void> {
     testWindow.__testCallGlare.holdNextPeerOffer = true
     const peer = peers[0]
     const nativeCreateOffer = peer.createOffer.bind(peer)
-    peer.createOffer = async (...args) => {
+    peer.createOffer = async () => {
       peer.createOffer = nativeCreateOffer
       testWindow.__testCallRecoveryTrace?.push({
         at: performance.now(),

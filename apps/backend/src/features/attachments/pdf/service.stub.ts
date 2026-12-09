@@ -80,7 +80,6 @@ export class StubPdfProcessingService implements PdfProcessingServiceLike {
       }
     })
 
-    // Go straight to assemble
     await this.assemble(workspaceId, attachmentId, jobId)
   }
 
@@ -89,9 +88,7 @@ export class StubPdfProcessingService implements PdfProcessingServiceLike {
     _attachmentId: string,
     _pageNumber: number,
     _pdfJobId: string
-  ): Promise<void> {
-    // Stub: No-op since prepare() already marks pages as completed
-  }
+  ): Promise<void> {}
 
   async assemble(workspaceId: string, attachmentId: string, pdfJobId: string): Promise<void> {
     const log = logger.child({ attachmentId, pdfJobId, phase: "assemble", stub: true })

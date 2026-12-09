@@ -1,20 +1,16 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "bun:test"
 import { Pool } from "pg"
-import { setupTestDatabase } from "./setup"
+import { setupTestDatabase, withTransaction } from "./setup"
 import {
   BotInvocationRepository,
   BotRuntimeService,
   RuntimeE2eKeysRepository,
   BOT_RUNTIME_BIK_STALENESS_MS,
+  SUPERVISOR_HELD_CAPABILITY,
 } from "../../src/features/bot-runtimes"
 import { E2eStreamActorsRepository } from "../../src/features/e2e-streams"
 import { streamId, workspaceId, userId, messageId } from "../../src/lib/id"
 
-/**
- * The scoped key registry against the real schema: what a presence write
- * registers, which keys a stream's wraps are addressed to, and which keys let an
- * instance claim a sealed turn.
- */
 describe("runtime E2E key registry", () => {
   let pool: Pool
   let service: BotRuntimeService
@@ -54,7 +50,6 @@ describe("runtime E2E key registry", () => {
 
   beforeEach(cleanup)
 
-  /** A stream row the actor/wrap queries can join against; no FKs, so nothing else is needed (INV-1). */
   async function insertStream(id: string, opts: { type?: string; archived?: boolean } = {}): Promise<void> {
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, created_by, archived_at)
@@ -132,25 +127,27 @@ describe("runtime E2E key registry", () => {
         ws,
       ]
     )
-    await BotInvocationRepository.insertIdempotent(pool, {
-      id: params.id,
-      workspaceId: ws,
-      rootStreamId: params.streamId,
-      activeStreamId: params.streamId,
-      sourceMessageId: trigger,
-      responseStreamId: params.streamId,
-      actorType: "bot",
-      actorId: params.botId,
-      trigger: "active-scratchpad",
-      requiredCapability: "active-scratchpad",
-      promptMarkdown: "[encrypted]",
-      sourceMessageRevision: 0,
-      authorUserId: owner,
-      mentionedActorSlugs: [],
-      targetInstanceId: null,
-      targetRuntimeSessionId: null,
-      metadata: {},
-    })
+    await withTransaction(pool, (client) =>
+      BotInvocationRepository.insertIdempotent(client, {
+        id: params.id,
+        workspaceId: ws,
+        rootStreamId: params.streamId,
+        activeStreamId: params.streamId,
+        sourceMessageId: trigger,
+        responseStreamId: params.streamId,
+        actorType: "bot",
+        actorId: params.botId,
+        trigger: "active-scratchpad",
+        requiredCapability: "active-scratchpad",
+        promptMarkdown: "[encrypted]",
+        sourceMessageRevision: 0,
+        authorUserId: owner,
+        mentionedActorSlugs: [],
+        targetInstanceId: null,
+        targetRuntimeSessionId: null,
+        metadata: {},
+      })
+    )
   }
 
   const claim = (botId: string, instanceId: string) =>
@@ -239,6 +236,36 @@ describe("runtime E2E key registry", () => {
       claimedElsewhere: null,
       eligibleHere: ["rek_scoped"],
       recipientsHere: [{ keyId: "rek_scoped", publicKey: b64("scoped"), streamId: sealedStream }],
+    })
+  })
+
+  test("should unregister every key when a heartbeat sends an empty keyring", async () => {
+    const heartbeat = (e2eKeys: { keyId: string; publicKey: string }[]) =>
+      service.upsertPresenceFromBotKey({
+        workspaceId: ws,
+        botId: botA,
+        runtimeKind: "claude-code-channel",
+        instanceId: "inst_supervised",
+        status: "available",
+        acceptingInvocations: true,
+        capabilities: { [SUPERVISOR_HELD_CAPABILITY]: true },
+        e2eKeys,
+      })
+    const liveKeys = () =>
+      RuntimeE2eKeysRepository.listLiveForBot(pool, {
+        workspaceId: ws,
+        botId: botA,
+        streamId: sealedStream,
+        stalenessMs: BOT_RUNTIME_BIK_STALENESS_MS,
+      })
+
+    await heartbeat([{ keyId: "rek_dropped", publicKey: b64("dropped") }])
+    const registered = await liveKeys()
+    await heartbeat([])
+
+    expect({ registered, afterEmpty: await liveKeys() }).toEqual({
+      registered: [{ keyId: "rek_dropped", publicKey: b64("dropped"), streamId: null }],
+      afterEmpty: [],
     })
   })
 

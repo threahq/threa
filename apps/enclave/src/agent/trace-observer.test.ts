@@ -50,17 +50,12 @@ describe("EnclaveTraceObserver", () => {
 
     await observer.handle({ type: "thinking", content: "Let me reason about this.", durationMs: 42 })
 
-    // Lifecycle parity: a step:started precedes the finalized step, same id.
     expect(started).toHaveLength(1)
     expect(steps).toHaveLength(1)
     const open1 = started[0]!
     const done = steps[0]!
-    expect(open1.stepId).toBe(done.stepId)
-    expect(open1.stepType).toBe("thinking")
-    expect(done.stepType).toBe("thinking")
-    expect(done.durationMs).toBe(42)
-    expect(done.envelope.keyGeneration).toBe(GEN)
-    // Content (known up front) is sealed on both the start and the finalize.
+    expect(open1).toMatchObject({ stepId: done.stepId, stepType: "thinking" })
+    expect(done).toMatchObject({ stepType: "thinking", durationMs: 42, envelope: { keyGeneration: GEN } })
     expect(await open(ssk, open1)).toBe("Let me reason about this.")
     expect(await open(ssk, done)).toBe("Let me reason about this.")
   })
@@ -76,8 +71,6 @@ describe("EnclaveTraceObserver", () => {
       input: { query: "weather" },
     })
 
-    // The in-flight step is opened with no content (the result isn't known yet),
-    // so the trace dialog renders it as in-progress and hangs substeps under it.
     expect(started).toHaveLength(1)
     expect(started[0]!.stepType).toBe("web_search")
     expect(started[0]!.ciphertext).toBeUndefined()
@@ -95,9 +88,7 @@ describe("EnclaveTraceObserver", () => {
 
     expect(steps).toHaveLength(1)
     const done = steps[0]!
-    expect(done.stepId).toBe(started[0]!.stepId) // finalizes the same row
-    expect(done.stepType).toBe("web_search")
-    expect(done.durationMs).toBe(850)
+    expect(done).toMatchObject({ stepId: started[0]!.stepId, stepType: "web_search", durationMs: 850 })
     expect(await open(ssk, done)).toBe("weather")
   })
 
@@ -125,8 +116,6 @@ describe("EnclaveTraceObserver", () => {
       },
     })
 
-    // The wire step stays ciphertext + envelope only — the sources ride INSIDE
-    // the sealed payload, never as a cleartext field.
     expect(started[0]!.ciphertext).toBeUndefined()
     const done = steps[0]!
     expect(Object.keys(done).sort()).toEqual(["ciphertext", "durationMs", "envelope", "stepId", "stepType"])
@@ -160,18 +149,15 @@ describe("EnclaveTraceObserver", () => {
       substep: "Reading https://example.com",
     })
 
-    expect(started).toHaveLength(1) // the step:started — substeps don't open new rows
-    expect(steps).toHaveLength(0) // not finalized yet
+    expect(started).toHaveLength(1)
+    expect(steps).toHaveLength(0)
     expect(substeps).toHaveLength(2)
 
-    // Each broadcast carries the single new phase, sealed, bound to the in-flight step.
     const second = substeps[1]!
     expect(second.stepType).toBe("research")
     expect(second.stepId).toBe(started[0]!.stepId)
     expect(await open(ssk, second)).toBe("Reading https://example.com")
 
-    // …and the running snapshot — the full { substeps } list — sealed for refresh
-    // recovery. It accumulates: the 2nd snapshot holds both phases in order.
     const snapshot = JSON.parse(
       await open(ssk, { ciphertext: second.snapshotCiphertext, envelope: second.snapshotEnvelope })
     ) as { substeps: Array<{ text: string; at: string }> }
@@ -200,7 +186,6 @@ describe("EnclaveTraceObserver", () => {
       durationMs: 7,
     })
 
-    // One started (visit_page, contentless) + one finalize carrying the error.
     expect(started).toHaveLength(1)
     expect(steps).toHaveLength(1)
     expect(steps[0]!.stepId).toBe(started[0]!.stepId)

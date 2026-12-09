@@ -1,35 +1,3 @@
-/**
- * GroupMemBench, Technology domain: 30k messages from 18 people across seven
- * channels, asked 213 questions in six types (`dataset.ts`).
- *
- * Setup replays each channel through the production pipeline on a simulated
- * clock (`fixtures/replay.ts`): boundary extraction, memo capture and
- * embeddings run as they would have live, up to the moment the questions are
- * asked. The channels replay in parallel, each in its own database on its own
- * clock, and are copied into the run's database as they finish. Each top-level
- * post with replies gets a thread, nested replies flattened into it and titled
- * with the post's phase, since the questions name phases the message text
- * mostly does not. Every question is then asked by its own user in a fresh
- * scratchpad, through the production `PersonaAgent.run`, as of the day after
- * the data ends:
- *
- *   groupmembench            memory on, prepared recall on, every tool
- *   groupmembench-no-memory  channels' memory off: message search only
- *
- * Graded with GroupMemBench's own judge prompt, correct or not.
- *
- *   bun run eval -- -s groupmembench
- *   GROUPMEMBENCH_CHANNELS=<Channel> bun run eval -- -s groupmembench -c temporal_1
- *
- * `GROUPMEMBENCH_CHANNELS` (comma-separated) seeds only those channels, for a
- * smoke run; questions about the others then have nothing to find.
- * `GROUPMEMBENCH_THREADS` (comma-separated `Channel/Msg_N`) narrows that to the
- * named threads, for rebuilding the memos behind a handful of cases.
- *
- * The replay takes hours. `--keep-db` keeps a run's database, and `--from-db <name>`
- * clones it into later runs, which then measure recall over the same memos.
- */
-
 import type { CaseResult, EvalContext, EvalSuite, Evaluator, RunEvaluator } from "../../framework/types"
 import { EVAL_JUDGE_MODEL } from "../../framework/judge-config"
 import { startReplayPipeline, type ReplayMessage, type ReplayResult } from "../../fixtures/replay"
@@ -63,7 +31,6 @@ export interface GroupMemBenchInput {
 
 export type GroupMemBenchExpected = BenchQuestion
 
-/** Which source answered: memos prepared before the first model call, the agent's own retrieval, or neither. */
 type Tier = "prepared" | "research" | "none"
 
 export interface GroupMemBenchOutput {
@@ -77,13 +44,11 @@ export interface GroupMemBenchOutput {
   trajectory: CompanionTrajectoryStep[]
 }
 
-/** The data ends on 2025-07-28; temporal answers are absolute dates in that range. */
 const ASKED_AT = "2025-07-29T09:00:00Z"
 const RETRIEVAL_STEP_TYPES = new Set<string>([AgentStepTypes.WORKSPACE_SEARCH, AgentStepTypes.RESEARCH])
 
 interface SeededWorkspace {
   userIds: Map<string, string>
-  /** Streams that exist after setup; each case's scratchpad is hidden from later cases. */
   baselineStreamIds: Set<string>
 }
 
@@ -106,12 +71,6 @@ function selectedChannels(): BenchChannel[] {
   return selectedThreads(channels.filter((c) => only.includes(c.name)))
 }
 
-/**
- * `GROUPMEMBENCH_THREADS` keeps, per channel, only the named threads and the
- * posts that root them (`Channel/Msg_12`); `Channel/*` keeps every post of the
- * channel too. Channels it does not name are dropped. Memo capture then sees
- * only these threads' memos as context, fewer than a full replay would show.
- */
 function selectedThreads(channels: BenchChannel[]): BenchChannel[] {
   const spec = process.env.GROUPMEMBENCH_THREADS?.split(",").map((entry) => entry.trim())
   if (!spec) return channels
@@ -158,7 +117,6 @@ async function insertUsers(ctx: EvalContext, names: string[]): Promise<Map<strin
   return userIds
 }
 
-/** The clock starts just before the first post, so the channels exist before anything is said in them. */
 export function replayStart(channels = selectedChannels()): Date {
   const first = channels
     .flatMap((channel) => channel.posts)
@@ -171,10 +129,6 @@ function requireClock(ctx: EvalContext) {
   return ctx.clock
 }
 
-/**
- * Creates a channel as its first author would, and returns its history as
- * replay input: posts in the channel, replies in a thread under their root post.
- */
 async function seedChannel(
   ctx: EvalContext,
   streamService: StreamService,
@@ -215,7 +169,6 @@ async function seedChannel(
   ]
 }
 
-/** A kept database already holds the replayed channels and their memos; only the lookup state is rebuilt. */
 async function reuseWorkspace(ctx: EvalContext): Promise<void> {
   const users = await ctx.pool.query<{ id: string; name: string }>(
     `SELECT id, name FROM users WHERE workspace_id = $1 AND email LIKE '%@groupmembench.test'`,
@@ -236,7 +189,6 @@ async function reuseWorkspace(ctx: EvalContext): Promise<void> {
     userIds: new Map(users.rows.map((row) => [row.name, row.id])),
     baselineStreamIds: new Set(streams.rows.map((row) => row.id)),
   })
-  // The kept run's scratchpads lost their members case by case, except one still open when it was kept.
   await ctx.pool.query(
     `DELETE FROM stream_members sm USING streams s
      WHERE s.id = sm.stream_id AND s.workspace_id = $1 AND NOT (s.id = ANY($2::text[]))`,
@@ -248,7 +200,6 @@ async function reuseWorkspace(ctx: EvalContext): Promise<void> {
   )
 }
 
-/** Replays one channel in a database of its own, on its own clock, and returns what the pipeline left behind. */
 async function replayChannel(
   ctx: EvalContext & { connectionString: string },
   runStart: Date,
@@ -256,7 +207,6 @@ async function replayChannel(
   userIds: Map<string, string>,
   variant: Variant
 ): Promise<{ db: EvalDatabaseResult; messageCount: number; result: ReplayResult }> {
-  // Migrations stamp their seed rows with the clock, so every database starts on the run's.
   const db = await setupEvalDatabase({ label: `gmb_${channel.name}`, simClock: runStart })
   try {
     await copyDatabaseRows(db.pool, ctx.connectionString)
@@ -295,12 +245,6 @@ async function captureCounts(pool: Pool, workspaceId: string) {
   return rows[0]!
 }
 
-/**
- * Channels share no conversations, so each replays in parallel in a clone of
- * the seeded users, and its rows are copied back once its replay finishes.
- * Memo capture reads its own stream, except the tag vocabulary: production
- * offers tags from every public channel, here only the channel's own.
- */
 export function seedWorkspace(variant: Variant) {
   return async (ctx: EvalContext): Promise<void> => {
     if (ctx.reusedDatabase) return reuseWorkspace(ctx)
@@ -328,7 +272,6 @@ export function seedWorkspace(variant: Variant) {
           console.log(
             `  ${channel.name}: ${messageCount} messages into ${counts.conversations} conversations and ${counts.memos} memos (${seconds(Date.now() - startedAt)}); ${result.unprocessedMemoItems} memo items pending, ${counts.abandoned} abandoned, ${result.deadLetteredJobs} jobs and ${result.deadLetteredEvents} outbox events dead-lettered; $${ctx.usage.getTotal().totalCost.toFixed(2)} spent so far`
           )
-          // One copy at a time, so rows two channels share are compared against what the first copied.
           const copy = merging.then(() => copyDatabaseRows(ctx.pool, db.connectionString))
           merging = copy.then(
             () => undefined,
@@ -336,7 +279,6 @@ export function seedWorkspace(variant: Variant) {
           )
           await copy
         } catch (error) {
-          // The replay cost hours; keep it to inspect or merge by hand.
           await db.pool.end()
           throw new Error(`${channel.name} replayed but did not merge; kept ${db.databaseName}`, { cause: error })
         }
@@ -388,7 +330,6 @@ function runQuestion(variant: Variant) {
     )
     const costUsd = ctx.usage.getTotal().totalCost - usageBefore
 
-    // A case's question and reply must not become history a later case can search.
     await ctx.pool.query(
       `DELETE FROM stream_members sm USING streams s
        WHERE s.id = sm.stream_id AND s.workspace_id = $1 AND NOT (s.id = ANY($2::text[]))`,
@@ -409,10 +350,6 @@ function runQuestion(variant: Variant) {
     }
   }
 }
-
-// =============================================================================
-// Judge: GroupMemBench's `prompts/hipporag_judge_system.txt`, as structured output
-// =============================================================================
 
 const judgeSchema = z.object({ reasoning: z.string(), correct: z.boolean() })
 
@@ -455,15 +392,10 @@ const correctnessEvaluator: Evaluator<GroupMemBenchOutput, GroupMemBenchExpected
   },
 }
 
-// =============================================================================
-// Run evaluator: accuracy by question type and by answering tier
-// =============================================================================
-
 type Result = CaseResult<GroupMemBenchOutput, GroupMemBenchExpected>
 
 const isCorrect = (r: Result) => r.evaluations.find((e) => e.name === "correct")?.passed === true
 
-/** A turn that errored, or whose judge did: scored wrong, and counted on its own so a flaky run shows. */
 const errored = (r: Result) =>
   r.output === undefined ||
   r.output.error !== undefined ||
@@ -477,7 +409,6 @@ export function percentile(values: number[], p: number): number | undefined {
 
 export const seconds = (ms: number | undefined) => (ms === undefined ? "–" : `${(ms / 1000).toFixed(1)}s`)
 
-/** Every question counts, as upstream scores it: an errored one is a wrong answer. */
 function accuracyLine(label: string, results: Result[]): string {
   const correct = results.filter(isCorrect).length
   const pct = results.length === 0 ? "–" : `${Math.round((100 * correct) / results.length)}%`
@@ -518,7 +449,6 @@ function buildSuite(variant: Variant): EvalSuite<GroupMemBenchInput, GroupMemBen
       variant === "memory"
         ? "GroupMemBench Technology over memos captured by the production pipeline, prepared recall on"
         : "GroupMemBench Technology with nothing captured: message search only",
-    // Read on use: the dataset is a local download, and other suites must load without it.
     get cases() {
       return loadQuestions(datasetDir()).map((question) => ({
         id: question.id,

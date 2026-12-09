@@ -11,14 +11,7 @@ interface CommandArgPickerProps {
   clientRect: (() => DOMRect | null) | null
   command: (item: CommandArgumentSuggestion) => void
   placement?: Placement
-  /** Open with no row armed, so Enter still sends when the typed text is free-form (an optional argument). */
   deferSelection?: boolean
-  /**
-   * The typed filter. The highlight resets when it changes and survives every
-   * other re-render: the hook recomputes `items` on each editor tick, so
-   * keying the reset on the array would drop the row an arrow just armed
-   * before the Enter that follows it.
-   */
   query: string
 }
 
@@ -38,12 +31,6 @@ function CommandArgContent({ item }: { item: CommandArgumentSuggestion }) {
   )
 }
 
-/**
- * Option picker for a slash command's argument. Opens right after a command
- * with advertised `args[].suggestions` is selected (e.g. `/model`), so the user
- * picks a value from the list instead of typing it. Built on the same
- * `SuggestionList` as the @mention / #channel / /command popovers.
- */
 export const CommandArgPicker = forwardRef<CommandArgPickerRef, CommandArgPickerProps>(function CommandArgPicker(
   { items, clientRect, command, placement, deferSelection, query },
   ref

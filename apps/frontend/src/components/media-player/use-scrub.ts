@@ -10,7 +10,6 @@ export interface ScrubOptions {
   time: number
   duration: number
   scrubbing: boolean
-  /** Holds the slider inert while there is nothing to seek yet, even when a duration is known. */
   disabled?: boolean
   onScrubStart(): void
   onScrub(time: number): void
@@ -18,13 +17,6 @@ export interface ScrubOptions {
   onSeek(time: number): void
 }
 
-/**
- * The seek slider's interaction protocol, shared by every media scrub bar: a
- * pointer drag is a scrub (start, moves, end), a keyboard or click change is a
- * single seek, and a mouse hovering the bar reports the time under it. Callers
- * spread the returned props onto a wrapper, a Radix `Slider.Root` and its
- * `Slider.Thumb`, and draw their own track and bubble.
- */
 export function useScrub({
   time,
   duration,
@@ -58,7 +50,6 @@ export function useScrub({
     hoverTime,
     bubbleTime,
     bubbleVisible: bubbleTime !== null && barWidth > 0,
-    /** Left offset that centers a bubble of `width` on the bubble time, kept inside the bar. */
     bubbleOffset(width: number): number {
       const center = bubbleTime !== null && duration > 0 ? (bubbleTime / duration) * barWidth : 0
       return clamp(center - width / 2, 0, Math.max(0, barWidth - width))
@@ -77,7 +68,6 @@ export function useScrub({
     },
     rootProps: {
       "data-media-scrub": "",
-      // A finger resting on the bar is a scrub about to start, not a long press on the message around it.
       "data-native-context": "true",
       "data-scrubbing": scrubbing || undefined,
       value: [Math.min(time, duration || 0)],

@@ -5,8 +5,6 @@ import * as assignmentEvents from "./assignment-events"
 import { RecordStreamRepository, type RecordMessage } from "@threahq/record"
 import { emptyContextEnrichment, openStreamAccess, openStreamGate } from "../open-host"
 
-// The assigner only passes `client` through to the (spied) repositories, so a
-// dummy stands in for a real PoolClient.
 const CLIENT = {} as never
 const WORKSPACE_ID = "ws_1"
 
@@ -16,8 +14,6 @@ const conversationAssigner = createConversationAssigner({
   context: emptyContextEnrichment,
 })
 
-// The thread (`thr_1`) hangs off `msg_open` in `chan_1`; `chan_1`/`chan_2` are
-// top-level roots; `thr_1`'s effective root is `chan_1`.
 const STREAMS: Record<string, unknown> = {
   thr_1: { id: "thr_1", parentStreamId: "chan_1", parentAnchorId: "msg_open", rootStreamId: "chan_1" },
   chan_1: { id: "chan_1", parentStreamId: null, parentAnchorId: null, rootStreamId: null },
@@ -74,10 +70,8 @@ describe("conversationAssigner — threadFromMessage", () => {
   test("attaches the reply to the SAME source conversation — one conversation, no mint", async () => {
     findByIdForUpdate.mockResolvedValue(makeSource())
 
-    // Returns the joined source id so the caller can surface it on the send.
     expect(await thread("conv_src")).toBe("conv_src")
 
-    // The reply joins the source as a cross-stream member; nothing is minted.
     expect(insert).not.toHaveBeenCalled()
     expect(addPrimaryMessage).toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_src", "msg_reply", "usr_1")
     expect(emitAssignmentEvents.mock.calls[0][1]).toMatchObject({
@@ -101,8 +95,6 @@ describe("conversationAssigner — threadFromMessage", () => {
 })
 
 describe("conversationAssigner — newSubtopic (declared branch, stream-locked mint)", () => {
-  // The assigner locks the thread stream row before find-or-mint, so the client
-  // needs a `query` that resolves (the real path runs `SELECT … FOR UPDATE`).
   const lockQuery = mock(async (_statement: { values: unknown[] }) => ({ rows: [] }))
   const LOCK_CLIENT = { query: lockQuery } as never
   let insert: ReturnType<typeof spyOn>
@@ -137,14 +129,10 @@ describe("conversationAssigner — newSubtopic (declared branch, stream-locked m
 
     const returned = await newSubtopic()
 
-    // Locks the thread stream row before deciding (INV-20), then mints anchored to
-    // the thread — the branch relationship (thr_1.parentMessageId ∈ the parent
-    // conversation) is derivable from the graph, so no parent id is written.
     expect(lockQuery.mock.calls.map(([statement]) => statement.values)).toContainEqual(["thr_1", WORKSPACE_ID])
     expect(findActiveByStream).toHaveBeenCalledWith(LOCK_CLIENT, WORKSPACE_ID, "thr_1")
     expect(insert).toHaveBeenCalledTimes(1)
     expect(insert.mock.calls[0][1]).toMatchObject({ streamId: "thr_1", workspaceId: WORKSPACE_ID })
-    // The mint generates its own id; the reply joins that same conversation.
     const mintedId = insert.mock.calls[0][1].id as string
     expect(returned).toBe(mintedId)
     expect(addPrimaryMessage).toHaveBeenCalledWith(LOCK_CLIENT, WORKSPACE_ID, mintedId, "msg_reply", "usr_1")
@@ -187,13 +175,11 @@ describe("conversationAssigner — existing (same-root guard)", () => {
   }
 
   test("attaches a reply from a thread under the conversation's root (cross-stream, same root)", async () => {
-    // Conversation anchored at `chan_1`; reply lands in its thread `thr_1`.
     await existing(makeSource({ id: "conv_a", streamId: "chan_1" }), makeReply("thr_1"))
     expect(addPrimaryMessage).toHaveBeenCalledWith(CLIENT, WORKSPACE_ID, "conv_a", "msg_reply", "usr_1")
   })
 
   test("rejects a cross-root attach", async () => {
-    // Conversation anchored at `chan_2`; reply lives under `chan_1`'s thread.
     await expect(existing(makeSource({ id: "conv_a", streamId: "chan_2" }), makeReply("thr_1"))).rejects.toMatchObject({
       code: "CONVERSATION_NOT_IN_ROOT",
     })
@@ -223,8 +209,6 @@ describe("conversationAssigner — new (client-minted id)", () => {
     addPrimaryMessage = spyOn(ConversationRepository, "addPrimaryMessage").mockResolvedValue(undefined as never)
     spyOn(ConversationRepository, "bumpActivityForIds").mockResolvedValue(undefined as never)
     emitAssignmentEvents = spyOn(assignmentEvents, "emitAssignmentEvents").mockResolvedValue(undefined as never)
-    // The mint reads the send's stream so a card-anchored thread (a subagent's)
-    // records the conversation it branches from.
     spyOn(RecordStreamRepository, "findById").mockImplementation(
       async (_client: unknown, _workspaceId: string, id: string) => (STREAMS[id] ?? null) as never
     )

@@ -92,7 +92,6 @@ const REFUSAL_CAUSE = {
 
 const WRITTEN_DOC = /^(?:Applied to|Retitled|Created) doc (stream_\w+)(?: ("(?:[^"\\]|\\.)*"))?/
 
-/** The header of every output that reports a written doc; `WRITTEN_DOC` reads the effect back from it. */
 function writtenDoc(verb: "Applied to" | "Retitled" | "Created", docId: string, title: string | null): string {
   return `${verb} doc ${docId}${title ? ` ${JSON.stringify(title)}` : ""}`
 }
@@ -164,7 +163,6 @@ function docEffects(result: AgentToolResult): AgentToolEffect[] {
   return [{ kind: "doc", target: match[1], ...(label ? { label } : {}) }]
 }
 
-/** One write tool: catches its own failures so the model gets text, and declares a `doc` effect only on a write. */
 function defineDocWriteTool<TSchema extends z.ZodType<Record<string, unknown> & { reason?: string }>>(config: {
   name: AgentToolName
   description: string

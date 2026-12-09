@@ -42,7 +42,6 @@ describe("runWithShutdownWatchdog", () => {
     expect(onTimeout).toHaveBeenCalledTimes(1)
     expect(onComplete).not.toHaveBeenCalled()
 
-    // A shutdown that finally settles after the deadline must not double-fire.
     resolveShutdown()
     await watchdog
     expect(onComplete).not.toHaveBeenCalled()

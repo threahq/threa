@@ -53,11 +53,6 @@ const TYPE_MODE_OPTIONS = (["default", "none", "count", "all"] as const).map((va
   label: MODE_LABELS[value],
 }))
 
-/**
- * One limit: none, the first [N], or all (plus the default, for a link type).
- * The count saves like any typed number (`useCommittedInteger`); choosing
- * "First" again restores the count left in the field.
- */
 function useLimit(value: LinkPreviewLimit | undefined, onSave: (value: LinkPreviewLimit | undefined) => void) {
   const count = useCommittedInteger({
     saved: typeof value === "number" && value > 0 ? value : null,
@@ -177,9 +172,7 @@ export function LinkPreviewSettings() {
   async function save(input: Parameters<typeof updatePreferences>[0]) {
     try {
       await updatePreferences(input)
-    } catch {
-      /* The provider reports save failures. */
-    }
+    } catch {}
   }
 
   return (

@@ -2,12 +2,6 @@ import Dexie from "dexie"
 import { db, type CachedEvent } from "@/db"
 import { BOARD_RAIL_EVENT_TYPES } from "@/lib/board/board-rail-event-types"
 
-/**
- * Wake the main thread's event live queries after a backgrounded service worker
- * may have written rows while the page was frozen. Touch one row in each index
- * range shape mounted event consumers observe; a plain read cannot restore a
- * missed mutation signal.
- */
 export async function requestStreamEventReadRefresh(workspaceId: string, streamIds: string[]): Promise<void> {
   const table = db.events
   const uniqueStreamIds = [...new Set(streamIds)]

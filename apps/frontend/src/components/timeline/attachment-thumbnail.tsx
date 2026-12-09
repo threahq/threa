@@ -16,12 +16,8 @@ import { downloadAttachment, copyImage } from "@/lib/image-utils"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useLongPress } from "@/hooks/use-long-press"
 
-// Thumbnails render at a fixed height; width is derived from the attachment's
-// intrinsic aspect ratio (when known) so the box is reserved before any bytes
-// load. Falls back to a square when dimensions are absent (legacy attachments /
-// thumbnail worker hasn't run yet).
-const THUMBNAIL_HEIGHT = 128 // h-32
-const THUMBNAIL_MAX_WIDTH = 320 // max-w-xs
+const THUMBNAIL_HEIGHT = 128
+const THUMBNAIL_MAX_WIDTH = 320
 
 export function thumbnailBox(width?: number, height?: number): { width: number; height: number } {
   if (!width || !height || height <= 0) {
@@ -31,22 +27,15 @@ export function thumbnailBox(width?: number, height?: number): { width: number; 
   return { width: Math.min(Math.max(scaled, 1), THUMBNAIL_MAX_WIDTH), height: THUMBNAIL_HEIGHT }
 }
 
-// A lone image has the row to itself, so it shows whole at its own aspect
-// instead of being cropped into the strip's fixed-height tile. Never upscaled
-// past its intrinsic size; a side below the minimum is letterboxed so a sliver
-// stays a usable tap target.
 const SINGLE_IMAGE_MAX_WIDTH = 400
 const SINGLE_IMAGE_MAX_HEIGHT = 320
 const SINGLE_IMAGE_MIN_SIDE = 48
 
-/** Reserved box for a strip image tile, sized before any bytes load (INV-21). */
 export function imageTileStyle(width: number | undefined, height: number | undefined, single: boolean): CSSProperties {
   if (!single || !width || !height) return thumbnailBox(width, height)
   const scale = Math.min(1, SINGLE_IMAGE_MAX_WIDTH / width, SINGLE_IMAGE_MAX_HEIGHT / height)
   const boxWidth = Math.max(Math.round(width * scale), SINGLE_IMAGE_MIN_SIDE)
   const boxHeight = Math.max(Math.round(height * scale), SINGLE_IMAGE_MIN_SIDE)
-  // aspect-ratio + max-width lets a narrow column shrink the box without
-  // distorting it; min-height keeps a shrunk sliver tappable.
   return {
     width: boxWidth,
     maxWidth: "100%",
@@ -68,10 +57,6 @@ function ImageActionDrawer({
   workspaceId: string
   attachmentId: string
 }) {
-  // Confirm in place: the row's icon swaps to a checkmark for a beat, then the
-  // drawer dismisses itself — no toast (the source field stays visible on
-  // mobile). Failures fall back to closing; copyImage/downloadAttachment surface
-  // their own error toast.
   const [downloadDone, setDownloadDone] = useState(false)
   const [copyDone, setCopyDone] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -95,7 +80,6 @@ function ImageActionDrawer({
     closeTimerRef.current = setTimeout(() => onOpenChange(false), 700)
   }, [workspaceId, attachmentId, filename, onOpenChange])
 
-  // Copy the full-resolution original, not the inline thumbnail.
   const handleCopy = useCallback(async () => {
     try {
       const url = await attachmentsApi.getDownloadUrl(workspaceId, attachmentId)
@@ -107,7 +91,6 @@ function ImageActionDrawer({
       setCopyDone(true)
       closeTimerRef.current = setTimeout(() => onOpenChange(false), 700)
     } catch {
-      // Guards the URL fetch; copyImage surfaces its own failure toast.
       onOpenChange(false)
     }
   }, [workspaceId, attachmentId, onOpenChange])
@@ -159,11 +142,6 @@ interface ImageLongPressOptions {
   enabled: boolean
 }
 
-/**
- * Touch long-press on an image thumbnail opens the Save/Copy image drawer.
- * Spread `handlers` on the thumbnail and render `drawer` beside it: the
- * drawer's DOM lives in a portal, so it is safe next to phrasing content.
- */
 export function useImageLongPressDrawer({ workspaceId, attachmentId, filename, enabled }: ImageLongPressOptions): {
   isPressed: boolean
   handlers: Partial<ReturnType<typeof useLongPress>["handlers"]>
@@ -177,7 +155,6 @@ export function useImageLongPressDrawer({ workspaceId, attachmentId, filename, e
 
   if (!active) return { isPressed: false, handlers: {}, drawer: null }
 
-  // Stop propagation so the message-level long-press does not also fire.
   return {
     isPressed: longPress.isPressed,
     handlers: {
@@ -206,10 +183,6 @@ export function useImageLongPressDrawer({ workspaceId, attachmentId, filename, e
 export function useThumbnailLoadState() {
   const [decoded, setDecoded] = useState(false)
   const [error, setError] = useState(false)
-  // Bumped to remount the <img> after a failed load — the sticky error state
-  // would otherwise outlive the connectivity blip that caused it (an offline
-  // sender's own just-settled image is the common case with background
-  // uploads).
   const [retryNonce, setRetryNonce] = useState(0)
 
   const retryLoad = useCallback(() => {
@@ -242,13 +215,7 @@ export function ThumbnailImg({
 }) {
   return (
     <img
-      // Remount on retry so the browser re-requests the same URL.
       key={load.retryNonce}
-      // Cache fast path: when the browser already has the bytes (warm
-      // remount — virtua unmount/remount, bootstrap rewrite), the image
-      // is complete before onLoad ever fires. Flip decoded during commit
-      // so the row paints at full opacity instead of replaying the
-      // skeleton → fade-in cycle on content that never left cache.
       ref={(node) => {
         if (node?.complete && node.naturalWidth > 0) load.markDecoded()
       }}
@@ -271,15 +238,10 @@ interface InlineAttachmentImageProps {
   filename: string
   width?: number
   height?: number
-  /** Alone on its row, so it shows whole at its own shape rather than as a strip tile. */
   single: boolean
   onOpen: (attachmentId: string, metaKey: boolean) => void
 }
 
-/**
- * Body-inline rendering of an image attachment. Renders inside a markdown
- * paragraph, so only phrasing elements (button/span/img).
- */
 export function InlineAttachmentImage({
   workspaceId,
   attachmentId,

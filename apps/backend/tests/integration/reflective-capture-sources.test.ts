@@ -2,12 +2,12 @@ import { MemoRepository, MemoService, type ConversationClassification, unpinnedR
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
-import { AgentStepTypes, MemoryModes, type StreamType, type Visibility } from "@threahq/types"
-import { AgentSessionRepository, ReflectiveCaptureService, SessionStatuses } from "../../src/features/agents"
+import { AgentStepTypes, MemoryModes, type StreamType, type Visibility, AgentSessionStatuses } from "@threahq/types"
+import { AgentSessionRepository, ReflectiveCaptureService } from "../../src/features/agents"
 import { MessageRepository } from "../../src/features/messaging"
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
-import { messageId, personaId, sessionId, stepId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { memoId, messageId, personaId, sessionId, stepId, streamId, userId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupTestDatabase, testMessageContent, withTransaction } from "./setup"
 import { createThreaMemoryHost } from "../../src/features/memos"
 
@@ -31,7 +31,10 @@ describe("reflective capture: research sources", () => {
   let testWorkspaceId: string
   let testUserId: string
 
-  function captureService(): ReflectiveCaptureService {
+  function captureService({
+    cites = [],
+    duringInference = async () => {},
+  }: { cites?: string[]; duringInference?: () => Promise<void> } = {}): ReflectiveCaptureService {
     const memoService = new MemoService({
       host: memoryHost,
       analyticsReporter: new DisabledAnalyticsReporter(),
@@ -40,19 +43,23 @@ describe("reflective capture: research sources", () => {
         classifyConversation: async () => worthy,
       },
       memorizer: {
-        memorizeConversation: async () => ({
-          memos: [
-            {
-              title: "Deploys go through the release channel",
-              abstract: "Production deploys are announced in the release channel first.",
-              keyPoints: [],
-              sourceMessageIds: [],
-              knowledgeType: "learning",
-              tags: [],
-            },
-          ],
-          retiresMemoIds: [],
-        }),
+        memorizeConversation: async () => {
+          await duringInference()
+          return {
+            memos: [
+              {
+                title: "Deploys go through the release channel",
+                abstract: "Production deploys are announced in the release channel first.",
+                keyPoints: [],
+                sourceMessageIds: [],
+                knowledgeType: "learning",
+                tags: [],
+                supersedesMemoIds: cites,
+              },
+            ],
+            retiresMemoIds: cites,
+          }
+        },
       } as never,
       embeddingService: { embedBatch: async (texts: string[]) => texts.map(() => nextEmbedding()) } as never,
       messageFormatter: { formatMessages: async () => "" } as never,
@@ -96,7 +103,6 @@ describe("reflective capture: research sources", () => {
     return id
   }
 
-  /** A completed session in `stream` whose one research turn cited `cited` messages. */
   async function seedSession(
     stream: string,
     triggerMessageId: string,
@@ -110,7 +116,7 @@ describe("reflective capture: research sources", () => {
       streamId: stream,
       personaId: personaId(),
       triggerMessageId,
-      status: SessionStatuses.COMPLETED,
+      status: AgentSessionStatuses.COMPLETED,
     })
     await AgentSessionRepository.upsertStep(pool, testWorkspaceId, {
       id: stepId(),
@@ -200,5 +206,45 @@ describe("reflective capture: research sources", () => {
       cannotBrowse: await requiresBrowseOf(restricted),
       absent: await requiresBrowseOf(legacy),
     }).toEqual({ browses: [true], cannotBrowse: [false], absent: [true] })
+  })
+
+  test("should leave memos the memorizer cites as superseded or retired active when capturing a reflection", async () => {
+    const channel = await seedStream({ type: "channel", visibility: "public" })
+    const existingSource = await seedMessage(channel)
+    const existing = memoId()
+    await MemoRepository.insert(pool, {
+      id: existing,
+      workspaceId: testWorkspaceId,
+      memoType: "message",
+      sourceMessageId: existingSource,
+      title: "Deploys are announced in the ops channel",
+      abstract: "Production deploys are announced in the ops channel.",
+      sourceMessageIds: [existingSource],
+      participantIds: [],
+      knowledgeType: "learning",
+      tags: [],
+    })
+    const trigger = await seedMessage(channel)
+    const session = await seedSession(channel, trigger, [])
+
+    await captureService({ cites: [existing] }).capture({ workspaceId: testWorkspaceId, sessionId: session })
+
+    expect({
+      existing: (await MemoRepository.findById(pool, testWorkspaceId, existing))?.status,
+      captured: await capturedMemos(session),
+    }).toEqual({ existing: "active", captured: [{ scope: "workspace", sourceMessageIds: [trigger] }] })
+  })
+
+  test("should capture nothing when memory is switched off while the reflective model calls run", async () => {
+    const channel = await seedStream({ type: "channel", visibility: "public" })
+    const session = await seedSession(channel, await seedMessage(channel), [])
+
+    await captureService({
+      duringInference: async () => {
+        await pool.query("UPDATE streams SET memory_mode = $1 WHERE id = $2", [MemoryModes.OFF, channel])
+      },
+    }).capture({ workspaceId: testWorkspaceId, sessionId: session })
+
+    expect(await capturedMemos(session)).toEqual([])
   })
 })

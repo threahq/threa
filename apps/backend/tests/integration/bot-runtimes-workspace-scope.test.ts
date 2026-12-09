@@ -37,7 +37,6 @@ describe("Bot runtime workspace scope (INV-8)", () => {
     return id
   }
 
-  /** Inserts a fresh invocation, by default in the owning workspace on a fresh stream. */
   async function insertInvocation(seed: InvocationSeed) {
     const id = botInvocationId()
     const claimed = seed.claimed
@@ -80,7 +79,6 @@ describe("Bot runtime workspace scope (INV-8)", () => {
   }
   const idsOf = (rows: { id: string }[]) => rows.map((row) => row.id).sort()
 
-  /** The same call through the other workspace first, then through the owning one as the control. */
   async function reachedThrough<T>(call: (ws: string) => Promise<T>) {
     const other = await call(wsB)
     const own = await call(wsA)
@@ -95,7 +93,6 @@ describe("Bot runtime workspace scope (INV-8)", () => {
     return !result.rows[0]!.acquired
   }
 
-  /** The call's result and whether `key` is still held by its transaction, once through each workspace. */
   function lockedThrough<T>(key: string, call: (client: PoolClient, ws: string) => Promise<T>) {
     return reachedThrough((ws) =>
       withTransaction(pool, async (client) => {
@@ -275,9 +272,11 @@ describe("Bot runtime workspace scope (INV-8)", () => {
       })
 
       const recorded = await reachedThrough(async (ws) => {
-        const result = await BotInvocationRepository.insertIdempotent(
-          pool,
-          recordingParams({ id: botInvocationId(), workspaceId: ws, stream, source, bot, revision: 2 })
+        const result = await withTransaction(pool, (client) =>
+          BotInvocationRepository.insertIdempotent(
+            client,
+            recordingParams({ id: botInvocationId(), workspaceId: ws, stream, source, bot, revision: 2 })
+          )
         )
         return { id: result.invocation.id, wasNewlyInserted: result.wasNewlyInserted }
       })

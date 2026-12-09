@@ -6,11 +6,6 @@ import { streamConnectionsApi } from "@/api/stream-connections"
 import { useSocketReconnectCount } from "@/contexts"
 import { db, type CachedStreamConnection } from "@/db"
 
-/**
- * A channel's Connect rows, read live from IDB. The tab's fetch seeds them and
- * `stream_connection:updated` keeps them current, so a partner accepting in
- * another workspace shows without a refetch. Newest first, undefined until IDB answers.
- */
 export function useStreamConnections(workspaceId: string, streamId: string): CachedStreamConnection[] | undefined {
   return useLiveQuery(
     () => db.streamConnections.where("[workspaceId+streamId]").equals([workspaceId, streamId]).reverse().toArray(),
@@ -18,12 +13,6 @@ export function useStreamConnections(workspaceId: string, streamId: string): Cac
   )
 }
 
-/**
- * Writes one row unless IDB already holds its revision or a newer one: the
- * create response, the socket event and a fetch can land in any order. When
- * this workspace's own share ends, the other partners' rows go with it: no
- * event about them reaches a workspace that has left.
- */
 export async function putStreamConnection(workspaceId: string, connection: StreamConnection): Promise<void> {
   await db.transaction("rw", db.streamConnections, async () => {
     const current = await db.streamConnections.get([workspaceId, connection.id])
@@ -39,12 +28,6 @@ export async function putStreamConnection(workspaceId: string, connection: Strea
   })
 }
 
-/**
- * Replaces a channel's rows with a fetch's answer, which lists only active and
- * pending ones. A row it leaves out was revoked, expired or moved on while no
- * event reached this device, so it goes, unless it was written after the fetch
- * started and the answer predates it.
- */
 export async function seedStreamConnections(
   workspaceId: string,
   streamId: string,
@@ -64,18 +47,12 @@ export async function seedStreamConnections(
   })
 }
 
-/** Fetches a channel's rows and seeds IDB with them. */
 export async function refreshStreamConnections(workspaceId: string, streamId: string): Promise<void> {
   const startedAt = Date.now()
   const connections = await streamConnectionsApi.list(workspaceId, streamId)
   await seedStreamConnections(workspaceId, streamId, connections, startedAt)
 }
 
-/**
- * Mints an invite link. The plaintext token exists only in this answer, so it
- * goes to `keepToken` before this device writes the row. The socket event can
- * still land first, showing the row a moment before its link.
- */
 export async function createStreamConnectionInvite(
   workspaceId: string,
   streamId: string,
@@ -86,21 +63,14 @@ export async function createStreamConnectionInvite(
   await putStreamConnection(workspaceId, connection)
 }
 
-/** Revokes a pending link. */
 export function revokeStreamConnection(workspaceId: string, streamId: string, connectionId: string) {
   return changeStreamConnection(workspaceId, streamId, () => streamConnectionsApi.revoke(workspaceId, connectionId))
 }
 
-/** Ends an active share, from either side. */
 export function disconnectStreamConnection(workspaceId: string, streamId: string, connectionId: string) {
   return changeStreamConnection(workspaceId, streamId, () => streamConnectionsApi.disconnect(workspaceId, connectionId))
 }
 
-/**
- * A refusal because the row was accepted, ended or is gone means this device
- * missed that change, so the rows are refetched before the refusal reaches the
- * caller.
- */
 async function changeStreamConnection(workspaceId: string, streamId: string, change: () => Promise<StreamConnection>) {
   try {
     await putStreamConnection(workspaceId, await change())
@@ -119,12 +89,6 @@ function isStaleRow(error: unknown): boolean {
 
 export type StreamConnectionsLoad = "loading" | "loaded" | "failed"
 
-/**
- * Fetches a channel's rows into IDB on mount and again after every socket
- * reconnect, since catch-up after a long gap bootstraps without replaying
- * these events (INV-53). A reconnect refetch keeps the current status, so the
- * tab doesn't drop back to its skeleton.
- */
 export function useLoadStreamConnections(
   workspaceId: string,
   streamId: string

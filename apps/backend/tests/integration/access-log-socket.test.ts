@@ -1,12 +1,3 @@
-/**
- * Socket capture integration (step 3): subscribe/unsubscribe rows on room
- * join/leave/disconnect, denial capture, and delivered-set reconstruction.
- * Boots the real server (setup.ts preload) and reads rows back from threa_test.
- * Socket audit rows are fire-and-forget, so assertions poll for the row to land.
- *
- * Run: bun test --preload ./tests/setup.ts tests/integration/access-log-socket.test.ts
- */
-
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import { io, Socket } from "socket.io-client"
 import { Pool } from "pg"
@@ -97,8 +88,6 @@ describe("access-log socket capture", () => {
     params: unknown[],
     predicate: (rows: AccessLogDbRow[]) => boolean = (rows) => rows.length > 0
   ): Promise<AccessLogDbRow[]> {
-    // Generous window: successful joins coalesce for ACCESS_LOG_SUBSCRIBE_COALESCE_MS
-    // (test-server.ts) before their batch row lands, on top of fire-and-forget insert lag.
     for (let attempt = 0; attempt < 120; attempt++) {
       const { rows } = await pool.query<AccessLogDbRow>(
         `SELECT workspace_id, actor_type, actor_id, auth_ref, operation, access_kind, outcome, subjects
@@ -192,9 +181,6 @@ describe("access-log socket capture", () => {
 
     const socket = createSocket(clientB)
     await connectSocket(socket)
-    // B tries to join A's private stream under B's own workspace id → the
-    // handler resolves B in wsB, then validateStreamAccess 404s (stream not in
-    // wsB) → a denied subscribe row with the attempted stream subject.
     await joinRoom(socket, `ws:${wsB.id}:stream:${privateStream.id}`).catch(() => {})
 
     const rows = await pollRows(
@@ -224,7 +210,6 @@ describe("access-log socket capture", () => {
     const wsB = await createWorkspace(client, "Abort Other WS")
     const scratchpad = await createScratchpad(client, wsA.id)
     const sessionId = `agsess_abort_${testRunId}`
-    // A callback token hash routes the abort to the session row instead of this server's in-process registry.
     await pool.query(
       `INSERT INTO agent_sessions (id, workspace_id, stream_id, persona_id, trigger_message_id, status, callback_token_hash)
        VALUES ($1, $2, $3, 'persona_abort', 'msg_abort', 'running', 'hash_abort')`,
@@ -259,8 +244,6 @@ describe("access-log socket capture", () => {
     await connectSocket(socket)
     await joinRoom(socket, room)
 
-    // Wait for the subscribe row so its occurred_at precedes the in-window
-    // messages (record() is fire-and-forget after the join ack).
     await pollRows("operation = 'socket.subscribe' AND actor_id = $1", [userId], (rs) =>
       rs.some((r) => hasStreamSubject(r, stream.id))
     )
@@ -271,8 +254,6 @@ describe("access-log socket capture", () => {
     }
 
     socket.emit("leave", room)
-    // Wait for the unsubscribe row to close the interval before sending the
-    // out-of-window messages, so their created_at is strictly after it.
     await pollRows("operation = 'socket.unsubscribe' AND actor_id = $1", [userId], (rs) =>
       rs.some((r) => hasStreamSubject(r, stream.id))
     )
@@ -283,8 +264,6 @@ describe("access-log socket capture", () => {
     socket.disconnect()
 
     const delivered = await AccessLogRepository.reconstructDeliveredEvents(pool, {
-      // Pad disabled: these tests assert exact interval semantics; the skew pad
-      // has its own dedicated test below.
       clockSkewToleranceMs: 0,
       workspaceId: ws.id,
       streamId: stream.id,
@@ -348,6 +327,133 @@ describe("access-log socket capture", () => {
     })
 
     expect(delivered.map((e) => e.sequence)).toEqual([1])
+
+    await pool.query(`DELETE FROM access_log WHERE workspace_id = $1`, [wsId])
+    await pool.query(`DELETE FROM stream_events WHERE stream_id = $1`, [streamId])
+  })
+
+  test("should refuse a join and record nothing when the room name has a free-text segment", async () => {
+    const client = new TestClient()
+    await loginAs(client, email("freetext"), "Free Text")
+    const room = `ws:probe ${testRunId} drop table`
+
+    const socket = createSocket(client)
+    await connectSocket(socket)
+    const ack = await socket.timeout(5000).emitWithAck("join", room)
+    await new Promise((r) => setTimeout(r, 500))
+    const { rows } = await pool.query(`SELECT operation FROM access_log WHERE workspace_id = $1`, [
+      `probe ${testRunId} drop table`,
+    ])
+    socket.disconnect()
+
+    expect({ ack, rows }).toEqual({ ack: { ok: false, error: "Invalid room" }, rows: [] })
+  })
+
+  test("should record the subscribe before the unsubscribe when a room is left inside the coalescing window", async () => {
+    const client = new TestClient()
+    const user = await loginAs(client, email("rejoin"), "Rejoiner")
+    const ws = await createWorkspace(client, "Rejoin WS")
+    const userId = await getUserId(client, ws.id, user.id)
+    const coalesceMs = Number(process.env.ACCESS_LOG_SUBSCRIBE_COALESCE_MS)
+    const rowTimes = async (operation: string, streamId: string, minRows: number): Promise<number[]> => {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const { rows } = await pool.query<{ occurred_at: Date }>(
+          `SELECT occurred_at FROM access_log
+           WHERE operation = $1 AND actor_id = $2 AND subjects @> $3::jsonb ORDER BY occurred_at`,
+          [operation, userId, JSON.stringify([{ type: "stream", id: streamId }])]
+        )
+        if (rows.length >= minRows) return rows.map((row) => row.occurred_at.getTime())
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      return []
+    }
+
+    const socket = createSocket(client)
+    await connectSocket(socket)
+    let streamId = ""
+    let leftInsideWindow = false
+    for (let cycle = 0; cycle < 5 && !leftInsideWindow; cycle++) {
+      const stream = await createChannel(client, ws.id, `rejoin-${cycle}-${testRunId}`, "private")
+      const room = `ws:${ws.id}:stream:${stream.id}`
+      await joinRoom(socket, room)
+      socket.emit("leave", room)
+      await joinRoom(socket, room)
+      const [leftAt] = await rowTimes("socket.unsubscribe", stream.id, 1)
+      const [firstJoinAt] = await rowTimes("socket.subscribe", stream.id, 1)
+      await rowTimes("socket.subscribe", stream.id, 2)
+      streamId = stream.id
+      leftInsideWindow = leftAt - firstJoinAt < coalesceMs
+    }
+    await sendMessage(client, ws.id, streamId, "after rejoin")
+    socket.disconnect()
+
+    const delivered = await AccessLogRepository.reconstructDeliveredEvents(pool, {
+      clockSkewToleranceMs: 0,
+      workspaceId: ws.id,
+      streamId,
+      from: new Date(0),
+      to: new Date(Date.now() + 60_000),
+    })
+
+    expect({
+      leftInsideWindow,
+      delivered: delivered.filter((e) => e.eventType === "message_created").map((e) => e.actorId),
+    }).toEqual({ leftInsideWindow: true, delivered: [userId] })
+  })
+
+  test("should keep a stream-room interval open when an agent-session room on the same stream is left", async () => {
+    const wsId = `workspace_recon_pair_${testRunId}`
+    const streamId = `stream_recon_pair_${testRunId}`
+    const userId = `usr_recon_pair_${testRunId}`
+    const phone = `sconn_recon_phone_${testRunId}`
+    const browser = `sconn_recon_browser_${testRunId}`
+    const nowUtc = new Date()
+    const base = Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 15, 11, 0, 0)
+    const at = (offsetMs: number) => new Date(base + offsetMs).toISOString()
+    const streamRef = { type: "stream", id: streamId }
+    const sessionRef = { type: "agent_session", id: `agsess_recon_pair_${testRunId}` }
+
+    await pool.query(`DELETE FROM access_log WHERE workspace_id = $1`, [wsId])
+    await pool.query(`DELETE FROM stream_events WHERE stream_id = $1`, [streamId])
+
+    const insertAccess = (sconn: string, kind: string, occurredAt: string, subjects: SubjectRef[]) =>
+      pool.query(
+        `INSERT INTO access_log (id, workspace_id, occurred_at, actor_type, actor_id, auth_ref, operation, access_kind, outcome, subjects)
+         VALUES ($1,$2,$3,'user',$4,$5,$6,$7,'success',$8::jsonb)`,
+        [
+          `acc_${Math.random().toString(36).slice(2)}`,
+          wsId,
+          occurredAt,
+          userId,
+          sconn,
+          `socket.${kind}`,
+          kind,
+          JSON.stringify(subjects),
+        ]
+      )
+
+    await insertAccess(phone, "subscribe", at(0), [streamRef])
+    await insertAccess(browser, "subscribe", at(0), [streamRef])
+    await insertAccess(phone, "subscribe", at(500), [sessionRef, streamRef])
+    await insertAccess(phone, "unsubscribe", at(1000), [sessionRef, streamRef])
+    await pool.query(
+      `INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, actor_id, actor_type, payload, created_at)
+       VALUES ($1,$2,$3,1,'message_created',$4,'user','{}'::jsonb,$5)`,
+      [`evt_${Math.random().toString(36).slice(2)}`, wsId, streamId, userId, at(2000)]
+    )
+
+    const delivered = await AccessLogRepository.reconstructDeliveredEvents(pool, {
+      clockSkewToleranceMs: 0,
+      workspaceId: wsId,
+      streamId,
+      from: new Date(base - 60_000),
+      to: new Date(base + 60_000),
+    })
+
+    expect(delivered.map((e) => ({ authRef: e.authRef, sequence: e.sequence }))).toEqual([
+      { authRef: browser, sequence: 1 },
+      { authRef: phone, sequence: 1 },
+    ])
 
     await pool.query(`DELETE FROM access_log WHERE workspace_id = $1`, [wsId])
     await pool.query(`DELETE FROM stream_events WHERE stream_id = $1`, [streamId])

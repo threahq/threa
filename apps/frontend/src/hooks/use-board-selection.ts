@@ -16,18 +16,10 @@ import {
 } from "@/components/board/board-filter-params"
 
 export interface BoardSelectionState {
-  /** The lens the current URL is on (`?lens=`, degrading to the default). */
   currentLens: BoardLens
-  /** The live six-axis filter selection parsed off the URL. */
   selection: BoardViewSelection
 }
 
-/**
- * The board selection as derived from the current URL — one derivation shared
- * by every sidebar surface that reads it (board block, filter chips), so a new
- * axis or param rename lands in exactly one place (INV-35; same reason
- * `lensHref`/`savedViewHref` are centralized).
- */
 export function useBoardSelection(): BoardSelectionState {
   const location = useLocation()
   const currentLens = parseLensParam(new URLSearchParams(location.search).get(BOARD_LENS_PARAM))

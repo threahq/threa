@@ -12,13 +12,11 @@ const COPY: Record<ShareFlavor, { full: string; short: string }> = {
 
 interface UnsharedReferencePromptProps {
   workspaceId: string
-  /** The sent message carrying the unshared reference. */
   messageId: string
   flavor: ShareFlavor
   className?: string
 }
 
-/** Author-only ask under a share/quote that went out without a grant; [Share it] grants every reference in the message. */
 export function UnsharedReferencePrompt({ workspaceId, messageId, flavor, className }: UnsharedReferencePromptProps) {
   const share = useShareReferences(workspaceId)
   const tone = AUDIENCE_TONE.unreachable

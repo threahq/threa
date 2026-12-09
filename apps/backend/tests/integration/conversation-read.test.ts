@@ -19,8 +19,6 @@ describe("ConversationService read/unread", () => {
   let conversationService: ConversationService
   let cleanup: () => Promise<void>
 
-  // Isolated: the preloaded test server's workers react to these messages on the shared database
-  // and can rewrite a seeded conversation's members between markRead and markUnread.
   beforeAll(async () => {
     ;({ pool, cleanup } = await setupIsolatedTestDatabase("conversation-read"))
     streamService = new StreamService(pool)
@@ -96,7 +94,6 @@ describe("ConversationService read/unread", () => {
     })
     const msg1 = await send(wid, root, author, "root 1")
 
-    // Thread under root; reader has root access but no thread membership row.
     const thread = streamId()
     await pool.query(
       `INSERT INTO streams (id, workspace_id, type, visibility, created_by, parent_stream_id, parent_anchor_id, root_stream_id)
@@ -107,7 +104,6 @@ describe("ConversationService read/unread", () => {
     const msg2 = await send(wid, root, author, "root 2")
     const tmsg2 = await send(wid, thread, author, "thread 2")
 
-    // Deterministic cross-stream ordering by created_at (the card merge key).
     await setCreatedAt(msg1, 1000)
     await setCreatedAt(tmsg1, 2000)
     await setCreatedAt(msg2, 3000)
@@ -125,10 +121,8 @@ describe("ConversationService read/unread", () => {
     const rootEvents = await eventByMessage(wid, root)
     const byStream = new Map(streams.map((s) => [s.streamId, s]))
 
-    // Two streams touched (tmsg2 is past the cutoff, excluded).
     expect([...byStream.keys()].sort()).toEqual([root, thread].sort())
 
-    // Root: msg1+msg2 contiguous from the watermark → compacted, overlay empty.
     expect(byStream.get(root)).toEqual({
       streamId: root,
       readMessageIds: [],
@@ -138,8 +132,6 @@ describe("ConversationService read/unread", () => {
       markedMessageIds: [msg1, msg2],
     })
 
-    // Thread: non-member leg → compacted into its OWN standalone frontier
-    // (only tmsg1; tmsg2 excluded by cutoff), membership never upserted.
     const threadEvents = await eventByMessage(wid, thread)
     const threadSnap = byStream.get(thread)!
     expect(threadSnap.lastReadEventId).toBe(threadEvents.get(tmsg1)!.id)
@@ -179,8 +171,6 @@ describe("ConversationService read/unread", () => {
     const convId = await insertConversation(wid, root, [msg1, tmsg1, msg2])
     const rootEvents = await eventByMessage(wid, root)
 
-    // Read the whole conversation first. The thread leg (non-member) compacts
-    // into its standalone read-state row — no overlay left on the leg.
     await conversationService.markRead({
       workspaceId: wid,
       conversationId: convId,
@@ -193,7 +183,6 @@ describe("ConversationService read/unread", () => {
       threadEvents.get(tmsg1)!.id
     )
 
-    // Now mark unread from tmsg1 (cutoff 2000): tmsg1 + msg2 affected.
     const { streams } = await conversationService.markUnread({
       workspaceId: wid,
       conversationId: convId,
@@ -202,16 +191,12 @@ describe("ConversationService read/unread", () => {
     })
     const byStream = new Map(streams.map((s) => [s.streamId, s]))
 
-    // Root: watermark was at msg2 (>= msg2's own seq), regress to just before msg2 → msg1.
     expect(byStream.get(root)!.lastReadEventId).toBe(rootEvents.get(msg1)!.id)
-    // Thread leg: tmsg1 was the first message, so the regress parks the
-    // standalone frontier before it (null watermark) — membership untouched.
     expect(byStream.get(thread)!.lastReadEventId).toBeNull()
     expect(byStream.get(thread)!.readMessageIds).toEqual([])
     expect(await ReadStateRepository.get(pool, wid, thread, reader)).toMatchObject({ lastReadEventId: null })
     expect(await StreamMemberRepository.findByStreamAndMember(pool, wid, thread, reader)).toBeNull()
 
-    // Effective root unread: msg2 is unread again (msg1 read).
     const readState = await ReadStateRepository.get(pool, wid, root, reader)
     const counts = await streamService.getUnreadCounts(wid, [
       { streamId: root, memberId: reader, lastReadEventId: readState?.lastReadEventId ?? null },

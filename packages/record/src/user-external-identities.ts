@@ -51,7 +51,6 @@ export const UserExternalIdentityRepository = {
     return result.rows.map(mapRow)
   },
 
-  /** Every team's link for these external user ids; a caller holding no team id decides what more than one means. */
   async findByExternalUserIds(
     db: Querier,
     workspaceId: string,

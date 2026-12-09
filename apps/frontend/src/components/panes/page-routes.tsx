@@ -7,7 +7,6 @@ import { PaneNavigation } from "./pane-navigation"
 interface PageRoute {
   load: () => Promise<unknown>
   page: ComponentType
-  /** Reports its own reveal readiness, rather than being ready once it renders. */
   reportsReady?: true
 }
 
@@ -16,8 +15,6 @@ function route(load: () => Promise<ComponentType>, reportsReady?: true): PageRou
   const fetchPage = () =>
     loaded ? Promise.resolve({ default: loaded }) : load().then((page) => ({ default: (loaded = page) }))
   const Lazy = lazy(fetchPage)
-  // A page whose chunk already arrived renders at once. A lazy one suspends on its first render even with its
-  // chunk cached, and React then holds the boundary's content back for up to 300ms after showing the fallback.
   const Page = () => {
     const [Preloaded] = useState(() => loaded)
     return Preloaded ? <Preloaded /> : <Lazy />
@@ -41,17 +38,11 @@ const PAGES: Record<PagePanePattern, PageRoute> = {
   "/agenda": route(() => import("@/pages/outcomes").then((m) => m.OutcomesPage)),
 }
 
-/**
- * Fetches the page `panelId` shows before its pane opens, so a page the pointer or keyboard focus is about to
- * open beside the stream shows its content inside the glide rather than after it. A failed fetch is the pane's
- * to report.
- */
 export function preloadPage(panelId: string) {
   const pattern = pagePatternOf(panelId)
   if (pattern) void PAGES[pattern].load().catch(() => undefined)
 }
 
-/** Outside every route, so the pane's own location needn't sit under the route around it. */
 const NO_ROUTE = { outlet: null, matches: [], isDataRoute: false }
 
 function Ready() {
@@ -59,11 +50,6 @@ function Ready() {
   return null
 }
 
-/**
- * A workspace page in its pane, at the pane's own path and query rather than the URL's: its params, location
- * and search params are the pane's. Its links and navigations go through the pane, changing it in place or
- * taking its tab, and anything a pane can't hold goes to the router.
- */
 export function PageRoutes({
   workspaceId,
   path,
@@ -75,7 +61,6 @@ export function PageRoutes({
 }) {
   const { pageSearch } = usePanel()
   const { page: Page, reportsReady } = PAGES[pattern]
-  // The pane's context changes on every layout change; the page needn't render with it.
   const routes = useMemo(
     () => (
       <Routes location={{ pathname: `/w/${workspaceId}${path}`, search: pageSearch ? `?${pageSearch}` : "" }}>

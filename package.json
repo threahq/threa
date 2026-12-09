@@ -32,11 +32,14 @@
     "codex:setup": "bash scripts/codex-cloud-setup.sh",
     "codex:doctor": "bash scripts/codex-cloud-doctor.sh",
     "harnessd": "bun extensions/harness-daemon/src/index.ts",
-    "lint": "bun run --cwd apps/backend lint && bun run --cwd packages/backend-common lint && bun run --cwd packages/record lint && bun run --cwd packages/memory lint && bun run --cwd apps/memory lint && bun run --cwd apps/bridge lint && bun run lint:ox && bun run --cwd apps/public-site lint && bun run check:dockerfiles && bun run check:migrations && bun run check:package-scopes",
-    "lint:ox": "bun ./node_modules/oxlint/bin/oxlint --threads=1 --config oxlint.config.ts apps/control-plane/src/ apps/control-plane/tests/ apps/memory/src/ apps/memory/tests/ apps/bridge/src/ apps/bridge/tests/ apps/frontend/src/ apps/backoffice/src/ apps/db-read-proxy/src/ apps/db-read-proxy/tests/ apps/enclave/src/",
+    "lint": "bun run --cwd apps/backend lint && bun run --cwd packages/backend-common lint && bun run --cwd packages/record lint && bun run --cwd packages/memory lint && bun run --cwd apps/memory lint && bun run --cwd apps/bridge lint && bun run lint:ox && bun run --cwd apps/public-site lint && bun run check:dockerfiles && bun run check:migrations && bun run check:package-scopes && bun run check:model-ids && bun run check:literal-sets && bun run check:comments && bun test ./eslint/ ./scripts/oxlint.test.ts ./scripts/check-model-ids.test.ts ./scripts/check-literal-sets.test.ts",
+    "lint:ox": "bun ./node_modules/oxlint/bin/oxlint --threads=1 --config oxlint.config.ts apps/backoffice/ apps/backoffice-router/ apps/control-plane/ apps/db-read-proxy/ apps/enclave/ apps/frontend/ apps/public-site/ apps/workspace-router/ packages/agent-runtime/ packages/cli/ packages/crypto/ packages/prosemirror/ packages/types/ packages/user-guide/ extensions/ tests/ scripts/ eslint/ docs/ .agents/ .railway/ oxlint.config.ts playwright.config.ts && bun ./node_modules/oxlint/bin/oxlint --threads=1 --config oxlint.config.ts --report-unused-disable-directives-severity=off apps/backend/src/ apps/backend/tests/ apps/backend/evals/ apps/backend/scripts/ packages/backend-common/src/ packages/record/src/ packages/memory/src/ apps/memory/src/ apps/memory/tests/ apps/memory/scripts/ apps/bridge/src/ apps/bridge/tests/ apps/bridge/scripts/",
     "check:dockerfiles": "bun scripts/check-dockerfile-workspaces.ts",
     "check:migrations": "bun scripts/check-migrations.ts",
+    "check:comments": "bun scripts/check-comments.ts",
     "check:package-scopes": "bun scripts/check-package-scopes.ts",
+    "check:model-ids": "bun scripts/check-model-ids.ts",
+    "check:literal-sets": "bun scripts/check-literal-sets.ts",
     "typecheck": "bun scripts/typecheck.ts",
     "eval": "bun run --cwd apps/backend eval --",
     "test": "bun run --cwd apps/backend test",
@@ -63,7 +66,8 @@
     "generate:api-docs": "bun apps/backend/scripts/generate-api-docs.ts",
     "generate:api-docs:check": "bun apps/backend/scripts/generate-api-docs.ts --check",
     "infra:validate": "cd infra/aws && terraform validate",
-    "test:codex:cloud": "bash scripts/test-codex-cloud.sh"
+    "test:codex:cloud": "bash scripts/test-codex-cloud.sh",
+    "check:dead-code": "knip --include files,exports,types,duplicates --treat-config-hints-as-errors"
   },
   "devDependencies": {
     "oxlint": "1.91.0",
@@ -72,6 +76,8 @@
     "@hpke/dhkem-x25519": "^1.6.0",
     "@playwright/test": "^1.57.0",
     "@types/bun": "latest",
+    "@typescript-eslint/parser": "^8.54.0",
+    "eslint": "^10.0.0",
     "hash-wasm": "^4.12.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.2.7",
@@ -80,7 +86,8 @@
     "shadcn": "^3.6.3",
     "socket.io-client": "^4.8.1",
     "typescript7": "npm:typescript@7.0.2",
-    "ulid": "^2.3.0"
+    "ulid": "^2.3.0",
+    "knip": "6.54.0"
   },
   "lint-staged": {
     "!(.agents|.claude)/**/*.{js,jsx,ts,tsx,json,css,md,html}": "prettier --write",

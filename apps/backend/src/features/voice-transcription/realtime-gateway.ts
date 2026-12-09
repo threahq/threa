@@ -1,5 +1,4 @@
 import type { Server } from "socket.io"
-import { ulid } from "ulid"
 import { z } from "zod"
 import type { AuthService, SessionCookies } from "@threahq/backend-common"
 import { parseMarkdown } from "@threahq/prosemirror"
@@ -8,6 +7,7 @@ import {
   VOICE_LEGACY_PROTOCOL_VERSION,
   VOICE_PROTOCOL_VERSION,
   VOICE_REPLACEMENT_ACK_STATUSES,
+  VOICE_TERMINATION_MODES,
   type VoiceReplacementAckStatus,
   type VoicePolishLevel,
   type VoiceRelayPhase,
@@ -18,13 +18,9 @@ import {
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import { createSocketAuthMiddleware } from "../../lib/socket-auth"
 import { logger } from "../../lib/logger"
+import { opaqueToken } from "../../lib/id"
 import { HttpError } from "../../lib/errors"
-import {
-  voiceConfig,
-  resolveSteeringTerms,
-  VOICE_REPLACEMENT_ACK_TIMEOUT_MS,
-  VOICE_REPLACEMENT_SETTLE_MARGIN_MS,
-} from "./config"
+import { resolveSteeringTerms, VOICE_REPLACEMENT_ACK_TIMEOUT_MS, VOICE_REPLACEMENT_SETTLE_MARGIN_MS } from "./config"
 import type { VoiceTranscriptionService } from "./service"
 import type { Transcription, TranscriptionSession } from "./transcription/strategy"
 import type { PolishOutcome, PolishTranscript } from "./polish"
@@ -44,7 +40,7 @@ const startPayloadSchema = z.object({
   draftAfter: z.string().optional(),
   maxProtocolVersion: z.unknown().optional(),
 })
-const stopPayloadSchema = z.object({ mode: z.enum(["format", "send_as_is", "abort"]) })
+const stopPayloadSchema = z.object({ mode: z.enum(VOICE_TERMINATION_MODES) })
 
 type StopReason = "stopped" | "max_duration"
 interface Dependencies {
@@ -369,9 +365,6 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           } finally {
             current.flushDurationMs = Math.max(0, Math.round(performance.now() - flushStarted))
             current.interruptFlush = null
-            // The flush contract has ended. A provider final arriving after its
-            // timeout/quiet window must not duplicate the interim promoted below
-            // or invalidate the authoritative snapshot while it is formatting.
             current.flushSettled = true
           }
           if (current.terminationMode === "format") {
@@ -464,7 +457,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           await upstream.close().catch(() => ({ totalAudioMs: 0 }))
           await deps.voiceTranscriptionService
             .abortSession({ workspaceId, userId: row.userId, sessionId: voiceSessionId, totalAudioMs: 0 })
-            .catch(() => {})
+            .catch((err) => logger.warn({ err, voiceSessionId }, "Voice session abort failed"))
           return callback?.({
             ok: false,
             error: "Session ended before it started",
@@ -492,7 +485,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           closePromise: null,
           polishLevel,
           steeringTerms,
-          sessionChunkId: ulid(),
+          sessionChunkId: opaqueToken(),
           rawFinals: [],
           lastInterim: "",
           draftBefore: parsed.data.draftBefore?.slice(-VOICE_DRAFT_CONTEXT_MAX_CHARS) || undefined,
@@ -575,7 +568,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
         if (abortUserId)
           await deps.voiceTranscriptionService
             .abortSession({ workspaceId, userId: abortUserId, sessionId: voiceSessionId, totalAudioMs: 0 })
-            .catch(() => {})
+            .catch((abortErr) => logger.warn({ err: abortErr, voiceSessionId }, "Voice session abort failed"))
         if (spendDenied) {
           logger.warn(
             { workspaceId, voiceSessionId, functionId: spendDenied.functionId, reason: spendDenied.reason },

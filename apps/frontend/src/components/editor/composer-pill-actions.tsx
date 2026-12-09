@@ -103,13 +103,6 @@ function sameAnchor(left: ActionBarAnchor | null, right: ActionBarAnchor | null)
   )
 }
 
-/**
- * Touch-owned actions for a selected composer pill (copy, the chip/media toggle for an
- * image or a doc's video, and, where the surface has a gallery, opening what it previews). Blink resolves a long press inside a contenteditable against its
- * own editing heuristics, so a native selection can neither be pinned to one atom
- * nor share the gesture with the app's drag; the pill's exact `NodeSelection`
- * gets its own control instead.
- */
 export function ComposerPillActions({ editor }: { editor: Editor | null }) {
   const inputMode = useInputMode()
   const viewer = useMediaViewer()
@@ -192,17 +185,12 @@ export function ComposerPillActions({ editor }: { editor: Editor | null }) {
     const pos = selectedPillPos(editor)
     const node = pos === null ? null : editor.state.doc.nodeAt(pos)
     if (pos === null || !node) return
-    // The bar sits above every overlay; moving the caret past the pill takes it down under the gallery.
     editor.commands.setTextSelection(pos + node.nodeSize)
     viewer.open(node.attrs.id as string)
   }, [editor, viewer])
 
-  // A parent re-render can land between the editor's teardown and this effect's
-  // cleanup, and `view` throws once unmounted while `isDestroyed` stays safe.
   if (!anchor || !editor || editor.isDestroyed) return null
 
-  // Keeping the press off the document leaves the pill's NodeSelection and
-  // the soft keyboard in place; Chrome for Android still delivers the click.
   const keepSelection = (event: PointerEvent) => event.preventDefault()
   const buttonClass = "rounded-full border-primary/40 bg-popover/95 shadow-lg active:scale-[0.97]"
 

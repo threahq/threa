@@ -56,8 +56,6 @@ function timestampLabel(invitation: WorkspaceOwnerInvitation): string {
 export function InviteWorkspaceOwnerPage() {
   const queryClient = useQueryClient()
   const [email, setEmail] = useState("")
-  // Controlled-by-target pattern: opening the dialog = setting a target.
-  // Closing it (cancel, overlay click, confirm) = clearing the target.
   const [revokeTarget, setRevokeTarget] = useState<WorkspaceOwnerInvitation | null>(null)
 
   const invitationsQ = useQuery({
@@ -110,9 +108,6 @@ export function InviteWorkspaceOwnerPage() {
   const resendError = readApiError(resendMutation.error)
   const revokeError = readApiError(revokeMutation.error)
 
-  // Track which invitation is currently being mutated so only its row shows a
-  // disabled state (rather than disabling the whole list while one request is
-  // in flight).
   let busyId: string | null = null
   if (resendMutation.isPending) busyId = resendMutation.variables ?? null
   else if (revokeMutation.isPending) busyId = revokeMutation.variables ?? null
@@ -154,7 +149,6 @@ export function InviteWorkspaceOwnerPage() {
         </form>
       </Section>
 
-      {/* Row-level error banners live here so they don't reflow the list. */}
       {resendError || revokeError ? (
         <div className="flex flex-col gap-2">
           {resendError ? <InlineBanner tone="error">Couldn't resend invitation: {resendError}</InlineBanner> : null}

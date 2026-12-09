@@ -13,17 +13,10 @@ import {
   joinWorkspace,
 } from "./helpers"
 
-/**
- * A doc opens as a pane beside its host channel. Two members editing it
- * converge, a reload shows what was saved, a reader outside a public channel
- * gets the text without an editor, and a phone shows the doc full-screen.
- */
-
 test.describe.configure({ timeout: 150_000 })
 
 const presenceStack = (page: Page, docId: string): Locator => pane(page, docId).locator('[data-testid="doc-presence"]')
 
-/** The doc's text without peers' caret labels, which y-prosemirror renders inside the editor. */
 const docText = (editor: Locator): Promise<string> =>
   editor.evaluate((el) => {
     const copy = el.cloneNode(true) as HTMLElement
@@ -46,11 +39,6 @@ async function savedUpdateCount(page: Page, workspaceId: string, docId: string):
   return response.ok() ? ((await response.json()) as { updates: unknown[] }).updates.length : 0
 }
 
-/**
- * `RevealOnReady` hides a pane with opacity 0 on an ancestor, which `toBeVisible` ignores. The editor mounts
- * in the commit that reports ready, so once it is attached the reveal is a frame away; only the 3 s cap
- * would reveal it later than that.
- */
 async function expectRevealed(editor: Locator): Promise<void> {
   await expect(editor).toBeAttached({ timeout: 15000 })
   await expect
@@ -158,7 +146,6 @@ test.describe("Doc pane", () => {
       await expect(docLink).toHaveAttribute("href", new RegExp(docId))
       await owner.keyboard.press("Escape")
 
-      // Give the 400 ms debounce time to post before the reload drops the page; > 1 means both members' edits are saved.
       await expect.poll(() => savedUpdateCount(owner, workspaceId, docId)).toBeGreaterThan(1)
       await owner.reload()
       await expectRevealed(ownerEditor)
@@ -280,7 +267,6 @@ test.describe("Doc pane", () => {
         )
         .toBe(true)
 
-      // No boundary after the last word: only closing the pane can hand it off.
       await member.page.context().setOffline(true)
       await typeAtEnd(member.page, memberEditor, "Typed then closed")
       await pane(member.page, docId).getByRole("button", { name: "Close", exact: true }).click()

@@ -1,19 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 
 interface UseResizeDragOptions {
-  /** Current width of the resizable element */
   width: number
-  /** Called at most once per animation frame with the live drag width */
   onWidthChange: (newWidth: number) => void
-  /**
-   * Which way the pointer must travel to make the element bigger: "right"
-   * (sidebar), "left" (a right-edge panel), "down" (the upper half of a
-   * stacked split). "down" reads clientY.
-   */
   direction?: "right" | "left" | "down"
-  /** Called when drag starts */
   onResizeStart?: () => void
-  /** Called once with the final width when the pointer is released or cancelled */
   onResizeEnd?: (finalWidth: number) => void
 }
 

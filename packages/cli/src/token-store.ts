@@ -14,7 +14,6 @@ interface LockDatabase {
   close(): void
 }
 
-// Bun has no node:sqlite and node has no bun:sqlite; both lock the same file.
 function openLockDatabase(path: string): LockDatabase {
   const require = createRequire(import.meta.url)
   if (process.versions.bun) {

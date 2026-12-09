@@ -2,7 +2,6 @@ import { AuthorTypes } from "@threahq/types"
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
-/** Who last wrote the brief. Users edit via API/UI; personas via the 4.2 tool. */
 export type BriefAuthorKind = typeof AuthorTypes.USER | typeof AuthorTypes.PERSONA
 
 interface StreamBriefRow {
@@ -86,11 +85,6 @@ export const StreamBriefRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Create the brief at version 1. `ON CONFLICT DO NOTHING` makes the
-   * create-vs-create race a single statement (INV-20): the loser gets `null`
-   * back — the same version-conflict outcome as an optimistic-update miss.
-   */
   async insertFirstVersion(db: Querier, params: InsertFirstVersionParams): Promise<StreamBrief | null> {
     const result = await db.query<StreamBriefRow>(sql`
       INSERT INTO stream_briefs (id, workspace_id, stream_id, content, version, updated_by_kind, updated_by_id)
@@ -102,11 +96,6 @@ export const StreamBriefRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /**
-   * Optimistic-concurrency update (INV-20): only applies when the stored
-   * version is exactly `expectedVersion`. `null` means the caller lost the
-   * race (or the brief doesn't exist) — no row was written.
-   */
   async updateAtVersion(db: Querier, params: UpdateAtVersionParams): Promise<StreamBrief | null> {
     const result = await db.query<StreamBriefRow>(sql`
       UPDATE stream_briefs
@@ -123,7 +112,6 @@ export const StreamBriefRepository = {
     return result.rows[0] ? mapRow(result.rows[0]) : null
   },
 
-  /** Append-only audit trail: one row per accepted write, in the same transaction. */
   async insertRevision(db: Querier, params: InsertRevisionParams): Promise<void> {
     await db.query(sql`
       INSERT INTO stream_brief_revisions (id, workspace_id, brief_id, stream_id, version, content,

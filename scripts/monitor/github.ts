@@ -17,7 +17,6 @@ export async function bunExec(cmd: string[]): Promise<{ stdout: string; exitCode
   return { stdout, stderr, exitCode }
 }
 
-/** Workflow runs on main for one commit (`gh run list --commit`). */
 export async function runsForCommit(exec: ExecLike, repo: string, sha: string): Promise<WorkflowRun[]> {
   const { stdout, exitCode, stderr } = await exec([
     "gh",
@@ -44,7 +43,6 @@ export async function remoteMainSha(exec: ExecLike): Promise<string> {
   return sha
 }
 
-/** Picks the newest run per workflow name. */
 export function latestRunPerWorkflow(runs: WorkflowRun[]): Map<string, WorkflowRun> {
   const out = new Map<string, WorkflowRun>()
   for (const run of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {

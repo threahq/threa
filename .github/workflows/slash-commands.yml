@@ -7,7 +7,6 @@ on:
 jobs:
   e2e:
     name: Run full verification
-    # `/e2e` on a PR runs what main runs after merge.
     if: |
       github.event.issue.pull_request != null &&
       startsWith(github.event.comment.body, '/e2e')
@@ -53,15 +52,11 @@ jobs:
 
   eval:
     name: Run AI evals
-    # PR comments starting with `/eval` only. startsWith tolerates the trailing
-    # whitespace/newline GitHub appends to comment bodies.
     if: |
       github.event.issue.pull_request != null &&
       startsWith(github.event.comment.body, '/eval')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Serialise eval requests per PR. Do NOT cancel in-progress — an eval spends
-    # real money on model calls, so let a running one finish rather than kill it.
     concurrency:
       group: eval-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -140,8 +135,6 @@ jobs:
               content: 'eyes',
             });
 
-      # Check out the PR's head so evals run against the code under review, not
-      # the default branch. Only write-access users reach this point.
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.pr.outputs.sha }}
@@ -151,9 +144,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Validate the command into a safe argv (allowlisted flags, charset-checked
-      # values). continue-on-error so a bad command posts a helpful reply rather
-      # than a bare red X.
       - name: Parse command
         id: parse
         continue-on-error: true
@@ -180,8 +170,6 @@ jobs:
             });
             core.setFailed('Invalid /eval command');
 
-      # Run the eval. set +e captures the exit code (non-zero = a case missed its
-      # pass-rate threshold) without failing the step, so the report still posts.
       - name: Run evals
         id: run
         if: steps.parse.outcome == 'success'
@@ -193,7 +181,6 @@ jobs:
           cd apps/backend
           ARGS=$(cat /tmp/eval_args)
           set +e
-          # ARGS is charset-validated (no spaces/quotes/globs) — safe to word-split.
           bun run evals/run.ts $ARGS --json /tmp/eval_results.json
           echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 

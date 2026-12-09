@@ -13,10 +13,6 @@ interface Dependencies {
 const createWorkspaceSchema = z.object({
   name: workspaceNameSchema,
   region: z.string().min(1).optional(),
-  // The creator's IANA zone, which the region seeds the workspace's billing
-  // timezone from. Validated here, not just regionally: a value the region
-  // rejects fails the whole provisioning call, leaving the workspace registered
-  // in the control plane but never created in its region.
   timezone: z.string().refine(isValidIanaTimezone, { message: "must be a valid IANA timezone identifier" }).optional(),
 })
 
@@ -37,8 +33,7 @@ export function createWorkspaceHandlers({ workspaceService, shadowService }: Dep
       const [workspaces, pendingInvitations, canCreateWorkspace] = await Promise.all([
         workspaceService.listForUser(req.workosUserId),
         email ? shadowService.listPendingForEmail(email) : [],
-        // A failed eligibility lookup (logged by the WorkOS client) offers the form rather than
-        // telling an eligible account it needs an invite; `create` enforces the real check.
+        // INV-11-allow: the WorkOS client logs a failed eligibility lookup, and create enforces the real check
         email ? workspaceService.canCreate(email).catch(() => true) : false,
       ])
       res.json({ workspaces, pendingInvitations, canCreateWorkspace })
@@ -89,7 +84,6 @@ export function createWorkspaceHandlers({ workspaceService, shadowService }: Dep
       res.json({ region })
     },
 
-    /** Region → control plane: the workspace's current name and icon, so replays converge. */
     async syncIdentity(req: Request, res: Response) {
       const parsed = syncIdentitySchema.safeParse(req.body)
       if (!parsed.success) {

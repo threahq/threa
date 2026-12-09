@@ -23,14 +23,9 @@ export interface SubmitTranscodeJobInput {
 export interface TranscodeJobStatus {
   status: "SUBMITTED" | "PROGRESSING" | "COMPLETE" | "ERROR" | "CANCELED"
   errorMessage?: string
-  /** Output file paths from the completed job */
   outputPaths?: string[]
 }
 
-/**
- * Wrapper around AWS MediaConvert SDK.
- * Constructed once at startup (INV-13).
- */
 export class ThreaMediaConvertClient {
   private client: MediaConvertClient
   private readonly s3Config: S3Config
@@ -45,32 +40,26 @@ export class ThreaMediaConvertClient {
       throw new Error("MediaConvert role ARN is required when video transcoding is enabled")
     }
 
-    this.client = new MediaConvertClient({
-      region: config.s3Config.region,
+    this.client = this.buildClient()
+  }
+
+  private buildClient(endpoint?: string): MediaConvertClient {
+    return new MediaConvertClient({
+      region: this.s3Config.region,
+      ...(endpoint && { endpoint }),
       credentials: {
-        accessKeyId: config.s3Config.accessKeyId,
-        secretAccessKey: config.s3Config.secretAccessKey,
+        accessKeyId: this.s3Config.accessKeyId,
+        secretAccessKey: this.s3Config.secretAccessKey,
       },
     })
   }
 
-  /**
-   * Discover and cache the account-specific MediaConvert endpoint.
-   * MediaConvert requires using a per-account endpoint for job operations.
-   */
   async discoverEndpoint(): Promise<string> {
     if (this.cachedEndpoint) return this.cachedEndpoint
 
     if (this.mediaConvertConfig.endpoint) {
       this.cachedEndpoint = this.mediaConvertConfig.endpoint
-      this.client = new MediaConvertClient({
-        region: this.s3Config.region,
-        endpoint: this.cachedEndpoint,
-        credentials: {
-          accessKeyId: this.s3Config.accessKeyId,
-          secretAccessKey: this.s3Config.secretAccessKey,
-        },
-      })
+      this.client = this.buildClient(this.cachedEndpoint)
       return this.cachedEndpoint
     }
 
@@ -82,24 +71,12 @@ export class ThreaMediaConvertClient {
 
     this.cachedEndpoint = endpoint
 
-    // Recreate the client with the account-specific endpoint
-    this.client = new MediaConvertClient({
-      region: this.s3Config.region,
-      endpoint,
-      credentials: {
-        accessKeyId: this.s3Config.accessKeyId,
-        secretAccessKey: this.s3Config.secretAccessKey,
-      },
-    })
+    this.client = this.buildClient(endpoint)
 
     logger.info({ endpoint }, "Discovered MediaConvert endpoint")
     return endpoint
   }
 
-  /**
-   * Submit a transcode job to MediaConvert.
-   * Produces an H.264 MP4 output + a JPEG thumbnail frame capture.
-   */
   async submitTranscodeJob(input: SubmitTranscodeJobInput): Promise<string> {
     await this.discoverEndpoint()
 
@@ -149,7 +126,6 @@ export class ThreaMediaConvertClient {
                       CodecLevel: "AUTO",
                     },
                   },
-                  // Let MediaConvert auto-detect width/height from source
                 },
                 AudioDescriptions: [
                   {

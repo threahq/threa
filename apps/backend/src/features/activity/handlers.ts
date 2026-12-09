@@ -1,5 +1,24 @@
 import type { Request, Response } from "express"
+import { z } from "zod"
+import { optionalQueryString, validateRequest } from "@threahq/backend-common"
 import type { ActivityService } from "./service"
+
+const DEFAULT_FEED_LIMIT = 50
+
+function feedLimit(raw: unknown): number {
+  const requested = raw ? Number(raw) : DEFAULT_FEED_LIMIT
+  return Number.isFinite(requested) ? Math.min(Math.max(requested, 1), 100) : DEFAULT_FEED_LIMIT
+}
+
+const queryFlag = z.unknown().transform((value) => value === "true")
+
+export const activityFeedQuerySchema = z.object({
+  limit: z.unknown().transform(feedLimit),
+  cursor: optionalQueryString,
+  unreadOnly: queryFlag,
+  mineOnly: queryFlag,
+  othersOnly: queryFlag,
+})
 
 interface Dependencies {
   activityService: ActivityService
@@ -11,20 +30,11 @@ export function createActivityHandlers({ activityService }: Dependencies) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
 
-      const rawLimit = req.query.limit ? Number(req.query.limit) : 50
-      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50
-      const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined
-      const unreadOnly = req.query.unreadOnly === "true"
-      const mineOnly = req.query.mineOnly === "true"
-      const othersOnly = req.query.othersOnly === "true"
-
-      const activities = await activityService.listFeed(userId, workspaceId, {
-        limit,
-        cursor,
-        unreadOnly,
-        mineOnly,
-        othersOnly,
-      })
+      const activities = await activityService.listFeed(
+        userId,
+        workspaceId,
+        validateRequest(activityFeedQuerySchema, req.query)
+      )
 
       res.json({ activities })
     },

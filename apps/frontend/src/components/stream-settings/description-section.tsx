@@ -17,21 +17,6 @@ function descriptionPlaceholder(streamType: StreamType): string {
 
 const DESCRIPTION_ERROR_ID = settingIds("stream-description").error
 
-/**
- * Rich-text description editor for a stream's settings. Reuses the message
- * editor (`RichEditor`) so descriptions get the same formatting, paste-markdown,
- * mentions and emoji as messages — minus image upload and slash commands, which
- * don't belong on a description. It reads as a form field: no composer toolbar,
- * so formatting comes from markdown typing, shortcuts and the selection toolbar.
- *
- * Seeds from the canonical ProseMirror (`stream.descriptionJson`) and saves the
- * editor's JSON back (INV-58) — the same edit-from-JSON path message editing
- * uses. Markdown (`stream.description`) is only the wire/integrator projection;
- * it's the seed fallback only for rows cached before `descriptionJson` existed.
- *
- * Saves like every other typed setting (`useCommittedText`): on blur or
- * ⌘/Ctrl+Enter, Escape reverts, and the outcome shows in place.
- */
 export function DescriptionSection({
   workspaceId,
   stream,
@@ -43,16 +28,13 @@ export function DescriptionSection({
 }) {
   const updateMutation = useUpdateStream(workspaceId, stream.id)
   const { toEmoji } = useWorkspaceEmoji(workspaceId)
-  // Selection toolbar is a hover/mouse affordance; suppress it on touch.
   const disableSelectionToolbar = useInputMode() === "touch"
   const editorRef = useRef<RichEditorHandle>(null)
 
-  // Serialized on this side too, so a server-side markdown difference never reads as an edit.
   const savedMarkdown = useMemo(
     () => (stream.descriptionJson ? serializeToMarkdown(stream.descriptionJson) : (stream.description ?? "")).trim(),
     [stream.descriptionJson, stream.description]
   )
-  // Seed from the canonical ProseMirror; markdown is only the legacy fallback.
   const seedContent = (): JSONContent =>
     stream.descriptionJson ??
     parseMarkdown(stream.description ?? "", undefined, toEmoji, { enableSlashCommands: false })
@@ -66,17 +48,12 @@ export function DescriptionSection({
     failureMessage: "Couldn't save the description",
   })
 
-  // The editor follows the saved description when there's no draft to keep:
-  // after Escape, or a change from another device. Keyed on the markdown, not
-  // the descriptionJson object, whose identity churns on unrelated cache writes.
-  // While a save shows its outcome the saved value may still be catching up.
   useEffect(() => {
     if (field.dirty || field.state.kind !== "idle" || editorMarkdown.current === savedMarkdown) return
     const seed = seedContent()
     editorMarkdown.current = savedMarkdown
     latestJson.current = seed
     setContentJson(seed)
-    // `seedContent` reads the same stream render as `savedMarkdown`.
   }, [field.dirty, field.state.kind, savedMarkdown])
 
   const onEditorChange = (next: JSONContent) => {
@@ -101,7 +78,6 @@ export function DescriptionSection({
           editorRef.current?.focus()
         }}
       >
-        {/* TipTap ignores a changed `editable` after creation, so a lock change remounts the editor. */}
         <RichEditor
           key={String(locked)}
           ref={editorRef}

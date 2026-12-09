@@ -10,13 +10,6 @@ import { MemoryJobQueues as JobQueues, type MemoryJobSender } from "../jobs"
 import { isMemoryOutboxEventType } from "../outbox"
 import type { StreamGate } from "../host"
 
-/**
- * Embedding generation runs async - messages are immediately searchable via
- * keyword search, and become semantically searchable once the embedding is ready.
- * An edit re-embeds the message with its new text, and conversation
- * assignment/reassignment events re-embed it with its (now-known)
- * conversation context.
- */
 export class MessageEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent> {
   private readonly jobQueue: MemoryJobSender
   private readonly streams: StreamGate
@@ -73,12 +66,9 @@ export class MessageEmbeddingHandler extends DebouncedOutboxHandler<OutboxEvent>
   }
 
   private async dispatch(workspaceId: string, streamId: string, messageId: string, logMessage: string): Promise<void> {
-    // Sealed streams: contentMarkdown is ciphertext, so an embedding of it
-    // is meaningless. Skip without inspecting the message.
     if (await this.streams.isSealed(this.db, workspaceId, streamId)) {
       return
     }
-    // A mirror copies another workspace's channel; its automation runs there.
     if (await this.streams.isMirror(this.db, workspaceId, streamId)) return
 
     logger.debug({ messageId }, logMessage)

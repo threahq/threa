@@ -1,14 +1,6 @@
-/**
- * Central configuration for memo classification and memorization.
- * Shared by production code and evals (INV-44).
- */
-
 import { z } from "zod"
 import {
   KNOWLEDGE_TYPES,
-  MEMO_ABSTRACT_MAX_CHARS,
-  MEMO_KEY_POINTS_MAX,
-  MEMO_TAGS_MAX,
   MEMO_TITLE_MAX_CHARS,
   type AuthoredByKind,
   type KnowledgeType,
@@ -17,9 +9,7 @@ import {
 import { formatDate } from "@threahq/backend-common"
 import { SEARCH_REFINE_TIMEOUT_MS } from "../search/config"
 
-// Re-exported so the edit-validation caps sit with the other memo config the
-// handlers import (source of truth is @threahq/types — INV-33).
-export { MEMO_ABSTRACT_MAX_CHARS, MEMO_KEY_POINTS_MAX, MEMO_TAGS_MAX, MEMO_TITLE_MAX_CHARS }
+export { MEMO_TITLE_MAX_CHARS }
 
 export const MEMO_CLASSIFIER_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const MEMO_MEMORIZER_MODEL_ID = "openrouter:openai/gpt-6-luna"
@@ -29,72 +19,21 @@ export const MEMO_TEMPERATURES = {
   memorization: 0.3,
 } as const
 
-/** Conversations classified below this confidence are skipped. */
 export const MEMO_GEM_CONFIDENCE_FLOOR = 0.7
 
-/**
- * Batches in which a conversation may fail classification, memorizing or
- * embedding before it is given up until its next requeue. Retries run on the
- * next batch cycles, so this rides out a brief provider error without paying
- * for a conversation that fails every time.
- */
 export const MEMO_MAX_FAILED_ATTEMPTS = 3
 
-/**
- * How long a batch holds its stream without renewing. A batch renews before
- * each conversation, so this bounds one conversation's model calls and how
- * long a crashed batch delays its stream.
- */
 export const MEMO_BATCH_CLAIM_SECONDS = 15 * 60
 
-/**
- * Most message text one memo pass reads from a conversation. Longer
- * conversations are read in passes: each reads what came after the previous
- * one, topped up with the newest earlier messages for context. Sized to hold
- * 90% of conversations whole (prod p90 ≈ 40k chars).
- */
 export const MEMO_CONVERSATION_WINDOW_CHARS = 40_000
 
-/**
- * Upper bound on memos extracted from a single conversation. A conversation can
- * settle several unrelated things, but a runaway count usually means the model is
- * transcribing turns instead of extracting durable knowledge — the cap keeps the
- * memorizer honest. Most conversations yield one or two. Asked for and clamped
- * like the per-memo list sizes below.
- */
 export const MEMO_MAX_PER_CONVERSATION = 5
 
-/**
- * Per-memo list sizes the memorizer asks for: guidance in the schema description,
- * clamped in code. A hard `.max()` in the generation schema fails the whole set
- * when the model overruns by one item, dropping every memo of that conversation.
- */
 export const MEMO_GENERATED_KEY_POINTS_MAX = 3
 export const MEMO_GENERATED_TAGS_MAX = 5
 
-/**
- * Upper bound on memos a single reflective session capture may leave behind
- * (roadmap 6.3). Tighter than {@link MEMO_MAX_PER_CONVERSATION}: a work session's
- * durable residue is usually one finding, occasionally two — more than that and
- * the reflective pass is transcribing the session rather than distilling it, and
- * agent-authored memos are damped anyway (see {@link MEMO_AUTHORED_BY_KIND_BOOST}).
- */
 export const MEMO_REFLECTIVE_MAX_MEMOS = 2
 
-/**
- * The type a reflective session capture stores for each type the memorizer
- * picked (roadmap 6.6); null drops the memo. An agent distilling its own
- * research must not author `decision` memos — a decision is organizational
- * authority the team commits to (and the highest-boosted type in
- * {@link MEMO_KNOWLEDGE_TYPE_BOOST}), so agent-minted ones would let a persona's
- * own conclusions masquerade as team rulings and compound through retrieval.
- * It is relabelled `learning` (the honest label for a research conclusion), so
- * the finding itself survives. An `action_item` is dropped: who owes what is
- * for people to take on in conversation, and no other label states it
- * honestly. Both are captured by the passive pipeline when said in
- * conversation — and `save_memo` is deliberately NOT gated by this map, since
- * it acts on explicit in-conversation direction, not the agent's own reflection.
- */
 export const MEMO_REFLECTIVE_KNOWLEDGE_TYPE: Record<KnowledgeType, KnowledgeType | null> = {
   decision: "learning",
   procedure: "procedure",
@@ -104,46 +43,10 @@ export const MEMO_REFLECTIVE_KNOWLEDGE_TYPE: Record<KnowledgeType, KnowledgeType
   context: "context",
 }
 
-/**
- * Cross-conversation dedup threshold (pgvector cosine distance, 0 = identical).
- * A candidate memo within this distance of an existing active memo in the same
- * stream — but from a different conversation — is treated as the same knowledge
- * and dropped before insert, so the same fact discussed across several
- * conversations yields one memo, not one per conversation. Eval-tuned; tighter
- * (smaller) errs toward keeping near-duplicates, looser risks merging distinct
- * facts. Cross-language duplicates are handled upstream by a canonical memo
- * language, since embeddings align weakly across languages.
- */
 export const MEMO_DEDUP_DISTANCE = 0.15
 
-/**
- * Same-conversation supersession threshold (pgvector cosine distance). When a
- * revision pass emits a memo within this distance of an existing active memo
- * from the SAME conversation, the old memo is superseded and the new one links
- * to it via parentMemoId — a paraphrased re-capture replaces its predecessor
- * instead of stacking next to it. Looser than MEMO_DEDUP_DISTANCE because
- * observed prod re-captures ("framstår som sjuka" vs "helt galna") land above
- * 0.15. Prod paraphrases were seen as far out as 0.35, but on GroupMemBench the
- * 0.25–0.35 band mostly retired distinct claims from one conversation (a tagging
- * decision retired by a parser-attribution one), so a restatement that far away
- * now stacks as its own memo unless the revision pass names what it restates.
- */
 export const MEMO_SUPERSEDE_DISTANCE = 0.25
 
-/**
- * B2 structural boost. A multiplicative factor on the fused RRF score,
- * applied in the *outer* stage of hybrid search (after the inner
- * access-scoped scan — never before it, §3.1). The factor is structural
- * (knowledge/stream type), not editorial, and is the single source of
- * truth for the SQL `CASE` (INV-33). Temporal-intent queries bypass the
- * boost so recency still surfaces recent chatter (B4 escape hatch).
- *
- * Decisions/procedures are durable knowledge and rank above incidental
- * context; system streams are de-emphasised vs. human channels. An action item
- * is retired when a later conversation in its stream shows it settled, but one
- * finished elsewhere stays active: it ranks with learnings, never above durable
- * knowledge.
- */
 export const MEMO_KNOWLEDGE_TYPE_BOOST: Record<KnowledgeType, number> = {
   decision: 1.3,
   procedure: 1.2,
@@ -163,63 +66,26 @@ export const MEMO_STREAM_TYPE_BOOST: Record<StreamType, number> = {
   doc: 1.0,
 }
 
-/**
- * Authorship boost (roadmap 6.2). An agent-authored memo (`save_memo`) ranks
- * below an equivalent conversation-sourced one to damp self-reinforcement — a
- * persona should not be able to inflate its own recall by writing memos it then
- * retrieves. Structural (who wrote it), not editorial; single source of truth
- * for the SQL `CASE` (INV-33), applied in the same outer boost stage as the
- * knowledge/stream factors.
- */
 export const MEMO_AUTHORED_BY_KIND_BOOST: Record<AuthoredByKind, number> = {
   pipeline: 1.0,
   agent: 0.9,
 }
 
-/** Neutral factor for any type not present in the maps above. */
 export const MEMO_BOOST_DEFAULT = 1.0
 
-/**
- * B3 reranker. GPT-5.4 Nano is the model-reference primary target for
- * ranking (INV-16); rerank is a best-effort enhancer only — fixed
- * timeout, fail-open on every failure reason, never a dependency.
- */
 export const MEMO_RERANKER_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const MEMO_RERANKER_TEMPERATURE = 0
 export const MEMO_RERANKER_TIMEOUT_MS = 4000
-/** Top-K window handed to the reranker; the un-reranked tail is appended (recall protection). */
 export const MEMO_RERANKER_CANDIDATE_LIMIT = 20
 
 export const memoRerankSchema = z.object({
-  /** Candidate indices (0-based, into the input list) in descending relevance. */
   order: z.array(z.number().int().nonnegative()),
 })
 
-export type MemoRerankResult = z.infer<typeof memoRerankSchema>
-
-/**
- * Per-candidate relevance, the decision-model counterpart of the reranker.
- * Cheap enough to score a whole candidate pool on every search: measured over
- * GAM's own (memo title -> source messages) labels, one call scoring 60
- * candidates ran 572 ms p50 against 4.6 s for the luna permutation, for 92% of
- * its nDCG@10. Measured p95 for a 60-candidate call is ~720 ms; past this
- * timeout the search is better served unscored.
- */
 export const RELEVANCE_SCORER_TIMEOUT_MS = 3000
 
-/**
- * The language-model scorer, for deployments that run no decision model. One call returns a rung for each of up to 60
- * candidates; direct `openai:gpt-6-luna` took 2.8 to 3.8 s for 60 candidates of 600 characters. It shares the budget
- * of search refine, the other language-model pass over a whole result list.
- */
 export const LLM_RELEVANCE_SCORER_TIMEOUT_MS = SEARCH_REFINE_TIMEOUT_MS
 
-/**
- * The relevance ladder, lowest rung first. The answer lands between rungs when
- * the model splits its belief, so the rescaled score is continuous in [0, 1]
- * rather than one of four values. Deliberately free of English-only cues about
- * the content itself (INV-54) — it describes the query/candidate relation.
- */
 export const RELEVANCE_SCORE_LADDER = [
   "unrelated to the query",
   "same general topic, but does not address what the query asks",
@@ -227,21 +93,9 @@ export const RELEVANCE_SCORE_LADDER = [
   "directly contains what the query asks for",
 ] as const
 
-/**
- * B7 search-mode bundles: correlated retrieval knobs behind one key.
- *
- * NOTE: gbrain ties these to a billing plan (free/pro/max) and adds a
- * scope-keyed shared query cache. Threa has neither a billing-plan model
- * nor a cache layer today, so this ships the prerequisite-free part — the
- * knob bundle with a single default mode — structured so a plan→mode map
- * and a §3.5 scope-keyed cache can be layered on without reshaping callers.
- */
 export interface MemoSearchModeConfig {
-  /** Final result count returned to the caller. */
   limit: number
-  /** Candidate pool size pulled from hybrid search before rerank/trim. */
   candidatePoolSize: number
-  /** Whether the fail-open reranker runs for this mode. */
   rerank: boolean
 }
 
@@ -259,7 +113,6 @@ export function resolveMemoSearchMode(mode: MemoSearchMode = DEFAULT_MEMO_SEARCH
   return MEMO_SEARCH_MODES[mode]
 }
 
-/** What makes a to-do an `action_item` memo, shared by both classifier paths and the memorizer. */
 const OWED_WORK =
   "Owed work is a hand-off between people: someone asked for a specific piece of work and the owner took it on or did not decline, or the owner promised a result to others who are now waiting on it. None of these is owed work: a participant remarking they will look at something themselves later, unasked and with nobody waiting on the result; a question asking for information; short-lived personal logistics, such as who books or brings what for an evening or weekend; a hand-off that is over within the day."
 
@@ -276,9 +129,6 @@ export const conversationClassificationSchema = z.object({
   confidence: z.number().min(0).max(1).nullable().describe("Confidence in this classification (0.0 to 1.0)"),
 })
 
-export type ConversationClassificationOutput = z.infer<typeof conversationClassificationSchema>
-
-/** Used only when the stream has open action items to list, so every other classify call keeps its schema. */
 export const conversationClassificationWithOpenItemsSchema = conversationClassificationSchema.extend({
   settlesOpenActionItem: z
     .boolean()
@@ -287,10 +137,6 @@ export const conversationClassificationWithOpenItemsSchema = conversationClassif
     ),
 })
 
-/**
- * One conversation can yield several of these; each carries its own knowledge
- * type (a decision and a procedure from the same chat are distinct memos).
- */
 export const memoItemSchema = z.object({
   title: z.string().describe(`Specific title naming this one topic (max ${MEMO_TITLE_MAX_CHARS} characters)`),
   abstract: z
@@ -328,13 +174,6 @@ export const memoItemSchema = z.object({
     ),
 })
 
-export type MemoItemOutput = z.infer<typeof memoItemSchema>
-
-/**
- * The memorizer returns a set of single-topic memos rather than one blended
- * summary. An empty set is valid: the conversation settled nothing worth
- * keeping beyond what already exists.
- */
 export const memoSetSchema = z.object({
   memos: z
     .array(memoItemSchema)
@@ -348,8 +187,6 @@ export const memoSetSchema = z.object({
       "Ids of action_item memos (from the Memory Context or Existing Memos list) whose work these messages show done or dropped, with nothing replacing them — they leave active memory. Work handed to a new owner is a new action_item memo that lists the old id in supersedesMemoIds instead. Null when nothing is retired this way"
     ),
 })
-
-export type MemoSetOutput = z.infer<typeof memoSetSchema>
 
 export const CLASSIFIER_CONVERSATION_SYSTEM_PROMPT = `You are a knowledge classifier for a team chat application. You identify conversations that contain valuable knowledge worth preserving in organizational memory.
 
@@ -405,29 +242,10 @@ Owed work recorded from other conversations in this stream. These are not memos 
 
 Set settlesOpenActionItem true ONLY if these messages show the work of one of these items done, dropped, or handed to someone else. Messages about other work, or that mention an item without settling it, are false.`
 
-// --- Decision-model path (unpinned workspaces) ---
-
-/** "When in doubt, do not revise" as a number. */
 export const MEMO_DECISION_REVISE_FLOOR = 0.7
 
-/**
- * A belief at or above this sends the conversation to the memorizer, which
- * retires an item only when the messages show it settled and writes nothing
- * otherwise. A near-miss costs one memorizer call while a miss leaves finished
- * work open, so the floor sits below the revision floor on purpose.
- */
 export const MEMO_DECISION_SETTLES_FLOOR = 0.6
 
-/**
- * The worthiness question is one pick-one over what the participants PRODUCED,
- * never over the subject. The worthy options ARE the knowledge types a memo can
- * carry, so a worthy answer already names the artifact; the four unworthy ones
- * are the ways a conversation can look substantial and leave nothing behind.
- * Splitting the negative side into named failures — rather than one "not worth
- * it" — is what keeps the two gates (durability, agency) separable: a hot take
- * and a passing status both fail, for different reasons, and the model has to
- * pick which.
- */
 const WORTHY_CRITERIA: Record<KnowledgeType, string> = {
   decision:
     "The participants made a choice and the messages carry its rationale — whether they just committed to it or are reporting one they already acted on. Still true and useful in six months.",
@@ -455,7 +273,6 @@ const UNWORTHY_CRITERIA = {
 
 export const WORTHINESS_CRITERIA: Record<string, string> = { ...WORTHY_CRITERIA, ...UNWORTHY_CRITERIA }
 
-/** The options of WORTHINESS_CRITERIA that mean "capture this" — one per knowledge type. */
 export const WORTHY_CHOICES: readonly string[] = KNOWLEDGE_TYPES
 
 export const WORTHINESS_INSTRUCTIONS = `What durable knowledge did the participants PRODUCE in this conversation? Judge the product, never the subject — any topic can land in any option here.
@@ -512,12 +329,6 @@ Output language: {{MEMO_LANGUAGE_RULE}}
 Today: {{CURRENT_DATE}}
 Timezone: {{TIMEZONE}}`
 
-/**
- * Rule 5 of the memorizer prompt. With a canonical `memoLanguage` every memo is
- * written in that one language regardless of the conversation's language, so a
- * bilingual workspace stops storing the same knowledge twice. Without it, memos
- * follow the conversation (prior behavior).
- */
 function memoLanguageRule(memoLanguage?: string | null): string {
   if (memoLanguage && memoLanguage.trim().length > 0) {
     return `WRITE EVERY MEMO IN ${memoLanguage.trim()}. Translate the knowledge into ${memoLanguage.trim()} no matter what language the conversation used, but keep names, products, technical terms, and other proper nouns exactly as they appear in the conversation.`

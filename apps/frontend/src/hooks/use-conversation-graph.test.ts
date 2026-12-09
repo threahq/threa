@@ -36,7 +36,6 @@ function post(
   } as unknown as CachedBoardPost
 }
 
-/** Build the two indices the pure helpers read, from plain fixtures. */
 function fixtures(streams: CachedStream[], posts: CachedBoardPost[]) {
   const index: StreamStructuralIndex = {
     streamsById: new Map(streams.map((s) => [s.id, s])),
@@ -44,16 +43,12 @@ function fixtures(streams: CachedStream[], posts: CachedBoardPost[]) {
       streams.filter((s) => s.type === StreamTypes.THREAD && s.parentMessageId).map((s) => [s.parentMessageId!, s])
     ),
   }
-  // The graph goes through the production builder, so a fixture can never
-  // disagree with the index the board actually reads.
   return { index, graph: buildConversationGraph(posts) }
 }
 
 const resolveEmpty = () => ({ messages: [] as RenderableMessage[], hiddenCount: 0 })
 
 describe("deriveBranchConversations", () => {
-  // root conv (m1) → thread t1 anchors child (c1) → thread t2 anchors grandchild
-  // (g1) → thread t3 anchors great-grandchild (gg1).
   const streams = [
     stream("root", StreamTypes.CHANNEL),
     stream("t1", StreamTypes.THREAD, "m1"),
@@ -88,16 +83,11 @@ describe("deriveBranchConversations", () => {
     })
     const grand = child.children[0]
     expect(grand).toMatchObject({ conversationId: "conv_grand", displayDepth: 2, forkMessageId: "c1" })
-    // Depth 2 is the visible floor: the great-grandchild does not nest — the
-    // grandchild flags overflow (its subtree continues in the panel) instead.
     expect(grand.children).toEqual([])
     expect(grand.overflow).toBe(true)
   })
 
   it("nests a card-anchored branch the message-keyed index cannot see, and subscribes to it", () => {
-    // A subagent's thread hangs off the `subagent:created` card, so no member
-    // message forks it: without the server-written parent it is suppressed from
-    // the board list AND missing from the parent card — gone from the product.
     const withCard = [...streams, stream("t_sub", StreamTypes.THREAD, "event_card")]
     const withSub = [...posts, post("conv_sub", "t_sub", ["s1"], "Second opinion", "conv_root")]
     const { index, graph } = fixtures(withCard, withSub)
@@ -118,8 +108,6 @@ describe("deriveBranchConversations", () => {
       displayDepth: 1,
       overflow: false,
     })
-    // Suppression (never top-level) and discovery (rendered inside the parent)
-    // are the two halves; a fix to one alone still loses the conversation.
     expect(branchParentConversationId("conv_sub", index, graph)).toBe("conv_root")
     expect(
       collectBranchThreadStreamIds({ conversationId: "conv_root", memberMessageIds: ["m1"], index, graph })
@@ -146,18 +134,13 @@ describe("branchParentConversationId", () => {
     const posts = [post("conv_root", "root", ["m1"], null), post("conv_child", "t1", ["c1"], null)]
     const { index, graph } = fixtures(streams, posts)
     expect(branchParentConversationId("conv_child", index, graph)).toBe("conv_root")
-    // A root-anchored conversation is no branch.
     expect(branchParentConversationId("conv_root", index, graph)).toBeNull()
-    // An empty parent never counts (mirrors the board's cardinality filter).
     const emptied = posts.map((p) => (p.id === "conv_root" ? post("conv_root", "root", [], null) : p))
     const f2 = fixtures(streams, emptied)
     expect(branchParentConversationId("conv_child", f2.index, f2.graph)).toBeNull()
   })
 
   it("nests a card-anchored thread through the parent the server wrote down", () => {
-    // A subagent's thread hangs off the `subagent:created` card, so the graph has
-    // no member message to derive the fork from — without the stored parent this
-    // conversation renders as its own top-level board card.
     const streams = [stream("root", StreamTypes.CHANNEL), stream("t_sub", StreamTypes.THREAD, "event_card")]
     const derived = [post("conv_root", "root", ["m1"], null), post("conv_sub", "t_sub", ["c1"], null)]
     const withoutStored = fixtures(streams, derived)

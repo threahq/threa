@@ -20,17 +20,12 @@ afterEach(() => {
   mock.restore()
 })
 
-// Every ok-state hydration triggers `AttachmentRepository.findByMessageIds`
-// to enrich the payload. Default the stub to "no attachments" so the
-// existing battery of tests doesn't have to opt in; the dedicated
-// attachment tests below override it.
 beforeEach(() => {
   spyOn(AttachmentRepository, "findByMessageIds").mockResolvedValue(new Map())
 })
 
 const VIEWER_ID = "usr_viewer"
 
-/** An unpinned (legacy) reference — hydrates at the source's current revision. */
 function ref(messageId: string, version: number | null = null, range: SharedMessageRef["range"] = null) {
   return { messageId, version, range }
 }
@@ -41,11 +36,6 @@ function stubAuthorLookups() {
   spyOn(PersonaRepository, "findByIds").mockResolvedValue([])
 }
 
-/**
- * Default access mocks: viewer has access to every stream we ask about,
- * and no share grants. Tests that exercise the private/truncated paths
- * override these.
- */
 function stubFullAccess() {
   spyOn(streamsBarrel, "listAccessibleStreamIds").mockImplementation(async (_db, _ws, _uid, candidates) => {
     return new Set(candidates)
@@ -160,7 +150,6 @@ describe("pinned hydration", () => {
       range,
       attachments: [],
     })
-    // The source's files are never looked up for a span reference.
     expect(findAttachments).toHaveBeenCalledWith({}, "ws_1", [])
   })
 })
@@ -240,22 +229,14 @@ describe("hydrateSharedMessageRefs", () => {
   it("treats source-via-share-grant as accessible even when not a stream member", async () => {
     spyOn(MessageRepository, "findByIds").mockResolvedValue(new Map([["msg_a", makeMessage({ id: "msg_a" })]]))
     stubAuthorLookups()
-    spyOn(streamsBarrel, "listAccessibleStreamIds").mockResolvedValue(new Set()) // not a member
-    spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set(["msg_a"])) // but has share grant
+    spyOn(streamsBarrel, "listAccessibleStreamIds").mockResolvedValue(new Set())
+    spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set(["msg_a"]))
 
     const result = await hydrateSharedMessageRefs({} as any, "ws_1", VIEWER_ID, [ref("msg_a")])
     expect(result[key("msg_a")]).toMatchObject({ state: "ok", messageId: "msg_a" })
   })
 
   it("recurses into nested pointers up to MAX_HYDRATION_DEPTH and emits truncated past the cap", async () => {
-    // Build a chain msg_0 → msg_1 → msg_2 → msg_3 → msg_4 (4 levels deep beyond seed)
-    // With MAX_HYDRATION_DEPTH = 3, msg_0..msg_2 hydrate as ok and msg_3 is truncated.
-    //
-    // The cached `streamId` on every share node attr is "stream_cached", but
-    // the live row for the past-cap source lives in "stream_live" (simulating
-    // a post-move state where the cached attr went stale). The truncated
-    // payload must report the live streamId, not the cached one — otherwise
-    // the "open in source stream" link drops the user on the wrong stream.
     const findByIds = spyOn(MessageRepository, "findByIds").mockImplementation(async (_db, _ws, ids) => {
       const map = new Map<string, any>()
       for (const id of ids) {
@@ -279,26 +260,19 @@ describe("hydrateSharedMessageRefs", () => {
 
     const result = await hydrateSharedMessageRefs({} as any, "ws_1", VIEWER_ID, [ref("msg_0")])
 
-    // 0..(MAX-1) are fetched and hydrated as ok
     for (let i = 0; i < MAX_HYDRATION_DEPTH; i++) {
       expect(result[key(`msg_${i}`)]).toMatchObject({ state: "ok" })
     }
-    // The truncated entry reports the LIVE streamId from the row, not the
-    // stale cached attr — the fix for "shared_messages cached streamId goes
-    // stale after batch move-to-thread".
     expect(result[key(`msg_${MAX_HYDRATION_DEPTH}`)]).toEqual({
       type: "sharedMessage",
       state: "truncated",
       messageId: `msg_${MAX_HYDRATION_DEPTH}`,
       streamId: "stream_live",
     })
-    // MAX_HYDRATION_DEPTH BFS lookups + 1 batched lookup for past-cap entries.
     expect(findByIds).toHaveBeenCalledTimes(MAX_HYDRATION_DEPTH + 1)
   })
 
   it("skips truncated emission for a private inner pointer (no extra access leak)", async () => {
-    // A two-hop chain where the viewer can read msg_outer but not msg_inner.
-    // The plan says inner should render as `private`, not as `truncated`.
     spyOn(MessageRepository, "findByIds").mockImplementation(async (_db, _ws, ids) => {
       const map = new Map<string, any>()
       for (const id of ids) {
@@ -398,7 +372,6 @@ describe("hydrateSharedMessageRefsForRoom", () => {
     })
     stubAuthorLookups()
     spyOn(streamsBarrel, "listRoomReadableStreamIds").mockImplementation(async (_db, _ws, _room, candidates) => {
-      // A thread under a private root is not room-readable; only the room itself is.
       return new Set([...candidates].filter((id) => id === "stream_target"))
     })
     spyOn(SharedMessageRepository, "listSourcesGrantedToRoom").mockResolvedValue(new Set())
@@ -427,7 +400,6 @@ describe("hydrateSharedMessageRefsForAccessibleSet", () => {
     )
     spyOn(UserRepository, "findByIds").mockResolvedValue([])
     spyOn(PersonaRepository, "findByIds").mockResolvedValue([])
-    // stream_other is NOT in the accessible set, but a grant reaches a readable target.
     spyOn(SharedMessageRepository, "listSourcesGrantedToAnyStream").mockResolvedValue(new Set(["msg_a"]))
 
     const result = await hydrateSharedMessageRefsForAccessibleSet({} as any, "ws_1", new Set(["stream_readable"]), [

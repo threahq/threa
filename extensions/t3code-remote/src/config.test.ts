@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { DEFAULT_T3_URL, loadT3Config, loadT3Settings, t3Install } from "./config"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DEFAULT_T3_URL, loadT3Config, loadT3Settings, readJsonFile, t3Install } from "./config"
 
 const BASE_ENV = { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_test" }
 const INSTALL = t3Install("/home/u")
@@ -53,5 +56,14 @@ describe("loadT3Config", () => {
       instance: true,
       displayName: "T3 Code - project",
     })
+  })
+})
+
+describe("readJsonFile", () => {
+  test("should throw when the state file holds invalid JSON", () => {
+    const damaged = join(mkdtempSync(join(tmpdir(), "t3-state-")), "threads.json")
+    writeFileSync(damaged, '{"threads": {"stream_1": "thr')
+
+    expect(() => readJsonFile(damaged)).toThrow(`Could not read ${damaged}`)
   })
 })

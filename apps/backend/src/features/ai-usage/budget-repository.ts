@@ -1,7 +1,6 @@
 import { AI_OPERATOR_CEILING_DEFAULT_USD, type AIBudgetConfig } from "@threahq/types"
 import { sql, type Querier } from "../../db"
 
-/** Applies to a workspace with no ai_budgets row. Matches the column defaults. */
 export const DEFAULT_AI_BUDGET_CONFIG: AIBudgetConfig = {
   monthlyBudgetUsd: 50,
   alertThreshold50: true,
@@ -17,7 +16,7 @@ export const DEFAULT_AI_BUDGET_CONFIG: AIBudgetConfig = {
 interface AIBudgetRow {
   id: string
   workspace_id: string
-  monthly_budget_usd: string // NUMERIC comes as string from pg
+  monthly_budget_usd: string
   alert_threshold_50: boolean
   alert_threshold_80: boolean
   alert_threshold_100: boolean
@@ -97,7 +96,6 @@ export interface UpsertAIBudgetParams {
   alertThreshold100?: boolean
   aiDisabled?: boolean
   aiResidencyPinned?: boolean
-  /** Undefined keeps the stored value; null clears it. */
   defaultUserAgentAllowanceUsd?: number | null
 }
 
@@ -106,10 +104,8 @@ export interface SpendPosition {
   operatorCeilingUsd: number
   workspaceAiDisabled: boolean
   operatorAiDisabled: boolean
-  /** The workspace row exists with no creator; false when there is no row. */
   workspaceUnclaimed: boolean
   workspaceSpendUsd: number
-  /** Null when the request carries no user. */
   user: {
     aiDisabled: boolean
     monthlyQuotaUsd: number | null
@@ -213,11 +209,6 @@ export const AIBudgetRepository = {
     return mapRowToBudget(result.rows[0])
   },
 
-  /**
-   * Atomic upsert with partial update semantics: INSERT applies defaults for
-   * unprovided fields, UPDATE preserves existing values for them. Avoids
-   * find-then-update races (INV-20). Operator columns are never written here.
-   */
   async upsertPartial(db: Querier, params: UpsertAIBudgetParams): Promise<AIBudget> {
     const monthlyBudgetUsd = params.monthlyBudgetUsd ?? null
     const alertThreshold50 = params.alertThreshold50 ?? null
@@ -263,10 +254,6 @@ export const AIBudgetRepository = {
     return mapRowToBudget(result.rows[0])
   },
 
-  /**
-   * Replaces the operator columns with the control plane's snapshot, creating
-   * the row with admin defaults when absent. Admin-set columns are never touched.
-   */
   async upsertOperatorControls(
     db: Querier,
     params: { id: string; workspaceId: string; operatorCeilingUsd: number; operatorAiDisabled: boolean }
@@ -298,7 +285,6 @@ export const AIBudgetRepository = {
     return mapRowToBudget(result.rows[0])
   },
 
-  /** The limits and month-to-date spend a spend decision is made against, in one read. */
   async findSpendPosition(db: Querier, params: FindSpendPositionParams): Promise<SpendPosition> {
     const userId = params.userId ?? null
     const result = await db.query<{

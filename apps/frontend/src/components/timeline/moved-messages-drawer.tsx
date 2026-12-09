@@ -17,7 +17,6 @@ import { stripMarkdownToInline } from "@/lib/markdown/strip"
 interface MovedMessagesDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The `messages:moved` tombstone backing this drawer. */
   event: StreamEvent
   workspaceId: string
 }
@@ -28,27 +27,10 @@ function formatStreamName(displayName: string | null, slug: string | null, fallb
   return fallback
 }
 
-/**
- * Drill-in drawer for a `messages:moved` event. Used from two surfaces:
- *
- * - **Source-stream tombstone** — clicking the inline "Actor moved N
- *   messages" row opens this drawer with the source-side tombstone.
- * - **Destination per-message indicator + context menu** — the
- *   destination doesn't render an inline tombstone, so each moved
- *   message exposes both a hover-clickable origin badge and a
- *   "Show move details" menu entry that open this drawer with the
- *   destination tombstone (looked up by `movedFrom.moveTombstoneId`).
- *
- * Both callers mount conditionally (`{open && <Drawer .../>}`) so the
- * internal `useActors` subscription only runs when the drawer is
- * actually visible.
- */
 export function MovedMessagesDrawer({ open, onOpenChange, event, workspaceId }: MovedMessagesDrawerProps) {
   const actors = useActors(workspaceId)
   const payload = event.payload as MessagesMovedEventPayload
   const moverName = actors.getActorName(event.actorId, event.actorType)
-  // Source can be any stream type; destination is always a thread (the
-  // move flow only creates child threads). Fallbacks reflect that.
   const sourceLabel = formatStreamName(payload.sourceStreamDisplayName, payload.sourceStreamSlug, "Untitled stream")
   const destinationLabel = formatStreamName(
     payload.destinationStreamDisplayName,
@@ -132,8 +114,6 @@ interface MovedMessageRowProps {
 
 function MovedMessageRow({ message, workspaceId, destinationStreamId, actors, onNavigate }: MovedMessageRowProps) {
   const authorName = actors.getActorName(message.authorId, message.authorType)
-  // Preview field is markdown by design — INV-60 carve-out for preview
-  // surfaces. Strip + truncate at render so display stays plain text.
   const stripped = stripMarkdownToInline(message.contentMarkdown).trim()
   const hasContent = stripped.length > 0
 

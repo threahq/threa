@@ -14,7 +14,9 @@ import { useDraftScratchpads } from "./use-draft-scratchpads"
 import { useQueueDraftMessage, conversationTag, type QueueDraftMessageInput } from "./use-queue-draft-message"
 import { useWorkspaceUsers, useWorkspaceStream, useWorkspaceDmPeers } from "@/stores/workspace-store"
 import { useSyncEngine } from "@/sync/sync-engine"
-import { getLatestPersistedSequence, type CachedStreamBootstrap } from "@/sync/stream-sync"
+import { getLatestPersistedSequence } from "@/sync/stream-sync"
+import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
+import { readCachedStreamBootstrap } from "./use-cached-stream-bootstrap"
 import { hasSeededDraftCache } from "@/stores/draft-store"
 import { getDraftMessageKey, purgeScopeDrafts, upsertLoadedDraft } from "./use-draft-message"
 import { resolveDmDisplayName } from "@/lib/streams"
@@ -75,11 +77,9 @@ function resolveRealDmDisplayName(
   idbUsers: Array<{ id: string; name: string }>,
   idbDmPeers: Array<{ streamId: string; userId: string }>
 ): string | null {
-  // Try resolving from the DM peer user first (most reliable for DMs).
   const peerName = resolveDmDisplayName(streamId, idbUsers, idbDmPeers)
   if (peerName) return peerName
 
-  // Fall back to workspace-level cached displayName.
   if (workspaceDisplayName) return workspaceDisplayName
 
   return streamDisplayName
@@ -126,46 +126,15 @@ export interface VirtualStream {
   parentAnchorId: string | null
   rootStreamId: string | null
   archivedAt: string | null
-  /** The host workspace when this stream is a copy of another workspace's channel or thread. */
   originWorkspaceId?: string | null
-  /**
-   * Server-persisted streams may be end-to-end encrypted. Drafts can't be
-   * encrypted (encrypted scratchpads bypass the draft system and are
-   * created server-side immediately), so this is always undefined/false on
-   * draft virtual streams.
-   */
   e2eEnabled?: boolean
-  /**
-   * Non-human actors the owner invited into this E2E scratchpad. Only
-   * meaningful on encrypted scratchpads; undefined on drafts and plaintext
-   * streams (treated as an empty set).
-   */
   e2eActors?: E2eActor[]
-  /**
-   * Sealed display name for an E2E stream (base64 ciphertext + its
-   * `StreamEnvelope` framing). Carried from the underlying stream so the
-   * open-stream header can decrypt it via `useDecryptedStreamName` — the
-   * workspace-store overlay covers list surfaces, this covers the single-stream
-   * header including the first-open bootstrap path (before the row is in the
-   * workspace cache). Null/absent on plaintext streams and drafts.
-   */
   sealedNameCiphertext?: string | null
   sealedNameEnvelope?: unknown | null
-  /**
-   * Tool-privacy policy chosen at creation. On drafts this is the local,
-   * not-yet-persisted choice (threaded into the create request on the first
-   * message); on server streams it is the current policy. `undefined` =
-   * unrestricted.
-   */
   allowedToolCategories?: ToolPrivacyPolicy
 }
 
 export interface SendMessageInput extends QueueDraftMessageInput {
-  /**
-   * Files the send into a conversation synchronously ("Reply in conversation",
-   * Mechanism C). Only meaningful on real streams — draft paths ignore it, since
-   * a stream that doesn't exist yet has no conversations to reply into.
-   */
   conversation?: ConversationDirective
 }
 
@@ -182,25 +151,15 @@ export interface UseStreamOrDraftReturn {
   archive: () => Promise<void>
   unarchive?: () => Promise<void>
   sendMessage: (input: SendMessageInput) => Promise<{ navigateTo?: string; replace?: boolean }>
-  /** The viewer's workspace user id the send path stamps on optimistic rows;
-   *  null until the users liveQuery delivers — `sendMessage` throws before then,
-   *  so callers (and tests) that fire sends programmatically gate on this. */
   currentUserId: string | null
-  /** The stream bootstrap's archived-ancestor verdict, for when the ancestor chain is not in the local stream cache. */
   archivedAncestor: { streamId: string; archivedAt: string } | null
 }
 
-/**
- * Implementation for draft streams (stored in IndexedDB).
- */
 function useDraftStream(workspaceId: string, streamId: string, enabled: boolean): UseStreamOrDraftReturn {
   const navigate = useNavigate()
   const { queueDraftMessage, currentUserId } = useQueueDraftMessage(workspaceId)
   const { getScratchpad, updateScratchpad, deleteScratchpad } = useDraftScratchpads(workspaceId)
   const promotionWaitController = useMemo(() => new AbortController(), [workspaceId, streamId])
-  // Promotion deletes the draft row before the navigation to the real stream
-  // commits; presenting the last-seen draft across that gap keeps the header
-  // from falling back to the empty placeholder.
   const lastDraftRef = useRef<DraftScratchpad | undefined>(undefined)
   if (lastDraftRef.current?.id !== streamId) lastDraftRef.current = undefined
   const currentDraft = enabled ? getScratchpad(streamId) : undefined
@@ -251,9 +210,6 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
         throw new Error("Cannot send message: user identity not resolved yet")
       }
 
-      // The optimistic first message renders before promotion replaces the route.
-      // A follow-up can therefore enter this stale draft callback; join the first
-      // promotion instead of materializing a second scratchpad.
       const knownPromotedStreamId = getPromotedStreamId(workspaceId, streamId)
       const promotionPending = knownPromotedStreamId
         ? null
@@ -291,7 +247,6 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
         })
       }
 
-      // Navigation is handled by the promotion listener above
       return {}
     },
     [streamId, workspaceId, currentUserId, queueDraftMessage, promotionWaitController]
@@ -313,10 +268,6 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
   }
 }
 
-/**
- * Implementation for virtual DM drafts.
- * The stream is created lazily on first message via backend find-or-create.
- */
 function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolean): UseStreamOrDraftReturn {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -341,10 +292,6 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
 
     const migrateDraftAndNavigate = async () => {
       if (draftKey !== realStreamKey) {
-        // Move the virtual DM scope's loaded draft onto the real DM stream's
-        // scope, keeping whichever side is newer so a draft already started in
-        // the real DM isn't clobbered. The virtual scope's drafts are then
-        // purged. (Stash piles on the virtual scope are rare and dropped here.)
         const fromLoadedId = (await db.composerLoaded.get([workspaceId, draftKey]))?.draftId ?? null
         const fromDraft = fromLoadedId ? await db.drafts.get(fromLoadedId) : undefined
         if (fromDraft) {
@@ -463,8 +410,6 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
 
       void syncEngine.subscribeStream(message.streamId)
 
-      // Keep sidebar state consistent immediately on sender side:
-      // remove virtual DM draft and set viewer-specific DM name as soon as streamId is known.
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
         if (!old) return old
 
@@ -526,11 +471,6 @@ const MAX_SEND_WRITES = 3
 const FIRST_LANDED_CHECK_RETRY_MS = 250
 const MAX_LANDED_CHECK_RETRY_MS = 30_000
 
-/**
- * Whether a send whose commit lost its answer landed, asked until storage
- * answers: a failed check says nothing, and only a send known unsent is taken
- * back. A landed one the queue sends; the server dedupes by client id.
- */
 async function sendLanded(clientId: string): Promise<boolean> {
   for (let waitMs = FIRST_LANDED_CHECK_RETRY_MS; ; waitMs = Math.min(waitMs * 2, MAX_LANDED_CHECK_RETRY_MS)) {
     try {
@@ -542,7 +482,6 @@ async function sendLanded(clientId: string): Promise<boolean> {
   }
 }
 
-/** A send's durable write runs again while storage says it never committed. */
 async function persistSend(clientId: string, write: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -555,13 +494,13 @@ async function persistSend(clientId: string, write: () => Promise<void>): Promis
   }
 }
 
-/**
- * Implementation for real streams (stored on server).
- */
-const selectStreamAndArchivedAncestor = (bootstrap: CachedStreamBootstrap) => ({
-  stream: bootstrap.stream,
-  archivedAncestor: bootstrap.archivedAncestor,
-})
+const selectStreamAndArchivedAncestor = streamHydrationFallback(
+  ["stream"],
+  (bootstrap: CacheReadableStreamBootstrap<"stream">) => ({
+    stream: bootstrap.stream,
+    archivedAncestor: bootstrap.archivedAncestor,
+  })
+)
 
 function useRealStream(workspaceId: string, streamId: string, enabled: boolean): UseStreamOrDraftReturn {
   const queryClient = useQueryClient()
@@ -574,8 +513,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
   const currentUserId = idbUsers.find((u) => u.workosUserId === user?.id)?.id ?? null
   const idbStream = useWorkspaceStream(workspaceId, streamId, pickStreamIdentity)
 
-  // Only the fallback until the row lands: the bootstrap's stream object is
-  // replaced on every message (`messageCount`).
   const {
     data,
     isLoading: isBootstrapLoading,
@@ -585,9 +522,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
     select: selectStreamAndArchivedAncestor,
   })
   const bootstrapStream = data?.stream
-  // A just-promoted stream is in IDB but not yet in the workspace store's
-  // resolved live query; the promotion's own copy covers that tick so the
-  // header keeps the name the draft was showing.
   const baseStream = idbStream ?? bootstrapStream ?? getDraftPromotionStream(workspaceId, streamId) ?? undefined
   const renameStream = useRenameStream(workspaceId, streamId, baseStream)
   const { rename } = renameStream
@@ -624,8 +558,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
     await streamService.archive(workspaceId, streamId)
     const archivedAt = new Date().toISOString()
 
-    // Update IDB (not delete) so useLiveQuery reactively picks up archivedAt.
-    // The sidebar filters out streams with archivedAt set.
     await db.streams.update([workspaceId, streamId], { archivedAt })
 
     queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
@@ -644,7 +576,12 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
     await streamService.unarchive(workspaceId, streamId)
     const cached = await db.streams.get([workspaceId, streamId])
     const restoredStream =
-      queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))?.stream ?? cached
+      readCachedStreamBootstrap(
+        queryClient,
+        workspaceId,
+        streamId,
+        streamHydrationFallback(["stream"], (bootstrap) => bootstrap.stream)
+      ) ?? cached
     if (restoredStream) {
       await db.streams.put(toCachedStream({ ...restoredStream, archivedAt: null }, cached))
     }
@@ -683,9 +620,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
           messageId: clientId,
           contentMarkdown,
           contentJson: input.contentJson,
-          // Same conversation keys the server stamps on the real payload, so the
-          // sender's provenance chip renders on the optimistic row and survives
-          // the echo swap (see conversationTag).
           ...conversationTag(input.conversation),
           ...(input.attachments && input.attachments.length > 0 ? { attachments: input.attachments } : {}),
         },
@@ -694,8 +628,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
         createdAt: now,
       }
 
-      // Published before anything is awaited: the composer has already cleared,
-      // and sealing or the durable write can each outlast a frame.
       markPending(clientId)
       const publishedSequence = Date.now().toString()
       const toPublished = (event: StreamEvent): CachedEvent => ({
@@ -709,19 +641,9 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
       })
       publishOptimisticEvent(toPublished(optimisticEvent))
 
-      // If the destination is an E2E scratchpad, encrypt the markdown body
-      // to the owner's UIK and stash the ciphertext on the pending row. The
-      // drain loop is identity-agnostic — encryption happens here, while the
-      // unwrapped private key (and the matching pubkey) live in this scope.
-      // Read e2e flags off `baseStream` (which already prefers `idbStream` and
-      // falls back to the server-resolved row), so a first-load send that
-      // arrives before the per-stream IDB row mirrors the workspace-bootstrap
-      // row still encrypts instead of writing plaintext that INV-E1 rejects.
       const e2eEnabled = baseStream?.e2eEnabled === true
       let e2eFields: SealStreamMessageResult | undefined
       if (e2eEnabled) {
-        // A thread shares its root scratchpad's SSK and carries no wraps of its
-        // own; seal (and heal) against the root, whose wraps hold the key.
         const e2eStreamId = baseStream?.rootStreamId ?? streamId
         const sealed = await sealOutgoingMessage({
           workspaceId,
@@ -735,11 +657,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
           throw err
         })
         e2eFields = sealed.e2eFields
-        // Heal-on-send: if an invited actor's key went stale (an enclave
-        // restart mints a fresh EIK), this turn parks server-side on the
-        // missing wrap. Fire the revive now — fire-and-forget, de-duped
-        // in-flight — so the re-wrap lands within the queue's retry window
-        // and the parked turn proceeds. No-ops when nothing is missing.
         if ((baseStream?.e2eActors?.length ?? 0) > 0) {
           void reviveStaleActorWraps({
             workspaceId,
@@ -749,12 +666,6 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
             ownerPrivateKey: sealed.owner.privateKey,
           }).catch((err) => console.error("Failed to revive stale actor key wraps on send", err))
         }
-        // Carry the refs on the optimistic payload so the server echo's
-        // decrypt-cache seed (stream-sync) can render the sender's own
-        // attachments via `<E2eAttachmentList>` immediately — otherwise the
-        // seeded "decrypted" entry suppresses the real decrypt that would
-        // surface the refs, and the row falls through to the opaque server
-        // placeholder.
         if (sealed.attachmentRefs && sealed.attachmentRefs.length > 0) {
           optimisticEvent = {
             ...optimisticEvent,
@@ -838,20 +749,11 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
   }
 }
 
-/**
- * Unified hook for working with both draft and real streams.
- *
- * Provides a consistent interface regardless of whether the stream
- * is a local draft (IndexedDB) or a persisted stream (server). `enabled`
- * false loads nothing, for a page that shows a stream only on some of its routes.
- */
 export function useStreamOrDraft(workspaceId: string, streamId: string, enabled = true): UseStreamOrDraftReturn {
   const isDraft = isDraftId(streamId)
   const isDmDraft = isDmDraftId(streamId)
   const isScratchpadDraft = isDraft && !isDmDraft
 
-  // Call both implementations (React hook rules require consistent hook calls)
-  // Each implementation no-ops when not enabled
   const draftResult = useDraftStream(workspaceId, streamId, enabled && isScratchpadDraft)
   const draftDmResult = useDraftDmStream(workspaceId, streamId, enabled && isDmDraft)
   const realResult = useRealStream(workspaceId, streamId, enabled && !isDraft)

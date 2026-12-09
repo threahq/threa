@@ -8,6 +8,7 @@ import { PersonaRepository } from "./persona-repository"
 import { MentionInvokeHandler } from "./mention-invoke-outbox-handler"
 import { JobQueues } from "../../lib/queue"
 import type { ThreaQueueManager } from "../../lib/queue"
+import { MESSAGE_METADATA_COMMAND_KEY } from "../messaging"
 
 function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
   return () => ({
@@ -19,9 +20,6 @@ function makeFakeCursorLock(onRun?: (result: ProcessResult) => void) {
 }
 
 function createHandler() {
-  // `handle()` is fire-and-forget through the debouncer, so tests await `ran`
-  // — resolved when the (mocked) cursor lock finishes one processing pass —
-  // instead of sleeping past the debounce window (deterministic on slow CI).
   let resolveRan!: () => void
   const ran = new Promise<void>((resolve) => {
     resolveRan = resolve
@@ -33,9 +31,6 @@ function createHandler() {
   return { handler, send, ran }
 }
 
-// Mirrors what the composer/API path emits AFTER ingestion resolution (INV-64):
-// mention nodes carry the resolved actor id as the authoritative reference; the
-// slug is a display label. Each entry is `[personaId, slug]`.
 function mentionDoc(...mentions: Array<[id: string, slug: string]>) {
   return {
     type: "doc",
@@ -201,7 +196,6 @@ describe("MentionInvokeHandler", () => {
     handler.handle()
     await ran
 
-    // The other user's personal persona is skipped; the workspace built-in still runs.
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(
       JobQueues.PERSONA_AGENT,
@@ -221,5 +215,18 @@ describe("MentionInvokeHandler", () => {
 
     expect(send).not.toHaveBeenCalled()
     expect(e2eSpy).toHaveBeenCalled()
+  })
+
+  it("should dispatch nothing when the message carries slash-command metadata", async () => {
+    const event = makeMessageCreatedEvent(1n, { metadata: { [MESSAGE_METADATA_COMMAND_KEY]: "spawn" } })
+    spyOn(OutboxRepository, "fetchAfterId").mockResolvedValue([event] as any)
+    spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
+    spyOn(PersonaRepository, "findByIds").mockResolvedValue([ACTIVE_PERSONA] as any)
+
+    const { handler, send, ran } = createHandler()
+    handler.handle()
+    await ran
+
+    expect(send).not.toHaveBeenCalled()
   })
 })

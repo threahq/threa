@@ -53,7 +53,6 @@ function renderGallery() {
 const dialog = () => screen.getByRole("dialog")
 const closeButton = () => within(dialog()).getByRole("button", { name: /close/i, hidden: true })
 const chromeHidden = () => closeButton().closest("[inert]") !== null
-// The thumbnail panel repeats each alt; the viewed slide renders first.
 const media = () => within(dialog()).getAllByAltText("photo1.png")[0]
 const idle = () => act(() => vi.advanceTimersByTime(IDLE_MS))
 
@@ -86,5 +85,15 @@ describe("MediaGallery desktop chrome", () => {
     idle()
     expect(chromeHidden()).toBe(true)
     expect(dialog()).toBeInTheDocument()
+  })
+
+  it("should park focus on the dialog when the idle fade hides the chrome while focus is on the action bar", async () => {
+    await openGallery()
+    act(() => closeButton().focus())
+    fireEvent.pointerMove(media(), { pointerType: "mouse" })
+
+    idle()
+
+    expect({ hidden: chromeHidden(), focused: document.activeElement }).toEqual({ hidden: true, focused: dialog() })
   })
 })

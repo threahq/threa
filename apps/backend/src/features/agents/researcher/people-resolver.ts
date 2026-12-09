@@ -39,7 +39,6 @@ export interface PeopleResolverInput {
   asker: ResolvedPerson
   conversation: { author: string; text: string }[]
   query: string
-  /** The people the query refers to, as written: "Kate", "my manager", "me". */
   references: string[]
   roster: RosterPerson[]
   signal?: AbortSignal
@@ -51,13 +50,6 @@ export interface PeopleResolverLike {
 
 const CIRCLES = [1, 2, 3] as const
 
-/**
- * Matches the people a research query names to workspace users with the decision model, nearest circle
- * first: the nearest circle with a plausible match decides, so a namesake further out never wins over
- * someone in the room or the asker's own streams. Every circle is asked at once and read nearest-first,
- * so resolution costs one round trip. Returns null when the decision model is not available to this
- * workspace or no call answered in time.
- */
 export class PeopleResolver implements PeopleResolverLike {
   private readonly ai: AI
   private readonly residency: AIResidencyPolicy
@@ -173,11 +165,6 @@ function picks(result: DecisionsResult, key: string, people: RosterPerson[]): Pi
     .filter((pick) => pick.probability >= PEOPLE_PLAUSIBLE_AT)
 }
 
-/**
- * The nearest circle with a plausible pick decides: exactly one sure pick there names the person; anything else is
- * ambiguous over that circle and every circle beyond it, nearest first, so a farther sure match is offered but never
- * chosen over, or listed ahead of, a nearer namesake. A circle whose calls failed (null) is unknown, and reaching it leaves the reference unresolved.
- */
 function readResolution(reference: string, circles: (Pick[] | null)[]): PersonResolution {
   for (const [index, circle] of circles.entries()) {
     if (circle === null) return { reference, status: "unresolved" }

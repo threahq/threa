@@ -1,13 +1,5 @@
 import { splitMathTokens, unescapeTableCellTex } from "@threahq/prosemirror"
 
-/**
- * Turn the math tokens `extractMath` left in the source into the
- * `math-inline` / `math-display` elements `rehype-katex` renders.
- *
- * The tokens were substituted before parsing, so each one is a single
- * uninterruptible text run here and the TeX inside it never met CommonMark's
- * escaping or emphasis rules.
- */
 interface MdastNode {
   type: string
   value?: string
@@ -26,8 +18,6 @@ function splitMathInChildren(node: MdastNode, inTableCell: boolean): void {
   const next: MdastNode[] = []
   let replaced = false
   for (const child of node.children) {
-    // Raw HTML is parsed after this pass, so a token left in it would reach the
-    // page as private-use garbage. Its math goes back to the TeX source instead.
     if (child.type === "html" && typeof child.value === "string") {
       child.value = restoreMathSource(child.value)
     }
@@ -66,14 +56,8 @@ function textNode(value: string): MdastNode {
   return { type: "text", value }
 }
 
-/**
- * Display math renders as a `span` (KaTeX's own output is all spans) so it stays
- * valid inside the `<p>` the surrounding paragraph already opened.
- */
 function mathNode(tex: string, display: boolean): MdastNode {
   return {
-    // rehype-katex keys on the className alone; the mdast type only has to be
-    // one remark-rehype does not recognize, so it takes the hName path.
     type: "math",
     value: tex,
     data: {

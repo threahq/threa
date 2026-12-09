@@ -55,8 +55,6 @@ describe("AppUpdateNotifier", () => {
     expect(await screen.findByText("Updating Threa…")).toBeInTheDocument()
     await waitFor(() => expect(visibleToasts()).toHaveLength(1))
     expect(visibleToasts()[0]).toHaveAttribute("data-dismissible", "false")
-    // The action has to go with the notice's own state: Sonner merges updates,
-    // so a surviving "Reload" would let the user fire the apply again.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument())
     expect(controller.applyCalls).toBe(1)
   })
@@ -108,12 +106,6 @@ describe("AppUpdateNotifier state transitions", () => {
   })
 })
 
-/**
- * The production composition: the real `<Toaster>` and the notifier as one
- * mount, driven through the real sonner store. Sonner never replays — a toast
- * raised before a toaster subscribes, or while none is mounted, is gone — so
- * these are the tests that fail if the two ever drift apart again.
- */
 describe("AppToastHost", () => {
   beforeEach(() => {
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ resolvedTheme: "light" } as unknown as ReturnType<
@@ -164,7 +156,6 @@ describe("AppToastHost", () => {
     act(() => controller.emit({ phase: "ready", readyBuildId: "def5678-1" }))
     await waitFor(() => expect(visibleToasts()).toHaveLength(0))
 
-    // The remounted host is live, not merely quiet: the next build still lands.
     act(() => controller.emit({ phase: "ready", readyVersion: "ghi9012", readyBuildId: "ghi9012-1" }))
     expect(await screen.findByText("A new version of Threa is ready")).toBeInTheDocument()
   })

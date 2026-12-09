@@ -54,7 +54,7 @@ import {
   degradeBoardLens,
 } from "@threahq/types"
 import { workScheduleSchema, statusPresetsSchema } from "../../lib/schemas"
-import { validateRequest } from "../../lib/validation"
+import { validateRequest } from "@threahq/backend-common"
 
 const CODE_LANGUAGE_ID_SET = new Set<string>(CODE_LANGUAGE_IDS)
 
@@ -107,9 +107,6 @@ const updatePreferencesSchema = z.object({
   jumboEmojiEnabled: z.boolean().optional(),
   jumboEmojiMax: z.number().int().min(JUMBO_EMOJI_MAX_MIN).max(JUMBO_EMOJI_MAX_MAX).optional(),
   codeBlockWrap: z.enum(CODE_BLOCK_WRAP_OPTIONS).optional(),
-  // Keys outside the registry are dropped, not rejected: the client always
-  // re-sends the whole map, so a language retired from the registry must not
-  // make every later preferences write fail (same posture as boardDefaultLens).
   codeBlockWrapOverrides: z
     .record(z.string().min(1).max(64), z.enum(CODE_BLOCK_WRAP_OPTIONS))
     .transform((overrides) =>
@@ -158,37 +155,17 @@ const updatePreferencesSchema = z.object({
   boardLedgerRows: z.number().int().min(BOARD_LEDGER_ROWS_MIN).max(BOARD_LEDGER_ROWS_MAX).optional(),
   boardLeadLineLength: z.number().int().min(BOARD_LEAD_LINE_LENGTH_MIN).max(BOARD_LEAD_LINE_LENGTH_MAX).optional(),
   boardMassBadge: z.enum(BOARD_MASS_BADGE_MODES).optional(),
-  // Degrades retired lens values (`decisions`) instead of 400ing: an SW-cached
-  // old bundle pinning a retired lens must not have its whole preferences PATCH
-  // rejected and rolled back. Same authority as board-views' baseLens.
   boardDefaultLens: z.string().transform(degradeBoardLens).optional(),
-  // A saved board view id (`boardview_…`) or null to clear. Non-empty, matching
-  // the board-view endpoints' own id validation (board-views/handlers.ts); a
-  // well-formed but stale id is accepted and degrades to the default lens
-  // client-side, but an empty string is rejected.
   boardDefaultViewId: z.string().min(1).max(64).nullable().optional(),
-  // Model id like "elevenlabs:scribe-v2-realtime". Validated against the model
-  // registry server-side when a session opens; this layer only bounds length.
   voiceTranscriptionModel: z.string().max(100).nullable().optional(),
   voicePolishLevel: z.enum(VOICE_POLISH_LEVEL_OPTIONS).optional(),
-  // Custom dictation steering words. Trimmed per entry (drops blank/whitespace);
-  // count and length bounded. Provider keyterm caps and the baked-in product
-  // terms are applied at session-open time, not here.
   voiceSteeringWords: z
     .array(z.string().trim().min(1).max(VOICE_STEERING_WORD_MAX_LENGTH))
     .max(VOICE_STEERING_WORDS_MAX)
     .optional(),
-  // null clears the personal override (revert to the workspace default).
   workSchedule: workScheduleSchema.nullable().optional(),
-  // Personal default companion persona id; null clears back to the workspace
-  // default. Semantic validation (active persona in this workspace) runs in the service.
   defaultCompanionPersonaId: z.string().min(1).max(64).nullable().optional(),
-  // The user's personal narrowing of the workspace's delegable model set. Not
-  // validated against the registry here on purpose: it is intersected with the
-  // workspace set at resolution, so an id that stops existing simply drops out
-  // rather than 400ing a preferences PATCH the user can't fix.
   subagentModels: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
-  // Per-user custom status presets, additive to the workspace/system defaults.
   statusPresets: statusPresetsSchema.optional(),
   gettingStartedDismissed: z.boolean().optional(),
   performanceDiagnosticsOptIn: z.boolean().optional(),

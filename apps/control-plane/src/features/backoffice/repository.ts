@@ -18,11 +18,6 @@ export const PlatformRoleRepository = {
     return result.rows[0] ?? null
   },
 
-  /**
-   * Idempotent grant of a platform role. Used both by the grant-platform-role
-   * script and by the backoffice service for single-user grants.
-   * Race-safe per INV-20: ON CONFLICT UPDATE keeps the row in sync.
-   */
   async upsert(db: Querier, workosUserId: string, role: string): Promise<PlatformRoleRow> {
     const result = await db.query<PlatformRoleRow>(
       `INSERT INTO platform_roles (workos_user_id, role)
@@ -36,11 +31,6 @@ export const PlatformRoleRepository = {
     return result.rows[0]
   },
 
-  /**
-   * Bulk idempotent upsert. Uses parallel-array unnest so the whole batch is
-   * a single round-trip (INV-56). No-op on an empty input. Used by the startup
-   * seeder to bootstrap platform admins from env.
-   */
   async upsertMany(db: Querier, rows: Array<{ workosUserId: string; role: string }>): Promise<void> {
     if (rows.length === 0) return
     const userIds = rows.map((r) => r.workosUserId)

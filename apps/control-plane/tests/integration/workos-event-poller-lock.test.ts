@@ -76,7 +76,6 @@ describe("WorkosEventPollerLock", () => {
     const claimA = await lockA.tryAcquire()
     expect(claimA).not.toBeNull()
 
-    // Force the lease to expire by rewriting locked_until in the past.
     await pool.query(
       "UPDATE workos_event_poller_state SET locked_until = NOW() - INTERVAL '1 second' WHERE name = $1",
       [lockName]
@@ -93,7 +92,6 @@ describe("WorkosEventPollerLock", () => {
     const claim = await lock.tryAcquire()
     expect(claim).not.toBeNull()
 
-    // Simulate another instance stealing the lock after lease expiry.
     await pool.query(
       "UPDATE workos_event_poller_state SET lock_run_id = 'other-run-id', locked_until = NOW() + INTERVAL '1 minute' WHERE name = $1",
       [lockName]
@@ -108,7 +106,6 @@ describe("WorkosEventPollerLock", () => {
   test("recordError applies exponential backoff and stops retrying after maxRetries", async () => {
     const lock = makeLock({ maxRetries: 2, baseBackoffMs: 100 })
     await lock.ensureRow()
-    // recordError is guarded by lock_run_id, so the lease must be held first.
     const claim = await lock.tryAcquire()
     expect(claim).not.toBeNull()
 
@@ -130,7 +127,6 @@ describe("WorkosEventPollerLock", () => {
     await lock.release()
   })
 
-  // refreshLock is timer-driven in production; calling it directly pins the interleaving.
   function refresh(lock: WorkosEventPollerLock): Promise<void> {
     return (lock as unknown as { refreshLock(): Promise<void> }).refreshLock()
   }

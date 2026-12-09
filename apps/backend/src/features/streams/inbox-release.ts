@@ -2,7 +2,6 @@ import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { ReadStateRepository } from "./read-state-repository"
 
-/** Unhold the given streams and tell the user's sessions, on the caller's transaction. Returns the ids that were held. */
 export async function releaseInboxHold(
   db: Querier,
   workspaceId: string,

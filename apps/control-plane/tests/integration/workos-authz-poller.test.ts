@@ -160,12 +160,10 @@ describe("WorkosAuthzPoller", () => {
     const t0 = new Date("2026-01-01T00:00:00Z")
     stack2.stub.pushMirrorEvent(makeEvent("event_01", "organization_membership.created", t0))
 
-    // Stack 1 claims and holds the lock by manually claiming without releasing.
     const claim = await stack1.lock.tryAcquire()
     expect(claim).not.toBeNull()
 
     try {
-      // Stack 2's tick should be a no-op because the lock is held.
       await stack2.poller.tick()
 
       const row = await WorkosAuthzRepository.getByOrgAndUser(pool, orgId, userId)

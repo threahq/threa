@@ -43,13 +43,6 @@ import {
 import { MessageRepository, type Message } from "./repository"
 import { MessageVersionRepository } from "./version-repository"
 
-/**
- * Brings a partner workspace's copies of a host stream's messages to the
- * host's current state, in the host's order, through the same events and
- * projections a local write produces. A copy keeps the host's ids and times;
- * its sequence, broadcast slot and revision are this workspace's own.
- * Applying the same state twice writes nothing.
- */
 export async function applyCopyChanges(
   client: PoolClient,
   workspaceId: string,
@@ -69,11 +62,6 @@ export async function applyCopyChanges(
 
 type NextOrdinal = (sequence: bigint) => Promise<number>
 
-/**
- * Every copy inserted here lands at its stream's tail, and the stream's
- * sequence lock keeps other inserts out until commit, so the stream is
- * counted once and each later insert takes the next ordinal.
- */
 function tailOrdinals(client: PoolClient, workspaceId: string, streamId: string): NextOrdinal {
   let last: number | null = null
   return async (sequence) => {
@@ -104,8 +92,6 @@ async function applyMessageCopy(
     if (existing.streamId !== stream.id || existing.deletedAt) {
       throw new Error(`Message copy ${copy.id} conflicts with message ${existing.id} in stream ${existing.streamId}`)
     }
-    // The host can rewrite a body without editing it, or edit it back to what
-    // this copy holds between pulls, so only a newer edit time makes an edit.
     const editedAt = copy.editedAt ? new Date(copy.editedAt) : null
     if (editedAt && (!existing.editedAt || editedAt > existing.editedAt)) {
       await editCopy(client, workspaceId, stream, existing, copy, editedAt)
@@ -121,11 +107,6 @@ async function applyMessageCopy(
   await syncReactions(client, workspaceId, stream.id, copy.id, current?.reactions ?? {}, copy.reactions)
 }
 
-/**
- * Deletes the partner's copy of a message the host deleted or no longer
- * shares. A copy already gone, or one living in another stream because the
- * host moved it there before sharing, is a no-op.
- */
 async function removeMessageCopy(
   client: PoolClient,
   workspaceId: string,
@@ -161,14 +142,6 @@ async function removeMessageCopy(
   }
 }
 
-/**
- * Rows for the host message's files, bound to the copy. A file this workspace
- * already holds as the author's unsent upload is one the author sent through
- * the bridge, so the original binds to the copy, as a local send would have
- * bound it. Every other file is copied: its bytes stay on the host until a
- * queued job copies them, and until then it reads as uploading. An id held for
- * anything else fails the insert, and the page is refused.
- */
 async function insertCopyAttachments(
   client: PoolClient,
   workspaceId: string,
@@ -221,12 +194,6 @@ async function insertCopyAttachments(
   })
 }
 
-/**
- * Rows for files whose bytes are in the connected workspace, under the same
- * ids. Until a queued job copies a file's bytes it reads as uploading. A
- * `binding` of null leaves the files for a send to bind. Plain inserts: an id
- * this workspace already holds fails the transaction.
- */
 export async function insertFileCopies(
   client: PoolClient,
   params: {
@@ -510,7 +477,6 @@ async function writeReaction(
   })
 }
 
-/** The bridge names reactors by id alone; the id's prefix says what kind of actor reacted. */
 function reactorType(id: string): AuthorType {
   if (id.startsWith("usr_")) return AuthorTypes.USER
   if (id.startsWith("persona_")) return AuthorTypes.PERSONA

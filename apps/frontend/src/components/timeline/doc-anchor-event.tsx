@@ -12,7 +12,6 @@ interface DocAnchorEventProps {
   workspaceId: string
 }
 
-/** The host timeline's row for `doc:created`: who created the doc, its live title, and the link that opens it in a pane. */
 export function DocAnchorEvent({ event, workspaceId }: DocAnchorEventProps) {
   const docId = (event.payload as DocCreatedEventPayload | undefined)?.docId ?? ""
   const { getActorName } = useActors(workspaceId)

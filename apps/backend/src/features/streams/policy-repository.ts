@@ -1,21 +1,15 @@
-import type { ToolPrivacyPolicy } from "@threahq/types"
+import { StreamTypes, type ToolPrivacyPolicy } from "@threahq/types"
 import type { Querier } from "../../db"
+import type { Stream } from "./repository"
 import { sql } from "../../db"
 
-/**
- * Per-stream agent policies (`stream_policies`). A row exists only to RESTRICT:
- * absence means "no restriction", so every stream is unrestricted until a
- * policy is set. Rows are keyed by non-thread root streams — threads inherit
- * their root's policy, mirroring stream access (INV-62) — so callers resolve
- * thread → `rootStreamId` before looking up.
- */
 export const StreamPoliciesRepository = {
-  /**
-   * The stream's tool-privacy policy: the categories the agent may use, or
-   * `null` for "no restriction" (no row). Category values are validated in
-   * code, not by the schema (INV-3).
-   */
-  async getToolPolicy(db: Querier, workspaceId: string, streamId: string): Promise<ToolPrivacyPolicy> {
+  async getToolPolicy(
+    db: Querier,
+    workspaceId: string,
+    stream: Pick<Stream, "id" | "type" | "rootStreamId">
+  ): Promise<ToolPrivacyPolicy> {
+    const streamId = stream.type === StreamTypes.THREAD ? (stream.rootStreamId ?? stream.id) : stream.id
     const result = await db.query<{ allowed_tool_categories: string[] }>(sql`
       SELECT allowed_tool_categories
       FROM stream_policies
@@ -24,15 +18,6 @@ export const StreamPoliciesRepository = {
     return (result.rows[0]?.allowed_tool_categories as ToolPrivacyPolicy) ?? null
   },
 
-  /**
-   * Set or clear a stream's tool-privacy policy. `null` means "no restriction",
-   * which this store expresses by row ABSENCE — so a null policy DELETEs any
-   * existing row rather than writing a NULL (the column is `NOT NULL`). A
-   * non-null policy is upserted race-safely (INV-20); note `[]` ("no tools at
-   * all") is a real, persisted policy, distinct from the deleted/null case.
-   * Keyed by the non-thread root stream, mirroring `getToolPolicy` — callers
-   * resolve thread → `rootStreamId` before writing.
-   */
   async setToolPolicy(db: Querier, workspaceId: string, streamId: string, policy: ToolPrivacyPolicy): Promise<void> {
     if (policy === null) {
       await db.query(sql`

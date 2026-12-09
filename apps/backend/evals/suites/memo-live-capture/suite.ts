@@ -1,25 +1,3 @@
-/**
- * Memo Live Capture Evaluation Suite
- *
- * Does capture without timers behave while a conversation is still going?
- * Each case replays one conversation step by step through the production
- * entry point (`MemoService.processBatch`, built by `createCaptureMemoService`:
- * real classifier, memorizer and embeddings) and records the stream's memos
- * after every step. Each step posts its messages, re-queues the conversation
- * as extraction's `conversation:updated` does and drains the stream at once,
- * so the per-stream debounce is not exercised.
- *
- * Production config exercised: the eval workspace is unpinned, so the
- * classifier is the decision model (`DECISIONS_MODEL_ID`), falling back
- * to the configured LLM classifier only when the decision model is
- * unavailable; the memorizer runs its configured model. The permutation
- * model labels the run; `-m` overrides every component that reads its model
- * from config, which here is the memorizer, not the decision-model classifier.
- *
- *   bun run eval -- -s memo-live-capture
- *   bun run eval -- -s memo-live-capture -c oscillating-debate
- */
-
 import { MEMO_MEMORIZER_MODEL_ID, MEMO_TEMPERATURES, MemoRepository, type Memo } from "@threahq/memory"
 import { MemoStatuses, StreamTypes } from "@threahq/types"
 import { ulid } from "ulid"
@@ -49,7 +27,6 @@ import type {
 } from "./types"
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/** Far above what one case's stream can hold, so every memo it captured is read back. */
 const STREAM_MEMO_LIMIT = 500
 
 const speakersByWorkspace = new Map<string, Record<Speaker, string>>()
@@ -60,7 +37,6 @@ async function createSpeakers(ctx: EvalContext): Promise<void> {
   speakersByWorkspace.set(ctx.workspaceId, { maja: ctx.userId, theo })
 }
 
-/** A public channel of its own per run of a case, so no case sees another's memos. */
 async function insertCaseStream(ctx: EvalContext, channel: string, speakers: Record<Speaker, string>) {
   const id = generateStreamId()
   await StreamRepository.insert(ctx.pool, {
@@ -174,5 +150,3 @@ export const memoLiveCaptureSuite: EvalSuite<LiveCaptureInput, LiveCaptureOutput
   runEvaluators: [liveCaptureRunEvaluator],
   defaultPermutations: [{ model: MEMO_MEMORIZER_MODEL_ID, temperature: MEMO_TEMPERATURES.memorization }],
 }
-
-export default memoLiveCaptureSuite

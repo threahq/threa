@@ -1,9 +1,3 @@
-/**
- * Relative workspace URLs shared by agent tools, the researcher's source
- * citations, and the researcher's formatted retrieval context. Paths carry no
- * origin — the frontend resolves them against the current host.
- */
-
 export function workspaceMessageUrl(workspaceId: string, streamId: string, messageId: string): string {
   return `/w/${workspaceId}/s/${streamId}?m=${messageId}`
 }

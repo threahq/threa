@@ -3,12 +3,12 @@ import { computeDescendants } from "./dev-lifecycle"
 
 describe("computeDescendants", () => {
   const rows = [
-    { pid: 10, ppid: 1 }, // dev.ts
-    { pid: 20, ppid: 10 }, // bunx wrangler
-    { pid: 21, ppid: 20 }, // workerd
-    { pid: 30, ppid: 10 }, // bun run frontend
-    { pid: 31, ppid: 30 }, // vite (node)
-    { pid: 99, ppid: 1 }, // unrelated process
+    { pid: 10, ppid: 1 },
+    { pid: 20, ppid: 10 },
+    { pid: 21, ppid: 20 },
+    { pid: 30, ppid: 10 },
+    { pid: 31, ppid: 30 },
+    { pid: 99, ppid: 1 },
   ]
 
   test("returns full tree parents-first, so a live parent can't respawn a killed child", () => {

@@ -1,12 +1,3 @@
-/**
- * E2E Thread Tests - black box testing via HTTP.
- *
- * Tests verify:
- * 1. Thread creation via API
- * 2. Bootstrap returns threadId and replyCount for messages with threads
- * 3. Reply count reflects actual message count in thread
- */
-
 import { describe, test, expect } from "bun:test"
 import {
   TestClient,
@@ -20,7 +11,6 @@ import {
   moveMessagesToThread,
 } from "../client"
 
-// Generate unique identifier for this test run to avoid collisions
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-${testRunId}@test.com`
 
@@ -40,16 +30,16 @@ describe("Thread E2E Tests", () => {
       const workspace = await createWorkspace(client, `Thread Create WS ${testRunId}`)
       const scratchpad = await createScratchpad(client, workspace.id, "off")
 
-      // Create a message
       const message = await sendMessage(client, workspace.id, scratchpad.id, "Parent message")
 
-      // Create thread from the message
       const thread = await createThread(client, workspace.id, scratchpad.id, message.id)
 
-      expect(thread.id).toMatch(/^stream_/)
-      expect(thread.type).toBe("thread")
-      expect(thread.parentStreamId).toBe(scratchpad.id)
-      expect(thread.parentAnchorId).toBe(message.id)
+      expect(thread).toMatchObject({
+        id: expect.stringMatching(/^stream_/),
+        type: "thread",
+        parentStreamId: scratchpad.id,
+        parentAnchorId: message.id,
+      })
     })
 
     test("should return existing thread when creating duplicate", async () => {
@@ -60,7 +50,6 @@ describe("Thread E2E Tests", () => {
 
       const message = await sendMessage(client, workspace.id, scratchpad.id, "Parent message")
 
-      // Create thread twice
       const thread1 = await createThread(client, workspace.id, scratchpad.id, message.id)
       const thread2 = await createThread(client, workspace.id, scratchpad.id, message.id)
 
@@ -75,21 +64,16 @@ describe("Thread E2E Tests", () => {
       const workspace = await createWorkspace(client, `Reply Count WS ${testRunId}`)
       const scratchpad = await createScratchpad(client, workspace.id, "off")
 
-      // Create a message
       const parentMessage = await sendMessage(client, workspace.id, scratchpad.id, "Parent message")
 
-      // Create thread
       const thread = await createThread(client, workspace.id, scratchpad.id, parentMessage.id)
 
-      // Send 3 messages in the thread
       await sendMessage(client, workspace.id, thread.id, "Reply 1")
       await sendMessage(client, workspace.id, thread.id, "Reply 2")
       await sendMessage(client, workspace.id, thread.id, "Reply 3")
 
-      // Bootstrap parent stream
       const bootstrap = await getBootstrap(client, workspace.id, scratchpad.id)
 
-      // Find the parent message event
       const messageEvent = bootstrap.events.find(
         (e) => e.eventType === "message_created" && (e.payload as MessageCreatedPayload).messageId === parentMessage.id
       )
@@ -115,10 +99,10 @@ describe("Thread E2E Tests", () => {
 
       const result = await moveMessagesToThread(client, workspace.id, scratchpad.id, target.id, [movedB.id, movedA.id])
 
-      expect(result.thread.type).toBe("thread")
-      expect(result.thread.parentStreamId).toBe(scratchpad.id)
-      expect(result.thread.parentAnchorId).toBe(target.id)
-      expect(result.destinationStreamId).toBe(result.thread.id)
+      expect(result).toMatchObject({
+        thread: { type: "thread", parentStreamId: scratchpad.id, parentAnchorId: target.id },
+        destinationStreamId: result.thread.id,
+      })
       expect(new Set(result.movedMessageIds)).toEqual(new Set([movedA.id, movedB.id]))
 
       const sourceEvents = await listEvents(client, workspace.id, scratchpad.id, ["message_created"])

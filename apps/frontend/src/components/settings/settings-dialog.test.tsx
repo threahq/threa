@@ -17,7 +17,6 @@ import * as streamSettingsPageModule from "@/components/stream-settings/stream-s
 import { SETTINGS_PAGE_CONFIG } from "./settings-registry"
 import { SettingsLink } from "@/components/workspace-settings/settings-link"
 
-/** Stands in for the browser's Back button, which MemoryRouter has none of. */
 let goBack: () => void = () => {}
 
 function LocationProbe() {
@@ -156,7 +155,6 @@ describe("SettingsDialog", () => {
     expect(nav).not.toHaveAttribute("aria-busy")
     const adminPage = within(nav).getByRole("link", { name: "Workspace AI" })
     expect(adminPage).toHaveTextContent("Admins")
-    // jsdom's accname skips aria-hidden nodes a description references; browsers read them.
     expect(document.getElementById(adminPage.getAttribute("aria-describedby") ?? "")).toHaveTextContent("Admins only")
     const workspace = screen.getByRole("region", { name: "Workspace" })
     expect(within(workspace).getByRole("link", { name: /Workspace AI/ })).toHaveTextContent("Admins")
@@ -376,7 +374,6 @@ describe("SettingsDialog", () => {
   })
 
   describe("on a phone", () => {
-    // jsdom has no Element.scrollTo.
     const scrollTo = vi.fn()
 
     beforeEach(() => {

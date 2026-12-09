@@ -53,8 +53,6 @@ describe("BotAccessEvent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve" }))
 
     expect(approve).toHaveBeenCalledWith("ws_1", "bar_1")
-    // Same element relabeled and aria-disabled, never unmounted — the clicker's
-    // focus stays put. The Deny slot drops. INV-63: no success toast.
     const granted = await screen.findByRole("button", { name: /Access granted/ })
     expect(granted).toHaveAttribute("aria-disabled", "true")
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument()

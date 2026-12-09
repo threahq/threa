@@ -4,26 +4,12 @@ import type { WorkspaceAgentResult } from "../researcher"
 import { WORKSPACE_AGENT_TOTAL_BUDGET_MS } from "../researcher/config"
 import { defineAgentTool, type AgentToolResult } from "../runtime"
 
-/**
- * workspace_research is not a registered `AgentToolName` (it is never persona-
- * gated via enabledTools — availability follows trigger context), so it has no
- * `TOOL_CATEGORIES_BY_NAME` row. Its name and categories are declared here, on
- * the definition, like every other tool.
- */
 export const WORKSPACE_RESEARCH_TOOL_NAME = "workspace_research"
 
 const WorkspaceResearchSchema = z.object({
   query: z.string().describe("What information you need from the workspace"),
 })
 
-export type WorkspaceResearchInput = z.infer<typeof WorkspaceResearchSchema>
-
-/**
- * Options passed from the tool layer into the workspace-agent callback. Carries
- * the abort signal (sourced from SessionAbortRegistry via AgentRuntime.toolSignalProvider),
- * the substep emission callback (sourced from AgentToolConfig.execute.onProgress),
- * and an absolute wall-clock deadline so the researcher knows when to return partial.
- */
 export interface RunWorkspaceAgentOptions {
   signal: AbortSignal
   onSubstep: (text: string) => void
@@ -34,10 +20,6 @@ export interface WorkspaceResearchCallbacks {
   runWorkspaceAgent: (query: string, opts: RunWorkspaceAgentOptions) => Promise<WorkspaceAgentResult>
 }
 
-/**
- * Fallback AbortSignal for contexts where the runtime did not provide one
- * (tests, callers that haven't wired toolSignalProvider). Never fires.
- */
 const NEVER_SIGNAL = new AbortController().signal
 
 export function createWorkspaceResearchTool(callbacks: WorkspaceResearchCallbacks) {
@@ -85,18 +67,15 @@ What it finds is added to this system prompt under \`## Retrieved Knowledge\`. T
           ...s,
           title: s.title,
           url: s.url,
-          type: s.type as "web" | "workspace",
+          type: s.type,
           snippet: s.snippet,
         }))
 
-      // The substep log is serialized into output so the trace dialog can reconstruct
-      // the phase timeline from persisted step.content after a browser refresh.
       const output = JSON.stringify({
         status: partial ? "partial" : "ok",
         partial,
         partialReason: partial ? (result.partialReason ?? null) : null,
         contextAdded: Boolean(result.retrievedContext?.trim()),
-        // Without this the count-only result reads as an empty search. A people-only result adds context with no such heading.
         findings: found ? "added to your system prompt under the Retrieved Knowledge heading" : null,
         sourceCount: sourceItems.length,
         memoCount: result.memos.length,

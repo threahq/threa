@@ -33,7 +33,6 @@ function createResponse() {
   return res
 }
 
-/** Captures the error forwarded to Express's error middleware via `next(err)`. */
 function createNext() {
   const calls: unknown[] = []
   const next = mock((err?: unknown) => {

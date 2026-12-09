@@ -120,7 +120,7 @@ MEMORY_MODEL_OVERRIDES: >-
 
 `decisions` here is a language model, which keeps the deployment to two providers (memory runbook, Without a decision model). To run TypeSafe's decision model instead, set it to `typesafe:jev-1.13.0`, store a `typesafe-api-key` secret, and add `TYPESAFE_API_KEY=typesafe-api-key:latest` to `--set-secrets` below.
 
-`MEMORY_AI_DAILY_BUDGET_USD` caps model spend per UTC day. Work past the cap waits for the next day. Set it before the first Slack install: a backfill of 30 days is thousands of model calls (memory runbook, Cost).
+Set `MEMORY_AI_DAILY_BUDGET_USD` before the first Slack install (memory runbook, Spend cap and Cost).
 
 ```sh
 gcloud run deploy memory --image="$IMAGES/memory:$TAG" --region="$REGION" \
@@ -159,8 +159,6 @@ It prints `MEMORY_WORKSPACE_ID` and `MEMORY_INTEGRATION_KEY`. The key is shown o
 put_secret memory-integration-key
 ```
 
-Run `setup:workspace` once. Each run creates another workspace.
-
 ## 7. Create the Slack app
 
 1. Copy `apps/bridge/slack-app-manifest.socket-mode.yaml` and add the OAuth callback under `oauth_config`, with the host of `$BRIDGE_URL`:
@@ -183,9 +181,7 @@ put_secret slack-client-secret
 openssl rand -base64 48 | tr -d '\n' | gcloud secrets create slack-token-secret --data-file=-
 ```
 
-`slack-token-secret` encrypts the stored Slack tokens. Changing it later makes every stored token unreadable, and everyone has to install again.
-
-To check the channel list before anything is stored, install the app to yourself from **OAuth & Permissions**, then paste the `xoxp-…` user token Slack shows into `bun run --cwd apps/bridge preview` with `SLACK_CHANNEL_ALLOWLIST` exported (bridge runbook, Run locally, step 6). It lists the allowlisted channels by name, with their message counts over the last 30 days, and reads Slack only.
+To check the channel list before anything is stored, run the bridge's preview (bridge runbook, Run locally, step 6).
 
 ## 8. Deploy the bridge
 
@@ -200,7 +196,7 @@ SLACK_CLIENT_ID: "0000000000.0000000000"
 SLACK_CHANNEL_ALLOWLIST: C0000000001,C0000000002,C0000000003
 ```
 
-`SLACK_TENANT_ID` is the `T…` in the Slack web client's address, `app.slack.com/client/T…`. Keep the quotes around the client id, or YAML reads it as a number. `SLACK_CHANNEL_ALLOWLIST` is the list of channels the bridge may read; it reads no other conversation (bridge runbook, Limit the bridge to listed channels). The bridge reads the list at boot, so changing it means deploying again with the new file.
+`SLACK_TENANT_ID` is the `T…` in the Slack web client's address, `app.slack.com/client/T…`. Keep the quotes around the client id, or YAML reads it as a number. For `SLACK_CHANNEL_ALLOWLIST`, see the bridge runbook, Limit the bridge to listed channels.
 
 ```sh
 gcloud run deploy bridge --image="$IMAGES/bridge:$TAG" --region="$REGION" \
@@ -212,8 +208,6 @@ gcloud run deploy bridge --image="$IMAGES/bridge:$TAG" --region="$REGION" \
 curl "$BRIDGE_URL/health"
 ```
 
-The bridge must stay at one instance. It paces its Slack calls in process, and a second instance would double them.
-
 The bridge's log shows `Connected to Slack Socket Mode` once events can arrive:
 
 ```sh
@@ -224,10 +218,10 @@ gcloud run services logs read bridge --region="$REGION" --limit=50
 
 1. Open `$BRIDGE_URL/slack/install` in a browser and approve. The bridge stores your Slack token and backfills the last 30 days of the listed channels you can read. A public channel needs one installer in total; a private channel needs one of its own members.
 2. Get a personal key on your machine: `npx -y -p @threahq/cli memory connect --url "$MEMORY_URL"`. It signs you in through the same Slack install.
-3. A channel shared with another organization (Slack Connect) starts switched off in memory even when it is on the allowlist. List the channels with `npx -y -p @threahq/cli memory channels` and switch one on with `memory channels on <ref>`.
+3. Slack Connect channels start switched off in memory (bridge runbook, Channels memory is off for).
 4. Query with `memory search`, `memory recall` and `memory messages`, or give an agent the same queries with `memory mcp serve` (`packages/cli/README.md`). `memory skill install` installs an agent skill that explains the commands.
 
-Memos are not immediate: a channel's conversations are judged once it has been quiet for 30 seconds. `gcloud run services logs read bridge --region="$REGION"` shows each backfill and reconcile pass.
+Memo latency: memory runbook, When memos do not appear.
 
 ## Events over HTTP
 

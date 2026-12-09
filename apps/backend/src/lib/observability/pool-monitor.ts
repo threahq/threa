@@ -8,17 +8,14 @@ export interface PoolStats {
   totalCount: number
   idleCount: number
   waitingCount: number
-  /** Percentage of pool capacity in use (0-100) */
   utilizationPercent: number
   timestamp: string
 }
 
-/** pg keeps every client it has handed out or is still dialling in `_clients`. */
 interface PoolInternals {
   _clients?: { _connected?: boolean }[]
 }
 
-/** Null when pg no longer exposes `_clients`, so the caller stays quiet instead of blaming every client. */
 function countConnected(pool: Pool): number | null {
   const clients = (pool as unknown as PoolInternals)._clients
   return clients ? clients.filter((client) => client._connected === true).length : null
@@ -31,7 +28,6 @@ interface Checkout {
 
 export interface PoolHolder {
   heldMs: number
-  /** Text of the statement the client is running now; null while the holder does other work between queries. */
   query: string | null
   site: string[]
 }
@@ -45,11 +41,6 @@ const MAX_QUERY_CHARS = 120
 const MAX_SITE_FRAMES = 3
 const ABSOLUTE_PREFIX_BEFORE_REPO_PATH = /[^\s(]*\/(?=(apps|packages)\/)/
 
-/**
- * Wraps `pool.connect`, which `pool.query` goes through too, so every checkout
- * records when and from where it was taken. Its stack is only formatted when a
- * saturated pool is reported.
- */
 function trackCheckouts(pool: Pool): Map<PoolClient, Checkout> {
   const checkouts = new Map<PoolClient, Checkout>()
   const connect = pool.connect.bind(pool) as (cb?: ConnectCallback) => Promise<PoolClient> | void
@@ -96,25 +87,12 @@ function describeHolders(checkouts: Map<PoolClient, Checkout>, now: number): Poo
 }
 
 export interface PoolMonitorOptions {
-  /** How often to log pool stats (ms). Default: 30000 (30 seconds) */
   logIntervalMs?: number
-  /** Log level for periodic stats. Default: 'debug' */
   logLevel?: "debug" | "info" | "warn"
-  /** Warn threshold for utilization percent. Default: 80 */
   warnThreshold?: number
-  /** Disable console logging (still exports metrics to Prometheus). Default: false */
   disableLogging?: boolean
 }
 
-/**
- * Monitors connection pool health and logs metrics.
- *
- * Usage:
- *   const monitor = new PoolMonitor({ main: pool1, listen: pool2 })
- *   monitor.start()
- *   // Later...
- *   monitor.stop()
- */
 export class PoolMonitor {
   private pools: Map<string, Pool>
   private intervalId?: NodeJS.Timeout
@@ -216,9 +194,6 @@ export class PoolMonitor {
       poolConnectionsWaiting.set({ pool: stats.poolName }, stats.waitingCount)
       poolUtilizationPercent.set({ pool: stats.poolName }, stats.utilizationPercent)
 
-      // A client pg is still dialling counts against totalCount before it is
-      // connected, so a single unconnected client is normal and says nothing.
-      // One that is still unconnected a sample later is not dialling any more.
       const pool = this.pools.get(stats.poolName)
       const connected = pool ? countConnected(pool) : null
       const unconnected = connected === null ? 0 : stats.totalCount - connected
@@ -233,10 +208,8 @@ export class PoolMonitor {
         )
       }
 
-      // Always log warnings/errors even if logging is disabled
       if (hasWaiting) {
         const checkouts = this.checkouts.get(stats.poolName)!
-        // The PostHog log shipper truncates each attribute at 2 KB, so every holder ships as its own attribute.
         const holders = Object.fromEntries(
           describeHolders(checkouts, Date.now()).map((holder, index) => [`holder${index}`, holder])
         )

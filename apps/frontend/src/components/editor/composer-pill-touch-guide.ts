@@ -125,7 +125,6 @@ function dropGuideContext(doc: ProseMirrorNode, pos: number): DropGuideContext {
   return context
 }
 
-/** Fixed contextual loupe that mirrors a touch drag's real document caret. */
 export class ComposerPillTouchGuide {
   private guide: HTMLDivElement | null = null
   private before: HTMLSpanElement | null = null

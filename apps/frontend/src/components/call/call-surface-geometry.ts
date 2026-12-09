@@ -10,31 +10,15 @@ export interface Size {
 
 export interface Rect extends Point, Size {}
 
-/**
- * Marks an interactive group on a floating call surface — the whole header (grip,
- * title and action pair are one drag surface), the controls row, the pre-join
- * actions, the minimized bar. Anything overlapping
- * one of these both hides a control and eats its clicks, so avoidance scores these
- * regions ahead of the surface as a whole. Semantic, not a test id: the surfaces
- * that own these groups (`call-controls`, `pre-join-gate`) carry the attribute, and
- * whichever floating surface hosts them measures its own subtree.
- */
 export const CALL_SURFACE_PROTECTED_ATTR = "data-call-surface-protected"
 
-/** A floating call surface's published viewport geometry. */
 export interface FloatingSurfaceGeometry {
   rect: Rect
-  /** Viewport rects of the surface's marked interactive groups, measured, not guessed. */
   protectedRects: Rect[]
 }
 
 const NO_OFFSET: Point = { x: 0, y: 0 }
 
-/**
- * Clamp a floating square so it stays fully on-screen with `margin` padding. When
- * the square is larger than the viewport the upper bound would go negative, so it
- * floors at `margin` (top-left pinned) rather than clamping to a negative x/y.
- */
 export function clampSquareToViewport(pos: Point, size: Size, viewport: Size, margin = 8): Point {
   const maxX = Math.max(margin, viewport.width - size.width - margin)
   const maxY = Math.max(margin, viewport.height - size.height - margin)
@@ -77,25 +61,6 @@ function fitsViewport(rect: Rect, viewport: Size, margin: number): boolean {
   )
 }
 
-/**
- * Displacement that moves `surface` (the incoming-ring stack) clear of `obstacle`
- * (the draggable floating call surface), as a translation from the surface's own
- * CSS anchor.
- *
- * Order is load-bearing. Clearing the whole obstacle by `gap` wins outright, first
- * fit of above → left → below → right. Only when none of those fits the viewport
- * do the per-protected-region escapes join the pool, and then every candidate is
- * clamped on-screen and ranked lexicographically: least overlap with the measured
- * `protectedRects`, then least total overlap. Protected-first, not total-first,
- * because the smallest-area placement is often a nudge that still lies across a
- * control group — covering it and eating its clicks — while a larger overlap
- * elsewhere leaves every control reachable. Corner placements are the last tier
- * (see below).
- *
- * Ranking is seeded with staying put and candidates win only on strict
- * improvement, so a tie never translates the ring for nothing. The result depends
- * only on the obstacle's current geometry, never on how it got there.
- */
 export function resolveAvoidanceOffset(
   surface: Rect,
   obstacle: FloatingSurfaceGeometry | null,
@@ -148,27 +113,12 @@ export function resolveAvoidanceOffset(
   }
 
   rank(axisEscapes)
-  // Every escape moves one axis, so regions that box the surface in on different
-  // axes are cleared only by a pair. Corner placements are consulted last and
-  // only when no single-axis candidate got protected overlap to zero, so they
-  // never perturb a placement the axis candidates already settled.
   if (best.protectedArea > 0) {
     rank(axisEscapes.flatMap((horizontal) => axisEscapes.map((vertical) => ({ x: horizontal.x, y: vertical.y }))))
   }
   return best.offset
 }
 
-/**
- * Whether the placement actually applied — the offset from
- * {@link resolveAvoidanceOffset} after the caller rounds it to whole pixels —
- * still lies across a measured interactive group.
- *
- * In a viewport too crowded for any clear placement this is the signal that
- * geometry has run out, and the caller drops the ring one stacking level so the
- * floating surface paints above it and keeps its clicks. Takes the rounded offset
- * rather than recomputing, because the rendered transform is what the user's
- * pointer actually hits.
- */
 export function placementOverlapsProtected(
   surface: Rect,
   offset: Point,

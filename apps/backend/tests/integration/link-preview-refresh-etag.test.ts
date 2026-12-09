@@ -3,11 +3,6 @@ import { Pool } from "pg"
 import { setupTestDatabase, withTestTransaction } from "./setup"
 import { LinkPreviewRepository } from "../../src/features/link-previews/repository"
 
-/**
- * Real-Postgres coverage for the conditional-refresh persistence pieces
- * (INV-66 rule: the compared version must be produced by the repository's own
- * NOW()-writing path and read back through the repository, never hand-crafted).
- */
 describe("touchRefreshCheck (304 gate answer)", () => {
   let pool: Pool
 
@@ -45,7 +40,6 @@ describe("touchRefreshCheck (304 gate answer)", () => {
       const after = await LinkPreviewRepository.findById(client, "ws_etag", "lp_touch")
       expect(after!.refreshVersion).toBe(before!.refreshVersion + 1)
       expect(after!.fetchedAt!.getTime()).toBeGreaterThanOrEqual(before!.fetchedAt!.getTime())
-      // Touch must not disturb the rendered metadata.
       expect(after!.title).toBe("initial")
     })
   })
@@ -95,7 +89,6 @@ describe("refresh_etag write semantics on overwriteMetadata", () => {
       })
       expect(withEtag!.refreshEtag).toBe('"abc"')
 
-      // Key absent (the unconditional webhook path): stored validator survives.
       const preserved = await LinkPreviewRepository.overwriteMetadata(client, "ws_etag", "lp_etag", {
         status: "completed",
         title: "v2",
@@ -103,7 +96,6 @@ describe("refresh_etag write semantics on overwriteMetadata", () => {
       expect(preserved!.refreshEtag).toBe('"abc"')
       expect(preserved!.title).toBe("v2")
 
-      // Explicit null (a gate answer that carried no validator): cleared.
       const cleared = await LinkPreviewRepository.overwriteMetadata(client, "ws_etag", "lp_etag", {
         status: "completed",
         title: "v3",

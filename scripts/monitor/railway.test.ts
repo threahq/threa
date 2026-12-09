@@ -18,10 +18,6 @@ const STORED: StoredLine[] = [
 
 const FAKE_NOW = "2026-10-05T00:00:00.000Z"
 
-/**
- * Emulates the observed Railway behaviour: only `anchorDate` positions the window (default: FAKE_NOW),
- * `afterDate`/`beforeDate` are ignored, and two lines before the anchor are returned as padding.
- */
 function fakeRailway(opts: { errors?: string[] } = {}) {
   const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
     const { query, variables } = JSON.parse(String(init?.body)) as {

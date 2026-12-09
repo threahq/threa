@@ -23,10 +23,6 @@ function makeEvent(id: bigint, eventType: string): OutboxEvent {
   return { id, eventType, payload: {}, createdAt: new Date() }
 }
 
-// Minimal concrete subclass: records the events it was handed and optionally
-// throws on a designated id, so we can observe per-event dispatch and the
-// partial-progress error path. Zero debounce so handle() fires on the next
-// tick — the tests await batch completion, not wall-clock time.
 class TestHandler extends DebouncedOutboxHandler {
   readonly handled: bigint[] = []
 
@@ -71,8 +67,6 @@ describe("DebouncedOutboxHandler", () => {
     ])
     const completed = mockCursorLock()
 
-    // Event 1 and 2 succeed, event 3 throws — the batch must report the two it
-    // already handled so the cursor advances over them and only 3 is retried.
     const handler = new TestHandler(3n)
     handler.handle()
     const result = await completed
