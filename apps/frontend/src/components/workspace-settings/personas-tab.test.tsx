@@ -38,12 +38,12 @@ describe("PersonasTab", () => {
       isPending: false,
       mutate: vi.fn(),
     } as unknown as ReturnType<typeof personasHooks.useUnarchivePersona>)
-    vi.spyOn(personaAvatarModule, "PersonaListAvatar").mockImplementation(() => null)
-    vi.spyOn(forkDialogModule, "PersonaForkDialog").mockImplementation(() => null)
-    vi.spyOn(defaultCompanionModule, "DefaultCompanionSection").mockImplementation(() => null)
-    vi.spyOn(followUpModule, "FollowUpLimitSection").mockImplementation(() => null)
-    vi.spyOn(subagentModelsModule, "SubagentModelsSection").mockImplementation(() => null)
-    vi.spyOn(sandboxModule, "SandboxInternetSection").mockImplementation(() => null)
+    vi.spyOn(personaAvatarModule, "PersonaListAvatar").mockImplementation((() => null) as never)
+    vi.spyOn(forkDialogModule, "PersonaForkDialog").mockImplementation((() => null) as never)
+    vi.spyOn(defaultCompanionModule, "DefaultCompanionSection").mockImplementation((() => null) as never)
+    vi.spyOn(followUpModule, "FollowUpLimitSection").mockImplementation((() => null) as never)
+    vi.spyOn(subagentModelsModule, "SubagentModelsSection").mockImplementation((() => null) as never)
+    vi.spyOn(sandboxModule, "SandboxInternetSection").mockImplementation((() => null) as never)
   })
 
   it("should leave the admin's personal archived personas out of the workspace roster when the archived endpoint returns them", () => {
