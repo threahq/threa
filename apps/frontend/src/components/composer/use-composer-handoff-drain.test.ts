@@ -76,7 +76,6 @@ const PREVIOUS_DRAFT: JSONContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "the previous stream's draft" }] }],
 }
 
-/** One mounted composer whose editor document and stash outcome a test drives directly. */
 function drivenComposer(initial: { target: string; doc: JSONContent }) {
   const state = { doc: initial.doc }
   const chain = {

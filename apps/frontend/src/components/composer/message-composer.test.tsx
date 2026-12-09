@@ -401,7 +401,7 @@ describe("MessageComposer", () => {
     expect(capturedEditorSendMode).toBe("cmdEnter")
   })
 
-  it("should let an input in a portaled picker take focus on mousedown, while action bar buttons keep the editor's", () => {
+  it("should let a portaled picker input take focus on mousedown when action bar buttons keep the editor's", () => {
     isMobileMockValue = true
     const PortaledPicker = () => createPortal(<input aria-label="Schedule time" />, document.body)
     render(<MessageComposer {...defaultProps} initialMobileChromeOpen scheduledMessagesTrigger={<PortaledPicker />} />)
