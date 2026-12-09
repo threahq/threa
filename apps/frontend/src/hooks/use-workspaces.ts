@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useLiveQuery } from "dexie-react-hooks"
 import { useSocket, useWorkspaceService } from "@/contexts"
 import { useAccountScope, useOptionalUser, useUser } from "@/auth"
@@ -59,8 +60,9 @@ export function useAcceptInvitation() {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (invitationId: string) => workspaceService.acceptInvitation(invitationId),
+    resultShownBy: "the caller navigates into the workspace; onSuccess invalidates the workspace list",
     onSuccess: () => {
       // Fire-and-forget: don't await so per-call onSuccess (navigate) fires promptly
       // and races don't cause the workspace-select auto-redirect to win
@@ -224,13 +226,13 @@ export function useCreateWorkspace() {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     // The creator's zone seeds the workspace's billing timezone — the boundary
     // its AI spend month is cut on. Sent at create because the owner never runs
     // the setup flow that would otherwise report it.
     mutationFn: (data: { name: string; slug: string; region?: string }) =>
       workspaceService.create({ ...data, timezone: deviceTimezone() }),
-    onSuccess: (newWorkspace) => {
+    showResult: (newWorkspace) => {
       queryClient.setQueryData<WorkspaceListResult>(workspaceKeys.list(), (old) => ({
         workspaces: old ? [...old.workspaces, newWorkspace] : [newWorkspace],
         pendingInvitations: old?.pendingInvitations ?? [],
@@ -250,9 +252,9 @@ export function useRenameWorkspace(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (name: string) => workspaceService.rename(workspaceId, name),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { name: workspace.name }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { name: workspace.name }),
   })
 }
 
@@ -261,9 +263,9 @@ export function useUploadWorkspaceIcon(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (file: File) => workspaceService.uploadIcon(workspaceId, file),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
   })
 }
 
@@ -271,9 +273,9 @@ export function useRemoveWorkspaceIcon(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.removeIcon(workspaceId),
-    onSuccess: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
+    showResult: (workspace) => applyWorkspaceIdentity(queryClient, workspaceId, { iconKey: workspace.iconKey }),
   })
 }
 
@@ -296,7 +298,7 @@ export function useUpdateProfile(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: {
       name?: string
       description?: string | null
@@ -304,7 +306,7 @@ export function useUpdateProfile(workspaceId: string) {
       phone?: string | null
       githubUsername?: string | null
     }) => workspaceService.updateProfile(workspaceId, data),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -312,14 +314,14 @@ export function useSetStatus(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: {
       emoji: string | null
       text: string | null
       expiresAt: string | null
       pausesNotifications: boolean
     }) => workspaceService.setStatus(workspaceId, data),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -327,9 +329,9 @@ export function useClearStatus(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.clearStatus(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -338,9 +340,9 @@ export function usePauseNotifications(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (until: string | null) => workspaceService.pauseNotifications(workspaceId, until),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -348,9 +350,9 @@ export function useResumeNotifications(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.resumeNotifications(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -358,9 +360,9 @@ export function useUploadAvatar(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (file: File) => workspaceService.uploadAvatar(workspaceId, file),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }
 
@@ -382,8 +384,8 @@ export function useRemoveAvatar(workspaceId: string) {
   const workspaceService = useWorkspaceService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => workspaceService.removeAvatar(workspaceId),
-    onSuccess: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
+    showResult: (user) => updateUserInBootstrap(queryClient, workspaceId, user),
   })
 }

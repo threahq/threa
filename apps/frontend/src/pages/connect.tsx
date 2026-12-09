@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Bot, Check, Hourglass, SearchX } from "lucide-react"
 import { BotTraits, workspaceIconTileFor, type Workspace } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -218,7 +219,7 @@ function ApproveForm({
   const [readsAsOwner, setReadsAsOwner] = useState(false)
   const workspace = workspaces.find((w) => w.id === workspaceId)
   const provisioned = useRef<ProvisionedBot | undefined>(undefined)
-  const approve = useMutation({
+  const approve = useActionMutation({
     mutationFn: async () => {
       try {
         return await approveConnect({
@@ -234,11 +235,11 @@ function ApproveForm({
         throw error
       }
     },
-    onSuccess: ({ slug }) => onDone({ slug, workspaceName: workspace!.name }),
+    showResult: ({ slug }) => onDone({ slug, workspaceName: workspace!.name }),
   })
-  const deny = useMutation({
+  const deny = useActionMutation({
     mutationFn: () => botConnectApi.deny(code),
-    onSuccess: () => onDone("denied"),
+    showResult: () => onDone("denied"),
   })
   const busy = approve.isPending || deny.isPending
   const error = approve.error ?? deny.error

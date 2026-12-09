@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react"
 import limax from "limax"
 import { Button } from "@/components/ui/button"
@@ -112,7 +112,7 @@ export function UserSetupPage() {
   }, [])
 
   const trimmedSlug = slug.trim()
-  const setupMutation = useMutation({
+  const setupMutation = useActionMutation({
     mutationFn: () =>
       workspacesApi.completeUserSetup(workspaceId!, {
         name: name || undefined,
@@ -120,6 +120,7 @@ export function UserSetupPage() {
         timezone,
         locale,
       }),
+    resultShownBy: "navigation into the workspace the setup completed",
     onSuccess: () => {
       navigate(`/w/${workspaceId}`, { replace: true })
     },

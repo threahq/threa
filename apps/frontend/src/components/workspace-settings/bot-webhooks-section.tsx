@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { StreamTypes, type IncomingWebhook, type WorkspaceBootstrap } from "@threahq/types"
 import { botsApi } from "@/api/bots"
@@ -206,9 +207,9 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
   const streamNameFor = (id: string) =>
     resolveStreamName(id, { streams: wsBootstrap?.streams ?? [], users: [], dmPeers: [] }) ?? id
 
-  const createMutation = useMutation({
+  const createMutation = useActionMutation({
     mutationFn: (values: { name: string; streamId: string }) => botsApi.createWebhook(workspaceId, botId, values),
-    onSuccess: (data) => {
+    showResult: (data) => {
       setCreated({ hookId: data.webhook.id, secret: data.secret })
       setShowForm(false)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })
@@ -216,9 +217,10 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not create the webhook."),
   })
 
-  const updateMutation = useMutation({
+  const updateMutation = useActionMutation({
     mutationFn: ({ hookId, ...changes }: { hookId: string; name?: string; streamId?: string }) =>
       botsApi.updateWebhook(workspaceId, botId, hookId, changes),
+    resultShownBy: "refetch: onSuccess invalidates the webhooks",
     onSuccess: () => {
       setEditingHookId(null)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })
@@ -226,8 +228,9 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not update the webhook."),
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (hookId: string) => botsApi.revokeWebhook(workspaceId, botId, hookId),
+    resultShownBy: "refetch: onSuccess invalidates the webhooks",
     onSuccess: () => {
       setRevokeTarget(null)
       queryClient.invalidateQueries({ queryKey: webhooksQueryKey })

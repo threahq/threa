@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useQuery, useMutation } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSearchParams } from "react-router-dom"
 import { Check, Copy, KeyRound, Link as LinkIcon, Mail, MoreHorizontal, Pencil } from "lucide-react"
 import { toast } from "sonner"
@@ -357,16 +358,18 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
     enabled: canManageMembers,
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (invitationId: string) => invitationsApi.revoke(workspaceId, invitationId),
+    resultShownBy: "refetch of the invitations list",
     onSuccess: (_, invitationId) => {
       tokensRef.current.delete(invitationId)
       invitationsQuery.refetch()
     },
   })
 
-  const resendMutation = useMutation({
+  const resendMutation = useActionMutation({
     mutationFn: (invitationId: string) => invitationsApi.resend(workspaceId, invitationId),
+    resultShownBy: "refetch of the invitations list",
     onSuccess: () => invitationsQuery.refetch(),
   })
 

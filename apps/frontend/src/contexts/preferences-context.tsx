@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useCallback, useMemo, type ReactNode } from "react"
-import { useQueryClient, useMutation } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { preferencesApi } from "@/api"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -107,7 +108,7 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
     return () => mediaQuery.removeEventListener("change", handleChange)
   }, [preferences])
 
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: (input: UpdateUserPreferencesInput) => preferencesApi.update(workspaceId, input),
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: workspaceKeys.bootstrap(workspaceId) })
@@ -162,7 +163,7 @@ export function PreferencesProvider({ workspaceId, children }: PreferencesProvid
         }
       }
     },
-    onSuccess: (newPreferences) => {
+    showResult: (newPreferences) => {
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
         if (!old) return old
         return { ...old, userPreferences: newPreferences }

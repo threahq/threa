@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { botsApi, type CreateBotInput } from "@/api/bots"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -102,8 +103,9 @@ function BotList({
   const personalBots = allCachedBots.filter((b) => b.type === "personal" && !b.archivedAt)
 
   const [creating, setCreating] = useState(false)
-  const createMutation = useMutation({
+  const createMutation = useActionMutation({
     mutationFn: (data: CreateBotInput) => botsApi.create(workspaceId, { ...data, type: scope }),
+    resultShownBy: "refetch: onSuccess invalidates the bot list and opens the new bot",
     onSuccess: (bot) => {
       setCreating(false)
       queryClient.invalidateQueries({

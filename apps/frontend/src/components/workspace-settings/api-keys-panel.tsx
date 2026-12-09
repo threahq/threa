@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { MoreHorizontal } from "lucide-react"
 import type { CreateApiKeyInput, UserApiKey, WorkspacePermissionSlug } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -104,14 +105,16 @@ export function ApiKeysPanel({
     },
   })
 
-  const updateVersionMutation = useMutation({
+  const updateVersionMutation = useActionMutation({
     mutationFn: (params: { keyId: string; apiVersion: string | null }) =>
       source.updateVersion(params.keyId, params.apiVersion),
+    resultShownBy: "refetch: onSuccess invalidates the API keys",
     onSuccess: invalidate,
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (keyId: string) => source.revoke(keyId),
+    resultShownBy: "refetch: onSuccess invalidates the API keys",
     onSuccess: () => {
       setRevokeTarget(null)
       invalidate()
@@ -318,8 +321,9 @@ function ApiKeyScopesForm({
   onSaved: () => void
 }) {
   const [scopes, setScopes] = useState<Set<WorkspacePermissionSlug>>(() => new Set(target.scopes))
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: () => save(target.id, [...scopes]),
+    resultShownBy: "refetch: the parent's onSaved invalidates the API keys",
     onSuccess: () => {
       onSaved()
       onClose()

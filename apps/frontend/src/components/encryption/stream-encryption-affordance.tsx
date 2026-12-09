@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Lock, LockOpen, ShieldPlus, Wrench } from "lucide-react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { e2eKeyWrapsApi } from "@/api/e2e-key-wraps"
@@ -90,7 +91,7 @@ function useOwnerWrapRepair(workspaceId: string, streamId: string): OwnerWrapRep
     staleTime: 60_000,
   })
 
-  const repairMutation = useMutation({
+  const repairMutation = useActionMutation({
     mutationFn: async () => {
       if (!session.keyId || !session.publicKey) throw new Error("Encryption session not ready")
       await provisionOwnerStreamKey({
@@ -100,6 +101,7 @@ function useOwnerWrapRepair(workspaceId: string, streamId: string): OwnerWrapRep
         ownerPublicKey: session.publicKey,
       })
     },
+    resultShownBy: "refetch: onSuccess invalidates the stream key wraps",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: e2eKeyWrapKeys.list(workspaceId, streamId) }),
   })
 

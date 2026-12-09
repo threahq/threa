@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import type { BoardView, WorkspaceBootstrap } from "@threahq/types"
 import { useBoardViewService, usePreferencesOptional } from "@/contexts"
@@ -70,8 +71,9 @@ export function useBoardHome(workspaceId: string): BoardHome {
 export function useSaveBoardView(workspaceId: string) {
   const boardViews = useBoardViewService()
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: SaveBoardViewInput) => boardViews.create(workspaceId, input),
+    resultShownBy: "refetch: onSuccess invalidates the board views",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: boardViewKeys.list(workspaceId) }),
     onError: () => toast.error("Couldn't save the view"),
   })
@@ -80,9 +82,10 @@ export function useSaveBoardView(workspaceId: string) {
 export function useUpdateBoardView(workspaceId: string) {
   const boardViews = useBoardViewService()
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateBoardViewInput }) =>
       boardViews.update(workspaceId, id, input),
+    resultShownBy: "refetch: onSuccess invalidates the board views",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: boardViewKeys.list(workspaceId) }),
     onError: () => toast.error("Couldn't update the view"),
   })
@@ -91,8 +94,9 @@ export function useUpdateBoardView(workspaceId: string) {
 export function useDeleteBoardView(workspaceId: string) {
   const boardViews = useBoardViewService()
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (id: string) => boardViews.remove(workspaceId, id),
+    resultShownBy: "refetch: onSuccess invalidates the board views",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: boardViewKeys.list(workspaceId) }),
     onError: () => toast.error("Couldn't delete the view"),
   })

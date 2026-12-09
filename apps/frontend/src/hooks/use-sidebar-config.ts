@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import {
   type SidebarConfig,
@@ -33,7 +34,7 @@ export function useSidebarConfig(workspaceId: string) {
   // on the cached row so the reference stays stable for downstream `useMemo` deps.
   const config = useMemo(() => normalizeSidebarConfig(cached?.config ?? DEFAULT_SIDEBAR_CONFIG), [cached])
 
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: (next: SidebarConfig) => sidebarConfigApi.update(workspaceId, next),
     onMutate: async (next) => {
       const mutationId = ++latestMutationIdRef.current
@@ -62,7 +63,7 @@ export function useSidebarConfig(workspaceId: string) {
       }
       toast.error("Failed to save sidebar layout")
     },
-    onSuccess: (saved, _next, context) => {
+    showResult: (saved, _next, context) => {
       // Ignore a stale success that resolved after a newer toggle.
       if (!context || context.mutationId !== latestMutationIdRef.current) return
       queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) =>

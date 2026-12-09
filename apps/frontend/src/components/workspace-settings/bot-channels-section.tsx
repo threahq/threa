@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { botsApi } from "@/api/bots"
 import { StreamTypes, type StreamType } from "@threahq/types"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
@@ -34,13 +35,15 @@ export function BotChannelsSection({ workspaceId, botId, isArchived }: BotChanne
 
   const wsBootstrap = useCachedWorkspaceBootstrap(workspaceId)
 
-  const grantStreamMutation = useMutation({
+  const grantStreamMutation = useActionMutation({
     mutationFn: (streamId: string) => botsApi.grantStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream grants",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: grantsQueryKey }),
   })
 
-  const revokeStreamMutation = useMutation({
+  const revokeStreamMutation = useActionMutation({
     mutationFn: (streamId: string) => botsApi.revokeStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream grants",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: grantsQueryKey }),
   })
 

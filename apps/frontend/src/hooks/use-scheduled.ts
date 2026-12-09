@@ -1,7 +1,8 @@
 import { useMemo } from "react"
 import { toast } from "sonner"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { serializeToMarkdown } from "@threahq/prosemirror"
 import { useScheduledService } from "@/contexts"
 import { useSyncEngine, useOptionalSyncEngine } from "@/sync/sync-engine"
@@ -305,7 +306,7 @@ export function useScheduleMessage(workspaceId: string) {
   const workspaceUsers = useWorkspaceUsers(workspaceId)
   const syncEngine = useSyncEngine()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: async (input: ScheduleMessageInput) => {
       const currentUserId = workspaceUsers.find((u) => u.workosUserId === user?.id)?.id
       if (!currentUserId) {
@@ -354,6 +355,7 @@ export function useScheduleMessage(workspaceId: string) {
 
       return optimistic
     },
+    resultShownBy: "mutationFn writes the optimistic row to IndexedDB before queueing the send",
   })
 }
 
@@ -368,10 +370,10 @@ export function useUpdateScheduled(workspaceId: string) {
   const scheduledService = useScheduledService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateScheduledMessageInput }) =>
       scheduledService.update(workspaceId, id, input),
-    onSuccess: (scheduled) => {
+    showResult: (scheduled) => {
       void persistScheduledRows([scheduled])
       queryClient.invalidateQueries({ queryKey: scheduledKeys.all })
     },
@@ -388,7 +390,7 @@ export function useCancelScheduled(workspaceId: string) {
   const queryClient = useQueryClient()
   const syncEngine = useSyncEngine()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: async (id: string) => {
       try {
         await scheduledService.delete(workspaceId, id)
@@ -433,9 +435,9 @@ export function useCancelScheduled(workspaceId: string) {
  */
 export function useLockScheduledForEdit(workspaceId: string) {
   const scheduledService = useScheduledService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (id: string) => scheduledService.lockForEdit(workspaceId, id),
-    onSuccess: (res) => {
+    showResult: (res) => {
       // Refresh IDB with the authoritative row — the dialog reads
       // `version` for its expectedVersion, and IDB rows that pre-date the
       // version migration would otherwise be missing it.
@@ -453,8 +455,9 @@ export function useLockScheduledForEdit(workspaceId: string) {
  */
 export function useReleaseScheduledEditLock(workspaceId: string) {
   const scheduledService = useScheduledService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (id: string) => scheduledService.releaseEditLock(workspaceId, id),
+    resultShownBy: "nothing to show: releasing the edit lock changes no visible state",
   })
 }
 
@@ -470,7 +473,7 @@ export function useSendScheduledNow(workspaceId: string) {
   const queryClient = useQueryClient()
   const syncEngine = useSyncEngine()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: async (id: string) => {
       try {
         return await scheduledService.sendNow(workspaceId, id)
@@ -489,7 +492,7 @@ export function useSendScheduledNow(workspaceId: string) {
         throw err
       }
     },
-    onSuccess: (scheduled) => {
+    showResult: (scheduled) => {
       if (scheduled) {
         void persistScheduledRows([scheduled])
         queryClient.invalidateQueries({ queryKey: scheduledKeys.all })

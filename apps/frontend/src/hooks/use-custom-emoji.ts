@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react"
-import { replaceEqualDeep, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { replaceEqualDeep, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   WORKSPACE_ROLE_SLUGS,
   type EmojiImportItemStatus,
@@ -41,25 +42,25 @@ export function useAddCustomEmojiHref(workspaceId: string): string | null {
 
 export function useCreateCustomEmoji(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { name: string; file: File }) => customEmojisApi.create(workspaceId, input),
-    onSuccess: (emoji) => changeCachedCustomEmojis(queryClient, workspaceId, { added: [emoji] }),
+    showResult: (emoji) => changeCachedCustomEmojis(queryClient, workspaceId, { added: [emoji] }),
   })
 }
 
 export function useDeleteCustomEmoji(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (emojiId: string) => customEmojisApi.delete(workspaceId, emojiId),
-    onSuccess: (_result, emojiId) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds: [emojiId] }),
+    showResult: (_result, emojiId) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds: [emojiId] }),
   })
 }
 
 export function useRemoveEmojiPack(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (url: string) => customEmojisApi.removePack(workspaceId, url),
-    onSuccess: (removedIds) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds }),
+    showResult: (removedIds) => changeCachedCustomEmojis(queryClient, workspaceId, { removedIds }),
   })
 }
 
@@ -160,18 +161,19 @@ export function useEmojiImport(workspaceId: string, importId: string) {
 }
 
 export function useCreateEmojiImport(workspaceId: string) {
-  return useMutation({
+  return useActionMutation({
     mutationFn: (url: string) => customEmojisApi.createImport(workspaceId, url),
+    resultShownBy: "the caller opens the import review from the answer's id",
   })
 }
 
 export function useConfirmEmojiImport(workspaceId: string, importId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (confirm: EmojiImportConfirm) => customEmojisApi.confirmImport(workspaceId, importId, confirm),
     // The answer is the whole import as the confirm left it. A read begun before it holds the rows as they were,
     // and its cancellation restores the cache as that read found it, so the answer is written once that is done.
-    onSuccess: async ({ emojis, removedEmojiIds, ...state }) => {
+    showResult: async ({ emojis, removedEmojiIds, ...state }) => {
       const key = emojiImportKeys.detail(workspaceId, importId)
       await queryClient.cancelQueries({ queryKey: key, exact: true })
       queryClient.setQueryData<EmojiImportState>(key, state)

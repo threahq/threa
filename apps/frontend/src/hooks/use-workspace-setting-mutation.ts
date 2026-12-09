@@ -1,4 +1,5 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import type { UpdateWorkspaceSettingsInput, WorkspaceBootstrap, WorkspaceSettings } from "@threahq/types"
 import { workspaceSettingsApi } from "@/api"
@@ -33,7 +34,7 @@ export function useWorkspaceSettingMutation<K extends keyof UpdateWorkspaceSetti
   // cache to it. Callbacks run while the settling mutation still counts as pending.
   const isSuperseded = () => queryClient.isMutating({ predicate: (m) => m.options.scope?.id === scopeId }) > 1
 
-  return useMutation({
+  return useActionMutation({
     // Writes carry the key's whole value, so they reach the server in call order:
     // a later save landing first would be overwritten by an older one.
     scope: { id: scopeId },
@@ -62,7 +63,7 @@ export function useWorkspaceSettingMutation<K extends keyof UpdateWorkspaceSetti
       options?.onError?.()
       if (!options?.errorShownInPlace) toast.error(errorMessage)
     },
-    onSuccess: (saved) => {
+    showResult: (saved) => {
       // Same reason, inverted: the response is authoritative for committed state,
       // but a sibling mutation still in flight is not in it yet, so take only the
       // key this mutation owns. The broadcast reconciles the rest.

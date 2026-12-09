@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { ExternalLink, MoreHorizontal, RefreshCw, Plus } from "lucide-react"
 import { ApiError } from "@/api/client"
 import { integrationKeys, integrationsApi } from "@/api/integrations"
@@ -52,8 +53,9 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   // disconnect would read as a silent no-op.
   const [actionError, setActionError] = useState<{ integrationId: string; message: string } | null>(null)
 
-  const disconnectMutation = useMutation({
+  const disconnectMutation = useActionMutation({
     mutationFn: (integrationId: string) => integrationsApi.disconnectGithub(workspaceId, integrationId),
+    resultShownBy: "refetch: onSuccess invalidates the GitHub integration",
     onMutate: () => setActionError(null),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "github") })
@@ -66,10 +68,10 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
     },
   })
 
-  const syncMutation = useMutation({
+  const syncMutation = useActionMutation({
     mutationFn: (integrationId: string) => integrationsApi.syncGithub(workspaceId, integrationId),
     onMutate: () => setActionError(null),
-    onSuccess: (data) => {
+    showResult: (data) => {
       queryClient.setQueryData(integrationKeys.provider(workspaceId, "github"), data)
     },
     onError: (error, integrationId) => {
@@ -88,8 +90,9 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
     },
   })
 
-  const disconnectLinearMutation = useMutation({
+  const disconnectLinearMutation = useActionMutation({
     mutationFn: () => integrationsApi.disconnectLinear(workspaceId),
+    resultShownBy: "refetch: onSuccess invalidates the Linear integration",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "linear") })
     },

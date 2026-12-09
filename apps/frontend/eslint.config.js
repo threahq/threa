@@ -39,8 +39,19 @@ const STREAM_RENAME_SEALERS = [
   "src/lib/**/*.test.{ts,tsx}",
 ]
 
+const useMutationRestrictedImportPath = {
+  name: "@tanstack/react-query",
+  importNames: ["useMutation"],
+  message:
+    "INV-71: mutate through useActionMutation (@/hooks/use-action-mutation), which makes each mutation say how its result reaches the actor's screen: showResult, an optimistic onMutate, or resultShownBy.",
+}
+
+function restrictedImportPatterns(...patterns) {
+  return [dotenvRestrictedImportPattern, streamRenameRestrictedImportPattern, ...patterns]
+}
+
 function restrictedImports(...patterns) {
-  return ["error", { patterns: [dotenvRestrictedImportPattern, streamRenameRestrictedImportPattern, ...patterns] }]
+  return ["error", { paths: [useMutationRestrictedImportPath], patterns: restrictedImportPatterns(...patterns) }]
 }
 
 export default [
@@ -179,6 +190,7 @@ export default [
       "no-restricted-imports": [
         "error",
         {
+          paths: [useMutationRestrictedImportPath],
           patterns: [
             dotenvRestrictedImportPattern,
             primitiveRestrictedImportPattern,
@@ -193,4 +205,13 @@ export default [
     rules: { "threa/no-decrypt-opts-assertion": "error" },
   },
   exemptionBlock(["src/lib/crypto/decrypt-context.ts", "src/test/**"], ["threa/no-decrypt-opts-assertion"]),
+  {
+    files: ["src/hooks/use-action-mutation.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: restrictedImportPatterns(primitiveRestrictedImportPattern, floatingUiRestrictedImportPattern) },
+      ],
+    },
+  },
 ]

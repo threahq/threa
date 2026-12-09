@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import type { UpdateInvitationLinkInput, WorkspaceInvitation } from "@threahq/types"
 import { invitationsApi } from "@/api/invitations"
 import { Button } from "@/components/ui/button"
@@ -53,9 +53,10 @@ export function EditInviteLinkDialog({
   const generationRef = useRef(0)
   const openedInvitationRef = useRef<WorkspaceInvitation | null>(null)
 
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: ({ invitationId, patch }: { invitationId: string; patch: UpdateInvitationLinkInput }) =>
       invitationsApi.updateLink(workspaceId, invitationId, patch),
+    resultShownBy: "the caller's onSuccess refetches the invitations list",
   })
 
   useEffect(() => {

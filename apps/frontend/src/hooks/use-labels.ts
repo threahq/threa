@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { useLabelService } from "@/contexts"
 import { db, type CachedLabel, type CachedLabelAssignment, type CachedStream } from "@/db"
@@ -197,9 +198,9 @@ export function useCreateLabel(workspaceId: string) {
   const labelService = useLabelService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: CreateLabelInput) => labelService.create(workspaceId, input),
-    onSuccess: (label) => {
+    showResult: (label) => {
       void persistLabel(label)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },
@@ -210,10 +211,10 @@ export function useUpdateLabel(workspaceId: string) {
   const labelService = useLabelService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ labelId, input }: { labelId: string; input: UpdateLabelInput }) =>
       labelService.update(workspaceId, labelId, input),
-    onSuccess: (label) => {
+    showResult: (label) => {
       void persistLabel(label)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },
@@ -224,9 +225,9 @@ export function useDeleteLabel(workspaceId: string) {
   const labelService = useLabelService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (labelId: string) => labelService.delete(workspaceId, labelId),
-    onSuccess: (_res, labelId) => {
+    showResult: (_res, labelId) => {
       void removeLabel(workspaceId, labelId)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },
@@ -280,10 +281,10 @@ export function useAssignLabel(workspaceId: string) {
   const labelService = useLabelService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ labelId, resourceType, resourceId }: AssignLabelInput) =>
       labelService.assign(workspaceId, labelId, { resourceType, resourceId }),
-    onSuccess: (assignment) => {
+    showResult: (assignment) => {
       void persistAssignment(assignment)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },
@@ -298,14 +299,14 @@ export function useUnassignLabel(workspaceId: string) {
   const queryClient = useQueryClient()
   const currentUserId = useCurrentWorkspaceUserId(workspaceId)
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ labelId, resourceType, resourceId }: AssignLabelInput) =>
       labelService.unassign(workspaceId, labelId, { resourceType, resourceId }).then(() => ({
         labelId,
         resourceType,
         resourceId,
       })),
-    onSuccess: ({ labelId, resourceType, resourceId }) => {
+    showResult: ({ labelId, resourceType, resourceId }) => {
       if (currentUserId) void removeAssignment(workspaceId, resourceType, resourceId, labelId, currentUserId)
       queryClient.invalidateQueries({ queryKey: labelKeys.list(workspaceId) })
     },

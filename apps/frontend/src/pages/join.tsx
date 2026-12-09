@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Ban, Hourglass, Mail, RefreshCw, SearchX, UsersRound, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -102,9 +103,9 @@ export function JoinPage() {
       : []
   )
 
-  const claimMutation = useMutation({
+  const claimMutation = useActionMutation({
     mutationFn: (claimEmail: string) => invitationsApi.claimLink({ token: token!, email: claimEmail }),
-    onSuccess: (data) => {
+    showResult: (data) => {
       setSubmittedEmail(email.trim())
       if (data.alreadyMember) {
         setAlreadyMemberWorkspaceId(data.alreadyMember.workspaceId)

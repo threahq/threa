@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSavedSuggestionsService } from "@/contexts"
 import { persistSavedRows, savedKeys } from "./use-saved"
 import type { SavedSuggestionStatus, SavedSuggestionView } from "@threahq/types"
@@ -40,9 +41,9 @@ export function useSuggestedCount(workspaceId: string): number {
 export function useAcceptSuggestion(workspaceId: string) {
   const service = useSavedSuggestionsService()
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (suggestionId: string) => service.accept(workspaceId, suggestionId),
-    onSuccess: (res) => {
+    showResult: (res) => {
       // The accepted suggestion leaves the suggested pile; the new saved item
       // enters the Saved tab. Seed the saved cache so it shows without a round
       // trip, then invalidate both surfaces.
@@ -56,8 +57,9 @@ export function useAcceptSuggestion(workspaceId: string) {
 export function useDismissSuggestion(workspaceId: string) {
   const service = useSavedSuggestionsService()
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (suggestionId: string) => service.dismiss(workspaceId, suggestionId),
+    resultShownBy: "refetch: onSuccess invalidates the suggested list",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: savedSuggestionKeys.list(workspaceId, "suggested") })
     },

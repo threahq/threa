@@ -1,5 +1,6 @@
 import { useCallback } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSocket, useStreamService } from "@/contexts"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
 import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
@@ -163,9 +164,9 @@ export function useCreateStream(workspaceId: string) {
   const queryClient = useQueryClient()
   const syncEngine = useSyncEngine()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: CreateStreamInput) => streamService.create(workspaceId, data),
-    onSuccess: async (newStream) => {
+    showResult: async (newStream) => {
       const { ownMembers } = streamCapabilities(newStream)
       const membership: StreamMember = {
         streamId: newStream.id,
@@ -216,9 +217,9 @@ export function useUpdateStream(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (data: UpdateStreamInput) => streamService.update(workspaceId, streamId, data),
-    onSuccess: async (updatedStream) => {
+    showResult: async (updatedStream) => {
       queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
         old ? mergeStreamByRevision(old, updatedStream) : updatedStream
       )
@@ -256,10 +257,10 @@ export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { companionMode: CompanionMode; companionPersonaId?: string | null }) =>
       streamService.updateCompanionMode(workspaceId, streamId, input),
-    onSuccess: async (updatedStream) => {
+    showResult: async (updatedStream) => {
       queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
         old ? mergeStreamByRevision(old, updatedStream) : updatedStream
       )
@@ -300,10 +301,10 @@ export function useUpdateToolPolicy(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (allowedCategories: ToolPrivacyPolicy) =>
       streamService.updateToolPolicy(workspaceId, streamId, allowedCategories),
-    onSuccess: (allowedToolCategories) => {
+    showResult: (allowedToolCategories) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         return { ...old, allowedToolCategories }
@@ -316,9 +317,9 @@ export function useArchiveStream(workspaceId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => streamService.archive(workspaceId, streamId),
-    onSuccess: (_, streamId) => {
+    showResult: (_, streamId) => {
       queryClient.removeQueries({ queryKey: streamKeys.detail(workspaceId, streamId) })
       queryClient.removeQueries({ queryKey: streamKeys.bootstrap(workspaceId, streamId) })
 
@@ -351,7 +352,7 @@ export function useUnarchiveStream(workspaceId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ streamId, archivedAt }: { streamId: string; archivedAt: string }) => {
       const bootstrapArchivedAt = queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))
         ?.stream.archivedAt
@@ -359,7 +360,7 @@ export function useUnarchiveStream(workspaceId: string) {
         .unarchive(workspaceId, streamId)
         .then(() => ({ bootstrapArchivedAt, cachedArchivedAt: archivedAt }))
     },
-    onSuccess: async (observed, { streamId }) => {
+    showResult: async (observed, { streamId }) => {
       const key = streamKeys.bootstrap(workspaceId, streamId)
       queryClient.setQueryData<StreamBootstrap>(key, (old) =>
         old && old.stream.archivedAt === observed.bootstrapArchivedAt
@@ -383,10 +384,10 @@ export function useSetNotificationLevel(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (notificationLevel: NotificationLevel | null) =>
       streamService.setNotificationLevel(workspaceId, streamId, notificationLevel),
-    onSuccess: (membership) => {
+    showResult: (membership) => {
       queryClient.setQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId), (old) => {
         if (!old) return old
         return { ...old, membership }
@@ -409,9 +410,9 @@ export function useAddStreamMember(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memberId: string) => streamService.addMember(workspaceId, streamId, memberId),
-    onSuccess: (membership) => {
+    showResult: (membership) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { members?: StreamMember[] }
@@ -452,9 +453,9 @@ export function useJoinStream(workspaceId: string) {
   const streamService = useStreamService()
   const landJoinedMembership = useLandJoinedMembership(workspaceId)
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => streamService.join(workspaceId, streamId),
-    onSuccess: landJoinedMembership,
+    showResult: landJoinedMembership,
   })
 }
 
@@ -462,9 +463,9 @@ export function useRemoveStreamMember(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memberId: string) => streamService.removeMember(workspaceId, streamId, memberId),
-    onSuccess: (_, memberId) => {
+    showResult: (_, memberId) => {
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
         if (!old || typeof old !== "object") return old
         const bootstrap = old as { members?: StreamMember[] }

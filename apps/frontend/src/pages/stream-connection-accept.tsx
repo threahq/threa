@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   Ban,
   Building2,
@@ -288,9 +289,9 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
   const [visibility, setVisibility] = useState<Visibility>("private")
   // A rechecked workspace can drop out of the list; the picker then asks again rather than picking for the viewer.
   const workspace = workspaces.find((w) => w.id === workspaceId) ?? null
-  const accept = useMutation({
+  const accept = useActionMutation({
     mutationFn: (target: Workspace) => streamConnectionsApi.accept(target.id, { token, visibility }),
-    onSuccess: async (_, target) => {
+    showResult: async (_, target) => {
       // The accept is the answer; a refetch racing it could show the form or a dead link instead.
       await queryClient.cancelQueries({ queryKey: lookupKey(token) })
       queryClient.setQueryData<StreamConnectionLookupResponse>(lookupKey(token), {

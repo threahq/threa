@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSavedService } from "@/contexts"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { useBatchedValue } from "@/stores/apply-window"
@@ -249,9 +250,9 @@ export function useSaveMessage(workspaceId: string) {
   const savedService = useSavedService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: SaveMessageInput) => savedService.create(workspaceId, input),
-    onSuccess: (saved) => {
+    showResult: (saved) => {
       void persistSavedRows(workspaceId, [saved])
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "saved") })
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "done") })
@@ -264,10 +265,10 @@ export function useUpdateSaved(workspaceId: string) {
   const savedService = useSavedService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ savedId, input }: { savedId: string; input: UpdateSavedMessageInput }) =>
       savedService.update(workspaceId, savedId, input),
-    onSuccess: (saved) => {
+    showResult: (saved) => {
       void persistSavedRows(workspaceId, [saved])
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "saved") })
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "done") })
@@ -280,9 +281,9 @@ export function useDeleteSaved(workspaceId: string) {
   const savedService = useSavedService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (savedId: string) => savedService.delete(workspaceId, savedId),
-    onSuccess: (_res, savedId) => {
+    showResult: (_res, savedId) => {
       void removeSavedRow(savedId)
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "saved") })
       queryClient.invalidateQueries({ queryKey: savedKeys.list(workspaceId, "done") })

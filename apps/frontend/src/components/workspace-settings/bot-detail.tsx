@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { botsApi } from "@/api/bots"
 import type { BotTrait } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -53,40 +54,46 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
   const [editing, setEditing] = useState(false)
   const [archiveTarget, setArchiveTarget] = useState(false)
 
-  const updateMutation = useMutation({
+  const updateMutation = useActionMutation({
     mutationFn: (data: { name?: string; slug?: string; description?: string | null; traits?: BotTrait[] }) =>
       botsApi.update(workspaceId, botId, data),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries",
     onSuccess: () => {
       setEditing(false)
       invalidateBots()
     },
   })
 
-  const readsAsOwnerMutation = useMutation({
+  const readsAsOwnerMutation = useActionMutation({
     mutationFn: (readsAsOwner: boolean) => botsApi.update(workspaceId, botId, { readsAsOwner }),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries",
     onSuccess: invalidateBots,
   })
 
-  const archiveMutation = useMutation({
+  const archiveMutation = useActionMutation({
     mutationFn: () => botsApi.archive(workspaceId, botId),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries and returns to the list",
     onSuccess: () => {
       invalidateBots()
       onBack()
     },
   })
 
-  const restoreMutation = useMutation({
+  const restoreMutation = useActionMutation({
     mutationFn: () => botsApi.restore(workspaceId, botId),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries",
     onSuccess: invalidateBots,
   })
 
   const avatarInputRef = useRef<HTMLInputElement>(null)
-  const uploadAvatarMutation = useMutation({
+  const uploadAvatarMutation = useActionMutation({
     mutationFn: (file: File) => botsApi.uploadAvatar(workspaceId, botId, file),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries",
     onSuccess: invalidateBots,
   })
-  const removeAvatarMutation = useMutation({
+  const removeAvatarMutation = useActionMutation({
     mutationFn: () => botsApi.removeAvatar(workspaceId, botId),
+    resultShownBy: "refetch: onSuccess invalidates the bot queries",
     onSuccess: invalidateBots,
   })
 

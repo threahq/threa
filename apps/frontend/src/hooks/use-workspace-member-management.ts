@@ -1,4 +1,5 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import type { User, WorkspaceBootstrap, WorkspaceRoleSlug } from "@threahq/types"
 import { workspaceMembersApi } from "@/api/workspace-members"
 import { db } from "@/db"
@@ -18,7 +19,7 @@ function patchBootstrapUsers(queryClient: QueryClient, workspaceId: string, upda
 // window.
 export function useChangeWorkspaceMemberRole(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: async (params: { userId: string; roleSlug: WorkspaceRoleSlug }) => {
       await workspaceMembersApi.changeRole(workspaceId, params.userId, params.roleSlug)
       return params
@@ -50,7 +51,7 @@ export function useChangeWorkspaceMemberRole(workspaceId: string) {
 
 export function useRemoveWorkspaceMember(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: async (params: { userId: string }) => {
       await workspaceMembersApi.remove(workspaceId, params.userId)
       return params

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   useConversationService,
   useMessageService,
@@ -257,7 +258,7 @@ export function useCreateBoardPost(workspaceId: string) {
   const queryClient = useQueryClient()
   const streams = useWorkspaceStreams(workspaceId)
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: async ({ target, contentJson, attachmentIds, attachments }: CreateBoardPostInput) => {
       if (target.type === "newScratchpad") {
         const draftId = await createScratchpad(target.companionMode)
@@ -345,6 +346,7 @@ export function useCreateBoardPost(workspaceId: string) {
       }
       return conversationId
     },
+    resultShownBy: "mutationFn writes the optimistic board post to IndexedDB; onSuccess invalidates the board feed",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...conversationKeys.all, "workspaceList", workspaceId] })
     },
@@ -392,7 +394,7 @@ export interface ReplyToBoardPostInput {
 export function useReplyToBoardPost(workspaceId: string) {
   const { queueDraftMessage } = useQueueDraftMessage(workspaceId)
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: async ({
       conversation,
       openingMessageId,
@@ -448,6 +450,7 @@ export function useReplyToBoardPost(workspaceId: string) {
       })
       return { plan }
     },
+    resultShownBy: "mutationFn queues the reply as an optimistic event in IndexedDB",
   })
 }
 
@@ -784,10 +787,10 @@ export function useReassignConversationMessage(workspaceId: string, streamId: st
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ messageId, toConversationId }: { messageId: string; toConversationId: string }) =>
       conversationService.reassignMessage(workspaceId, toConversationId, messageId),
-    onSuccess: ({ conversation, previousConversation }) => {
+    showResult: ({ conversation, previousConversation }) => {
       const updatedById = new Map(
         [conversation, ...(previousConversation ? [previousConversation] : [])].map((c) => [c.id, c])
       )
@@ -825,10 +828,10 @@ export function useSettleConversationMessage(workspaceId: string, streamId: stri
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ messageId, conversationId }: { messageId: string; conversationId: string }) =>
       conversationService.settleMessage(workspaceId, conversationId, messageId),
-    onSuccess: ({ conversation, settlingMessageIds }) => {
+    showResult: ({ conversation, settlingMessageIds }) => {
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, {}),
         (old: ConversationWithStaleness[] | undefined) =>
@@ -864,7 +867,7 @@ export function useReassignMessagesToConversation(workspaceId: string, streamId:
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({
       messageIds,
       targetConversationId,
@@ -872,7 +875,7 @@ export function useReassignMessagesToConversation(workspaceId: string, streamId:
       messageIds: string[]
       targetConversationId?: string | null
     }) => conversationService.reassignMessages(workspaceId, { streamId, messageIds, targetConversationId }),
-    onSuccess: ({ conversation, sourceConversations }) => {
+    showResult: ({ conversation, sourceConversations }) => {
       const updatedById = new Map([conversation, ...sourceConversations].map((c) => [c.id, c]))
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, {}),
@@ -900,8 +903,9 @@ export function useReassignMessagesToConversation(workspaceId: string, streamId:
  */
 export function useProposeSplit(workspaceId: string) {
   const conversationService = useConversationService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (conversationId: string) => conversationService.proposeSplit(workspaceId, conversationId),
+    resultShownBy: "the caller renders the returned proposal for confirmation",
   })
 }
 
@@ -916,10 +920,10 @@ export function useApplySplit(workspaceId: string, streamId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ conversationId, groups }: { conversationId: string; groups: SplitGroupInput[] }) =>
       conversationService.applySplit(workspaceId, conversationId, groups),
-    onSuccess: ({ conversation, newConversations }) => {
+    showResult: ({ conversation, newConversations }) => {
       const updatedById = new Map([conversation, ...newConversations].map((c) => [c.id, c]))
       queryClient.setQueryData(
         conversationKeys.list(workspaceId, streamId, {}),
@@ -959,7 +963,7 @@ export function useUpdateConversation(workspaceId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({
       conversationId,
       topicSummary,
@@ -998,7 +1002,7 @@ export function useUpdateConversation(workspaceId: string) {
         queryClient.setQueryData(conversationKeys.boardPost(workspaceId, ctx.conversationId), ctx.prevQuery)
       toast.error("Couldn't update the conversation")
     },
-    onSuccess: ({ conversation }, { conversationId }) => {
+    showResult: ({ conversation }, { conversationId }) => {
       void mergeBoardConversation(workspaceId, conversationId, conversation)
       const boardPostKey = conversationKeys.boardPost(workspaceId, conversationId)
       if (queryClient.getQueryData(boardPostKey)) {
@@ -1038,7 +1042,7 @@ export function useBoardExclusions(workspaceId: string) {
  */
 export function useHideConversation(workspaceId: string) {
   const conversationService = useConversationService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (conversationId: string) => conversationService.hideConversation(workspaceId, conversationId),
     onMutate: async (conversationId: string) => {
       const prev = await db.boardHiddenConversations.get([workspaceId, conversationId])
@@ -1050,7 +1054,7 @@ export function useHideConversation(workspaceId: string) {
       else void deleteHidden(workspaceId, conversationId)
       toast.error("Couldn't hide from the board")
     },
-    onSuccess: ({ hiddenAt }, conversationId) => {
+    showResult: ({ hiddenAt }, conversationId) => {
       void putHidden(workspaceId, conversationId, Date.parse(hiddenAt))
     },
   })
@@ -1058,7 +1062,7 @@ export function useHideConversation(workspaceId: string) {
 
 export function useUnhideConversation(workspaceId: string) {
   const conversationService = useConversationService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (conversationId: string) => conversationService.unhideConversation(workspaceId, conversationId),
     onMutate: async (conversationId: string) => {
       const prev = await db.boardHiddenConversations.get([workspaceId, conversationId])
@@ -1074,7 +1078,7 @@ export function useUnhideConversation(workspaceId: string) {
 
 export function useMuteStream(workspaceId: string) {
   const conversationService = useConversationService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => conversationService.muteStream(workspaceId, streamId),
     onMutate: (streamId: string) => {
       void putMuted(workspaceId, streamId)
@@ -1089,7 +1093,7 @@ export function useMuteStream(workspaceId: string) {
 
 export function useUnmuteStream(workspaceId: string) {
   const conversationService = useConversationService()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (streamId: string) => conversationService.unmuteStream(workspaceId, streamId),
     onMutate: (streamId: string) => {
       void deleteMuted(workspaceId, streamId)
@@ -1114,9 +1118,10 @@ export function useSplitThread(workspaceId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: ({ conversationId, threadStreamId }: { conversationId: string; threadStreamId: string }) =>
       conversationService.splitThread(workspaceId, conversationId, threadStreamId),
+    resultShownBy: "refetch: onSuccess invalidates the board feed; conversation events converge the card",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [...conversationKeys.all, "workspaceList", workspaceId] })
     },

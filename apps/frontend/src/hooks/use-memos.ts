@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import {
   archiveMemo,
   deleteMemo,
@@ -53,27 +54,27 @@ function useMemoMutationSettled(workspaceId: string) {
 }
 
 export function useUpdateMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: ({ memoId, update }: { memoId: string; update: MemoUpdateRequest }) =>
       updateMemo(workspaceId, memoId, update),
-    onSuccess,
+    showResult,
   })
 }
 
 export function useArchiveMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: (memoId: string) => archiveMemo(workspaceId, memoId),
-    onSuccess,
+    showResult,
   })
 }
 
 export function useUnarchiveMemo(workspaceId: string) {
-  const onSuccess = useMemoMutationSettled(workspaceId)
-  return useMutation({
+  const showResult = useMemoMutationSettled(workspaceId)
+  return useActionMutation({
     mutationFn: (memoId: string) => unarchiveMemo(workspaceId, memoId),
-    onSuccess,
+    showResult,
   })
 }
 
@@ -84,9 +85,9 @@ export function useUnarchiveMemo(workspaceId: string) {
  */
 export function useDeleteMemo(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (memoId: string) => deleteMemo(workspaceId, memoId),
-    onSuccess: (_result, memoId) => {
+    showResult: (_result, memoId) => {
       queryClient.removeQueries({ queryKey: memoKeys.detail(workspaceId, memoId) })
       // Drop the deleted memo from cached search lists synchronously so the
       // explorer never re-selects a now-gone id off a stale list (a 404 refetch +

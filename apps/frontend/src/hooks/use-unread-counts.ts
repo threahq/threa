@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react"
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { toast } from "sonner"
 import { useWorkspaceService, useStreamService } from "@/contexts"
 import { workspaceKeys } from "./use-workspaces"
@@ -281,13 +282,13 @@ export function useUnreadActions(workspaceId: string) {
   const streamService = useStreamService()
   const workspaceService = useWorkspaceService()
 
-  const markAsReadMutation = useMutation({
+  const markAsReadMutation = useActionMutation({
     mutationFn: async ({ streamId, lastEventId }: { streamId: string; lastEventId: string; partial?: boolean }) => {
       const startedAt = Date.now()
       const response = await streamService.markAsRead(workspaceId, streamId, lastEventId)
       return { ...response, startedAt }
     },
-    onSuccess: async (
+    showResult: async (
       { membership, readState, lastReadOrdinal, readMessageIds, inboxHeld, startedAt },
       { streamId, lastEventId, partial }
     ) => {
@@ -450,13 +451,13 @@ export function useUnreadActions(workspaceId: string) {
     },
   })
 
-  const markUnreadMutation = useMutation({
+  const markUnreadMutation = useActionMutation({
     mutationFn: async ({ streamId, messageId }: { streamId: string; messageId: string }) => {
       const startedAt = Date.now()
       const result = await streamService.markUnread(workspaceId, streamId, messageId)
       return { ...result, startedAt }
     },
-    onSuccess: async ({ readState, startedAt }, { streamId }) => {
+    showResult: async ({ readState, startedAt }, { streamId }) => {
       if (!readState || !(await putReadStateIdbIfUntouchedSince(workspaceId, streamId, readState, startedAt))) return
       mergeReadStateIntoBootstrapCache(queryClient, workspaceId, streamId, readState)
       queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
@@ -466,13 +467,13 @@ export function useUnreadActions(workspaceId: string) {
     },
   })
 
-  const markAllAsReadMutation = useMutation({
+  const markAllAsReadMutation = useActionMutation({
     mutationFn: async () => {
       const startedAt = Date.now()
       const { updatedStreamIds, frontiers } = await workspaceService.markAllAsRead(workspaceId)
       return { updatedStreamIds, frontiers, startedAt }
     },
-    onSuccess: async ({ updatedStreamIds, frontiers, startedAt }) => {
+    showResult: async ({ updatedStreamIds, frontiers, startedAt }) => {
       await applyReadAdvance(
         queryClient,
         workspaceId,
@@ -484,7 +485,7 @@ export function useUnreadActions(workspaceId: string) {
     },
   })
 
-  const clearInboxMutation = useMutation({
+  const clearInboxMutation = useActionMutation({
     mutationFn: async ({ streamIds }: { streamIds: string[] }) => {
       const startedAt = Date.now()
       const response = await workspaceService.clearInbox(workspaceId, streamIds)
@@ -502,7 +503,7 @@ export function useUnreadActions(workspaceId: string) {
       commitCounterMutation(queryClient, workspaceId, (state) => applyInboxHeld(state, streamIds, false))
       return { previouslyHeldStreamIds }
     },
-    onSuccess: async ({ frontiers, startedAt }) => {
+    showResult: async ({ frontiers, startedAt }) => {
       // `frontiers` (not the response's `clearedStreamIds`) drives the read
       // advance: only the streams that actually had unread and got caught up
       // carry a counter/frontier effect. `clearedStreamIds` includes

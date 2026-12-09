@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { toast } from "sonner"
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import type { ShareFlavor, UnsharedReference, UnsharedReferencesResponse } from "@threahq/types"
 import { messagesApi } from "@/api/messages"
 
@@ -68,8 +69,9 @@ export function refreshUnsharedReferencesIf(
 
 export function useShareReferences(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (messageId: string) => messagesApi.shareReferences(workspaceId, messageId),
+    resultShownBy: "refetch: onSuccess invalidates the unshared references",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: unsharedReferenceKeys.list(workspaceId) }),
     onError: () => toast.error("Couldn't share"),
   })

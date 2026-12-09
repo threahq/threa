@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import type {
   PersonaAttachmentItem,
   PersonaConfigPatch,
@@ -198,12 +199,12 @@ export function useRevisions(workspaceId: string, personaId: string, options?: {
  */
 export function useRestoreRevision(workspaceId: string, personaId: string, kind: PersonaKind) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { revisionId: string; patch: PersonaConfigPatch; expectedUpdatedAt: string | null }) =>
       personasApi.restoreRevision(workspaceId, personaId, input.revisionId, {
         expectedUpdatedAt: input.expectedUpdatedAt,
       }),
-    onSuccess: (result, input) => {
+    showResult: (result, input) => {
       if (kind === "custom") {
         // A custom revision's `patch` is the full config snapshot; the server
         // re-commits it through the custom update path (a new revision).
@@ -230,9 +231,9 @@ export function useRestoreRevision(workspaceId: string, personaId: string, kind:
  */
 export function useSavePersonaDraft(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (patch: PersonaConfigPatch) => personasApi.putDraft(workspaceId, personaId, patch),
-    onSuccess: (draft) => {
+    showResult: (draft) => {
       queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
         old ? { ...old, draft } : old
       )
@@ -248,10 +249,10 @@ export function useSavePersonaDraft(workspaceId: string, personaId: string) {
  */
 export function useUpdatePersonaOverride(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { patch: PersonaConfigPatch; expectedUpdatedAt: string | null }) =>
       personasApi.putOverride(workspaceId, personaId, input),
-    onSuccess: (result, input) => {
+    showResult: (result, input) => {
       applyCommittedOverride(queryClient, workspaceId, personaId, {
         patch: input.patch,
         updatedAt: result.updatedAt,
@@ -270,9 +271,9 @@ export function useUpdatePersonaOverride(workspaceId: string, personaId: string)
  */
 export function useCreateTestStream(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => personasApi.createTestStream(workspaceId, personaId),
-    onSuccess: ({ streamId }) => {
+    showResult: ({ streamId }) => {
       queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
         old
           ? {
@@ -290,9 +291,9 @@ export function useCreateTestStream(workspaceId: string, personaId: string) {
 /** Discard the caller's draft (archives the bound test stream server-side). */
 export function useDiscardPersonaDraft(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => personasApi.deleteDraft(workspaceId, personaId),
-    onSuccess: () => {
+    showResult: () => {
       queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
         old ? { ...old, draft: null } : old
       )
@@ -314,10 +315,10 @@ export function useDiscardPersonaDraft(workspaceId: string, personaId: string) {
  */
 export function useForkPersona(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { sourcePersonaId: string | null; name: string; scope?: "workspace" | "personal" }) =>
       personasApi.fork(workspaceId, input),
-    onSuccess: (persona, input) => {
+    showResult: (persona, input) => {
       if (input.scope === "personal") {
         upsertWorkspacePersonaCache(workspaceId, cachedPersonaFromListItem(persona, workspaceId))
         upsertBootstrapPersona(queryClient, workspaceId, persona)
@@ -336,10 +337,10 @@ export function useForkPersona(workspaceId: string) {
  */
 export function useUpdatePersonaCustom(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (input: { config: PersonaCustomConfig; expectedUpdatedAt: string | null }) =>
       personasApi.updateCustom(workspaceId, personaId, input),
-    onSuccess: (result, input) => {
+    showResult: (result, input) => {
       applyCommittedCustom(queryClient, workspaceId, personaId, {
         config: input.config,
         updatedAt: result.updatedAt,
@@ -352,9 +353,9 @@ export function useUpdatePersonaCustom(workspaceId: string, personaId: string) {
 /** Archive a custom persona: drop it from the active roster and move it to the archived list (Unarchive-able). */
 export function useArchivePersona(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (personaId: string) => personasApi.archive(workspaceId, personaId),
-    onSuccess: (persona) => {
+    showResult: (persona) => {
       removeFromList(queryClient, personaKeys.list(workspaceId), persona.id)
       upsertIntoList(queryClient, personaKeys.archived(workspaceId), persona)
       // Flip the owner's store row now — pickers and "My personas" read the
@@ -375,9 +376,9 @@ export function useArchivePersona(workspaceId: string) {
  *  the durable reconcile. */
 export function useUnarchivePersona(workspaceId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (personaId: string) => personasApi.unarchive(workspaceId, personaId),
-    onSuccess: (persona) => {
+    showResult: (persona) => {
       removeFromList(queryClient, personaKeys.archived(workspaceId), persona.id)
       if (persona.kind === "personal") {
         upsertWorkspacePersonaCache(workspaceId, cachedPersonaFromListItem(persona, workspaceId))
@@ -405,18 +406,18 @@ export function useArchivedPersonas(workspaceId: string) {
 /** Upload a custom persona's avatar image; the list row and config resolved avatar adopt it. */
 export function useUploadPersonaAvatar(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (file: File) => personasApi.uploadAvatar(workspaceId, personaId, file),
-    onSuccess: ({ persona, updatedAt }) => applyCustomAvatar(queryClient, workspaceId, personaId, persona, updatedAt),
+    showResult: ({ persona, updatedAt }) => applyCustomAvatar(queryClient, workspaceId, personaId, persona, updatedAt),
   })
 }
 
 /** Remove a custom persona's avatar image (falls back to emoji/initials). */
 export function useRemovePersonaAvatar(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => personasApi.removeAvatar(workspaceId, personaId),
-    onSuccess: ({ persona, updatedAt }) => applyCustomAvatar(queryClient, workspaceId, personaId, persona, updatedAt),
+    showResult: ({ persona, updatedAt }) => applyCustomAvatar(queryClient, workspaceId, personaId, persona, updatedAt),
   })
 }
 
@@ -448,9 +449,9 @@ function appendPersonaAttachment(
  */
 export function useBindPersonaAttachment(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (attachmentId: string) => personasApi.bindAttachment(workspaceId, personaId, attachmentId),
-    onSuccess: (attachment) => appendPersonaAttachment(queryClient, workspaceId, personaId, attachment),
+    showResult: (attachment) => appendPersonaAttachment(queryClient, workspaceId, personaId, attachment),
   })
 }
 
@@ -464,19 +465,19 @@ export function useBindPersonaAttachment(workspaceId: string, personaId: string)
  */
 export function useAttachPersonaAttachmentFromExisting(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (sourceAttachmentId: string) =>
       personasApi.attachFromExisting(workspaceId, personaId, sourceAttachmentId),
-    onSuccess: (attachment) => appendPersonaAttachment(queryClient, workspaceId, personaId, attachment),
+    showResult: (attachment) => appendPersonaAttachment(queryClient, workspaceId, personaId, attachment),
   })
 }
 
 /** Remove a persona context attachment; the row drops from the config cache (the signal, INV-63). */
 export function useDeletePersonaAttachment(workspaceId: string, personaId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useActionMutation({
     mutationFn: (attachmentId: string) => personasApi.deleteAttachment(workspaceId, personaId, attachmentId),
-    onSuccess: (_result, attachmentId) => {
+    showResult: (_result, attachmentId) => {
       queryClient.setQueryData<PersonaConfigResponse>(personaKeys.config(workspaceId, personaId), (old) =>
         old ? { ...old, attachments: old.attachments.filter((a) => a.id !== attachmentId) } : old
       )

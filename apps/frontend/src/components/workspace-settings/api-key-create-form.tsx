@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react"
-import { useMutation } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -102,9 +102,9 @@ export function useApiKeyCreateForm<TCreated extends { key: { name: string }; va
   onCreated: (created: TCreated) => void
 }) {
   const [draft, setDraft] = useState<ApiKeyDraft | null>(null)
-  const mutation = useMutation({
+  const mutation = useActionMutation({
     mutationFn: create,
-    onSuccess: (created) => {
+    showResult: (created) => {
       setDraft(null)
       onCreated(created)
     },

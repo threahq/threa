@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, type ReactNode } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { Input } from "@/components/ui/input"
 import {
   SETTING_CONTROL_HEIGHT,
@@ -299,14 +300,16 @@ export function StreamBotsSection({
     [allBots, grantedBotIdSet]
   )
 
-  const grantMutation = useMutation({
+  const grantMutation = useActionMutation({
     mutationFn: (botId: string) => botsApi.grantStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream's bots",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: streamBotsQueryKey }),
     onError: () => toast.error("Failed to add bot"),
   })
 
-  const revokeMutation = useMutation({
+  const revokeMutation = useActionMutation({
     mutationFn: (botId: string) => botsApi.revokeStreamAccess(workspaceId, botId, streamId),
+    resultShownBy: "refetch: onSuccess invalidates the stream's bots",
     onSuccess: () => queryClient.invalidateQueries({ queryKey: streamBotsQueryKey }),
     onError: () => toast.error("Failed to remove bot"),
   })

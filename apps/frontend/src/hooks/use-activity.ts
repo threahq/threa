@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useActivityService } from "@/contexts"
 import { workspaceKeys } from "./use-workspaces"
 import { db } from "@/db"
@@ -47,7 +48,7 @@ export function useMarkActivityRead(workspaceId: string) {
   const activityService = useActivityService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: (activityId: string) => activityService.markAsRead(workspaceId, activityId),
     onMutate: async (activityId: string) => {
       await queryClient.cancelQueries({ queryKey: activityKeys.list(workspaceId) })
@@ -102,9 +103,9 @@ export function useMarkAllActivityRead(workspaceId: string) {
   const activityService = useActivityService()
   const queryClient = useQueryClient()
 
-  return useMutation({
+  return useActionMutation({
     mutationFn: () => activityService.markAllAsRead(workspaceId),
-    onSuccess: () => {
+    showResult: () => {
       queryClient.invalidateQueries({ queryKey: activityKeys.list(workspaceId) })
 
       // Mark-all clears the held set; the derived counts follow to zero.
