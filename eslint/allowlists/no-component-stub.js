@@ -1,5 +1,5 @@
 export const componentStubAllowlist = {
-  "apps/frontend/src/components/conversations/conversation-panel.test.tsx": 6,
+  "apps/frontend/src/components/conversations/conversation-panel.test.tsx": 3,
   "apps/frontend/src/components/in-app-link/app-link.test.tsx": 3,
   "apps/frontend/src/components/layout/sidebar/scratchpad-item.test.tsx": 2,
   "apps/frontend/src/components/settings/notifications-settings.test.tsx": 1,

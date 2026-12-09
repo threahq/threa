@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ComponentProps, type ReactElement } from "react"
 import { __resetConversationMessageSnapshots } from "@/stores/conversation-messages-store"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, render, screen, waitFor, fireEvent } from "@testing-library/react"
@@ -240,6 +240,10 @@ function rowCenterScrollTop(index: number, { rowHeight = 400, viewportHeight = 3
   return index * rowHeight + rowHeight / 2 - viewportHeight / 2
 }
 
+let renderComposer: (
+  props: ComponentProps<typeof boardReplyComposerModule.BoardReplyComposer>
+) => ReactElement = () => <></>
+
 const slotClaim: { mounts: number; setHeld: (held: boolean) => void } = { mounts: 0, setHeld: () => {} }
 
 function SlotClaimant() {
@@ -425,9 +429,8 @@ beforeEach(async () => {
   // Default composer stub: the real form (desktop always-open since the
   // thread-semantics ruling) pulls auth/mention providers this harness doesn't
   // mount. Tests that inspect composer props install their own spy.
-  vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation(() => (
-    <button type="button">Write a reply…</button>
-  ))
+  renderComposer = () => <button type="button">Write a reply…</button>
+  vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => renderComposer(props))
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
@@ -523,10 +526,10 @@ describe("ConversationPanel", () => {
 
   it("should give the reply composer the thread when a thread-anchored conversation has no replies yet", async () => {
     let lastActiveStreamId: string | null | undefined
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       lastActiveStreamId = props.lastActiveStreamId
       return <></>
-    })
+    }
     const post = makePost()
     post.conversation = { ...post.conversation, streamId: "stream_thread", messageIds: ["msg_1"] }
     post.openingMessage = makeMessage({ id: "msg_1", streamId: "stream_1" })
@@ -540,7 +543,7 @@ describe("ConversationPanel", () => {
 
   it("should keep the reply composer mounted when a mobile composer takes the floating slot", async () => {
     slotClaim.mounts = 0
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation(() => <SlotClaimant />)
+    renderComposer = () => <SlotClaimant />
     mountPanel({ cached: asCached(makePost()) })
     await screen.findByText("Opening message body.")
 
@@ -559,10 +562,10 @@ describe("ConversationPanel", () => {
     // open the form for the stash restore to have a consumer.
     await seedStashRow("draft_owned", boardReplyDraftKey(CONVERSATION_ID))
     let captured: number | undefined
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       captured = props.openReplySignal
       return <></>
-    })
+    }
     mountPanel({ cached: asCached(makePost()), stashParam: "draft_owned" })
     await screen.findByText("Opening message body.")
     await waitFor(() => expect(captured).toBe(1))
@@ -999,10 +1002,10 @@ describe("ConversationPanel event rows", () => {
     const socket = { on: () => socket, off: () => socket, emit: () => socket } as unknown as Socket
     vi.spyOn(contextsModule, "useSocket").mockReturnValue(socket)
     let openReplySignal: number | undefined
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       openReplySignal = props.openReplySignal
       return <div data-testid="panel-composer" />
-    })
+    }
     await db.events.bulkPut([
       cachedStreamEvent("agent_session:started", 30, {
         sessionId: "sess_run",
@@ -1250,7 +1253,7 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
   /** Captures the docked composer's gating props without mounting the editor. */
   function captureComposer() {
     const captured: { disabled?: boolean; disabledReason?: string } = {}
-    vi.spyOn(boardReplyComposerModule, "BoardReplyComposer").mockImplementation((props) => {
+    renderComposer = (props) => {
       captured.disabled = props.disabled
       captured.disabledReason = props.disabledReason
       return props.disabled && props.disabledReason ? (
@@ -1258,7 +1261,7 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
       ) : (
         <div data-testid="composer-form" />
       )
-    })
+    }
     return captured
   }
 
