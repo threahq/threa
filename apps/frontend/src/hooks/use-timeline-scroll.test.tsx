@@ -619,7 +619,7 @@ describe("useTimelineScroll — observer and viewport pins", () => {
     return { el, content }
   }
 
-  it("should hold a content-resize pin during the gesture grace window and pin once it elapses while still following", () => {
+  it("should hold a content-resize pin until the gesture grace window elapses when still following", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     const userInteractedAtRef = { current: 0 }
     const { el, content } = mountFollowingWithObserver(userInteractedAtRef)
@@ -633,7 +633,7 @@ describe("useTimelineScroll — observer and viewport pins", () => {
     expect({ duringGrace, afterGrace: el.scrollTop }).toEqual({ duringGrace: 3000, afterGrace: 5000 })
   })
 
-  it("should pin synchronously on a visualViewport resize while following", () => {
+  it("should pin synchronously when the visualViewport resizes while following", () => {
     const visualViewport = new EventTarget()
     vi.stubGlobal("visualViewport", visualViewport)
     const { el } = mountFollowingWithObserver()
