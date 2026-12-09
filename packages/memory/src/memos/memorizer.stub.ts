@@ -1,3 +1,4 @@
+import { assertNoHeldConnection } from "@threahq/backend-common"
 import { KnowledgeTypes } from "@threahq/types"
 import type { ConversationMemorizer, MemoSet, MemorizerContext } from "./memorizer"
 
@@ -9,6 +10,7 @@ const STUB_TITLE_MAX_CHARS = 80
  */
 export class StubMemorizer implements ConversationMemorizer {
   async memorizeConversation(_formattedMessages: string, context: MemorizerContext): Promise<MemoSet> {
+    assertNoHeldConnection("stub:memorizer.memorizeConversation")
     const messages = (Array.isArray(context.content) ? context.content : [context.content]).toSorted(
       (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
     )
@@ -33,6 +35,7 @@ export class StubMemorizer implements ConversationMemorizer {
   }
 
   async reviseMemo(): Promise<MemoSet> {
+    assertNoHeldConnection("stub:memorizer.reviseMemo")
     return { memos: [], retiresMemoIds: [] }
   }
 }

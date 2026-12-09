@@ -10,6 +10,7 @@
  */
 
 import { APICallError, NoObjectGeneratedError } from "ai"
+import { assertNoHeldConnection } from "@threahq/backend-common"
 import { createWebSearchEngines } from "@threahq/agent-runtime"
 import type {
   EvalSuite,
@@ -112,6 +113,7 @@ export function createEvalAI(): AI {
     openrouter: { apiKey },
     anthropic: anthropicApiKey ? { apiKey: anthropicApiKey } : undefined,
     subq: subqApiKey ? { apiKey: subqApiKey } : undefined,
+    beforeCall: (functionId) => assertNoHeldConnection(`ai:${functionId}`),
   })
 }
 

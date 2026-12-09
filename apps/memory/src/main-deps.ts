@@ -13,7 +13,7 @@ import {
   type ConfigResolver,
   type ModelKind,
 } from "@threahq/agent-runtime"
-import { logger } from "@threahq/backend-common"
+import { assertNoHeldConnection, logger } from "@threahq/backend-common"
 import {
   createBoundaryExtractor,
   createMemoService,
@@ -104,6 +104,7 @@ function createProviderAI(config: ProviderConfig, pool: Pool): AI {
       config.dailyBudgetMicroUsd === null
         ? undefined
         : new DailyBudgetGate({ pool, budgetMicroUsd: config.dailyBudgetMicroUsd }),
+    beforeCall: (functionId) => assertNoHeldConnection(`ai:${functionId}`),
   })
 }
 

@@ -21,6 +21,7 @@ import {
   PostHogAnalyticsReporter,
   DisabledAnalyticsReporter,
   attachPostHogLogShipping,
+  assertNoHeldConnection,
   QueryCounter,
   type AnalyticsReporter,
   type OnDLQHook,
@@ -425,6 +426,7 @@ export async function startServer(): Promise<ServerInstance> {
     // here is what keeps enclave AI calls out of PostHog.
     costRecorder: new AnalyticsCostRecorder(costService, analyticsReporter, modelRegistry),
     spendGate,
+    beforeCall: (functionId) => assertNoHeldConnection(`ai:${functionId}`, analyticsReporter),
     accessLogSink: createAiAccessLogSink(accessLogService),
   })
   const configResolver = createStaticConfigResolver()

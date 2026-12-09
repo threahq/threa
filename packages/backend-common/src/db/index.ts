@@ -2,6 +2,7 @@ import { Pool, PoolClient, PoolConfig, QueryConfig, QueryResult, QueryResultRow 
 import { sql } from "squid/pg"
 import { ulid } from "ulid"
 import { logger } from "../logger"
+import { holdingConnection } from "./connection-hold"
 
 export { sql }
 
@@ -239,7 +240,7 @@ export async function withTransaction<T>(
     try {
       await client.query(begin)
       if (setLockTimeout) await client.query(setLockTimeout)
-      const result = await callback(client)
+      const result = await holdingConnection(() => callback(client))
       await client.query("COMMIT")
       return result
     } catch (error) {
@@ -292,7 +293,7 @@ export async function withClient<T>(pool: Pool, callback: (client: PoolClient) =
     const client = await pool.connect()
     let released = false
     try {
-      return await callback(client)
+      return await holdingConnection(() => callback(client))
     } catch (error) {
       lastError = error
 

@@ -55,6 +55,49 @@ describe("spend admission", () => {
     )
   }
 
+  function callEveryMethod(ai: ReturnType<typeof createAI>) {
+    const context = { workspaceId: "ws_123", userId: "usr_1" }
+    const messages = [{ role: "user" as const, content: "test" }]
+
+    return [
+      ai.generateText({ model: "openrouter:openai/gpt-5.6-luna", messages, context, telemetry: { functionId: "a" } }),
+      ai.generateObject({
+        model: "openrouter:openai/gpt-5.6-luna",
+        schema: z.object({ answer: z.string() }),
+        messages,
+        context,
+        telemetry: { functionId: "b" },
+      }),
+      ai.generateTextWithTools({
+        model: ai.getLanguageModel("openrouter:openai/gpt-5.6-luna"),
+        modelString: "openrouter:openai/gpt-5.6-luna",
+        messages,
+        tools: {},
+        context,
+        telemetry: { functionId: "c" },
+      }),
+      ai.embed({
+        model: "openrouter:openai/text-embedding-3-small",
+        value: "x",
+        context,
+        telemetry: { functionId: "d" },
+      }),
+      ai.embedMany({
+        model: "openrouter:openai/text-embedding-3-small",
+        values: ["x"],
+        context,
+        telemetry: { functionId: "e" },
+      }),
+      ai.generateDecisions({
+        model: "openrouter:typesafe/jev-1.13",
+        state: {},
+        questions: { q: { type: "noul", instructions: "?" } },
+        context,
+        telemetry: { functionId: "f" },
+      }),
+    ]
+  }
+
   it("should deny every method before the provider is called when the gate denies", async () => {
     const fetchSpy = spyOnProvider()
     try {
@@ -63,46 +106,7 @@ describe("spend admission", () => {
         reason: "workspace_limit" as const,
       }))
       const ai = createAI({ openrouter: { apiKey: "test-key" }, spendGate: { admit } })
-      const context = { workspaceId: "ws_123", userId: "usr_1" }
-      const messages = [{ role: "user" as const, content: "test" }]
-
-      const calls = [
-        ai.generateText({ model: "openrouter:openai/gpt-5.6-luna", messages, context, telemetry: { functionId: "a" } }),
-        ai.generateObject({
-          model: "openrouter:openai/gpt-5.6-luna",
-          schema: z.object({ answer: z.string() }),
-          messages,
-          context,
-          telemetry: { functionId: "b" },
-        }),
-        ai.generateTextWithTools({
-          model: ai.getLanguageModel("openrouter:openai/gpt-5.6-luna"),
-          modelString: "openrouter:openai/gpt-5.6-luna",
-          messages,
-          tools: {},
-          context,
-          telemetry: { functionId: "c" },
-        }),
-        ai.embed({
-          model: "openrouter:openai/text-embedding-3-small",
-          value: "x",
-          context,
-          telemetry: { functionId: "d" },
-        }),
-        ai.embedMany({
-          model: "openrouter:openai/text-embedding-3-small",
-          values: ["x"],
-          context,
-          telemetry: { functionId: "e" },
-        }),
-        ai.generateDecisions({
-          model: "openrouter:typesafe/jev-1.13",
-          state: {},
-          questions: { q: { type: "noul", instructions: "?" } },
-          context,
-          telemetry: { functionId: "f" },
-        }),
-      ]
+      const calls = callEveryMethod(ai)
       const results = await Promise.allSettled(calls)
 
       expect(results.map((r) => (r.status === "rejected" ? r.reason : r))).toEqual(
@@ -111,6 +115,29 @@ describe("spend admission", () => {
       expect(admit.mock.calls.map(([request]) => request)).toEqual(
         ["a", "b", "c", "d", "e", "f"].map((functionId) => ({ workspaceId: "ws_123", userId: "usr_1", functionId }))
       )
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("should refuse every method before the gate and the provider when beforeCall throws", async () => {
+    const fetchSpy = spyOnProvider()
+    try {
+      const admit = mock(async (_request: SpendAdmissionRequest) => ({ allowed: true as const }))
+      const refusal = new Error("held connection")
+      const beforeCall = mock((_functionId: string) => {
+        throw refusal
+      })
+      const ai = createAI({ openrouter: { apiKey: "test-key" }, spendGate: { admit }, beforeCall })
+
+      const results = await Promise.allSettled(callEveryMethod(ai))
+
+      expect(results.map((r) => (r.status === "rejected" ? r.reason : r))).toEqual(
+        ["a", "b", "c", "d", "e", "f"].map(() => refusal)
+      )
+      expect(beforeCall.mock.calls.map(([functionId]) => functionId)).toEqual(["a", "b", "c", "d", "e", "f"])
+      expect(admit).not.toHaveBeenCalled()
       expect(fetchSpy).not.toHaveBeenCalled()
     } finally {
       fetchSpy.mockRestore()

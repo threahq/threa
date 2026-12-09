@@ -1,5 +1,5 @@
 import type { BoundaryExtractor, ExtractionContext, ExtractionResult, SplitContext, SplitProposal } from "./types"
-import { logger } from "@threahq/backend-common"
+import { assertNoHeldConnection, logger } from "@threahq/backend-common"
 import { StreamTypes } from "@threahq/types"
 
 /**
@@ -12,6 +12,7 @@ import { StreamTypes } from "@threahq/types"
  */
 export class StubBoundaryExtractor implements BoundaryExtractor {
   async extract(context: ExtractionContext): Promise<ExtractionResult> {
+    assertNoHeldConnection("stub:boundary-extraction.extract")
     logger.debug({ messageId: context.newMessage.id }, "Using stub boundary extractor")
 
     if (context.streamType === StreamTypes.THREAD) {
@@ -37,6 +38,7 @@ export class StubBoundaryExtractor implements BoundaryExtractor {
    * judgement — just enough structure for the propose/apply flow to be tested.
    */
   async splitConversation(context: SplitContext): Promise<SplitProposal> {
+    assertNoHeldConnection("stub:boundary-extraction.splitConversation")
     logger.debug({ conversationId: context.conversationId }, "Using stub boundary extractor for split")
     const ids = context.messages.map((m) => m.id)
     if (ids.length < 4) {

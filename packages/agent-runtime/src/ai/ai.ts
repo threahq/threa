@@ -97,6 +97,7 @@ export interface AIConfig {
   costRecorder?: CostRecorder
   /** When provided, every call is admitted or denied before it reaches the provider */
   spendGate?: SpendGate
+  beforeCall?: (functionId: string) => void
   /** When provided, a `disclose` access-log row is emitted for each AI call (design §7.3) */
   accessLogSink?: AccessLogSink
 }
@@ -921,6 +922,7 @@ export function createAI(config: AIConfig): AI {
 
   /** Denies before the provider sees the request. */
   async function admit(context: CostContext, functionId: string): Promise<void> {
+    config.beforeCall?.(functionId)
     if (!config.spendGate) return
     const request = { workspaceId: context.workspaceId, userId: context.userId, functionId }
     const decision = await config.spendGate.admit(request)

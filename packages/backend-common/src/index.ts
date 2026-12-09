@@ -42,6 +42,7 @@ export { sql, createDatabasePool, createDatabasePools, withTransaction, withClie
 export type { Querier, DatabasePools, TransactionOptions } from "./db/index"
 export { composeSql } from "./db/compose"
 export { advisoryLockKey, advisoryXactLock, advisoryXactLockKeys, type AdvisoryLockKey } from "./db/advisory-lock"
+export { assertNoHeldConnection, HeldConnectionError } from "./db/connection-hold"
 export { createMigrator, runMigrations, PLATFORM_MIGRATIONS_DIR } from "./db/migrations"
 
 export { HttpError, isUniqueViolation, safeErrorCode } from "./errors"
