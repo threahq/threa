@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test"
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import * as boxFiles from "./box-files"
 import { DockerSandboxRunner } from "./docker-runner"
 
@@ -29,20 +29,19 @@ interface DockerCall {
 describe("DockerSandboxRunner", () => {
   let root: string
   let log: string
-  let savedEnv: { PATH?: string; TMPDIR?: string; FAKE_DOCKER_LOG?: string }
+  let savedEnv: { PATH?: string; FAKE_DOCKER_LOG?: string }
+  const hostDirs: string[] = []
   const hostUid = String(process.getuid!())
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "docker-runner-test-"))
     const bin = join(root, "bin")
     mkdirSync(bin)
-    mkdirSync(join(root, "tmp"))
     writeFileSync(join(bin, "docker"), FAKE_DOCKER)
     chmodSync(join(bin, "docker"), 0o755)
     log = join(root, "docker.log")
-    savedEnv = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, FAKE_DOCKER_LOG: process.env.FAKE_DOCKER_LOG }
+    savedEnv = { PATH: process.env.PATH, FAKE_DOCKER_LOG: process.env.FAKE_DOCKER_LOG }
     process.env.PATH = `${bin}:${process.env.PATH}`
-    process.env.TMPDIR = join(root, "tmp")
     process.env.FAKE_DOCKER_LOG = log
     spyOn(boxFiles, "buildBoxFiles").mockResolvedValue({
       broker: new TextEncoder().encode("broker"),
@@ -59,6 +58,7 @@ describe("DockerSandboxRunner", () => {
       else process.env[key] = value
     }
     rmSync(root, { recursive: true, force: true })
+    for (const dir of hostDirs) rmSync(dir, { recursive: true, force: true })
   })
 
   function calls(): DockerCall[] {
@@ -69,6 +69,15 @@ describe("DockerSandboxRunner", () => {
         const [envToken, ...args] = line.split(FIELD)
         return { envToken: envToken!, args }
       })
+  }
+
+  function mountedApiDir(): string | undefined {
+    const dir = calls()
+      .flatMap((call) => call.args)
+      .map((arg) => /^(.+\/api):[^:]+:ro$/.exec(arg)?.[1])
+      .find((match) => match !== undefined)
+    if (dir) hostDirs.push(dirname(dir))
+    return dir
   }
 
   function describeExec(call: DockerCall): string {
@@ -89,10 +98,7 @@ describe("DockerSandboxRunner", () => {
     const apiPort = 40000 + Math.floor(Math.random() * 20000)
     const runner = new DockerSandboxRunner({ apiPort })
     const box = await runner.create({ internet: false, workspaceId: "ws_1", streamId: "stream_1" })
-    const apiMount = calls()
-      .flatMap((call) => call.args)
-      .map((arg) => /^(.+\/api):[^:]+:ro$/.exec(arg)?.[1])
-      .find((dir) => dir !== undefined)
+    const apiMount = mountedApiDir()
     writeFileSync(log, "")
 
     const result = await runner.exec(box, "echo hi", {
@@ -106,7 +112,7 @@ describe("DockerSandboxRunner", () => {
     expect({
       box,
       stdout: result.stdout,
-      apiMount,
+      apiMount: apiMount && basename(dirname(apiMount)),
       apiDirMode: (statSync(apiMount!).mode & 0o777).toString(8),
       before: sequence.slice(0, 2),
       broker: sequence[2],
@@ -117,7 +123,7 @@ describe("DockerSandboxRunner", () => {
     }).toEqual({
       box: "box_1",
       stdout: "out\n",
-      apiMount: join(root, "tmp", `threa-sandbox-${hostUid}-${apiPort}`, "api"),
+      apiMount: `threa-sandbox-${hostUid}-${apiPort}`,
       apiDirMode: "700",
       before: ["sandbox:kill", `${hostUid}:kill`],
       broker: `${hostUid}:broker`,
@@ -131,6 +137,7 @@ describe("DockerSandboxRunner", () => {
   test("should run one command at a time per box when two execs are sent at once", async () => {
     const runner = new DockerSandboxRunner({ apiPort: 40000 + Math.floor(Math.random() * 20000) })
     const box = await runner.create({ internet: true, workspaceId: "ws_1", streamId: "stream_1" })
+    mountedApiDir()
     writeFileSync(log, "")
 
     await Promise.all([
