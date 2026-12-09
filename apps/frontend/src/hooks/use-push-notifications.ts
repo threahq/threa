@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { DEVICE_KEY_LENGTH } from "@threahq/types"
 import { ApiError, api } from "@/api/client"
 import { useAccountScopeOptional } from "@/auth/account-scope"
@@ -346,6 +347,7 @@ export function usePushNotifications(workspaceId: string | undefined): UsePushNo
       localStorage.setItem(pushOptOutKey(workspaceId, accountId), "1")
     } catch (err) {
       console.error("[Push] Failed to unsubscribe:", err)
+      toast.error("Failed to turn off push notifications")
     }
   }, [workspaceId, accountId])
 
