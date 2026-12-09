@@ -14,10 +14,6 @@ export function generateDraftId(): string {
   return `draft_${timestamp}${random}`
 }
 
-export function isDraftId(id: string): boolean {
-  return id.startsWith("draft_")
-}
-
 export function useDraftScratchpads(workspaceId: string) {
   const scratchpads = useDraftScratchpadsFromStore(workspaceId)
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useLocation, useMatch, useNavigate, useNavigationType } from "react-router-dom"
-import { isDraftId } from "@/hooks/use-coordinated-stream-queries"
+import { isServerStreamId } from "@/lib/stream-ids"
 import { launchAncestors } from "@/lib/launch-ancestors"
 import { isJournaledPath } from "@/lib/navigation-journal"
 import { useWorkspaceStreams, useWorkspaceStreamsLoaded } from "@/stores/workspace-store"
@@ -28,7 +28,7 @@ export function useRebuildLaunchAncestors(workspaceId: string | undefined): void
   const launchKey = useRef<string | null>(null)
 
   const pageRowCached =
-    pageStreamId === undefined || isDraftId(pageStreamId) || streams.some((s) => s.id === pageStreamId)
+    pageStreamId === undefined || !isServerStreamId(pageStreamId) || streams.some((s) => s.id === pageStreamId)
 
   useEffect(() => {
     if (launchHandled || !workspaceId) return

@@ -10,13 +10,10 @@ import {
 } from "@/lib/query-load-state"
 import { STREAM_BOOTSTRAP_QUERY_OPTIONS } from "@/lib/stream-bootstrap-query"
 import { joinRoomBestEffort } from "@/lib/socket-room"
+import { isServerStreamId } from "@/lib/stream-ids"
 import { applyStreamBootstrap, toCachedStreamBootstrap, type CachedStreamBootstrap } from "@/sync/stream-sync"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { streamKeys } from "./use-streams"
-
-export function isDraftId(id: string): boolean {
-  return id.startsWith("draft_") || id.startsWith("draft:")
-}
 
 async function queryFnWithoutSocket() {
   throw new Error("Socket not available for stream subscription")
@@ -38,7 +35,7 @@ export function useCoordinatedStreamQueries(workspaceId: string, streamIds: stri
   const queryClient = useQueryClient()
   const syncEngine = useOptionalSyncEngine()
 
-  const serverStreamIds = useMemo(() => streamIds.filter((id) => !isDraftId(id)), [streamIds])
+  const serverStreamIds = useMemo(() => streamIds.filter(isServerStreamId), [streamIds])
 
   const erroredStreamIds = useMemo(() => {
     const errored = new Set<string>()

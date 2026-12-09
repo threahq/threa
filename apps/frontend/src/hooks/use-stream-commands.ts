@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import type { CommandInfo } from "@threahq/types"
 import { commandsApi } from "@/api"
-import { isDraftId } from "@/hooks/use-coordinated-stream-queries"
+import { isServerStreamId } from "@/lib/stream-ids"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
 export const commandKeys = {
@@ -27,7 +27,7 @@ export function useStreamCommands(workspaceId: string | undefined, streamId: str
   const { data: fetchedCommands } = useQuery({
     queryKey: commandKeys.forStream(workspaceId ?? "", streamId ?? ""),
     queryFn: () => commandsApi.listForStream(workspaceId!, streamId!),
-    enabled: !!workspaceId && !!streamId && !isDraftId(streamId) && bootstrapCommands === undefined,
+    enabled: !!workspaceId && !!streamId && isServerStreamId(streamId) && bootstrapCommands === undefined,
     staleTime: 0,
     refetchOnMount: true,
     gcTime: 5 * 60_000,
