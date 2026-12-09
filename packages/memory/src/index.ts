@@ -188,12 +188,13 @@ export { classificationFingerprint } from "./memos/classification-fingerprint"
 export { classifyMemoQueryIntent } from "./memos/query-intent"
 export type { MemoQueryIntent, MemoQueryIntentResult } from "./memos/query-intent"
 
-export { MemoClassifier } from "./memos/classifier"
+export { MemoClassifier, memoCaptureGate } from "./memos/classifier"
 export type {
   ClassifiableConversation,
   ClassifierContext,
   ConversationClassification,
   ConversationClassifier,
+  MemoCaptureGate,
 } from "./memos/classifier"
 export { DecisionsMemoClassifier } from "./memos/decisions-classifier"
 export { ResidencyRoutedMemoClassifier } from "./memos/residency-routed-classifier"

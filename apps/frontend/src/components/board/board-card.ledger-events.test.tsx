@@ -101,7 +101,6 @@ function post(): CachedBoardPost {
     streamIds: [STREAM],
     rootStreamId: STREAM,
     rootStreamType: "channel",
-    hasCapturedMemo: false,
     conversation: {
       id: CONV,
       streamId: STREAM,

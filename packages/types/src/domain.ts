@@ -651,7 +651,6 @@ export interface BoardPost {
   recentMessages: BoardPostMessage[]
   totalReplies: number
   streamIds: string[]
-  hasCapturedMemo: boolean
   settlingMessageIds: string[]
   isMine: boolean
   rootStreamId?: string

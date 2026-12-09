@@ -11,7 +11,6 @@ interface PostOpts {
   rootStreamId?: string
   status?: ConversationStatus
   messageIds?: string[]
-  hasCapturedMemo?: boolean
   isMine?: boolean
   rootArchived?: boolean
   completenessScore?: number
@@ -35,7 +34,6 @@ function post(id: string, opts: PostOpts): CachedBoardPost {
     },
     rootStreamId: opts.rootStreamId,
     rootArchived: opts.rootArchived,
-    hasCapturedMemo: opts.hasCapturedMemo ?? false,
     isMine: opts.isMine ?? false,
     openingMessage: null,
     recentMessages: [],

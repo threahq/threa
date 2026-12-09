@@ -9,7 +9,6 @@ function post(overrides: {
   status?: "active" | "stalled" | "resolved"
   hoursIdle?: number
   completenessScore?: number
-  hasCapturedMemo?: boolean
   isMine?: boolean
 }): BoardPost {
   const hoursIdle = overrides.hoursIdle ?? 0
@@ -20,7 +19,6 @@ function post(overrides: {
       completenessScore: overrides.completenessScore ?? 1,
       lastActivityAt: new Date(NOW - hoursIdle * 3_600_000).toISOString(),
     },
-    hasCapturedMemo: overrides.hasCapturedMemo ?? false,
     isMine: overrides.isMine ?? false,
   } as unknown as BoardPost
 }
@@ -34,8 +32,8 @@ describe("matchesBoardLens", () => {
 
   it("a retired lens value still stored on a saved view degrades to `all`, never hides or throws", () => {
     for (const retired of ["active", "needs-resolution", "decisions", "nonsense"] as unknown as BoardLens[]) {
-      expect(matchesBoardLens(post({ status: "resolved", hasCapturedMemo: false, isMine: false }), retired)).toBe(true)
-      expect(matchesBoardLens(post({ hasCapturedMemo: true, isMine: false }), retired)).toBe(true)
+      expect(matchesBoardLens(post({ status: "resolved", isMine: false }), retired)).toBe(true)
+      expect(matchesBoardLens(post({ isMine: false }), retired)).toBe(true)
       expect(matchesBoardLens(post({ status: "stalled", hoursIdle: 99, completenessScore: 7 }), retired)).toBe(true)
     }
   })

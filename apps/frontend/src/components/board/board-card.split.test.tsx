@@ -62,7 +62,6 @@ function makePost(opts: {
     streamIds: opts.streamIds,
     rootStreamId: "stream_1",
     rootStreamType: "channel",
-    hasCapturedMemo: false,
     conversation: {
       id: opts.id,
       streamId: opts.streamId,

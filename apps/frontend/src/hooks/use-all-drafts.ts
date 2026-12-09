@@ -12,7 +12,7 @@ import {
 import { useWorkspaceStreams, useWorkspaceStreamsLoaded } from "@/stores/workspace-store"
 import { deleteDraftById } from "@/sync/draft-sync"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
-import { isDraftId } from "./use-draft-scratchpads"
+import { isDraftId } from "./use-stream-or-draft"
 import { purgeScopeDrafts } from "./use-draft-message"
 import { isEmptyContent } from "@/lib/prosemirror-utils"
 import {

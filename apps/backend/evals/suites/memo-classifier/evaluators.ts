@@ -1,10 +1,9 @@
-import { MEMO_GEM_CONFIDENCE_FLOOR } from "@threahq/memory"
+import { MEMO_GEM_CONFIDENCE_FLOOR, memoCaptureGate } from "@threahq/memory"
 import type { Evaluator, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import type { MemoClassifierOutput, MemoClassifierExpected } from "./types"
 
 function captures(output: MemoClassifierOutput): boolean {
-  const revises = !output.input.existingMemos?.length || output.shouldReviseExisting
-  return output.isKnowledgeWorthy && output.confidence >= MEMO_GEM_CONFIDENCE_FLOOR && revises
+  return memoCaptureGate(output, !!output.input.existingMemos?.length) === "memorize"
 }
 
 export const worthinessEvaluator: Evaluator<MemoClassifierOutput, MemoClassifierExpected> = {
@@ -23,7 +22,7 @@ export const worthinessEvaluator: Evaluator<MemoClassifierOutput, MemoClassifier
       passed,
       details: passed
         ? undefined
-        : `Expected capture=${expected.expectKnowledgeWorthy}, got isKnowledgeWorthy=${output.isKnowledgeWorthy} at confidence ${output.confidence.toFixed(2)} (floor ${MEMO_GEM_CONFIDENCE_FLOOR})`,
+        : `Expected capture=${expected.expectKnowledgeWorthy}, got isKnowledgeWorthy=${output.isKnowledgeWorthy} at confidence ${output.confidence.toFixed(2)} (floor ${MEMO_GEM_CONFIDENCE_FLOOR}), shouldReviseExisting=${output.shouldReviseExisting}, settlesOpenActionItem=${output.settlesOpenActionItem}`,
     }
   },
 }

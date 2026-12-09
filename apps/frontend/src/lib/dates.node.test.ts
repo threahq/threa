@@ -3,7 +3,6 @@ import {
   formatClock,
   formatISODate,
   formatDisplayDate,
-  formatTime24h,
   isSameDay,
   formatRelativeTime,
   formatFullDateTime,
@@ -40,13 +39,6 @@ describe("dates", () => {
     it("should format date as MM/DD/YYYY when US format specified", () => {
       const date = new Date("2025-01-05T12:00:00Z")
       expect(formatDisplayDate(date, { dateFormat: "MM/DD/YYYY" })).toBe("01/05/2025")
-    })
-  })
-
-  describe("formatTime24h", () => {
-    it("should format time in 24-hour format", () => {
-      const date = new Date(2025, 5, 15, 14, 30, 0)
-      expect(formatTime24h(date)).toBe("14:30")
     })
   })
 
