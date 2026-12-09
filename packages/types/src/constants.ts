@@ -1704,6 +1704,8 @@ export const ACTIVE_SESSION_WINDOW_MS = 60_000
 /** Periodic heartbeat tick for session liveness — must be < ACTIVE_SESSION_WINDOW_MS on the backend (60s). */
 export const PERIODIC_HEARTBEAT_INTERVAL_MS = 30_000
 
+export const AGENT_SESSION_ABORT_EVENT = "agent_session:research:abort"
+
 /**
  * How recently a device must have seen a direct interaction (pointer/key/touch)
  * to count as "the device the user is actively on." Shared across the push

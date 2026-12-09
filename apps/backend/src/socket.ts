@@ -6,7 +6,12 @@ import { socketConnectionId } from "./lib/id"
 import { socketHandshakeIp } from "./lib/socket-ip"
 import type { AccessLogService, AuditSubjectRef } from "./features/access-log"
 import { SubscribeCoalescer, unionSubjectChunks } from "./features/access-log"
-import { DEVICE_KEY_LENGTH, docAwarenessPayloadSchema, HEARTBEAT_INTERACTION_THROTTLE_MS } from "@threahq/types"
+import {
+  AGENT_SESSION_ABORT_EVENT,
+  DEVICE_KEY_LENGTH,
+  docAwarenessPayloadSchema,
+  HEARTBEAT_INTERACTION_THROTTLE_MS,
+} from "@threahq/types"
 import { listAccessibleStreamIds, type StreamService } from "./features/streams"
 import type { PushService } from "./features/push"
 import type { UserSocketRegistry } from "./lib/user-socket-registry"
@@ -609,7 +614,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
     // NOT the same as deleting/superseding the session, which uses shouldAbort.
     // The wire event keeps its `research:abort` name for client compat.
     socket.on(
-      "agent_session:research:abort",
+      AGENT_SESSION_ABORT_EVENT,
       async (
         payload: { sessionId?: string; workspaceId?: string },
         callback?: (result: { ok: boolean; error?: string }) => void
@@ -661,7 +666,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
           wsMessagesTotal.inc({
             workspace_id: workspaceIdFromPayload,
             direction: "received",
-            event_type: "agent_session:research:abort",
+            event_type: AGENT_SESSION_ABORT_EVENT,
             room_pattern: "ws:{workspaceId}:agent_session:{sessionId}",
           })
           logger.info({ sessionId, workosUserId, aborted }, "Session abort dispatched")
