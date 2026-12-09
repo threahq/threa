@@ -64,14 +64,19 @@ export const numericEnvParseRestriction = {
     `${NUMBER_PARSE} MemberExpression${ENV_OBJECT}`,
     `${NUMBER_PARSE} MemberExpression[object.name='env']`,
     `UnaryExpression[operator='+'] MemberExpression${ENV_OBJECT}`,
+    "UnaryExpression[operator='+'] MemberExpression[object.name='env']",
   ].join(", "),
   message:
     "INV-12: parse a numeric env var with readPositiveInt or readNonNegativeInt from @threahq/backend-common. `Number(x) || fallback` runs the fallback for a typo and ignores a deliberate 0.",
 }
 
 export const envAccessRestriction = {
-  selector:
-    "MemberExpression[object.name=/^(process|Bun)$/][property.name='env'], MemberExpression[object.type='MetaProperty'][property.name='env']",
+  selector: [
+    "MemberExpression[object.name=/^(process|Bun)$/][property.name='env']",
+    "MemberExpression[object.name=/^(process|Bun)$/][property.value='env']",
+    "VariableDeclarator[init.name=/^(process|Bun)$/] > ObjectPattern > Property[key.name='env']",
+    "MemberExpression[object.type='MetaProperty'][property.name='env']",
+  ].join(", "),
   message:
     "INV-12: read the environment in the app's config module (apps/backend/src/lib/env.ts, apps/control-plane/src/config.ts) and pass the value in. Reasoned exceptions live in eslint/allowlists/process-env-readers.js.",
 }

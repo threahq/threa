@@ -76,6 +76,12 @@ describe("numeric env tunables go through one throwing helper, and only config m
       },
       {
         file: "src/lib/env.ts",
+        code: "export const load = (env: Record<string, string>) => +env.PORT",
+        flags: ["numeric-parse"],
+        why: "unary plus over an injected env record",
+      },
+      {
+        file: "src/lib/env.ts",
         code: "import { readPositiveInt } from '@threahq/backend-common'\nexport const port = readPositiveInt(process.env, 'PORT', 3001)",
         flags: [],
         why: "the helper reading the environment in the config module",
@@ -97,6 +103,18 @@ describe("numeric env tunables go through one throwing helper, and only config m
         code: "export const env = import.meta.env",
         flags: ["env-access"],
         why: "import.meta.env is the same environment",
+      },
+      {
+        file: "src/features/calls/config.ts",
+        code: "export const env = process['env']",
+        flags: ["env-access"],
+        why: "a computed process['env'] is the same environment",
+      },
+      {
+        file: "src/features/calls/config.ts",
+        code: "const { env } = process\nexport const ms = env.CALL_EMPTY_GRACE_MS",
+        flags: ["env-access"],
+        why: "destructuring env off process is the same environment",
       },
       {
         file: "src/server.ts",
