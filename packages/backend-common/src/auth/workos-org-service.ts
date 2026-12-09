@@ -134,10 +134,8 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
       const org = await this.workos.organizations.getOrganizationByExternalId(externalId)
       return { id: org.id }
     } catch (err) {
-      if (!(err instanceof NotFoundException)) {
-        logger.warn({ err, externalId }, "WorkOS organization lookup failed, treating the organization as absent")
-      }
-      return null
+      if (err instanceof NotFoundException) return null
+      throw err
     }
   }
 
