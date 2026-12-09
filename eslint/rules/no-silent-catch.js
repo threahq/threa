@@ -34,6 +34,9 @@ function receiverName(node) {
   const receiver = unwrapTsExpression(node)
   if (receiver?.type === "Identifier") return receiver.name
   if (receiver?.type === "MemberExpression") return staticPropertyName(receiver)
+  if (receiver?.type === "CallExpression" && receiver.callee.type === "MemberExpression") {
+    if (staticPropertyName(receiver.callee) === "child") return receiverName(receiver.callee.object)
+  }
   return null
 }
 

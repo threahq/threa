@@ -53,6 +53,16 @@ const CASES: LintCase[] = [
     why: "a logger reached through a member",
   },
   {
+    code: "async function f() { try { await load() } catch { logger.child({ module: 'x' }).warn('load failed') } }",
+    flagged: false,
+    why: "a child logger built inline",
+  },
+  {
+    code: "async function f() { try { await load() } catch { metrics.child({}).warn('x') } }",
+    flagged: true,
+    why: "a child of something that is not a logger",
+  },
+  {
     code: "async function f() { try { await load() } catch { console.error('load failed') } }",
     flagged: false,
     why: "a console report",
