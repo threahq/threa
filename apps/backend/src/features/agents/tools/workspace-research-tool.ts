@@ -85,7 +85,7 @@ What it finds is added to this system prompt under \`## Retrieved Knowledge\`. T
           ...s,
           title: s.title,
           url: s.url,
-          type: s.type as "web" | "workspace",
+          type: s.type,
           snippet: s.snippet,
         }))
 

@@ -3,11 +3,12 @@ import { act } from "@testing-library/react"
 import { render, screen } from "@/test"
 import { ConnectionStatus } from "./connection-status"
 import * as contextsModule from "@/contexts"
+import type { CoordinatedPhase, SocketStatus } from "@/contexts"
 import * as pageActivityModule from "@/hooks/use-page-activity"
 
 const mockState = {
-  phase: "ready" as "loading" | "skeleton" | "ready",
-  socketStatus: "connected" as "connected" | "connecting" | "reconnecting" | "disconnected",
+  phase: "ready" as CoordinatedPhase,
+  socketStatus: "connected" as SocketStatus,
   online: true,
   visible: true,
 }

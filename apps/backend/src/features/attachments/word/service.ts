@@ -191,7 +191,7 @@ export class WordProcessingService implements WordProcessingServiceLike {
                 {
                   type: "image",
                   image: image.data,
-                  mimeType: image.mimeType as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
+                  mimeType: image.mimeType,
                 },
               ],
             },

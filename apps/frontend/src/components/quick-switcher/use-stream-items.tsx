@@ -109,7 +109,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
   const { filters: parsedFilters, text: searchText } = useMemo(() => parseSearchQuery(query), [query])
 
   const statusFilters = useMemo(
-    () => parsedFilters.filter((f) => f.type === "status").map((f) => f.value as "active" | "archived"),
+    () => parsedFilters.filter((f) => f.type === "status").map((f) => f.value),
     [parsedFilters]
   )
 

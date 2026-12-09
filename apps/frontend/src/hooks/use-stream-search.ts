@@ -65,7 +65,7 @@ export async function collectLocalMatches(
       streamId: e.streamId,
       content,
       authorId: e.actorId ?? "",
-      authorType: (e.actorType ?? "user") as "user" | "persona",
+      authorType: e.actorType ?? "user",
       createdAt: e.createdAt,
       rank: 0,
     })

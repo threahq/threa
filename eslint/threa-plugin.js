@@ -48,6 +48,7 @@ import { thinHandlerAllowlist } from "./allowlists/thin-handlers.js"
 import { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-repository.js"
 import { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
 import { processEnvReaders } from "./allowlists/process-env-readers.js"
+import noLiteralUnionCast from "./rules/no-literal-union-cast.js"
 
 export {
   aiProviderImportRestriction,
@@ -105,6 +106,7 @@ const threaPlugin = {
     "thin-handlers": thinHandlers,
     "query-in-repository": queryInRepository,
     "no-row-call-in-loop-with-batch-sibling": noRowCallInLoopWithBatchSibling,
+    "no-literal-union-cast": noLiteralUnionCast,
   },
 }
 

@@ -154,5 +154,9 @@ export default {
       rules: { "threa/mention-identity-by-id": "error" },
     },
     exemptionBlock([...TEST_FILES, "apps/backend/src/features/mentions/**"], ["threa/mention-identity-by-id"]),
+    {
+      files: ["**/src/**/*.{ts,tsx}"],
+      rules: { "threa/no-literal-union-cast": "error" },
+    },
   ],
 }

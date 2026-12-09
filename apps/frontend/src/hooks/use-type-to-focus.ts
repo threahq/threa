@@ -193,7 +193,7 @@ export function useTypeToFocus() {
       lastScopeRef.current = target?.closest<HTMLElement>("[data-type-capture-scope]") ?? null
       const zone = target?.closest<HTMLElement>("[data-editor-zone]")
       if (zone) {
-        const value = zone.dataset.editorZone as "main" | "panel"
+        const value = zone.dataset.editorZone
         if (value === "main" || value === "panel") {
           lastZoneRef.current = value
           lastZoneElRef.current = zone

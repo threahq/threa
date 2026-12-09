@@ -28,11 +28,11 @@ export function useInChannelFilterSuggestion() {
         // is legitimate, and their rows persist in the cache (archived-stream
         // index) precisely so references like this stay resolvable.
         .filter((stream) => stream.slug)
-        .map((stream) => ({
+        .map<ChannelItem>((stream) => ({
           id: stream.id,
           slug: stream.slug!,
           name: streamBareName(stream) ?? stream.slug!,
-          type: (stream.type === "scratchpad" ? "scratchpad" : "channel") as "channel" | "scratchpad",
+          type: stream.type === "scratchpad" ? "scratchpad" : "channel",
         }))
     )
   }, [streams])

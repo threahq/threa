@@ -6,6 +6,10 @@ import { die } from "./errors"
 
 export { PRESERVE_RUNGS, type PreserveRung, type WindDownPolicy }
 
+function isPreserveRung(value: unknown): value is PreserveRung {
+  return typeof value === "string" && (PRESERVE_RUNGS as readonly string[]).includes(value)
+}
+
 interface ProfileCommon {
   name: string
   setup: string[]
@@ -126,8 +130,8 @@ function parseProfile(name: string, raw: unknown, errors: string[]): Profile | u
     errors.push(`profile '${name}': provision must be 'existing' or 'worktree'`)
     return undefined
   }
-  const preserve = raw.preserve
-  if (typeof preserve !== "string" || !(PRESERVE_RUNGS as readonly string[]).includes(preserve)) {
+  const preserve = isPreserveRung(raw.preserve) ? raw.preserve : undefined
+  if (!preserve) {
     errors.push(`profile '${name}': preserve must be one of ${PRESERVE_RUNGS.join(", ")}`)
   }
   if (raw.displayName !== undefined && typeof raw.displayName !== "string") {
@@ -153,8 +157,8 @@ function parseProfile(name: string, raw: unknown, errors: string[]): Profile | u
         errors.push(`profile '${name}': ${field} is not available under provision 'existing' — nothing is created`)
       }
     }
-    if (errors.length > before) return undefined
-    return { ...common, provision: "existing", preserve: preserve as PreserveRung }
+    if (errors.length > before || !preserve) return undefined
+    return { ...common, provision: "existing", preserve }
   }
 
   if (typeof raw.layout !== "string" || !raw.layout) {
@@ -174,12 +178,12 @@ function parseProfile(name: string, raw: unknown, errors: string[]): Profile | u
       `profile '${name}': reclaim is not available below the 'commit+push' rung — ${RULE}, and nothing below it pushes`
     )
   }
-  if (errors.length > before) return undefined
+  if (errors.length > before || !preserve) return undefined
 
   const worktree = { ...common, provision: "worktree" as const, layout: raw.layout as string, base: raw.base as string }
   return preserve === "commit+push"
     ? { ...worktree, preserve: "commit+push", reclaim: raw.reclaim as boolean }
-    : { ...worktree, preserve: preserve as "none" | "commit" }
+    : { ...worktree, preserve }
 }
 
 /** A single profile value, keyed by its own recorded `name`. Used to re-read a snapshot. */

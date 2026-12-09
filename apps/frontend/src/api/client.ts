@@ -3,6 +3,7 @@ import {
   categorizeRoute,
   flushConnectivityDiagnostics,
   SLOW_REQUEST_MS,
+  type DiagnosticFields,
 } from "@/lib/connectivity-diagnostics/facade"
 import { AuthErrorCodes } from "@threahq/types"
 import { accountAssertionHeaders, reportAccountMismatch } from "./account-assertion"
@@ -177,9 +178,11 @@ const DEFAULT_TIMEOUT_MS = 20000
 
 export type ApiRequestInit = RequestInit & { timeoutMs?: number }
 
-async function apiFetch<T>(path: string, options: ApiRequestInit = {}): Promise<T> {
+type ApiFetchInit = Omit<ApiRequestInit, "method"> & { method: NonNullable<DiagnosticFields["method"]> }
+
+async function apiFetch<T>(path: string, options: ApiFetchInit): Promise<T> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, ...init } = options
-  const method = (init.method ?? "GET") as "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+  const method = init.method
   const observation = beginConnectivityObservation({ method, route: categorizeRoute(path), transport: "fetch" })
   const startedAt = performance.now()
   // Phase detail (headers/body) is only evidence for slow requests; fast ones

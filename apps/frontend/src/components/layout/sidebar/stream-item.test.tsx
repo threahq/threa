@@ -12,6 +12,7 @@ import type { SidebarBoardMode } from "./board-sidebar-mode"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as inputModeModule from "@/hooks/use-input-mode"
+import type { InputMode } from "@/hooks/use-input-mode"
 import * as touchCapableModule from "@/hooks/use-touch-capable"
 import * as relativeTimeModule from "@/components/relative-time"
 import * as drawerModule from "@/components/ui/drawer"
@@ -31,7 +32,7 @@ const registerOpenMenu = vi.fn(() => () => {})
 // independent — a touch-capable laptop is mouse-driven — so drive them from
 // separate fixture fields to cover the mixed-mode case.
 const touchState = {
-  inputMode: "touch" as "mouse" | "touch",
+  inputMode: "touch" as InputMode,
   touchCapable: true,
 }
 

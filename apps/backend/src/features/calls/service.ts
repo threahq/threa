@@ -20,6 +20,7 @@ import {
   type CallTransferActor,
   type CallTransferCause,
   type CallTransportPolicyStatus,
+  type CallExpectedPublication,
 } from "@threahq/types"
 import { withTransaction, withClient } from "../../db"
 import { HttpError } from "../../lib/errors"
@@ -102,6 +103,31 @@ import {
 
 /** CF proxy operations, the label space for the connect-failure metric. */
 type CfOperation = "session_create" | "publish_tracks" | "pull_tracks" | "renegotiate" | "close_tracks"
+
+function expectedTransferPublications(
+  endpoints: CallEndpoint[],
+  subscriberEndpointId: string
+): CallExpectedPublication[] {
+  return endpoints.flatMap((publisher) => {
+    const mediaIncarnation = publisher.mediaIncarnation
+    if (publisher.id === subscriberEndpointId || !mediaIncarnation) return []
+    return publisher.publishedTracks.flatMap((track) =>
+      track.kind === "mic" || track.kind === "camera"
+        ? [
+            {
+              endpointId: publisher.id,
+              endpointEpoch: publisher.epoch,
+              mediaIncarnation,
+              kind: track.kind,
+              publicationId: track.publicationId ?? track.trackName,
+              publicationRevision: publisher.publicationRevision,
+              ...(track.kind === "mic" ? { muted: publisher.mediaState.muted ?? false } : {}),
+            },
+          ]
+        : []
+    )
+  })
+}
 
 function canCoordinateTransfer(endpoint: CallEndpoint): boolean {
   return endpoint.transferCapability === "transport-transfer-v1"
@@ -589,21 +615,7 @@ export class CallService {
         publicationRevision: 0,
         publishedTracks: [],
       })
-      const expected = endpoints.flatMap((publisher) =>
-        publisher.id === endpoint.id || !publisher.mediaIncarnation
-          ? []
-          : publisher.publishedTracks
-              .filter((track) => track.kind === "mic" || track.kind === "camera")
-              .map((track) => ({
-                endpointId: publisher.id,
-                endpointEpoch: publisher.epoch,
-                mediaIncarnation: publisher.mediaIncarnation!,
-                kind: track.kind as "mic" | "camera",
-                publicationId: track.publicationId ?? track.trackName,
-                publicationRevision: publisher.publicationRevision,
-                ...(track.kind === "mic" ? { muted: publisher.mediaState.muted ?? false } : {}),
-              }))
-      )
+      const expected = expectedTransferPublications(endpoints, endpoint.id)
       await CallTransferObligationRepository.insert(client, {
         id: callTransferObligationId(),
         workspaceId: call.workspaceId,
@@ -1165,21 +1177,7 @@ export class CallService {
     if (revised.phase !== "draining") {
       for (const endpoint of endpoints) {
         if (!endpoint.mediaIncarnation) continue
-        const expected = endpoints.flatMap((publisher) =>
-          publisher.id === endpoint.id || !publisher.mediaIncarnation
-            ? []
-            : publisher.publishedTracks
-                .filter((track) => track.kind === "mic" || track.kind === "camera")
-                .map((track) => ({
-                  endpointId: publisher.id,
-                  endpointEpoch: publisher.epoch,
-                  mediaIncarnation: publisher.mediaIncarnation!,
-                  kind: track.kind as "mic" | "camera",
-                  publicationId: track.publicationId ?? track.trackName,
-                  publicationRevision: publisher.publicationRevision,
-                  ...(track.kind === "mic" ? { muted: publisher.mediaState.muted ?? false } : {}),
-                }))
-        )
+        const expected = expectedTransferPublications(endpoints, endpoint.id)
         await CallTransferObligationRepository.insert(client, {
           id: callTransferObligationId(),
           workspaceId: call.workspaceId,
