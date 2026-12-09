@@ -127,18 +127,22 @@ describe("workspace table registry", () => {
       await accountA.workspaceUsers.put(makeUser("alice"))
       await accountB.workspaceUsers.put(makeUser("bob"))
 
+      let aChanges = 0
       setActiveDb(accountA)
-      const unsubscribeA = subscribeWorkspaceTable(WORKSPACE, "users", () => {})
+      const unsubscribeA = subscribeWorkspaceTable(WORKSPACE, "users", () => {
+        aChanges += 1
+      })
       await waitFor(() => expect(ids()).toEqual(["alice"]))
 
       setActiveDb(accountB)
       const unsubscribeB = subscribeWorkspaceTable(WORKSPACE, "users", () => {})
       await waitFor(() => expect(ids()).toEqual(["bob"]))
+      aChanges = 0
       await accountA.workspaceUsers.put(makeUser("alice_2"))
+      await waitFor(() => expect(aChanges).toBeGreaterThan(0))
       const bRows = ids()
 
       setActiveDb(accountA)
-      await waitFor(() => expect(ids()).toHaveLength(2))
       const aRows = ids()
       unsubscribeA()
       unsubscribeB()
