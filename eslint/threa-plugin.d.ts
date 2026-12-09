@@ -65,3 +65,5 @@ export declare const QUERY_IN_REPOSITORY_RULE: Linter.RuleEntry
 export declare function queryInRepositoryExemptions(packageDir: string): string[]
 export declare const rowCallInLoopAllowlist: Record<string, number>
 export declare function rowCallInLoopExemptions(packageDir: string): string[]
+
+export declare function envAccessBlocks(packageDir: string): Array<{ files: string[]; rules: Linter.RulesRecord }>

@@ -183,6 +183,7 @@ export class CallService {
   private readonly cloudflare: RealtimeMediaApi | null
   private readonly turnIssuer: TurnCredentialIssuer | null
   private readonly featureFlagService: FeatureFlagService
+  private readonly emptyGraceMs: number
   private policySweepAfterCallId: string | null = null
 
   constructor(deps: {
@@ -190,11 +191,13 @@ export class CallService {
     featureFlagService: FeatureFlagService
     cloudflare?: RealtimeMediaApi | null
     turnIssuer?: TurnCredentialIssuer | null
+    emptyGraceMs?: number
   }) {
     this.pool = deps.pool
     this.featureFlagService = deps.featureFlagService
     this.cloudflare = deps.cloudflare ?? null
     this.turnIssuer = deps.turnIssuer ?? null
+    this.emptyGraceMs = deps.emptyGraceMs ?? EMPTY_GRACE_MS
   }
 
   async validateP2pSignal(params: {
@@ -2968,7 +2971,7 @@ export class CallService {
         await CallRepository.enterGraceIfEmpty(client, {
           workspaceId: params.workspaceId,
           id: params.callId,
-          graceDeadline: new Date(Date.now() + EMPTY_GRACE_MS),
+          graceDeadline: new Date(Date.now() + this.emptyGraceMs),
           reason: "completed",
         })
         // The call is now empty: retract every outstanding ring in the same tx
@@ -3108,7 +3111,7 @@ export class CallService {
       ]
       const graced = await CallRepository.enterGraceIfEmptyBatch(client, {
         refs: callRefs,
-        graceDeadline: new Date(now.getTime() + EMPTY_GRACE_MS),
+        graceDeadline: new Date(now.getTime() + this.emptyGraceMs),
       })
 
       // A graced call is abandoned (its last live endpoint lapsed): retract every

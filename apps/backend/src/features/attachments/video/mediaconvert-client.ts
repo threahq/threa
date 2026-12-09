@@ -45,11 +45,16 @@ export class ThreaMediaConvertClient {
       throw new Error("MediaConvert role ARN is required when video transcoding is enabled")
     }
 
-    this.client = new MediaConvertClient({
-      region: config.s3Config.region,
+    this.client = this.buildClient()
+  }
+
+  private buildClient(endpoint?: string): MediaConvertClient {
+    return new MediaConvertClient({
+      region: this.s3Config.region,
+      ...(endpoint && { endpoint }),
       credentials: {
-        accessKeyId: config.s3Config.accessKeyId,
-        secretAccessKey: config.s3Config.secretAccessKey,
+        accessKeyId: this.s3Config.accessKeyId,
+        secretAccessKey: this.s3Config.secretAccessKey,
       },
     })
   }
@@ -63,14 +68,7 @@ export class ThreaMediaConvertClient {
 
     if (this.mediaConvertConfig.endpoint) {
       this.cachedEndpoint = this.mediaConvertConfig.endpoint
-      this.client = new MediaConvertClient({
-        region: this.s3Config.region,
-        endpoint: this.cachedEndpoint,
-        credentials: {
-          accessKeyId: this.s3Config.accessKeyId,
-          secretAccessKey: this.s3Config.secretAccessKey,
-        },
-      })
+      this.client = this.buildClient(this.cachedEndpoint)
       return this.cachedEndpoint
     }
 
@@ -82,15 +80,7 @@ export class ThreaMediaConvertClient {
 
     this.cachedEndpoint = endpoint
 
-    // Recreate the client with the account-specific endpoint
-    this.client = new MediaConvertClient({
-      region: this.s3Config.region,
-      endpoint,
-      credentials: {
-        accessKeyId: this.s3Config.accessKeyId,
-        secretAccessKey: this.s3Config.secretAccessKey,
-      },
-    })
+    this.client = this.buildClient(endpoint)
 
     logger.info({ endpoint }, "Discovered MediaConvert endpoint")
     return endpoint

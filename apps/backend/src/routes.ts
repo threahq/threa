@@ -7,6 +7,7 @@ import {
   createAvatarUploadMiddleware,
   createEmojiUploadMiddleware,
   createWorkspaceIconUploadMiddleware,
+  type UploadMiddlewareConfig,
 } from "./middleware/upload"
 import { createRateLimiters, type RateLimiterConfig } from "./middleware/rate-limit"
 import { createOpsAccessMiddleware } from "./middleware/ops-access"
@@ -155,7 +156,6 @@ import type { OnboardingService } from "./features/onboarding"
 import type { LabelService, LabelAssignmentService, LabelMessageService } from "./features/labels"
 import type { PushService } from "./features/push"
 import { createPerfDiagnosticsHandlers, type PerfDiagnosticsService } from "./features/perf-diagnostics"
-import type { S3Config } from "./lib/env"
 import type { StorageProvider } from "./lib/storage/s3-client"
 import type { CommandRegistry } from "./features/commands"
 import type { UserPreferencesService } from "./features/user-preferences"
@@ -232,7 +232,7 @@ interface Dependencies {
   streamConnectionForwardService: StreamConnectionForwardService | null
   pushService: PushService
   perfDiagnosticsService: PerfDiagnosticsService
-  s3Config: S3Config
+  uploadTarget: UploadMiddlewareConfig
   commandRegistry: CommandRegistry
   avatarService: AvatarService
   rateLimiterConfig: RateLimiterConfig
@@ -326,7 +326,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     streamConnectionForwardService,
     pushService,
     perfDiagnosticsService,
-    s3Config,
+    uploadTarget,
     commandRegistry,
     avatarService,
     rateLimiterConfig,
@@ -369,7 +369,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const audit = createAuditMiddleware(accessLogService)
   const auth = createAuthMiddleware({ authService, sessionCookies })
   const workspaceUser = createWorkspaceUserMiddleware({ pool, workspaceService, controlPlaneClient })
-  const upload = createUploadMiddleware({ s3Config })
+  const upload = createUploadMiddleware(uploadTarget)
   // Express natively chains handlers - spread array at usage sites
   // audit.boundary sits between auth and workspaceUser: workspaceUser denies
   // with res.status().json() without next(), so the route-level audit(...)

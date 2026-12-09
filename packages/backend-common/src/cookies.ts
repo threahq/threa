@@ -161,7 +161,7 @@ export class SessionCookies {
 }
 
 /** INV-11: a service that serves sessions must configure its cookie name. */
-export function sessionCookieConfigFromEnv(env: NodeJS.ProcessEnv = process.env): SessionCookieConfig {
+export function sessionCookieConfigFromEnv(env: NodeJS.ProcessEnv): SessionCookieConfig {
   const name = env.SESSION_COOKIE_NAME
   if (!name) {
     throw new Error(

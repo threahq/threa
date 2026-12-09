@@ -9,11 +9,11 @@ import { GITHUB_WEBHOOK_PATH } from "./features/github-webhooks"
 
 interface CreateAppOptions {
   corsAllowedOrigins: string[]
+  isProduction: boolean
 }
 
 export function createApp(options: CreateAppOptions): Express {
   const app = express()
-  const isProduction = process.env.NODE_ENV === "production"
   const requestLoggingIgnoredPaths = ["/health", "/readyz"]
 
   app.set("trust proxy", 1)
@@ -29,7 +29,7 @@ export function createApp(options: CreateAppOptions): Express {
         },
       },
       frameguard: { action: "deny" },
-      hsts: isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+      hsts: options.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
       referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     })
   )

@@ -1,4 +1,12 @@
-import { logger, loadPostHogConfig, type WorkosConfig, type PostHogConfig } from "@threahq/backend-common"
+import {
+  logger,
+  loadPostHogConfig,
+  readPositiveInt,
+  sessionCookieConfigFromEnv,
+  type WorkosConfig,
+  type PostHogConfig,
+  type SessionCookieConfig,
+} from "@threahq/backend-common"
 
 export interface RegionConfig {
   internalUrl: string
@@ -13,6 +21,9 @@ export interface CloudflareKvConfig {
 export interface ControlPlaneConfig {
   port: number
   databaseUrl: string
+  isProduction: boolean
+  environment: string
+  sessionCookies: SessionCookieConfig
   useStubAuth: boolean
   corsAllowedOrigins: string[]
   workos: WorkosConfig
@@ -126,7 +137,8 @@ export function loadWaitlistNotify(): ControlPlaneConfig["waitlist"]["notify"] {
 }
 
 export function loadControlPlaneConfig(): ControlPlaneConfig {
-  const isProduction = process.env.NODE_ENV === "production"
+  const env = process.env
+  const isProduction = env.NODE_ENV === "production"
   const useStubAuth = process.env.USE_STUB_AUTH === "true"
 
   if (!process.env.DATABASE_URL) {
@@ -187,8 +199,11 @@ export function loadControlPlaneConfig(): ControlPlaneConfig {
   }
 
   const config: ControlPlaneConfig = {
-    port: Number(process.env.PORT) || 3003,
+    port: readPositiveInt(env, "PORT", 3003),
     databaseUrl: process.env.DATABASE_URL,
+    isProduction,
+    environment: env.NODE_ENV || "development",
+    sessionCookies: sessionCookieConfigFromEnv(env),
     useStubAuth,
     corsAllowedOrigins,
     workos: {
@@ -213,13 +228,13 @@ export function loadControlPlaneConfig(): ControlPlaneConfig {
       .map((s) => s.trim())
       .filter((s) => s.length > 0),
     rateLimits: {
-      globalMax: Number(process.env.GLOBAL_RATE_LIMIT_MAX) || 300,
-      authMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
-      waitlistMax: Number(process.env.WAITLIST_RATE_LIMIT_MAX) || 10,
+      globalMax: readPositiveInt(env, "GLOBAL_RATE_LIMIT_MAX", 300),
+      authMax: readPositiveInt(env, "AUTH_RATE_LIMIT_MAX", 20),
+      waitlistMax: readPositiveInt(env, "WAITLIST_RATE_LIMIT_MAX", 10),
     },
-    outboxFallbackPollMs: Number(process.env.OUTBOX_FALLBACK_POLL_MS) || 2000,
-    workosAuthzPollIntervalMs: Number(process.env.WORKOS_AUTHZ_POLL_INTERVAL_MS) || 5000,
-    authLogPollIntervalMs: Number(process.env.AUTH_LOG_POLL_INTERVAL_MS) || 5000,
+    outboxFallbackPollMs: readPositiveInt(env, "OUTBOX_FALLBACK_POLL_MS", 2000),
+    workosAuthzPollIntervalMs: readPositiveInt(env, "WORKOS_AUTHZ_POLL_INTERVAL_MS", 5000),
+    authLogPollIntervalMs: readPositiveInt(env, "AUTH_LOG_POLL_INTERVAL_MS", 5000),
     waitlist: {
       resendApiKey: process.env.RESEND_API_KEY?.trim() || null,
       fromEmail: process.env.WAITLIST_FROM_EMAIL?.trim() || "Threa <hello@threa.io>",

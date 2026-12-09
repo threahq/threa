@@ -305,7 +305,7 @@ describe("github webhook HTTP route (raw body)", () => {
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    const app = createApp({ corsAllowedOrigins: ["http://localhost"] })
+    const app = createApp({ corsAllowedOrigins: ["http://localhost"], isProduction: false })
     const service = new GithubWebhookService({ pool, webhookSecret: SECRET })
     const handlers = createGithubWebhookHandlers({ service })
     app.post(GITHUB_WEBHOOK_PATH, express.raw({ type: "application/json", limit: "5mb" }), handlers.receive)
@@ -365,7 +365,7 @@ describe("github webhook is exempt from the global rate limit", () => {
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
-    const app = createApp({ corsAllowedOrigins: ["http://localhost"] })
+    const app = createApp({ corsAllowedOrigins: ["http://localhost"], isProduction: false })
     const globalLimit = createRateLimit({
       name: "cp-global",
       windowMs: 60_000,

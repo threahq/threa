@@ -5,7 +5,6 @@ import {
   WorkosAuthService,
   StubAuthService,
   SessionCookies,
-  sessionCookieConfigFromEnv,
   WorkosOrgServiceImpl,
   StubWorkosOrgService,
   OutboxDispatcher,
@@ -117,11 +116,11 @@ export async function startServer(): Promise<ControlPlaneInstance> {
         config: config.posthog,
         service: "control-plane",
         region: null,
-        environment: process.env.NODE_ENV || "development",
+        environment: config.environment,
       })
     : null
 
-  const sessionCookies = new SessionCookies(sessionCookieConfigFromEnv())
+  const sessionCookies = new SessionCookies(config.sessionCookies)
   const pool = createDatabasePool(config.databaseUrl, { max: 10 })
   const listenPool = createDatabasePool(config.databaseUrl, { max: 2, idleTimeoutMillis: 60_000 })
   await runMigrations(pool, [MIGRATIONS_DIR])
@@ -325,8 +324,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     authLogRetention = new AuthLogRetentionWorker(pool)
     authLogRetention.start()
 
-    const isProduction = process.env.NODE_ENV === "production"
-    const app = createApp({ corsAllowedOrigins: config.corsAllowedOrigins })
+    const app = createApp({ corsAllowedOrigins: config.corsAllowedOrigins, isProduction: config.isProduction })
 
     registerRoutes(app, {
       pool,
@@ -343,7 +341,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       streamConnectionService,
       authLogService,
       internalApiKey: config.internalApiKey,
-      allowDevAuthRoutes: config.useStubAuth && !isProduction,
+      allowDevAuthRoutes: config.useStubAuth && !config.isProduction,
       frontendUrl: config.frontendUrl,
       regions: config.regions,
       workosDedicatedRedirectHosts: config.workosDedicatedRedirectHosts,

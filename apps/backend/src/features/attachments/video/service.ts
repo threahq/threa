@@ -6,14 +6,12 @@ import { AttachmentRepository } from "../repository"
 import { VideoTranscodeJobRepository } from "./job-repository"
 import { OutboxRepository } from "../../../lib/outbox"
 import type { ThreaMediaConvertClient } from "./mediaconvert-client"
-import type { S3Config } from "../../../lib/env"
 import { ProcessingStatuses } from "@threahq/types"
 import { videoTranscodeMaxAgeMs } from "./config"
 
 export interface VideoTranscodingServiceDeps {
   pool: Pool
   mediaConvertClient: ThreaMediaConvertClient
-  s3Config: S3Config
 }
 
 export interface VideoTranscodingServiceLike {
@@ -32,12 +30,10 @@ export interface VideoTranscodingServiceLike {
 export class VideoTranscodingService implements VideoTranscodingServiceLike {
   private readonly pool: Pool
   private readonly mediaConvertClient: ThreaMediaConvertClient
-  private readonly s3Config: S3Config
 
   constructor(deps: VideoTranscodingServiceDeps) {
     this.pool = deps.pool
     this.mediaConvertClient = deps.mediaConvertClient
-    this.s3Config = deps.s3Config
   }
 
   async submit(workspaceId: string, attachmentId: string): Promise<void> {

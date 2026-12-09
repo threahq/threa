@@ -92,12 +92,8 @@ export interface UploadedPart {
   etag: string
 }
 
-/**
- * Creates an S3 storage provider for download URLs and deletions.
- * Uploads are handled by multer-s3 middleware (streaming, no temp files).
- */
-export function createS3Storage(config: S3Config): StorageProvider {
-  const clientConfig: S3ClientConfig = {
+function s3ClientConfig(config: S3Config): S3ClientConfig {
+  return {
     region: config.region,
     credentials: {
       accessKeyId: config.accessKeyId,
@@ -108,9 +104,19 @@ export function createS3Storage(config: S3Config): StorageProvider {
       forcePathStyle: true,
     }),
   }
-  const client = new S3Client(clientConfig)
+}
+
+export function createS3Client(config: S3Config): S3Client {
+  return new S3Client(s3ClientConfig(config))
+}
+
+/**
+ * Creates an S3 storage provider for download URLs and deletions.
+ * Uploads are handled by multer-s3 middleware (streaming, no temp files).
+ */
+export function createS3Storage(config: S3Config, client: S3Client): StorageProvider {
   // The default checksum mode bakes an empty-body CRC32 into presigned upload URLs, so every PUT fails BadDigest.
-  const uploadPresignClient = new S3Client({ ...clientConfig, requestChecksumCalculation: "WHEN_REQUIRED" })
+  const uploadPresignClient = new S3Client({ ...s3ClientConfig(config), requestChecksumCalculation: "WHEN_REQUIRED" })
 
   const storage: StorageProvider = {
     async getObjectSize(key: string): Promise<number> {

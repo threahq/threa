@@ -3,7 +3,12 @@ import { errorStatusResponseAllowlist } from "./allowlists/no-error-status-respo
 import { scrollPositioningEffectAllowlist } from "./allowlists/no-scroll-positioning-effect.js"
 import { sqlTextAssertionAllowlist } from "./allowlists/no-sql-text-assertion.js"
 import { unscopedSqlAllowlist } from "./allowlists/workspace-scoped-sql.js"
-import { aiProviderImportRestriction, dotenvRestrictedImportPattern } from "./patterns.js"
+import {
+  aiProviderImportRestriction,
+  dotenvRestrictedImportPattern,
+  envAccessRestriction,
+  numericEnvParseRestriction,
+} from "./patterns.js"
 import featureBoundaries from "./rules/feature-boundaries.js"
 import noBroadcastSequenceArithmetic from "./rules/no-broadcast-sequence-arithmetic.js"
 import noButtonNavigation from "./rules/no-button-navigation.js"
@@ -42,6 +47,7 @@ import noRowCallInLoopWithBatchSibling from "./rules/no-row-call-in-loop-with-ba
 import { thinHandlerAllowlist } from "./allowlists/thin-handlers.js"
 import { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-repository.js"
 import { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
+import { processEnvReaders } from "./allowlists/process-env-readers.js"
 
 export {
   aiProviderImportRestriction,
@@ -222,6 +228,7 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       ignores: ["src/**/*.test.ts", ...rowCallInLoopExemptions(packageDir)],
       rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
     },
+    ...envAccessBlocks(packageDir),
   ]
 }
 
@@ -247,6 +254,20 @@ export function queryInRepositoryExemptions(packageDir) {
 
 export function rowCallInLoopExemptions(packageDir) {
   return pathsUnderPackage(rowCallInLoopAllowlist, packageDir)
+}
+
+export function envAccessBlocks(packageDir) {
+  const readers = pathsUnderPackage(processEnvReaders, packageDir)
+  return [
+    {
+      files: ["src/**/*.ts"],
+      rules: { "no-restricted-syntax": ["error", numericEnvParseRestriction, envAccessRestriction] },
+    },
+    ...(readers.length > 0
+      ? [{ files: readers, rules: { "no-restricted-syntax": ["error", numericEnvParseRestriction] } }]
+      : []),
+    exemptionBlock(["src/**/*.test.ts"], ["no-restricted-syntax"]),
+  ]
 }
 
 export default threaPlugin

@@ -1,6 +1,11 @@
 import { logger } from "./logger"
-import { loadPostHogConfig } from "@threahq/backend-common"
-import type { PostHogConfig, WorkosConfig } from "@threahq/backend-common"
+import {
+  loadPostHogConfig,
+  readNonNegativeInt,
+  readPositiveInt,
+  sessionCookieConfigFromEnv,
+} from "@threahq/backend-common"
+import type { DatabasePoolSizes, PostHogConfig, SessionCookieConfig, WorkosConfig } from "@threahq/backend-common"
 import type { WebSearchEngineKeys } from "@threahq/agent-runtime"
 
 export type { WorkosConfig } from "@threahq/backend-common"
@@ -19,10 +24,6 @@ export interface AIConfig {
   elevenLabsApiKey: string
   /** Deepgram API key for realtime speech-to-text. Empty string disables Deepgram as a voice provider. */
   deepgramApiKey: string
-  /** Model for stream auto-naming, in provider:model format (e.g., "openrouter:anthropic/claude-haiku-4.5") */
-  namingModel: string
-  /** Model for conversational boundary extraction, in provider:model format */
-  extractionModel: string
 }
 
 export interface S3Config {
@@ -172,6 +173,46 @@ function parseBridge(env: NodeJS.ProcessEnv): BridgeConfig | null {
 export interface Config {
   port: number
   databaseUrl: string
+  isProduction: boolean
+  environment: string
+  sessionCookies: SessionCookieConfig
+  shutdownTimeoutMs: number
+  databasePools: DatabasePoolSizes & { warmCount: number }
+  queue: {
+    pollIntervalMs: number
+    interactiveTokens: number
+    lightTokens: number
+    heavyTokens: number
+    retention: {
+      intervalMs: number
+      completedRetentionMs: number
+      cancelledRetentionMs: number
+      dlqRetentionMs: number
+      batchSize: number
+      maxBatchesPerRun: number
+    }
+  }
+  outbox: {
+    fallbackPollMs: number
+    retention: { intervalMs: number; retentionMs: number; batchSize: number; maxBatchesPerRun: number }
+  }
+  accessLog: {
+    subscribeCoalesceMs: number | undefined
+    retainMonths: number
+    aheadMonths: number
+    partitionIntervalMs: number
+  }
+  syncLog: {
+    sweepIntervalMs: number | undefined
+    sweepDelayMs: number | undefined
+    heartbeatIntervalMs: number | undefined
+    retentionIntervalMs: number | undefined
+    retentionMs: number | undefined
+    retentionMinKeep: number | undefined
+  }
+  perfCaptureRetentionMs: number | undefined
+  calls: { sweepIntervalMs: number | undefined; emptyGraceMs: number | undefined }
+  streamConnectionSweepIntervalSeconds: number | undefined
   /** Skip graceful shutdown for immediate termination (dev/test environments) */
   fastShutdown: boolean
   workspaceCreationRequiresInvite: boolean
@@ -224,8 +265,17 @@ export interface Config {
   posthog: PostHogConfig | null
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export function readCorsAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  return env.CORS_ALLOWED_ORIGINS
+    ? env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim())
+    : ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
+}
+
 export function loadConfig(): Config {
-  const isProduction = process.env.NODE_ENV === "production"
+  const env = process.env
+  const isProduction = env.NODE_ENV === "production"
   const useStubAuth = process.env.USE_STUB_AUTH === "true"
 
   if (!process.env.DATABASE_URL) {
@@ -259,13 +309,65 @@ export function loadConfig(): Config {
   const useStubAI = process.env.USE_STUB_AI === "true"
   const fastShutdown = process.env.FAST_SHUTDOWN === "true"
 
-  const corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS
-    ? process.env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim())
-    : ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
+  const corsAllowedOrigins = readCorsAllowedOrigins(env)
+  const mainPoolMax = readPositiveInt(env, "DATABASE_POOL_MAX", 30)
 
   const config: Config = {
-    port: Number(process.env.PORT) || 3001,
+    port: readPositiveInt(env, "PORT", 3001),
     databaseUrl: process.env.DATABASE_URL,
+    isProduction,
+    environment: env.NODE_ENV || "development",
+    sessionCookies: sessionCookieConfigFromEnv(env),
+    shutdownTimeoutMs: readPositiveInt(env, "SHUTDOWN_TIMEOUT_MS", 15_000),
+    databasePools: {
+      mainMax: mainPoolMax,
+      listenMax: readPositiveInt(env, "DATABASE_LISTEN_POOL_MAX", 12),
+      realtimeMax: readPositiveInt(env, "DATABASE_REALTIME_POOL_MAX", 8),
+      warmCount: Math.min(readNonNegativeInt(env, "DATABASE_WARM_POOL_COUNT", 15), mainPoolMax),
+    },
+    queue: {
+      pollIntervalMs: readPositiveInt(env, "QUEUE_POLL_INTERVAL_MS", 500),
+      interactiveTokens: readPositiveInt(env, "QUEUE_INTERACTIVE_TOKENS", 6),
+      lightTokens: readPositiveInt(env, "QUEUE_LIGHT_TOKENS", 6),
+      heavyTokens: readPositiveInt(env, "QUEUE_HEAVY_TOKENS", 3),
+      retention: {
+        intervalMs: readPositiveInt(env, "QUEUE_RETENTION_INTERVAL_MS", 3600000),
+        completedRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_COMPLETED_MS", 7 * DAY_MS),
+        cancelledRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_CANCELLED_MS", 30 * DAY_MS),
+        dlqRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_DLQ_MS", 90 * DAY_MS),
+        batchSize: readPositiveInt(env, "QUEUE_RETENTION_BATCH_SIZE", 5000),
+        maxBatchesPerRun: readPositiveInt(env, "QUEUE_RETENTION_MAX_BATCHES_PER_RUN", 20),
+      },
+    },
+    outbox: {
+      fallbackPollMs: readPositiveInt(env, "OUTBOX_FALLBACK_POLL_MS", 2000),
+      retention: {
+        intervalMs: readPositiveInt(env, "OUTBOX_RETENTION_INTERVAL_MS", 300000),
+        retentionMs: readPositiveInt(env, "OUTBOX_RETENTION_WINDOW_MS", 7 * DAY_MS),
+        batchSize: readPositiveInt(env, "OUTBOX_RETENTION_BATCH_SIZE", 1000),
+        maxBatchesPerRun: readPositiveInt(env, "OUTBOX_RETENTION_MAX_BATCHES_PER_RUN", 10),
+      },
+    },
+    accessLog: {
+      subscribeCoalesceMs: readPositiveInt(env, "ACCESS_LOG_SUBSCRIBE_COALESCE_MS"),
+      retainMonths: readPositiveInt(env, "ACCESS_LOG_RETENTION_MONTHS", 13),
+      aheadMonths: readPositiveInt(env, "ACCESS_LOG_PARTITION_AHEAD_MONTHS", 2),
+      partitionIntervalMs: readPositiveInt(env, "ACCESS_LOG_PARTITION_INTERVAL_MS", 6 * 60 * 60 * 1000),
+    },
+    syncLog: {
+      sweepIntervalMs: readPositiveInt(env, "SYNC_LOG_SWEEP_INTERVAL_MS"),
+      sweepDelayMs: readPositiveInt(env, "SYNC_LOG_SWEEP_DELAY_MS"),
+      heartbeatIntervalMs: readPositiveInt(env, "SYNC_HEARTBEAT_INTERVAL_MS"),
+      retentionIntervalMs: readPositiveInt(env, "SYNC_LOG_RETENTION_INTERVAL_MS"),
+      retentionMs: readPositiveInt(env, "SYNC_LOG_RETENTION_MS"),
+      retentionMinKeep: readPositiveInt(env, "SYNC_LOG_RETENTION_MIN_KEEP"),
+    },
+    perfCaptureRetentionMs: readPositiveInt(env, "PERF_CAPTURE_RETENTION_MS"),
+    calls: {
+      sweepIntervalMs: readPositiveInt(env, "CALL_SWEEP_INTERVAL_MS"),
+      emptyGraceMs: readPositiveInt(env, "CALL_EMPTY_GRACE_MS"),
+    },
+    streamConnectionSweepIntervalSeconds: readPositiveInt(env, "STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS"),
     fastShutdown,
     workspaceCreationRequiresInvite: process.env.WORKSPACE_CREATION_SKIP_INVITE !== "true",
     useStubAuth,
@@ -275,8 +377,8 @@ export function loadConfig(): Config {
     corsAllowedOrigins,
     sandboxRunner: parseSandboxRunner(process.env),
     rateLimits: {
-      globalMax: Number(process.env.GLOBAL_RATE_LIMIT_MAX) || 300,
-      authMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+      globalMax: readPositiveInt(env, "GLOBAL_RATE_LIMIT_MAX", 300),
+      authMax: readPositiveInt(env, "AUTH_RATE_LIMIT_MAX", 20),
     },
     workos: {
       apiKey: process.env.WORKOS_API_KEY || "",
@@ -295,8 +397,6 @@ export function loadConfig(): Config {
       browserbaseApiKey: process.env.BROWSERBASE_API_KEY || "",
       elevenLabsApiKey: process.env.ELEVENLABS_API_KEY || "",
       deepgramApiKey: process.env.DEEPGRAM_API_KEY || "",
-      namingModel: process.env.AI_NAMING_MODEL || "openrouter:openai/gpt-6-luna",
-      extractionModel: process.env.AI_EXTRACTION_MODEL || "openrouter:openai/gpt-6-luna",
     },
     s3: {
       bucket: process.env.S3_BUCKET || "threa-uploads",

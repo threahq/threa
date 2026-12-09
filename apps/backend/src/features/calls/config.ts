@@ -84,7 +84,7 @@ export const CALL_SWEEP_INTERVAL_MS = 15_000
  * an explicit M1 option) — the e2e suite sets it low so an ended call's
  * timeline card lands within the test window.
  */
-export const EMPTY_GRACE_MS = Number(process.env.CALL_EMPTY_GRACE_MS) || 45_000
+export const EMPTY_GRACE_MS = 45_000
 
 /** Endpoint lease TTL; a lease not renewed within this window is swept to `closed`. */
 export const ENDPOINT_LEASE_TTL_MS = 45_000

@@ -1,4 +1,5 @@
 import { threaFetchUserAgent } from "@threahq/types"
+import { readCorsAllowedOrigins } from "../../lib/env"
 
 export const MAX_PREVIEWS_PER_MESSAGE = 5
 
@@ -18,9 +19,7 @@ export const MAX_DESCRIPTION_LENGTH = 500
 export const MAX_TITLE_LENGTH = 300
 
 export function getAppOrigins(): string[] {
-  const env = process.env.CORS_ALLOWED_ORIGINS
-  if (env) return env.split(",").map((s) => s.trim())
-  return ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
+  return readCorsAllowedOrigins()
 }
 
 /** Tried before HTML scraping for faster, more reliable results. */

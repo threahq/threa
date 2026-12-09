@@ -13,7 +13,7 @@ import { botChannelAccessId, linkPreviewId, streamId, userId, workspaceId } from
 import type { Querier } from "../../src/db"
 import { UserRepository, type InsertUserParams } from "../../src/features/workspaces"
 import { getTestDatabaseTarget, quoteDatabaseIdentifier, testDatabaseUrl } from "../test-database"
-import { createS3Storage, type StorageProvider } from "../../src/lib/storage/s3-client"
+import { createS3Client, createS3Storage, type StorageProvider } from "../../src/lib/storage/s3-client"
 import { BotRuntimeService } from "../../src/features/bot-runtimes"
 import { StreamService } from "../../src/features/streams"
 import { LabelAssignmentService, LabelService } from "../../src/features/labels"
@@ -42,13 +42,14 @@ export function createTestStorage(): StorageProvider {
     if (!value) throw new Error(`${name} is unset: call createTestStorage from a hook, after the test-server preload`)
     return value
   }
-  return createS3Storage({
+  const config = {
     bucket: env("S3_BUCKET"),
     region: env("S3_REGION"),
     accessKeyId: env("S3_ACCESS_KEY_ID"),
     secretAccessKey: env("S3_SECRET_ACCESS_KEY"),
     endpoint: env("S3_ENDPOINT"),
-  })
+  }
+  return createS3Storage(config, createS3Client(config))
 }
 
 /**

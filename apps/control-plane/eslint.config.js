@@ -8,6 +8,7 @@ import threaPlugin, {
   thinHandlerExemptions,
   QUERY_IN_REPOSITORY_RULE,
   queryInRepositoryExemptions,
+  envAccessBlocks,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -91,4 +92,5 @@ export default [
     rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
   },
   exemptionBlock(["src/**/*.test.ts"], ["threa/no-row-call-in-loop-with-batch-sibling"]),
+  ...envAccessBlocks("apps/control-plane"),
 ]

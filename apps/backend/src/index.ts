@@ -3,15 +3,7 @@ import { logger } from "./lib/logger"
 import { classifyGlobalCrash, serializeCrashReason } from "./lib/crash-policy"
 import { runWithShutdownWatchdog } from "@threahq/backend-common"
 
-const { stop, fastShutdown, analyticsReporter } = await startServer()
-
-// Hard ceiling on graceful shutdown. `stop()` drains the pools, and `pool.end()`
-// blocks on an unreachable Postgres — that wedged the process half-dead for ~24
-// min in the 2026-06-19 disk-full incident (no exit, no logs, no supervisor
-// restart). Past this deadline we force-exit so the supervisor restarts us.
-const configuredShutdownTimeoutMs = Number(process.env.SHUTDOWN_TIMEOUT_MS)
-const SHUTDOWN_TIMEOUT_MS =
-  Number.isFinite(configuredShutdownTimeoutMs) && configuredShutdownTimeoutMs > 0 ? configuredShutdownTimeoutMs : 15_000
+const { stop, fastShutdown, shutdownTimeoutMs, analyticsReporter } = await startServer()
 
 if (fastShutdown) {
   logger.info("Fast shutdown enabled - graceful shutdown disabled")
@@ -27,8 +19,12 @@ async function shutdown(code: number) {
     process.exit(code)
   }
 
+  // Hard ceiling on graceful shutdown. `stop()` drains the pools, and `pool.end()`
+  // blocks on an unreachable Postgres — that wedged the process half-dead for ~24
+  // min in the 2026-06-19 disk-full incident (no exit, no logs, no supervisor
+  // restart). Past this deadline we force-exit so the supervisor restarts us.
   await runWithShutdownWatchdog({
-    timeoutMs: SHUTDOWN_TIMEOUT_MS,
+    timeoutMs: shutdownTimeoutMs,
     shutdown: async () => {
       try {
         await stop()
@@ -38,7 +34,7 @@ async function shutdown(code: number) {
     },
     onComplete: () => process.exit(code),
     onTimeout: () => {
-      logger.fatal({ timeoutMs: SHUTDOWN_TIMEOUT_MS }, "Graceful shutdown timed out — forcing exit")
+      logger.fatal({ timeoutMs: shutdownTimeoutMs }, "Graceful shutdown timed out — forcing exit")
       process.exit(code)
     },
   })

@@ -82,6 +82,12 @@ export interface DatabasePools {
   realtime: Pool
 }
 
+export interface DatabasePoolSizes {
+  mainMax: number
+  listenMax: number
+  realtimeMax: number
+}
+
 /**
  * Create separated database pools for different concerns.
  *
@@ -103,19 +109,10 @@ export interface DatabasePools {
  *   permanently; push delivery is sequential to preserve cursor correctness;
  *   leaves ample headroom for broadcast and pg_notify fan-out.
  */
-export function createDatabasePools(connectionString: string): DatabasePools {
-  const mainMax = Number(process.env.DATABASE_POOL_MAX) || 30
-  // Steady state this pool holds ~2 LISTEN connections: the OutboxDispatcher's
-  // single fan-out LISTEN (it dispatches to every registered handler over one
-  // connection — each handler does its work on its own transactional pool
-  // (main or realtime) when woken, none holds a LISTEN connection of its own)
-  // plus EnclaveClaimNudge's LISTEN when enclave is configured. Default 12 is
-  // mostly reconnect headroom. Env-configurable via DATABASE_LISTEN_POOL_MAX so
-  // shared-DB deploys (PR previews on the same Postgres as main staging) can
-  // shrink to ~4 without starving.
-  const listenMax = Number(process.env.DATABASE_LISTEN_POOL_MAX) || 12
-  const realtimeMax = Number(process.env.DATABASE_REALTIME_POOL_MAX) || 8
-
+export function createDatabasePools(
+  connectionString: string,
+  { mainMax, listenMax, realtimeMax }: DatabasePoolSizes
+): DatabasePools {
   const main = createDatabasePool(connectionString, { max: mainMax })
 
   const listen = createDatabasePool(connectionString, {

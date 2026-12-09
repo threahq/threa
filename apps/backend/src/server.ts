@@ -17,7 +17,6 @@ import {
   WorkosApiKeyService,
   StubApiKeyService,
   SessionCookies,
-  sessionCookieConfigFromEnv,
   PostHogAnalyticsReporter,
   DisabledAnalyticsReporter,
   attachPostHogLogShipping,
@@ -53,7 +52,6 @@ import {
   CloudflareTurnIssuer,
   createCallSweeper,
   registerCallGateway,
-  CALL_SWEEP_INTERVAL_MS,
   type RealtimeMediaApi,
 } from "./features/calls"
 import { BotApiKeyService, createBotRuntimeWriteOps } from "./features/public-api"
@@ -168,7 +166,7 @@ import { FeatureFlagService } from "./features/feature-flags"
 import { PlatformAdminService } from "./features/platform-admin"
 import { SidebarConfigService } from "./features/sidebar-config"
 import { UserE2eKeysService } from "./features/user-e2e-keys"
-import { createS3Storage } from "./lib/storage/s3-client"
+import { createS3Client, createS3Storage } from "./lib/storage/s3-client"
 import { OutboxDispatcher, BroadcastHandler, OutboxRetentionWorker, type OutboxHandler } from "./lib/outbox"
 import {
   CompanionHandler,
@@ -340,13 +338,14 @@ export interface ServerInstance {
   poolMonitor: PoolMonitor
   port: number
   fastShutdown: boolean
+  shutdownTimeoutMs: number
   analyticsReporter: AnalyticsReporter
   stop: () => Promise<void>
 }
 
 export async function startServer(): Promise<ServerInstance> {
   const config = loadConfig()
-  const sessionCookies = new SessionCookies(sessionCookieConfigFromEnv())
+  const sessionCookies = new SessionCookies(config.sessionCookies)
 
   const { collectDefaultMetrics } = await import("./lib/observability")
   collectDefaultMetrics()
@@ -354,10 +353,9 @@ export async function startServer(): Promise<ServerInstance> {
 
   // Separated pools: main (services/workers/HTTP), listen (LISTEN connections),
   // realtime (broadcast + push, reserved capacity).
-  const pools = createDatabasePools(config.databaseUrl)
+  const pools = createDatabasePools(config.databaseUrl, config.databasePools)
   const pool = pools.main
-  const isProduction = process.env.NODE_ENV === "production"
-  const queryCounter = isProduction ? undefined : new QueryCounter()
+  const queryCounter = config.isProduction ? undefined : new QueryCounter()
   queryCounter?.instrument(pool)
 
   const poolMonitor = new PoolMonitor(
@@ -377,11 +375,7 @@ export async function startServer(): Promise<ServerInstance> {
   // the pool max so a misconfig can't wedge boot) so shared-DB PR deploys, which
   // see no real startup herd, warm just a couple instead of grabbing 15 at once
   // and colliding on the shared server's connection cap.
-  // Test presence, not truthiness: `Number(x) || 15` would turn an explicit
-  // "0" (operator disabling warm-up) into 15. A non-empty string is truthy, so
-  // "0" → 0 while unset/"" → 15.
-  const configuredWarm = process.env.DATABASE_WARM_POOL_COUNT
-  const warmCount = Math.min(configuredWarm ? Number(configuredWarm) : 15, Number(process.env.DATABASE_POOL_MAX) || 30)
+  const { warmCount } = config.databasePools
   logger.info({ warmCount }, "Pre-warming connection pool...")
   // Best-effort: pre-warming is a cold-start optimization, never a boot gate. On
   // a shared-DB PR deploy the server can be at its connection cap, and warmPool
@@ -400,7 +394,8 @@ export async function startServer(): Promise<ServerInstance> {
   }
 
   const workosOrgService = config.useStubAuth ? new StubWorkosOrgService() : new WorkosOrgServiceImpl(config.workos)
-  const storage = createS3Storage(config.s3)
+  const s3Client = createS3Client(config.s3)
+  const storage = createS3Storage(config.s3, s3Client)
   const avatarService = new AvatarService(storage)
   const streamService = new StreamService(pool)
   const featureFlagService = new FeatureFlagService(pool)
@@ -511,18 +506,18 @@ export async function startServer(): Promise<ServerInstance> {
     tokenPoolRepository: TokenPoolRepository,
     metrics: queueMetrics,
     deferFor: (error) => deferWaitingPlacement(error) ?? deferSpendDeniedJob(error),
-    pollIntervalMs: Number(process.env.QUEUE_POLL_INTERVAL_MS) || 500,
+    pollIntervalMs: config.queue.pollIntervalMs,
     refillDebounceMs: 100,
     processingConcurrency: 3,
     tiers: {
       [QueueTiers.INTERACTIVE]: {
-        maxActiveTokens: Number(process.env.QUEUE_INTERACTIVE_TOKENS) || 6,
+        maxActiveTokens: config.queue.interactiveTokens,
       },
       [QueueTiers.LIGHT]: {
-        maxActiveTokens: Number(process.env.QUEUE_LIGHT_TOKENS) || 6,
+        maxActiveTokens: config.queue.lightTokens,
       },
       [QueueTiers.HEAVY]: {
-        maxActiveTokens: Number(process.env.QUEUE_HEAVY_TOKENS) || 3,
+        maxActiveTokens: config.queue.heavyTokens,
       },
     },
   })
@@ -916,10 +911,14 @@ export async function startServer(): Promise<ServerInstance> {
         apiBase: config.cloudflareTurn.apiBase,
       })
     : null
-  const callService = new CallService({ pool, featureFlagService, cloudflare: cloudflareRealtime, turnIssuer })
-  const callSweeper = createCallSweeper(callService, {
-    intervalMs: Number(process.env.CALL_SWEEP_INTERVAL_MS) || CALL_SWEEP_INTERVAL_MS,
+  const callService = new CallService({
+    pool,
+    featureFlagService,
+    cloudflare: cloudflareRealtime,
+    turnIssuer,
+    emptyGraceMs: config.calls.emptyGraceMs,
   })
+  const callSweeper = createCallSweeper(callService, { intervalMs: config.calls.sweepIntervalMs })
 
   const botApiKeyService = new BotApiKeyService(pool)
   const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService })
@@ -974,10 +973,14 @@ export async function startServer(): Promise<ServerInstance> {
         config: config.posthog,
         service: "backend",
         region: config.region,
-        environment: process.env.NODE_ENV || "development",
+        environment: config.environment,
       })
     : null
-  const app = createApp({ corsAllowedOrigins: config.corsAllowedOrigins, isProduction, queryCounter })
+  const app = createApp({
+    corsAllowedOrigins: config.corsAllowedOrigins,
+    isProduction: config.isProduction,
+    queryCounter,
+  })
   const server = createServer(app)
   // Node closes idle keep-alive connections after 5s by default; a client that
   // pools connections (Bun's fetch, an upstream proxy) and reuses one after a
@@ -1008,7 +1011,7 @@ export async function startServer(): Promise<ServerInstance> {
   const boundaryExtractionService = new BoundaryExtractionService(pool, boundaryExtractor, memoryHost)
 
   const mediaTools = resolveMediaTools()
-  if (!mediaTools && isProduction) {
+  if (!mediaTools && config.isProduction) {
     throw new Error("ffmpeg and ffprobe must be on PATH in production (audio processing, video storyboards)")
   }
   if (!mediaTools) {
@@ -1066,12 +1069,12 @@ export async function startServer(): Promise<ServerInstance> {
     streamConnectionForwardService,
     pushService,
     perfDiagnosticsService,
-    s3Config: config.s3,
+    uploadTarget: { s3Client, bucket: config.s3.bucket },
     commandRegistry,
     avatarService,
     rateLimiterConfig: config.rateLimits,
     corsAllowedOrigins: config.corsAllowedOrigins,
-    allowDevAuthRoutes: config.useStubAuth && !isProduction,
+    allowDevAuthRoutes: config.useStubAuth && !config.isProduction,
     internalApiKey: config.internalApiKey,
     enclaveInternalApiKey: config.enclaveInternalApiKey,
     bridgeApiKey: config.bridge?.apiKey ?? null,
@@ -1147,7 +1150,7 @@ export async function startServer(): Promise<ServerInstance> {
     sessionAbortRegistry,
     jobQueue,
     accessLogService,
-    subscribeCoalesceMs: Number(process.env.ACCESS_LOG_SUBSCRIBE_COALESCE_MS) || DEFAULT_SUBSCRIBE_COALESCE_MS,
+    subscribeCoalesceMs: config.accessLog.subscribeCoalesceMs ?? DEFAULT_SUBSCRIBE_COALESCE_MS,
   })
 
   // Dedicated voice relay on its own namespace so audio frames don't share the
@@ -1707,7 +1710,6 @@ export async function startServer(): Promise<ServerInstance> {
           s3Config: config.s3,
           mediaConvertConfig: config.mediaConvert,
         }),
-        s3Config: config.s3,
       })
     : new StubVideoTranscodingService(pool)
   const videoSubmitWorker = createVideoTranscodeSubmitWorker({ videoTranscodingService, jobQueue })
@@ -1934,7 +1936,7 @@ export async function startServer(): Promise<ServerInstance> {
   if (bridgeClient) {
     await jobQueue.schedule(
       JobQueues.STREAM_CONNECTION_SWEEP,
-      Number(process.env.STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS) || STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS,
+      config.streamConnectionSweepIntervalSeconds ?? STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS,
       { workspaceId: "system" },
       null
     )
@@ -1943,7 +1945,7 @@ export async function startServer(): Promise<ServerInstance> {
   // Outbox dispatcher - single LISTEN connection fans out to all handlers
   const outboxDispatcher = new OutboxDispatcher({
     listenPool: pools.listen,
-    fallbackPollMs: Number(process.env.OUTBOX_FALLBACK_POLL_MS) || 2000,
+    fallbackPollMs: config.outbox.fallbackPollMs,
   })
 
   // Real-time delivery handlers (broadcast, push) use a dedicated `pools.realtime`
@@ -2043,28 +2045,18 @@ export async function startServer(): Promise<ServerInstance> {
   // Outbox retention lifecycle - purge rows safe for all active listeners
   const outboxRetentionWorker = new OutboxRetentionWorker(pool, {
     listenerIds: outboxHandlers.map((handler) => handler.listenerId),
-    intervalMs: Number(process.env.OUTBOX_RETENTION_INTERVAL_MS) || 300000,
-    retentionMs: Number(process.env.OUTBOX_RETENTION_WINDOW_MS) || 7 * 24 * 60 * 60 * 1000,
-    batchSize: Number(process.env.OUTBOX_RETENTION_BATCH_SIZE) || 1000,
-    maxBatchesPerRun: Number(process.env.OUTBOX_RETENTION_MAX_BATCHES_PER_RUN) || 10,
+    ...config.outbox.retention,
   })
 
-  const queueRetentionWorker = new QueueRetentionWorker(pool, {
-    intervalMs: Number(process.env.QUEUE_RETENTION_INTERVAL_MS) || 3600000,
-    completedRetentionMs: Number(process.env.QUEUE_RETENTION_COMPLETED_MS) || 7 * 24 * 60 * 60 * 1000,
-    cancelledRetentionMs: Number(process.env.QUEUE_RETENTION_CANCELLED_MS) || 30 * 24 * 60 * 60 * 1000,
-    dlqRetentionMs: Number(process.env.QUEUE_RETENTION_DLQ_MS) || 90 * 24 * 60 * 60 * 1000,
-    batchSize: Number(process.env.QUEUE_RETENTION_BATCH_SIZE) || 5000,
-    maxBatchesPerRun: Number(process.env.QUEUE_RETENTION_MAX_BATCHES_PER_RUN) || 20,
-  })
+  const queueRetentionWorker = new QueueRetentionWorker(pool, config.queue.retention)
 
   // Keeps access_log's monthly partitions provisioned ahead and drops expired
   // ones (13-month retention). Idempotent, so it runs on every pod.
   const accessLogPartitionWorker = new PartitionMaintenanceWorker(pool, {
     parentTable: "access_log",
-    retainMonths: Number(process.env.ACCESS_LOG_RETENTION_MONTHS) || 13,
-    aheadMonths: Number(process.env.ACCESS_LOG_PARTITION_AHEAD_MONTHS) || 2,
-    intervalMs: Number(process.env.ACCESS_LOG_PARTITION_INTERVAL_MS) || 6 * 60 * 60 * 1000,
+    retainMonths: config.accessLog.retainMonths,
+    aheadMonths: config.accessLog.aheadMonths,
+    intervalMs: config.accessLog.partitionIntervalMs,
   })
 
   // Start single LISTEN connection that notifies all handlers
@@ -2081,18 +2073,15 @@ export async function startServer(): Promise<ServerInstance> {
   const syncLogReconciliationWorker = new SyncLogReconciliationWorker(
     { pool, io },
     {
-      intervalMs: Number(process.env.SYNC_LOG_SWEEP_INTERVAL_MS) || undefined,
-      delayMs: Number(process.env.SYNC_LOG_SWEEP_DELAY_MS) || undefined,
+      intervalMs: config.syncLog.sweepIntervalMs,
+      delayMs: config.syncLog.sweepDelayMs,
     }
   )
   await syncLogReconciliationWorker.start()
 
   // Broadcasts each workspace's sync-log head to its room so active-mode
   // clients detect dropped emits between reconnect/resume triggers
-  const syncHeartbeatWorker = new SyncHeartbeatWorker(
-    { pool, io },
-    { intervalMs: Number(process.env.SYNC_HEARTBEAT_INTERVAL_MS) || undefined }
-  )
+  const syncHeartbeatWorker = new SyncHeartbeatWorker({ pool, io }, { intervalMs: config.syncLog.heartbeatIntervalMs })
   syncHeartbeatWorker.start()
 
   // Bounds sync_log growth: prunes entries past the retention horizon (keeping
@@ -2101,9 +2090,9 @@ export async function startServer(): Promise<ServerInstance> {
   const syncLogRetentionWorker = new SyncLogRetentionWorker(
     { pool },
     {
-      intervalMs: Number(process.env.SYNC_LOG_RETENTION_INTERVAL_MS) || undefined,
-      retentionMs: Number(process.env.SYNC_LOG_RETENTION_MS) || undefined,
-      minKeep: Number(process.env.SYNC_LOG_RETENTION_MIN_KEEP) || undefined,
+      intervalMs: config.syncLog.retentionIntervalMs,
+      retentionMs: config.syncLog.retentionMs,
+      minKeep: config.syncLog.retentionMinKeep,
     }
   )
   syncLogRetentionWorker.start()
@@ -2111,7 +2100,7 @@ export async function startServer(): Promise<ServerInstance> {
   // Bounds performance_captures: diagnostic uploads leave after 14 days.
   const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker(
     { pool },
-    { retentionMs: Number(process.env.PERF_CAPTURE_RETENTION_MS) || undefined }
+    { retentionMs: config.perfCaptureRetentionMs }
   )
   perfCaptureRetentionWorker.start()
 
@@ -2229,6 +2218,7 @@ export async function startServer(): Promise<ServerInstance> {
     poolMonitor,
     port: config.port,
     fastShutdown: config.fastShutdown,
+    shutdownTimeoutMs: config.shutdownTimeoutMs,
     analyticsReporter,
     stop,
   }
