@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { renderHook, act } from "@testing-library/react"
 import { useConversationAutoRead } from "./use-conversation-auto-read"
 import * as autoMarkModule from "@/hooks/use-auto-mark-as-read"
+import * as panesModule from "@/components/panes"
 import type { RowReadState } from "@/components/timeline/read-frontier-context"
 import type { RenderableMessage } from "@/components/message/message-item"
 
@@ -43,7 +44,8 @@ class FakeIntersectionObserver {
     this.observed.clear()
   }
   fire(entries: Array<{ target: Element; isIntersecting: boolean }>) {
-    this.callback(entries as unknown as IntersectionObserverEntry[], this as unknown as IntersectionObserver)
+    const delivered = entries.filter((entry) => this.observed.has(entry.target))
+    this.callback(delivered as unknown as IntersectionObserverEntry[], this as unknown as IntersectionObserver)
   }
 }
 
@@ -335,5 +337,35 @@ describe("useConversationAutoRead", () => {
     settle()
     expect(markRead).toHaveBeenCalledTimes(2)
     expect(markRead).toHaveBeenLastCalledWith("m_b")
+  })
+
+  it("should not observe a quoted message node when it carries data-message-id but no data-message-row", () => {
+    const quote = document.createElement("div")
+    quote.dataset.messageId = "m_a"
+    container.appendChild(quote)
+    mount([msg("m_a", 0)], { m_a: "unread" })
+
+    expect([...io().observed]).toEqual([])
+  })
+
+  it("should not arm the observer when the pane is covered", () => {
+    vi.spyOn(panesModule, "usePaneCovered").mockReturnValue(true)
+    addRow("m_a")
+    mount([msg("m_a", 0)], { m_a: "unread" })
+
+    expect(FakeIntersectionObserver.instances).toEqual([])
+  })
+
+  it("should dwell and mark a row mounted after the observer armed when the surface virtualizes", async () => {
+    const messages = [msg("m_a", 0), msg("m_b", 1)]
+    addRow("m_a")
+    mount(messages, { m_a: "read", m_b: "unread" })
+
+    addRow("m_b")
+    await act(async () => {})
+    enter("m_b")
+    settle()
+
+    expect(markRead.mock.calls).toEqual([["m_b"]])
   })
 })
