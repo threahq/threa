@@ -3,6 +3,14 @@ import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
 const REPO_ROOT = resolve(import.meta.dir, "..")
+const NON_ROOT_RUNTIMES: Record<string, string> = {
+  "Dockerfile.enclave": "it holds decrypted prompts and the OpenRouter key, so a compromised process must not get root",
+}
+
+function finalStageUser(dockerfileContent: string): string | undefined {
+  const finalStage = dockerfileContent.split(/^FROM\s/m).at(-1) ?? ""
+  return [...finalStage.matchAll(/^USER\s+(\S+)/gm)].at(-1)?.[1]
+}
 
 async function findWorkspacePackageJsons(): Promise<string[]> {
   const result: string[] = []
@@ -46,13 +54,21 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  let failed = false
+  for (const [dockerfile, reason] of Object.entries(NON_ROOT_RUNTIMES)) {
+    const user = finalStageUser(await readFile(resolve(REPO_ROOT, dockerfile), "utf-8"))
+    if (!user || /^(root|0)(:|$)/.test(user)) {
+      failed = true
+      console.error(`❌ ${dockerfile} must end on a non-root USER: ${reason}`)
+    }
+  }
+
   const dockerfiles = await findDockerfilesNeedingChecks()
   if (dockerfiles.length === 0) {
     console.log("No Dockerfiles run `bun install --frozen-lockfile`. Nothing to check.")
-    return
+    process.exit(failed ? 1 : 0)
   }
 
-  let failed = false
   for (const dockerfile of dockerfiles) {
     const content = await readFile(resolve(REPO_ROOT, dockerfile), "utf-8")
     const bunImages = [...content.matchAll(/^FROM\s+oven\/bun:([^@\s]+)(?:@\S+)?/gm)]
