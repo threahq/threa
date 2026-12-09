@@ -41,8 +41,6 @@ const ListProjectsSchema = z.object({
   first: z.number().int().min(1).max(50).optional().default(20).describe("Number of Linear projects to return"),
 })
 
-export type LinearListProjectsInput = z.infer<typeof ListProjectsSchema>
-
 export function createLinearListProjectsTool(deps: LinearToolDeps) {
   return defineAgentTool({
     name: "linear_list_projects",
@@ -125,8 +123,6 @@ const GET_PROJECT_QUERY = /* GraphQL */ `
 const GetProjectSchema = z.object({
   id: z.string().min(1).describe("Linear project UUID, slug, or trailing short ID from a Linear project URL"),
 })
-
-export type LinearGetProjectInput = z.infer<typeof GetProjectSchema>
 
 export function createLinearGetProjectTool(deps: LinearToolDeps) {
   return defineAgentTool({

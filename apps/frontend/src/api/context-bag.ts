@@ -1,5 +1,5 @@
 import { api } from "./client"
-import type { ContextBag, ContextIntent, ContextRef, ContextRefKind } from "@threahq/types"
+import type { ContextIntent, ContextRef, ContextRefKind } from "@threahq/types"
 
 /**
  * Per-ref result from `POST /context-bag/precompute`.
@@ -77,5 +77,3 @@ export const contextBagApi = {
     return api.get<StreamContextBagResponse>(`/api/workspaces/${workspaceId}/streams/${streamId}/context-bag`)
   },
 }
-
-export type { ContextBag }

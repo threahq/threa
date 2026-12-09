@@ -286,22 +286,6 @@ export function clearUnreadSearch(search: string): string {
   return clearAxisSearch(search, BOARD_UNREAD_PARAM)
 }
 
-/**
- * The board-mode Drafts verb: FOCUS the board on conversations carrying an
- * unsent draft (`?drafts=true`), leaving every other axis untouched.
- */
-export function draftsFocusSearch(search: string): string {
-  const params = new URLSearchParams(search)
-  params.set(BOARD_DRAFTS_PARAM, BOARD_DRAFTS_ON)
-  return toSearch(params)
-}
-
-/** The mirror of {@link draftsFocusSearch}: drop the drafts narrowing, leaving
- *  every other axis untouched. */
-export function clearDraftsSearch(search: string): string {
-  return clearAxisSearch(search, BOARD_DRAFTS_PARAM)
-}
-
 /** Remove one value from any single filter axis (a chip's X). Works for every
  *  id/type list param — the value is dropped, order and the other params kept. */
 export function removeAxisValueSearch(search: string, param: string, value: string): string {

@@ -25,8 +25,6 @@ const UpdateUserSettingsSchema = updatePreferencesSchema
     message: "Provide at least one setting to change",
   })
 
-export type UpdateUserSettingsInput = AgentSettablePreferences
-
 const PROMPT_BLOCK = `## Changing the user's settings
 
 You can change some of this user's own settings with \`update_user_settings\` — only in their scratchpads, because settings are personal. Pass only the keys that should change.

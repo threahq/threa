@@ -15,7 +15,6 @@ import type { JSONContent } from "@threahq/types"
 export {
   serializeToMarkdown,
   parseMarkdown,
-  INLINE_MARKDOWN_PATTERN,
   type MentionTypeLookup,
   type EmojiLookup,
   type ParseMarkdownOptions,

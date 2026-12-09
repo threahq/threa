@@ -142,5 +142,3 @@ export const toolGuardianResponseSchema = z
     confidence: z.number().min(0).max(1).describe("Confidence in this judgement (0.0 to 1.0)"),
   })
   .strict()
-
-export type ToolGuardianResponse = z.infer<typeof toolGuardianResponseSchema>

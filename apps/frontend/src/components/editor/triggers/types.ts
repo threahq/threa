@@ -60,17 +60,3 @@ export interface CommandItem {
   /** See {@link CommandPlacement}. Defaults to `"message"` when omitted. */
   placement?: CommandPlacement
 }
-
-export interface SuggestionState<T> {
-  items: T[]
-  query: string
-  selectedIndex: number
-  clientRect: (() => DOMRect | null) | null
-}
-
-export interface SuggestionCommand<T> {
-  items: T[]
-  query: string
-  range: Range
-  clientRect: (() => DOMRect | null) | null
-}

@@ -229,5 +229,3 @@ export const boundaryExtractionSuite: EvalSuite<
     { model: BOUNDARY_EXTRACTION_MODEL_ID, temperature: BOUNDARY_EXTRACTION_TEMPERATURE },
   ],
 }
-
-export default boundaryExtractionSuite

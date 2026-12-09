@@ -190,10 +190,6 @@ export function getUploadsVersion(): number {
   return state.version
 }
 
-export function getUploadJob(jobId: string): UploadJob | undefined {
-  return state.jobs.get(jobId)
-}
-
 export function getUploadJobByAttachmentId(attachmentId: string): UploadJob | undefined {
   const jobId = jobIdByAttachmentId.get(attachmentId)
   return jobId ? state.jobs.get(jobId) : undefined

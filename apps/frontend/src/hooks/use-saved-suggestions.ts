@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSavedSuggestionsService } from "@/contexts"
 import { persistSavedRows, savedKeys } from "./use-saved"
-import type { SavedSuggestionStatus, SavedSuggestionView } from "@threahq/types"
+import type { SavedSuggestionStatus } from "@threahq/types"
 
 export const savedSuggestionKeys = {
   all: ["saved-suggestions"] as const,
@@ -65,5 +65,3 @@ export function useDismissSuggestion(workspaceId: string) {
     },
   })
 }
-
-export type { SavedSuggestionView }

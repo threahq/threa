@@ -45,9 +45,6 @@ export const WORKSPACE_AGENT_TOTAL_BUDGET_MS = 45_000
 /** Per-call timeout for the planner LLM. Fails over to baseline queries on timeout. */
 export const WORKSPACE_AGENT_PLANNER_TIMEOUT_MS = 20_000
 
-/** Per-call timeout for embedding generation. */
-export const WORKSPACE_AGENT_EMBED_TIMEOUT_MS = 10_000
-
 /** Workspace agent system prompt */
 export const WORKSPACE_AGENT_SYSTEM_PROMPT = `You are a workspace retrieval agent. Given a query, plan one broad set of search queries across memos, messages, and attachments. There is no second round: whatever these queries miss stays missing.
 

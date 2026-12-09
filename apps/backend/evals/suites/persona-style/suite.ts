@@ -361,5 +361,3 @@ export const personaStyleSuite: EvalSuite<PersonaStyleInput, PersonaStyleOutput,
     },
   ],
 }
-
-export default personaStyleSuite

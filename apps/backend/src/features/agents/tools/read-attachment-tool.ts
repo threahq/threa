@@ -97,8 +97,6 @@ const ReadAttachmentSchema = z
     }
   })
 
-export type ReadAttachmentInput = z.infer<typeof ReadAttachmentSchema>
-
 function errorOutput(error: string, attachmentId: string): AgentToolResult {
   return { output: JSON.stringify({ error, attachmentId }) }
 }

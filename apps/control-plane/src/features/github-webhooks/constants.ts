@@ -16,9 +16,6 @@ export const GITHUB_WEBHOOK_DELIVERY_STATUS = {
   NO_ROUTES: "no_routes",
 } as const
 
-export type GithubWebhookDeliveryStatus =
-  (typeof GITHUB_WEBHOOK_DELIVERY_STATUS)[keyof typeof GITHUB_WEBHOOK_DELIVERY_STATUS]
-
 /**
  * Events the app is subscribed to and that regions act on. Any other event type
  * is acknowledged (202) but never fanned out. `ping` is handled separately (200)

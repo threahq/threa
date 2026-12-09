@@ -59,34 +59,6 @@ export function useArchivedStreams(workspaceId: string, { enabled }: { enabled: 
   })
 }
 
-export function useStreams(workspaceId: string, filters?: { type?: StreamType }) {
-  const streamService = useStreamService()
-
-  return useQuery({
-    queryKey: streamKeys.list(workspaceId, filters),
-    queryFn: async () => {
-      const streams = await streamService.list(workspaceId, filters)
-
-      return Promise.all(streams.map(persistStreamByRevision))
-    },
-    enabled: !!workspaceId,
-  })
-}
-
-export function useStream(workspaceId: string, streamId: string) {
-  const streamService = useStreamService()
-
-  return useQuery({
-    queryKey: streamKeys.detail(workspaceId, streamId),
-    queryFn: async () => {
-      const stream = await streamService.get(workspaceId, streamId)
-
-      return persistStreamByRevision(stream)
-    },
-    enabled: !!workspaceId && !!streamId,
-  })
-}
-
 /**
  * Returns only the fields readers use: the cache entry is rewritten on every
  * message, and handing back the whole query result would subscribe each reader

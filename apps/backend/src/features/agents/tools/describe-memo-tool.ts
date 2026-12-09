@@ -9,8 +9,6 @@ const DescribeMemoSchema = z.object({
   memoId: z.string().describe("The ID of the memo to describe (e.g. memo_xyz from a workspace_research result)"),
 })
 
-export type DescribeMemoInput = z.infer<typeof DescribeMemoSchema>
-
 /**
  * Look up a memo by id and return its abstract + key points + the
  * resolved source-message ids (with stream/author info) so the agent can

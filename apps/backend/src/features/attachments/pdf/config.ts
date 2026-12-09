@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { PDF_PAGE_CLASSIFICATIONS, PDF_SIZE_TIERS } from "@threahq/types"
 
 export const PDF_LAYOUT_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
@@ -51,15 +50,6 @@ export function isPdfAttachment(mimeType: string, filename: string): boolean {
   return false
 }
 
-export const pageClassificationSchema = z.object({
-  classification: z.enum(PDF_PAGE_CLASSIFICATIONS).describe("Page content classification"),
-  confidence: z.number().min(0).max(1).describe("Classification confidence 0-1"),
-  hasEmbeddedImages: z.boolean().describe("Whether page contains embedded images"),
-  layoutComplexity: z.enum(["simple", "moderate", "complex"]).describe("Layout complexity level"),
-})
-
-export type PageClassificationOutput = z.infer<typeof pageClassificationSchema>
-
 export const layoutExtractionSchema = z.object({
   markdown: z.string().describe("Page content as markdown"),
   tables: z
@@ -83,8 +73,6 @@ export const layoutExtractionSchema = z.object({
     .describe("Descriptions of figures/images"),
 })
 
-export type LayoutExtractionOutput = z.infer<typeof layoutExtractionSchema>
-
 export const documentSummarySchema = z.object({
   title: z.string().nullable().describe("Document title if identifiable"),
   summary: z.string().describe("2-3 sentence summary of the entire document"),
@@ -99,10 +87,6 @@ export const documentSummarySchema = z.object({
     )
     .describe("Document sections with page ranges"),
 })
-
-export type DocumentSummaryOutput = z.infer<typeof documentSummarySchema>
-
-export const sizeTierSchema = z.enum(PDF_SIZE_TIERS)
 
 export const PDF_LAYOUT_SYSTEM_PROMPT = `You are a document extraction specialist. Your task is to convert PDF page images into clean, structured markdown.
 

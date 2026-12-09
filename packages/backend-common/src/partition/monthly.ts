@@ -23,13 +23,6 @@ export interface DropExpiredOptions {
   now?: Date
 }
 
-interface MonthBounds {
-  /** Inclusive lower bound, `YYYY-MM-01`. */
-  from: string
-  /** Exclusive upper bound (first day of the next month), `YYYY-MM-01`. */
-  to: string
-}
-
 /**
  * Parent names are interpolated into DDL identifiers and a drop-guard RegExp,
  * so only a strict lowercase snake_case identifier is accepted — anything else
@@ -59,12 +52,6 @@ export function monthlyPartitionName(parent: string, date: Date): string {
   const yyyy = String(start.getUTCFullYear()).padStart(4, "0")
   const mm = String(start.getUTCMonth() + 1).padStart(2, "0")
   return `${parent}_${yyyy}_${mm}`
-}
-
-/** Half-open UTC month bounds `[from, to)` for the month containing `date`. */
-export function monthlyPartitionBounds(date: Date): MonthBounds {
-  const start = utcMonthStart(date)
-  return { from: isoDate(start), to: isoDate(addMonths(start, 1)) }
 }
 
 /**

@@ -138,15 +138,6 @@ export function setLastLocation(userId: string, workspaceId: string, location: L
   }
 }
 
-export function clearLastLocation(userId: string, workspaceId: string): void {
-  try {
-    localStorage.removeItem(key(userId, workspaceId))
-    localStorage.removeItem(legacyKey(userId, workspaceId))
-  } catch {
-    // Storage unavailable
-  }
-}
-
 /** Drop stream ids no longer in the workspace from the `in` (focus) axis only;
  *  other params and their order are preserved. Skipped when no known ids are
  *  available (cache not yet hydrated) so a cold read can't strip a valid scope.

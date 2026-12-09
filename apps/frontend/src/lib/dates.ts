@@ -465,11 +465,6 @@ export function toTimeInputValue(date: Date): string {
   return `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`
 }
 
-/** YYYY-MM-DDTHH:mm in local time — the shape `<input type="datetime-local">` expects. */
-export function toDateTimeLocalValue(date: Date): string {
-  return `${toDateInputValue(date)}T${toTimeInputValue(date)}`
-}
-
 /**
  * Parse the YYYY-MM-DD + HH:mm pair produced by split native pickers into a
  * Date (interpreted in the local timezone, matching `<input type="datetime-local">`).

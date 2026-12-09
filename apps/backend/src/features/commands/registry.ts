@@ -66,4 +66,4 @@ export class CommandRegistry {
   }
 }
 
-export { parseCommand, isCommand } from "./parser"
+export { parseCommand } from "./parser"

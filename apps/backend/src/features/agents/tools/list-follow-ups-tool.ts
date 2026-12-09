@@ -7,8 +7,6 @@ import type { ListFollowUpsToolDeps } from "./tool-deps"
 
 const ListFollowUpsSchema = z.object({})
 
-export type ListFollowUpsInput = z.infer<typeof ListFollowUpsSchema>
-
 const PROMPT_BLOCK = `## Reviewing your follow-ups
 
 Use \`list_follow_ups\` to see the follow-ups you currently have pending in this stream — each with its \`followUpId\`, its note, and when it fires. Call it before \`cancel_follow_up\` or \`update_follow_up\` so you're acting on a real id, and when you're unsure whether you've already scheduled something (don't schedule a near-duplicate). It returns only this stream's pending follow-ups; fired or cancelled ones aren't listed.`

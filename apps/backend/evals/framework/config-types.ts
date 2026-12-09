@@ -36,8 +36,6 @@ export const suiteRunConfigSchema = z.object({
   cases: z.array(z.string()).optional(),
 })
 
-export type SuiteRunConfig = z.infer<typeof suiteRunConfigSchema>
-
 /**
  * Root configuration file schema.
  */

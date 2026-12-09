@@ -139,5 +139,3 @@ export const toolGuardianSuite: EvalSuite<ToolGuardianInput, ToolGuardianOutput,
     { model: TOOL_GUARDIAN_MODEL_ID, temperature: TOOL_GUARDIAN_TEMPERATURE },
   ],
 }
-
-export default toolGuardianSuite

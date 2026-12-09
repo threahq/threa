@@ -305,11 +305,6 @@ export function getWorkspaceTableRow<K extends WorkspaceTableKey>(
   return entry?.byId.get(rowId) as WorkspaceTableRowTypes[K] | undefined
 }
 
-/** Live Dexie subscriptions on workspace tables, teardown-grace ones included. */
-export function activeWorkspaceSubscriptionCount(): number {
-  return registry.size()
-}
-
 export function resetWorkspaceTableRegistry(): void {
   for (const entry of registry.all()) {
     if (entry.teardown) clearTimeout(entry.teardown)

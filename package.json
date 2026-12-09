@@ -65,7 +65,8 @@
     "generate:api-docs": "bun apps/backend/scripts/generate-api-docs.ts",
     "generate:api-docs:check": "bun apps/backend/scripts/generate-api-docs.ts --check",
     "infra:validate": "cd infra/aws && terraform validate",
-    "test:codex:cloud": "bash scripts/test-codex-cloud.sh"
+    "test:codex:cloud": "bash scripts/test-codex-cloud.sh",
+    "check:dead-code": "knip --include files,exports,types,duplicates --treat-config-hints-as-errors"
   },
   "devDependencies": {
     "oxlint": "1.91.0",
@@ -84,7 +85,8 @@
     "shadcn": "^3.6.3",
     "socket.io-client": "^4.8.1",
     "typescript7": "npm:typescript@7.0.2",
-    "ulid": "^2.3.0"
+    "ulid": "^2.3.0",
+    "knip": "6.54.0"
   },
   "lint-staged": {
     "!(.agents|.claude)/**/*.{js,jsx,ts,tsx,json,css,md,html}": "prettier --write",

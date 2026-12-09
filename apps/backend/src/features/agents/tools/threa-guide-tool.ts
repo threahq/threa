@@ -7,8 +7,6 @@ const ThreaGuideSchema = z.object({
   article: z.string().describe("Slug from the guide index, e.g. meet-ariadne"),
 })
 
-export type ThreaGuideInput = z.infer<typeof ThreaGuideSchema>
-
 function buildPromptBlock(articles: readonly GuideArticle[]): string {
   const sections = groupGuideArticles(articles).flatMap((section) => [
     `**${section.title}**`,

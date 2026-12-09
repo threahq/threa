@@ -164,7 +164,3 @@ export function inProcessTransport(sqlite: Database, log: MirrorRequest["type"][
     close: () => {},
   }
 }
-
-export async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 5))
-}

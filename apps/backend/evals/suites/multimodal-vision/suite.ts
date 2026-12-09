@@ -544,5 +544,3 @@ export const multimodalVisionSuite: EvalSuite<MultimodalVisionInput, MultimodalV
       },
     ],
   }
-
-export default multimodalVisionSuite

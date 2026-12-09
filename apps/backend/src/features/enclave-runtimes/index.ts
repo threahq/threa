@@ -1,12 +1,11 @@
 export { EnclaveRuntimesRepository } from "./repository"
-export type { EnclaveRuntime, RegisterEnclaveKeyParams } from "./repository"
+
 export { EnclaveRuntimesService, ENCLAVE_RUNTIME_STALENESS_MS } from "./service"
-export type { RegisterEnclaveKeyInput } from "./service"
+
 export { createEnclaveRuntimesHandlers } from "./handlers"
 export { createEnclaveSessionHandlers } from "./session-handlers"
 export { EnclaveDispatchHandler } from "./dispatch/enclave-dispatch-handler"
 export { EnclaveClaimService, REWRAP_WEBPUSH_REEMIT_MS } from "./claim-service"
-export { EnclaveClaimNudge, notifyEnclaveInvocationAvailable, ENCLAVE_INVOCATION_CHANNEL } from "./claim-nudge"
+export { EnclaveClaimNudge } from "./claim-nudge"
 export type { EnclaveClaimWaiter } from "./claim-nudge"
 export { EnclaveInvocationsRepository } from "./invocations-repository"
-export { buildEnclaveSessionAssignment } from "./dispatch/request-builder"

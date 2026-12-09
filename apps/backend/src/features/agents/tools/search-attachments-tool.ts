@@ -15,8 +15,6 @@ const SearchAttachmentsSchema = z.object({
   limit: z.number().optional().default(10).describe("Maximum number of results to return (default: 10)"),
 })
 
-export type SearchAttachmentsInput = z.infer<typeof SearchAttachmentsSchema>
-
 export interface AttachmentSearchResult {
   id: string
   filename: string

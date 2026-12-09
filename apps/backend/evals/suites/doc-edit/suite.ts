@@ -511,5 +511,3 @@ export const docEditSuite: EvalSuite<DocEditInput, DocEditOutput, DocEditExpecte
     },
   ],
 }
-
-export default docEditSuite

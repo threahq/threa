@@ -158,11 +158,3 @@ function isEmptyUsage(params: RecordUsageParams): boolean {
   logger.debug({ functionId: params.functionId, model: params.model }, "Skipping usage record with no cost or tokens")
   return true
 }
-
-export function createNoOpCostService(): AICostServiceLike {
-  return {
-    async recordUsage() {
-      // No-op
-    },
-  }
-}

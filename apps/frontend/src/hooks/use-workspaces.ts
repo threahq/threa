@@ -77,22 +77,6 @@ export function useAcceptInvitation() {
   })
 }
 
-export function useWorkspace(workspaceId: string) {
-  const workspaceService = useWorkspaceService()
-
-  return useQuery({
-    queryKey: workspaceKeys.detail(workspaceId),
-    queryFn: async () => {
-      const workspace = await workspaceService.get(workspaceId)
-
-      await db.workspaces.put({ ...workspace, _cachedAt: Date.now() })
-
-      return workspace
-    },
-    enabled: !!workspaceId,
-  })
-}
-
 /**
  * The fetching observer for the workspace bootstrap. The entry is rewritten on
  * every message, so an always-mounted caller passes `select` to re-render only

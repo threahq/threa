@@ -27,7 +27,7 @@ function TestProviders({ children }: { children: ReactNode }) {
  * })
  * ```
  */
-export function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptions, "wrapper">) {
+function renderWithProviders(ui: ReactElement, options?: Omit<RenderOptions, "wrapper">) {
   return render(ui, { wrapper: TestProviders, ...options })
 }
 

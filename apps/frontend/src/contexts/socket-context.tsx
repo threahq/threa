@@ -406,7 +406,3 @@ export function useSocketConnected(): boolean {
 export function useSocketReconnectCount(): number {
   return useContext(SocketContext).reconnectCount
 }
-
-export function useSocketIsReconnecting(): boolean {
-  return useContext(SocketContext).status === "reconnecting"
-}

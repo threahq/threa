@@ -404,5 +404,3 @@ export const briefCorrectionSuite: EvalSuite<BriefCorrectionInput, BriefCorrecti
     },
   ],
 }
-
-export default briefCorrectionSuite

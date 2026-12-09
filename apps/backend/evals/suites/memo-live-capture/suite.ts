@@ -174,5 +174,3 @@ export const memoLiveCaptureSuite: EvalSuite<LiveCaptureInput, LiveCaptureOutput
   runEvaluators: [liveCaptureRunEvaluator],
   defaultPermutations: [{ model: MEMO_MEMORIZER_MODEL_ID, temperature: MEMO_TEMPERATURES.memorization }],
 }
-
-export default memoLiveCaptureSuite

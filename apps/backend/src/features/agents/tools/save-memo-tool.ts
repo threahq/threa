@@ -52,8 +52,6 @@ const SaveMemoSchema = z.object({
     ),
 })
 
-export type SaveMemoInput = z.infer<typeof SaveMemoSchema>
-
 const PROMPT_BLOCK = `## Saving to memory
 
 Use \`save_memo\` to explicitly remember a durable fact, decision, procedure, or learning when the user asks you to ("remember that…", "note that…") or when something clearly worth keeping was just established and you don't want to rely on passive capture.

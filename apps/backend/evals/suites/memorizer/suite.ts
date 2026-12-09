@@ -161,5 +161,3 @@ export const memorizerSuite: EvalSuite<MemorizerInput, MemorizerOutput, Memorize
     },
   ],
 }
-
-export default memorizerSuite

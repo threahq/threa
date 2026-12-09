@@ -226,5 +226,3 @@ export class SavedSuggestionsService {
     return toSuggestionView(updated)
   }
 }
-
-export type { SavedSuggestion }

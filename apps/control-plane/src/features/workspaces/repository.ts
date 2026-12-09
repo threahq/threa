@@ -15,12 +15,6 @@ export interface WorkspaceRegistryRow {
   updated_at: Date
 }
 
-export interface WorkspaceMembershipRow {
-  workspace_id: string
-  workos_user_id: string
-  joined_at: Date
-}
-
 export const WorkspaceRegistryRepository = {
   async findById(db: Querier, id: string): Promise<WorkspaceRegistryRow | null> {
     const result = await db.query<WorkspaceRegistryRow>(

@@ -11,8 +11,6 @@ const ReportBackSchema = z.object({
     .describe("Your closing answer (markdown). Posted as your message in this thread and shown on the card."),
 })
 
-export type ReportBackInput = z.infer<typeof ReportBackSchema>
-
 const PROMPT_BLOCK = `## Closing out this delegation
 
 You are running as a subagent: another model handed you this question and the user is talking to you in this thread.

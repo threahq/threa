@@ -155,12 +155,3 @@ export function useSyncSnapshot(): {
     () => store.snapshot()
   )
 }
-
-/** Subscribe to whether any resource is currently syncing. */
-export function useIsAnySyncing(): boolean {
-  const store = useSyncStatusStore()
-  return useSyncExternalStore(
-    (cb) => store.subscribeGlobal(cb),
-    () => store.isAnySyncing()
-  )
-}

@@ -1,6 +1,5 @@
 import type { MemoAudience } from "@threahq/memory"
 import type { Querier } from "../../../db"
-import type { StreamType } from "@threahq/types"
 import { DM_PARTICIPANT_COUNT, StreamTypes, Visibilities } from "@threahq/types"
 import { StreamRepository, type Stream } from "../../streams"
 import { StreamMemberRepository } from "../../streams"
@@ -118,11 +117,4 @@ export function memoAudienceForSpec(spec: AgentAccessSpec): MemoAudience {
  */
 export function resolvePeopleViewer(spec: AgentAccessSpec, roomStreamId: string): PeopleViewer {
   return spec.type === "user_full_access" ? { kind: "user", userId: spec.userId } : { kind: "room", roomStreamId }
-}
-
-/**
- * Options for getting accessible streams.
- */
-export interface GetAccessibleStreamsOptions {
-  streamTypes?: StreamType[]
 }

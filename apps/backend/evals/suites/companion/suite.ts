@@ -747,5 +747,3 @@ export const companionSuite: EvalSuite<CompanionInput, CompanionOutput, Companio
     },
   ],
 }
-
-export default companionSuite

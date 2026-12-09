@@ -129,10 +129,6 @@ export function recordRowConfirmation(workspaceId: string, table: ConfirmableTab
   rowConfirmations.set(key, at)
 }
 
-export function rowConfirmedAt(workspaceId: string, table: ConfirmableTable, id: string): number | undefined {
-  return rowConfirmations.get(confirmationKey(workspaceId, table, id))
-}
-
 export function effectiveFreshness(workspaceId: string, table: ConfirmableTable, id: string, cachedAt: number): number {
   const confirmed = rowConfirmations.get(confirmationKey(workspaceId, table, id))
   return confirmed !== undefined && confirmed > cachedAt ? confirmed : cachedAt

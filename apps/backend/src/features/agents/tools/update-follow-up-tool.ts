@@ -30,8 +30,6 @@ const UpdateFollowUpSchema = z
     message: "Provide at least one of `note` or `scheduledFor` to update.",
   })
 
-export type UpdateFollowUpInput = z.infer<typeof UpdateFollowUpSchema>
-
 const PROMPT_BLOCK = `## Updating a follow-up
 
 Use \`update_follow_up\` to change a pending follow-up's note, its fire time, or both — "push that check to next week", "also look at the rollback when I revisit". Pass the \`followUpId\` from \`list_follow_ups\` plus whichever of \`note\`/\`scheduledFor\` you're changing (at least one). \`note\` fully replaces the old note; \`scheduledFor\` must be in the future and within ${MAX_FOLLOW_UP_HORIZON_DAYS} days, grounded on "## Current Time". Only pending follow-ups can be updated. Prefer updating an existing follow-up over cancelling and re-scheduling.`

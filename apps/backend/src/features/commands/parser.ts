@@ -15,10 +15,6 @@ export interface ParsedCommand {
   args: string
 }
 
-export function isCommand(content: string): boolean {
-  return content.trimStart().startsWith("/")
-}
-
 /**
  * Parse a command from message content.
  *

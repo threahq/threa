@@ -108,8 +108,6 @@ import {
   TURN_DIGEST_MODEL_ID,
 } from "./config"
 
-export type { WithSessionResult }
-
 /**
  * Whether what this turn writes must be hidden from readers who cannot browse the workspace: the
  * turn-start fact, or the audience's browse fact as of this write when it has since come to need

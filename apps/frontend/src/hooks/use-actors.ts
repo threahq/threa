@@ -10,7 +10,7 @@ import { getActorLookup } from "@/stores/actor-lookup"
 import type { ActorLookup } from "@/stores/actor-lookup"
 
 export { actorTypeFromId } from "@/stores/actor-lookup"
-export type { ActorLookup, ActorStatus } from "@/stores/actor-lookup"
+export type { ActorLookup } from "@/stores/actor-lookup"
 
 /**
  * Actor names, initials and avatars from cached workspace data — reactive and

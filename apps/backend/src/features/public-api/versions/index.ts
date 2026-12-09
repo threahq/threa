@@ -488,4 +488,4 @@ export function deriveVersionSpec(
 }
 
 export { API_VERSIONS, CURRENT_API_VERSION }
-export type { ApiVersion, OpenApiSpec, VersionChange, VersionChangeContext } from "./types"
+export type { ApiVersion, OpenApiSpec, VersionChange } from "./types"

@@ -32,12 +32,6 @@ function getStrokeColorClass(color: "auto" | "dark" | "light"): string {
   return "stroke-[#8B7332]"
 }
 
-function getTextColorClass(color: "auto" | "dark" | "light"): string {
-  if (color === "auto") return "text-[hsl(var(--primary))]"
-  if (color === "dark") return "text-[#C8A055]"
-  return "text-[#8B7332]"
-}
-
 export function ThreaLogo({ size = "md", className, color = "auto" }: ThreaLogoProps) {
   const pixelSize = typeof size === "number" ? size : SIZE_MAP[size]
   const sizeKey = typeof size === "number" ? getSizeKeyForPixels(size) : size
@@ -79,28 +73,4 @@ function getSizeKeyForPixels(pixels: number): LogoSize {
   if (pixels <= 48) return "lg"
   if (pixels <= 64) return "xl"
   return "2xl"
-}
-
-interface ThreaLogoWithTextProps {
-  size?: "sm" | "md" | "lg"
-  className?: string
-  color?: "auto" | "dark" | "light"
-}
-
-const TEXT_SIZE_MAP = {
-  sm: { logo: 24, text: "text-lg" },
-  md: { logo: 32, text: "text-xl" },
-  lg: { logo: 48, text: "text-2xl" },
-}
-
-export function ThreaLogoWithText({ size = "md", className, color = "auto" }: ThreaLogoWithTextProps) {
-  const config = TEXT_SIZE_MAP[size]
-  const textColorClass = getTextColorClass(color)
-
-  return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <ThreaLogo size={config.logo} color={color} />
-      <span className={cn("font-light tracking-[0.15em] uppercase", config.text, textColorClass)}>Threa</span>
-    </div>
-  )
 }

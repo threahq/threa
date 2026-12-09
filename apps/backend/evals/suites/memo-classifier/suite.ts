@@ -101,5 +101,3 @@ export const memoClassifierSuite: EvalSuite<MemoClassifierInput, MemoClassifierO
     { model: MEMO_CLASSIFIER_MODEL_ID, temperature: MEMO_TEMPERATURES.classification },
   ],
 }
-
-export default memoClassifierSuite

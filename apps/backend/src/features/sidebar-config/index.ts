@@ -1,3 +1,2 @@
-export { createSidebarConfigHandlers, updateSidebarConfigSchema } from "./handlers"
+export { createSidebarConfigHandlers } from "./handlers"
 export { SidebarConfigService } from "./service"
-export { SidebarConfigRepository } from "./repository"

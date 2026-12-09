@@ -94,5 +94,3 @@ export const imageCaptionSuite: EvalSuite<ImageCaptionInput, ImageCaptionOutput,
     },
   ],
 }
-
-export default imageCaptionSuite

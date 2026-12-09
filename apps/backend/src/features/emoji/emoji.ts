@@ -72,11 +72,6 @@ export function isValidShortcode(shortcode: string): boolean {
   return shortcodeToEmoji.has(name)
 }
 
-/** All available shortcode names, without colons. */
-export function getShortcodeNames(): string[] {
-  return Array.from(shortcodeToEmoji.keys())
-}
-
 // Regex to match emoji in text (covers most emoji including compound sequences). A tag sequence belongs to
 // the black flag alone (England, Scotland, Wales); tag characters after any other emoji are not part of it.
 // U+FE0E joins its match, so an emoji asked for as text is found in no table and stays the character.

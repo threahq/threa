@@ -71,8 +71,6 @@ export const helloSchema = z
     path: ["publicKey"],
   })
 
-export type BotHelloPayload = z.infer<typeof helloSchema>
-
 // Bot invocation ids are prefixed ULIDs; bound loosely, the claim-token CAS is
 // the real authorization (the socket identity proves the bot, not the claim).
 const invocationIdSchema = z.string().min(1).max(64)
@@ -785,5 +783,3 @@ function serializeInvocation(inv: BotInvocation): SerializedBotInvocation {
     completedAt: inv.completedAt?.toISOString() ?? null,
   }
 }
-
-export { BotSocketRegistry } from "./bot-socket-registry"

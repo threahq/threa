@@ -49,8 +49,6 @@ export const AUTH_LOG_EVENT_TYPES = [
   // the SDK union includes it.
 ] as const satisfies readonly (WorkosEventName | "api_key.revoked")[]
 
-export type AuthLogEventType = (typeof AUTH_LOG_EVENT_TYPES)[number]
-
 export const AUTH_LOG_OUTCOMES = ["success", "denied"] as const
 export type AuthLogOutcome = (typeof AUTH_LOG_OUTCOMES)[number]
 

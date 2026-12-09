@@ -82,12 +82,6 @@ export interface UpdateLinkPreviewParams {
   refreshEtag?: string | null
 }
 
-export interface MessageLinkPreview {
-  messageId: string
-  linkPreviewId: string
-  position: number
-}
-
 function mapRow(row: Record<string, unknown>): LinkPreview {
   return {
     id: row.id as string,

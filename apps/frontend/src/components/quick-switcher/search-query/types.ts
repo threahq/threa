@@ -35,8 +35,3 @@ export interface TextNode {
 }
 
 export type QueryNode = FilterNode | TextNode
-
-/**
- * Represents a parsed query as a sequence of nodes.
- */
-export type ParsedQuery = QueryNode[]

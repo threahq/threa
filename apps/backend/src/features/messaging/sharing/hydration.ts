@@ -500,21 +500,3 @@ export function toDualSlotMaps(hydrated: Record<string, HydratedSharedMessage>):
   }
   return { slots, sharedMessages }
 }
-
-/**
- * Convenience: hydrate from a list of already-loaded messages. Scans each
- * message's `contentJson` for share-node references then delegates to
- * `hydrateSharedMessageRefs`.
- */
-export async function hydrateSharedMessages(
-  db: Querier,
-  workspaceId: string,
-  viewerId: string,
-  messages: readonly Message[]
-): Promise<Record<string, HydratedSharedMessage>> {
-  const refs = new Map<string, SharedMessageRef>()
-  for (const msg of messages) {
-    collectSharedMessageRefs(msg.contentJson, refs)
-  }
-  return hydrateSharedMessageRefs(db, workspaceId, viewerId, refs.values())
-}

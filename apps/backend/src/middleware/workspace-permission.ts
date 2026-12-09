@@ -71,5 +71,3 @@ export function createRequireWorkspacePermission() {
     }
   }
 }
-
-export type RequireWorkspacePermission = ReturnType<typeof createRequireWorkspacePermission>

@@ -34,8 +34,6 @@ export type TurnPurpose =
   // the payload: the stream, not the job, makes it the onboarding conversation.
   | { kind: "onboarding_tour" }
 
-export type TurnPurposeKind = TurnPurpose["kind"]
-
 /**
  * Map an in-flight queue payload to the turn's purpose at the worker boundary.
  * The wire payload keeps its original fields (rows already enqueued must still

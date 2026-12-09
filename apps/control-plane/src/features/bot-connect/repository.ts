@@ -1,8 +1,5 @@
 import type { Querier } from "@threahq/backend-common"
 
-export const BOT_CONNECT_STATUSES = ["pending", "approved", "claimed", "denied"] as const
-export type BotConnectStatus = (typeof BOT_CONNECT_STATUSES)[number]
-
 export interface BotConnectRequestRow {
   id: string
   device_code_hash: string

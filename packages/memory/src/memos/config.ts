@@ -6,9 +6,6 @@
 import { z } from "zod"
 import {
   KNOWLEDGE_TYPES,
-  MEMO_ABSTRACT_MAX_CHARS,
-  MEMO_KEY_POINTS_MAX,
-  MEMO_TAGS_MAX,
   MEMO_TITLE_MAX_CHARS,
   type AuthoredByKind,
   type KnowledgeType,
@@ -19,7 +16,7 @@ import { SEARCH_REFINE_TIMEOUT_MS } from "../search/config"
 
 // Re-exported so the edit-validation caps sit with the other memo config the
 // handlers import (source of truth is @threahq/types — INV-33).
-export { MEMO_ABSTRACT_MAX_CHARS, MEMO_KEY_POINTS_MAX, MEMO_TAGS_MAX, MEMO_TITLE_MAX_CHARS }
+export { MEMO_TITLE_MAX_CHARS }
 
 export const MEMO_CLASSIFIER_MODEL_ID = "openrouter:openai/gpt-6-luna"
 export const MEMO_MEMORIZER_MODEL_ID = "openrouter:openai/gpt-6-luna"
@@ -195,8 +192,6 @@ export const memoRerankSchema = z.object({
   order: z.array(z.number().int().nonnegative()),
 })
 
-export type MemoRerankResult = z.infer<typeof memoRerankSchema>
-
 /**
  * Per-candidate relevance, the decision-model counterpart of the reranker.
  * Cheap enough to score a whole candidate pool on every search: measured over
@@ -276,8 +271,6 @@ export const conversationClassificationSchema = z.object({
   confidence: z.number().min(0).max(1).nullable().describe("Confidence in this classification (0.0 to 1.0)"),
 })
 
-export type ConversationClassificationOutput = z.infer<typeof conversationClassificationSchema>
-
 /** Used only when the stream has open action items to list, so every other classify call keeps its schema. */
 export const conversationClassificationWithOpenItemsSchema = conversationClassificationSchema.extend({
   settlesOpenActionItem: z
@@ -328,8 +321,6 @@ export const memoItemSchema = z.object({
     ),
 })
 
-export type MemoItemOutput = z.infer<typeof memoItemSchema>
-
 /**
  * The memorizer returns a set of single-topic memos rather than one blended
  * summary. An empty set is valid: the conversation settled nothing worth
@@ -348,8 +339,6 @@ export const memoSetSchema = z.object({
       "Ids of action_item memos (from the Memory Context or Existing Memos list) whose work these messages show done or dropped, with nothing replacing them — they leave active memory. Work handed to a new owner is a new action_item memo that lists the old id in supersedesMemoIds instead. Null when nothing is retired this way"
     ),
 })
-
-export type MemoSetOutput = z.infer<typeof memoSetSchema>
 
 export const CLASSIFIER_CONVERSATION_SYSTEM_PROMPT = `You are a knowledge classifier for a team chat application. You identify conversations that contain valuable knowledge worth preserving in organizational memory.
 

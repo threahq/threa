@@ -28,8 +28,6 @@ const UpdateStreamBriefSchema = z.object({
     ),
 })
 
-export type UpdateStreamBriefInput = z.infer<typeof UpdateStreamBriefSchema>
-
 const PROMPT_BLOCK = `## Maintaining the stream brief
 
 The stream brief is the durable working document for this stream — standing context (goals, decisions, preferences, conventions) that shapes every turn here. Use \`update_stream_brief\` to keep it current when a durable fact changes, e.g. "actually, we decided to ship weekly" or a stated preference you should remember.

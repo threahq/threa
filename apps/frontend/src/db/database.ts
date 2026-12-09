@@ -2202,7 +2202,3 @@ export async function clearAllCachedData(): Promise<void> {
     resetRowConfirmations()
   }
 }
-
-export async function clearPendingMessages(): Promise<void> {
-  await db.pendingMessages.clear()
-}

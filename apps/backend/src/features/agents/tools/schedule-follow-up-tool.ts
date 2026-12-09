@@ -22,8 +22,6 @@ const ScheduleFollowUpSchema = z.object({
     ),
 })
 
-export type ScheduleFollowUpInput = z.infer<typeof ScheduleFollowUpSchema>
-
 const PROMPT_BLOCK = `## Scheduling follow-ups
 
 Use \`schedule_follow_up\` when something genuinely needs revisiting later — "check tomorrow whether the deploy landed", "revisit this decision next week" — instead of trying to do long-horizon work in the current turn. It creates a durable reminder that wakes you up at the chosen time to take another look at this stream.

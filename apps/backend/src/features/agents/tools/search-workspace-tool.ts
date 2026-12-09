@@ -36,8 +36,6 @@ const SearchMessagesSchema = z.object({
     .describe("If true, search for exact phrase matches instead of semantic similarity"),
 })
 
-export type SearchMessagesInput = z.infer<typeof SearchMessagesSchema>
-
 export interface MessageSearchResult {
   id: string
   content: string
@@ -89,8 +87,6 @@ const SearchUsersSchema = z.object({
   query: z.string().describe("The search query to find users by slug, name, or email"),
 })
 
-export type SearchUsersInput = z.infer<typeof SearchUsersSchema>
-
 export interface UserSearchResult {
   id: string
   name: string
@@ -109,8 +105,6 @@ const GetStreamMessagesSchema = z.object({
     .default(10)
     .describe("Maximum number of recent messages to retrieve (default: 10, max: 20)"),
 })
-
-export type GetStreamMessagesInput = z.infer<typeof GetStreamMessagesSchema>
 
 export interface StreamMessagesResult {
   id: string

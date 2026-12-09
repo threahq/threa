@@ -1,11 +1,10 @@
-export { isVideoAttachment, VIDEO_EXTENSIONS } from "./config"
+export { isVideoAttachment } from "./config"
 export { VideoTranscodeJobRepository } from "./job-repository"
-export type { VideoTranscodeJob, InsertVideoTranscodeJobParams } from "./job-repository"
+
 export { ThreaMediaConvertClient } from "./mediaconvert-client"
-export type { MediaConvertClientConfig } from "./mediaconvert-client"
+
 export { VideoTranscodingService } from "./service"
-export type { VideoTranscodingServiceDeps, VideoTranscodingServiceLike } from "./service"
+
 export { StubVideoTranscodingService } from "./service.stub"
-export { createVideoTranscodeSubmitWorker } from "./submit-worker"
-export { createVideoTranscodeCheckWorker } from "./check-worker"
+
 export { createVideoTranscodeOnDLQ } from "./on-dlq"

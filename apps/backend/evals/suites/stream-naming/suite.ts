@@ -106,5 +106,3 @@ export const streamNamingSuite: EvalSuite<StreamNamingInput, StreamNamingOutput,
     },
   ],
 }
-
-export default streamNamingSuite

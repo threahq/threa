@@ -680,33 +680,6 @@ export interface UpdateUserPreferencesInput {
 }
 
 /**
- * A single preference override stored in the database.
- * Only non-default values are stored.
- */
-export interface PreferenceOverride {
-  workspaceId: string
-  userId: string
-  key: string
-  value: unknown
-  createdAt: string
-  updatedAt: string
-}
-
-/**
- * Valid top-level preference keys that can be overridden.
- */
-export type PreferenceKey = keyof Omit<UserPreferences, "workspaceId" | "userId" | "createdAt" | "updatedAt">
-
-/**
- * Valid nested preference keys (dot notation).
- * e.g., "accessibility.fontSize", "accessibility.reducedMotion"
- */
-export type NestedPreferenceKey =
-  | PreferenceKey
-  | `accessibility.${keyof AccessibilityPreferences}`
-  | `keyboardShortcuts.${string}`
-
-/**
  * The preferences an agent may change on the user's behalf.
  *
  * A deliberate allowlist, not "everything the settings page can edit". Three

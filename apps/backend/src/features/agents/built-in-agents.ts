@@ -27,7 +27,6 @@ export const builtInAgentConfigPatchSchema = personaConfigPatchSchema
   .strict()
 
 export type BuiltInAgentConfig = z.infer<typeof builtInAgentConfigSchema>
-export type BuiltInAgentConfigPatch = z.infer<typeof builtInAgentConfigPatchSchema>
 
 export const BUILT_IN_AGENTS = {
   [ARIADNE_AGENT_ID]: {

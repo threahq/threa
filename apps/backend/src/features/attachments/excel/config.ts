@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { TEXT_SIZE_TIERS, INJECTION_STRATEGIES } from "@threahq/types"
 
 export const EXCEL_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
@@ -59,48 +58,10 @@ export function isExcelAttachment(mimeType: string, filename: string): boolean {
   return false
 }
 
-export const excelFormatSchema = z.enum(["xlsx", "xls"])
-
-export const sizeTierSchema = z.enum(TEXT_SIZE_TIERS)
-
-export const injectionStrategySchema = z.enum(INJECTION_STRATEGIES)
-
-export const excelSheetInfoSchema = z.object({
-  name: z.string(),
-  rows: z.number(),
-  columns: z.number(),
-  headers: z.array(z.string()),
-  columnTypes: z.array(z.string()),
-  sampleRows: z.array(z.array(z.string())),
-})
-
-export const excelChartInfoSchema = z.object({
-  sheetName: z.string(),
-  type: z.string().nullable(),
-  title: z.string().nullable(),
-  description: z.string(),
-})
-
-export const excelMetadataSchema = z.object({
-  format: excelFormatSchema,
-  sizeTier: sizeTierSchema,
-  injectionStrategy: injectionStrategySchema,
-  totalSheets: z.number(),
-  totalRows: z.number(),
-  totalCells: z.number(),
-  author: z.string().nullable(),
-  createdAt: z.string().nullable(),
-  modifiedAt: z.string().nullable(),
-  sheets: z.array(excelSheetInfoSchema),
-  charts: z.array(excelChartInfoSchema),
-})
-
 export const excelSummarySchema = z.object({
   summary: z.string().describe("2-3 sentence summary of the workbook content"),
   keyTopics: z.array(z.string()).describe("Main topics or data categories covered"),
 })
-
-export type ExcelSummaryOutput = z.infer<typeof excelSummarySchema>
 
 export const EXCEL_SUMMARY_SYSTEM_PROMPT = `You are a data analysis specialist. Analyze the provided Excel workbook content and create a structured summary.
 

@@ -1,6 +1,6 @@
 import type { ContextCategory, StreamContextRefKind } from "@threahq/types"
 
-export { CONTEXT_CATEGORIES, MESSAGE_BODY_CONTEXT_CATEGORIES, STREAM_CONTEXT_REF_KINDS } from "@threahq/types"
+export { MESSAGE_BODY_CONTEXT_CATEGORIES } from "@threahq/types"
 export type { ContextCategory, StreamContextRefKind } from "@threahq/types"
 
 export interface NewStreamContextItem {

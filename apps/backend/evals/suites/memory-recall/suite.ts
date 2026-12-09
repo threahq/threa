@@ -440,5 +440,3 @@ export const memoryRecallSuite: EvalSuite<MemoryRecallInput, MemoryRecallOutput,
   runEvaluators: [stageGateEvaluator, byKindEvaluator],
   defaultPermutations: [{ model: COMPANION_MODEL_ID, temperature: COMPANION_TEMPERATURE }],
 }
-
-export default memoryRecallSuite

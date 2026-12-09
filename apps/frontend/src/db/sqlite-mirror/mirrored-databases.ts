@@ -1,13 +1,12 @@
 import type { Database } from "@sqlite.org/sqlite-wasm"
 import type sqlite3InitModule from "@sqlite.org/sqlite-wasm"
-import { ThreaDatabase, type CachedEvent } from "../database"
+import { ThreaDatabase } from "../database"
 import { SqliteMirror, type MirrorCoordination, type MirrorDeadlines } from "./client"
 import type { MirrorReply, MirrorRequest, MirrorTransport } from "./protocol"
 import { createBus, inProcessTransport } from "./test-harness"
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>
 
-export const WS = "ws_1"
 export const READS: ReadonlySet<string> = new Set(["get", "getMany", "query", "count"])
 
 export interface MirroredOptions {
@@ -29,22 +28,6 @@ export interface MirroredOptions {
   failOpen?: boolean
   /** Holds this tab's claim until this settles, as the Web Locks API answers asynchronously. */
   claimAnswered?: Promise<void>
-}
-
-export function event(id: string, streamId: string, sequence: number, extra: Partial<CachedEvent> = {}): CachedEvent {
-  return {
-    id,
-    workspaceId: WS,
-    streamId,
-    sequence: String(sequence),
-    _sequenceNum: sequence,
-    eventType: sequence % 4 === 0 ? "reaction_added" : "message_created",
-    payload: { messageId: `msg_${id}`, at: new Date(sequence * 1000) },
-    actorId: null,
-    actorType: null,
-    createdAt: new Date(sequence * 1000).toISOString(),
-    ...extra,
-  } as CachedEvent
 }
 
 export function gate() {

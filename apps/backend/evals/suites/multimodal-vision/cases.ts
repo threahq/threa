@@ -189,5 +189,3 @@ export const multimodalVisionCases: EvalCase<MultimodalVisionInput, MultimodalVi
     }
   ),
 ]
-
-export { multimodalVisionCases as default }

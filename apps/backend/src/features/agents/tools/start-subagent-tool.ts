@@ -26,8 +26,6 @@ const StartSubagentSchema = z.object({
     ),
 })
 
-export type StartSubagentInput = z.infer<typeof StartSubagentSchema>
-
 function buildPromptBlock(allowedModels: string[]): string {
   return `## Delegating to another model
 

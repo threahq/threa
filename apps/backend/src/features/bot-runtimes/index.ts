@@ -8,26 +8,16 @@ export {
   type BotInvocation,
   type BotRuntimeInstance,
   type BotRuntimeSessionLink,
-  type StreamActiveActor,
 } from "./repository"
-export {
-  RuntimeE2eKeysRepository,
-  type RuntimeE2eKey,
-  type RuntimeE2eKeyRegistration,
-} from "./runtime-e2e-key-repository"
-export { BotSocketRegistry, type BotSocketKey } from "./bot-socket-registry"
-export {
-  attachBotNamespace,
-  type BotHelloPayload,
-  type BotHelloResponse,
-  type SerializedBotInvocation,
-} from "./socket-handler"
-export { createBotSocketAuthMiddleware, type BotSocketData } from "./socket-auth"
+export { RuntimeE2eKeysRepository } from "./runtime-e2e-key-repository"
+export { BotSocketRegistry } from "./bot-socket-registry"
+export { attachBotNamespace } from "./socket-handler"
+
 export { assertManifestAllows } from "./assert-manifest-allows"
-export { resolveRuntimeKindConfig, type BotRuntimeKindConfig } from "./runtime-kind-config"
-export { buildEditedSourcePrompt, type EditedSourceContext } from "./invocation-route-resolver"
+export { resolveRuntimeKindConfig } from "./runtime-kind-config"
+export { buildEditedSourcePrompt } from "./invocation-route-resolver"
 export { resolveLinkedRuntimeRouteTarget } from "./runtime-route-selection"
-export { ExternalTurnDriver } from "./external-turn-driver"
+
 export { BotInvocationOutboxHandler } from "./invocation-outbox-handler"
 export { endSessionLinksForStreams } from "./session-archive"
 export type {
@@ -40,7 +30,6 @@ export type {
   RecordStepsParams,
   RecordStepResult,
   RecordStepsResult,
-  RecordSealedStepFrame,
   RecordSealedStepsParams,
   RecordSealedStepsResult,
 } from "./runtime-write-ops"

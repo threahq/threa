@@ -75,14 +75,6 @@ export function PersonaAvatar({ slug, avatarUrl, fallback, size = "md", classNam
   )
 }
 
-/**
- * Check if a persona slug should use an SVG icon instead of emoji.
- * Useful when you need to know before rendering (e.g., for different layouts).
- */
-export function personaHasSvgIcon(slug: string | undefined): boolean {
-  return slug === ARIADNE_SLUG
-}
-
 interface PersonaListAvatarProps {
   workspaceId: string
   persona: Pick<PersonaListItem, "slug" | "name" | "avatarEmoji" | "avatarUrl">

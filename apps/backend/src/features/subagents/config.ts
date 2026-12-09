@@ -14,5 +14,3 @@ export const SUBAGENT_EXPIRY_SWEEP_INTERVAL_MS = 60 * 60 * 1000
  * drains any backlog across passes.
  */
 export const SUBAGENT_EXPIRY_SWEEP_LIMIT = 200
-
-export { SUBAGENT_TITLE_MAX_CHARS, SUBAGENT_BRIEF_MAX_CHARS } from "@threahq/types"

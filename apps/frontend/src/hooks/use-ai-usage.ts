@@ -28,14 +28,6 @@ export function useAIUsage(workspaceId: string, timezone: string | null) {
   })
 }
 
-export function useAIRecentUsage(workspaceId: string, limit?: number) {
-  return useQuery({
-    queryKey: aiUsageKeys.recentUsage(workspaceId),
-    queryFn: () => aiUsageApi.getRecentUsage(workspaceId, limit),
-    enabled: !!workspaceId,
-  })
-}
-
 export function useAIBudget(workspaceId: string, timezone: string | null) {
   return useQuery({
     queryKey: aiUsageKeys.budget(workspaceId, timezone ?? "unresolved"),

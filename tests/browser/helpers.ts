@@ -45,12 +45,6 @@ export async function enrollWorkspaceFlag(page: Page, workspaceId: string, flag:
   await setFlagOverride(page, workspaceId, "workspace", workspaceId, flag, value)
 }
 
-/** Sets a feature flag for the signed-in account within one workspace, replacing its other flag overrides. */
-export async function enrollUserFlag(page: Page, workspaceId: string, flag: string, value = "on"): Promise<void> {
-  const account = await currentAccount(page)
-  await setFlagOverride(page, workspaceId, "user", account.id, flag, value)
-}
-
 async function setFlagOverride(
   page: Page,
   workspaceId: string,

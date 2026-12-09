@@ -20,7 +20,6 @@
     "@aws-sdk/s3-request-presigner": "^3.956.0",
     "@langchain/core": "^1.1.5",
     "@langchain/langgraph": "^1.0.5",
-    "@langchain/langgraph-checkpoint-postgres": "^1.0.0",
     "@msgpack/msgpack": "^3.1.2",
     "@napi-rs/canvas": "0.1.97",
     "@socket.io/postgres-adapter": "^0.4",

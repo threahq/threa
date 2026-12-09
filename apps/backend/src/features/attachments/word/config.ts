@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { TEXT_SIZE_TIERS, INJECTION_STRATEGIES } from "@threahq/types"
 
 export const WORD_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
 
@@ -49,59 +48,14 @@ export function isWordAttachment(mimeType: string, filename: string): boolean {
   return false
 }
 
-export function getFileExtension(filename: string): string | null {
-  const lastDot = filename.lastIndexOf(".")
-  if (lastDot === -1 || lastDot === filename.length - 1) {
-    return null
-  }
-  return filename.slice(lastDot).toLowerCase()
-}
-
-export const wordFormatSchema = z.enum(["docx", "doc"])
-
-export const sizeTierSchema = z.enum(TEXT_SIZE_TIERS)
-
-export const injectionStrategySchema = z.enum(INJECTION_STRATEGIES)
-
-/**
- * Reused from text processing.
- */
-export const textSectionSchema = z.object({
-  type: z.enum(["heading", "key", "rows", "lines"]),
-  path: z.string(),
-  title: z.string(),
-  startLine: z.number(),
-  endLine: z.number(),
-})
-
-export const wordMetadataSchema = z.object({
-  format: wordFormatSchema,
-  sizeTier: sizeTierSchema,
-  injectionStrategy: injectionStrategySchema,
-  pageCount: z.number().nullable(),
-  wordCount: z.number(),
-  characterCount: z.number(),
-  author: z.string().nullable(),
-  createdAt: z.string().nullable(),
-  modifiedAt: z.string().nullable(),
-  embeddedImageCount: z.number(),
-  sections: z.array(textSectionSchema),
-})
-
-export type WordMetadataOutput = z.infer<typeof wordMetadataSchema>
-
 export const wordSummarySchema = z.object({
   summary: z.string().describe("2-3 sentence summary of the document content"),
   keyTopics: z.array(z.string()).describe("Main topics or concepts covered"),
 })
 
-export type WordSummaryOutput = z.infer<typeof wordSummarySchema>
-
 export const embeddedImageCaptionSchema = z.object({
   caption: z.string().describe("Brief description of the image content"),
 })
-
-export type EmbeddedImageCaptionOutput = z.infer<typeof embeddedImageCaptionSchema>
 
 export const WORD_SUMMARY_SYSTEM_PROMPT = `You are a document summarization specialist. Analyze the provided Word document content and create a structured summary.
 

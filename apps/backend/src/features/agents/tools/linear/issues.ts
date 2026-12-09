@@ -55,8 +55,6 @@ const ListIssuesSchema = z.object({
   first: z.number().int().min(1).max(50).optional().default(20).describe("Number of recently updated issues to return"),
 })
 
-export type LinearListIssuesInput = z.infer<typeof ListIssuesSchema>
-
 export function createLinearListIssuesTool(deps: LinearToolDeps) {
   return defineAgentTool({
     name: "linear_list_issues",
@@ -164,8 +162,6 @@ const GetIssueSchema = z.object({
   id: z.string().min(1).describe("Linear issue identifier or UUID, e.g. ENG-123"),
   includeComments: z.boolean().optional().default(true).describe("Include recent comments on the issue"),
 })
-
-export type LinearGetIssueInput = z.infer<typeof GetIssueSchema>
 
 export function createLinearGetIssueTool(deps: LinearToolDeps) {
   return defineAgentTool({

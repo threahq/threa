@@ -16,8 +16,6 @@ const WorkspaceResearchSchema = z.object({
   query: z.string().describe("What information you need from the workspace"),
 })
 
-export type WorkspaceResearchInput = z.infer<typeof WorkspaceResearchSchema>
-
 /**
  * Options passed from the tool layer into the workspace-agent callback. Carries
  * the abort signal (sourced from SessionAbortRegistry via AgentRuntime.toolSignalProvider),

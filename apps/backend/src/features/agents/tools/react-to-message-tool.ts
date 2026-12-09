@@ -21,8 +21,6 @@ const ReactToMessageSchema = z.object({
     .describe("Whether to add the reaction (default) or remove a reaction the persona previously added."),
 })
 
-export type ReactToMessageInput = z.infer<typeof ReactToMessageSchema>
-
 /**
  * Add or remove an emoji reaction on a message, acting as the running persona.
  *

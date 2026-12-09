@@ -5,7 +5,6 @@ export {
   getActiveDb,
   type AccountWriteContext,
   clearAllCachedData,
-  clearPendingMessages,
   sequenceToNum,
   generateLocalDraftId,
 } from "./database"
@@ -27,11 +26,9 @@ export type {
   PendingOperation,
   PendingMessage,
   PendingStreamCreation,
-  SyncCursor,
   DraftScratchpad,
   CachedDraft,
   ComposerLoaded,
-  ComposerTarget,
   DraftAttachment,
   CachedSavedMessage,
   CachedScheduledMessage,
@@ -42,9 +39,6 @@ export type {
   CachedBoardPost,
   CachedConversationMessage,
   CachedUploadJob,
-  CachedSlot,
   CachedStreamContextItem,
   CachedStreamConnection,
-  CachedDocState,
 } from "./database"
-export type { EventType } from "@threahq/types"

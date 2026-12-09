@@ -395,22 +395,6 @@ export async function unarchiveStream(client: TestClient, workspaceId: string, s
   return data.stream
 }
 
-export async function updateCompanionMode(
-  client: TestClient,
-  workspaceId: string,
-  streamId: string,
-  companionMode: "off" | "on"
-): Promise<Stream> {
-  const { status, data } = await client.patch<{ stream: Stream }>(
-    `/api/workspaces/${workspaceId}/streams/${streamId}/companion`,
-    { companionMode }
-  )
-  if (status !== 200) {
-    throw new Error(`Update companion mode failed: ${JSON.stringify(data)}`)
-  }
-  return data.stream
-}
-
 export async function updateMessage(
   client: TestClient,
   workspaceId: string,
@@ -863,16 +847,6 @@ export interface DispatchCommandResponse {
   event: StreamEvent
 }
 
-export interface CommandDispatchedResponse {
-  command: {
-    id: string
-    name: string
-    args: string
-    status: string
-  }
-  event: StreamEvent
-}
-
 export async function dispatchCommand(
   client: TestClient,
   workspaceId: string,
@@ -1014,12 +988,6 @@ export function addStreamMember(client: TestClient, workspaceId: string, streamI
 
 export function removeStreamMember(client: TestClient, workspaceId: string, streamId: string, memberId: string) {
   return client.delete<unknown>(`/api/workspaces/${workspaceId}/streams/${streamId}/members/${memberId}`)
-}
-
-export function checkSlugAvailable(client: TestClient, workspaceId: string, slug: string, exclude?: string) {
-  const params = new URLSearchParams({ slug })
-  if (exclude) params.set("exclude", exclude)
-  return client.get<{ available: boolean }>(`/api/workspaces/${workspaceId}/streams/slug-available?${params}`)
 }
 
 export function createSocket(client: TestClient): Socket {

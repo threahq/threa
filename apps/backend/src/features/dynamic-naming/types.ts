@@ -3,11 +3,7 @@ import type { TitleSource } from "@threahq/types"
 import { z } from "zod"
 import type { TypeReadOnlyRule } from "../streams"
 import { DYNAMIC_NAMING_CHECKPOINTS } from "./config"
-export {
-  DynamicNamingEvaluateJobSchema,
-  DynamicNamingTargetKinds,
-  DynamicNamingTargetKindSchema,
-} from "../../lib/queue/dynamic-naming-contract"
+
 import type { DynamicNamingEvaluateJobData, DynamicNamingTargetKind } from "../../lib/queue/dynamic-naming-contract"
 export type { DynamicNamingEvaluateJobData, DynamicNamingTargetKind } from "../../lib/queue/dynamic-naming-contract"
 

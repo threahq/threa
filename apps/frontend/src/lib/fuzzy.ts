@@ -14,7 +14,6 @@
  */
 
 const FOLDED_SEPARATORS = /[\s_-]+/g
-const TOKEN_SPLIT = /[\s_:-]+/
 
 /**
  * Character-code twin of TOKEN_SPLIT. These predicates run once per character
@@ -35,11 +34,6 @@ function isSeparatorCode(code: number): boolean {
 /** Lowercased text with whitespace/underscore/dash removed. */
 export function foldSeparators(text: string): string {
   return text.replace(FOLDED_SEPARATORS, "")
-}
-
-/** Lowercased words of `text`, split on whitespace/underscore/dash/colon. */
-export function splitTokens(text: string): string[] {
-  return text.toLowerCase().split(TOKEN_SPLIT).filter(Boolean)
 }
 
 /** Whether index `index` begins a word (start of text, or after a separator). */

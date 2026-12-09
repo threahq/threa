@@ -15,4 +15,4 @@ export function newAsideDraftScope(asideId: string): string {
   return asideDraftScope(asideId, asideDraftId())
 }
 
-export { asideDraftScope, isAsideDraftScope, parseAsideDraftScope, type AsideDraftScope } from "@threahq/types"
+export { asideDraftScope, isAsideDraftScope, parseAsideDraftScope } from "@threahq/types"

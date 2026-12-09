@@ -1,7 +1,6 @@
 import type { AttachmentSummary, ContextBag, ContextIntent, ContextRef, ContextRefKind } from "@threahq/types"
 import type { Querier } from "../../../db"
 import type { LinkPreview } from "../../link-previews"
-import type { AI, CostContext } from "@threahq/agent-runtime"
 
 /**
  * Persisted bag row (before resolution). `lastRendered` is the snapshot
@@ -126,10 +125,4 @@ export interface IntentConfig {
   systemPreamble: string
   /** Supported ref kinds for this intent. */
   supportedKinds: readonly ContextRefKind[]
-}
-
-export interface SummarizerDeps {
-  ai: AI
-  /** Workspace id + optional userId for cost attribution. */
-  costContext: CostContext
 }

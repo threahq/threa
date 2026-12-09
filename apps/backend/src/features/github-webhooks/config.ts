@@ -27,5 +27,3 @@ export const githubWebhookEventSchema = z.object({
   repositoryFullName: z.string().nullable(),
   payload: z.record(z.string(), z.unknown()),
 })
-
-export type GithubWebhookEventInput = z.infer<typeof githubWebhookEventSchema>

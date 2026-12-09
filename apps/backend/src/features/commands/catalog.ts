@@ -25,7 +25,6 @@ export const SESSION_CONTROL_COMMAND_NAMES = [
   "spawn",
   "done",
 ] as const
-export type SessionControlCommandName = (typeof SESSION_CONTROL_COMMAND_NAMES)[number]
 
 // `/spawn` overrides, spelled the way the composer offers them. The runtime
 // parser also takes `--model`/`--thinking`; these are the names the argument

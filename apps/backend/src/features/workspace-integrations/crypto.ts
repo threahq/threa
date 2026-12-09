@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto"
 import { openJson, sealJson, type SealContext, type SealedJson } from "@threahq/backend-common"
 import type { WorkspaceIntegrationProvider } from "@threahq/types"
-export { extractWorkspaceIdFromGithubInstallState } from "@threahq/backend-common"
 
 // Bounds replay if a state value leaks (referer, history, logs) while still
 // covering the GitHub install flow, including org admin approval.

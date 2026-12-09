@@ -10,7 +10,6 @@ export type CallStatus = (typeof CALL_STATUSES)[number]
 export const CALL_MODES = ["video", "audio_only"] as const
 export type CallMode = (typeof CALL_MODES)[number]
 
-export { CALL_MEDIA_TRANSPORTS } from "@threahq/types"
 export type { CallMediaTransport } from "@threahq/types"
 
 export const CALL_P2P_THRESHOLD = 6
@@ -88,12 +87,6 @@ export const EMPTY_GRACE_MS = 45_000
 
 /** Endpoint lease TTL; a lease not renewed within this window is swept to `closed`. */
 export const ENDPOINT_LEASE_TTL_MS = 45_000
-
-/**
- * The owning instance renews an endpoint lease at TTL/3 so two missed renewals
- * still precede expiry. Consumed by the socket layer in a later PR.
- */
-export const ENDPOINT_LEASE_RENEW_MS = Math.floor(ENDPOINT_LEASE_TTL_MS / 3)
 
 /** How long a DM ring stays live before the sweep expires it → missed call. */
 export const INVITATION_TTL_MS = 45_000

@@ -5,12 +5,7 @@ import { registerDecryptedCache } from "./decrypted-cache"
 // @threahq/crypto so the enclave and the bot-runtime SDK share them (INV-35).
 // Re-export them here so existing call sites that import from this module keep
 // working.
-export {
-  decryptAttachmentBytes,
-  encryptAttachmentBytes,
-  type AttachmentRef,
-  type EncryptedAttachment,
-} from "@threahq/crypto"
+export { decryptAttachmentBytes, encryptAttachmentBytes, type AttachmentRef } from "@threahq/crypto"
 
 // In-memory bridge from upload time (where the per-attachment key/iv are
 // minted) to send time (where they're sealed into the message). Keyed by the

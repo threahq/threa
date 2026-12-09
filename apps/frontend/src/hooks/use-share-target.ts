@@ -8,8 +8,6 @@ import { getDraftMessageKey, upsertLoadedDraft } from "@/hooks/use-draft-message
 import { attachmentsApi } from "@/api/attachments"
 import { upsertDraftScratchpadInCache } from "@/stores/draft-store"
 
-export type { ShareMeta, ShareTargetRead } from "@/lib/share-target-storage"
-
 /** Data stashed by the service worker from a Web Share Target POST. */
 export interface ShareData {
   title: string | null

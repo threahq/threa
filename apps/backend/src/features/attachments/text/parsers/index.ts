@@ -7,7 +7,7 @@ import { yamlParser } from "./yaml-parser"
 import { csvParser } from "./csv-parser"
 import { codeParser } from "./code-parser"
 
-export type { ParseResult, TextParser } from "./types"
+export type { TextParser } from "./types"
 
 const PARSERS: Record<TextFormat, TextParser> = {
   plain: plainTextParser,

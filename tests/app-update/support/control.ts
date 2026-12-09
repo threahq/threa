@@ -65,10 +65,6 @@ export async function fixtureVersion(page: Page): Promise<string | undefined> {
   return page.evaluate(() => window.__fixtureVersion)
 }
 
-export async function fixtureBuildId(page: Page): Promise<string | undefined> {
-  return page.evaluate(() => window.__fixtureBuildId)
-}
-
 export async function workerStatus(page: Page, target: "controller" | "waiting" | "active") {
   return page.evaluate(
     async ({ kind, requestType, replyType }) => {

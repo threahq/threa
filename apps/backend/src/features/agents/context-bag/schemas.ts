@@ -1,11 +1,5 @@
 import { z } from "zod"
-import {
-  ContextIntents,
-  ContextRefKinds,
-  VIEWPORT_MAX_VISIBLE_IDS,
-  type ContextIntent,
-  type ContextRefKind,
-} from "@threahq/types"
+import { ContextIntents, ContextRefKinds, VIEWPORT_MAX_VISIBLE_IDS, type ContextIntent } from "@threahq/types"
 
 /**
  * Shared Zod schemas for the ContextBag wire format.
@@ -22,7 +16,6 @@ import {
 // Typed narrowings for the Zod enums: keep the parsed value as the concrete
 // union (`ContextIntent` / `ContextRefKind`) instead of bare `string`.
 export const contextIntentSchema = z.enum(Object.values(ContextIntents) as [ContextIntent, ...ContextIntent[]])
-export const contextRefKindSchema = z.enum(Object.values(ContextRefKinds) as [ContextRefKind, ...ContextRefKind[]])
 
 const threadRefSchema = z.object({
   kind: z.literal(ContextRefKinds.THREAD),
@@ -63,6 +56,3 @@ export const contextBagSchema = z.object({
   intent: contextIntentSchema,
   refs: z.array(contextRefSchema).min(1).max(10),
 })
-
-export type ContextRefInput = z.infer<typeof contextRefSchema>
-export type ContextBagInput = z.infer<typeof contextBagSchema>

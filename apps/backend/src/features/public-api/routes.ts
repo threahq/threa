@@ -397,21 +397,12 @@ const botCommonFields = {
   updatedAt: z.string().datetime(),
 }
 
-const sharedBotSchema = z.object({
-  ...botCommonFields,
-  type: z.literal("shared"),
-  ownerUserId: z.null(),
-  readsAsOwner: z.literal(false),
-})
-
 const personalBotSchema = z.object({
   ...botCommonFields,
   type: z.literal("personal"),
   ownerUserId: z.string(),
   readsAsOwner: z.boolean(),
 })
-
-const botSchema = z.discriminatedUnion("type", [sharedBotSchema, personalBotSchema])
 
 // Principal can't use a single-discriminator union because the bot variants
 // share `kind: "bot"` but split on `botType`. z.union handles the three-way
@@ -2293,7 +2284,6 @@ export {
   searchResultSchema,
   memberSchema,
   userSchema,
-  botSchema,
   principalSchema,
   attachmentSearchResultSchema,
   attachmentUploadSchema,
@@ -2318,12 +2308,9 @@ export type WireSearchResult = z.infer<typeof searchResultSchema>
 export type WireMember = z.infer<typeof memberSchema>
 export type WireUser = z.infer<typeof userSchema>
 export type WireEmoji = z.infer<typeof emojiSchema>
-export type WireBot = z.infer<typeof botSchema>
-export type WirePrincipal = z.infer<typeof principalSchema>
 export type WireAttachmentSearchResult = z.infer<typeof attachmentSearchResultSchema>
 export type WireAttachmentUpload = z.infer<typeof attachmentUploadSchema>
 export type WireAttachmentDetails = z.infer<typeof attachmentDetailsSchema>
 export type WireAttachmentUrl = z.infer<typeof attachmentUrlSchema>
 export type WireLabel = z.infer<typeof labelSchema>
 export type WireLabelAssignment = z.infer<typeof labelAssignmentResponseSchema>
-export type WireLabelCatalog = z.infer<typeof labelCatalogSchema>

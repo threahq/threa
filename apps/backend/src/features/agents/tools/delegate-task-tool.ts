@@ -33,8 +33,6 @@ const DelegateTaskSchema = z.object({
     ),
 })
 
-export type DelegateTaskInput = z.infer<typeof DelegateTaskSchema>
-
 const PROMPT_BLOCK = `## Delegating tasks
 
 Use \`delegate_task\` when the user describes work that is long-horizon, code-heavy, or local-filesystem-shaped — implementing a feature, fixing a bug in their repo, running a migration, batch-editing files. Do NOT attempt such work in this session: sessions are minutes-bounded; anything longer is a delegation to the user's own local agent (which has their repo, their tools, and their credentials).

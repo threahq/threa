@@ -8,13 +8,7 @@ import { useBatchedValue } from "@/stores/apply-window"
 import { getWorkspaceTableSnapshot, subscribeWorkspaceTable } from "@/stores/workspace-table-registry"
 import { db, getActiveDb, type CachedSavedMessage, type AccountWriteContext } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
-import type {
-  SavedMessageView,
-  SavedMessageListResponse,
-  SavedStatus,
-  SaveMessageInput,
-  UpdateSavedMessageInput,
-} from "@threahq/types"
+import type { SavedMessageView, SavedStatus, SaveMessageInput, UpdateSavedMessageInput } from "@threahq/types"
 
 export const savedKeys = {
   all: ["saved"] as const,
@@ -291,8 +285,6 @@ export function useDeleteSaved(workspaceId: string) {
     },
   })
 }
-
-export type { SavedMessageListResponse }
 
 /**
  * Live count of saved items with a fired-but-unacknowledged reminder. Used by

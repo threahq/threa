@@ -1,7 +1,6 @@
-export { AccountQueryClientProvider, makeQueryClient } from "./query-client"
+export { AccountQueryClientProvider } from "./query-client"
 export {
   ServicesProvider,
-  useServices,
   useWorkspaceService,
   useStreamService,
   useMessageService,
@@ -12,15 +11,12 @@ export {
   useSavedSuggestionsService,
   useScheduledService,
   useLabelService,
-  type Services,
   type WorkspaceService,
   type StreamService,
   type MessageService,
   type ConversationService,
   type BoardViewService,
-  type ActivityService,
   type SavedService,
-  type SavedSuggestionsService,
   type ScheduledService,
   type LabelService,
 } from "./services-context"
@@ -30,7 +26,6 @@ export {
   useSocketStatus,
   useSocketConnected,
   useSocketReconnectCount,
-  useSocketIsReconnecting,
   type SocketStatus,
 } from "./socket-context"
 export {
@@ -80,7 +75,7 @@ export {
   createPersonaTestPanelId,
 } from "./panel-context"
 export { QuickSwitcherProvider, useQuickSwitcher } from "./quick-switcher-context"
-export { PreferencesProvider, usePreferences, usePreferencesOptional, useResolvedTheme } from "./preferences-context"
+export { PreferencesProvider, usePreferences, usePreferencesOptional } from "./preferences-context"
 export { SettingsProvider, useSettings, useOptionalSettings } from "./settings-context"
 export {
   CoordinatedLoadingProvider,
@@ -91,11 +86,8 @@ export {
   RevealParticipant,
   RevealOnReady,
   useRevealReady,
-  REVEAL_CAP_MS,
   SKELETON_DELAY_MS,
-  LOADING_DELAY_MS,
   type CoordinatedPhase,
-  type StreamState,
 } from "./coordinated-loading-context"
 export {
   SidebarProvider,
@@ -103,7 +95,6 @@ export {
   useSidebarControls,
   useOptionalSidebarControls,
   MIN_SIDEBAR_WIDTH,
-  MAX_SIDEBAR_WIDTH,
   SIDEBAR_COLLAPSE_THRESHOLD,
   sidebarWidthCap,
   clampSidebarWidth,
@@ -111,10 +102,9 @@ export {
 } from "./sidebar-context"
 export { TraceProvider, useTrace, useLatestTrace } from "./trace-context"
 export { MediaGalleryProvider, useMediaGallery } from "./media-gallery-context"
-export { CodeViewerProvider, useCodeViewerOptional } from "./code-viewer-context"
+export { CodeViewerProvider } from "./code-viewer-context"
 export {
   DictationCoordinatorProvider,
   useDictationCoordinator,
-  setDictationExternalHold,
   isDictationExternalHeld,
 } from "./dictation-coordinator-context"

@@ -13,11 +13,6 @@
  */
 import type { AuthorType } from "@threahq/types"
 
-/** Bare `[msg:m_x]` — used for messages with no author surface. */
-export function formatMsgTag(messageId: string): string {
-  return `[msg:${messageId}]`
-}
-
 /** `[msg:m_x author:u_y]` — conversation-history user/persona messages. */
 export function formatMsgAuthorTag(messageId: string, authorId: string): string {
   return `[msg:${messageId} author:${authorId}]`
@@ -57,9 +52,4 @@ export function formatMemoTag(memoId: string, location: string, streamId?: strin
 /** `msg:m_x` — used inside `Sources: msg:…, msg:…` lines on memo entries. */
 export function formatMsgRefToken(messageId: string): string {
   return `msg:${messageId}`
-}
-
-/** `stream:s_x` — bare stream segment. */
-export function formatStreamTag(streamId: string): string {
-  return `stream:${streamId}`
 }

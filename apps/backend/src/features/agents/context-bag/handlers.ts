@@ -3,12 +3,7 @@ import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { ContextIntent } from "@threahq/types"
 import { validateRequest } from "@threahq/backend-common"
-import {
-  fetchStreamBagOnOneConnection,
-  type ContextRefSource,
-  type EnrichedContextRef,
-  type StreamContextBagResponse,
-} from "./fetch-stream-bag"
+import { fetchStreamBagOnOneConnection } from "./fetch-stream-bag"
 import * as precomputeService from "./precompute-service"
 import { contextBagSchema } from "./schemas"
 
@@ -22,8 +17,6 @@ interface Dependencies {
 // commits it. Keeping a single schema means a new ref kind / field is
 // validated identically on both surfaces.
 const precomputeSchema = contextBagSchema
-
-export type { ContextRefSource, EnrichedContextRef, StreamContextBagResponse }
 
 export function createContextBagHandlers({ pool, ai }: Dependencies) {
   return {

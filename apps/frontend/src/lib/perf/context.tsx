@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react"
 import {
   NO_CAPTURE,
   PerfCapture,
@@ -64,8 +64,4 @@ export function PerfCaptureProvider({ children }: { children: ReactNode }) {
   }, [capture])
 
   return <PerfCaptureContext.Provider value={capture}>{children}</PerfCaptureContext.Provider>
-}
-
-export function usePerfCapture(): PerfCaptureLike {
-  return useContext(PerfCaptureContext)
 }

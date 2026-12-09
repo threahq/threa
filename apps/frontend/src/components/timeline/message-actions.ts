@@ -32,7 +32,6 @@ import { buildMessageLink, buildConversationLink } from "@/lib/stream-links"
 import { settingHref, type GetSettingsUrl } from "@/hooks/use-setting-href"
 import {
   type ActionDefinition,
-  type GroupedAction,
   copyContentActions,
   copyToClipboard,
   filterVisibleActions,
@@ -270,9 +269,6 @@ export function containsCodeBlock(node: JSONContent | undefined): boolean {
 
 /** A top-level action in the message context menu. */
 export type MessageAction = ActionDefinition<MessageActionContext>
-
-/** A rendered menu item — an action, or a split-button group of them. */
-export type GroupedActionItem = GroupedAction<MessageActionContext>
 
 export const messageActions: MessageAction[] = [
   {

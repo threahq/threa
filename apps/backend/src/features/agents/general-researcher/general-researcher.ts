@@ -3,7 +3,7 @@ import { runGeneralResearch, type AgentTool, type GeneralResearchResult } from "
 import { COMPONENT_PATHS, type GeneralResearcherConfig } from "../../../lib/ai/config-resolver"
 import { GENERAL_RESEARCH_MODEL_ID } from "./config"
 
-export type { GeneralResearchResult, GeneralResearchSubstep } from "@threahq/agent-runtime"
+export type { GeneralResearchResult } from "@threahq/agent-runtime"
 
 export interface GeneralResearchInput {
   workspaceId: string

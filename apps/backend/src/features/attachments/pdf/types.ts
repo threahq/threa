@@ -2,7 +2,6 @@ import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { StorageProvider } from "../../../lib/storage/s3-client"
 import type { ThreaQueueManager } from "../../../lib/queue"
-import type { PdfPageClassification, PdfSizeTier } from "@threahq/types"
 
 export interface PdfProcessingServiceDeps {
   pool: Pool
@@ -20,38 +19,4 @@ export interface PdfProcessingServiceLike {
 
   /** Phase 3: Combine page results, generate summary, create document extraction */
   assemble(workspaceId: string, attachmentId: string, pdfJobId: string): Promise<void>
-}
-
-export interface PageInfo {
-  pageNumber: number
-  classification: PdfPageClassification
-  rawText: string | null
-  embeddedImagePaths: string[]
-}
-
-export interface PdfExtractionResult {
-  totalPages: number
-  sizeTier: PdfSizeTier
-  pages: PageInfo[]
-}
-
-export interface PageProcessingResult {
-  pageNumber: number
-  textContent: string | null
-  embeddedImages: Array<{
-    id: string
-    storagePath: string
-    caption: string | null
-  }>
-}
-
-export interface DocumentSummary {
-  title: string | null
-  summary: string
-  sections: Array<{
-    startPage: number
-    endPage: number
-    title: string
-  }>
-  fullText: string
 }

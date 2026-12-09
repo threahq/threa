@@ -1,7 +1,3 @@
-import { getPageActivityState } from "@/hooks/use-page-activity"
-import { isMobileViewport } from "@/hooks/use-mobile"
-import { isCoarsePointerDevice } from "@/hooks/use-pointer"
-
 /**
  * The single auto-read attention formula, shared by the reactive hook
  * (`useAutoReadAttention`) and the imperative snapshot below. Focus tells you
@@ -21,22 +17,4 @@ export function computeAutoReadAttention(args: {
   isCoarsePointer: boolean
 }): boolean {
   return args.isVisible && (args.isFocused || (args.isMobile && args.isCoarsePointer))
-}
-
-/**
- * Imperative snapshot of the auto-read attention gate, for non-React callers
- * (socket handlers). The optimistic "viewing pins read = latest" counter apply
- * must use the SAME gate as `useAutoMarkAsRead`: pinning locally without the
- * server-side confirm (which only fires when attentive) leaves the local count
- * stuck at zero while server unread grows — the sidebar-Unread-section
- * divergence bug.
- */
-export function isAutoReadAttentiveNow(): boolean {
-  const { isVisible, isFocused } = getPageActivityState()
-  return computeAutoReadAttention({
-    isVisible,
-    isFocused,
-    isMobile: isMobileViewport(),
-    isCoarsePointer: isCoarsePointerDevice(),
-  })
 }

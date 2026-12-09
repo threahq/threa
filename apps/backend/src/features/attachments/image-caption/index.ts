@@ -1,7 +1,6 @@
 export { ImageCaptionService } from "./service"
 export { StubImageCaptionService } from "./service.stub"
-export type { ImageCaptionServiceDeps } from "./service"
-export type { ImageCaptionServiceLike } from "./types"
+
 export { analyzeImage, flattenExtractedText } from "./analyze"
 export {
   IMAGE_CAPTION_MODEL_ID,
@@ -10,6 +9,5 @@ export {
   IMAGE_CAPTION_SYSTEM_PROMPT,
   IMAGE_CAPTION_USER_PROMPT,
   isImageAttachment,
-  IMAGE_EXTENSIONS,
 } from "./config"
 export type { ImageAnalysisOutput } from "./config"

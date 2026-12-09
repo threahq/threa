@@ -11,8 +11,6 @@ const CancelFollowUpSchema = z.object({
     .describe("The id of the pending follow-up to cancel, as returned by `list_follow_ups` or `schedule_follow_up`."),
 })
 
-export type CancelFollowUpInput = z.infer<typeof CancelFollowUpSchema>
-
 const PROMPT_BLOCK = `## Cancelling a follow-up
 
 Use \`cancel_follow_up\` to drop a pending follow-up you no longer need — the thing you meant to revisit already resolved, or the plan changed. Pass the \`followUpId\` from \`list_follow_ups\`. Only pending follow-ups can be cancelled; one that already fired or was cancelled returns \`ok: false\` (re-list to see the current state). Cancelling is visible to the stream, so don't narrate it unless it's worth a word.`

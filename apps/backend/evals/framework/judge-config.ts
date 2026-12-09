@@ -17,10 +17,3 @@
  * unproven and re-judge with a model from another family before acting on it.
  */
 export const EVAL_JUDGE_MODEL = "openrouter:openai/gpt-5.6-luna"
-
-/**
- * Judge model for a run whose candidate set includes `EVAL_JUDGE_MODEL`'s
- * family. Used to check whether a result survives a judge that cannot prefer
- * either candidate on family grounds.
- */
-export const EVAL_CROSS_JUDGE_MODEL = "openrouter:google/gemini-3.5-flash-lite"

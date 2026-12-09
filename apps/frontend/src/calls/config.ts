@@ -47,12 +47,6 @@ export const CAMERA_PUBLISH_LADDER: readonly PublishLayer[] = [
   { maxHeight: 180, maxFramerate: 15, maxBitrate: 150_000 },
 ] as const
 
-/** Screen-share encode targets, keyed by the track's `contentHint`. */
-export const SHARE_PUBLISH_LAYERS: Record<"detail" | "motion", PublishLayer> = {
-  detail: { maxHeight: 1080, maxFramerate: 15, maxBitrate: 2_500_000 },
-  motion: { maxHeight: 720, maxFramerate: 30, maxBitrate: 2_000_000 },
-}
-
 /**
  * Watchdog sampling + hysteresis. Sample `getStats` on this interval; step down
  * immediately on a limited sample, but require several consecutive healthy

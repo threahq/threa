@@ -5,8 +5,6 @@ import {
   VISIBILITY_OPTIONS,
   COMPANION_MODES,
   MEMORY_MODES,
-  CONTENT_FORMATS,
-  AUTHOR_TYPES,
   NOTIFICATION_LEVELS,
   parseHHMM,
   isStatusContentful,
@@ -20,8 +18,7 @@ export const streamPurposeSchema = z.enum(STREAM_PURPOSES)
 export const visibilitySchema = z.enum(VISIBILITY_OPTIONS)
 export const companionModeSchema = z.enum(COMPANION_MODES)
 export const memoryModeSchema = z.enum(MEMORY_MODES)
-export const contentFormatSchema = z.enum(CONTENT_FORMATS)
-export const authorTypeSchema = z.enum(AUTHOR_TYPES)
+
 export const notificationLevelSchema = z.enum(NOTIFICATION_LEVELS)
 
 // Working schedule — shared by user-preferences (per-user override) and

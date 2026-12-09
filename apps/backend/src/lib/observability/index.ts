@@ -1,15 +1,6 @@
 export {
   registry,
   collectDefaultMetrics,
-  poolConnectionsTotal,
-  poolConnectionsIdle,
-  poolConnectionsWaiting,
-  poolUtilizationPercent,
-  queueMessagesEnqueued,
-  queueMessagesInFlight,
-  queueMessagesProcessed,
-  queueMessageDuration,
-  queueTokensStuck,
   httpRequestsTotal,
   httpRequestDuration,
   httpActiveConnections,
@@ -32,9 +23,6 @@ export {
   callTransportAdmissionTotal,
   callTransportTransfersTotal,
   callTransportPreparationDuration,
-  queueMessagesPending,
-  queueOldestPendingAgeSeconds,
-  queueMessagesDlq,
   queueMetrics,
   queueDepthMetrics,
   outboxBatchSize,
@@ -44,9 +32,6 @@ export {
   syncCatchupEntriesReturned,
   syncCatchupPayloadBytes,
   syncCatchupDurationSeconds,
-  bootstrapServePayloadBytes,
-  bootstrapServeDurationSeconds,
-  bootstrapServeEntitiesReturned,
 } from "./metrics"
-export { PoolMonitor, type PoolStats, type PoolMonitorOptions } from "./pool-monitor"
-export { sendBootstrapJson, type BootstrapKind } from "./serve-metrics"
+export { PoolMonitor } from "./pool-monitor"
+export { sendBootstrapJson } from "./serve-metrics"

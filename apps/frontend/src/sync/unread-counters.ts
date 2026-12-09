@@ -185,12 +185,6 @@ export function rehomeActivities(
   )
 }
 
-/** Clear the held set — mark-all-read. */
-export function clearActivities(state: UnreadCounterState): UnreadCounterState {
-  if (state.unreadActivities.length === 0) return state
-  return withActivities(state, [])
-}
-
 /**
  * Drop a stream's recorded arrival once it's no longer in the Inbox (unread 0
  * and not held) — the single normalization point every applier that changes

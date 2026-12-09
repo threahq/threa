@@ -278,11 +278,3 @@ export function usePreferences(): PreferencesContextValue {
 export function usePreferencesOptional(): PreferencesContextValue | null {
   return useContext(PreferencesContext)
 }
-
-/**
- * Hook to get the current theme (for components that need to know the resolved theme)
- */
-export function useResolvedTheme(): "light" | "dark" {
-  const { resolvedTheme } = usePreferences()
-  return resolvedTheme
-}

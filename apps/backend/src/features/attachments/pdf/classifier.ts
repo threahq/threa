@@ -203,10 +203,3 @@ function hasGridPattern(textItems: TextItemWithPosition[]): boolean {
   // If multiple rows have aligned columns, likely a table
   return alignedRows >= 3
 }
-
-/**
- * Batch classify multiple pages.
- */
-export function classifyPages(inputs: ClassificationInput[]): ClassificationResult[] {
-  return inputs.map(classifyPage)
-}

@@ -237,26 +237,6 @@ export type StreamScopedEventType =
   | "command:failed"
   | "command:progress"
 
-/** Events that are scoped to a workspace (no streamId) */
-export type WorkspaceScopedEventType =
-  | "stream:created"
-  | "stream:updated"
-  | "stream:archived"
-  | "stream:unarchived"
-  | "attachment:uploaded"
-  | "attachment:extraction_completed"
-  | "workspace_user:added"
-  | "workspace_user:removed"
-  | "workspace_user:updated"
-  | "bot:created"
-  | "bot:updated"
-  | "actor_copy:upserted"
-  | "attachment:transcoded"
-  | "attachment:thumbnailed"
-  | "attachment:audio_processed"
-  | "attachment:upload_status_changed"
-  | "agent_config:updated"
-
 interface StreamScopedPayload {
   workspaceId: string
   streamId: string
@@ -1552,8 +1532,6 @@ export interface OutboxEventPayloadMap extends MemoryOutboxPayloadMap {
   "emoji_import:updated": EmojiImportUpdatedPayload
 }
 
-export type OutboxEventPayload<T extends OutboxEventType> = OutboxEventPayloadMap[T]
-
 export interface OutboxEvent<T extends OutboxEventType = OutboxEventType> {
   id: bigint
   eventType: T
@@ -1778,9 +1756,6 @@ const BOT_SCOPED_EVENTS: BotScopedEventType[] = [
 export function isBotScopedEvent(event: OutboxEvent): event is OutboxEvent<BotScopedEventType> {
   return BOT_SCOPED_EVENTS.includes(event.eventType as BotScopedEventType)
 }
-
-export { OUTBOX_CHANNEL } from "@threahq/backend-common"
-export type { DeleteRetainedOutboxEventsParams } from "@threahq/backend-common"
 
 /**
  * Type-safe wrapper around the generic OutboxRepository.

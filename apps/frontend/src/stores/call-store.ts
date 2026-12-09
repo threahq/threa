@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react"
 import type { CallTransferPhase } from "@threahq/types"
 import type { CallMode, PublishedTrackKind } from "@/calls/config"
 import type { MediaPermissionErrorKind } from "@/calls/media-permissions"
@@ -365,12 +364,4 @@ function subscribe(listener: () => void): () => void {
  */
 export function subscribeCall(listener: () => void): () => void {
   return subscribe(listener)
-}
-
-export function useCallState(): CallState {
-  return useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => state
-  )
 }
