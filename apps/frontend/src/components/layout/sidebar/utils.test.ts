@@ -137,7 +137,7 @@ describe("categorizeStream", () => {
 })
 
 describe("isUnreadStream", () => {
-  it("should not count a muted stream with unread messages as unread", () => {
+  it("should not count a stream as unread when it is muted with unread messages", () => {
     expect({
       muted: isUnreadStream({ urgency: "quiet" }, 5),
       active: isUnreadStream({ urgency: "activity" }, 5),
