@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { renderHook } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
+import { attachmentsApi } from "@/api"
 import type { AttachmentRef } from "@/lib/crypto/attachment-crypto"
 import * as attachmentCache from "@/lib/crypto/attachment-cache"
+import { clearAllDecrypted } from "@/lib/crypto/decrypted-cache"
 import { useDecryptedAttachment } from "./use-decrypted-attachment"
 
 const WORKSPACE_ID = "ws_1"
@@ -52,5 +54,27 @@ describe("useDecryptedAttachment", () => {
     const { result } = renderHook(() => useDecryptedAttachment(WORKSPACE_ID, ref()))
 
     expect(result.current).toEqual({ status: "ready", url: "blob:stub" })
+  })
+
+  it("should revoke the object URL on unmount and when the cache clears on lock", async () => {
+    vi.restoreAllMocks()
+    let created = 0
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal("URL", { ...URL, createObjectURL: () => `blob:${++created}`, revokeObjectURL })
+    vi.spyOn(attachmentsApi, "getDownloadUrl").mockReturnValue(new Promise(() => {}))
+    await attachmentCache.requestAttachmentBytes("att_1", async () => new Blob(["bytes"], { type: "image/png" }))
+
+    try {
+      renderHook(() => useDecryptedAttachment(WORKSPACE_ID, ref())).unmount()
+      const { result } = renderHook(() => useDecryptedAttachment(WORKSPACE_ID, ref()))
+      act(() => clearAllDecrypted())
+
+      expect({ status: result.current.status, revoked: revokeObjectURL.mock.calls }).toEqual({
+        status: "pending",
+        revoked: [["blob:1"], ["blob:2"]],
+      })
+    } finally {
+      attachmentCache.clearAttachmentBytesCache()
+    }
   })
 })
