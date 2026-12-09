@@ -76,7 +76,7 @@ describe("RealtimeElevenLabsStrategy connect", () => {
     expect(socket.options).toMatchObject({ headers: { "xi-api-key": "secret-key" } })
   })
 
-  test("should connect with commit_strategy=vad", async () => {
+  test("should connect with commit_strategy=vad when a session opens", async () => {
     const { socket } = await openSession()
     expect(new URLSearchParams(socket.url.split("?")[1]).get("commit_strategy")).toBe("vad")
   })
