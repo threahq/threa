@@ -120,7 +120,12 @@ describe("agent memo provenance", () => {
 
   const unitVector = (index: number) => Array.from({ length: 1536 }, (_, i) => (i === index ? 1 : 0))
 
-  async function seedAgentMemo(stream: string, anchor: string, sourceStreamIds: string[]): Promise<string> {
+  async function seedAgentMemo(
+    stream: string,
+    anchor: string,
+    sourceStreamIds: string[],
+    tier: { scope?: "user"; scopeUserId?: string } = {}
+  ): Promise<string> {
     const id = memoId()
     await MemoRepository.insert(pool, {
       id,
@@ -138,6 +143,7 @@ describe("agent memo provenance", () => {
       authoredByKind: AuthoredByKinds.AGENT,
       sourceStreamIds,
       requiresBrowse: false,
+      ...tier,
     })
     await MemoRepository.updateEmbedding(pool, testWorkspaceId, id, pinnedEmbedding!)
     return id
@@ -286,6 +292,28 @@ describe("agent memo provenance", () => {
       })
 
       expect(saved).toEqual({ ok: true, memoId: visible, title: "Rollout plan", deduped: true, scope: "workspace" })
+    })
+
+    test("should insert a memo when the only near-identical memo is in another visibility tier", async () => {
+      const stream = streamId()
+      await seedChannel(stream)
+      const anchor = await seedMessage(stream, "the rollout starts on Monday")
+      const privateTier = await seedAgentMemo(stream, anchor, [stream], { scope: "user", scopeUserId: testUserId })
+
+      const saved = await saveAgentMemo({
+        streamId: stream,
+        anchor,
+        provenanceStreamIds: [],
+        audience: readersOf(stream),
+      })
+
+      expect(saved).toEqual({
+        ok: true,
+        memoId: expect.not.stringContaining(privateTier),
+        title: "Rollout plan",
+        deduped: false,
+        scope: "workspace",
+      })
     })
 
     test("should insert a new memo when no audience resolved and the near-identical memo cites a stream the room can't read", async () => {

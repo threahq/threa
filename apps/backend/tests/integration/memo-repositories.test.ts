@@ -241,6 +241,60 @@ describe("Memo Repositories", () => {
   })
 
   describe("MemoRepository", () => {
+    describe("archive and unarchive", () => {
+      test("should refuse to archive a superseded memo and to unarchive one that is not archived", async () => {
+        const sourceConversationId = conversationId()
+        await ConversationRepository.insert(pool, {
+          id: sourceConversationId,
+          streamId: testStreamId,
+          workspaceId: testWorkspaceId,
+        })
+        const insertMemo = async (status: "active" | "superseded") => {
+          const id = memoId()
+          await MemoRepository.insert(pool, {
+            id,
+            workspaceId: testWorkspaceId,
+            memoType: "conversation",
+            sourceConversationId,
+            title: `A ${status} memo`,
+            abstract: "Abstract",
+            keyPoints: [],
+            sourceMessageIds: [],
+            participantIds: [],
+            knowledgeType: "decision",
+            tags: [],
+            status,
+          })
+          return id
+        }
+        const superseded = await insertMemo("superseded")
+        const active = await insertMemo("active")
+
+        const archiveSuperseded = await MemoRepository.archive(pool, testWorkspaceId, superseded)
+        const unarchiveSuperseded = await MemoRepository.unarchive(pool, testWorkspaceId, superseded)
+        const unarchiveActive = await MemoRepository.unarchive(pool, testWorkspaceId, active)
+        const archiveActive = await MemoRepository.archive(pool, testWorkspaceId, active)
+        const unarchiveArchived = await MemoRepository.unarchive(pool, testWorkspaceId, active)
+        const supersededNow = await MemoRepository.findById(pool, testWorkspaceId, superseded)
+
+        expect({
+          archiveSuperseded,
+          unarchiveSuperseded,
+          unarchiveActive,
+          archiveActive: archiveActive?.status,
+          unarchiveArchived: unarchiveArchived?.status,
+          supersededNow: supersededNow?.status,
+        }).toEqual({
+          archiveSuperseded: null,
+          unarchiveSuperseded: null,
+          unarchiveActive: null,
+          archiveActive: "archived",
+          unarchiveArchived: "active",
+          supersededNow: "superseded",
+        })
+      })
+    })
+
     describe("getAllTags", () => {
       test("returns unique tags from all memos in workspace", async () => {
         const localWorkspaceId = workspaceId()
