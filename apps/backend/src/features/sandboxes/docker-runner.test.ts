@@ -89,6 +89,10 @@ describe("DockerSandboxRunner", () => {
     const apiPort = 40000 + Math.floor(Math.random() * 20000)
     const runner = new DockerSandboxRunner({ apiPort })
     const box = await runner.create({ internet: false, workspaceId: "ws_1", streamId: "stream_1" })
+    const apiMount = calls()
+      .flatMap((call) => call.args)
+      .map((arg) => /^(.+\/api):[^:]+:ro$/.exec(arg)?.[1])
+      .find((dir) => dir !== undefined)
     writeFileSync(log, "")
 
     const result = await runner.exec(box, "echo hi", {
@@ -98,12 +102,12 @@ describe("DockerSandboxRunner", () => {
     })
 
     const recorded = calls()
-    const hostDir = join(process.env.TMPDIR!, `threa-sandbox-${hostUid}-${apiPort}`)
     const sequence = execs()
     expect({
       box,
       stdout: result.stdout,
-      apiDirMode: (statSync(join(hostDir, "api")).mode & 0o777).toString(8),
+      apiMount,
+      apiDirMode: (statSync(apiMount!).mode & 0o777).toString(8),
       before: sequence.slice(0, 2),
       broker: sequence[2],
       command: sequence[3],
@@ -113,6 +117,7 @@ describe("DockerSandboxRunner", () => {
     }).toEqual({
       box: "box_1",
       stdout: "out\n",
+      apiMount: join(root, "tmp", `threa-sandbox-${hostUid}-${apiPort}`, "api"),
       apiDirMode: "700",
       before: ["sandbox:kill", `${hostUid}:kill`],
       broker: `${hostUid}:broker`,
