@@ -50,6 +50,13 @@ export interface FetchStreamBagOptions {
   skipAccessCheck?: boolean
 }
 
+export function fetchStreamBagOnOneConnection(
+  pool: Pool,
+  params: { workspaceId: string; streamId: string; userId: string }
+): Promise<StreamContextBagResponse> {
+  return withClient(pool, (db) => fetchStreamBag(db, params))
+}
+
 /**
  * Fetch the persisted ContextBag for a stream with each ref enriched with
  * source-stream metadata. Shared between:
@@ -68,13 +75,6 @@ export interface FetchStreamBagOptions {
  * - Per-ref read access is always re-verified via `resolver.assertAccess`.
  *   A user who lost access to a source thread sees the bag minus that ref.
  */
-export function fetchStreamBagOnOneConnection(
-  pool: Pool,
-  params: { workspaceId: string; streamId: string; userId: string }
-): Promise<StreamContextBagResponse> {
-  return withClient(pool, (db) => fetchStreamBag(db, params))
-}
-
 export async function fetchStreamBag(
   db: Querier,
   params: {
