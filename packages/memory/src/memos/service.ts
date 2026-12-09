@@ -23,7 +23,7 @@ import { MemoStreamStateRepository as StreamStateRepository } from "./stream-sta
 import { PendingItemRepository } from "./pending-item-repository"
 import { classificationFingerprint } from "./classification-fingerprint"
 import { selectConversationWindow, type ConversationWindow } from "./conversation-window"
-import type { ConversationClassifier } from "./classifier"
+import { memoCaptureGate, type ConversationClassifier } from "./classifier"
 import type { ConversationMemorizer } from "./memorizer"
 import { memoId, opaqueToken } from "@threahq/backend-common"
 import { logger } from "@threahq/backend-common"
@@ -559,27 +559,13 @@ export class MemoService implements MemoServiceLike {
         )
 
         const settles = classification.settlesOpenActionItem
-        const revises = classification.shouldReviseExisting
-        const reachesMemorizer = settles || revises
-
-        if (!classification.isKnowledgeWorthy && !reachesMemorizer) {
-          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "not_worthy")
-          continue
-        }
-
-        if (
-          !reachesMemorizer &&
-          classification.confidence != null &&
-          classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR
-        ) {
-          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "low_confidence", {
-            confidence: classification.confidence,
-          })
-          continue
-        }
-
-        if (existingMemos.length > 0 && !reachesMemorizer) {
-          this.recordCaptureOutcome({ workspaceId, streamId, conversationId: conversation.id }, "unchanged")
+        const gate = memoCaptureGate(classification, existingMemos.length > 0)
+        if (gate !== "memorize") {
+          this.recordCaptureOutcome(
+            { workspaceId, streamId, conversationId: conversation.id },
+            gate,
+            gate === "low_confidence" ? { confidence: classification.confidence } : undefined
+          )
           continue
         }
 

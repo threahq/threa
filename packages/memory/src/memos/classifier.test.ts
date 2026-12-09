@@ -2,7 +2,7 @@ import type { AI, ConfigResolver } from "@threahq/agent-runtime"
 import { describe, expect, mock, test } from "bun:test"
 import { MessageFormatter } from "../message-formatter"
 import { openActorDirectory } from "../open-host"
-import { MemoClassifier, type ClassifiableConversation } from "./classifier"
+import { MemoClassifier, memoCaptureGate, type ClassifiableConversation } from "./classifier"
 import { conversationClassificationWithOpenItemsSchema } from "./config"
 import type { Memo } from "./repository"
 
@@ -65,5 +65,35 @@ describe("MemoClassifier — open action items", () => {
         settlesOpenActionItem: true,
       },
     })
+  })
+})
+
+describe("memoCaptureGate", () => {
+  const worthy = { isKnowledgeWorthy: true, shouldReviseExisting: false, confidence: 0.9, settlesOpenActionItem: false }
+
+  test.each([
+    ["should memorize a confident worthy conversation with no memo yet", worthy, false, "memorize"],
+    ["should skip a conversation that is not worthy", { ...worthy, isKnowledgeWorthy: false }, false, "not_worthy"],
+    [
+      "should skip a worthy conversation below the confidence floor",
+      { ...worthy, confidence: 0.5 },
+      false,
+      "low_confidence",
+    ],
+    ["should leave an existing memo alone when the classifier asks for no revision", worthy, true, "unchanged"],
+    [
+      "should memorize a revision even when the classifier calls it unworthy",
+      { ...worthy, isKnowledgeWorthy: false, confidence: 0.2, shouldReviseExisting: true },
+      true,
+      "memorize",
+    ],
+    [
+      "should memorize a settle even when the classifier calls it unworthy",
+      { ...worthy, isKnowledgeWorthy: false, confidence: 0.2, settlesOpenActionItem: true },
+      false,
+      "memorize",
+    ],
+  ] as const)("%s", (_name, classification, hasExistingMemos, expected) => {
+    expect(memoCaptureGate(classification, hasExistingMemos)).toBe(expected)
   })
 })

@@ -10,6 +10,7 @@ import {
   CLASSIFIER_CONVERSATION_PROMPT,
   CLASSIFIER_EXISTING_MEMO_TEMPLATE,
   CLASSIFIER_OPEN_ACTION_ITEMS_TEMPLATE,
+  MEMO_GEM_CONFIDENCE_FLOOR,
 } from "./config"
 import { formatDate } from "@threahq/backend-common"
 import { memoRepair } from "./repair"
@@ -27,6 +28,25 @@ export interface ConversationClassification {
   revisionReason: string | null
   confidence: number
   settlesOpenActionItem: boolean
+}
+
+export type MemoCaptureGate = "memorize" | "not_worthy" | "low_confidence" | "unchanged"
+
+export function memoCaptureGate(
+  classification: Pick<
+    ConversationClassification,
+    "isKnowledgeWorthy" | "shouldReviseExisting" | "confidence" | "settlesOpenActionItem"
+  >,
+  hasExistingMemos: boolean
+): MemoCaptureGate {
+  const reachesMemorizer = classification.settlesOpenActionItem || classification.shouldReviseExisting
+  if (reachesMemorizer) return "memorize"
+  if (!classification.isKnowledgeWorthy) return "not_worthy"
+  if (classification.confidence != null && classification.confidence < MEMO_GEM_CONFIDENCE_FLOOR) {
+    return "low_confidence"
+  }
+  if (hasExistingMemos) return "unchanged"
+  return "memorize"
 }
 
 export interface ConversationClassifier {
