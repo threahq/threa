@@ -8,12 +8,10 @@ import type { StreamService } from "../streams"
 import { serializeBotRuntimePresence, type BotRuntimeService } from "../bot-runtimes"
 import { canManageBot } from "../../middleware/bot-management"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
-import type { AvatarService } from "../workspaces"
+import { serveImmutableWebp, type AvatarService } from "../workspaces"
 import type { BotApiKeyService } from "./bot-api-key-service"
 import { serializeBot } from "./handlers"
 import { botId } from "../../lib/id"
-import { logger } from "../../lib/logger"
-import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { generateSlug, validateRequest } from "@threahq/backend-common"
 import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
@@ -475,24 +473,7 @@ export function createBotHandlers({
         return res.status(404).end()
       }
 
-      try {
-        const stream = await avatarService.streamBotAvatarFile({ workspaceId, botId: id, file })
-        if (!stream) return res.status(404).end()
-
-        res.set("Content-Type", "image/webp")
-        res.set("Cache-Control", "public, max-age=31536000, immutable")
-        stream.on("error", () => {
-          if (!res.headersSent) {
-            res.status(500).end()
-          } else {
-            res.end()
-          }
-        })
-        stream.pipe(res)
-      } catch (err) {
-        if (!isMissingObjectError(err)) logger.error({ err, workspaceId, file }, "Avatar file could not be opened")
-        return res.status(404).end()
-      }
+      await serveImmutableWebp(res, () => avatarService.streamBotAvatarFile({ workspaceId, botId: id, file }))
     },
 
     async listStreamGrants(req: Request, res: Response) {

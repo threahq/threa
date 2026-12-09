@@ -7,13 +7,11 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
 } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
-import { logger } from "../../lib/logger"
-import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import { validateRequest } from "@threahq/backend-common"
 import { getVisibleBuiltInAgentConfig } from "./built-in-agents"
 import type { PersonaCaller, PersonaConfigService } from "./persona-config-service"
-import type { AvatarService } from "../workspaces"
+import { serveImmutableWebp, type AvatarService } from "../workspaces"
 
 interface Dependencies {
   personaConfigService: PersonaConfigService
@@ -301,24 +299,7 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
         return res.status(404).end()
       }
 
-      try {
-        const stream = await avatarService.streamPersonaAvatarFile({ workspaceId, personaId, file })
-        if (!stream) return res.status(404).end()
-
-        res.set("Content-Type", "image/webp")
-        res.set("Cache-Control", "public, max-age=31536000, immutable")
-        stream.on("error", () => {
-          if (!res.headersSent) {
-            res.status(500).end()
-          } else {
-            res.end()
-          }
-        })
-        stream.pipe(res)
-      } catch (err) {
-        if (!isMissingObjectError(err)) logger.error({ err, workspaceId, file }, "Avatar file could not be opened")
-        return res.status(404).end()
-      }
+      await serveImmutableWebp(res, () => avatarService.streamPersonaAvatarFile({ workspaceId, personaId, file }))
     },
   }
 }

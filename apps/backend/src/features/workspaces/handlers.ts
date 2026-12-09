@@ -1,4 +1,3 @@
-import type { Readable } from "node:stream"
 import { z } from "zod"
 import type { Request, Response } from "express"
 import { setAuditSubjects } from "../access-log"
@@ -29,8 +28,7 @@ import {
   validateRequest,
 } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
-import { logger } from "../../lib/logger"
-import { isMissingObjectError } from "../../lib/storage/s3-client"
+import { serveImmutableWebp } from "./serve-immutable-webp"
 import { setStatusSchema, setNotificationPauseSchema } from "../../lib/schemas"
 import {
   parseJwtPermissions,
@@ -524,26 +522,5 @@ export function createWorkspaceHandlers({
       }
       await serveImmutableWebp(res, () => avatarService.streamAvatarFile({ workspaceId, userId, file }))
     },
-  }
-}
-
-async function serveImmutableWebp(res: Response, open: () => Promise<Readable | null>) {
-  try {
-    const stream = await open()
-    if (!stream) return res.status(404).end()
-
-    res.set("Content-Type", "image/webp")
-    res.set("Cache-Control", "public, max-age=31536000, immutable")
-    stream.on("error", () => {
-      if (!res.headersSent) {
-        res.status(500).end()
-      } else {
-        res.destroy()
-      }
-    })
-    stream.pipe(res)
-  } catch (err) {
-    if (!isMissingObjectError(err)) logger.error({ err }, "Stored image could not be opened")
-    res.status(404).end()
   }
 }

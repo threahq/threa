@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test"
-import type { Request, Response } from "express"
+import express, { type Request, type Response } from "express"
+import { Readable } from "node:stream"
+import type { AddressInfo } from "node:net"
 import { createPersonaConfigHandlers } from "./persona-config-handlers"
 import { ARIADNE_AGENT_ID } from "./built-in-agents"
 import type { PersonaConfigService } from "./persona-config-service"
@@ -142,5 +144,33 @@ describe("persona config avatar handlers", () => {
       handlers.bindAttachment(fakeReq({ params: { personaId: CUSTOM_ID }, body: {} }), fakeRes())
     ).rejects.toMatchObject({ status: 400, code: "VALIDATION_ERROR" })
     expect(bindAttachment).not.toHaveBeenCalled()
+  })
+})
+
+describe("persona avatar file serving", () => {
+  it("should abort the connection instead of completing the response when storage fails mid-stream", async () => {
+    const handlers = makeHandlers(
+      {},
+      {
+        streamPersonaAvatarFile: async () => {
+          const stream = new Readable({ read() {} })
+          stream.push(Buffer.from("partial"))
+          setTimeout(() => stream.destroy(new Error("storage connection reset")), 10)
+          return stream
+        },
+      }
+    )
+    const app = express()
+    app.get("/:workspaceId/:personaId/:file", (req, res) => handlers.serveAvatarFile(req, res))
+    const server = app.listen(0)
+    try {
+      const { port } = server.address() as AddressInfo
+      const response = await fetch(`http://127.0.0.1:${port}/workspace_1/persona_1/avatar_256.webp`)
+
+      await expect(response.arrayBuffer()).rejects.toThrow()
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
   })
 })
