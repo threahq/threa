@@ -75,7 +75,6 @@ describe("E2E key-wrap provisioning", () => {
     const first = await mintStreamKeyWraps({ streamId: rootStreamId, keyGeneration: 0, recipients })
     const second = await mintStreamKeyWraps({ streamId: rootStreamId, keyGeneration: 0, recipients })
 
-    // Both provisions read the existing wraps before either writes, unless something serializes them first.
     let arrived = 0
     let releaseBarrier: () => void = () => {}
     const barrier = new Promise<void>((resolve) => {
