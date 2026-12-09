@@ -2,9 +2,6 @@ import { useRef, useCallback, useState, useEffect } from "react"
 
 export const LONG_PRESS_THRESHOLD_MS = 500
 export const LONG_PRESS_MOVE_TOLERANCE_PX = 10
-// A scroll starts as a touch on whatever is under the finger. Holding back the
-// pressed state until the touch has stayed put this long keeps every scroll from
-// flashing the row it began on.
 const PRESS_FEEDBACK_DELAY_MS = 150
 
 interface UseLongPressOptions {
@@ -65,6 +62,8 @@ export function useLongPress({
   const onTouchStart = useCallback(
     (e: React.TouchEvent) => {
       if (!enabled) return
+      clear()
+      if (e.touches.length > 1) return
       if (e.target instanceof Element) {
         if (deferToNativeLinks && e.target.closest('a[href], [data-native-context="true"]') !== null) return
         if (
@@ -94,7 +93,7 @@ export function useLongPress({
         if (!triggerOnTouchEnd) onLongPressRef.current()
       }, threshold)
     },
-    [enabled, threshold, triggerOnTouchEnd, deferToNativeLinks, deferToInteractiveElements]
+    [clear, enabled, threshold, triggerOnTouchEnd, deferToNativeLinks, deferToInteractiveElements]
   )
 
   const onTouchEnd = useCallback(() => {
