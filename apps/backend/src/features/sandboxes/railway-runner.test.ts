@@ -8,7 +8,6 @@ interface ExecCall {
   env: Record<string, string> | undefined
 }
 
-/** Records what the runner asks Railway to run, and answers every exec with success. */
 function fakeSandbox() {
   const execs: ExecCall[] = []
   const writes: string[] = []

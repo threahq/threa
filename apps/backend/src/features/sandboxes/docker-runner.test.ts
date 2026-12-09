@@ -71,7 +71,6 @@ describe("DockerSandboxRunner", () => {
       })
   }
 
-  /** `user:what` per docker exec, so the order of who ran what reads at a glance. */
   function describeExec(call: DockerCall): string {
     const user = call.args[call.args.indexOf("--user") + 1]
     if (call.args.some((arg) => arg.endsWith("/broker.js"))) return `${user}:broker`
