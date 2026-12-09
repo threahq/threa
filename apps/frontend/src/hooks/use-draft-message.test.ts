@@ -7,6 +7,8 @@ import {
   clearLoadedDraft,
   stashLoadedDraft,
   restoreStashedDraftToComposer,
+  purgeScopeDrafts,
+  rescopeScopeDrafts,
 } from "./use-draft-message"
 import { readStagedDraft, stageDraftContent } from "@/lib/drafts/draft-staging"
 import { getScopeResolveSeq, resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
@@ -496,6 +498,20 @@ describe("useDraftMessage", () => {
         expect(persisted?.attachments).toEqual([])
       })
 
+      it("should keep sealed attachments when an E2E content-only save follows addAttachment", async () => {
+        const sealSpy = sealMock([ref("att_1", "f.txt", 10)])
+        const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey, e2eStreamId))
+
+        await act(async () => {
+          await result.current.addAttachment({ id: "att_1", filename: "f.txt", mimeType: "text/plain", sizeBytes: 10 })
+        })
+        await act(async () => {
+          await result.current.saveDraft(makeDoc("typing"))
+        })
+
+        expect(sealSpy.mock.calls.map(([args]) => args.attachmentIds)).toEqual([["att_1"], ["att_1"]])
+      })
+
       it("does not persist an attachment while the session is locked (E2EE-4)", async () => {
         vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue(LOCKED_SESSION)
         const sealSpy = vi.spyOn(sealDraft, "sealDraftContent")
@@ -610,6 +626,56 @@ describe("draft staging (synchronous reload safety)", () => {
 
     // The swapped-out draft's buffer is gone, so reconcile can't apply it over B.
     expect(readStagedDraft(workspaceId, draftKey)).toBeNull()
+  })
+
+  const otherScope = "board:reply:conv_staging"
+  it.each([
+    { op: "discarded", run: () => clearLoadedDraft(workspaceId, draftKey), expected: { [draftKey]: null } },
+    { op: "stashed", run: () => stashLoadedDraft(workspaceId, draftKey), expected: { [draftKey]: null } },
+    {
+      op: "taken over",
+      run: () => restoreStashedDraftToComposer(workspaceId, otherScope, "draft_S"),
+      expected: { [draftKey]: null },
+    },
+    {
+      op: "rescoped",
+      run: () => rescopeScopeDrafts(workspaceId, draftKey, otherScope),
+      expected: { [draftKey]: null, [otherScope]: makeDoc("staged keystrokes") },
+    },
+  ])("should clear the staging buffer when the loaded draft is $op", async ({ run, expected }) => {
+    await db.drafts.put({
+      id: "draft_S",
+      workspaceId,
+      scope: draftKey,
+      contentJson: makeDoc("saved body"),
+      attachments: [],
+      clientUpdatedAt: Date.now(),
+    })
+    await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_S" })
+    await seedDraftCacheFromIdb(workspaceId)
+    stageDraftContent(workspaceId, draftKey, makeDoc("staged keystrokes"))
+
+    await run()
+
+    const staged = Object.fromEntries(
+      Object.keys(expected).map((scope) => [scope, readStagedDraft(workspaceId, scope)?.contentJson ?? null])
+    )
+    expect(staged).toEqual(expected)
+  })
+
+  it("should not recreate a purged draft when a save that began before purgeScopeDrafts lands after it", async () => {
+    await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("typed"), attachments: [] })
+    const observedResolveSeq = getScopeResolveSeq(workspaceId, draftKey)
+
+    await purgeScopeDrafts(workspaceId, draftKey)
+    await upsertLoadedDraft(workspaceId, draftKey, { contentJson: makeDoc("typed more"), attachments: [] }, undefined, {
+      observedResolveSeq,
+    })
+
+    expect({
+      drafts: await db.drafts.where("scope").equals(draftKey).count(),
+      pointer: await db.composerLoaded.get([workspaceId, draftKey]),
+    }).toEqual({ drafts: 0, pointer: undefined })
   })
 })
 
@@ -946,6 +1012,33 @@ describe("take-over (chunk 2) — a restore detaches every other holder; only di
     // Our scope's pointer was freed by the take-over, so the split claims it.
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(saved!.id)
   })
+
+  it("should not split an identity-addressed save when another scope holds the row with identical content", async () => {
+    await db.drafts.put({
+      id: "draft_T",
+      workspaceId,
+      scope: draftKey,
+      contentJson: makeDoc("same body"),
+      attachments: [],
+      clientUpdatedAt: Date.now(),
+    })
+    await db.composerLoaded.put({ scope: draftKey, workspaceId, draftId: "draft_T" })
+    await seedDraftCacheFromIdb(workspaceId)
+    await restoreStashedDraftToComposer(workspaceId, otherScope, "draft_T")
+
+    const saved = await upsertLoadedDraft(
+      workspaceId,
+      draftKey,
+      { contentJson: makeDoc("same body"), attachments: [] },
+      undefined,
+      { expectedDraftId: "draft_T" }
+    )
+
+    expect({
+      savedId: saved?.id,
+      draftIds: (await db.drafts.where("workspaceId").equals(workspaceId).toArray()).map((d) => d.id),
+    }).toEqual({ savedId: "draft_T", draftIds: ["draft_T"] })
+  })
 })
 
 describe("take-over aftermath — the displaced composer can neither delete nor overwrite the taken draft", () => {
@@ -1058,6 +1151,25 @@ describe("write serialization — concurrent typing saves never fork", () => {
     const rows = await db.drafts.toArray()
     expect(rows.map((row) => row.contentJson)).toEqual([makeDoc("Should we ship")])
     expect((await db.composerLoaded.get([workspaceId, draftKey]))?.draftId).toBe(rows[0].id)
+  })
+
+  it("should land every file in one draft when several addAttachment calls arm before the first create resolves", async () => {
+    await seedDraftCacheFromIdb(workspaceId)
+    const contentDraftIdRef = { current: null as string | null }
+    const { result } = renderHook(() => useDraftMessage(workspaceId, draftKey, undefined, contentDraftIdRef))
+    const file = (id: string) => ({ id, filename: `${id}.txt`, mimeType: "text/plain", sizeBytes: 1 })
+
+    await act(async () => {
+      await Promise.all([
+        result.current.addAttachment(file("att_1")),
+        result.current.addAttachment(file("att_2")),
+        result.current.addAttachment(file("att_3")),
+        result.current.removeAttachment("att_2"),
+      ])
+    })
+
+    const rows = await db.drafts.toArray()
+    expect(rows.map((row) => row.attachments.map((a) => a.id))).toEqual([["att_1", "att_3"]])
   })
 })
 
