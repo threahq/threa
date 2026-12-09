@@ -231,7 +231,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
     handle: () => debouncer.trigger(),
   }
 
-  const outboxDispatcher = new OutboxDispatcher({ listenPool, fallbackPollMs: config.outboxFallbackPollMs })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool })
 
   let authzPoller: WorkosAuthzPoller | undefined
   let authLogPoller: AuthLogPoller | undefined
@@ -267,7 +267,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       workosOrgService,
       authzService,
       lock: workosEventLock,
-      pollIntervalMs: config.workosAuthzPollIntervalMs,
+      pollIntervalMs: 5_000,
       batchSize: 100,
     })
 
@@ -297,7 +297,7 @@ export async function startServer(): Promise<ControlPlaneInstance> {
       workosOrgService,
       authLogService,
       lock: authLogLock,
-      pollIntervalMs: config.authLogPollIntervalMs,
+      pollIntervalMs: 5_000,
       batchSize: 100,
     })
     authLogPoller.start()

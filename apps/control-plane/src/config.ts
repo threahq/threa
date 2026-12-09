@@ -41,9 +41,6 @@ export interface ControlPlaneConfig {
     authMax: number
     waitlistMax: number
   }
-  outboxFallbackPollMs: number
-  workosAuthzPollIntervalMs: number
-  authLogPollIntervalMs: number
   waitlist: {
     resendApiKey: string | null
     fromEmail: string
@@ -183,9 +180,6 @@ export function loadControlPlaneConfig(): ControlPlaneConfig {
       authMax: readPositiveInt(env, "AUTH_RATE_LIMIT_MAX", 20),
       waitlistMax: readPositiveInt(env, "WAITLIST_RATE_LIMIT_MAX", 10),
     },
-    outboxFallbackPollMs: readPositiveInt(env, "OUTBOX_FALLBACK_POLL_MS", 2000),
-    workosAuthzPollIntervalMs: readPositiveInt(env, "WORKOS_AUTHZ_POLL_INTERVAL_MS", 5000),
-    authLogPollIntervalMs: readPositiveInt(env, "AUTH_LOG_POLL_INTERVAL_MS", 5000),
     waitlist: {
       resendApiKey: process.env.RESEND_API_KEY?.trim() || null,
       fromEmail: process.env.WAITLIST_FROM_EMAIL?.trim() || "Threa <hello@threa.io>",

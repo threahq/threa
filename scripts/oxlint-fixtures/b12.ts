@@ -6,13 +6,13 @@ export default {
     rule: "eslint-compat/no-restricted-syntax",
   },
   "apps/control-plane/src/features/waitlist/poll.ts": {
-    source: "export const poll = () => process.env.AUTH_LOG_POLL_INTERVAL_MS",
+    source: "export const poll = () => process.env.WAITLIST_RATE_LIMIT_MAX",
     rule: "eslint-compat/no-restricted-syntax",
   },
   "apps/control-plane/src/features/waitlist/from-config.ts": {
-    source: "export const poll = (config: { authLogPollIntervalMs: number }) => config.authLogPollIntervalMs",
+    source: "export const poll = (config: { waitlistRateLimitMax: number }) => config.waitlistRateLimitMax",
   },
   "apps/control-plane/src/features/waitlist/poll.test.ts": {
-    source: "process.env.AUTH_LOG_POLL_INTERVAL_MS = String(Number(process.env.X) || 1)",
+    source: "process.env.WAITLIST_RATE_LIMIT_MAX = String(Number(process.env.X) || 1)",
   },
 } satisfies Record<string, OxlintFixtureCase>

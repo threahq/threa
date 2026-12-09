@@ -142,41 +142,16 @@ export interface Config {
   isProduction: boolean
   environment: string
   sessionCookies: SessionCookieConfig
-  shutdownTimeoutMs: number
   databasePools: DatabasePoolSizes & { warmCount: number }
   queue: {
     pollIntervalMs: number
     interactiveTokens: number
     lightTokens: number
     heavyTokens: number
-    retention: {
-      intervalMs: number
-      completedRetentionMs: number
-      cancelledRetentionMs: number
-      dlqRetentionMs: number
-      batchSize: number
-      maxBatchesPerRun: number
-    }
-  }
-  outbox: {
-    fallbackPollMs: number
-    retention: { intervalMs: number; retentionMs: number; batchSize: number; maxBatchesPerRun: number }
   }
   accessLog: {
     subscribeCoalesceMs: number | undefined
-    retainMonths: number
-    aheadMonths: number
-    partitionIntervalMs: number
   }
-  syncLog: {
-    sweepIntervalMs: number | undefined
-    sweepDelayMs: number | undefined
-    heartbeatIntervalMs: number | undefined
-    retentionIntervalMs: number | undefined
-    retentionMs: number | undefined
-    retentionMinKeep: number | undefined
-  }
-  perfCaptureRetentionMs: number | undefined
   calls: { sweepIntervalMs: number | undefined; emptyGraceMs: number | undefined }
   streamConnectionSweepIntervalSeconds: number | undefined
   fastShutdown: boolean
@@ -210,8 +185,6 @@ export interface Config {
   region: string | null
   posthog: PostHogConfig | null
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 export function readCorsAllowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   return env.CORS_ALLOWED_ORIGINS
@@ -262,7 +235,6 @@ export function loadConfig(): Config {
     isProduction,
     environment: env.NODE_ENV || "development",
     sessionCookies: sessionCookieConfigFromEnv(env),
-    shutdownTimeoutMs: readPositiveInt(env, "SHUTDOWN_TIMEOUT_MS", 15_000),
     databasePools: {
       mainMax: mainPoolMax,
       listenMax: readPositiveInt(env, "DATABASE_LISTEN_POOL_MAX", 12),
@@ -274,39 +246,10 @@ export function loadConfig(): Config {
       interactiveTokens: readPositiveInt(env, "QUEUE_INTERACTIVE_TOKENS", 6),
       lightTokens: readPositiveInt(env, "QUEUE_LIGHT_TOKENS", 6),
       heavyTokens: readPositiveInt(env, "QUEUE_HEAVY_TOKENS", 3),
-      retention: {
-        intervalMs: readPositiveInt(env, "QUEUE_RETENTION_INTERVAL_MS", 3600000),
-        completedRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_COMPLETED_MS", 7 * DAY_MS),
-        cancelledRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_CANCELLED_MS", 30 * DAY_MS),
-        dlqRetentionMs: readPositiveInt(env, "QUEUE_RETENTION_DLQ_MS", 90 * DAY_MS),
-        batchSize: readPositiveInt(env, "QUEUE_RETENTION_BATCH_SIZE", 5000),
-        maxBatchesPerRun: readPositiveInt(env, "QUEUE_RETENTION_MAX_BATCHES_PER_RUN", 20),
-      },
-    },
-    outbox: {
-      fallbackPollMs: readPositiveInt(env, "OUTBOX_FALLBACK_POLL_MS", 2000),
-      retention: {
-        intervalMs: readPositiveInt(env, "OUTBOX_RETENTION_INTERVAL_MS", 300000),
-        retentionMs: readPositiveInt(env, "OUTBOX_RETENTION_WINDOW_MS", 7 * DAY_MS),
-        batchSize: readPositiveInt(env, "OUTBOX_RETENTION_BATCH_SIZE", 1000),
-        maxBatchesPerRun: readPositiveInt(env, "OUTBOX_RETENTION_MAX_BATCHES_PER_RUN", 10),
-      },
     },
     accessLog: {
       subscribeCoalesceMs: readPositiveInt(env, "ACCESS_LOG_SUBSCRIBE_COALESCE_MS"),
-      retainMonths: readPositiveInt(env, "ACCESS_LOG_RETENTION_MONTHS", 13),
-      aheadMonths: readPositiveInt(env, "ACCESS_LOG_PARTITION_AHEAD_MONTHS", 2),
-      partitionIntervalMs: readPositiveInt(env, "ACCESS_LOG_PARTITION_INTERVAL_MS", 6 * 60 * 60 * 1000),
     },
-    syncLog: {
-      sweepIntervalMs: readPositiveInt(env, "SYNC_LOG_SWEEP_INTERVAL_MS"),
-      sweepDelayMs: readPositiveInt(env, "SYNC_LOG_SWEEP_DELAY_MS"),
-      heartbeatIntervalMs: readPositiveInt(env, "SYNC_HEARTBEAT_INTERVAL_MS"),
-      retentionIntervalMs: readPositiveInt(env, "SYNC_LOG_RETENTION_INTERVAL_MS"),
-      retentionMs: readPositiveInt(env, "SYNC_LOG_RETENTION_MS"),
-      retentionMinKeep: readPositiveInt(env, "SYNC_LOG_RETENTION_MIN_KEEP"),
-    },
-    perfCaptureRetentionMs: readPositiveInt(env, "PERF_CAPTURE_RETENTION_MS"),
     calls: {
       sweepIntervalMs: readPositiveInt(env, "CALL_SWEEP_INTERVAL_MS"),
       emptyGraceMs: readPositiveInt(env, "CALL_EMPTY_GRACE_MS"),

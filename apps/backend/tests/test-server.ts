@@ -158,7 +158,6 @@ export async function startTestServer(): Promise<TestServer> {
 
   process.env.CORS_ALLOWED_ORIGINS = `http://localhost:${port},http://127.0.0.1:${port}`
 
-  process.env.QUEUE_MAX_ACTIVE_TOKENS = "15"
   process.env.QUEUE_POLL_INTERVAL_MS = "100"
   process.env.DATABASE_POOL_MAX = "50"
   process.env.QUEUE_INTERACTIVE_TOKENS = "12"

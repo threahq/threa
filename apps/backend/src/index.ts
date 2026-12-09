@@ -3,7 +3,9 @@ import { logger } from "./lib/logger"
 import { classifyGlobalCrash, serializeCrashReason } from "./lib/crash-policy"
 import { runWithShutdownWatchdog } from "@threahq/backend-common"
 
-const { stop, fastShutdown, shutdownTimeoutMs, analyticsReporter } = await startServer()
+const SHUTDOWN_TIMEOUT_MS = 15_000
+
+const { stop, fastShutdown, analyticsReporter } = await startServer()
 
 if (fastShutdown) {
   logger.info("Fast shutdown enabled - graceful shutdown disabled")
@@ -20,7 +22,7 @@ async function shutdown(code: number) {
   }
 
   await runWithShutdownWatchdog({
-    timeoutMs: shutdownTimeoutMs,
+    timeoutMs: SHUTDOWN_TIMEOUT_MS,
     shutdown: async () => {
       try {
         await stop()
@@ -30,7 +32,7 @@ async function shutdown(code: number) {
     },
     onComplete: () => process.exit(code),
     onTimeout: () => {
-      logger.fatal({ timeoutMs: shutdownTimeoutMs }, "Graceful shutdown timed out — forcing exit")
+      logger.fatal({ timeoutMs: SHUTDOWN_TIMEOUT_MS }, "Graceful shutdown timed out — forcing exit")
       process.exit(code)
     },
   })

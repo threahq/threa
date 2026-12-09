@@ -337,7 +337,6 @@ export interface ServerInstance {
   poolMonitor: PoolMonitor
   port: number
   fastShutdown: boolean
-  shutdownTimeoutMs: number
   analyticsReporter: AnalyticsReporter
   stop: () => Promise<void>
 }
@@ -1757,10 +1756,7 @@ export async function startServer(): Promise<ServerInstance> {
     )
   }
 
-  const outboxDispatcher = new OutboxDispatcher({
-    listenPool: pools.listen,
-    fallbackPollMs: config.outbox.fallbackPollMs,
-  })
+  const outboxDispatcher = new OutboxDispatcher({ listenPool: pools.listen })
 
   const botNamespace = io.of("/bot")
   const broadcastHandler = new BroadcastHandler(pools.realtime, io, botNamespace)
@@ -1842,16 +1838,15 @@ export async function startServer(): Promise<ServerInstance> {
 
   const outboxRetentionWorker = new OutboxRetentionWorker(pool, {
     listenerIds: outboxHandlers.map((handler) => handler.listenerId),
-    ...config.outbox.retention,
   })
 
-  const queueRetentionWorker = new QueueRetentionWorker(pool, config.queue.retention)
+  const queueRetentionWorker = new QueueRetentionWorker(pool)
 
   const accessLogPartitionWorker = new PartitionMaintenanceWorker(pool, {
     parentTable: "access_log",
-    retainMonths: config.accessLog.retainMonths,
-    aheadMonths: config.accessLog.aheadMonths,
-    intervalMs: config.accessLog.partitionIntervalMs,
+    retainMonths: 13,
+    aheadMonths: 2,
+    intervalMs: 6 * 60 * 60 * 1000,
   })
 
   await outboxDispatcher.start()
@@ -1861,32 +1856,16 @@ export async function startServer(): Promise<ServerInstance> {
 
   await enclaveClaimNudge?.start()
 
-  const syncLogReconciliationWorker = new SyncLogReconciliationWorker(
-    { pool, io },
-    {
-      intervalMs: config.syncLog.sweepIntervalMs,
-      delayMs: config.syncLog.sweepDelayMs,
-    }
-  )
+  const syncLogReconciliationWorker = new SyncLogReconciliationWorker({ pool, io })
   await syncLogReconciliationWorker.start()
 
-  const syncHeartbeatWorker = new SyncHeartbeatWorker({ pool, io }, { intervalMs: config.syncLog.heartbeatIntervalMs })
+  const syncHeartbeatWorker = new SyncHeartbeatWorker({ pool, io })
   syncHeartbeatWorker.start()
 
-  const syncLogRetentionWorker = new SyncLogRetentionWorker(
-    { pool },
-    {
-      intervalMs: config.syncLog.retentionIntervalMs,
-      retentionMs: config.syncLog.retentionMs,
-      minKeep: config.syncLog.retentionMinKeep,
-    }
-  )
+  const syncLogRetentionWorker = new SyncLogRetentionWorker({ pool })
   syncLogRetentionWorker.start()
 
-  const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker(
-    { pool },
-    { retentionMs: config.perfCaptureRetentionMs }
-  )
+  const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker({ pool })
   perfCaptureRetentionWorker.start()
 
   const queueDepthSampler = new QueueDepthSampler({ pool, metrics: queueDepthMetrics })
@@ -1994,7 +1973,6 @@ export async function startServer(): Promise<ServerInstance> {
     poolMonitor,
     port: config.port,
     fastShutdown: config.fastShutdown,
-    shutdownTimeoutMs: config.shutdownTimeoutMs,
     analyticsReporter,
     stop,
   }
