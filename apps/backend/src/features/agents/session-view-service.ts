@@ -1,0 +1,97 @@
+import type { Pool } from "pg"
+import type { AgentSessionWithSteps, AgentStepType } from "@threahq/types"
+import { AgentSessionRepository } from "./session-repository"
+import { StreamEventRepository, checkStreamAccess } from "../streams"
+import { PersonaRepository } from "./persona-repository"
+import { BotRepository } from "../public-api"
+
+interface Dependencies {
+  pool: Pool
+}
+
+export type AgentSessionViewService = ReturnType<typeof createAgentSessionViewService>
+
+export function createAgentSessionViewService({ pool }: Dependencies) {
+  return {
+    async getSession({ workspaceId, userId, sessionId }: { workspaceId: string; userId: string; sessionId: string }) {
+      const session = await AgentSessionRepository.findById(pool, workspaceId, sessionId)
+      if (!session) {
+        return { error: "Session not found", status: 404 }
+      }
+
+      const [stream, persona, bot, steps] = await Promise.all([
+        checkStreamAccess(pool, session.streamId, workspaceId, userId),
+        PersonaRepository.findById(pool, workspaceId, session.personaId),
+        BotRepository.findById(pool, workspaceId, session.personaId),
+        AgentSessionRepository.findStepsBySession(pool, workspaceId, sessionId),
+      ])
+
+      if (!stream) {
+        return { error: "Session not found", status: 404 }
+      }
+      let actor: { id: string; name: string; avatarUrl: string | null; avatarEmoji?: string | null } | null = null
+      if (persona) {
+        actor = { id: persona.id, name: persona.name, avatarUrl: null, avatarEmoji: persona.avatarEmoji }
+      } else if (bot) {
+        actor = { id: bot.id, name: bot.name, avatarUrl: bot.avatarUrl, avatarEmoji: bot.avatarEmoji ?? undefined }
+      }
+      if (!actor) {
+        return { error: "Agent not found", status: 404 }
+      }
+
+      const relatedSessions = (
+        session.triggerMessageId
+          ? await AgentSessionRepository.listByTriggerMessage(pool, workspaceId, session.triggerMessageId)
+          : []
+      ).filter((relatedSession) => relatedSession.streamId === session.streamId)
+      const sessionIds = [...new Set([session.id, ...relatedSessions.map((relatedSession) => relatedSession.id)])]
+      const rerunContextBySessionId = await StreamEventRepository.listRerunContextBySessionIds(
+        pool,
+        workspaceId,
+        session.streamId,
+        sessionIds
+      )
+
+      const mapSession = (s: typeof session) => ({
+        id: s.id,
+        streamId: s.streamId,
+        personaId: s.personaId,
+        triggerMessageId: s.triggerMessageId,
+        triggerMessageRevision: s.triggerMessageRevision,
+        supersedesSessionId: s.supersedesSessionId,
+        rerunContext: rerunContextBySessionId.get(s.id) ?? null,
+        status: s.status,
+        currentStepType: s.currentStepType as AgentStepType | undefined,
+        sentMessageIds: s.sentMessageIds,
+        createdAt: s.createdAt.toISOString(),
+        completedAt: s.completedAt?.toISOString(),
+      })
+
+      const response: AgentSessionWithSteps = {
+        session: mapSession(session),
+        steps: steps.map((step) => ({
+          id: step.id,
+          sessionId: step.sessionId,
+          stepNumber: step.stepNumber,
+          stepType: step.stepType,
+          content: step.content as string | undefined,
+          contentCiphertext: step.contentCiphertext ?? undefined,
+          contentEnvelope: step.contentEnvelope ?? undefined,
+          sources: step.sources ?? undefined,
+          messageId: step.messageId ?? undefined,
+          tokensUsed: step.tokensUsed ?? undefined,
+          verification: step.verification,
+          effects: step.effects,
+          duration:
+            step.completedAt && step.startedAt ? step.completedAt.getTime() - step.startedAt.getTime() : undefined,
+          startedAt: step.startedAt.toISOString(),
+          completedAt: step.completedAt?.toISOString(),
+        })),
+        persona: actor,
+        relatedSessions: relatedSessions.map(mapSession),
+      }
+
+      return { data: response }
+    },
+  }
+}

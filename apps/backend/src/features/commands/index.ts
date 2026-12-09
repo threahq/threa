@@ -1,4 +1,5 @@
-export { createCommandHandlers, resolveRuntimeInvocationRouting } from "./handlers"
+export { createCommandHandlers } from "./handlers"
+export { CommandDispatchService, resolveRuntimeInvocationRouting } from "./dispatch-service"
 
 export { CommandRegistry, parseCommand, isCommand } from "./registry"
 export type { Command, CommandContext, CommandResult } from "./registry"

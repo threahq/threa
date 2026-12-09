@@ -12,6 +12,7 @@ import type { BotAccessRequestService } from "../bot-access-requests"
 import { MessageRepository, type EventService } from "../messaging"
 import type { StreamService } from "../streams"
 import { createDelegationPublicApiHandlers } from "./delegation-handlers"
+import { createDelegationCompletionService } from "./delegation-completion-service"
 
 const NOW = new Date("2026-07-10T12:00:00.000Z")
 
@@ -90,11 +91,19 @@ function makeHandlers(overrides: {
   botChannelService?: Partial<BotChannelService>
   botAccessRequestService?: Partial<BotAccessRequestService>
 }) {
+  const pool = { __pool: true } as unknown as Pool
+  const delegationService = (overrides.delegationService ?? {}) as DelegationService
+  const streamService = (overrides.streamService ?? {}) as StreamService
   return createDelegationPublicApiHandlers({
-    pool: { __pool: true } as unknown as Pool,
-    delegationService: (overrides.delegationService ?? {}) as DelegationService,
-    eventService: (overrides.eventService ?? {}) as EventService,
-    streamService: (overrides.streamService ?? {}) as StreamService,
+    pool,
+    delegationService,
+    delegationCompletionService: createDelegationCompletionService({
+      pool,
+      delegationService,
+      eventService: (overrides.eventService ?? {}) as EventService,
+      streamService,
+    }),
+    streamService,
     botChannelService: (overrides.botChannelService ?? {}) as BotChannelService,
     botAccessRequestService: (overrides.botAccessRequestService ?? {}) as BotAccessRequestService,
   })

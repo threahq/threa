@@ -5,6 +5,7 @@ export {
   type PublicApiDeps,
 } from "./handlers"
 export { createDelegationPublicApiHandlers } from "./delegation-handlers"
+export { createDelegationCompletionService } from "./delegation-completion-service"
 export { createDocPublicApiHandlers } from "./doc-handlers"
 export { createDecisionPublicApi } from "./decision-handlers"
 export { PUBLIC_API_ROUTES, type OperationId } from "./routes"

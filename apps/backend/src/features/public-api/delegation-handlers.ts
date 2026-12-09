@@ -1,25 +1,15 @@
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import type { PoolClient } from "pg"
-import {
-  AuthorTypes,
-  DelegationStatuses,
-  THREA_CALLBACK_TOKEN_HEADER,
-  sentViaApiKey,
-  type AuthorType,
-} from "@threahq/types"
+import { AuthorTypes, DelegationStatuses, THREA_CALLBACK_TOKEN_HEADER, sentViaApiKey } from "@threahq/types"
 import { HttpError, validateRequest } from "@threahq/backend-common"
 import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirror"
-import { withTransaction } from "../../db"
 import { normalizeMessage, toEmoji } from "../emoji"
-import { MessageRepository, type EventService } from "../messaging"
 import type { StreamService, StreamWritePrincipal } from "../streams"
-import { assertStreamWritable, listAccessibleStreamIds, StreamRepository } from "../streams"
-import { E2eStreamsRepository } from "../e2e-streams"
+import { listAccessibleStreamIds } from "../streams"
 import type { BotChannelService } from "../api-keys"
 import { hashCallbackToken } from "../agents"
-import { BotRepository } from "./bot-repository"
 import type { DelegatedTask, DelegationService } from "../delegations"
+import type { DelegationCompletionService, DelegationResultAuthor } from "./delegation-completion-service"
 import type { BotAccessRequestService } from "../bot-access-requests"
 import {
   claimDelegationSchema,
@@ -33,7 +23,7 @@ import {
 interface DelegationPublicApiDeps {
   pool: Pool
   delegationService: DelegationService
-  eventService: EventService
+  delegationCompletionService: DelegationCompletionService
   streamService: StreamService
   botChannelService: BotChannelService
   botAccessRequestService: BotAccessRequestService
@@ -78,7 +68,7 @@ function serializeDelegation(delegation: DelegatedTask) {
 export function createDelegationPublicApiHandlers({
   pool,
   delegationService,
-  eventService,
+  delegationCompletionService,
   streamService,
   botChannelService,
   botAccessRequestService,
@@ -139,15 +129,6 @@ export function createDelegationPublicApiHandlers({
       throw new HttpError(`Missing ${THREA_CALLBACK_TOKEN_HEADER} header`, { status: 401, code: "UNAUTHORIZED" })
     }
     return token
-  }
-
-  async function findResultThreadId(delegation: DelegatedTask): Promise<string | undefined> {
-    if (!delegation.resultMessageId) return undefined
-    const resultMessage = await MessageRepository.findById(pool, delegation.workspaceId, delegation.resultMessageId)
-    if (resultMessage && resultMessage.streamId !== delegation.streamId) return resultMessage.streamId
-    return (
-      await StreamRepository.findByAnchor(pool, delegation.workspaceId, delegation.streamId, delegation.resultMessageId)
-    )?.id
   }
 
   return {
@@ -293,7 +274,7 @@ export function createDelegationPublicApiHandlers({
           data: {
             ...serializeDelegation(delegation),
             resultMessageId: delegation.resultMessageId ?? undefined,
-            resultThreadId: await findResultThreadId(delegation),
+            resultThreadId: await delegationCompletionService.findResultThreadId(delegation),
           },
         })
         return
@@ -301,17 +282,9 @@ export function createDelegationPublicApiHandlers({
 
       const principal: StreamWritePrincipal =
         identity.kind === "user" ? { kind: "user", userId: identity.userId } : { kind: "bot", botId: identity.botId }
-      let author: { authorId: string; authorType: AuthorType; sentVia?: string } | null = null
+      let author: DelegationResultAuthor | null = null
       if (resultMarkdown) {
-        // Defensive: delegations are never created on sealed streams (the tool
-        // is absent there), but a plaintext write into an E2E stream would
-        // break the sealed timeline — fail before any insert.
-        if (await E2eStreamsRepository.isE2eStream(pool, workspaceId, delegation.streamId)) {
-          throw new HttpError("Stream is end-to-end encrypted; the public API cannot post plaintext to it", {
-            status: 400,
-            code: "E2E_STREAM_PLAINTEXT_UNSUPPORTED",
-          })
-        }
+        await delegationCompletionService.assertPlaintextWritable(workspaceId, delegation.streamId)
         if (identity.kind === "user") {
           author = {
             authorId: identity.userId,
@@ -319,10 +292,7 @@ export function createDelegationPublicApiHandlers({
             sentVia: sentViaApiKey(identity.apiKeyId),
           }
         } else {
-          const bot = await BotRepository.findById(pool, workspaceId, identity.botId)
-          if (!bot || bot.archivedAt) {
-            throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
-          }
+          const bot = await delegationCompletionService.findLiveBot(workspaceId, identity.botId)
           author = { authorId: bot.id, authorType: AuthorTypes.BOT }
         }
       }
@@ -336,90 +306,20 @@ export function createDelegationPublicApiHandlers({
           : null
       const anchorJson = anchorMarkdown ? parseMarkdown(anchorMarkdown, undefined, toEmoji) : null
 
-      const { completed, resultMessageId, resultThreadId } = await withTransaction(pool, async (client: PoolClient) => {
-        if (contentMarkdown) {
-          await assertStreamWritable(client, {
-            workspaceId,
-            streamId: delegation.streamId,
-            principal,
-          })
-        }
-        // Validate the claim BEFORE any write (FOR UPDATE, token-guarded): an
-        // invalid or lapsed token does no work, and the row lock serializes
-        // complete-vs-cancel — the findActiveClaimForUpdate shape.
-        const claim = await delegationService.findClaimedForUpdate(client, { workspaceId, id, claimToken })
-        if (!claim) {
-          throw new HttpError("Delegation claim not found", { status: 404, code: "NOT_FOUND" })
-        }
-        let resultMessageId: string | undefined
-        let resultThreadId: string | undefined
-        let threadStreamId: string | undefined
-        if (contentMarkdown && contentJson && author) {
-          let threadAnchorId: string
-          if (useLegacyResultAnchor && anchorMarkdown && anchorJson) {
-            // Preserve the 2026-07-12 contract: resultMessageId names the compact
-            // message in the delegation stream, whose child thread holds the result.
-            const { message: anchor } = await eventService.createMessageForPrincipalInTransaction(client, principal, {
-              workspaceId,
-              streamId: delegation.streamId,
-              authorId: author.authorId,
-              authorType: author.authorType,
-              contentJson: anchorJson,
-              contentMarkdown: anchorMarkdown,
-              clientMessageId: `delegation:${delegation.id}`,
-              sentVia: author.sentVia,
-            })
-            threadAnchorId = anchor.id
-            resultMessageId = anchor.id
-          } else {
-            // Current contract: the delegation card is the anchor and
-            // resultMessageId names the full result inside that card's thread.
-            const createdEventId = await delegationService.findCreatedEventId(client, { workspaceId, id })
-            if (!createdEventId) {
-              throw new HttpError("Delegation card event not found", {
-                status: 500,
-                code: "DELEGATION_EVENT_MISSING",
-              })
-            }
-            threadAnchorId = createdEventId
-          }
-
-          const thread = await streamService.createThreadForPrincipalOn(client, principal, {
-            workspaceId,
-            parentStreamId: delegation.streamId,
-            parentAnchorId: threadAnchorId,
-            createdBy: author.authorId,
-            createdByType: author.authorType === AuthorTypes.BOT ? "bot" : "user",
-          })
-          const { message: result } = await eventService.createMessageForPrincipalInTransaction(client, principal, {
-            workspaceId,
-            streamId: thread.id,
-            authorId: author.authorId,
-            authorType: author.authorType,
-            contentJson,
-            contentMarkdown,
-            attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined,
-            clientMessageId: `delegation:${delegation.id}:result`,
-            sentVia: author.sentVia,
-            metadata,
-          })
-          resultThreadId = thread.id
-          if (!useLegacyResultAnchor) {
-            resultMessageId = result.id
-            threadStreamId = thread.id
-          }
-        }
-        const completed = await delegationService.completeInTransaction(client, {
-          workspaceId,
-          id,
-          claimToken,
-          resultMessageId,
-          threadStreamId,
-        })
-        if (!completed) {
-          throw new HttpError("Delegation claim not found", { status: 404, code: "NOT_FOUND" })
-        }
-        return { completed, resultMessageId, resultThreadId }
+      const { completed, resultMessageId, resultThreadId } = await delegationCompletionService.complete({
+        workspaceId,
+        id,
+        claimToken,
+        delegation,
+        principal,
+        author,
+        contentMarkdown,
+        contentJson,
+        attachmentIds,
+        useLegacyResultAnchor,
+        anchorMarkdown,
+        anchorJson,
+        metadata,
       })
 
       res.json({ data: { ...serializeDelegation(completed), resultMessageId, resultThreadId } })
@@ -494,10 +394,7 @@ export function createDelegationPublicApiHandlers({
       // Snapshot the bot name from the roster: the card is roster-independent
       // (non-members cannot resolve an ungranted personal bot), so the name must
       // ride the request row and event payload.
-      const bot = await BotRepository.findById(pool, workspaceId, identity.botId)
-      if (!bot || bot.archivedAt) {
-        throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
-      }
+      const bot = await delegationCompletionService.findLiveBot(workspaceId, identity.botId)
 
       const { request } = await botAccessRequestService.request({
         workspaceId,

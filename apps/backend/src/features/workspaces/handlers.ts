@@ -19,12 +19,9 @@ import type { CommandAvailabilityService } from "../commands"
 import type { AvatarService } from "./avatar-service"
 import type { LabelService, LabelAssignmentService } from "../labels"
 import { getEmojiList, listCustomEmojiEntries } from "../emoji"
-import { SyncLogRepository } from "../sync"
-import { BotRepository, serializeBot } from "../public-api"
-import { AgentSessionRepository } from "../agents"
+import { serializeBot } from "../public-api"
 import { projectActiveAgentSessions } from "./active-agent-sessions"
-import { ActorCopyRepository } from "./actor-copy-repository"
-import { StreamConnectionRepository } from "../stream-connections"
+import { readBootstrapDirectory, readBootstrapSyncHead } from "./bootstrap-reads"
 import {
   displayNameFromWorkos,
   type WorkosOrgService,
@@ -215,15 +212,14 @@ export function createWorkspaceHandlers({
       // client seeds its sync cursor here on first connect, making the connect
       // bootstrap the single authority for `<= head` — catch-up starts at head
       // instead of a stale cursor that would collapse into a second bootstrap.
-      const { head: syncHead } = await SyncLogRepository.getHeadAndRetainedFrom(pool, workspaceId)
+      const syncHead = await readBootstrapSyncHead(pool, workspaceId)
 
       const [
         workspace,
         users,
         streams,
         personas,
-        bots,
-        actorCopies,
+        { bots, actorCopies, runningSessions, otherWorkspaces },
         emojiWeights,
         userPreferences,
         workspaceSettings,
@@ -235,19 +231,16 @@ export function createWorkspaceHandlers({
         labels,
         labelAssignments,
         configuredToolCategories,
-        runningSessions,
         archivedStreams,
         inboxHeldStreamIds,
         onboardingStreamId,
         customEmojis,
-        otherWorkspaces,
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
         streamService.listWithPreviews(workspaceId, userId),
         workspaceService.getPersonasForWorkspace(workspaceId, userId),
-        BotRepository.listVisibleTo(pool, workspaceId, userId),
-        ActorCopyRepository.listByWorkspace(pool, workspaceId),
+        readBootstrapDirectory(pool, workspaceId, userId),
         workspaceService.getEmojiWeights(workspaceId, userId),
         userPreferencesService.getPreferences(workspaceId, userId),
         workspaceSettingsService.getSettings(workspaceId),
@@ -262,7 +255,6 @@ export function createWorkspaceHandlers({
         // scratchpad tool-policy picker (including the at-creation control, which
         // has no stream bootstrap yet).
         workspaceIntegrationService.getAvailableToolCategories(workspaceId),
-        AgentSessionRepository.listRunningByWorkspace(pool, workspaceId),
         // Archived roots are pruned from `streams`; the client persists these
         // slim rows so archival survives reloads (drafts filters, saved/activity
         // name resolution).
@@ -270,7 +262,6 @@ export function createWorkspaceHandlers({
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
         listCustomEmojiEntries(pool, workspaceId),
-        StreamConnectionRepository.listOtherWorkspaces(pool, workspaceId),
       ])
 
       if (!workspace) {

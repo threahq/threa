@@ -1,4 +1,5 @@
-import type { Querier } from "../../../db"
+import type { Pool } from "pg"
+import { withClient, type Querier } from "../../../db"
 import { ContextIntents, ContextRefKinds, type ContextIntent, type ContextRefKind } from "@threahq/types"
 import { HttpError } from "../../../lib/errors"
 import { StreamRepository, checkStreamAccess } from "../../streams"
@@ -67,6 +68,13 @@ export interface FetchStreamBagOptions {
  * - Per-ref read access is always re-verified via `resolver.assertAccess`.
  *   A user who lost access to a source thread sees the bag minus that ref.
  */
+export function fetchStreamBagOnOneConnection(
+  pool: Pool,
+  params: { workspaceId: string; streamId: string; userId: string }
+): Promise<StreamContextBagResponse> {
+  return withClient(pool, (db) => fetchStreamBag(db, params))
+}
+
 export async function fetchStreamBag(
   db: Querier,
   params: {

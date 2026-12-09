@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { BotInvocationCapabilities, BotInvocationTriggers, BotRuntimeKinds } from "@threahq/types"
-import { resolveRuntimeInvocationRouting } from "./handlers"
+import { resolveRuntimeInvocationRouting } from "./dispatch-service"
 
 describe("resolveRuntimeInvocationRouting", () => {
   it("routes interrupt commands to active-scratchpad for pi-local (claimable by a busy Pi)", () => {

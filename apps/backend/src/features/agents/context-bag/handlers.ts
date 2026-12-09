@@ -2,10 +2,9 @@ import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import type { AI } from "@threahq/agent-runtime"
 import type { ContextIntent } from "@threahq/types"
-import { withClient } from "../../../db"
 import { validateRequest } from "@threahq/backend-common"
 import {
-  fetchStreamBag,
+  fetchStreamBagOnOneConnection,
   type ContextRefSource,
   type EnrichedContextRef,
   type StreamContextBagResponse,
@@ -71,7 +70,7 @@ export function createContextBagHandlers({ pool, ai }: Dependencies) {
       const workspaceId = req.workspaceId!
       const { streamId } = req.params
 
-      const result = await withClient(pool, async (db) => fetchStreamBag(db, { workspaceId, streamId, userId }))
+      const result = await fetchStreamBagOnOneConnection(pool, { workspaceId, streamId, userId })
 
       res.json(result)
     },

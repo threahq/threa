@@ -46,7 +46,7 @@ import {
   type SearchService,
 } from "@threahq/memory"
 import { createConversationHandlers, BoardExclusionService } from "./features/conversations"
-import { CommandAvailabilityService, createCommandHandlers } from "./features/commands"
+import { CommandAvailabilityService, CommandDispatchService, createCommandHandlers } from "./features/commands"
 import { createUserPreferencesHandlers } from "./features/user-preferences"
 import { createWorkspaceSettingsHandlers } from "./features/workspace-settings"
 import { createSidebarConfigHandlers } from "./features/sidebar-config"
@@ -79,6 +79,7 @@ import { createInternalHandlers } from "./handlers/internal-handlers"
 import { createAuthStubHandlers } from "./auth/auth-stub-handlers"
 import {
   createAgentSessionHandlers,
+  createAgentSessionViewService,
   createContextBagHandlers,
   createAgentFollowUpHandlers,
   createPersonaConfigHandlers,
@@ -92,6 +93,7 @@ import {
   createPublicApiHandlers,
   createBotHandlers,
   createDelegationPublicApiHandlers,
+  createDelegationCompletionService,
   createDocPublicApiHandlers,
   createDecisionPublicApi,
   PUBLIC_API_ROUTES,
@@ -454,7 +456,15 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     boardExclusionService,
     streamService,
   })
-  const command = createCommandHandlers({ pool, commandAvailabilityService, botRuntimeService, eventService })
+  const command = createCommandHandlers({
+    commandAvailabilityService,
+    commandDispatchService: new CommandDispatchService({
+      pool,
+      commandAvailabilityService,
+      botRuntimeService,
+      eventService,
+    }),
+  })
   const preferences = createUserPreferencesHandlers({ userPreferencesService })
   const workspaceSettings = createWorkspaceSettingsHandlers({ workspaceSettingsService })
   const sidebarConfig = createSidebarConfigHandlers({ sidebarConfigService })
@@ -473,7 +483,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const label = createLabelHandlers({ labelService, labelAssignmentService, labelMessageService })
   const streamConnections = createStreamConnectionHandlers({ streamConnectionService })
   const persona = createPersonaConfigHandlers({ personaConfigService, avatarService })
-  const agentSession = createAgentSessionHandlers({ pool })
+  const agentSession = createAgentSessionHandlers({ agentSessionViewService: createAgentSessionViewService({ pool }) })
   const agentFollowUps = createAgentFollowUpHandlers({ pool, agentFollowUpService })
   const delegations = createDelegationHandlers({ pool, delegationService })
   const subagents = createSubagentHandlers({ pool, subagentService })
@@ -2554,7 +2564,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const delegationPublicApi = createDelegationPublicApiHandlers({
     pool,
     delegationService,
-    eventService,
+    delegationCompletionService: createDelegationCompletionService({
+      pool,
+      delegationService,
+      eventService,
+      streamService,
+    }),
     streamService,
     botChannelService,
     botAccessRequestService,

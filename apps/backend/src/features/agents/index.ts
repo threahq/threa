@@ -1,4 +1,5 @@
 export { createAgentSessionHandlers } from "./session-handlers"
+export { createAgentSessionViewService } from "./session-view-service"
 
 export { PersonaAgent } from "./persona-agent"
 export type { PersonaAgentDeps, PersonaAgentInput, PersonaAgentResult, WithSessionResult } from "./persona-agent"

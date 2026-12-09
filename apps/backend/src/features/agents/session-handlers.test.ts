@@ -1,6 +1,7 @@
 import { describe, test, expect, afterEach, spyOn, mock } from "bun:test"
 import type { Pool } from "pg"
 import { createAgentSessionHandlers } from "./session-handlers"
+import { createAgentSessionViewService } from "./session-view-service"
 import { AgentSessionRepository } from "./session-repository"
 import { PersonaRepository } from "./persona-repository"
 import { BotRepository } from "../public-api"
@@ -90,7 +91,9 @@ describe("getSession access (INV-62)", () => {
     // thread they never posted in gets the root's access, not a 403.
     const accessSpy = spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(THREAD_STREAM)
 
-    const handlers = createAgentSessionHandlers({ pool: {} as Pool })
+    const handlers = createAgentSessionHandlers({
+      agentSessionViewService: createAgentSessionViewService({ pool: {} as Pool }),
+    })
     const res = mockRes()
     await handlers.getSession(mockReq(), res as never)
 
@@ -103,7 +106,9 @@ describe("getSession access (INV-62)", () => {
     stubCommonReads()
     spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(null)
 
-    const handlers = createAgentSessionHandlers({ pool: {} as Pool })
+    const handlers = createAgentSessionHandlers({
+      agentSessionViewService: createAgentSessionViewService({ pool: {} as Pool }),
+    })
     const res = mockRes()
     await handlers.getSession(mockReq(), res as never)
 
@@ -128,7 +133,9 @@ describe("getSession carries the guardian verdict", () => {
     ] as never)
     spyOn(streamsModule, "checkStreamAccess").mockResolvedValue(THREAD_STREAM)
 
-    const handlers = createAgentSessionHandlers({ pool: {} as Pool })
+    const handlers = createAgentSessionHandlers({
+      agentSessionViewService: createAgentSessionViewService({ pool: {} as Pool }),
+    })
     const res = mockRes()
     await handlers.getSession(mockReq(), res as never)
 
