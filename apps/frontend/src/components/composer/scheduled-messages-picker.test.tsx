@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEFAULT_WORK_SCHEDULE } from "@threahq/types"
 import { spyOnExport } from "@/test/spy"
@@ -81,6 +81,25 @@ describe("ScheduledMessagesPicker", () => {
     const scheduledAt = onSchedule.mock.calls[0]?.[0] as Date
     expect(scheduledAt.getTime()).toBeGreaterThanOrEqual(before + 30 * 60_000)
     expect(scheduledAt.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 60_000)
+  })
+
+  it("should schedule a picked date and time in the device timezone when the profile timezone differs", async () => {
+    const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const profileTimezone = deviceTimezone === "Pacific/Auckland" ? "America/Los_Angeles" : "Pacific/Auckland"
+    spyOnExport(contexts, "usePreferencesOptional").mockReturnValue((() => ({
+      preferences: { timezone: profileTimezone },
+    })) as never)
+    const year = new Date().getFullYear() + 1
+    const { onSchedule } = renderPicker()
+
+    await userEvent.click(screen.getByRole("button", { name: /scheduled/i }))
+    await userEvent.click(screen.getByRole("button", { name: /schedule send/i }))
+    await userEvent.click(screen.getByRole("button", { name: /pick a time/i }))
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: `${year}-01-15` } })
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "10:30" } })
+    await userEvent.click(screen.getByRole("button", { name: /^schedule$/i }))
+
+    expect((onSchedule.mock.calls[0]?.[0] as Date).toISOString()).toBe(new Date(year, 0, 15, 10, 30).toISOString())
   })
 
   it("stays open through the picking flow and closes only once a time is picked", async () => {

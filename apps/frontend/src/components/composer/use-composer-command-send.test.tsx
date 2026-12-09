@@ -110,6 +110,13 @@ describe("useComposerCommandSend planSend", () => {
 })
 
 describe("useComposerCommandSend dispatchCommand", () => {
+  it("should publish dispatches to the stream timeline only when the composer does not write into a conversation", () => {
+    hook("stream_conversation", "conv_1")
+    const conversation = publishedToTimelineFor.at(-1)
+    hook("stream_conversation")
+    expect({ conversation, timeline: publishedToTimelineFor.at(-1) }).toEqual({ conversation: false, timeline: true })
+  })
+
   it("queues the command against the supplied stream", async () => {
     const result = hook()
     await result.current.dispatchCommand(
