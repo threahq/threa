@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react"
 import { Check } from "lucide-react"
 import { CommandItem } from "@/components/ui/command"
 import { SearchableSelect } from "@/components/ui/searchable-select"
+import { deviceTimezone } from "@/lib/dates"
 import { cn } from "@/lib/utils"
 
 /**
@@ -20,6 +21,7 @@ export function getAvailableTimezones(): string[] {
  */
 export function getUtcOffset(timezone: string): string {
   try {
+    // eslint-disable-next-line threa/dates-via-lib-dates -- the UTC offset label of another zone, which lib/dates does not format
     const formatter = new Intl.DateTimeFormat("en-US", {
       timeZone: timezone,
       timeZoneName: "shortOffset",
@@ -56,7 +58,7 @@ interface TimezonePickerProps {
 }
 
 export function TimezonePicker({ value, onChange, disabled, ...triggerProps }: TimezonePickerProps) {
-  const detectedTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  const detectedTimezone = useMemo(() => deviceTimezone(), [])
   const timezones = useMemo(() => getAvailableTimezones(), [])
   // Precompute the formatted label for every timezone once. formatTimezoneLabel
   // spins up a fresh Intl.DateTimeFormat per call, and this list has 400+

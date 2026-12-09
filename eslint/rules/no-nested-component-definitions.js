@@ -1,14 +1,15 @@
-import { getNearestComponentFunction, isComponentFunction } from "../lib/ast.js"
+import { getNearestComponentOrHook, isComponentFunction } from "../lib/ast.js"
 
 export default {
   meta: {
     type: "problem",
     docs: {
-      description: "Disallow React component definitions inside other components",
+      description: "Disallow React component definitions inside other components or hooks (INV-18)",
     },
     schema: [],
     messages: {
-      nested: "Do not define components inside other components (INV-18). Move this component to module scope.",
+      nested:
+        "Do not define components inside other components or hooks (INV-18): React sees a new component type every render and remounts it. Move this component to module scope.",
     },
   },
   create(context) {
@@ -18,9 +19,7 @@ export default {
       }
 
       const ancestors = context.sourceCode.getAncestors(node)
-      const parentComponentFunction = getNearestComponentFunction(ancestors)
-
-      if (parentComponentFunction) {
+      if (getNearestComponentOrHook(ancestors)) {
         context.report({ node, messageId: "nested" })
       }
     }

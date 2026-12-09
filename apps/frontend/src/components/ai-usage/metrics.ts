@@ -10,6 +10,7 @@ export function formatCurrency(value: number, maxFractionDigits = 2) {
 }
 
 export function formatShortDate(d: Date, timezone?: string) {
+  // eslint-disable-next-line threa/dates-via-lib-dates -- frozen: forced en-US in the reporting timezone; lib/dates would change the text (deferred)
   return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

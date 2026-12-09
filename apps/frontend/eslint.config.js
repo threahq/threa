@@ -51,9 +51,6 @@ export default [
   {
     files: COMPONENTS,
     rules: {
-      "threa/no-nested-component-definitions": "error",
-      "threa/no-queryclient-getquerydata-in-render": "error",
-      "threa/no-button-navigation": "error",
       "no-restricted-imports": restrictedImports(
         dbRestrictedImportPattern,
         primitiveRestrictedImportPattern,
@@ -137,4 +134,26 @@ export default [
     rules: { "threa/no-inline-id-minting": "error" },
   },
   exemptionBlock(["src/lib/ids.ts", "src/**/*.test.{ts,tsx}", "src/test/**"], ["threa/no-inline-id-minting"]),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "threa/no-nested-component-definitions": "error",
+      "threa/no-queryclient-getquerydata-in-render": "error",
+      "threa/no-button-navigation": "error",
+      "threa/dates-via-lib-dates": "error",
+      "threa/no-raw-markdown-render": "error",
+      "threa/no-success-toast": "error",
+    },
+  },
+  exemptionBlock(
+    ["src/**/*.{test,spec}.{ts,tsx}", "src/test/**"],
+    [
+      "threa/no-button-navigation",
+      "threa/dates-via-lib-dates",
+      "threa/no-raw-markdown-render",
+      "threa/no-success-toast",
+    ]
+  ),
+  exemptionBlock(["src/lib/dates.ts"], ["threa/dates-via-lib-dates"]),
+  exemptionBlock(["src/hooks/use-cache-only-query.ts"], ["threa/no-queryclient-getquerydata-in-render"]),
 ]

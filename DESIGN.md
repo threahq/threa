@@ -703,7 +703,7 @@ Radix popper z-index — `body > [data-radix-popper-content-wrapper] { z-index: 
 - Floating positioning: **@floating-ui/react** (under `ui/`).
 - Markdown: **react-markdown** in `ui/markdown-content.tsx` plus the `MentionableMarkdownWrapper` + `AttachmentProvider` + `LinkPreviewProvider` context bridges. Code blocks highlight via **shiki** with `themes: { light: "github-light", dark: "github-dark" }` and inline CSS custom properties (`--shiki-light` / `--shiki-dark`) switched by `.dark`.
 - Theme: **next-themes**, light/dark only (no system separate from those two on the dark token side).
-- Query: **@tanstack/react-query v5**, cache-only observer pattern (`enabled: false` + `queryFn` reading `queryClient.getQueryData`).
+- Query: **@tanstack/react-query v5**, cache-only observers go through `useCacheOnlyQuery(queryKey, select)` (`apps/frontend/src/hooks/use-cache-only-query.ts`).
 - Router: **react-router-dom**, route-level code splitting.
 
 ---

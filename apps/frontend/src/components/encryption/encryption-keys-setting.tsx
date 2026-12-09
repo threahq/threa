@@ -235,6 +235,7 @@ function EncryptionKeys({ workspaceId, userId }: EncryptionKeysProps) {
           size="sm"
           className={SETTING_CONTROL_HEIGHT}
           disabled={creating}
+          // eslint-disable-next-line threa/no-button-navigation -- creates the scratchpad first; the navigation is the action's result and has no URL until it lands
           onClick={() => void handleCreateScratchpad()}
         >
           <Plus aria-hidden />

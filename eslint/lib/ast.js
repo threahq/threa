@@ -14,31 +14,80 @@ export function isPascalCaseName(name) {
   return typeof name === "string" && /^[A-Z][A-Za-z0-9]*$/.test(name)
 }
 
+const TS_WRAPPERS = ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"]
+const COMPONENT_WRAPPERS = new Set(["memo", "forwardRef", "useCallback"])
+
+export function calleeName(call) {
+  const callee = unwrapTsExpression(call?.callee)
+  if (callee?.type === "Identifier") return callee.name
+  if (callee?.type === "MemberExpression" && !callee.computed && callee.property.type === "Identifier") {
+    return callee.property.name
+  }
+  return null
+}
+
+export function isUseMemoCallback(node) {
+  const parent = node?.parent
+  return parent?.type === "CallExpression" && parent.arguments[0] === node && calleeName(parent) === "useMemo"
+}
+
 export function getFunctionName(node) {
   if (!node) return null
 
-  if (node.type === "FunctionDeclaration" && node.id) {
+  if ((node.type === "FunctionDeclaration" || node.type === "FunctionExpression") && node.id) {
     return node.id.name
   }
 
-  if (
-    (node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression") &&
-    node.parent?.type === "VariableDeclarator" &&
-    node.parent.id.type === "Identifier"
-  ) {
-    return node.parent.id.name
+  if (node.type !== "ArrowFunctionExpression" && node.type !== "FunctionExpression") {
+    return null
   }
 
-  return null
+  let current = node
+  for (;;) {
+    const parent = current.parent
+    if (TS_WRAPPERS.includes(parent?.type)) {
+      current = parent
+    } else if (
+      parent?.type === "CallExpression" &&
+      parent.arguments[0] === current &&
+      COMPONENT_WRAPPERS.has(calleeName(parent))
+    ) {
+      current = parent
+    } else if (parent?.type === "ArrowFunctionExpression" && parent.body === current && isUseMemoCallback(parent)) {
+      current = parent.parent
+    } else {
+      break
+    }
+  }
+
+  const declarator = current.parent
+  return declarator?.type === "VariableDeclarator" && declarator.init === current && declarator.id.type === "Identifier"
+    ? declarator.id.name
+    : null
+}
+
+function isJsxValue(node) {
+  const current = unwrapTsExpression(node)
+  switch (current?.type) {
+    case "JSXElement":
+    case "JSXFragment":
+      return true
+    case "ParenthesizedExpression":
+      return isJsxValue(current.expression)
+    case "ConditionalExpression":
+      return isJsxValue(current.consequent) || isJsxValue(current.alternate)
+    case "LogicalExpression":
+      return isJsxValue(current.left) || isJsxValue(current.right)
+    default:
+      return false
+  }
 }
 
 export function functionReturnsJsx(node) {
   if (!node) return false
 
-  if (node.type === "ArrowFunctionExpression" && node.body) {
-    if (node.body.type === "JSXElement" || node.body.type === "JSXFragment") {
-      return true
-    }
+  if (node.type === "ArrowFunctionExpression" && isJsxValue(node.body)) {
+    return true
   }
 
   if (!node.body || node.body.type !== "BlockStatement") {
@@ -56,8 +105,7 @@ export function functionReturnsJsx(node) {
     }
 
     if (current.type === "ReturnStatement") {
-      const argument = current.argument
-      if (argument?.type === "JSXElement" || argument?.type === "JSXFragment") {
+      if (isJsxValue(current.argument)) {
         return true
       }
       continue
@@ -92,14 +140,27 @@ export function isComponentFunction(node) {
   return isPascalCaseName(name) && functionReturnsJsx(node)
 }
 
-export function getNearestComponentFunction(ancestors) {
+export function isHookFunction(node) {
+  const name = getFunctionName(node)
+  return typeof name === "string" && /^use[A-Z0-9]/.test(name)
+}
+
+export function getNearestComponentOrHook(ancestors) {
   for (let index = ancestors.length - 1; index >= 0; index -= 1) {
     const ancestor = ancestors[index]
-    if (isFunctionNode(ancestor) && isComponentFunction(ancestor)) {
+    if (isFunctionNode(ancestor) && (isComponentFunction(ancestor) || isHookFunction(ancestor))) {
       return ancestor
     }
   }
 
+  return null
+}
+
+export function findVariable(sourceCode, node, name) {
+  for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+    const variable = scope.set.get(name)
+    if (variable) return variable
+  }
   return null
 }
 
@@ -131,7 +192,7 @@ export function importedName(specifier) {
 
 export function unwrapTsExpression(node) {
   let current = node
-  while (["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(current?.type)) {
+  while (TS_WRAPPERS.includes(current?.type)) {
     current = current.expression
   }
   return current

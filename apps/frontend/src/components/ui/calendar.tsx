@@ -73,6 +73,7 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       formatters={{
+        // eslint-disable-next-line threa/dates-via-lib-dates -- vendored shadcn calendar keeps react-day-picker's month dropdown label
         formatMonthDropdown: (date) => date.toLocaleString("default", { month: "short" }),
         ...formatters,
       }}
@@ -161,6 +162,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
       ref={ref}
       variant="ghost"
       size="icon"
+      // eslint-disable-next-line threa/dates-via-lib-dates -- vendored shadcn calendar keeps react-day-picker's data-day attribute
       data-day={day.date.toLocaleDateString()}
       data-selected-single={
         modifiers.selected && !modifiers.range_start && !modifiers.range_end && !modifiers.range_middle

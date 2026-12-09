@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import {
   coerceLayers,
   defaultFeatureFlagValue,
@@ -26,17 +26,13 @@ import { useWorkspaceMetadata } from "@/stores/workspace-store"
  * has layers yet (a first cold load before any bootstrap).
  */
 function useFeatureFlagLayers(workspaceId: string): FeatureFlagLayers | null {
-  const queryClient = useQueryClient()
-  const { data: cached } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
+  const cached = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
     // Wrap so a cached bootstrap that carries no layers is still distinguishable
     // from "no bootstrap": the former is authoritative (all defaults), the latter
     // is the warm-start window where the persisted row must fill in.
-    select: (bootstrap) => (bootstrap ? { layers: bootstrap.featureFlags ?? null } : null),
-  })
+    (bootstrap: WorkspaceBootstrap | null) => (bootstrap ? { layers: bootstrap.featureFlags ?? null } : null)
+  )
   const persistedLayers = useWorkspaceMetadata(workspaceId)?.featureFlags ?? null
   // A cached bootstrap wins even when its layers are null — an authoritative
   // server snapshot with no overrides must not be shadowed by a stale IDB row.

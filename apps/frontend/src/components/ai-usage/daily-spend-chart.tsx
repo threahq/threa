@@ -13,6 +13,7 @@ type DailyDatum = { date: string } & Record<string, string | number>
 
 function dateKeyInZone(instantMs: number, timeZone: string): string {
   // en-CA renders as YYYY-MM-DD
+  // eslint-disable-next-line threa/dates-via-lib-dates -- a YYYY-MM-DD bucket key in the reporting timezone, not display text
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(instantMs)
   )

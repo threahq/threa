@@ -31,6 +31,9 @@ import { streamMembershipOwners } from "./allowlists/stream-members-is-not-acces
 import noInlineIdMinting from "./rules/no-inline-id-minting.js"
 import noRegexOverContentMarkdown from "./rules/no-regex-over-content-markdown.js"
 import mentionIdentityById from "./rules/mention-identity-by-id.js"
+import datesViaLibDates from "./rules/dates-via-lib-dates.js"
+import noRawMarkdownRender from "./rules/no-raw-markdown-render.js"
+import noSuccessToast from "./rules/no-success-toast.js"
 
 export {
   aiProviderImportRestriction,
@@ -77,6 +80,9 @@ const threaPlugin = {
     "no-inline-id-minting": noInlineIdMinting,
     "no-regex-over-content-markdown": noRegexOverContentMarkdown,
     "mention-identity-by-id": mentionIdentityById,
+    "dates-via-lib-dates": datesViaLibDates,
+    "no-raw-markdown-render": noRawMarkdownRender,
+    "no-success-toast": noSuccessToast,
   },
 }
 

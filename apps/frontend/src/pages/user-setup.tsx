@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { TimezonePicker } from "@/components/ui/timezone-picker"
 import { LocalePicker } from "@/components/ui/locale-picker"
+import { deviceTimezone } from "@/lib/dates"
 import { useUser } from "@/auth"
 import { workspacesApi } from "@/api/workspaces"
 
@@ -22,7 +23,7 @@ export function UserSetupPage() {
   const navigate = useNavigate()
   const user = useUser()
 
-  const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const browserTimezone = deviceTimezone()
   const browserLocale = navigator.language
 
   const [name, setName] = useState(() => user?.name ?? "")

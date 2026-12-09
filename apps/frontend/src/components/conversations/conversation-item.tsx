@@ -32,7 +32,7 @@ export function ConversationItem({
 }: ConversationItemProps) {
   const { messageIds, lastActivityAt } = conversation
   const title = useConversationTitle(workspaceId, conversation)
-  const { openPanel } = usePanel()
+  const { getPanelUrl } = usePanel()
 
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggle}>
@@ -72,13 +72,17 @@ export function ConversationItem({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                asChild
                 variant="ghost"
                 size="icon"
                 className="m-1 h-8 w-8 shrink-0 self-center text-muted-foreground hover:text-foreground"
-                aria-label="Open conversation in panel"
-                onClick={() => openPanel(createConversationPanelId(conversation.id))}
               >
-                <PanelRight className="h-4 w-4" />
+                <Link
+                  to={getPanelUrl(createConversationPanelId(conversation.id))}
+                  aria-label="Open conversation in panel"
+                >
+                  <PanelRight className="h-4 w-4" />
+                </Link>
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">Open in panel</TooltipContent>

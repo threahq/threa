@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { ARIADNE_PERSONA_SLUG, type WorkspaceBootstrap } from "@threahq/types"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { usePreferencesOptional } from "@/contexts"
@@ -55,13 +55,9 @@ export function resolveDefaultCompanionPersona(
  * fetch. Mirrors `useWorkspaceDefaultWorkSchedule`.
  */
 function useWorkspaceDefaultCompanionPersonaId(workspaceId: string): string | null {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap) => bootstrap?.workspaceSettings?.defaultCompanionPersonaId ?? null,
-  })
+  const data = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
+    (bootstrap: WorkspaceBootstrap | null) => bootstrap?.workspaceSettings?.defaultCompanionPersonaId ?? null
+  )
   return data ?? null
 }

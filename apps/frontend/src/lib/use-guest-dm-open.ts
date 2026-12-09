@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import {
   DEFAULT_WORKSPACE_SETTINGS,
   WORKSPACE_PERMISSION_SCOPES,
@@ -20,14 +20,11 @@ const NOT_A_GUEST: DmParty = { guest: false, admin: false }
  * still closes the pair under `admins`. Until the bootstrap lands the policy is the closed default.
  */
 export function useGuestDmOpen(workspaceId: string): (peerUserIds: readonly string[]) => boolean {
-  const queryClient = useQueryClient()
-  const { data: policy } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap) => bootstrap?.workspaceSettings?.guestDmPolicy ?? DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy,
-  })
+  const policy = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
+    (bootstrap: WorkspaceBootstrap | null) =>
+      bootstrap?.workspaceSettings?.guestDmPolicy ?? DEFAULT_WORKSPACE_SETTINGS.guestDmPolicy
+  )
   const viewerId = useCurrentWorkspaceUser(workspaceId)?.id ?? null
   const users = useWorkspaceUsers(workspaceId)
   const partyById = useMemo(

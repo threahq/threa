@@ -81,6 +81,7 @@ export function BudgetControlsPanel({
   // The reset lands on the reporting zone's month boundary, so it is named in
   // that zone — device-local would contradict the cycle the hero just drew.
   // Identical in the default mode, where the reporting zone is the device's.
+  // eslint-disable-next-line threa/dates-via-lib-dates -- frozen: forced en-US in the reporting timezone; lib/dates would change the text (deferred)
   const resetDateStr = resetDate.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",

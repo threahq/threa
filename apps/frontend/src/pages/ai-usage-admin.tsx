@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom"
 import { DollarSign, Settings2 } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { deviceTimezone } from "@/lib/dates"
 import { useAIBudget, useAIUsage, useAIUserLimits, useUpdateAIBudget } from "@/hooks"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { useSettingHref } from "@/hooks/use-setting-href"
@@ -40,13 +41,13 @@ export function AIUsageAdminPage() {
 
   const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
   const spendSettingsHref = useSettingHref("spend-limits")
-  const deviceTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  const deviceZone = useMemo(() => deviceTimezone(), [])
   // null while bootstrap is still in flight — the dashboard can mount off the IDB
   // read model before that query lands, and defaulting to "UTC" here would render
   // a whole month of the wrong window under a "Workspace timezone" label, then
   // silently swap once it resolved (INV-11). Unknown holds the fetch instead.
   const workspaceTimezone = bootstrap?.workspaceSettings?.billingTimezone ?? null
-  const timezone = tzMode === "workspace" ? workspaceTimezone : deviceTimezone
+  const timezone = tzMode === "workspace" ? workspaceTimezone : deviceZone
 
   const { data: usage, isLoading: usageLoading } = useAIUsage(workspaceId ?? "", timezone)
   const { data: budget, isLoading: budgetLoading } = useAIBudget(workspaceId ?? "", timezone)
@@ -163,14 +164,14 @@ export function AIUsageAdminPage() {
           <UsageTimezoneSelector
             mode={tzMode}
             onModeChange={setTzMode}
-            deviceTimezone={deviceTimezone}
+            deviceTimezone={deviceZone}
             workspaceTimezone={workspaceTimezone}
           />
         </div>
       </header>
       <main className="flex-1 overflow-auto p-4 sm:p-6">
         <div className="mx-auto max-w-6xl space-y-6">
-          <BudgetHealthHero metrics={metrics} timezone={timezone ?? deviceTimezone} isLoading={isLoading} />
+          <BudgetHealthHero metrics={metrics} timezone={timezone ?? deviceZone} isLoading={isLoading} />
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-6">
@@ -178,7 +179,7 @@ export function AIUsageAdminPage() {
                 byDay={usage?.byDay ?? []}
                 periodStart={usage?.period.start ?? new Date().toISOString()}
                 periodEnd={usage?.period.end ?? new Date().toISOString()}
-                timeZone={timezone ?? deviceTimezone}
+                timeZone={timezone ?? deviceZone}
                 isLoading={usageLoading || zoneResolving}
               />
               <CapabilityBreakdown
@@ -208,7 +209,7 @@ export function AIUsageAdminPage() {
                 workspaceId={workspaceId}
                 budget={budget?.budget ?? null}
                 nextReset={budget?.nextReset ?? new Date().toISOString()}
-                reportingTimezone={timezone ?? deviceTimezone}
+                reportingTimezone={timezone ?? deviceZone}
                 metrics={metrics}
                 localBudget={localBudget}
                 onBudgetChange={setLocalBudget}

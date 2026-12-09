@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { BellOff, Smile, X } from "lucide-react"
 import { toast } from "sonner"
 import {
@@ -37,7 +37,7 @@ import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { usePreferencesOptional } from "@/contexts"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
 import { useAuth } from "@/auth"
-import { toDateInputValue, toTimeInputValue, parseLocalDateTime } from "@/lib/dates"
+import { deviceTimezone, toDateInputValue, toTimeInputValue, parseLocalDateTime } from "@/lib/dates"
 import { STATUS_DURATION_OPTIONS, durationsEqual, mergeStatusPresets, statusDurationToExpiry } from "@/lib/status"
 import { workspaceStatusPresetId } from "@/lib/ids"
 
@@ -152,7 +152,7 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
     setDurationTouched(true)
   }
 
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
   const contentful = isStatusContentful({ emoji, text: text.trim() || null })
   const busy = setStatus.isPending || clearStatus.isPending
 
@@ -454,13 +454,9 @@ export function StatusPicker({ workspaceId, open, onOpenChange }: StatusPickerPr
  * system presets in that gap.
  */
 function useWorkspacePresets(workspaceId: string): StatusPreset[] | undefined {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap) => bootstrap?.workspaceSettings?.userStatusPresets ?? null,
-  })
+  const data = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
+    (bootstrap: WorkspaceBootstrap | null) => bootstrap?.workspaceSettings?.userStatusPresets ?? null
+  )
   return data ?? undefined
 }

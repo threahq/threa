@@ -61,6 +61,21 @@ function formatLocalDate(date: Date, options: Intl.DateTimeFormatOptions): strin
   return cachedFormatter(undefined, { ...options, timeZone: "UTC" }).format(localDay)
 }
 
+export function deviceTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+export function formatWeekdayName(date: Date): string {
+  return cachedFormatter(undefined, { weekday: "long" }).format(date)
+}
+
+export function formatShortMonthDay(date: Date, withYear: boolean): string {
+  return cachedFormatter(
+    undefined,
+    withYear ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" }
+  ).format(date)
+}
+
 /**
  * Format a date as ISO date string (YYYY-MM-DD), for filter values and API calls.
  */
@@ -490,4 +505,4 @@ export function formatSendCountdown(date: Date, now: Date = new Date(), prefs?: 
   return formatFutureTime(date, now, prefs)
 }
 
-export { subDays, subWeeks, subMonths, subYears, addDays, addWeeks, addMonths, format }
+export { subDays, subWeeks, subMonths, subYears, addDays, addWeeks, addMonths }

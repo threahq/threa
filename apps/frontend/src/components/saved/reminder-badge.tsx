@@ -47,6 +47,7 @@ export function ReminderBadge({ remindAt, reminderSentAt, className }: ReminderB
   return (
     <span
       className={cn("inline-flex items-center gap-1 text-xs text-muted-foreground", className)}
+      // eslint-disable-next-line threa/dates-via-lib-dates -- frozen: formatFullDateTime would change the tooltip text (deferred)
       title={date.toLocaleString()}
     >
       <Bell className="h-3 w-3" />

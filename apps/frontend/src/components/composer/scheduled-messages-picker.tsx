@@ -20,7 +20,7 @@ import { REMINDER_PRESETS, computeRemindAt, type ReminderPreset } from "@/lib/re
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import type { WorkSchedule } from "@threahq/types"
 import { DateTimeField } from "@/components/forms/date-time-field"
-import { parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
 import { ScheduledEditDialog } from "@/components/scheduled/scheduled-edit-dialog"
 import { ScheduledActionDrawer } from "@/components/scheduled/scheduled-action-drawer"
 import { ScheduledActions } from "@/components/scheduled/scheduled-actions"
@@ -108,7 +108,7 @@ export function ScheduledMessagesPicker({
   // preset rows ("Tomorrow 9am"): when the two timezones resolve a preset
   // to different instants, the row becomes a split button so the user can
   // pick either "9am in my current location" or "9am in my home timezone".
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
   // Pull from `UserPreferences.timezone` (always set, defaults to "UTC") via
   // the preferences context — `User.timezone` is `string | null` on the
   // domain model and frequently null on accounts that haven't completed the

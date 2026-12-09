@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import { act, render, screen, within, fireEvent, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { AttachmentSummary, StreamBootstrap } from "@threahq/types"
 import { MediaGalleryProvider } from "@/contexts"
 import { attachmentContentUrl } from "@/api"
 import { AttachmentList } from "@/components/timeline/attachment-list"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { streamKeys } from "@/hooks/use-streams"
 import { clearAllDecrypted } from "@/lib/crypto/decrypted-cache"
 import { registerWorkspaceSocketHandlers } from "@/sync/workspace-sync"
@@ -404,12 +405,7 @@ function trackSeeks(element: HTMLMediaElement, duration: number) {
 }
 
 function BootstrapAttachments() {
-  const { data } = useQuery<StreamBootstrap | null>({
-    queryKey: streamKeys.bootstrap(WS, STREAM),
-    queryFn: () => null,
-    enabled: false,
-    staleTime: Infinity,
-  })
+  const data = useCacheOnlyQuery<StreamBootstrap>(streamKeys.bootstrap(WS, STREAM))
   const payload = data?.events[0]?.payload as { attachments?: AttachmentSummary[] } | undefined
   return <AttachmentList attachments={payload?.attachments ?? []} workspaceId={WS} />
 }

@@ -459,6 +459,7 @@ export function StashedDraftsPicker({
                           type="button"
                           data-draft-row={draft.id}
                           aria-keyshortcuts="Delete"
+                          // eslint-disable-next-line threa/no-button-navigation -- frozen: one row button restores here or opens the draft's conversation elsewhere; a Link would change the row markup (deferred)
                           onClick={() =>
                             origin?.openHref
                               ? handleOpenElsewhere(origin.openHref, origin.openConversationId ?? null)

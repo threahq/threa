@@ -2,7 +2,7 @@ import { toast } from "sonner"
 import { resolveNotificationPause, type ActiveNotificationPause } from "@threahq/types"
 import { useCurrentWorkspaceUser, usePauseNotifications, useResumeNotifications } from "@/hooks"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
-import { parseLocalDateTime } from "@/lib/dates"
+import { deviceTimezone, parseLocalDateTime } from "@/lib/dates"
 import { type NotificationPauseOption, statusDurationToExpiry } from "@/lib/status"
 
 export interface NotificationPauseControls {
@@ -38,7 +38,7 @@ export function useNotificationPauseControls(workspaceId: string, onDone?: () =>
   const active = currentUser ? resolveNotificationPause(currentUser, new Date()) : null
   const statusOnly = active?.source === "status"
   const busy = pause.isPending || resume.isPending
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
 
   const pauseUntil = async (until: string | null) => {
     try {

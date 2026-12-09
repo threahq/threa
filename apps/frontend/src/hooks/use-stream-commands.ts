@@ -1,5 +1,6 @@
 import { useMemo } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import type { CommandInfo } from "@threahq/types"
 import { commandsApi } from "@/api"
 import { streamKeys } from "@/hooks/use-streams"
@@ -35,15 +36,10 @@ export function resolveEffectiveCommandInfos(
  */
 export function useStreamCommands(workspaceId: string | undefined, streamId: string | undefined): CommandInfo[] {
   const metadata = useWorkspaceMetadata(workspaceId)
-  const queryClient = useQueryClient()
-
   const bootstrapKey = workspaceId && streamId ? streamKeys.bootstrap(workspaceId, streamId) : null
-  const { data: streamBootstrap } = useQuery({
-    queryKey: bootstrapKey ?? ["streams", "bootstrap", workspaceId ?? "", ""],
-    queryFn: () => (bootstrapKey ? (queryClient.getQueryData<CachedStreamBootstrap>(bootstrapKey) ?? null) : null),
-    enabled: false,
-    staleTime: Infinity,
-  })
+  const streamBootstrap = useCacheOnlyQuery<CachedStreamBootstrap>(
+    bootstrapKey ?? ["streams", "bootstrap", workspaceId ?? "", ""]
+  )
 
   const bootstrapCommands = streamBootstrap?.commands
   const { data: fetchedCommands } = useQuery({

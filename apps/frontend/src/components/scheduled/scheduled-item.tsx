@@ -4,7 +4,7 @@ import { AlertCircle } from "lucide-react"
 import type { ScheduledMessageView } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
-import { formatSendCountdown } from "@/lib/dates"
+import { deviceTimezone, formatSendCountdown } from "@/lib/dates"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { useTouchCapable } from "@/hooks/use-touch-capable"
 import { useLongPress } from "@/hooks/use-long-press"
@@ -41,7 +41,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
   // (which always operate in device-local), so a row scheduled at 07:46
   // in the dialog could appear as 08:46 in the list. Browser-local
   // everywhere keeps display and input consistent.
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
 
   // The row may briefly outlive a membership the user no longer has; the
   // "stream" fallback covers that until the failure path catches it.

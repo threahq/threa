@@ -1,4 +1,5 @@
 import { MAX_OPEN_DOC_IDS, type DeviceContext, type DeviceOs } from "@threahq/types"
+import { deviceTimezone } from "@/lib/dates"
 import { isMobileViewport } from "@/hooks/use-mobile"
 
 export interface DeviceSignals {
@@ -63,7 +64,7 @@ export function buildHeartbeatPayload({ focused, interacted, shareDeviceWithAgen
     // Resolved per emit (not cached) so travel/DST changes reach the backend
     // on the next beat — it keeps users.timezone matching the device, which
     // grounds agent runs in the user's actual local time.
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: deviceTimezone(),
     ...(shareDeviceWithAgents
       ? {
           device: {

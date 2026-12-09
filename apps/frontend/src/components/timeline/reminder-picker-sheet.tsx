@@ -11,7 +11,7 @@ import { REMINDER_PRESETS, computeRemindAt } from "@/lib/reminder-presets"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { DateTimeField } from "@/components/forms/date-time-field"
 import { CustomDurationPicker } from "@/components/scheduling/custom-duration-picker"
-import { parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
+import { deviceTimezone, parseLocalDateTime, toDateInputValue, toTimeInputValue } from "@/lib/dates"
 
 interface ReminderPickerSheetProps {
   open: boolean
@@ -48,7 +48,7 @@ export function ReminderPickerSheet({
 }: ReminderPickerSheetProps) {
   // Browser-local timezone — never use `preferences.timezone` in the UI
   // because native pickers always operate in device-local.
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timezone = deviceTimezone()
   const workSchedule = useEffectiveWorkSchedule(workspaceId)
   const saveMutation = useSaveMessage(workspaceId)
   const updateMutation = useUpdateSaved(workspaceId)

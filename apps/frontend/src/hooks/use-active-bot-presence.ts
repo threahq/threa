@@ -1,9 +1,9 @@
 import { useMemo } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { BotRuntimePresenceSummary } from "@threahq/types"
 import type { CachedStreamBootstrap } from "@/sync/stream-sync"
 import type { CachedBot } from "@/db/database"
 import { useWorkspaceBots } from "@/stores/workspace-store"
+import { useCacheOnlyQuery } from "./use-cache-only-query"
 import { streamKeys } from "./use-streams"
 
 export interface ActiveBotPresence {
@@ -22,19 +22,14 @@ export function useActiveBotPresence(
   workspaceId: string | undefined,
   streamId: string | undefined
 ): ActiveBotPresence | null {
-  const queryClient = useQueryClient()
   const workspaceBots = useWorkspaceBots(workspaceId)
 
-  const { data: bootstrap } = useQuery({
-    queryKey: streamKeys.bootstrap(workspaceId ?? "", streamId ?? ""),
-    queryFn: () =>
-      queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap(workspaceId ?? "", streamId ?? "")) ?? null,
-    enabled: false,
-    staleTime: Infinity,
+  const bootstrap = useCacheOnlyQuery(
+    streamKeys.bootstrap(workspaceId ?? "", streamId ?? ""),
     // The entry is rewritten on every message; presence is all this reads.
-    select: (cached) =>
-      cached ? { botMemberIds: cached.botMemberIds, botRuntimePresence: cached.botRuntimePresence } : null,
-  })
+    (cached: CachedStreamBootstrap | null) =>
+      cached ? { botMemberIds: cached.botMemberIds, botRuntimePresence: cached.botRuntimePresence } : null
+  )
 
   return useMemo(() => {
     const presence = bootstrap?.botRuntimePresence ?? {}

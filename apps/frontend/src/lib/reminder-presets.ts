@@ -37,6 +37,7 @@ export const REMINDER_PRESETS: ReminderPreset[] = [
 
 /** Resolve calendar parts (y/m/d + weekday index) as the user's timezone sees them. */
 function calendarInZone(date: Date, timezone: string): { y: number; m: number; d: number; weekday: number } {
+  // eslint-disable-next-line threa/dates-via-lib-dates -- zoned calendar arithmetic reads date parts in the user's zone; nothing is displayed
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     year: "numeric",
@@ -70,6 +71,7 @@ function calendarInZone(date: Date, timezone: string): { y: number; m: number; d
 function buildZonedDate(timezone: string, y: number, m: number, d: number, hours: number, minutes: number): Date {
   let candidate = new Date(Date.UTC(y, m, d, hours, minutes))
   const readLocal = (date: Date) => {
+    // eslint-disable-next-line threa/dates-via-lib-dates -- zoned calendar arithmetic reads date parts in the user's zone; nothing is displayed
     const p = new Intl.DateTimeFormat("en-US", {
       timeZone: timezone,
       year: "numeric",

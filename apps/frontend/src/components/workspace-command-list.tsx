@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react"
 import { useParams } from "react-router-dom"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 import { CommandListProvider } from "@/lib/markdown/command-list-context"
 import { streamKeys } from "@/hooks/use-streams"
@@ -19,15 +19,10 @@ interface WorkspaceCommandListProviderProps {
 export function WorkspaceCommandListProvider({ workspaceId, children }: WorkspaceCommandListProviderProps) {
   const metadata = useWorkspaceMetadata(workspaceId)
   const { streamId } = useParams<{ streamId: string }>()
-  const queryClient = useQueryClient()
   const streamBootstrapKey = streamId ? streamKeys.bootstrap(workspaceId, streamId) : null
-  const { data: streamBootstrap } = useQuery({
-    queryKey: streamBootstrapKey ?? ["streams", "bootstrap", workspaceId, ""],
-    queryFn: () =>
-      streamBootstrapKey ? (queryClient.getQueryData<CachedStreamBootstrap>(streamBootstrapKey) ?? null) : null,
-    enabled: false,
-    staleTime: Infinity,
-  })
+  const streamBootstrap = useCacheOnlyQuery<CachedStreamBootstrap>(
+    streamBootstrapKey ?? ["streams", "bootstrap", workspaceId, ""]
+  )
 
   const commands = useMemo(
     () => streamBootstrap?.commands ?? metadata?.commands ?? [],

@@ -11,7 +11,7 @@ import {
 } from "@threahq/types"
 import { usePreferences } from "@/contexts"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
-import { formatFutureTime, formatTime } from "@/lib/dates"
+import { deviceTimezone, formatFutureTime, formatTime } from "@/lib/dates"
 import { SwitchSetting } from "./setting-primitives"
 import { settingDef } from "./settings-registry"
 import { WorkScheduleLine } from "./work-schedule-editor"
@@ -68,7 +68,7 @@ function useMinuteClock(): Date {
  */
 function QuietHoursNow({ schedule, timeFormat }: { schedule: WorkSchedule; timeFormat: TimeFormat }) {
   const now = useMinuteClock()
-  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const deviceZone = deviceTimezone()
   const { quiet, changesAt } = quietHoursState(schedule, now, deviceZone)
   let state: string
   if (quiet) state = changesAt ? `Quiet now · resumes ${formatChange(changesAt, now, timeFormat)}` : "Quiet now"

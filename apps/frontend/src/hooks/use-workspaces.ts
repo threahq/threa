@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useSocket, useWorkspaceService } from "@/contexts"
 import { useAccountScope, useOptionalUser, useUser } from "@/auth"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
+import { deviceTimezone } from "@/lib/dates"
 import { getQueryLoadState, isTerminalBootstrapError } from "@/lib/query-load-state"
 import { db, getActiveDb } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
@@ -14,6 +15,7 @@ import { syncLogCursorKey } from "@/sync/sync-log-cursor"
 import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
 import type { WorkspaceBootstrap, User } from "@threahq/types"
 import type { WorkspaceListResult } from "@/api/workspaces"
+import { useCacheOnlyQuery } from "./use-cache-only-query"
 
 export const workspaceKeys = {
   all: ["workspaces"] as const,
@@ -192,17 +194,13 @@ export function useCachedWorkspaceBootstrap<T = WorkspaceBootstrap>(
   workspaceId: string,
   select?: (bootstrap: WorkspaceBootstrap) => T
 ): T | null {
-  const queryClient = useQueryClient()
-  const { data } = useQuery({
-    queryKey: workspaceKeys.bootstrap(workspaceId),
-    queryFn: () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-    select: (bootstrap): T | null => {
+  const data = useCacheOnlyQuery(
+    workspaceKeys.bootstrap(workspaceId),
+    (bootstrap: WorkspaceBootstrap | null): T | null => {
       if (!bootstrap) return null
       return select ? select(bootstrap) : (bootstrap as T)
-    },
-  })
+    }
+  )
   return data ?? null
 }
 
@@ -231,7 +229,7 @@ export function useCreateWorkspace() {
     // its AI spend month is cut on. Sent at create because the owner never runs
     // the setup flow that would otherwise report it.
     mutationFn: (data: { name: string; slug: string; region?: string }) =>
-      workspaceService.create({ ...data, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      workspaceService.create({ ...data, timezone: deviceTimezone() }),
     onSuccess: (newWorkspace) => {
       queryClient.setQueryData<WorkspaceListResult>(workspaceKeys.list(), (old) => ({
         workspaces: old ? [...old.workspaces, newWorkspace] : [newWorkspace],

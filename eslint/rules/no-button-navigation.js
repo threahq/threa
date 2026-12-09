@@ -1,13 +1,20 @@
-import { isFunctionNode, isIdentifierNamed } from "../lib/ast.js"
+import { calleeName, findVariable, isFunctionNode, isIdentifierNamed, unwrapTsExpression, walk } from "../lib/ast.js"
+
+const BUTTON_ELEMENT = /^(button|Button)$|MenuItem$/
+const PANEL_NAVIGATORS = new Set(["openPanel", "openAtMessage"])
 
 function isNavigationCall(node) {
   if (node?.type !== "CallExpression") {
     return false
   }
 
-  const callee = node.callee
+  const callee = unwrapTsExpression(node.callee)
 
   if (isIdentifierNamed(callee, "navigate")) {
+    return true
+  }
+
+  if (PANEL_NAVIGATORS.has(calleeName(node))) {
     return true
   }
 
@@ -21,44 +28,46 @@ function isNavigationCall(node) {
   )
 }
 
-function handlerNavigatesInline(fnNode) {
-  const start = fnNode?.body
-  if (!start) {
-    return false
-  }
-
-  const queue = [start]
-
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (!current || typeof current.type !== "string") {
-      continue
+function ownCalls(fnNode) {
+  const calls = []
+  walk(fnNode.body, (node) => {
+    if (node.type === "CallExpression") calls.push(node)
+  })
+  return calls.filter((call) => {
+    for (let current = call.parent; current && current !== fnNode; current = current.parent) {
+      if (isFunctionNode(current)) return false
     }
+    return true
+  })
+}
 
-    if (isNavigationCall(current)) {
-      return true
-    }
+function localFunction(sourceCode, identifier) {
+  const definition = findVariable(sourceCode, identifier, identifier.name)?.defs[0]
+  const node = definition?.node
+  if (node?.type === "FunctionDeclaration") return node
+  if (node?.type !== "VariableDeclarator") return null
+  const init = unwrapTsExpression(node.init)
+  if (isFunctionNode(init)) return init
+  const callback = unwrapTsExpression(init?.arguments?.[0])
+  return init?.type === "CallExpression" && calleeName(init) === "useCallback" && isFunctionNode(callback)
+    ? callback
+    : null
+}
 
-    if (current !== start && isFunctionNode(current)) {
-      continue
-    }
+function navigates(sourceCode, fnNode, depth) {
+  return ownCalls(fnNode).some((call) => {
+    if (isNavigationCall(call)) return true
+    const callee = unwrapTsExpression(call.callee)
+    if (depth === 0 || callee?.type !== "Identifier") return false
+    const target = localFunction(sourceCode, callee)
+    return target !== null && target !== fnNode && navigates(sourceCode, target, depth - 1)
+  })
+}
 
-    for (const [key, value] of Object.entries(current)) {
-      if (key === "parent" || !value) {
-        continue
-      }
-
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (item && typeof item.type === "string") queue.push(item)
-        }
-      } else if (typeof value.type === "string") {
-        queue.push(value)
-      }
-    }
-  }
-
-  return false
+function handlerOf(sourceCode, expression) {
+  const handler = unwrapTsExpression(expression)
+  if (isFunctionNode(handler)) return handler
+  return handler?.type === "Identifier" ? localFunction(sourceCode, handler) : null
 }
 
 export default {
@@ -70,14 +79,15 @@ export default {
     schema: [],
     messages: {
       navInButton:
-        "Navigation belongs in a <Link to={…}>, not a button onClick (INV-40). Reserve buttons for actions; use a link to navigate.",
+        "Navigation belongs in a <Link to={…}>, not a button onClick (INV-40). Reserve buttons for actions; use a link to navigate (a panel opens through <Link to={getPanelUrl(id)}>, wrapped in <Button asChild> for button styling).",
     },
   },
   create(context) {
+    const sourceCode = context.sourceCode
     return {
       JSXOpeningElement(node) {
         const elementName = node.name?.type === "JSXIdentifier" ? node.name.name : null
-        if (elementName !== "button" && elementName !== "Button") {
+        if (!elementName || !BUTTON_ELEMENT.test(elementName)) {
           return
         }
 
@@ -86,13 +96,12 @@ export default {
             continue
           }
 
-          const value = attr.value
-          if (value?.type !== "JSXExpressionContainer") {
+          if (attr.value?.type !== "JSXExpressionContainer") {
             continue
           }
 
-          const expr = value.expression
-          if (isFunctionNode(expr) && handlerNavigatesInline(expr)) {
+          const handler = handlerOf(sourceCode, attr.value.expression)
+          if (handler && navigates(sourceCode, handler, 1)) {
             context.report({ node: attr, messageId: "navInButton" })
           }
         }

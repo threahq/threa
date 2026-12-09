@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { TimezonePicker, formatTimezoneLabel } from "@/components/ui/timezone-picker"
 import { usePreferences } from "@/contexts"
+import { deviceTimezone } from "@/lib/dates"
 import { DATE_FORMAT_OPTIONS, TIME_FORMAT_OPTIONS, type DateFormat, type TimeFormat } from "@threahq/types"
 import {
   ChoiceSetting,
@@ -24,12 +25,12 @@ export const DATE_FORMAT_CHOICES: Record<DateFormat, Omit<ChoiceOption<DateForma
 export function DateTimeSettings() {
   const { preferences, updatePreference } = usePreferences()
   const timezone = preferences?.timezone ?? "UTC"
-  const deviceTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  const deviceZone = useMemo(() => deviceTimezone(), [])
   const ids = settingIds("timezone")
   const deviceNoteId = `${ids.control}-device`
 
   const adoptDeviceTimezone = () => {
-    void updatePreference("timezone", deviceTimezone)
+    void updatePreference("timezone", deviceZone)
     // The button goes away once the zones match; keep focus on the setting.
     document.getElementById(ids.row)?.focus()
   }
@@ -47,19 +48,19 @@ export function DateTimeSettings() {
             className={SETTING_CONTROL_CLASS}
             aria-labelledby={ids.label}
             aria-describedby={
-              [settingDef("timezone").description && ids.description, deviceTimezone !== timezone && deviceNoteId]
+              [settingDef("timezone").description && ids.description, deviceZone !== timezone && deviceNoteId]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
           />
         }
       >
-        {deviceTimezone !== timezone && (
+        {deviceZone !== timezone && (
           <SettingStateAction
             id={deviceNoteId}
             action={{ onClick: adoptDeviceTimezone, children: "Use this device's time zone" }}
           >
-            This device is on <span className="text-foreground">{formatTimezoneLabel(deviceTimezone)}</span>.
+            This device is on <span className="text-foreground">{formatTimezoneLabel(deviceZone)}</span>.
           </SettingStateAction>
         )}
       </SettingRow>

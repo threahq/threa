@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCacheOnlyQuery } from "@/hooks/use-cache-only-query"
 import { toast } from "sonner"
 import { StreamTypes, type CompanionMode, type StreamBootstrap, type ToolPrivacyPolicy } from "@threahq/types"
 import { streamKeys } from "@/hooks"
@@ -26,7 +26,6 @@ interface LiveAgentSettingsProps {
  * the settings dialog.
  */
 export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }: LiveAgentSettingsProps) {
-  const queryClient = useQueryClient()
   const { mutateAsync: updateCompanionMode, isPending: companionBusy } = useUpdateCompanionMode(workspaceId, streamId)
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
   const currentUser = useCurrentWorkspaceUser(workspaceId)
@@ -37,12 +36,7 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }:
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
   // Cache-only observer: re-renders when a mutation patches the bootstrap.
-  const { data: bootstrap } = useQuery({
-    queryKey: streamKeys.bootstrap(workspaceId, streamId),
-    queryFn: () => queryClient.getQueryData<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId)) ?? null,
-    enabled: false,
-    staleTime: Infinity,
-  })
+  const bootstrap = useCacheOnlyQuery<StreamBootstrap>(streamKeys.bootstrap(workspaceId, streamId))
 
   const isOwner = !!bootstrap?.stream && bootstrap.stream.createdBy === currentUser?.id
 
