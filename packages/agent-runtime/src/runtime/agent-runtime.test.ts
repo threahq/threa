@@ -4,7 +4,7 @@ import { AgentToolNames, AgentStepTypes, type SourceItem } from "@threahq/types"
 import type { AgentEvent } from "./agent-events"
 import { AgentRuntime } from "./agent-runtime"
 import { defineAgentTool } from "./agent-tool"
-import { AISpendDeniedError } from "../ai/ai"
+import { AISpendDeniedError } from "../ai/errors"
 
 const TEST_COST_CONTEXT = { workspaceId: "ws_test" }
 const TEST_MODEL_STRING = "openrouter:test/model"

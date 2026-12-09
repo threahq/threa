@@ -143,7 +143,6 @@ export {
   providerRequiresCacheBreakpoints,
   applyCacheBreakpoints,
   isAbortError,
-  AISpendDeniedError,
   type AccessLogSink,
   type AI,
   type AIConfig,
@@ -177,6 +176,7 @@ export {
   type TextResult,
   type UsageWithCost,
 } from "./ai/ai"
+export { AISpendDeniedError } from "./ai/errors"
 export { DecisionsAvailability } from "./ai/decisions-availability"
 export type { AIResidencyPolicy } from "./ai/residency-policy"
 export { createStaticConfigResolver } from "./ai/component-config"

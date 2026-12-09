@@ -5,7 +5,6 @@ import { dirname, join, relative } from "node:path"
 const SRC = join(import.meta.dir, "..")
 const PROVIDER_LAYER = join(SRC, "ai", "ai.ts")
 const PROVIDER_PACKAGES = new Set(["@openrouter/ai-sdk-provider", "@ai-sdk/anthropic", "@ai-sdk/openai"])
-const KNOWN_PROVIDER_LAYER_IMPORTERS = ["runtime/agent-runtime.ts"]
 
 function providerEdges(entry: string): { providerLayerImporters: string[]; providerPackageImporters: string[] } {
   const transpiler = new Bun.Transpiler({ loader: "ts" })
@@ -32,9 +31,9 @@ function providerEdges(entry: string): { providerLayerImporters: string[]; provi
 }
 
 describe("enclave runtime barrel", () => {
-  test("should reach the AI provider layer through no new runtime import when walking the barrel's transitive imports", () => {
+  test("should never reach the AI provider layer or a provider SDK when walking the barrel's transitive imports", () => {
     expect(providerEdges(join(import.meta.dir, "enclave-runtime.ts"))).toEqual({
-      providerLayerImporters: KNOWN_PROVIDER_LAYER_IMPORTERS,
+      providerLayerImporters: [],
       providerPackageImporters: [],
     })
   })
