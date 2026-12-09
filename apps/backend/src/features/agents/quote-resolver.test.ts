@@ -316,6 +316,48 @@ describe("pinned quote precursors", () => {
   })
 })
 
+describe("renderMessageWithQuoteContext rendered streams", () => {
+  test("should collect only the streams of quotes the pinned versions actually render", () => {
+    const seed = createMessage({ id: "msg_seed", contentJson: doc(pinnedQuoteReplyNode("msg_A", 1, "stream_a")) })
+    const a = createMessage({
+      id: "msg_A",
+      streamId: "stream_a",
+      revision: 2,
+      contentJson: doc(quoteReplyNode("msg_B", "stream_b")),
+    })
+    const b = createMessage({ id: "msg_B", streamId: "stream_b" })
+    const renderedStreamIds = new Set<string>()
+
+    renderMessageWithQuoteContext(
+      seed,
+      new Map([
+        ["msg_A", a],
+        ["msg_B", b],
+      ]),
+      new Map(),
+      0,
+      5,
+      new Map([
+        [
+          messageVersionKey("msg_A", 1),
+          {
+            id: "msgver_1",
+            messageId: "msg_A",
+            versionNumber: 1,
+            contentJson: doc(paragraph("before the edit")),
+            contentMarkdown: "before the edit",
+            editedBy: "usr_1",
+            createdAt: new Date("2024-01-01T10:00:00.000Z"),
+          },
+        ],
+      ]),
+      renderedStreamIds
+    )
+
+    expect([...renderedStreamIds]).toEqual(["stream_a"])
+  })
+})
+
 describe("extractAppendedQuoteContext", () => {
   test("strips the base prefix and the \\n\\n separator", () => {
     const base = "A body"

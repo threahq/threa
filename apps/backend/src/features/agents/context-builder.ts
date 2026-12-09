@@ -38,6 +38,7 @@ export interface Participant {
 
 export interface AnchorMessage {
   id: string
+  streamId: string
   content: string
   authorName: string
 }
@@ -368,6 +369,7 @@ async function buildThreadPath(db: Querier, stream: Stream): Promise<ThreadPathE
       const authorName = await resolveAuthorName(db, current.workspaceId, message.authorId, message.authorType)
       anchorMessage = {
         id: message.id,
+        streamId: message.streamId,
         content: truncateCodePoints(message.contentMarkdown, 200),
         authorName,
       }
