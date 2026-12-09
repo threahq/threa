@@ -3,7 +3,10 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import * as useMobileModule from "@/hooks/use-mobile"
-import { SectionHeader, sectionVisibleItems } from "./sections"
+import { createDmDraftId } from "@/hooks"
+import { spyOnExport } from "@/test/spy"
+import * as streamItemModule from "./stream-item"
+import { SectionHeader, StreamSection, sectionVisibleItems } from "./sections"
 import type { SectionViewOptions } from "./section-view-options"
 import type { StreamItemData } from "./types"
 
@@ -185,5 +188,35 @@ describe("SectionHeader view options", () => {
     expect(screen.queryByRole("menu", { name: "Channels view options" })).not.toBeInTheDocument()
     // Opening swaps the bare trigger for the Radix-wrapped one, so query the opener afresh.
     expect(screen.getByRole("button", { name: "Channels view options" })).toHaveFocus()
+  })
+})
+
+describe("StreamSection drag sources", () => {
+  it("should not make a draft row a drag source when stream dragging is on", () => {
+    spyOnExport(streamItemModule, "StreamItem").mockReturnValue((({ stream }: { stream: StreamItemData }) => (
+      <a href={`/w/ws_1/s/${stream.id}`}>{stream.id}</a>
+    )) as typeof streamItemModule.StreamItem)
+    const items = ["stream_1", "draft_abc", createDmDraftId("user_2")].map(
+      (id) => ({ id, type: "scratchpad" }) as unknown as StreamItemData
+    )
+    render(
+      <MemoryRouter>
+        <StreamSection
+          label="Recent"
+          items={items}
+          streamsById={new Map(items.map((item) => [item.id, item]))}
+          workspaceId="ws_1"
+          getUnreadCount={() => 0}
+          getMentionCount={() => 0}
+          streamDragEnabled
+        />
+      </MemoryRouter>
+    )
+
+    expect(
+      Object.fromEntries(
+        items.map(({ id }) => [id, screen.getByText(id).closest("[draggable]")?.getAttribute("draggable") ?? null])
+      )
+    ).toEqual({ stream_1: "true", draft_abc: null, draft_dm_user_2: null })
   })
 })

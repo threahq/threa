@@ -75,6 +75,12 @@ describe("custom sections", () => {
     const cleared = setStreamCustomSection(config, "stream_1", null)
     expect(getStreamCustomSectionId(cleared, "stream_1")).toBeNull()
   })
+
+  it("should leave the stream filed where it was when the target section no longer exists", () => {
+    const config = setStreamCustomSection(createCustomSection(SMART_SIDEBAR_CONFIG, "sec_a", "A"), "stream_1", "sec_a")
+
+    expect(setStreamCustomSection(config, "stream_1", "sec_removed")).toBe(config)
+  })
 })
 
 describe("setSectionFilter", () => {

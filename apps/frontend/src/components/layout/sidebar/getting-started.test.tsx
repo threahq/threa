@@ -218,6 +218,15 @@ describe("GettingStarted", () => {
     expect(screen.queryByRole("button", { name: "Add a profile photo" })).not.toBeInTheDocument()
   })
 
+  it("should mount the workspace's push auto-resubscribe when the checklist is dismissed", () => {
+    mockPreferences(true)
+    renderCard()
+
+    expect(vi.mocked(pushModule.usePushNotifications).mock.calls.map(([workspaceId]) => workspaceId)).toContain(
+      "workspace_1"
+    )
+  })
+
   it("persists dismissal through user preferences", async () => {
     const user = userEvent.setup()
     renderCard()

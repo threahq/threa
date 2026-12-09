@@ -70,7 +70,7 @@ function stubSidebarContexts() {
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
 }
 
-function renderList(streams: StreamItemData[], search: string) {
+function renderList(streams: StreamItemData[], search: string, quickLinksSlot?: React.ReactNode) {
   const section: ResolvedSection = {
     section: {
       id: "custom:sec_1",
@@ -101,6 +101,7 @@ function renderList(streams: StreamItemData[], search: string) {
         homeHintFor={() => null}
         boardMode={makeBoardMode()}
         onClearInbox={vi.fn()}
+        quickLinksSlot={quickLinksSlot}
       />
     </MemoryRouter>
   )
@@ -122,6 +123,21 @@ describe("SidebarStreamList — Scope all over the cap", () => {
       "href",
       `/w/workspace_1/board?in=${capped.join(",")}`
     )
+  })
+})
+
+describe("SidebarStreamList — board block without a quick-links section", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    stubSidebarContexts()
+  })
+
+  it("should render the board block first when the layout has no quick-links section", () => {
+    renderList([makeStream("stream_1")], "", <nav aria-label="Board block" />)
+
+    const boardBlock = screen.getByRole("navigation", { name: "Board block" })
+    const firstSection = screen.getByText("Reading list")
+    expect(boardBlock.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 
