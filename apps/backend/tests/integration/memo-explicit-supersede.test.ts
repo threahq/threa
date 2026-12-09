@@ -43,10 +43,12 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     supersedes = [],
     embedding,
     duringInference = async () => {},
+    titleFor = () => "Price is $12",
   }: {
     supersedes?: string[]
     embedding?: number[]
     duringInference?: () => Promise<void>
+    titleFor?: (sourceMessageIds: string[]) => string
   }): MemoService {
     return new MemoService({
       host: memoryHost,
@@ -59,7 +61,7 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
           return {
             memos: [
               {
-                title: "Price is $12",
+                title: titleFor(context.content.map((m) => m.id)),
                 abstract: "The plan costs $12 a month.",
                 keyPoints: [],
                 sourceMessageIds: context.content.map((m) => m.id),
@@ -106,7 +108,7 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     })
   }
 
-  async function seedMessage(ws: string, author: string, channel: string): Promise<string> {
+  async function seedMessage(ws: string, author: string, channel: string, createdAt?: Date): Promise<string> {
     const id = messageId()
     await MessageRepository.insert(pool, {
       id,
@@ -115,21 +117,27 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
       sequence: nextSequence++,
       authorId: author,
       authorType: "user",
+      createdAt,
       ...testMessageContent("the plan costs money"),
     })
     return id
   }
 
   /** An active memo whose only source is a message posted now. */
-  async function seedMemo(ws: string, author: string, channel: string): Promise<string> {
+  async function seedMemo(
+    ws: string,
+    author: string,
+    channel: string,
+    options: { title?: string; createdAt?: Date } = {}
+  ): Promise<string> {
     const id = memoId()
-    const source = await seedMessage(ws, author, channel)
+    const source = await seedMessage(ws, author, channel, options.createdAt)
     await MemoRepository.insert(pool, {
       id,
       workspaceId: ws,
       memoType: "message",
       sourceMessageId: source,
-      title: "Price is $9",
+      title: options.title ?? "Price is $9",
       abstract: "The plan costs $9 a month.",
       sourceMessageIds: [source],
       participantIds: [],
@@ -140,9 +148,17 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
   }
 
   /** A conversation whose messages are posted now, queued for capture. */
-  async function queueConversation(ws: string, author: string, channel: string): Promise<string> {
+  async function queueConversation(
+    ws: string,
+    author: string,
+    channel: string,
+    createdAt?: Date
+  ): Promise<{ id: string; messages: string[] }> {
     const id = conversationId()
-    const messages = [await seedMessage(ws, author, channel), await seedMessage(ws, author, channel)]
+    const messages = [
+      await seedMessage(ws, author, channel, createdAt),
+      await seedMessage(ws, author, channel, createdAt),
+    ]
     await withTransaction(pool, async (client) => {
       await ConversationRepository.insert(client, {
         id,
@@ -156,7 +172,11 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
         { id: pendingItemId(), workspaceId: ws, streamId: channel, itemType: "conversation", itemId: id },
       ])
     })
-    return id
+    return { id, messages }
+  }
+
+  function axisEmbedding(axis: number): number[] {
+    return Array.from({ length: 1536 }, (_, i) => (i === axis ? 1 : 0))
   }
 
   async function memoStatuses(ws: string): Promise<Record<string, string>> {
@@ -209,5 +229,47 @@ describe("memo capture: a cited memo is retired only by knowledge at least as ne
     await reversing(older).processBatch(ws, channel)
 
     expect(await memoStatuses(ws)).toEqual({ "Price is $9, edited": "superseded", "Price is $12": "active" })
+  })
+
+  test("should leave the newer conversation's memo standing when two conversations in one batch reverse the same memo, queued newest first", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000)
+    const reversed = await seedMemo(ws, author, channel, { createdAt: hoursAgo(3) })
+    const newer = await queueConversation(ws, author, channel, hoursAgo(1))
+    await queueConversation(ws, author, channel, hoursAgo(2))
+
+    await capturing({
+      supersedes: [reversed],
+      titleFor: (ids) => (ids.some((id) => newer.messages.includes(id)) ? "Price is $15" : "Price is $12"),
+    }).processBatch(ws, channel)
+
+    expect(await memoStatuses(ws)).toEqual({
+      "Price is $9": "superseded",
+      "Price is $12": "superseded",
+      "Price is $15": "active",
+    })
+  })
+
+  test("should retire the reversed memo when the correction embeds within dedup distance of it or of another active memo", async () => {
+    const { ws, author, channel } = await seedChannel()
+    const nearReversed = await seedMemo(ws, author, channel, { title: "Price is $9, near the correction" })
+    await MemoRepository.updateEmbedding(pool, ws, nearReversed, axisEmbedding(1500))
+    await queueConversation(ws, author, channel)
+    await capturing({ supersedes: [nearReversed], embedding: axisEmbedding(1500) }).processBatch(ws, channel)
+    const nearReversedStatuses = await memoStatuses(ws)
+
+    const other = await seedChannel()
+    const reversed = await seedMemo(other.ws, other.author, other.channel)
+    await MemoRepository.updateEmbedding(pool, other.ws, reversed, axisEmbedding(1500))
+    const captured = await seedMemo(other.ws, other.author, other.channel, { title: "Price is $12, already captured" })
+    await MemoRepository.updateEmbedding(pool, other.ws, captured, axisEmbedding(1501))
+    await queueConversation(other.ws, other.author, other.channel)
+    await capturing({ supersedes: [reversed], embedding: axisEmbedding(1501) }).processBatch(other.ws, other.channel)
+    const nearOtherStatuses = await memoStatuses(other.ws)
+
+    expect({ nearReversedStatuses, nearOtherStatuses }).toEqual({
+      nearReversedStatuses: { "Price is $9, near the correction": "superseded", "Price is $12": "active" },
+      nearOtherStatuses: { "Price is $9": "superseded", "Price is $12, already captured": "active" },
+    })
   })
 })
