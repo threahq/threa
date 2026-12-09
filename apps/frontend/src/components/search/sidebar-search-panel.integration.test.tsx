@@ -2,7 +2,7 @@
  * Integration tests for the sidebar search panel — the desktop search surface.
  */
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -411,6 +411,27 @@ describe("SidebarSearchPanel Integration Tests", () => {
         expect(mockSearchState.search).toHaveBeenCalled()
       })
       expect(mockSearchState.search).toHaveBeenCalledWith("hello", { status: ["active", "archived"] })
+    })
+
+    it("should still search when the users list changes identity during the debounce", async () => {
+      function useUsersRewrittenEvery100ms() {
+        const [users, setUsers] = useState(mockUsersList)
+        useEffect(() => {
+          const timer = setInterval(() => setUsers([...mockUsersList]), 100)
+          return () => clearInterval(timer)
+        }, [])
+        return users as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>
+      }
+      vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockImplementation(useUsersRewrittenEvery100ms)
+      const user = userEvent.setup()
+      renderPanel()
+
+      const editor = screen.getByLabelText("Search messages")
+      await user.click(editor)
+      await user.type(editor, "hello")
+
+      await waitFor(() => expect(mockSearchState.search).toHaveBeenCalled())
+      expect(mockSearchState.search.mock.calls).toEqual([["hello", { status: ["active", "archived"] }]])
     })
   })
 
