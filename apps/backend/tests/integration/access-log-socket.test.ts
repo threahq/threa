@@ -374,32 +374,52 @@ describe("access-log socket capture", () => {
     const client = new TestClient()
     const user = await loginAs(client, email("rejoin"), "Rejoiner")
     const ws = await createWorkspace(client, "Rejoin WS")
-    const stream = await createChannel(client, ws.id, `rejoin-${testRunId}`, "private")
     const userId = await getUserId(client, ws.id, user.id)
-    const room = `ws:${ws.id}:stream:${stream.id}`
+    const coalesceMs = Number(process.env.ACCESS_LOG_SUBSCRIBE_COALESCE_MS)
+    const rowTimes = async (operation: string, streamId: string, minRows: number): Promise<number[]> => {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const { rows } = await pool.query<{ occurred_at: Date }>(
+          `SELECT occurred_at FROM access_log
+           WHERE operation = $1 AND actor_id = $2 AND subjects @> $3::jsonb ORDER BY occurred_at`,
+          [operation, userId, JSON.stringify([{ type: "stream", id: streamId }])]
+        )
+        if (rows.length >= minRows) return rows.map((row) => row.occurred_at.getTime())
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      return []
+    }
 
     const socket = createSocket(client)
     await connectSocket(socket)
-    await joinRoom(socket, room)
-    socket.emit("leave", room)
-    await joinRoom(socket, room)
-    await pollRows(
-      "operation = 'socket.subscribe' AND actor_id = $1 AND subjects @> $2::jsonb",
-      [userId, JSON.stringify([{ type: "stream", id: stream.id }])],
-      (rs) => rs.length >= 2
-    )
-    await sendMessage(client, ws.id, stream.id, "after rejoin")
+    let streamId = ""
+    let leftInsideWindow = false
+    for (let cycle = 0; cycle < 5 && !leftInsideWindow; cycle++) {
+      const stream = await createChannel(client, ws.id, `rejoin-${cycle}-${testRunId}`, "private")
+      const room = `ws:${ws.id}:stream:${stream.id}`
+      await joinRoom(socket, room)
+      socket.emit("leave", room)
+      await joinRoom(socket, room)
+      const [leftAt] = await rowTimes("socket.unsubscribe", stream.id, 1)
+      const [firstJoinAt] = await rowTimes("socket.subscribe", stream.id, 1)
+      await rowTimes("socket.subscribe", stream.id, 2)
+      streamId = stream.id
+      leftInsideWindow = leftAt - firstJoinAt < coalesceMs
+    }
+    await sendMessage(client, ws.id, streamId, "after rejoin")
     socket.disconnect()
 
     const delivered = await AccessLogRepository.reconstructDeliveredEvents(pool, {
       clockSkewToleranceMs: 0,
       workspaceId: ws.id,
-      streamId: stream.id,
+      streamId,
       from: new Date(0),
       to: new Date(Date.now() + 60_000),
     })
 
-    expect(delivered.filter((e) => e.eventType === "message_created").map((e) => e.actorId)).toEqual([userId])
+    expect({
+      leftInsideWindow,
+      delivered: delivered.filter((e) => e.eventType === "message_created").map((e) => e.actorId),
+    }).toEqual({ leftInsideWindow: true, delivered: [userId] })
   })
 
   test("should keep a stream-room interval open when an agent-session room on the same stream is left", async () => {
