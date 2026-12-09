@@ -7,7 +7,8 @@ import { AttachmentRepository } from "../repository"
 import { PdfPageExtractionRepository } from "./page-extraction-repository"
 import { PdfProcessingJobRepository } from "./job-repository"
 import sharp from "sharp"
-import { PdfProcessingService, renderPdfPageToPng } from "./service"
+import { getDocumentProxy } from "unpdf"
+import { PdfProcessingService, readPdfPage, renderPdfPageToPng } from "./service"
 
 describe("PdfProcessingService.processPage", () => {
   afterEach(() => mock.restore())
@@ -60,6 +61,61 @@ describe("PdfProcessingService.processPage", () => {
       statusClaims: [["ws_1", "pdfpage_1", ProcessingStatuses.PROCESSING]],
       pagesFailed: 0,
       assembleChecks: 0,
+    })
+  })
+
+  it("should complete a mixed page on its native text when layout extraction is spend-denied", async () => {
+    const fakeClient = {} as PoolClient
+    spyOn(dbModule, "withClient").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
+      fn(fakeClient)) as typeof dbModule.withClient)
+    spyOn(dbModule, "withTransaction").mockImplementation((async (_pool: unknown, fn: (c: PoolClient) => unknown) =>
+      fn(fakeClient)) as typeof dbModule.withTransaction)
+    spyOn(AttachmentRepository, "findById").mockResolvedValue({
+      id: "attach_1",
+      workspaceId: "ws_1",
+      storagePath: "ws_1/attach_1.pdf",
+    } as never)
+    spyOn(PdfPageExtractionRepository, "findByAttachmentAndPage").mockResolvedValue({
+      id: "pdfpage_1",
+      classification: PdfPageClassifications.MIXED,
+      processingStatus: ProcessingStatuses.PENDING,
+    } as never)
+    spyOn(PdfPageExtractionRepository, "updateProcessingStatus").mockResolvedValue(true as never)
+    const updatePage = spyOn(PdfPageExtractionRepository, "update").mockResolvedValue(undefined as never)
+    const incrementCompleted = spyOn(PdfProcessingJobRepository, "incrementPagesCompleted").mockResolvedValue(
+      undefined as never
+    )
+    const incrementFailed = spyOn(PdfProcessingJobRepository, "incrementPagesFailed").mockResolvedValue(
+      undefined as never
+    )
+    spyOn(PdfProcessingJobRepository, "isAllPagesProcessed").mockResolvedValue(false)
+
+    const service = new PdfProcessingService({
+      pool: {} as never,
+      ai: {} as never,
+      storage: {} as never,
+      jobQueue: {} as never,
+    })
+    spyOn(service as never, "processComplexPage").mockRejectedValue(
+      new AISpendDeniedError({ workspaceId: "ws_1", functionId: "pdf-layout-extraction" }, "workspace_limit") as never
+    )
+
+    await service.processPage("ws_1", "attach_1", 1, "pdfjob_1")
+
+    expect({
+      pageUpdates: updatePage.mock.calls.map((call) => call.slice(1)),
+      pagesCompleted: incrementCompleted.mock.calls.length,
+      pagesFailed: incrementFailed.mock.calls.length,
+    }).toEqual({
+      pageUpdates: [
+        [
+          "ws_1",
+          "pdfpage_1",
+          { ocrText: undefined, markdownContent: null, processingStatus: ProcessingStatuses.COMPLETED },
+        ],
+      ],
+      pagesCompleted: 1,
+      pagesFailed: 0,
     })
   })
 
@@ -187,6 +243,19 @@ describe("renderPdfPageToPng", () => {
     const centerOffset = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels
     const [red, green, blue] = data.subarray(centerOffset, centerOffset + 3)
     expect({ red: red < 60, green: green < 60, blue: blue > 200 }).toEqual({ red: true, green: true, blue: true })
+  })
+})
+
+describe("readPdfPage", () => {
+  it("should classify a page as scanned when it holds only a raster image", async () => {
+    const jpeg = await sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 0, g: 0, b: 255 } } })
+      .jpeg()
+      .toBuffer()
+    const pdf = await getDocumentProxy(new Uint8Array(buildImagePagePdf(jpeg)))
+
+    const page = await readPdfPage(await pdf.getPage(1))
+
+    expect(page).toEqual({ classification: PdfPageClassifications.SCANNED, rawText: null, imageCount: 1 })
   })
 })
 
