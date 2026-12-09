@@ -200,6 +200,7 @@ async function fetchOEmbedFallbackImage(url: string): Promise<string | null> {
     const metadata = await parseHtmlMeta(html.slice(0, MAX_HTML_BYTES), response.url || url)
     return metadata.imageUrl ?? null
   } catch {
+    // INV-11-allow: best-effort og:image fetch, the preview renders without an image
     return null
   } finally {
     clearTimeout(timeout)

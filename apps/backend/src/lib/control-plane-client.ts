@@ -1,5 +1,5 @@
 import { logger } from "./logger"
-import { HttpError, INTERNAL_API_KEY_HEADER } from "@threahq/backend-common"
+import { HttpError, INTERNAL_API_KEY_HEADER, responseTextOrEmpty } from "@threahq/backend-common"
 import {
   StreamConnectionErrorCodes,
   streamConnectionSnapshotSchema,
@@ -77,7 +77,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ status: res.status, body }, "Failed to create invitation shadow")
       throw new Error(`Control-plane returned ${res.status}: ${body}`)
     }
@@ -118,7 +118,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         {
           parentInvitationId: params.parentInvitationId,
@@ -149,7 +149,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       // Status only: this lookup backs the workspace self-heal, which also guards push
       // diagnostics that run with analytics denied, so no ids and no response body.
       logger.error({ status: res.status }, "Failed to confirm workspace membership with control plane")
@@ -181,7 +181,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         { workspaceId: params.workspaceId, targetUserId: params.targetUserId, status: res.status, body },
         "Failed to change workspace member role"
@@ -209,7 +209,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         { workspaceId: params.workspaceId, targetUserId: params.targetUserId, status: res.status, body },
         "Failed to remove workspace member"
@@ -232,7 +232,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ workspaceId, status: res.status, body }, "Failed to sync workspace identity")
       throw new Error(`Control-plane returned ${res.status}: ${body}`)
     }
@@ -262,7 +262,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         { provider: params.provider, externalId: params.externalId, status: res.status, body },
         "Failed to register integration route"
@@ -288,7 +288,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         { provider: params.provider, externalId: params.externalId, status: res.status, body },
         "Failed to unregister integration route"
@@ -331,7 +331,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error(
         { invitationId: params.invitationId, status: res.status, body },
         "Failed to acknowledge invitation acceptance"
@@ -366,7 +366,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ id: params.id, status: res.status, body }, "Failed to update invitation link shadow")
       throw new Error(`Control-plane returned ${res.status}: ${body}`)
     }
@@ -385,7 +385,7 @@ export class ControlPlaneClient {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ id, status: res.status, body }, "Failed to revoke invitation shadow")
       throw new Error(`Control-plane returned ${res.status}: ${body}`)
     }
@@ -461,7 +461,7 @@ export class ControlPlaneClient {
       throw new HttpError(`Failed to ${action}`, { status: 502, code: "CONTROL_PLANE_UNAVAILABLE" })
     }
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       const error = toControlPlaneHttpError(res.status, body, `Failed to ${action}`)
       // Only the invite's own outcomes reach the browser; a CP 401 forwarded as-is would sign the admin out.
       if (error.code && streamConnectionOutcomeCodes.has(error.code)) {

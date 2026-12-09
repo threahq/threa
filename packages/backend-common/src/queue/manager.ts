@@ -722,8 +722,8 @@ export class QueueManager<M extends QueueJobMap<M>> {
           limit(async () => {
             try {
               await this.processMessage(message, workerIdValue, completedMessageIds)
-            } catch (err) {
-              // Error already logged and handled in processMessage
+            } catch {
+              // INV-11-allow: processMessage logs and settles its own failure
             }
           })
         )

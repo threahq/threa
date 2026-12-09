@@ -259,6 +259,7 @@ export class PostHogLogShipper {
       })
       return response.ok
     } catch {
+      // INV-11-allow: the log shipper cannot log its own failure without recursing, false reports the batch unsent
       return false
     } finally {
       clearTimeout(timer)

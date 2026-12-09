@@ -12,6 +12,7 @@ import type { LinearRateLimit } from "@threahq/types"
 import { logger } from "../../lib/logger"
 import type { WorkspaceIntegrationService } from "./service"
 import type { WorkspaceIntegrationRecord } from "./repository"
+import { responseJsonOrNull } from "@threahq/backend-common"
 
 const log = logger.child({ module: "linear-client" })
 
@@ -117,7 +118,7 @@ export class LinearClient {
       return this.requestInternal<T>(query, variables, true)
     }
 
-    const body = (await response.json().catch(() => null)) as LinearGraphQLResponse<T> | null
+    const body = (await responseJsonOrNull(response)) as LinearGraphQLResponse<T> | null
 
     if (!response.ok || !body || body.errors?.length) {
       const code = body?.errors?.[0]?.extensions?.code ?? null

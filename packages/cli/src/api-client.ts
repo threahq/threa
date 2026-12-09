@@ -209,7 +209,7 @@ export class ThreaApiClient {
           details = parsed.details as Record<string, unknown>
         }
       } catch {
-        // Non-JSON or malformed body: fall through to the status-line message.
+        // INV-11-allow: a non-JSON body falls through to the status-line message
       }
     }
     const summary = message ?? `${this.product.label} ${response.status} ${response.statusText}`

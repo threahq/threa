@@ -2,6 +2,8 @@ import type { Request, Response } from "express"
 import { z } from "zod"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { validateRequest } from "@threahq/backend-common"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import type { CustomEmojiService } from "./custom-emoji-service"
@@ -75,7 +77,8 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
           }
         })
         stream.pipe(res)
-      } catch {
+      } catch (err) {
+        if (!isMissingObjectError(err)) logger.error({ err, ...parsed.data }, "Custom emoji file could not be opened")
         res.status(404).end()
       }
     },

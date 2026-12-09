@@ -1,4 +1,6 @@
 import type { CloudflareRealtimeConfig } from "../../lib/env"
+import { responseTextOrEmpty } from "@threahq/backend-common"
+import { logger } from "../../lib/logger"
 
 /**
  * Cloudflare Realtime (SFU) HTTPS client — the media plane's one adapter behind
@@ -225,7 +227,8 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
         `/${this.appId}/sessions/${encodeURIComponent(sessionId)}`,
         undefined
       )
-    } catch {
+    } catch (err) {
+      logger.info({ err, sessionId }, "CF session state unreadable, treating the session as already gone")
       return
     }
     const mids = (state.tracks ?? []).map((t) => t.mid).filter((mid): mid is string => !!mid)
@@ -265,7 +268,7 @@ export class CloudflareRealtimeApi implements RealtimeMediaApi {
     }
 
     if (!response.ok) {
-      const text = await response.text().catch(() => "")
+      const text = await responseTextOrEmpty(response)
       throw new CloudflareRealtimeError(`CF request failed with ${response.status}`, {
         status: 502,
         code: "CF_HTTP_ERROR",

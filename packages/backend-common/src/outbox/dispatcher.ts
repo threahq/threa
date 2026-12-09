@@ -140,7 +140,7 @@ export class OutboxDispatcher {
       try {
         await this.listenClient.query(`UNLISTEN ${OUTBOX_CHANNEL}`)
       } catch {
-        // Ignore - cleanup will release the client anyway
+        // INV-11-allow: cleanup releases the listen client whether or not UNLISTEN landed
       }
     }
 

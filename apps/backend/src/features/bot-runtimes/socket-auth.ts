@@ -1,6 +1,7 @@
 import type { Socket, ExtendedError } from "socket.io"
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import type { BotApiKeyService, ValidatedBotApiKey } from "../public-api"
+import { logger } from "../../lib/logger"
 
 /**
  * Auth middleware for the `/bot` Socket.IO namespace. Bot runtimes connect
@@ -30,9 +31,8 @@ export function createBotSocketAuthMiddleware(botApiKeyService: BotApiKeyService
     let validated: ValidatedBotApiKey | null
     try {
       validated = await botApiKeyService.validateKey(token)
-    } catch {
-      // `validateKey` only reaches the DB on prefix match; any thrown error here
-      // is an infra failure, not a bad credential — fail closed regardless.
+    } catch (err) {
+      logger.error({ err }, "Bot socket key validation failed")
       next(new Error("Authentication failed"))
       return
     }

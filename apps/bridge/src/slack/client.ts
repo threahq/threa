@@ -1,4 +1,4 @@
-import { logger } from "@threahq/backend-common"
+import { logger, responseJsonOrNull } from "@threahq/backend-common"
 import { MethodLimiter, SlackRateLimitedError } from "./limiter"
 import {
   slackResponseSchemas,
@@ -199,7 +199,7 @@ export class SlackClient {
     }
     if (!response.ok) throw new SlackHttpError(method, response.status)
 
-    const json = (await response.json().catch(() => null)) as { ok?: unknown; error?: unknown } | null
+    const json = (await responseJsonOrNull(response)) as { ok?: unknown; error?: unknown } | null
     if (json?.ok === false) throw new SlackApiError(method, typeof json.error === "string" ? json.error : "unknown")
     const parsed = slackResponseSchemas[method].safeParse(json)
     if (!parsed.success) {

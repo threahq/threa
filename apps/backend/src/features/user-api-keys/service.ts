@@ -4,6 +4,7 @@ import { hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-commo
 import { withTransaction, sql } from "../../db"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
+import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { API_KEY_ELIGIBLE_SCOPES } from "@threahq/types"
@@ -165,7 +166,9 @@ export class UserApiKeyService {
     if (!match) return null
 
     // Fire-and-forget last_used_at update — non-critical, don't block response
-    UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch(() => {})
+    UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
+      logger.warn({ err, keyId: match.id }, "API key last-used update failed")
+    )
 
     return {
       id: match.id,

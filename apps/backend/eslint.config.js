@@ -189,4 +189,9 @@ export default [
     rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
   },
   ...envAccessBlocks("apps/backend"),
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
+    rules: { "threa/no-silent-catch": "error" },
+  },
 ]

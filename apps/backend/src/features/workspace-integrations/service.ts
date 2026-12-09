@@ -48,6 +48,7 @@ import {
   revokeLinearToken,
   type LinearOAuthTokenResponse,
 } from "./linear-oauth"
+import { responseJsonOrNull } from "@threahq/backend-common"
 
 const log = logger.child({ module: "workspace-integrations" })
 
@@ -1798,7 +1799,7 @@ async function fetchLinearViewer(accessToken: string): Promise<LinearViewerRespo
 
   if (!response.ok) return null
 
-  const body = (await response.json().catch(() => null)) as {
+  const body = (await responseJsonOrNull(response)) as {
     data?: {
       organization?: { id?: unknown; name?: unknown; urlKey?: unknown }
       viewer?: { id?: unknown; name?: unknown; email?: unknown }

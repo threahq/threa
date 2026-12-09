@@ -460,7 +460,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           await upstream.close().catch(() => ({ totalAudioMs: 0 }))
           await deps.voiceTranscriptionService
             .abortSession({ workspaceId, userId: row.userId, sessionId: voiceSessionId, totalAudioMs: 0 })
-            .catch(() => {})
+            .catch((err) => logger.warn({ err, voiceSessionId }, "Voice session abort failed"))
           return callback?.({
             ok: false,
             error: "Session ended before it started",
@@ -571,7 +571,7 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
         if (abortUserId)
           await deps.voiceTranscriptionService
             .abortSession({ workspaceId, userId: abortUserId, sessionId: voiceSessionId, totalAudioMs: 0 })
-            .catch(() => {})
+            .catch((abortErr) => logger.warn({ err: abortErr, voiceSessionId }, "Voice session abort failed"))
         if (spendDenied) {
           logger.warn(
             { workspaceId, voiceSessionId, functionId: spendDenied.functionId, reason: spendDenied.reason },

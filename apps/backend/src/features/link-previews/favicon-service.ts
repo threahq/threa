@@ -53,6 +53,7 @@ async function rasterizeSvgIcon(bytes: Uint8Array): Promise<Uint8Array | null> {
       .png()
       .toBuffer()
   } catch {
+    // INV-11-allow: an icon sharp cannot rasterize is unsupported, the preview renders without it
     return null
   }
 }

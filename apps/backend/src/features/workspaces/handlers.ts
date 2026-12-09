@@ -29,6 +29,8 @@ import {
   validateRequest,
 } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { setStatusSchema, setNotificationPauseSchema } from "../../lib/schemas"
 import {
   parseJwtPermissions,
@@ -590,7 +592,8 @@ async function serveImmutableWebp(res: Response, open: () => Promise<Readable | 
       }
     })
     stream.pipe(res)
-  } catch {
+  } catch (err) {
+    if (!isMissingObjectError(err)) logger.error({ err }, "Stored image could not be opened")
     res.status(404).end()
   }
 }

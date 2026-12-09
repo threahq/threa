@@ -366,7 +366,9 @@ export class DockerSandboxRunner implements SandboxRunner {
       // Killing the client alone leaves the command running in the box until its deadline.
       const abort = () => {
         kill()
-        void this.killAll(sandboxId, "sandbox").catch(() => {})
+        void this.killAll(sandboxId, "sandbox").catch((error) =>
+          logger.warn({ error, sandboxId }, "sandbox processes survived an aborted exec")
+        )
       }
       const timer = setTimeout(kill, options.timeoutSec * 1000 + CLIENT_GRACE_MS)
       options.signal?.addEventListener("abort", abort, { once: true })

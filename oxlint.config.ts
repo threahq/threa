@@ -27,6 +27,10 @@ const MENTION_IDENTITY_FILES = [
   "packages/agent-runtime/src/**/*.ts",
 ]
 
+const OXLINT_PACKAGE_SOURCES = ["agent-runtime", "cli", "crypto", "prosemirror", "types"].map(
+  (name) => `packages/${name}/src/**/*.ts`
+)
+
 const apps = [
   ["control-plane", controlPlane],
   ["frontend", frontend],
@@ -158,5 +162,10 @@ export default {
       files: ["**/src/**/*.{ts,tsx}"],
       rules: { "threa/no-literal-union-cast": "error" },
     },
+    {
+      files: OXLINT_PACKAGE_SOURCES,
+      rules: { "threa/no-silent-catch": "error" },
+    },
+    exemptionBlock(TEST_FILES, ["threa/no-silent-catch"]),
   ],
 }

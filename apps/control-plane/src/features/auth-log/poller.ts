@@ -57,7 +57,7 @@ export class AuthLogPoller {
       try {
         await this.currentTick
       } catch {
-        // already logged
+        // INV-11-allow: the tick logs its own failure, stopping only waits for it to end
       }
     }
   }

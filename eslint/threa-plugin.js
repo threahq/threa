@@ -51,6 +51,7 @@ import { processEnvReaders } from "./allowlists/process-env-readers.js"
 import noLiteralUnionCast from "./rules/no-literal-union-cast.js"
 import bootstrapCacheRead from "./rules/bootstrap-cache-read.js"
 import { bootstrapCacheOwners } from "./allowlists/bootstrap-cache-read.js"
+import noSilentCatch from "./rules/no-silent-catch.js"
 
 export {
   aiProviderImportRestriction,
@@ -111,6 +112,7 @@ const threaPlugin = {
     "no-row-call-in-loop-with-batch-sibling": noRowCallInLoopWithBatchSibling,
     "no-literal-union-cast": noLiteralUnionCast,
     "bootstrap-cache-read": bootstrapCacheRead,
+    "no-silent-catch": noSilentCatch,
   },
 }
 
@@ -235,6 +237,11 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
     },
     ...envAccessBlocks(packageDir),
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts"],
+      rules: { "threa/no-silent-catch": "error" },
+    },
   ]
 }
 

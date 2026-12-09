@@ -7,6 +7,8 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
 } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { sessionHasPermission } from "../../middleware/workspace-permission"
 import { validateRequest } from "@threahq/backend-common"
 import { getVisibleBuiltInAgentConfig } from "./built-in-agents"
@@ -374,7 +376,8 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
           }
         })
         stream.pipe(res)
-      } catch {
+      } catch (err) {
+        if (!isMissingObjectError(err)) logger.error({ err, workspaceId, file }, "Avatar file could not be opened")
         return res.status(404).end()
       }
     },

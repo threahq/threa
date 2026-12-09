@@ -1,4 +1,4 @@
-import { WorkOS, type Event, type EventName } from "@workos-inc/node"
+import { NotFoundException, WorkOS, type Event, type EventName } from "@workos-inc/node"
 import type { InvitationStatus } from "@threahq/types"
 import { logger } from "../logger"
 import { WORKOS_REQUEST_TIMEOUT_MS, type WorkosConfig } from "./types"
@@ -186,7 +186,10 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
     try {
       const org = await this.workos.organizations.getOrganizationByExternalId(externalId)
       return { id: org.id }
-    } catch {
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) {
+        logger.warn({ err, externalId }, "WorkOS organization lookup failed, treating the organization as absent")
+      }
       return null
     }
   }

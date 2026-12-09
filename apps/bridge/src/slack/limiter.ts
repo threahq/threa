@@ -53,6 +53,7 @@ export class MethodLimiter {
     const result = (this.tails.get(method) ?? Promise.resolve()).then(() => this.attempt(method, call))
     this.tails.set(
       method,
+      // INV-11-allow: the caller awaits result and sees its failure, the tail only orders the next call
       result.catch(() => undefined)
     )
     return result

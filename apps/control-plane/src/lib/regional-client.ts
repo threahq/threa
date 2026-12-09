@@ -1,4 +1,9 @@
-import { logger, INTERNAL_API_KEY_HEADER, type WorkosMembershipStatus } from "@threahq/backend-common"
+import {
+  logger,
+  INTERNAL_API_KEY_HEADER,
+  type WorkosMembershipStatus,
+  responseTextOrEmpty,
+} from "@threahq/backend-common"
 import {
   streamConnectionChannelSchema,
   type FeatureFlagScope,
@@ -58,7 +63,7 @@ export class RegionalClient {
     }
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ region, status: res.status, body }, "Regional workspace creation failed")
       throw new Error(`Regional backend returned ${res.status}: ${body}`)
     }
@@ -89,7 +94,7 @@ export class RegionalClient {
     }
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ region, invitationId, status: res.status, body }, "Regional invitation acceptance failed")
       throw new RegionalInvitationError(res.status, body)
     }
@@ -187,7 +192,7 @@ export class RegionalClient {
     }
 
     if (!res.ok) {
-      const responseBody = await res.text().catch(() => "")
+      const responseBody = await responseTextOrEmpty(res)
       logger.error({ region, status: res.status, body: responseBody }, `${logContext} failed`)
       const message = `Regional backend returned ${res.status}: ${responseBody}`
       throw res.status >= 500 ? new RegionUnavailableError(message) : new Error(message)
@@ -314,7 +319,7 @@ export class RegionalClient {
     }
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       logger.error({ region, status: res.status, body }, "Regional invitation link claim failed")
       throw new RegionalInvitationError(res.status, body)
     }

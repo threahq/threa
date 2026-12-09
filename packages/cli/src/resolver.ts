@@ -100,6 +100,7 @@ export class RefResolver {
       const resp = await this.client.get<{ data: ResolverStreamInfo }>(`/streams/${encodeURIComponent(streamId)}`)
       value = resp.data ?? null
     } catch {
+      // INV-11-allow: stream info only enriches output, a failed lookup caches as unknown
       value = null
     }
     this.streamInfoCache.set(streamId, { value, expires: this.now() + this.ttlMs })

@@ -3,6 +3,7 @@ import { z } from "zod/v4"
 import {
   HttpError,
   displayNameFromWorkos,
+  logger,
   optionalQueryString,
   validateRequest,
   type AuthService,
@@ -245,9 +246,8 @@ export function createControlPlaneAuthHandlers({
           if (await accountsService.removeCurrentAndPromote(res, req.cookies, session)) {
             return res.redirect(sameAppOrigin)
           }
-        } catch {
-          // Promote raised — full logout still gets the user out, just
-          // everywhere at once. Fall through.
+        } catch (err) {
+          logger.warn({ err }, "Promoting a parked account failed, logging out every account instead")
         }
       }
 

@@ -37,8 +37,7 @@ export function createWorkspaceHandlers({ workspaceService, shadowService }: Dep
       const [workspaces, pendingInvitations, canCreateWorkspace] = await Promise.all([
         workspaceService.listForUser(req.workosUserId),
         email ? shadowService.listPendingForEmail(email) : [],
-        // A failed eligibility lookup (logged by the WorkOS client) offers the form rather than
-        // telling an eligible account it needs an invite; `create` enforces the real check.
+        // INV-11-allow: the WorkOS client logs a failed eligibility lookup, and create enforces the real check
         email ? workspaceService.canCreate(email).catch(() => true) : false,
       ])
       res.json({ workspaces, pendingInvitations, canCreateWorkspace })

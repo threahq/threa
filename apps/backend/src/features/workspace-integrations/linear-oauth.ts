@@ -1,3 +1,4 @@
+import { responseTextOrEmpty } from "@threahq/backend-common"
 /**
  * Linear OAuth 2.0 helpers.
  *
@@ -96,7 +97,7 @@ export async function revokeLinearToken(params: RevokeTokenParams): Promise<void
   })
   // Linear returns 400 for "already revoked" which is fine for our disconnect flow.
   if (response.status !== 200 && response.status !== 400) {
-    const text = await response.text().catch(() => "")
+    const text = await responseTextOrEmpty(response)
     throw new Error(`Linear token revocation failed with status ${response.status}: ${text}`)
   }
 }
@@ -113,7 +114,7 @@ async function postOAuthToken(
   })
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "")
+    const text = await responseTextOrEmpty(response)
     throw new Error(`Linear OAuth request failed with status ${response.status}: ${text}`)
   }
 

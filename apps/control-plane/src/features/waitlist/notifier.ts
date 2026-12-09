@@ -1,4 +1,4 @@
-import { logger } from "@threahq/backend-common"
+import { logger, responseTextOrEmpty } from "@threahq/backend-common"
 
 export interface WaitlistSignup {
   id: string
@@ -60,7 +60,7 @@ export class ThreaWaitlistNotifier implements WaitlistNotifier {
     })
 
     if (!res.ok) {
-      const body = await res.text().catch(() => "")
+      const body = await responseTextOrEmpty(res)
       throw new Error(`Threa API returned ${res.status}: ${body}`)
     }
   }

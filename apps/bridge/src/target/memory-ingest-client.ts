@@ -6,6 +6,7 @@ import {
   type IngestOpResult,
 } from "@threahq/types"
 import { IngestRefusedError, type IngestTarget, type VouchOutcome, type VouchRequest } from "./target"
+import { responseJsonOrNull } from "@threahq/backend-common"
 
 const REQUEST_TIMEOUT_MS = 30_000
 
@@ -18,7 +19,7 @@ function isTransientStatus(status: number): boolean {
 }
 
 async function errorCode(response: Response): Promise<{ code: string; details: unknown }> {
-  const error = (await response.json().catch(() => null)) as { code?: unknown; details?: unknown } | null
+  const error = (await responseJsonOrNull(response)) as { code?: unknown; details?: unknown } | null
   return {
     code: typeof error?.code === "string" ? error.code : `HTTP_${response.status}`,
     details: error?.details ?? null,
@@ -48,7 +49,7 @@ export class MemoryIngestClient implements IngestTarget {
 
     const response = await this.post("/api/ingest/v1/batch", batch.data)
     if (response.ok) {
-      const body = (await response.json().catch(() => null)) as IngestBatchResponse | null
+      const body = (await responseJsonOrNull(response)) as IngestBatchResponse | null
       if (!Array.isArray(body?.results)) throw new Error(`Memory ingest answered ${response.status} without results`)
       return body.results
     }
@@ -60,7 +61,7 @@ export class MemoryIngestClient implements IngestTarget {
   async vouch(request: VouchRequest): Promise<VouchOutcome> {
     const response = await this.post("/api/ingest/v1/vouch", request)
     if (response.ok) {
-      const body = (await response.json().catch(() => null)) as { finishUrl?: unknown } | null
+      const body = (await responseJsonOrNull(response)) as { finishUrl?: unknown } | null
       if (typeof body?.finishUrl !== "string")
         throw new Error(`Memory vouch answered ${response.status} without finishUrl`)
       return { kind: "vouched", finishUrl: body.finishUrl }
@@ -77,7 +78,7 @@ export class MemoryIngestClient implements IngestTarget {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     if (!response.ok) throw new Error(`Memory off list answered HTTP ${response.status}`)
-    const body = (await response.json().catch(() => null)) as Partial<IngestOffContainersResponse> | null
+    const body = (await responseJsonOrNull(response)) as Partial<IngestOffContainersResponse> | null
     if (!Array.isArray(body?.externalIds)) throw new Error(`Memory off list answered ${response.status} without ids`)
     return body.externalIds
   }

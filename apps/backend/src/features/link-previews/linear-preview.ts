@@ -561,6 +561,7 @@ async function fetchCommentById(
     })
     return comment
   } catch {
+    // INV-11-allow: best-effort preview fetch, the link renders without a preview
     return null
   }
 }
@@ -571,8 +572,7 @@ async function fetchProjectNode(client: LinearClientLike, slugId: string): Promi
       const { project } = await client.request<{ project: LinearProjectNode | null }>(PROJECT_QUERY, { id })
       if (project) return project
     } catch {
-      // Linear accepts project short IDs in `project(id:)`; some full URL slug
-      // forms may be rejected before returning null. Try the next candidate.
+      // INV-11-allow: Linear rejects some URL slug forms outright, so a failed candidate falls through to the next
     }
   }
   return null

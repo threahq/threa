@@ -3,6 +3,7 @@ import type { Pool } from "pg"
 import { withTransaction, sql } from "../../db"
 import { BotApiKeyRepository, type BotApiKeyRow } from "./bot-api-key-repository"
 import { botApiKeyId } from "../../lib/id"
+import { logger } from "../../lib/logger"
 import { HttpError, hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { API_KEY_ELIGIBLE_SCOPES, BOT_KEY_PREFIX } from "@threahq/types"
@@ -173,7 +174,9 @@ export class BotApiKeyService {
     if (!match) return null
 
     // Fire-and-forget last_used_at update — non-critical, don't block response
-    BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch(() => {})
+    BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
+      logger.warn({ err, keyId: match.id }, "API key last-used update failed")
+    )
 
     return {
       id: match.id,

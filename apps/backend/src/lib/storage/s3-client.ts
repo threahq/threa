@@ -14,6 +14,7 @@ import {
   ListPartsCommand,
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
+  NoSuchKey,
   NoSuchUpload,
   NotFound,
   type S3ClientConfig,
@@ -104,6 +105,10 @@ function s3ClientConfig(config: S3Config): S3ClientConfig {
       forcePathStyle: true,
     }),
   }
+}
+
+export function isMissingObjectError(error: unknown): boolean {
+  return error instanceof NoSuchKey
 }
 
 export function createS3Client(config: S3Config): S3Client {

@@ -619,6 +619,7 @@ async function resolveBlobPath(
         return { ref, path, contentResponse: response }
       }
     } catch {
+      // INV-11-allow: each ref/path split is a guess, a failed one falls through to the next
       continue
     }
   }

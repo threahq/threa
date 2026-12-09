@@ -93,4 +93,11 @@ export default [
   },
   exemptionBlock(["src/**/*.test.ts"], ["threa/no-row-call-in-loop-with-batch-sibling"]),
   ...envAccessBlocks("apps/control-plane"),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-silent-catch": "error" },
+  },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/no-silent-catch"]),
 ]

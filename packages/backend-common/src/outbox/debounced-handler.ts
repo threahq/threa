@@ -119,7 +119,7 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
   async stop(): Promise<void> {
     this.stopped = true
     this.debouncer.cancel()
-    // The debouncer logs a failed run; stopping only waits for it to end.
+    // INV-11-allow: the debouncer logs a failed run, stopping only waits for it to end
     await this.running?.catch(() => {})
   }
 

@@ -82,7 +82,7 @@ async function extractDocxImages(buffer: Buffer): Promise<ExtractedImage[]> {
       }
     }
   } catch {
-    // If image extraction fails, continue without images
+    // INV-11-allow: embedded images are best-effort, the document's text still extracts without them
   }
 
   return images

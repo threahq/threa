@@ -12,6 +12,8 @@ import type { AvatarService } from "../workspaces"
 import type { BotApiKeyService } from "./bot-api-key-service"
 import { serializeBot } from "./handlers"
 import { botId } from "../../lib/id"
+import { logger } from "../../lib/logger"
+import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { generateSlug, validateRequest } from "@threahq/backend-common"
 import { withTransaction } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
@@ -527,7 +529,8 @@ export function createBotHandlers({
           }
         })
         stream.pipe(res)
-      } catch {
+      } catch (err) {
+        if (!isMissingObjectError(err)) logger.error({ err, workspaceId, file }, "Avatar file could not be opened")
         return res.status(404).end()
       }
     },

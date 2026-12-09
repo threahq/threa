@@ -3,6 +3,7 @@ import type { ExtendedError } from "socket.io"
 import { ACCOUNT_ASSERTION_SOCKET_FIELD, AuthErrorCodes } from "@threahq/types"
 import { parseCookies } from "@threahq/backend-common"
 import type { AuthService, SessionCookies } from "@threahq/backend-common"
+import { logger } from "./logger"
 
 interface Dependencies {
   authService: AuthService
@@ -51,7 +52,8 @@ export function createSocketAuthMiddleware({ authService, sessionCookies }: Depe
       }
       socket.data.workosUserId = result.user.id
       next()
-    } catch {
+    } catch (err) {
+      logger.error({ err }, "Socket authentication failed")
       next(new Error("Authentication failed"))
     }
   }
