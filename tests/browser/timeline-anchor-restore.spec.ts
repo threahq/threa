@@ -69,8 +69,8 @@ async function waitForScrollRest(page: Page): Promise<void> {
   )
 }
 
-async function topVisibleMessageNum(page: Page): Promise<number | null> {
-  return page.evaluate(() => {
+async function topVisibleMessageNum(page: Page, { startingInView = false } = {}): Promise<number | null> {
+  return page.evaluate((startingInView) => {
     const scroller = document.querySelector("[data-suppress-pull-refresh]")
     if (!(scroller instanceof HTMLElement)) return null
     const sr = scroller.getBoundingClientRect()
@@ -78,12 +78,13 @@ async function topVisibleMessageNum(page: Page): Promise<number | null> {
     for (const row of scroller.querySelectorAll<HTMLElement>(".message-item")) {
       const rr = row.getBoundingClientRect()
       if (rr.bottom <= sr.top + 1 || rr.top >= sr.bottom) continue
+      if (startingInView && rr.top < sr.top - 1) continue
       const match = row.innerText.match(/msg-(\d+)/)
       if (!match) continue
       if (!best || rr.top < best.top) best = { num: Number(match[1]), top: rr.top }
     }
     return best?.num ?? null
-  })
+  }, startingInView)
 }
 
 test.describe("Timeline anchor restore", () => {
@@ -140,7 +141,9 @@ test.describe("Timeline anchor restore", () => {
       .toBeLessThanOrEqual(1)
     expect(await distanceFromBottom(page), "should stay detached from the tail after the restore").toBeGreaterThan(400)
 
-    const rowBoxA = await messageLocator(page, prefix, anchorNum!).boundingBox()
+    const heldNum = await topVisibleMessageNum(page, { startingInView: true })
+    expect(heldNum, "should have a message row starting inside the restored viewport").not.toBeNull()
+    const rowBoxA = await messageLocator(page, prefix, heldNum!).boundingBox()
     expect(rowBoxA).not.toBeNull()
     const samples = await page.evaluate(
       () =>
@@ -164,28 +167,37 @@ test.describe("Timeline anchor restore", () => {
       Math.abs(((await topVisibleMessageNum(page)) ?? -999) - anchorNum!),
       `metrics during hold: ${JSON.stringify(samples)}`
     ).toBeLessThanOrEqual(1)
-    const rowBoxB = await messageLocator(page, prefix, anchorNum!).boundingBox()
+    const rowBoxB = await messageLocator(page, prefix, heldNum!).boundingBox()
     expect(rowBoxB).not.toBeNull()
     expect(Math.abs(rowBoxB!.y - rowBoxA!.y), `metrics during hold: ${JSON.stringify(samples)}`).toBeLessThanOrEqual(3)
 
-    const readerRowTop = await page.evaluate(() => {
+    const readerRow = await page.evaluate(() => {
       const el = document.querySelector("[data-suppress-pull-refresh]") as HTMLElement
       el.scrollTop += 150
-      return new Promise<number>((resolve) =>
+      return new Promise<{ num: number; top: number } | null>((resolve) =>
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
+            const sr = el.getBoundingClientRect()
             const rows = el.querySelectorAll<HTMLElement>(".message-item")
+            let reader: { num: number; top: number } | null = null
+            for (const row of rows) {
+              const top = row.getBoundingClientRect().top
+              const match = row.innerText.match(/msg-(\d+)/)
+              if (!match || top < sr.top - 1 || top >= sr.bottom) continue
+              if (!reader || top < reader.top) reader = { num: Number(match[1]), top }
+            }
             rows[rows.length - 1].style.paddingBottom = "120px"
-            resolve(el.scrollTop)
+            resolve(reader)
           })
         )
       )
     })
+    expect(readerRow, "should have a message row starting inside the scrolled viewport").not.toBeNull()
     await page.waitForTimeout(400)
+    const readerBox = await messageLocator(page, prefix, readerRow!.num).boundingBox()
+    expect(readerBox).not.toBeNull()
     expect(
-      Math.abs(
-        (await page.evaluate(() => document.querySelector("[data-suppress-pull-refresh]")!.scrollTop)) - readerRowTop
-      ),
+      Math.abs(readerBox!.y - readerRow!.top),
       "a content resize should leave the reader where they scrolled"
     ).toBeLessThanOrEqual(3)
   })
