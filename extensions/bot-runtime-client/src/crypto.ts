@@ -134,7 +134,6 @@ export interface SealMessageResult {
   ciphertext: Uint8Array<ArrayBuffer>
 }
 
-/** AEAD-seal a message payload under the stream's SSK for `keyGeneration`. */
 export async function sealMessage(input: SealMessageInput): Promise<SealMessageResult> {
   if (input.key.length !== SSK_LENGTH) {
     throw new Error(`sealMessage: SSK must be ${SSK_LENGTH} bytes, got ${input.key.length}`)
@@ -219,13 +218,7 @@ export interface WrapStreamKeyInput {
   aad: Uint8Array
 }
 
-/**
- * HPKE-wrap an SSK to a recipient — used when a harness PROVISIONS a fresh
- * stream key for its own E2E scratchpad (wrapping to the owner's UIK and its
- * own BIK). Wire-identical to `@threahq/crypto`'s `wrapStreamKey`; the parity
- * test asserts a vendored wrap opens with the vendored unwrap under the same
- * AAD binding.
- */
+/** Wire-identical to `@threahq/crypto`'s `wrapStreamKey`. */
 export async function wrapStreamKey(input: WrapStreamKeyInput): Promise<{ enc: Uint8Array; ct: Uint8Array }> {
   assertBoundAad("wrapStreamKey", input.aad)
   if (input.key.length !== SSK_LENGTH) {
@@ -256,11 +249,7 @@ export async function unwrapStreamKey(input: UnwrapStreamKeyInput): Promise<Uint
   return key
 }
 
-/**
- * Canonical AAD for an SSK wrap. Binds a wrap to its `(streamId, keyGeneration,
- * recipientKeyId)` slot so a malicious server can't relocate a wrap row. Keep
- * stable — changing the layout breaks unwrapping of every existing wrap.
- */
+/** Binds a wrap to its `(streamId, keyGeneration, recipientKeyId)` slot. Wire format: changing it breaks every existing wrap. */
 export function buildWrapAad(parts: {
   streamId: string
   keyGeneration: number
@@ -284,11 +273,7 @@ export function buildWrapAad(parts: {
   )
 }
 
-/**
- * Canonical AAD for an SSK-sealed message (and trace step — the `step_…` id
- * rides the `messageId` slot). Binds the ciphertext to `streamId|messageId|senderId`
- * so the server can't shuffle it onto another row. Keep stable.
- */
+/** Binds a sealed message, or trace step (`step_…` id as `messageId`), to `streamId|messageId|senderId`. Wire format. */
 export function buildMessageAad(parts: {
   streamId: string
   messageId: string
@@ -303,12 +288,7 @@ export function buildMessageAad(parts: {
   )
 }
 
-/**
- * Canonical AAD for a sealed decision card and for the note a member attaches
- * to their answer. Mirrors `buildDecisionAad` / `buildDecisionNoteAad` in
- * `@threahq/crypto`; the label keeps the two apart, and both apart from a
- * sealed message body. Keep stable.
- */
+/** AAD for a sealed decision card or its answer note; mirrors `buildDecisionAad` / `buildDecisionNoteAad` in `@threahq/crypto`. Wire format. */
 export function buildDecisionAad(parts: {
   streamId: string
   decisionId: string
@@ -349,12 +329,7 @@ export interface EncryptedAttachment {
   iv: string
 }
 
-/**
- * Encrypt a file's bytes under a fresh single-use key for upload to an E2E
- * stream. Returns the ciphertext plus the key/iv the message payload must carry
- * so a recipient can decrypt it later. Reuses the message seal primitive
- * (AES-256-GCM) rather than a parallel raw-bytes path (INV-35).
- */
+/** Encrypts under a fresh single-use key; the returned key/iv must ride in the message's `attachmentRefs`. */
 export async function encryptAttachmentBytes(plaintext: Uint8Array): Promise<EncryptedAttachment> {
   const key = generateStreamKey()
   const { envelope, ciphertext } = await sealMessage({
@@ -366,12 +341,7 @@ export async function encryptAttachmentBytes(plaintext: Uint8Array): Promise<Enc
   return { ciphertext, key: bytesToBase64(key), iv: envelope.iv }
 }
 
-/**
- * Decrypt the opaque S3 ciphertext of an E2E attachment back to its bytes, using
- * the `key`/`iv` carried in the message's `attachmentRef`. Reconstructs the
- * single-key envelope (gen 0, the domain-separation AAD) and opens it. Throws if
- * the key/iv don't match or the bytes were tampered (AES-GCM tag check).
- */
+/** Throws if the `attachmentRef`'s `key`/`iv` don't match or the bytes were tampered. */
 export async function decryptAttachmentBytes(input: {
   ciphertext: Uint8Array
   key: string
@@ -478,11 +448,7 @@ function isDocLike(value: unknown): boolean {
   return v.type === "doc" && Array.isArray(v.content)
 }
 
-/**
- * Inverse of `serializeSealedPayload`. A decrypted string is either the bare
- * markdown body or the versioned wrapper; anything that doesn't parse as our
- * wrapper is treated as raw markdown so older messages keep opening unchanged.
- */
+/** Inverse of `serializeSealedPayload`; anything that doesn't parse as the versioned wrapper is bare markdown. */
 export function parseSealedPayload(raw: string): ParsedSealedPayload {
   if (raw.startsWith("{")) {
     try {

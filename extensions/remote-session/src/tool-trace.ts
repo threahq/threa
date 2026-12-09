@@ -11,10 +11,7 @@ export interface ToolTraceSection {
   lang: string | null
 }
 
-/**
- * Serialize a structured tool trace under the step content limit, trimming the
- * largest section first (the same algorithm as pi-remote and claude-code-remote).
- */
+/** Fits the step content limit by trimming the largest section first. */
 export function toolTraceContent(params: { headline: string; sections: ToolTraceSection[] }): string {
   const headline =
     params.headline.length <= HEADLINE_MAX_CHARS ? params.headline : `${params.headline.slice(0, HEADLINE_MAX_CHARS)}…`

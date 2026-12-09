@@ -3,7 +3,7 @@ import type { ThreaConfig } from "../config"
 import type { KeyStoreChoice } from "../e2e-keys"
 import { stringFlag, UsageError, type ParseOptions } from "../output"
 
-/** Where the identity key is kept, shared by every command that needs it. */
+/** The flags choosing where the identity key is kept. */
 export const KEY_STORE_OPTIONS: ParseOptions = {
   "key-store": { type: "string" },
   "key-dir": { type: "string" },

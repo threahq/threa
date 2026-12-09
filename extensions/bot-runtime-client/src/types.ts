@@ -1,12 +1,7 @@
 import type { StreamEnvelope } from "./crypto"
 import type { InvocationControlScheduler } from "./invocation-control"
 
-/**
- * The ack the `/bot` write events return. `ok: true` means the server persisted
- * the write; `ok: false` carries a `code` (`NOT_FOUND`, `FORBIDDEN`,
- * `INVALID_PAYLOAD`, `INTERNAL_ERROR`, …) the client uses to tell a terminal
- * failure from one worth an HTTP retry.
- */
+/** `ok: true` means persisted; `ok: false` carries a `code` (`NOT_FOUND`, `FORBIDDEN`, `INVALID_PAYLOAD`, `INTERNAL_ERROR`, …). */
 export interface BotWriteAck {
   ok: boolean
   data?: Record<string, unknown>
@@ -18,11 +13,7 @@ export interface BotWriteAck {
 export interface StepFrame {
   stepType: string
   content: string
-  /**
-   * Idempotency key. The transport mints one per frame if absent and sends the
-   * same value over WS and the HTTP fallback, so a step can never be persisted
-   * twice under the same key (the server dedups on it).
-   */
+  /** Idempotency key; minted per frame if absent and reused by the HTTP fallback. */
   clientStepId?: string
   /**
    * `started` opens a tool row before the tool finishes (tool_call/tool_error
@@ -50,17 +41,9 @@ export interface BotRuntimeHello {
   }
   /** ISO cursor echoed from the previous hello ack so the bootstrap only replays unseen events. */
   sinceCursor?: string
-  /**
-   * This install's end-to-end keyring (see `E2eKeyring`). The server stores the
-   * advertised set as the instance's complete keyring, so it must ride every
-   * hello AND presence write: omitting it on a heartbeat leaves the stored set
-   * alone, and sending `[]` unregisters every key.
-   */
+  /** Stored as the instance's complete keyring: omitting it leaves the stored set alone, `[]` unregisters every key. */
   e2eKeys?: { keyId: string; publicKey: string; streamId?: string }[]
-  /**
-   * The keyring's default key, for a server from before the registry. Both name
-   * the same key, so a mixed-version rollout addresses one key either way.
-   */
+  /** The keyring's default key, for servers from before the keyring registry. */
   publicKey?: string
   publicKeyId?: string
 }
@@ -82,11 +65,7 @@ export interface BotE2eRevokePayload {
 /** The bootstrap snapshot the server returns in the `bot:hello` ack. */
 export interface BotHelloBootstrap {
   serverGeneratedAt?: string
-  /**
-   * This bot's own id, as the server authenticated it. A sealed decision card's
-   * AAD names its requester, so a runtime cannot seal one until it knows which
-   * bot it is. Absent against a server from before that field shipped.
-   */
+  /** Needed to seal a decision card, whose AAD names its requester. Absent on older servers. */
   botId?: string
   availableInvocations: unknown[]
   ownedClaims: unknown[]
@@ -94,8 +73,7 @@ export interface BotHelloBootstrap {
   e2eGrantedStreamIds: string[]
 }
 
-/** Wakeup/hint callbacks the transport fires from server→client socket events. */
-/** Slim nudge emitted to the workspace runtime room when a delegation is created (roadmap 5.4). */
+/** Emitted to the workspace runtime room when a delegation is created. */
 export interface DelegationAvailableNudge {
   workspaceId: string
   streamId: string
@@ -103,11 +81,7 @@ export interface DelegationAvailableNudge {
   title?: string
 }
 
-/**
- * The decision outcome pushed to the requesting runtime's session room
- * (`decision:resolved` / `decision:cancelled`). Mirrors the server's
- * `botDecisionPayloadSchema`; `extensions/*` do not depend on `@threahq/types`.
- */
+/** Pushed to the requester's session room as `decision:resolved` / `decision:cancelled`. */
 export interface BotDecisionPayload {
   workspaceId: string
   botId: string
@@ -234,12 +208,7 @@ export interface BotRuntimeTransportOptions {
   controlMinRenewDelayMs?: number
   /** Optional observed-claim timer scheduler for deterministic hosts/tests. */
   controlScheduler?: InvocationControlScheduler
-  /**
-   * How long a socket may sit disconnected before `connect()` tears it down and
-   * redials from a fresh ws hint. Default 3 min. Socket.IO's own retry loop
-   * handles brief drops; this backstop catches the wedged states it can't — a
-   * stale ws hint after the backend moved, or a client stuck post-kick.
-   */
+  /** How long a socket may stay disconnected before `connect()` tears it down and redials from a fresh ws hint. Default 3 min. */
   staleSocketRedialMs?: number
   log?: (message: string) => void
 }

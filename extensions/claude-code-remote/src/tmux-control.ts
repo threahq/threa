@@ -99,7 +99,7 @@ export function captureTmuxPaneSnapshot(run: LocalCommandRunner = runLocalComman
   }
 }
 
-/** True only when we're inside tmux AND know which pane to drive. Gates whether the channel advertises session control at all (fail-safe: no control → no commands offered). */
+/** True only inside tmux with a known pane to drive; gates whether session control is advertised at all. */
 export function tmuxAvailable(): boolean {
   return Boolean(process.env.TMUX && paneTarget())
 }
@@ -120,17 +120,8 @@ export function interrupt(): boolean {
 }
 
 /**
- * Type literal text, then submit with Enter.
- *
- * Clears the input line first (Ctrl-U): an Esc-interrupt restores the interrupted
- * message back into Claude Code's input box, so a stale line would concatenate
- * with the command and get submitted as a plain prompt (the command silently
- * doesn't run).
- *
- * `-l` sends the text verbatim so `/`, spaces, and punctuation aren't parsed as
- * tmux key names. A short settle between the text and Enter lets the slash-command
- * autocomplete resolve, so `/model sonnet` submits instead of the menu eating the
- * Enter.
+ * Clears the input line, types the text verbatim, then presses Enter after a settle that lets slash-command
+ * autocomplete resolve.
  */
 export async function submitLine(
   text: string,
@@ -156,12 +147,7 @@ export interface ModelChangeResult {
   unknownAlias?: boolean
 }
 
-/**
- * Submit `/model <alias>` and, when the switch-confirmation dialog appears,
- * answer it — we initiated the switch, so the highlighted "Yes, switch" is the
- * caller's intent. No dialog within the poll window means the switch applied
- * directly; nothing is pressed blind.
- */
+/** Submit `/model <alias>` and confirm the switch dialog if it appears within the poll window; nothing is pressed blind. */
 export async function submitModelChange(
   alias: string,
   opts: { settleMs?: number; pollMs?: number; run?: LocalCommandRunner } = {}
@@ -221,19 +207,10 @@ function composerShowsPaste(screen: string, text: string): boolean {
 }
 
 /**
- * Fold text into the RUNNING turn without interrupting it — Claude Code's
- * native steering: a message submitted while it works is injected into the
- * current turn. Pasted as one bracketed block (load-buffer + paste-buffer -p)
- * rather than typed with `-l`, so newlines in the text don't submit
- * mid-message and a leading `/` can't open the slash menu. Clears the input
- * line first (Ctrl-U) so residue doesn't concatenate into the steer.
- *
- * Returns false instead of typing when the pane shows a modal or cannot be
- * read: the paste and its Enter would answer the modal. Enter is pressed only
- * once the composer shows the paste, since a modal can open during the settle.
- * A refusal after the paste clears the composer unless a modal is showing.
- * `refused` is asked again before Enter: a turn that ends during the settle
- * leaves an idle prompt, where Enter starts a new turn instead of steering.
+ * Fold text into the running turn without interrupting it, pasted as one block so newlines don't submit and a
+ * leading `/` can't open the slash menu. Returns false without typing when the pane shows a modal or cannot be
+ * read, and before Enter when the composer lacks the paste or `refused` returns true; a refusal then clears the
+ * composer unless a modal is showing.
  */
 export async function steerText(
   text: string,

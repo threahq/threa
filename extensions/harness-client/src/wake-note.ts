@@ -3,16 +3,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { isSafeSessionFileName } from "./harness-links"
 
-/**
- * What harnessd leaves behind when it wakes a session it had suspended for
- * idling, keyed by runtime session id.
- *
- * The handoff has to be a file because the two halves never share a process:
- * harnessd decides the wake, and only the channel extension the revival starts
- * can put it in front of the model — and only it holds the invocation claim an
- * agent-trace step needs. The note is written at wake, not at suspend, so a
- * note that exists always names a resume that is about to happen.
- */
+/** Left by harnessd when it wakes a session it suspended for idling, for the revived session to read at boot. */
 export interface SessionWakeNote {
   runtimeSessionId: string
   /** ISO instant harnessd wound the session down. */
@@ -21,10 +12,7 @@ export interface SessionWakeNote {
   wokeAt: string
 }
 
-/**
- * A note nobody consumed must not brief a session hours later: the revival it
- * belonged to failed, and whatever is running now started for its own reasons.
- */
+/** An older note belonged to a failed revival and is ignored. */
 export const WAKE_NOTE_TTL_MS = 60 * 60_000
 
 export function wakeNotesDir(): string {
@@ -46,15 +34,7 @@ export function writeSessionWakeNote(note: SessionWakeNote): void {
   } catch {}
 }
 
-/**
- * Read and remove the note for this session, if it is still fresh. Removing it
- * as part of reading is what keeps one suspension to one brief — a second
- * reader (a restart, a second boot) finds nothing.
- *
- * Every session calls this at boot, suspended or not, so it must not throw:
- * a filesystem that refuses the read or the removal costs the brief, never
- * the session that was about to start.
- */
+/** Reads and removes the note if still fresh, so a second reader finds nothing. Never throws. */
 export function takeSessionWakeNote(runtimeSessionId: string, nowMs = Date.now()): SessionWakeNote | undefined {
   let parsed: Partial<SessionWakeNote>
   try {

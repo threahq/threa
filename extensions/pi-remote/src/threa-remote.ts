@@ -3564,12 +3564,7 @@ interface HarnessHandoffDeps {
   heartbeat?: typeof heartbeat
 }
 
-/**
- * A handoff latches the session busy until the harness restarts it. `done` may
- * instead refuse (the reaper's vetoes) and leave this pane alive, so the latch
- * needs a deadline or the pane never accepts another claim. The Claude session
- * carries the same 30 s fallback.
- */
+/** Deadline on a handoff's busy latch: `done` may refuse (reaper vetoes) and leave the pane alive, which would otherwise never accept another claim. */
 export const HARNESS_HANDOFF_FALLBACK_MS = 30_000
 
 function restoredPresence(ctx: ExtensionContext): "available" | "busy" | "offline" {

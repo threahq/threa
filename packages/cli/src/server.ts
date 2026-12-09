@@ -56,7 +56,6 @@ const INSTRUCTIONS =
   "so rather than returning the placeholder the server stores."
 
 export interface ThreaMcpServerDeps {
-  /** Injectable so tests point the persistent claim-token store at a temp file. */
   tokenStore?: TokenStore
 }
 

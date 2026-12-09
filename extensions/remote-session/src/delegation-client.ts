@@ -24,7 +24,6 @@ export interface InspectedDelegation extends DelegationSummary {
   claimExpiresAt?: string
 }
 
-/** The claim response: the executor's full working set plus the one-time token. */
 export interface ClaimedDelegation extends InspectedDelegation {
   /** Cleartext, returned exactly once — send it back as X-Threa-Callback-Token. */
   claimToken: string
@@ -39,12 +38,8 @@ export interface DelegationClientOptions {
 }
 
 /**
- * HTTP client for the delegation lifecycle (roadmap 5.3/5.4) — a deliberate
- * sibling of `ThreaClient`, not an extension of it: the bot-runtime surface is
- * bot-key-only with body-carried claim tokens, while delegations accept either
- * key kind and authenticate transitions with the `X-Threa-Callback-Token`
- * header. Keeping the clients separate keeps the two credential/transport
- * models from cross-contaminating (the recorded 5.3 ruling).
+ * Delegation lifecycle client, deliberately separate from `ThreaClient`: it accepts
+ * either key kind and authenticates transitions with the `X-Threa-Callback-Token` header.
  */
 export class DelegationClient {
   constructor(private readonly opts: DelegationClientOptions) {}
@@ -99,7 +94,7 @@ export class DelegationClient {
     return data
   }
 
-  /** Inspect a delegation without claiming it. The response never contains claim credentials. */
+  /** Does not claim; the response never contains claim credentials. */
   async get(id: string): Promise<InspectedDelegation> {
     return this.request(this.path(`/${encodeURIComponent(id)}`))
   }
@@ -111,10 +106,9 @@ export class DelegationClient {
   }
 
   /**
-   * CAS-claim one delegation. Persist `idempotencyKey` BEFORE calling: a retry
-   * bearing the live claim's key re-keys it (fresh token + lease) instead of
-   * 409ing — the crash-between-response-and-persist recovery path.
-   * Throws `ThreaApiError` 409 (`DELEGATION_NOT_OPEN`) on a lost race.
+   * Persist `idempotencyKey` BEFORE calling: a retry bearing the live claim's key
+   * re-keys it (fresh token and lease) instead of 409ing.
+   * @throws `ThreaApiError` 409 (`DELEGATION_NOT_OPEN`) when another claimant won.
    */
   async claim(id: string, body: { claimedByLabel: string; idempotencyKey?: string }): Promise<ClaimedDelegation> {
     return this.request<ClaimedDelegation>(this.path(`/${id}/claim`), {
@@ -123,7 +117,6 @@ export class DelegationClient {
     })
   }
 
-  /** Release a live claim back to the open queue. */
   async release(id: string, claimToken: string): Promise<DelegationSummary> {
     return this.request(this.path(`/${encodeURIComponent(id)}/release`), {
       method: "POST",
@@ -147,9 +140,8 @@ export class DelegationClient {
   }
 
   /**
-   * Terminal success. `resultMarkdown` posts into the delegation card's thread
-   * as the key's identity in the same transaction as the flip; retries with the
-   * same token are idempotent (the committed outcome comes back, nothing double-posts).
+   * `resultMarkdown` posts into the card's thread as the key's identity, atomically with
+   * the flip; same-token retries return the committed outcome without double-posting.
    */
   async complete(
     id: string,
@@ -173,11 +165,9 @@ export class DelegationClient {
   }
 
   /**
-   * Ask a stream member to grant this bot access to the delegation's stream
-   * (F3). Called when a claim 404s for lack of a channel grant — files a card a
-   * member approves or denies. No claim token: the bot has no claim yet. Returns
-   * `{ status: "already_granted" }` (no `requestId`) when the bot already had
-   * access, else `{ requestId, status: "open" }`; idempotent per (bot, stream).
+   * Files a card asking a stream member to grant this bot the delegation's stream, for
+   * a claim that 404'd without a channel grant. Idempotent per (bot, stream); returns
+   * `{ status: "already_granted" }` without `requestId` when access already exists.
    */
   async requestAccess(
     delegationId: string,

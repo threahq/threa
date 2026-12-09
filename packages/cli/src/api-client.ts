@@ -57,9 +57,9 @@ export interface ThreaApiClientOptions {
   apiKey: string
   /** Defaults to the Threa API. */
   product?: ApiProduct
-  /** Injectable for tests so 429 backoff does not actually wait. Defaults to a real timer. */
+  /** Waits out 429 backoff. Defaults to a real timer. */
   sleep?: (ms: number) => Promise<void>
-  /** Injectable for tests. Defaults to 30s. */
+  /** Defaults to 30s. */
   timeoutMs?: number
 }
 

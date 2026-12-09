@@ -6,7 +6,7 @@ export interface StepRecorder {
   recordSteps(invocationId: string, frames: StepFrame[], statusText?: string): Promise<unknown>
 }
 
-/** Buffers one turn's trace frames so a chatty run does not post one steps call per event; posts stay in order. */
+/** Coalesces one turn's trace frames into fewer steps posts, which stay in order. */
 export class StepBatcher {
   private frames: StepFrame[] = []
   /** The chip of the latest frame added; a batch carries the one current when it posts. */

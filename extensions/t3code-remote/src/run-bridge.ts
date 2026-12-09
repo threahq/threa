@@ -761,10 +761,8 @@ export class T3TurnRunner {
   }
 
   /**
-   * The thread's runs no turn or relay accounts for, oldest first, and its latest run. The first look at a thread
-   * accounts for every run through the last one delivered, so a run that ended while the connector was down still
-   * posts its final message. Without that record it accounts for every run that already ended, and posts only a run
-   * still going.
+   * Runs no turn or relay accounts for, oldest first. A first look accounts for runs through the delivered mark, so a
+   * run that ended while the connector was down still posts; with no mark, only a run still going posts.
    */
   private async unaccountedRuns(threadId: string): Promise<{ runs: string[]; latest: string | null }> {
     const { items, thread, recentRuns } = await this.readActivity(threadId, this.cursors.get(threadId), 1)
@@ -1159,10 +1157,7 @@ export class T3TurnRunner {
     return { threadId, runId: sent.runId }
   }
 
-  /**
-   * Uploads the images on the messages being sent, which T3 takes natively; context
-   * messages' images were sent with their own turn. The manifest still lists every file by path.
-   */
+  /** Only the sent messages' images; context messages' images went with their own turn. The manifest still lists every file by path. */
   private async uploadImages(attachments: DownloadedAttachment[]): Promise<ImageAttachment[]> {
     const uploaded: ImageAttachment[] = []
     const seen = new Set<string>()

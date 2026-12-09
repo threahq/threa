@@ -2,21 +2,19 @@ import { parseArgs } from "node:util"
 
 export interface RunArgs {
   kind: "run"
-  /** The agent command and its arguments; each turn is piped to its stdin. */
+  /** Each turn's text is piped to this command's stdin. */
   command: string[]
   /** `scratchpad` links a scratchpad the command answers in; `mention` answers @mentions anywhere. */
   mode: "scratchpad" | "mention"
   /** Display-name prefix for the linked scratchpad. */
   name?: string
   /**
-   * Names this session, so several can run in the same directory: identity
-   * derives from host + directory + session, and re-running with the same
-   * name resumes the same scratchpad. Unset = the directory is the session.
+   * Identity derives from host + directory + session, so several sessions can share a directory and re-running
+   * with the same name resumes the same scratchpad. Unset = the directory is the session.
    */
   session?: string
   /** JSON config file merged under the environment. */
   config?: string
-  /** Kill a turn's command after this long. */
   timeoutMs?: number
 }
 

@@ -14,10 +14,8 @@ export const DEFAULT_HERMES_API_URL = "http://127.0.0.1:8642"
 const PROFILE_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 /**
- * Everything one connector install owns. A name selects a Hermes profile, and
- * every path this connector touches is named after it, so several agents run
- * side by side on one box without sharing a unit, a config, a work dir or a
- * scratchpad link. No name is the default profile at `~/.hermes`.
+ * Every path is named after the install's profile, so several installs share a box without sharing a unit,
+ * config, work dir or scratchpad link. No name is the default profile at `~/.hermes`.
  */
 export interface HermesInstall {
   profile?: string
@@ -34,11 +32,7 @@ export interface HermesInstall {
   /** Where the gateway serves this profile, unless the operator names another. */
   hermesApiUrl: string
   identity: ConnectorIdentity
-  /**
-   * Unset for the default install: it keeps reading the pre-keyring
-   * `~/.threa/bik-hermes.json` it has always used. A named profile is new, so
-   * it gets its own file rather than adopting another agent's key.
-   */
+  /** Unset for the default install, which keeps its pre-keyring `~/.threa/bik-hermes.json`; a named profile gets its own file. */
   bikPath?: string
 }
 

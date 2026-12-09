@@ -23,17 +23,13 @@ export interface DownloadedAttachment extends SelectedAttachment {
   localPath: string
 }
 
-/** What a turn's attachment scan produced: files on disk, and files too large to fetch automatically. */
+/** `oversized` attachments exceed the single-request limit and were not fetched. */
 export interface InboundAttachments {
   downloaded: DownloadedAttachment[]
   oversized: SelectedAttachment[]
 }
 
-/**
- * Pick the attachments worth downloading: those on the source message (the
- * request) plus any on the history messages Claude is being shown. De-duplicated
- * by attachment id, source first so the manifest leads with the current request.
- */
+/** Attachments on the source and context messages, de-duplicated by id with the source message's first. */
 export function selectInboundAttachments(
   messages: StreamMessageSummary[],
   sourceMessageId: string,
@@ -98,12 +94,7 @@ export async function fetchAttachmentBytes(
   return bytes
 }
 
-/**
- * Discover the attachments on the messages Claude is being shown, download them
- * into `<cwd>/.threa-attachments/<invocationId>/<attachmentId>/`, and return
- * what landed. A per-attachment failure is logged and skipped rather than
- * aborting the turn.
- */
+/** A per-attachment failure is logged and skipped unless `strict` is set. */
 export async function downloadInboundAttachments(
   client: Pick<ThreaClient, "listStreamMessages" | "getAttachmentDownloadUrl">,
   params: {
@@ -148,18 +139,12 @@ export async function downloadInboundAttachments(
   return { downloaded, oversized }
 }
 
-/** One inbound sealed attachment to fetch: the ref plus whether it rode the trigger message. */
 export interface SealedInboundRef {
   ref: AttachmentRef
   isSource: boolean
 }
 
-/**
- * Dedupe the refs opened from a sealed claim (trigger payload + history
- * payloads) by attachment id, trigger first — the sealed sibling of
- * `selectInboundAttachments`, working from decrypted refs instead of the
- * plaintext message list (which only holds placeholders on an E2E stream).
- */
+/** The sealed counterpart of `selectInboundAttachments`: de-duplicates decrypted refs by attachment id, prompt refs first. */
 export function selectSealedInboundRefs(
   promptRefs: readonly AttachmentRef[],
   historyRefs: readonly AttachmentRef[]
@@ -180,11 +165,9 @@ export function selectSealedInboundRefs(
 }
 
 /**
- * Download + decrypt a sealed turn's inbound attachments into
- * `<cwd>/.threa-attachments/<invocationId>/<attachmentId>/`. The S3 object is opaque
- * ciphertext; the ref's key/iv (opened from the sealed message payload) decrypt
- * it locally, and the file lands under its REAL name — decrypted bytes never
- * transit the server. A per-attachment failure is logged and skipped.
+ * Decrypts locally with each ref's key/iv, so plaintext never transits the server, and
+ * writes the file under its real name. A per-attachment failure is logged and skipped
+ * unless `strict` is set.
  */
 export async function downloadSealedInboundAttachments(
   client: Pick<ThreaClient, "getAttachmentDownloadUrl">,

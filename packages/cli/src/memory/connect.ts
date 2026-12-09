@@ -5,7 +5,6 @@ import { stringFlag, UsageError } from "../output"
 import type { MemoryCommand } from "./commands"
 import { memoryEnvOverrides, readSavedMemoryConfig, writeMemoryConfig, type MemoryConfig } from "./config"
 
-/** The outside world `memory connect` touches, injectable so tests run against a fake service with no real time. */
 export interface MemoryIo {
   fetch: (url: string, init: RequestInit) => Promise<Response>
   sleep: (ms: number) => Promise<void>

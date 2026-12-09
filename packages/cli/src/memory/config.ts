@@ -30,10 +30,7 @@ export function memoryConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   return env.MEMORY_CONFIG || join(env.HOME ?? homedir(), ".threa", "memory.json")
 }
 
-/**
- * Writes the config file, replacing any existing one: a new directory 0700, the file 0600, through a temp file and a
- * rename so a reader never sees a partial file. Returns the path written.
- */
+/** Atomically replaces the config file (directory 0700, file 0600) and returns its path. */
 export function writeMemoryConfig(config: MemoryConfig, env: NodeJS.ProcessEnv = process.env): string {
   const path = memoryConfigPath(env)
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })

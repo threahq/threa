@@ -34,7 +34,7 @@ export interface T3SessionControlOptions {
 }
 
 export interface T3SessionControl extends SessionControlActuator {
-  /** Load the model picker's options; rejects when they could not be loaded. */
+  /** Rejects when the picker's options could not be loaded. */
   loadOptions(): Promise<void>
 }
 

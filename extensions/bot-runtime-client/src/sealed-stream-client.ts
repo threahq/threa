@@ -23,11 +23,7 @@ export interface SealedKeyIdentity {
   privateKey: WebCryptoKey
 }
 
-/**
- * Where the client's private keys come from. A bot passes its runtime keyring;
- * an interactive client passes whatever it unlocked. Called per stream because
- * the per-stream key policy mints one key per sealed stream.
- */
+/** Called per stream, since each sealed stream has its own key. */
 export interface SealedKeySource {
   keysForStream(streamId: string): Promise<SealedKeyIdentity[]>
 }
@@ -50,13 +46,7 @@ export function keyringKeySource(keyring: E2eKeyring): SealedKeySource {
   }
 }
 
-/**
- * One message from a sealed stream. `contentMarkdown` is the opened body;
- * it is `null` exactly when this client could not open the row, and
- * `unreadableReason` then says why — a row sealed under the pre-stream-key
- * scheme, or a generation no key here is wrapped to. Neither is fatal for the
- * rest of the page, so the row is reported rather than thrown.
- */
+/** `contentMarkdown` is `null` exactly when this client could not open the row; `unreadableReason` then says why. */
 export interface SealedStreamMessage {
   id: string
   sequence: string
@@ -80,10 +70,7 @@ export interface SealedStreamClientOptions {
   apiKey: string
   workspaceId: string
   keys: SealedKeySource
-  /**
-   * The actor id bound into outgoing message AAD. Resolved from
-   * `GET /me` when omitted, which is what a caller holding only a key knows.
-   */
+  /** The actor id bound into outgoing message AAD; resolved from `GET /me` when omitted. */
   senderId?: string
   fetch?: typeof globalThis.fetch
 }
@@ -171,11 +158,7 @@ export class SealedStreamClient {
     return { messages, hasMore: page.hasMore }
   }
 
-  /**
-   * Seal `contentMarkdown` under the stream key and post it. The returned
-   * `messageId` is the server's row id; `clientMessageId` is the id this client
-   * minted, bound into the body's AAD and reusable to retry the send.
-   */
+  /** `clientMessageId` is bound into the body's AAD and can be reused to retry the send. */
   async sendMessage(
     streamId: string,
     contentMarkdown: string,
@@ -200,14 +183,8 @@ export class SealedStreamClient {
   }
 
   /**
-   * Open one sealed body for a caller that fetched the row itself — a client
-   * reading the plaintext list route, where sealed rows arrive beside an opaque
-   * placeholder. `streamId` may be the thread the row lives in; its root's key
-   * is what opens it.
-   *
-   * A body this client cannot open comes back with a null `contentMarkdown` and
-   * a reason rather than throwing, so one unreadable generation never costs the
-   * caller the rest of the page.
+   * For a row the caller fetched itself. `streamId` may be a thread; its root's key opens it. An unopenable body
+   * returns a null `contentMarkdown` and a reason rather than throwing.
    */
   async openSealedBody(streamId: string, sealed: SealedMessageBody): Promise<OpenedSealedBody> {
     const root = await this.resolveRoot(streamId)
@@ -250,11 +227,7 @@ export class SealedStreamClient {
     return { ...base, ...(await this.openBody(root, wire.sealed)) }
   }
 
-  /**
-   * The stream key for one generation. Wraps are fetched once per stream and
-   * every generation they cover is unwrapped in that pass, so a page spanning a
-   * rotation costs one round trip.
-   */
+  /** Wraps are fetched once per stream, unwrapping every generation they cover. */
   private async streamKey(root: string, keyGeneration: number): Promise<Uint8Array> {
     const cached = this.ssks.get(`${root}:${keyGeneration}`)
     if (cached) return cached

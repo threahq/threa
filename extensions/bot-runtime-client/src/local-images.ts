@@ -86,11 +86,7 @@ export function findLocalFileLinks(markdown: string): LocalFileLink[] {
   return links
 }
 
-/**
- * An inline `attachment:` link for an uploaded file, labelled by its alt text
- * or else its filename, with the `threa-attachment:` title Threa reads the
- * chip's filename and type from.
- */
+/** Labelled by the alt text or else the filename; the `threa-attachment:` title carries the chip's filename and type. */
 export function fileAttachmentLink(
   attachment: { id: string; filename: string; mimeType: string; sizeBytes: number },
   link: Pick<LocalFileLink, "alt">
@@ -115,10 +111,7 @@ function replaceLinks(markdown: string, links: LocalFileLink[], replace: (link: 
   return out + markdown.slice(cursor)
 }
 
-/**
- * Trace text shows that an image was embedded, never where it lives on disk. Matches the scan, not the parse, so
- * images in code, HTML blocks and footnotes are hidden too; over-redacting a trace costs nothing.
- */
+/** Hides local paths from trace text; deliberately over-redacts, including images in code, HTML blocks and footnotes. */
 export function redactLocalFileLinks(markdown: string): string {
   return markdown.replace(LINK_RE, (link, _alt, target: string) => {
     const isImage = link.startsWith("!")
@@ -145,10 +138,8 @@ export async function uploadEach<T>(
 }
 
 /**
- * Upload every local file the markdown explicitly links or embeds, resolved against `cwd`, and replace each
- * `![alt](path)` with `render(uploaded, link)`. A path embedded twice uploads
- * once. A failed upload removes the image and reports `path: reason`, the
- * same shape as a failed `THREA_ATTACH:`.
+ * Paths resolve against `cwd`; each link becomes `render(uploaded, link)` and a repeated path uploads once.
+ * A failed upload removes the link and reports `path: reason` instead of throwing.
  */
 export async function uploadLocalFileLinks<T>(
   markdown: string,

@@ -32,10 +32,7 @@ function writeStoredConfig(path: string, config: StoredBotConfig): void {
   writeFileAtomic(path, `${JSON.stringify(config, null, 2)}\n`)
 }
 
-/**
- * The key travels in the token response, so the origin must be TLS (RFC 8628
- * §3.1) — except a loopback address, which is where a developer runs the app.
- */
+/** Throws unless the origin is TLS or loopback: the key travels in the token response (RFC 8628 §3.1). */
 export function assertSecureBaseUrl(raw: string): string {
   let url: URL
   try {
@@ -127,11 +124,7 @@ function isNetworkError(error: unknown): boolean {
   )
 }
 
-/**
- * The device half of the OAuth device authorization grant (RFC 8628): ask for
- * a code pair, show the user where to approve, poll the token endpoint until
- * the browser has minted a bot key, store it.
- */
+/** RFC 8628 device grant: request a code pair, show where to approve, poll until the browser mints a bot key, store it. */
 export async function runConnect(
   args: { baseUrl?: string; name?: string },
   deps: ConnectDeps

@@ -46,13 +46,9 @@ export interface PendingToolCall {
 
 export interface MapContext {
   mode: RedactionMode
-  /**
-   * tool_use id → pending call, so a result finalizes its call's row with the
-   * same headline and arguments. `null` marks a call whose result must be
-   * skipped (the channel's own send/reply tools).
-   */
+  /** tool_use id → pending call; `null` marks a call whose result is skipped (the channel's own send/reply tools). */
   toolCalls: Map<string, PendingToolCall | null>
-  /** The channel's own send/reply tool names — their payloads land in the stream as real messages, so trace rows would be noise. */
+  /** The channel's send/reply tool names, left out of the trace: their payloads already land as messages. */
   ownTools: ReadonlySet<string>
 }
 
@@ -296,12 +292,7 @@ function toolResultStep(part: Record<string, unknown>, ctx: MapContext, timestam
   return step
 }
 
-/**
- * Extract the error text from a synthetic API-error transcript line. Claude
- * Code records a dead model call (quota exhausted, overloaded, network) as an
- * assistant message flagged `isApiErrorMessage: true` whose text is the error
- * itself — the signal the quota carry-on machinery classifies.
- */
+/** The error text of a synthetic API-error line (an assistant message flagged `isApiErrorMessage: true`), else undefined. */
 export function extractApiErrorText(raw: string): string | undefined {
   if (raw.length === 0 || raw.length > MAX_LINE_CHARS) return undefined
   let parsed: unknown
@@ -321,10 +312,7 @@ export function extractApiErrorText(raw: string): string | undefined {
   return text || undefined
 }
 
-/**
- * Map one transcript JSONL line to trace steps. Unknown/irrelevant line types
- * (session metadata, snapshots, the echoed user prompt) map to nothing.
- */
+/** Unknown or irrelevant line types (session metadata, snapshots, the echoed user prompt) map to nothing. */
 export function mapTranscriptLine(raw: string, ctx: MapContext): MappedStep[] {
   if (raw.length === 0 || raw.length > MAX_LINE_CHARS) return []
   let parsed: unknown
@@ -389,16 +377,9 @@ export interface TranscriptTracerOptions {
   pollMs?: number
   bindTimeoutMs?: number
   maxFramesPerTurn?: number
-  /**
-   * Ship a batch of frames for the in-flight turn. Return false when the turn
-   * is no longer open — the tracer stops tailing for it.
-   */
+  /** Return false when the turn is no longer open; the tracer stops tailing it. */
   emit: (invocationId: string, frames: TraceFrame[], statusText?: string) => Promise<boolean>
-  /**
-   * A synthetic API-error line landed for the in-flight turn (see
-   * {@link extractApiErrorText}). Fired even when the frame budget is spent —
-   * quota detection must not die with trace truncation.
-   */
+  /** A synthetic API-error line landed for the in-flight turn; fired even after the frame budget is spent. */
   onApiError?: (invocationId: string, text: string) => void
   /** This server's MCP registration key; Claude Code names its tools `mcp__<key>__<tool>`. */
   channelServerKey?: string
@@ -406,16 +387,9 @@ export interface TranscriptTracerOptions {
 }
 
 /**
- * Tails the session transcript while a turn is in flight and ships mapped
- * steps through `emit`.
- *
- * Binding: a cwd's project dir can hold transcripts of several live sessions
- * (two Claude sessions in one directory is the known identity-collision case),
- * so newest-mtime is not trusted. Instead, every candidate is watched from the
- * turn-start offset, and the file that echoes the delivered turn's
- * invocation id — Claude Code writes the injected prompt into the transcript —
- * is bound for the tracer's lifetime. Until binding, nothing is emitted;
- * the bound file's buffered prefix is replayed so no step is lost.
+ * Tails the session transcript while a turn is in flight and ships mapped steps through `emit`. It binds,
+ * for its lifetime, to the transcript that echoes the turn's invocation id, since several sessions can share a
+ * project dir; nothing is emitted before binding, then the buffered prefix is replayed.
  */
 export class TranscriptTracer {
   private readonly projectDir: string
@@ -458,13 +432,7 @@ export class TranscriptTracer {
     this.log = options.log ?? (() => undefined)
   }
 
-  /**
-   * Start (or re-window) tailing for a delivered turn. Call BEFORE the turn
-   * content is pushed to the runtime. `mode` overrides the constructor default
-   * for this turn only — a sealed (E2EE) turn runs `full` because its steps are
-   * ciphertext to the server; the override never outlives the turn, so a
-   * missed reset can't leak full detail into a later plaintext turn.
-   */
+  /** Call BEFORE the turn is pushed to the runtime. `mode` overrides the constructor default for this turn only. */
   beginTurn(invocationId: string, mode?: RedactionMode): void {
     this.stopTimer()
     this.toolCalls.clear()
@@ -488,7 +456,7 @@ export class TranscriptTracer {
     this.schedule(this.pollMs)
   }
 
-  /** The turn was answered; stop tailing (frames for a closed invocation are rejected server-side anyway). */
+  /** The turn was answered; stop tailing. */
   endTurn(invocationId: string): void {
     if (this.turn?.invocationId !== invocationId) return
     this.turn = undefined

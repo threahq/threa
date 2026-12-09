@@ -18,7 +18,7 @@ import {
   type RunStatus,
 } from "./hermes-client"
 
-/** The slice of `RemoteSession` the bridge drives, so tests can stand in a fake. */
+/** The slice of `RemoteSession` the bridge drives. */
 export interface BridgeSession {
   readonly rootStreamId?: string
   recordSteps(invocationId: string, frames: StepFrame[], statusText?: string): Promise<boolean>
@@ -69,7 +69,7 @@ export interface HermesTurnRunnerOptions {
   /** X-Hermes-Session-Key for a stream tree, keyed by the turn's root stream. */
   sessionKeyFor(rootStreamId: string): string
   log?: (message: string) => void
-  /** Injectable for tests; paces the status poll that replaces a lost event stream. */
+  /** Paces the status poll that replaces a lost event stream. */
   sleep?: (ms: number) => Promise<void>
   conversationStore?: ConversationStore
   /** Hermes drops a session's model lock when it forks; called once the fork exists so the lock can be re-applied. */
@@ -97,10 +97,8 @@ export function rewriteMediaDirectives(output: string): string {
 }
 
 /**
- * Hermes replays a key only for a byte-identical body and answers a changed body
- * with a 409 it keeps for 24 h. A redelivered invocation rebuilds its content
- * (fold set, attachment manifest), so the key carries the content too: the same
- * body replays, a different one starts a fresh run instead of a permanent 409.
+ * Hermes replays a key only for a byte-identical body and 409s a changed body for 24 h, so the key covers the
+ * content too: a redelivery with the same body replays, one with rebuilt content starts a fresh run.
  */
 export function idempotencyKeyFor(invocationId: string, input: string): string {
   const digest = createHash("sha256").update(input).digest("hex").slice(0, 16)
@@ -258,9 +256,8 @@ export class HermesTurnRunner {
   }
 
   /**
-   * Fold text into the stream's open run. True only when the run took it. False when there is none, or
-   * Hermes will not steer it right now (queued, parked on an approval, finishing): the caller then delivers
-   * the text with the next turn. Any other failure throws.
+   * Fold text into the stream's open run. False when there is none or Hermes will not steer it now (queued,
+   * parked on an approval, finishing): the caller delivers the text with the next turn. Other failures throw.
    */
   async steer(text: string, streamId: string): Promise<boolean> {
     const run = this.openRuns().find((open) => open.streamId === streamId)
@@ -354,12 +351,9 @@ export class HermesTurnRunner {
   }
 
   /**
-   * A stream that is not the scratchpad root runs in its own Hermes conversation,
-   * forked once from the root's so a thread starts with the scratchpad's context.
-   * A later `/clear` on the root bumps the root only; an existing fork stays.
-   * Throws on any fork failure other than a missing source (a routing 404 is a gateway
-   * without the fork endpoint, not a missing source), and the SDK's delivery catch fails the
-   * turn once with that message.
+   * A non-root stream runs in its own conversation, forked once from the root's; a later `/clear` on the root
+   * leaves existing forks alone. Throws on any fork failure but a missing source (a routing 404 is a gateway
+   * without the fork endpoint, so it throws too).
    */
   private async ensureConversation(turn: DeliveredTurn): Promise<void> {
     const root = this.session.rootStreamId
@@ -473,10 +467,8 @@ export class HermesTurnRunner {
   }
 
   /**
-   * The event stream is gone (it ended early, or the run was replayed): Hermes
-   * drops a run's transport once its subscriber leaves, so a resubscribe 404s.
-   * The run itself carries on, and its status record survives, so poll that
-   * until it settles. Returns undefined only when the subscription was aborted.
+   * Polls the run's status record until it settles, for when the event stream is gone and a resubscribe would
+   * 404. Returns undefined only when the subscription was aborted.
    */
   private async awaitStatus(run: ConsumedRun): Promise<HermesRunEvent | undefined> {
     const { runId, signal } = run

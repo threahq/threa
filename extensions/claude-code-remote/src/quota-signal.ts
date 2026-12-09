@@ -1,21 +1,4 @@
-/**
- * Classify Claude Code API-error lines into carry-on decisions.
- *
- * When a model call dies (quota, overload, network, policy), Claude Code
- * appends a synthetic assistant message to the session transcript with
- * `isApiErrorMessage: true` and the error as plain text. These are the real
- * shapes observed in local transcripts:
- *
- *   "You've hit your session limit · resets 10:20pm (Europe/Stockholm)"
- *   "You've hit your org's monthly spend limit · ask your admin to raise it …"
- *   "API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited"
- *   "API Error: Overloaded"
- *   "API Error: 500 Internal server error. …"
- *   "API Error: Unable to connect to API (ConnectionRefused)"
- *
- * The provider-specific parsing lives HERE, in the extension — Threa only ever
- * sees the generic outcome (a held turn, a notice, a scheduled resume).
- */
+/** Carry-on decision for a Claude Code API-error transcript line, e.g. "You've hit your session limit · resets 10:20pm (Europe/Stockholm)". */
 
 export type QuotaSignalKind = "quota-reset" | "quota-no-reset" | "transient" | "other"
 
@@ -63,12 +46,7 @@ function zonedTimestamp(y: number, m: number, d: number, hh: number, mm: number,
   return guess
 }
 
-/**
- * Resolve "resets <time> (<tz>)" to the next matching instant after `now`.
- * Returns undefined when the timezone is unknown or nothing matches within a
- * week — the caller then treats the signal as unschedulable rather than
- * guessing.
- */
+/** Resolve "resets <time> (<tz>)" to the next matching instant after `now`; undefined for an unknown timezone or no match within a week. */
 export function parseResetTime(text: string, now: number): number | undefined {
   const match = RESET_RE.exec(text)
   if (!match) return undefined

@@ -16,7 +16,6 @@ export interface DormantLinkOptions {
   isBusy: () => boolean
   /** The scratchpad a wind-down would leave, or undefined when the session can't wind down now. */
   windDownTarget: () => string | undefined
-  /** Ends the linked session. */
   windDown: () => Promise<void>
   /** Posts the wound-down session's last presence on its behalf, so messages and commands still reach it. */
   holdPresence: () => Promise<void>
@@ -32,10 +31,9 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * Waits without a session, and links it again when it is wanted: after an archive once the scratchpad is restored,
- * after an idle wind-down once a message or command arrives for it. Each nudge checks the scratchpad itself, so a
- * missed restore push is caught by the next reconnect or message, a wake that failed is retried every tick, and a
- * presence hold that failed links the session again.
+ * Relinks the session once the archived scratchpad is restored, or once a message or command arrives after an idle
+ * wind-down. Each nudge rechecks the scratchpad: a missed restore push is caught on the next reconnect or message, a
+ * failed wake retries every tick, and a failed presence hold relinks.
  */
 export class DormantLink {
   private watcher: RestoreWatcher | undefined

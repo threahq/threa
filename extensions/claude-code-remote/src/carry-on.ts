@@ -2,23 +2,10 @@ import { formatDuration, formatLocalTime } from "./clock"
 import { classifyApiErrorText, type QuotaSignal } from "./quota-signal"
 
 /**
- * Quota carry-on: keep a turn alive across a provider quota window and resume
- * it when the quota resets.
- *
- * When Claude Code's model call dies on quota (detected from the transcript's
- * synthetic API-error line, classified by `quota-signal.ts`), the turn is dead
- * in the TUI but the Threa invocation is still claimed. Instead of letting it
- * idle out as "ended without a reply", this controller:
- *
- *  1. holds the claim open (periodic keep-alive beats the idle reaper),
- *  2. records the wait, and when it resumes, on the held turn's own trace,
- *  3. at reset time pastes a continuation prompt into the idle TUI — the same
- *     invocation answers, so its trace shows the wait and the resume.
- *
- * While held, nothing is injected into the running turn and /enqueue'd
- * messages are not claimed (`awaitingResume`): the TUI sits at a quota-dead
- * prompt. Give-up paths (attempt cap, unschedulable reset, lost tmux control)
- * close the turn with a message.
+ * Quota carry-on: when a model call dies on quota, the claim is held open with keep-alive beats, the wait is
+ * recorded on the turn's trace, and at reset a continuation prompt is pasted so the same invocation answers.
+ * While held nothing is injected and queued messages stay unclaimed (`awaitingResume`). Give-up paths
+ * (attempt cap, unschedulable reset, lost tmux control) close the turn with a message.
  */
 
 export interface CarryOnTiming {
@@ -29,7 +16,7 @@ export interface CarryOnTiming {
   maxHoldMs: number
   maxResumeAttempts: number
   minResumeDelayMs: number
-  /** One delayed re-attempt when posting the give-up close fails (a transient API error there would strand the turn on the idle reaper). */
+  /** Delay before the single retry of a failed give-up close. */
   giveUpRetryDelayMs: number
 }
 
@@ -43,14 +30,10 @@ export const DEFAULT_CARRY_ON_TIMING: CarryOnTiming = {
   giveUpRetryDelayMs: 60_000,
 }
 
-/** What the controller needs from the channel; injected so tests drive it with fakes. */
 export interface CarryOnHost {
   isInflight(invocationId: string): boolean
   keepAlive(streamId: string): void
-  /**
-   * Record the wait on the held turn's own trace. The turn is still running, so
-   * what it is doing belongs in its activity — not in a message written about it.
-   */
+  /** Record the wait on the held turn's own trace, not as a message. */
   reportHold(invocationId: string, content: string, statusText: string): Promise<unknown>
   /** Close the held invocation with a final message (the SDK reply path). */
   closeTurn(invocationId: string, text: string): Promise<void>
@@ -222,7 +205,7 @@ export class CarryOnController {
     this.host.holdEnded()
   }
 
-  /** Close the turn loudly. Works with or without an active hold — the unschedulable paths (no reset time, reset too far away) give up before one exists. */
+  /** Close the turn with a message, with or without an active hold. */
   private async giveUp(invocationId: string, reason: string, signal: QuotaSignal | undefined): Promise<void> {
     this.dropHold(`giving up: ${reason}`, false)
     this.gaveUpOn = invocationId

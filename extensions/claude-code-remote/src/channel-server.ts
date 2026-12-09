@@ -87,11 +87,7 @@ const DELEGATION_BACKSTOP_POLL_MS = 15 * 60 * 1000
 
 const DECISION_MAX_EXPIRES_MS = 24 * 60 * 60 * 1000
 
-/**
- * The delegation brief as delivered into the Claude session. The event carries
- * its own send/reply protocol note because the server's static instructions
- * were written at connect time, before any delegation existed.
- */
+/** The delegation brief, carrying its own send/reply protocol note since the static instructions predate it. */
 export function formatDelegationContent(task: ClaimedDelegation): string {
   const refs = task.contextRefs.length > 0 ? ["", "Context references:", ...task.contextRefs.map((r) => `- ${r}`)] : []
   return [
@@ -151,10 +147,7 @@ const REACT_INPUT_SCHEMA = {
   required: ["message_id", "emoji"],
 }
 
-/**
- * Schemas help validating clients; runtime validation remains authoritative.
- * In hook mode Claude's own stop closes the request, so `reply` only posts.
- */
+/** In hook mode Claude's own stop closes the request, so `reply` only posts. */
 export function channelTools(hookMode: boolean) {
   return [
     {
@@ -181,11 +174,7 @@ export function channelTools(hookMode: boolean) {
 
 const PERMISSION_PREVIEW_MAX_CHARS = 1500
 
-/**
- * Claude Code sends the tool input as one line of JSON. A shell command reads
- * best as the command itself; anything else is shown as formatted JSON, and a
- * preview that is not JSON at all goes into a plain fenced block.
- */
+/** A shell command renders as the command itself, other JSON as formatted JSON, non-JSON as a plain fenced block. */
 export function permissionPreviewBlock(inputPreview: string): string {
   let lang = ""
   let text = inputPreview
@@ -520,9 +509,8 @@ async function runSlash(slash: string): Promise<{ ok: boolean; summary?: string;
 }
 
 /**
- * The tmux actuator, present only when we can actually drive the TUI
- * (fail-safe: no control → no commands offered). `carryOn` is late-bound: the
- * controller needs the constructed session, which needs this actuator first.
+ * The tmux actuator; undefined when the TUI cannot be driven, so no commands are offered. `carryOn` is
+ * late-bound because the controller needs the session this actuator is built into.
  */
 export function createClaudeSessionControl(
   carryOn: () => CarryOnController | undefined = () => undefined,
@@ -605,11 +593,8 @@ function log(message: string): void {
 }
 
 /**
- * The Claude Code connector: an MCP server bridging a Claude Code session to a
- * Threa scratchpad. All session mechanics (linking, claiming, steer/stop,
- * presence, idle timeouts) live in `RemoteSession`; this class owns only what
- * is Claude-specific — the stdio MCP surface (`send`/`reply` tools + channel
- * notifications), the tmux actuator, and the permission-prompt relay.
+ * MCP server bridging a Claude Code session to a Threa scratchpad. Session mechanics live in `RemoteSession`;
+ * this owns the stdio MCP surface, the tmux actuator and the permission-prompt relay.
  */
 export class ChannelServer {
   private readonly mcp: Server
@@ -822,7 +807,6 @@ export class ChannelServer {
     if (this.started && !this.shuttingDown) this.delegations?.start()
   }
 
-  /** Connect the stdio transport so Claude Code can talk to the server and discover tools. */
   async connectStdio(): Promise<void> {
     await this.mcp.connect(new StdioServerTransport())
   }
@@ -843,13 +827,8 @@ export class ChannelServer {
   }
 
   /**
-   * The scratchpad was archived (SDK is already offline, and the session has
-   * marked its harness link for harnessd). Take the whole tmux window down —
-   * Claude Code, this channel, and the shell die together, which leaves
-   * harnessd an unoccupied worktree it can preserve and remove without having
-   * to identify whoever is sitting in the pane. Recovery is `git fetch` + the
-   * pushed branch, never a local revival. Outside tmux there is nothing to
-   * kill but ourselves.
+   * Kills the whole tmux window (Claude Code, this channel, the shell) so harnessd gets an unoccupied worktree
+   * to preserve and remove. Outside tmux only this process exits.
    */
   private windDownForArchive(): void {
     log("scratchpad archived — handing the worktree to harnessd and shutting down")
@@ -857,13 +836,7 @@ export class ChannelServer {
     if (!killOwnWindow()) process.exit(0)
   }
 
-  /**
-   * The deliver-to-Claude actuator for the SDK's DelegationRunner: push the
-   * brief into the live session as a channel event and resolve with whatever
-   * Claude passes to `reply`. All delegation lifecycle (claim, heartbeat,
-   * complete/fail) lives in the runner — this method only bridges brief → Claude
-   * → result text.
-   */
+  /** Push the brief into the live session as a channel event and resolve with whatever Claude passes to `reply`. */
   private async runDelegationThroughClaude(
     task: ClaimedDelegation,
     ctx: DelegationExecutorContext
@@ -1040,11 +1013,8 @@ export class ChannelServer {
   }
 
   /**
-   * A Claude Code tool approval, put to the user as a decision card on the
-   * scratchpad. The turn stays alive while the card is open (the SDK keeps it
-   * alive), and the answer comes back as the verdict Claude Code is waiting
-   * for. A sealed stream has no card yet, and a card that cannot be opened
-   * leaves the approval in the terminal — both say so on the stream (INV-11).
+   * Puts a Claude Code tool approval to the user as a decision card and answers with the verdict. A sealed
+   * stream, or a card that cannot open, leaves the approval in the terminal and says so on the stream (INV-11).
    */
   private async handlePermissionRequest(params: z.infer<typeof PermissionRequestSchema>["params"]): Promise<void> {
     const invocationId = this.inflightRuntimeInvocationId()
@@ -1089,10 +1059,8 @@ export class ChannelServer {
   }
 
   /**
-   * The approval cannot become a card: tell the stream where it is instead of
-   * leaving the user waiting. A sealed turn keeps posting through its
-   * invocation even after `reply` closed it (the closed route still seals as a
-   * follow-up); a plaintext stream post would be refused on an E2EE stream.
+   * Tells the stream the approval is waiting in the terminal. A sealed turn posts through its invocation even
+   * after `reply` closed it, since a plaintext post would be refused on an E2EE stream.
    */
   private async postTerminalApprovalNotice(
     params: z.infer<typeof PermissionRequestSchema>["params"],

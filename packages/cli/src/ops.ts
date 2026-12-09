@@ -60,11 +60,7 @@ export interface ReadStreamParams {
   before?: string
   after?: string
   limit?: number
-  /**
-   * Opens the bodies of an end-to-end-encrypted stream. Without it the rows
-   * come back as the server stores them: a `sealed` envelope beside an opaque
-   * `content` placeholder.
-   */
+  /** Without it, sealed rows come back as stored: a `sealed` envelope beside an opaque `content` placeholder. */
   sealed?: SealedStreams
 }
 
@@ -425,12 +421,7 @@ export interface SearchArgs {
   limit?: number
 }
 
-/**
- * Validates the search args against the chosen `what`, then routes to the right
- * endpoint. Throws ToolInputError (mapped to an isError tool result / exit-1 CLI
- * error) for an unsupported filter, an empty required query, or an over-cap limit —
- * before any HTTP call.
- */
+/** Throws ToolInputError before any HTTP call for a filter `what` doesn't support, an empty required query or an over-cap limit. */
 export async function search(client: ThreaApiClient, resolver: RefResolver, args: SearchArgs): Promise<unknown> {
   const { what } = args
   const allowed = ALLOWED_FILTERS[what]
@@ -504,11 +495,7 @@ export interface SendMessageParams {
   metadata?: Record<string, string>
   conversationId?: string
   startConversation?: boolean
-  /**
-   * Seals the body when the target stream is encrypted. Supplying it also buys
-   * the check that decides: without knowing first, the only way to learn is to
-   * post the plaintext and be rejected, which is one trip too late.
-   */
+  /** Seals the body when the target stream is encrypted. Without it, a post to a sealed stream is rejected. */
   sealed?: SealedStreams
 }
 

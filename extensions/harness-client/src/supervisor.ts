@@ -12,20 +12,12 @@ export interface BotSessionRestoredPayload {
   rootStreamId: string
 }
 
-/**
- * Work queued for one runtime session, as the supervisor sees it. Ids only —
- * the invocation's content never reaches this socket, and a supervisor has no
- * business reading it.
- */
+/** Ids only: the invocation's content never reaches a supervisor. */
 export interface BotInvocationAvailablePayload {
   botId: string
   invocationId: string
   runtimeSessionId: string
-  /**
-   * The session-control command's name, when the turn is one. A supervisor
-   * decides from this whether to answer the command itself before claiming —
-   * a claim it should not have taken cannot be released.
-   */
+  /** Set when the turn is a session-control command, so a supervisor can decide before claiming, which can't be undone. */
   sessionControlCommand?: string
 }
 
@@ -35,22 +27,14 @@ export interface BotSupervisorTransportOptions {
   apiKey: string
   onReady: () => void
   onSessionRestored: (payload: BotSessionRestoredPayload) => void
-  /**
-   * A turn is waiting for a session this supervisor may have suspended. Only
-   * session-targeted invocations arrive here; an untargeted one names nothing
-   * local to revive.
-   */
+  /** Fires only for session-targeted invocations. */
   onInvocationAvailable?: (payload: BotInvocationAvailablePayload) => void
   log?: (message: string) => void
   fetchTimeoutMs?: number
   reconnectionDelayMaxMs?: number
 }
 
-/**
- * Side-effect-free `/bot` subscriber for local supervisors. Unlike
- * `BotRuntimeTransport`, it never sends `bot:hello`, writes presence, advertises
- * capabilities, or joins invocation rooms.
- */
+/** A `/bot` subscriber that never sends `bot:hello`, writes presence, advertises capabilities or joins invocation rooms. */
 export class BotSupervisorTransport {
   private readonly base: string
   private readonly opts: BotSupervisorTransportOptions

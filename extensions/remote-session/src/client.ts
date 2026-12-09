@@ -12,11 +12,7 @@ import {
 
 const FETCH_TIMEOUT_MS = 30_000
 
-/**
- * A sealed message body on the wire: the sealed ciphertext plus the E2E
- * attachment row ids the server binds to the message (the per-file keys ride
- * only inside the sealed payload's `attachmentRefs`).
- */
+/** `attachmentIds` are the E2E rows the server binds to the message; per-file keys ride only inside the sealed `attachmentRefs`. */
 export type SealedWireReply = SealedReplyBody & { attachmentIds?: string[] }
 
 export interface RuntimeSessionLink {
@@ -59,7 +55,7 @@ export interface AttachmentSummary {
   sizeBytes: number
 }
 
-/** The slice of `GET /streams/:id/messages` we consume — id plus any attachments. */
+/** A partial `GET /streams/:id/messages` row. */
 export interface StreamMessageSummary {
   id: string
   attachments?: AttachmentSummary[]
@@ -206,7 +202,7 @@ export class ThreaClient {
     return `/api/v1/workspaces/${this.opts.workspaceId}${suffix}`
   }
 
-  /** Returns the authenticated principal; only `.kind` (`"bot"` vs `"user"`) is consumed today. */
+  /** The authenticated principal; `kind` is `"bot"` or `"user"`. */
   async getMe(): Promise<{ kind: string }> {
     const body = await this.request<{ data: { kind: string } }>(this.workspacePath("/me"))
     return body.data
@@ -321,7 +317,7 @@ export class ThreaClient {
     })
   }
 
-  /** Open a decision card on a stream and return the created request. Bot key only. */
+  /** Bot key only. */
   async requestDecision(streamId: string, body: CreateDecisionRequestBody): Promise<DecisionRequest> {
     const result = await this.request<{ data: DecisionRequest }>(this.workspacePath(`/streams/${streamId}/decisions`), {
       method: "POST",
@@ -330,20 +326,19 @@ export class ThreaClient {
     return result.data
   }
 
-  /** Add or remove the bot's reaction on a message. Idempotent. Requires `messages:write`. */
+  /** Idempotent. Requires `messages:write`. */
   async setReaction(messageId: string, emoji: string, present: boolean): Promise<void> {
     await this.request(this.workspacePath(`/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`), {
       method: present ? "PUT" : "DELETE",
     })
   }
 
-  /** Read one decision this bot opened. 404 once it is out of the caller's scope. */
+  /** 404 once the decision is out of the caller's scope. */
   async getDecision(decisionId: string): Promise<DecisionRequest> {
     const result = await this.request<{ data: DecisionRequest }>(this.workspacePath(`/decisions/${decisionId}`))
     return result.data
   }
 
-  /** Withdraw a decision this bot opened. */
   async cancelDecision(decisionId: string): Promise<DecisionRequest> {
     const result = await this.request<{ data: DecisionRequest }>(
       this.workspacePath(`/decisions/${decisionId}/cancel`),
@@ -352,7 +347,7 @@ export class ThreaClient {
     return result.data
   }
 
-  /** Recent messages for a stream, newest-window first. Used to discover inbound attachments (the claim context omits them). Requires `messages:read` + `streams:read`. */
+  /** The newest window of messages. Requires `messages:read` and `streams:read`. */
   async listStreamMessages(streamId: string, query: { limit?: number } = {}): Promise<StreamMessageSummary[]> {
     const suffix = query.limit ? `?limit=${query.limit}` : ""
     const body = await this.request<{ data: StreamMessageSummary[] }>(
@@ -385,7 +380,7 @@ export class ThreaClient {
     return body.data.url
   }
 
-  /** Upload a file (multipart `file` field) and return its summary. Requires `attachments:write`. */
+  /** Expects a multipart `file` field. Requires `attachments:write`. */
   async uploadAttachment(form: FormData): Promise<AttachmentSummary> {
     const body = await this.request<{ data: AttachmentSummary }>(this.workspacePath("/attachments"), {
       method: "POST",
@@ -394,7 +389,7 @@ export class ThreaClient {
     return body.data
   }
 
-  /** Upload a file over the single-request limit from disk in parts. Requires `attachments:write`. */
+  /** For files over the single-request limit: uploads from disk in parts. Requires `attachments:write`. */
   uploadLargeAttachment(file: LargeUploadFile): Promise<AttachmentSummary> {
     return uploadFileInParts({ workspaceUrl: `${this.base}${this.workspacePath("")}`, apiKey: this.opts.apiKey }, file)
   }

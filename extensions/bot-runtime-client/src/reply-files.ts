@@ -82,11 +82,8 @@ function failureNote(failed: string[]): string {
 }
 
 /**
- * Resolve a reply's local files: each local image or explicit deliverable link
- * uploads and becomes an inline `attachment:<id>` link in place, and each
- * `THREA_ATTACH:` file uploads and is listed under the reply. The backend
- * associates those links with the posted message. Upload failures surface as a
- * note rather than throwing.
+ * Local images and deliverable links become inline `attachment:<id>` links in place; `THREA_ATTACH:` files are
+ * listed under the reply. Upload failures surface as a note rather than throwing.
  */
 export async function uploadReplyAttachments(
   uploader: AttachmentUploader,
@@ -123,13 +120,9 @@ export async function uploadReplyAttachments(
 const MAX_SEALED_ATTACHMENTS_PER_MESSAGE = 16
 
 /**
- * Resolve local files in SEALED output (`THREA_ATTACH:` lines and local file
- * links, which are removed from the text): encrypt each file under a
- * fresh single-use key, upload only the ciphertext (`e2e=true`, placeholder
- * name/mime), and return the refs to seal into the message payload plus the ids
- * the wire body binds to the message row. No `attachment:<id>` links are added:
- * an E2E viewer renders attachments from the sealed refs, not the markdown.
- * Upload failures surface as a note (itself sealed) rather than throwing.
+ * For sealed output: removes `THREA_ATTACH:` lines and local file links, encrypts each file under a fresh single-use
+ * key and uploads only ciphertext. Returns the refs to seal into the payload and the ids the wire body binds to the
+ * message; no `attachment:<id>` links are added. Upload failures surface as a note rather than throwing.
  */
 export async function uploadSealedReplyAttachments(
   uploader: AttachmentUploader,

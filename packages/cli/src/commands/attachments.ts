@@ -67,11 +67,7 @@ const getVerb: VerbSpec = {
   },
 }
 
-/**
- * Directory destinations name the file after the attachment and never clobber:
- * an existing `report.pdf` yields `report (1).pdf`, Chrome-style. An explicit
- * file destination is taken literally and overwritten.
- */
+/** A directory destination never clobbers (`report.pdf` becomes `report (1).pdf`); a file destination is overwritten. */
 export function resolveDownloadTarget(destination: string, filename: string): string {
   const isDir = destination.endsWith("/") || (existsSync(destination) && statSync(destination).isDirectory())
   if (!isDir) return destination

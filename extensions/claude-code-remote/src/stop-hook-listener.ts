@@ -113,14 +113,9 @@ function queueOperation(line: string): string | undefined {
 }
 
 /**
- * Reads the transcript from the end. Claude logs each queued input as an `enqueue`
- * entry and its intake as a later `dequeue` or `remove`, so replaying the entries from
- * the turn's intake (the earliest `<channel invocation_id="…">` line) onward, oldest
- * first, leaves what is still waiting. Entries queued before the intake are ignored: under
- * FIFO they were taken ahead of this turn's input, and Claude takes task notifications
- * without logging the intake. An intake with nothing left to take consumed one of those
- * earlier entries. The queue check covers only the last 4 MB; the id search runs to the
- * start of the file.
+ * Finds input still queued by replaying `enqueue`/`dequeue`/`remove` entries from the turn's intake (the
+ * earliest `<channel invocation_id="…">` line) onward. The queue check covers only the last 4 MB; the id
+ * search covers the whole file.
  */
 export async function readTranscriptTurn(path: string, invocationId: string): Promise<TranscriptTurn> {
   const file = await open(path, "r")

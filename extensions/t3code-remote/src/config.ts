@@ -92,7 +92,7 @@ export function str(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined
 }
 
-/** A state file this connector wrote: absent is undefined, and a damaged one throws rather than reading as empty. */
+/** Absent is undefined; a damaged file throws rather than reading as empty. */
 export function readJsonFile(path: string): Record<string, unknown> | undefined {
   if (!existsSync(path)) return undefined
   let parsed: unknown

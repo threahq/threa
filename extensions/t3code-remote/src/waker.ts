@@ -10,10 +10,7 @@ export interface WakerOptions {
   log: (message: string) => void
 }
 
-/**
- * Starts hibernating connector units again. It holds no session and no T3 client: one supervisor socket hears every
- * restore and every message for the bot's sessions, and starting a unit that is already up is a no-op.
- */
+/** Starts hibernating connector units again from one supervisor socket; starting a unit that is already up is a no-op. */
 export function createWaker(options: WakerOptions) {
   const startUnit = (record: HibernationRecord, why: string) => {
     options.log(`${why}; starting ${record.unit}`)

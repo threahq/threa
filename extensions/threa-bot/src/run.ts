@@ -31,11 +31,7 @@ export interface RunDeps {
   log: (line: string) => void
 }
 
-/**
- * Credentials come from, in order: the environment, `--config`, and the file
- * `threa-bot connect` wrote. A missing key points at `connect` rather than at
- * env vars, since that is the one-command path.
- */
+/** Credential precedence: environment, then `--config`, then the file `threa-bot connect` wrote. A missing key error points at `connect`. */
 export function resolveConfig(args: RunArgs, deps: RunDeps): RemoteSessionConfig {
   const storedPath = defaultConfigPath(deps.env)
   let file: ReturnType<typeof readStoredConfig> | ReturnType<typeof parseConfigFile> | undefined
@@ -66,11 +62,7 @@ export function resolveConfig(args: RunArgs, deps: RunDeps): RemoteSessionConfig
   return loaded.config
 }
 
-/**
- * Batches a command's stderr lines into trace steps: one frame per line, at
- * most one flush a second, so a chatty agent does not fire a socket frame per
- * line while a quiet one still shows up promptly.
- */
+/** Batches stderr lines into trace steps, one step per line, flushed at most once a second. */
 export class StepBatcher {
   private readonly pending = new Map<string, StepFrame[]>()
   private readonly senders = new Map<string, (frames: StepFrame[]) => Promise<unknown>>()
@@ -127,10 +119,8 @@ export class StepBatcher {
   }
 
   /**
-   * The end of a turn: wait for its lines to go out, up to the deadline; what
-   * has not gone by then is dropped and reported, and the turn takes no more.
-   * A send still in flight (this turn's or an earlier one's) finishes on its
-   * own; nothing new starts for this turn.
+   * Waits for the turn's lines to go out, up to the deadline; the rest is dropped and reported, and the
+   * turn accepts no more. A send already in flight still finishes.
    */
   async finish(invocationId: string, deadlineMs = FINAL_FLUSH_DEADLINE_MS): Promise<void> {
     const queue = this.pending.get(invocationId)

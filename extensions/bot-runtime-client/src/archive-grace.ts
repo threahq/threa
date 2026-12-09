@@ -1,66 +1,31 @@
-/**
- * How long a runtime survives its scratchpad being archived before winding
- * down. An unarchive inside this window reattaches the live agent in place.
- * Shared: Claude (`@threahq/remote-session`) and Pi run separate session
- * implementations, and a grace tuned on one must not diverge from the other.
- */
+/** An unarchive inside this window reattaches the live agent in place; shared so every runtime winds down on the same grace. */
 export const ARCHIVE_RESTORE_GRACE_MS = 5 * 60 * 1000
 /** Reattach-probe cadence while detached. Bounded by the grace window, so it cannot become a quota burn. */
 export const ARCHIVE_RESTORE_PROBE_MS = 45_000
-/**
- * Poll cadence while the `/bot` socket is up: pushes deliver work within a
- * frame, so the poll is only a backstop for a dropped one. Shared because it
- * is also the worst case for a runtime to notice an archive it was not pushed,
- * which is what any external reaper has to wait out.
- */
+/** Poll cadence while the `/bot` socket is up, a backstop for dropped pushes; also the longest a runtime may take to notice an unpushed archive. */
 export const WS_BACKSTOP_POLL_MS = 15 * 60 * 1000
 
-/**
- * The archive → grace → wind-down state machine, shared by every harness
- * runtime.
- *
- * Archiving a scratchpad ends its session server-side, so the worktree behind
- * it is finished — but archiving is also how a mis-click gets undone, so the
- * wind-down (hand the worktree to harnessd, kill the tmux window) waits out a
- * grace window that an unarchive can cancel.
- *
- * This is deliberately one implementation rather than one per runtime. Every
- * bug this machine has produced came from the same shape: state read before an
- * `await` and acted on after it, once the deadline had already fired or a
- * second caller had won. The `pending` object is the identity token — every
- * resumption re-checks `this.pending !== pending` and bails, which is what
- * makes the wind-down terminal.
- */
+/** Effects for the archive → grace → wind-down state machine: an archive schedules a terminal wind-down that an unarchive inside the grace cancels. */
 
 export interface ArchiveGraceHooks {
-  /**
-   * Server truth for the attached direction. `undefined` means "could not
-   * tell" (transient failure, missing scope, outage) and never detaches — a
-   * diagnostic that did not run is not evidence the scratchpad is archived.
-   */
+  /** `undefined` means "could not tell" (transient failure, missing scope, outage) and never detaches. */
   isArchived(rootStreamId: string): Promise<boolean | undefined>
-  /**
-   * Server truth for the detached direction: try to revive this runtime's link.
-   * `true` once reattached, `false` while the scratchpad is still archived.
-   * Throwing is treated as `false` — the probe cadence retries.
-   */
+  /** Tries to revive this runtime's link: `true` once reattached, `false` while still archived. Throwing counts as `false`. */
   reattach(rootStreamId: string): Promise<boolean>
   /** Detach effects: go offline, suspend claiming, pull the poll onto {@link probeDelayMs}. */
   onDetached(rootStreamId: string, graceMs: number): Promise<void> | void
   /** Reattach effects: back to available, resume claiming. */
   onReattached(rootStreamId: string): Promise<void> | void
   /**
-   * Terminal. Hand the worktree to harnessd ({@link markHarnessLinkWoundDown})
-   * and take the window down; the runtime usually dies here. Preserving the
-   * branch and removing the worktree is harnessd's job, never a runtime's —
-   * only harnessd holds the lock a concurrent revive also takes.
+   * Terminal: hand the worktree to harnessd ({@link markHarnessLinkWoundDown}) and take the window down. Never remove
+   * the worktree here; only harnessd holds the lock a concurrent revive also takes.
    */
   onWindDown(rootStreamId: string): Promise<void> | void
   log(message: string): void
 }
 
 export interface ArchiveGraceOptions {
-  /** Override the grace window. Tests use a few hundred ms; production takes the shared default. */
+  /** Defaults to {@link ARCHIVE_RESTORE_GRACE_MS}. */
   graceMs?: number
 }
 
@@ -93,31 +58,19 @@ export class ArchiveGraceController {
   }
 
   /**
-   * Bumped on every attach/detach transition. A runtime with a request already
-   * in flight snapshots this before awaiting and drops its result if the value
-   * moved — otherwise a link created before the archive lands is committed
-   * after it, resurrecting a link to a scratchpad that is archived
-   * server-side.
+   * Bumped on every attach/detach transition. Snapshot it before an in-flight request and drop the result if it moved,
+   * or a link created before an archive is committed after it.
    */
   get generation(): number {
     return this.transitions
   }
 
-  /**
-   * Poll cadence while detached, scaled so several probes always fit inside the
-   * grace even when it is shortened for a test. Bounded by the window, so it
-   * cannot become a quota burn.
-   */
+  /** Poll cadence while detached, scaled so several probes fit inside the grace. */
   get probeDelayMs(): number {
     return Math.min(ARCHIVE_RESTORE_PROBE_MS, Math.max(Math.floor(this.graceMs / 4), 10))
   }
 
-  /**
-   * This root is archived (a `bot:session_archived` push, or a probe that
-   * found `archivedAt`). Callers scope the event to their own runtime session
-   * and current root before calling — a stale event for a retired root must
-   * never wind down the scratchpad now linked.
-   */
+  /** Callers must first scope the event to their own runtime session and current root: a stale event must never wind down the scratchpad now linked. */
   async archived(rootStreamId: string): Promise<void> {
     if (this.stopped || this.pending) return
     const pending: Pending = {
@@ -132,11 +85,7 @@ export class ArchiveGraceController {
     await this.hooks.onDetached(rootStreamId, this.graceMs)
   }
 
-  /**
-   * The scratchpad came back (a `bot:session_restored` push). Revives the link
-   * and cancels the wind-down; a transient failure keeps the detached state so
-   * the probe cadence retries inside the remaining window.
-   */
+  /** Revives the link and cancels the wind-down; a transient failure stays detached so the probe retries within the window. */
   async restored(): Promise<void> {
     const pending = this.pending
     if (this.stopped || !pending) return
@@ -145,12 +94,7 @@ export class ArchiveGraceController {
     await this.attemptReattach(pending)
   }
 
-  /**
-   * The poll-tick backstop. `bot:session_archived` is a one-shot push with no
-   * replay, so a runtime whose socket was down when the archive landed would
-   * otherwise hold its worktree forever. Re-derives from the server and drives
-   * whichever direction applies.
-   */
+  /** Poll-tick backstop for the unreplayed `bot:session_archived` push: re-derives from the server and drives whichever direction applies. */
   async probe(currentRootStreamId: string | undefined): Promise<void> {
     if (this.stopped || this.probing) return
     this.probing = true

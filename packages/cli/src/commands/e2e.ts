@@ -2,11 +2,7 @@ import { e2eKeyStatus, lockE2eKey, unlockE2eKey } from "../e2e-keys"
 import { UsageError, type NounSpec, type VerbSpec } from "../output"
 import { KEY_STORE_FLAGS as STORE_FLAGS, KEY_STORE_OPTIONS, storeChoice } from "./key-store"
 
-/**
- * Read the passphrase without it reaching argv, a shell history, or the
- * terminal. A pipe is read to EOF; an interactive terminal is put in raw mode
- * so nothing echoes as it is typed.
- */
+/** Reads a pipe to EOF, or a terminal in raw mode without echo. */
 export async function readPassphrase(readStdin: () => Promise<string>): Promise<string> {
   const input = process.stdin
   if (!input.isTTY) return (await readStdin()).replace(/\r?\n$/, "")

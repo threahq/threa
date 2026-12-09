@@ -33,11 +33,8 @@ function enrichOne(row: unknown, usersById: UsersById): unknown {
 }
 
 /**
- * Additively attach `author: {id, type, name, slug?}` to message rows. Bot/persona
- * authors are absent from /users, so their `name` falls back to the wire's
- * `authorDisplayName` and `slug` is omitted. Non-fatal: a failed users fetch
- * returns the rows untouched. Fetches the users list once (cached) only when at
- * least one row carries an authorId.
+ * Adds `author: {id, type, name, slug?}` to message rows. Bot and persona authors are absent from /users, so their
+ * `name` is `authorDisplayName` and `slug` is omitted. A failed users fetch returns the rows untouched.
  */
 export async function enrichMessages(rows: unknown, resolver: RefResolver): Promise<unknown> {
   if (!Array.isArray(rows)) return rows
@@ -62,12 +59,7 @@ function toStreamRef(info: ResolverStreamInfo | null, id: string): StreamRef {
   return ref
 }
 
-/**
- * Additively attach `stream: {id, name?, type?}` (and `rootStream` when the row's
- * stream is a thread) to rows carrying a `streamId`. Stream infos come from
- * per-id GET /streams/{id}, deduped and cached in the resolver; a failed lookup
- * degrades to a bare `{id}` ref. Rows without a streamId pass through untouched.
- */
+/** Adds `stream: {id, name?, type?}`, plus `rootStream` for a thread, to rows with a `streamId`. A failed lookup leaves a bare `{id}`. */
 export async function enrichStreamContext(rows: unknown, resolver: RefResolver): Promise<unknown> {
   if (!Array.isArray(rows)) return rows
   const streamIds = new Set<string>()
@@ -110,10 +102,7 @@ const ownerIdOf = (row: unknown): string | undefined => {
   return typeof owner === "string" ? owner : undefined
 }
 
-/**
- * Additively attach `owner: {id, name?, slug?}` to memo rows (`{ memo, ... }`, or a recalled memo itself) whose memo names an owner.
- * Non-fatal and cached like enrichMessages; fetches users only when a row has an owner.
- */
+/** Adds `owner: {id, name?, slug?}` to memo rows (`{ memo, ... }` or a bare recalled memo). A failed users fetch returns the rows untouched. */
 export async function enrichMemoOwners(rows: unknown, resolver: RefResolver): Promise<unknown> {
   if (!Array.isArray(rows) || !rows.some((row) => ownerIdOf(row) !== undefined)) return rows
   const usersById = await loadUsersById(resolver)
@@ -126,10 +115,7 @@ export async function enrichMemoOwners(rows: unknown, resolver: RefResolver): Pr
   })
 }
 
-/**
- * Additively attach a `participants: [{id, name, slug?}]` array parallel to a
- * conversation's `participantIds`. Non-fatal and cached like enrichMessages.
- */
+/** Adds `participants: [{id, name, slug?}]` parallel to `participantIds`. A failed users fetch returns it untouched. */
 export async function enrichConversation(conversation: unknown, resolver: RefResolver): Promise<unknown> {
   if (!conversation || typeof conversation !== "object") return conversation
   const c = conversation as { participantIds?: unknown } & Record<string, unknown>

@@ -92,11 +92,8 @@ export const NO_USER_KEY_HINT =
   'threa: this stream is end-to-end encrypted, and no key is unlocked on this machine — run "threa e2e unlock"'
 
 /**
- * Which key this invocation reads sealed streams with. A person reads with the
- * identity key `threa e2e unlock` filed for them; a bot key reads with the key
- * its runtime holds, under the scope that runtime was configured with — so a
- * CLI launched beside a connector addresses the same account the connector
- * advertised to the workspace.
+ * A person reads with the identity key `threa e2e unlock` filed; a bot key reads with its runtime's key under that
+ * runtime's configured scope, so the CLI addresses the same account as the connector beside it.
  */
 export async function resolveSealedKeyAccounts(params: {
   client: ThreaApiClient

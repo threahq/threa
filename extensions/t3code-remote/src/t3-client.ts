@@ -29,7 +29,6 @@ export interface ModelSelection {
   options?: ModelOption[]
 }
 
-/** A setting a model offers, like its reasoning effort, with the values it takes. */
 export interface ModelOptionDescriptor {
   id: string
   values?: Array<string | boolean>
@@ -86,7 +85,7 @@ export interface ProviderInfo {
   models: Array<{ id: string; label?: string; options?: ModelOptionDescriptor[] }>
 }
 
-/** The orchestrator tools the connector calls, with the slice of each argument and result it uses. */
+/** Only the slice of each orchestrator tool's arguments and result the connector uses. */
 export interface T3Tools {
   t3_thread_launch: {
     args: {

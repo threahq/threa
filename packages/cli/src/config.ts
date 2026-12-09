@@ -20,12 +20,7 @@ export interface ThreaConfig {
   baseUrl: string
   output: OutputMode
   principal?: PrincipalKind
-  /**
-   * Which key a bot principal reads sealed streams with, mirroring the
-   * connector setting of the same name: the CLI must address the account the
-   * runtime that owns this key filed it under, or it looks in the wrong place.
-   * Unused by a user principal, whose key is filed under their own account.
-   */
+  /** Must match the owning connector's setting of the same name, or sealed reads look in the wrong account. Ignored for a user principal. */
   keyScope?: E2eKeyScope
   keyStore?: E2eKeyStoreKind
   keyDir?: string

@@ -168,7 +168,6 @@ export interface ParsedArgs {
   dryRun: boolean
 }
 
-/** `--profile` takes a value, so the arguments are walked rather than set-tested. */
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags = new Set<string>()
   let profile: string | undefined

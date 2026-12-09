@@ -16,13 +16,9 @@ export interface RemoteSessionConfig {
   apiKey: string
   /** Scratchpad display name: the configured prefix with the project directory appended. */
   displayName: string
-  /** Sent as `labelName` on session create; the backend applies it only to a newly created scratchpad. Unset = no label. */
+  /** Applied only when session create makes a new scratchpad. Unset = no label. */
   defaultLabel?: string
-  /**
-   * Recorded on the session link as the runtime's working directory, for a
-   * supervisor (harnessd) that reaps worktrees. Unset = not sent; a public
-   * connector has no reason to upload a local path.
-   */
+  /** Recorded on the session link for a supervisor (harnessd) that reaps worktrees. Unset = the local path is not sent. */
   localCwd?: string
   /** Cold-start behavior when this identity still points at an archived scratchpad. Default: replace. */
   coldStartIfArchived?: "wait" | "replace"
@@ -38,75 +34,56 @@ export interface RemoteSessionConfig {
   /** Backstop claim-poll cadence; the `/bot` socket pushes work faster than this. */
   pollMs: number
   /**
-   * Safety net for a wedged turn: an in-flight invocation is force-closed after
-   * this much *inactivity*. Every interim send (and tool-approval activity)
-   * resets it, so an actively-working turn never trips it — only one that went
-   * silent without a reply. Must exceed the longest single tool call the agent
-   * makes, since it can't heartbeat while blocked on a tool.
+   * Force-closes an in-flight invocation after this much inactivity; every interim send
+   * or tool-approval activity resets it. Must exceed the longest single tool call, which
+   * cannot heartbeat.
    */
   idleTimeoutMs: number
   /**
-   * The single-key BIK file this install used before keyrings. Still read: when
-   * the configured key scope holds nothing yet, the old key is adopted under it
-   * so the owner's existing wraps keep addressing a key this runtime holds.
-   * Unset = a per-runtime-kind default under `~/.threa/`.
+   * The pre-keyring single-key BIK file. While the configured key scope is empty, its key
+   * is adopted so the owner's existing wraps still resolve. Unset = a per-runtime-kind
+   * default under `~/.threa/`.
    */
   bikPath?: string
   /**
-   * How widely this install's E2E identity key is shared. `host` (default) is
-   * one key for every runtime on this machine, so a person running several
-   * agents invites one recipient rather than one per agent. `identity` is one
-   * key per bot (per API key) across machines, `instance` one per install.
-   * Changing it points the runtime at a different key, so the owner must
-   * re-invite it to streams wrapped under the old one.
+   * `host` (default): one E2E key for every runtime on this machine. `identity`: one per
+   * bot (API key) across machines. `instance`: one per install. Changing it switches
+   * keys, so the owner must re-invite the runtime to streams wrapped under the old one.
    */
   keyScope: E2eKeyScope
   /**
-   * Where E2E keys are kept. Unset lets a working OS keychain win and otherwise
-   * asks rather than choosing disk on the operator's behalf; `file` keeps them
-   * at mode 0600 under `keyDir`; `keychain` requires one and fails loudly
-   * without it.
+   * Unset uses a working OS keychain and otherwise asks rather than choosing disk;
+   * `file` keeps keys at mode 0600 under `keyDir`; `keychain` fails loudly without one.
    */
   keyStore?: E2eKeyStoreKind
   /** Directory for the file key store. Default `~/.threa/e2e-keys`. */
   keyDir?: string
   /**
-   * Emit FULL trace detail (real commands, file contents, outputs) on sealed
-   * (E2EE) turns — safe because sealed step content is ciphertext the server
-   * can't read. Default on; set false to use `traceMode` on sealed turns too.
-   * Has no effect on plaintext turns, which never emit full detail.
+   * Full trace detail (real commands, file contents, outputs) on sealed turns, whose step
+   * content the server cannot read. Default on; false applies `traceMode` to sealed turns
+   * too. Plaintext turns never get full detail.
    */
   sealedFullTrace: boolean
   /**
-   * Base trace detail. `headline` keeps shell commands hidden; `commands`
-   * includes only the Bash command while file bodies, patches, and every tool
-   * result stay hidden. Used for plaintext turns and sealed turns when
-   * `sealedFullTrace` is false. Defaults to `headline`.
+   * `headline` (default) hides shell commands; `commands` shows only the Bash command,
+   * never file bodies, patches or tool results. Applies to plaintext turns, and to sealed
+   * turns when `sealedFullTrace` is false.
    */
   traceMode: TraceMode
   /**
-   * Create this connector's linked scratchpad end-to-end encrypted: the harness
-   * mints the stream key and wraps it to the bot owner's UIK + its own BIK, so
-   * the server only ever stores ciphertext. Requires the owner to have set up
-   * encryption in Threa (their UIK is fetched at session create). Off by
-   * default — an encrypted scratchpad opts out of GAM memory extraction.
+   * Create the linked scratchpad end-to-end encrypted, wrapped to the owner's UIK and this
+   * runtime's BIK. Requires the owner to have set up encryption. Off by default: an
+   * encrypted scratchpad opts out of GAM memory extraction.
    */
   e2e?: boolean
   /**
-   * Run the workspace delegation queue on this connector (claim → execute →
-   * complete, see delegation-runner.ts). Off by default: delegations are
-   * workspace-wide and claimed first-come-first-served, so with several
-   * connectors running only the one(s) the user explicitly opted in should
-   * race for them.
+   * Claim and run workspace delegations. Off by default: delegations are workspace-wide
+   * and first-come-first-served, so only connectors explicitly opted in should race.
    */
   delegations?: boolean
 }
 
-/**
- * Who this connector is: the stable-id prefixes that key its sessions and the
- * default display-name prefix. Every connector picks its own (Claude Code uses
- * cc/ccs), so two runtimes in the same directory never collide.
- */
+/** Each connector picks its own prefixes (Claude Code uses cc/ccs) so two runtimes in the same directory never collide. */
 export interface ConnectorIdentity {
   /** Prefix for the derived instance id (e.g. "cc"). */
   idPrefix: string
@@ -124,11 +101,7 @@ export function sanitizeId(raw: string): string {
   return raw.replace(UNSAFE_ID_CHARS, "-").replace(/^-+|-+$/g, "")
 }
 
-/**
- * Deterministic id from a seed (host + cwd), so the same project directory
- * always maps back to the same Threa scratchpad across runtime restarts —
- * no on-disk session state to keep in sync.
- */
+/** Deterministic in `prefix` and `seed` (host + cwd), so a project directory maps back to its scratchpad across restarts without on-disk state. */
 export function deriveStableId(prefix: string, seed: string): string {
   const hash = createHash("sha256").update(seed).digest("hex").slice(0, 16)
   return `${prefix}-${hash}`.slice(0, 64)
@@ -216,10 +189,7 @@ export interface LoadConfigInput {
 
 export type LoadConfigResult = { config: RemoteSessionConfig } | { error: string }
 
-/**
- * Pure config resolver: file values are the base, environment variables win.
- * Kept side-effect-free so it can be unit-tested without touching disk/env.
- */
+/** File values are the base and environment variables win. Pure: reads neither disk nor `process.env`. */
 export function loadConfig(input: LoadConfigInput, identity: ConnectorIdentity): LoadConfigResult {
   const { env, cwd, hostname, file = {} } = input
 
