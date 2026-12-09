@@ -363,6 +363,21 @@ describe("executeDraftUpsert", () => {
     expect((await db.drafts.get("draft_e2e"))?.baseVersion).toBe(2)
   })
 
+  it("should push the stored attachmentIds when a draft from another device has no local attachment metadata", async () => {
+    await db.drafts.put(
+      localDraft({ id: "draft_remote", baseVersion: 1, attachments: [], attachmentIds: ["attach_1"] })
+    )
+    const calls: UpsertDraftInput[] = []
+    const upsert = vi.fn(async (_w: string, id: string, input: UpsertDraftInput): Promise<UpsertDraftResponse> => {
+      calls.push(input)
+      return { draft: wireDraft({ id, version: 2, attachmentIds: ["attach_1"] }), split: false }
+    })
+
+    await executeDraftUpsert(workspaceId, "draft_remote", "write_a", service(upsert))
+
+    expect(calls.map((input) => input.attachmentIds)).toEqual([["attach_1"]])
+  })
+
   it("migrates the local id to the server-minted id on a split", async () => {
     await db.drafts.put(localDraft({ id: "draft_x", baseVersion: 1, contentJson: makeDoc("mine") }))
     await db.composerLoaded.put({ scope, workspaceId, draftId: "draft_x" })

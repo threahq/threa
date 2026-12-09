@@ -449,6 +449,27 @@ describe("upload-manager", () => {
     const ref = getAttachmentRef("attach_e2e")
     expect(ref).toMatchObject({ filename: "plans.txt", sizeBytes: plaintext.length })
   })
+
+  it("should persist only ciphertext in the upload job when the stream is E2E", async () => {
+    mockReserve("attach_e2e_job")
+    vi.spyOn(xhrTransport, "xhrUpload").mockResolvedValue({ status: 201, body: {} })
+    const put = vi.spyOn(db.uploadJobs, "put")
+
+    const plaintext = "super secret plans"
+    const job = startUpload(WS, makeFile("plans.txt", plaintext), { e2e: true })
+    await waitForJobStatus(job.jobId, "uploaded")
+
+    const storedBlobs = put.mock.calls.map(([row]) => row.blob).filter((blob): blob is Blob => blob !== undefined)
+    const readText = (blob: Blob) =>
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsText(blob)
+      })
+    const stored = await Promise.all(storedBlobs.map(async (blob) => ({ type: blob.type, text: await readText(blob) })))
+    expect(stored).toEqual([{ type: "application/octet-stream", text: expect.not.stringContaining(plaintext) }])
+  })
 })
 
 describe("upload-manager across an account switch", () => {

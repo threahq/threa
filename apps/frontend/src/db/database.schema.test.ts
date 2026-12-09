@@ -119,4 +119,21 @@ describe("one-way-door recovery", () => {
 
     expect(del).not.toHaveBeenCalled()
   })
+
+  it("should rethrow without deleting the cache when a recoverable open failure happens under SQLite storage", async () => {
+    const name = `threa_test_${Math.random().toString(36).slice(2)}`
+    const db = new ThreaDatabase(name)
+    db.sqliteMirror = { whenRoutable: () => undefined } as unknown as NonNullable<ThreaDatabase["sqliteMirror"]>
+    const quota = Object.assign(new Error("upgrade aborted"), { name: "AbortError" })
+    const wrapped = Object.assign(new Error("wrapped"), { name: "OpenFailedError", inner: quota })
+    vi.spyOn(Dexie.prototype, "open").mockImplementation(
+      () => Promise.reject(wrapped) as unknown as ReturnType<Dexie["open"]>
+    )
+    const del = vi.spyOn(Dexie, "delete").mockResolvedValue(undefined)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await expect(db.open()).rejects.toBe(wrapped)
+
+    expect(del).not.toHaveBeenCalled()
+  })
 })

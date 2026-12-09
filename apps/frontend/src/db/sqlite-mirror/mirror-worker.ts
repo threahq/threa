@@ -25,7 +25,12 @@ async function installPool(sqlite3: Awaited<typeof sqlite3Ready>["sqlite3"], idb
   const name = `threa-mirror-${fnv1a(idbName)}`
   // Without both flags a failed install deletes the pool's files, then caches the failure.
   // forceReinitIfPreviouslyFailed is honoured at runtime but missing from the typings.
-  const options = { name, directory: `.${name}`, preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true }
+  const options = {
+    name,
+    directory: `.${name}`,
+    preserveOnInitFailure: true,
+    forceReinitIfPreviouslyFailed: true,
+  } satisfies { name: string; directory: string; preserveOnInitFailure: true; forceReinitIfPreviouslyFailed: true }
   const opfs = {
     storage: StorageManager.prototype,
     directory: FileSystemDirectoryHandle.prototype,
