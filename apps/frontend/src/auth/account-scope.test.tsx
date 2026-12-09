@@ -457,6 +457,7 @@ describe("AccountScope", () => {
       subtreeShown: utils.queryByTestId("active-subtree") !== null,
     }).toEqual({ landings: [["/w/ws_b"]], subtreeShown: false })
   }, 15_000)
+
   it("should let the outgoing subtree's teardown write to its own database", async () => {
     // Unmount cleanups run under whatever the `db` proxy points at when they
     // fire. Moving the pointer while the outgoing subtree was still mounted put

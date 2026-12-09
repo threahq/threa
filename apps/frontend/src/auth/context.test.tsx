@@ -253,7 +253,7 @@ describe("AuthProvider account assertion", () => {
     })
   })
 
-  it("should publish the server's account once confirmation retries run out", async () => {
+  it("should publish the server's account when confirmation retries run out", async () => {
     const meCalls = vi.fn(
       async () =>
         ({

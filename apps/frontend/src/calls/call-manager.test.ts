@@ -1032,7 +1032,7 @@ describe("CallManager", () => {
 
   // ── F2: account switch cancels an in-flight start (no hot mic under new account) ──
 
-  it("should start a new call after a start that failed before its session existed", async () => {
+  it("should start a new call when an earlier start failed before its session existed", async () => {
     const socket = makeSocket()
     socket.failJoin = true
     const transport = makeTransport()
@@ -1096,7 +1096,7 @@ describe("CallManager", () => {
     }).toEqual({ cameraOn: true, captures: ["mic", "camera"], cameraStopped: [false] })
   })
 
-  it("should run a later capture after an earlier capture fails", async () => {
+  it("should run a later capture when an earlier capture failed", async () => {
     const socket = makeSocket()
     const transport = makeTransport()
     const deps = makeDeps(socket, transport)
