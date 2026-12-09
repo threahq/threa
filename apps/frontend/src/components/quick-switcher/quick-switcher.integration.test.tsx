@@ -436,6 +436,39 @@ describe("QuickSwitcher Integration Tests", () => {
       expect(screen.getByText("Thread · in #general")).toBeInTheDocument()
     })
 
+    it("should hide a named thread rooted in another member's aside when searching", async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 })
+      mockWorkspaceBootstrap.data.streams = [
+        ...mockStreamsList,
+        createMockStream({
+          id: "stream_aside_theirs",
+          type: StreamTypes.ASIDE,
+          displayName: "Member's private aside",
+          createdBy: "member_2",
+        }),
+        createMockStream({
+          id: "stream_thread_in_their_aside",
+          type: StreamTypes.THREAD,
+          displayName: "Retry budget in private",
+          parentStreamId: "stream_aside_theirs",
+          rootStreamId: "stream_aside_theirs",
+        }),
+        createMockStream({
+          id: "stream_thread_named",
+          type: StreamTypes.THREAD,
+          displayName: "Retry budget for the outbox",
+          parentStreamId: "stream_channel1",
+          rootStreamId: "stream_channel1",
+        }),
+      ]
+      renderWithProviders(<QuickSwitcher {...defaultProps} open={true} />)
+
+      await user.type(screen.getByLabelText("Quick switcher input"), "retry budget")
+
+      expect(await screen.findByText("Retry budget for the outbox")).toBeInTheDocument()
+      expect(screen.queryByText("Retry budget in private")).not.toBeInTheDocument()
+    })
+
     it("ranks a thread below a top-level stream when both match only partially", async () => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       mockWorkspaceBootstrap.data.streams = [
