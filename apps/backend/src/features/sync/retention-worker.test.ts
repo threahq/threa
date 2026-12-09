@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn, mock } from "bun:test"
+import { afterEach, describe, expect, it, spyOn, mock, setSystemTime } from "bun:test"
 import type { Pool } from "pg"
 import { SyncLogRetentionWorker } from "./retention-worker"
 import { SyncLogRepository } from "./repository"
@@ -8,6 +8,7 @@ const pool = {} as Pool
 describe("SyncLogRetentionWorker.pruneOnce", () => {
   afterEach(() => {
     mock.restore()
+    setSystemTime()
   })
 
   it("pages bounded batches until a short batch drains the eligible window", async () => {
@@ -37,17 +38,17 @@ describe("SyncLogRetentionWorker.pruneOnce", () => {
       deletedCount: 0,
     })
 
-    const before = Date.now()
+    setSystemTime(new Date("2026-12-01T00:00:00.000Z"))
     const worker = new SyncLogRetentionWorker(
       { pool },
       { intervalMs: undefined, retentionMs: undefined, minKeep: undefined, batchSize: undefined }
     )
     await worker.pruneOnce()
 
-    const { cutoff, ...bounds } = prune.mock.calls[0][1]
-    expect({ bounds, cutoffAgeIsThirtyDays: before - cutoff.getTime() >= 2_592_000_000 }).toEqual({
-      bounds: { minKeep: 2_000, limit: 5_000 },
-      cutoffAgeIsThirtyDays: true,
+    expect(prune.mock.calls[0][1]).toEqual({
+      cutoff: new Date("2026-11-01T00:00:00.000Z"),
+      minKeep: 2_000,
+      limit: 5_000,
     })
   })
 
