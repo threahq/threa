@@ -33,4 +33,13 @@ describe("useBoardStreamSubscriptions", () => {
 
     expect(setBoardStreamIds).toHaveBeenCalledWith(["stream_a", "stream_b"])
   })
+
+  it("should declare every member stream of a card when its conversation spans threads", () => {
+    const { setBoardStreamIds, wrapper } = harness()
+    const posts = [{ ...makePost("conv_1", "stream_root"), streamIds: ["stream_root", "stream_thread"] }]
+
+    renderHook(() => useBoardStreamSubscriptions(posts), { wrapper })
+
+    expect(setBoardStreamIds.mock.calls).toEqual([[["stream_root", "stream_thread"]]])
+  })
 })
