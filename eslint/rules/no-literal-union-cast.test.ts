@@ -23,6 +23,16 @@ const CASES: LintCase[] = [
     why: "a nullable inline union",
   },
   {
+    code: 'export const types = raw as ("channel" | "dm")[] | null',
+    flagged: true,
+    why: "a nullable array of an inline union",
+  },
+  {
+    code: 'export const mode = value as ("abort" | "format") | undefined',
+    flagged: true,
+    why: "a parenthesized inline union widened with undefined",
+  },
+  {
     code: 'export const kind = <"user" | "bot">raw',
     flagged: true,
     why: "an angle-bracket assertion",

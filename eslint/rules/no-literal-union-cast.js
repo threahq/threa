@@ -22,10 +22,14 @@ function isNullish(typeNode) {
   return typeNode.type === "TSNullKeyword" || typeNode.type === "TSUndefinedKeyword"
 }
 
-function isLiteralUnion(typeNode) {
+function unionMembers(typeNode) {
   const inner = innerType(typeNode)
-  if (inner.type !== "TSUnionType") return false
-  const members = inner.types.filter((member) => !isNullish(member))
+  if (inner.type !== "TSUnionType") return [inner]
+  return inner.types.filter((member) => !isNullish(member)).flatMap(unionMembers)
+}
+
+function isLiteralUnion(typeNode) {
+  const members = unionMembers(typeNode)
   return members.length >= 2 && members.every(isStringLiteralType)
 }
 
