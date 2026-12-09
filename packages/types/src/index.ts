@@ -1,5 +1,5 @@
 // Branded ID types
-export type { UserId, MemberId, WorkspaceId } from "./ids"
+export type { UserId } from "./ids"
 
 export {
   VOICE_PROTOCOL_VERSION,
