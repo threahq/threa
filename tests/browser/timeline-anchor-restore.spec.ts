@@ -41,6 +41,21 @@ async function seedMessages(
     }
     await sendApiOk(() => page.request.post(`/api/workspaces/${workspaceId}/messages`, { data }), `Send message ${i}`)
   }
+
+  const response = await page.request.get(
+    `/api/workspaces/${workspaceId}/streams/${streamId}/events?type=message_created&limit=200`
+  )
+  expect(response.ok(), "list seeded messages").toBe(true)
+  const { events } = (await response.json()) as {
+    events: Array<{ sequence: string; payload?: { contentMarkdown?: string } }>
+  }
+  const labelsInSequenceOrder = [...events]
+    .sort((a, b) => (BigInt(a.sequence) < BigInt(b.sequence) ? -1 : 1))
+    .map((event) => event.payload?.contentMarkdown?.match(/msg-(\d{3})/)?.[1])
+    .filter((label) => label !== undefined)
+  expect(labelsInSequenceOrder, "seeded rows must land in label order").toEqual(
+    Array.from({ length: count }, (_, i) => String(i + 1).padStart(3, "0"))
+  )
 }
 
 function messageLocator(page: Page, prefix: string, num: number) {

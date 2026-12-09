@@ -138,6 +138,8 @@ interface FrameSample {
 function sampleFrames(): void {
   const out: FrameSample[] = []
   ;(window as unknown as { __stabilitySamples: FrameSample[] }).__stabilitySamples = out
+  ;(window as unknown as { __stabilitySamplerStartedIn: DocumentReadyState }).__stabilitySamplerStartedIn =
+    document.readyState
   const start = performance.now()
   const tick = () => {
     const el = document.querySelector("[data-suppress-pull-refresh]")
@@ -172,6 +174,12 @@ function sampleFrames(): void {
 
 function startSampler(page: Page): Promise<void> {
   return page.evaluate(sampleFrames)
+}
+
+function samplerStartedIn(page: Page): Promise<DocumentReadyState | undefined> {
+  return page.evaluate(
+    () => (window as unknown as { __stabilitySamplerStartedIn?: DocumentReadyState }).__stabilitySamplerStartedIn
+  )
 }
 
 function readSamples(page: Page): Promise<FrameSample[]> {
@@ -328,6 +336,9 @@ test.describe("Stream switch stability", () => {
     await page.addInitScript(sampleFrames)
 
     await page.reload()
+    expect(await samplerStartedIn(page), "dead og-image reload: the sampler must attach at document start").toBe(
+      "loading"
+    )
     await expectStablePostReveal(page, 1500, "dead og-image reload")
   })
   test("a regroup at the row cut by the viewport top holds the reader's rows still", async ({ page }) => {
