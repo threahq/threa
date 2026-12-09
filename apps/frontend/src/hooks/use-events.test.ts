@@ -239,6 +239,41 @@ describe("useEvents live-tail jump bridge", () => {
 
     expect(result.current.timeline.events.map((candidate) => candidate.id)).toEqual([stale.id, echo.id])
   })
+
+  it("should not show the previous stream's jump window when the stream switches mid-jump", async () => {
+    const otherStreamId = "stream_other"
+    const before = event("before", 1)
+    const target = event("target", 2)
+    const otherTail = event("other", 1, otherStreamId)
+    vi.spyOn(streamStoreModule, "useStreamEvents").mockImplementation(
+      cachedRowsFor({ [streamId]: [before], [otherStreamId]: [otherTail] })
+    )
+    let resolveAround: (response: Awaited<ReturnType<StreamService["getEventsAround"]>>) => void = () => {}
+    getEventsAround.mockReturnValue(new Promise((resolve) => (resolveAround = resolve)))
+
+    const { result, rerender } = renderHook(({ id }) => useEvents(workspaceId, id), {
+      wrapper: wrapper(),
+      initialProps: { id: streamId },
+    })
+    await waitFor(() => expect(result.current.events.map((candidate) => candidate.id)).toEqual([before.id]))
+
+    let jump: Promise<boolean | "superseded"> = Promise.resolve(false)
+    act(() => {
+      jump = result.current.jumpToEvent("msg_target")
+    })
+    rerender({ id: otherStreamId })
+    await waitFor(() => expect(result.current.events.map((candidate) => candidate.id)).toEqual([otherTail.id]))
+
+    await act(async () => {
+      resolveAround({ events: [before, target], hasOlder: true, hasNewer: true })
+      await jump
+    })
+
+    expect({
+      events: result.current.events.map((candidate) => candidate.id),
+      isJumpMode: result.current.isJumpMode,
+    }).toEqual({ events: [otherTail.id], isJumpMode: false })
+  })
 })
 
 describe("useEvents published send rows", () => {

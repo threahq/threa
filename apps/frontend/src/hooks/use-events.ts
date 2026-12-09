@@ -28,6 +28,7 @@ const HOLE_BACKFILL_RETRY_MS = 15_000
 const HOLE_BACKFILL_MAX_ATTEMPTS = 3
 
 interface JumpState {
+  streamId: string
   events: StreamEvent[]
   hasOlder: boolean
   hasNewer: boolean
@@ -384,7 +385,8 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
   const queryClient = useQueryClient()
 
   // Jump-to-message state: when set, replaces bootstrap as the anchor window
-  const [jumpState, setJumpState] = useState<JumpState | null>(null)
+  const [storedJumpState, setJumpState] = useState<JumpState | null>(null)
+  const jumpState = storedJumpState?.streamId === streamId ? storedJumpState : null
   const [liveTailBridge, setLiveTailBridge] = useState<{ streamId: string; events: StreamEvent[] } | null>(null)
   const lastSuppressedErrorKeyRef = useRef<string | null>(null)
 
@@ -800,6 +802,7 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
       }
 
       setJumpState({
+        streamId,
         events: sorted,
         hasOlder: result.hasOlder,
         hasNewer: result.hasNewer,
@@ -843,6 +846,7 @@ export function useEvents(workspaceId: string, streamId: string, options?: { ena
       }
 
       setJumpState({
+        streamId,
         events: sorted,
         hasOlder: result.hasOlder,
         hasNewer: result.hasNewer,

@@ -15,6 +15,7 @@ import * as useCoordinatedStreamQueriesModule from "@/hooks/use-coordinated-stre
 import * as usePreloadImagesModule from "@/hooks/use-preload-images"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as draftStoreModule from "@/stores/draft-store"
+import * as draftSyncModule from "@/sync/draft-sync"
 import * as loadingComponentsModule from "@/components/loading"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as e2eSessionModule from "@/stores/e2e-session-store"
@@ -579,6 +580,53 @@ describe("CoordinatedLoadingProvider", () => {
     await flushEffects()
 
     expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  it("should reveal an open plaintext stream without waiting when an unopened stream's sealed name is still pending", async () => {
+    makeReadyWorkspaceState()
+    mockE2eSessionStatus = "unlocked"
+    mockStreams = [
+      { id: "stream_1" },
+      { id: "stream_sealed", e2eEnabled: true, sealedNameCiphertext: "ct_sealed", sealedNameEnvelope: { v: 1 } },
+    ]
+
+    render(
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+
+    await flushEffects()
+
+    expect(screen.getByTestId("phase").textContent).toBe("ready")
+  })
+
+  it("should seed the draft cache only after staged drafts are reconciled when the provider mounts", async () => {
+    makeReadyWorkspaceState()
+    const calls: string[] = []
+    let finishReconcile: () => void = () => {}
+    vi.spyOn(draftSyncModule, "reconcileStagedDrafts").mockImplementation(async () => {
+      calls.push("reconcile:start")
+      await new Promise<void>((resolve) => (finishReconcile = resolve))
+      calls.push("reconcile:end")
+    })
+    vi.spyOn(draftStoreModule, "seedDraftCacheFromIdb").mockImplementation(async () => {
+      calls.push("seed")
+    })
+
+    render(
+      <CoordinatedLoadingProvider workspaceId="workspace_1" streamIds={["stream_1"]}>
+        <TestConsumer />
+      </CoordinatedLoadingProvider>
+    )
+    await flushEffects()
+    await act(async () => {
+      finishReconcile()
+      await Promise.resolve()
+    })
+    await flushEffects()
+
+    expect(calls).toEqual(["reconcile:start", "reconcile:end", "seed"])
   })
 })
 
