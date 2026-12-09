@@ -57,3 +57,11 @@ export declare function transactionOwnerExemptions(packageDir: string): string[]
 export declare const timestampPredicateAllowlist: Record<string, number>
 export declare function timestampPredicateExemptions(packageDir: string): string[]
 export declare function streamMembershipOwnerExemptions(packageDir: string): string[]
+export declare const thinHandlerAllowlist: Record<string, number>
+export declare function thinHandlerExemptions(packageDir: string): string[]
+export declare const queryOwners: Record<string, string>
+export declare const queryInRepositoryAllowlist: Record<string, number>
+export declare const QUERY_IN_REPOSITORY_RULE: Linter.RuleEntry
+export declare function queryInRepositoryExemptions(packageDir: string): string[]
+export declare const rowCallInLoopAllowlist: Record<string, number>
+export declare function rowCallInLoopExemptions(packageDir: string): string[]

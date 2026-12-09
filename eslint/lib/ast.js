@@ -197,3 +197,14 @@ export function unwrapTsExpression(node) {
   }
   return current
 }
+
+export function importAliases(program) {
+  const aliases = new Map()
+  for (const statement of program.body) {
+    if (statement.type !== "ImportDeclaration") continue
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === "ImportSpecifier") aliases.set(specifier.local.name, importedName(specifier))
+    }
+  }
+  return aliases
+}

@@ -3,6 +3,7 @@ import { unwrapTsExpression } from "./ast.js"
 export const SQL_STATEMENT_VERB = /\b(?:SELECT|INSERT\s+INTO|DELETE\s+FROM|MERGE\s+INTO)\b|\bUPDATE\s[^;]*?\bSET\b/
 export const SQL_HIDDEN = "\u0000"
 export const SQL_CHECKED_ELSEWHERE = "\u0001"
+export const ADVISORY_XACT_LOCK = /\bpg_(?:try_)?advisory_xact_lock\b/i
 const SQL_MAX_CONST_HOPS = 3
 const SQL_TABLE_KEYWORDS = new Set(["FROM", "JOIN", "UPDATE", "INTO", "USING"])
 const SQL_KEYWORDS_AFTER_TABLE = new Set([
@@ -82,6 +83,29 @@ export function resolveConstInit(sourceCode, identifier) {
     return isConst ? definition.node.init : null
   }
   return null
+}
+
+const TRANSACTION_CONTROL = /^\s*(?:BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK|ABORT|SAVEPOINT|RELEASE)\b/i
+
+function leadingText(sourceCode, expression, hops = 0) {
+  const node = unwrapTsExpression(expression)
+  if (!node) return null
+  if (node.type === "Literal") return typeof node.value === "string" ? node.value : null
+  if (node.type === "TemplateLiteral") return node.quasis[0].value.cooked ?? node.quasis[0].value.raw
+  if (node.type === "TaggedTemplateExpression") return leadingText(sourceCode, node.quasi, hops)
+  if (node.type === "ObjectExpression") {
+    const text = node.properties.find(
+      (property) => property.type === "Property" && !property.computed && property.key.name === "text"
+    )
+    return text ? leadingText(sourceCode, text.value, hops) : null
+  }
+  if (node.type === "Identifier" && hops < 2)
+    return leadingText(sourceCode, resolveConstInit(sourceCode, node), hops + 1)
+  return null
+}
+
+export function transactionControlStatement(sourceCode, statement) {
+  return leadingText(sourceCode, statement)?.match(TRANSACTION_CONTROL)?.[0].trim().toUpperCase() ?? null
 }
 
 function fragmentText(sourceCode, expression, hops) {

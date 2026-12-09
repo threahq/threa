@@ -5,6 +5,9 @@ import threaPlugin, {
   errorStatusResponseExemptions,
   exemptionBlock,
   TRANSACTION_OWNER_RULE,
+  thinHandlerExemptions,
+  QUERY_IN_REPOSITORY_RULE,
+  queryInRepositoryExemptions,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -64,4 +67,28 @@ export default [
     rules: { "threa/transaction-owner": TRANSACTION_OWNER_RULE },
   },
   exemptionBlock(["src/**/*.test.ts"], ["threa/transaction-owner"]),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/thin-handlers": "error" },
+  },
+  exemptionBlock(["src/**/*.test.ts", ...thinHandlerExemptions("apps/control-plane")], ["threa/thin-handlers"]),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/query-in-repository": QUERY_IN_REPOSITORY_RULE },
+  },
+  exemptionBlock(
+    ["src/**/*.test.ts", ...queryInRepositoryExemptions("apps/control-plane")],
+    ["threa/query-in-repository"]
+  ),
+
+  {
+    files: ["src/**/*.ts"],
+    plugins: { threa: threaPlugin },
+    rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
+  },
+  exemptionBlock(["src/**/*.test.ts"], ["threa/no-row-call-in-loop-with-batch-sibling"]),
 ]

@@ -10,6 +10,10 @@ import threaPlugin, {
   TRANSACTION_OWNER_RULE,
   timestampPredicateExemptions,
   streamMembershipOwnerExemptions,
+  thinHandlerExemptions,
+  QUERY_IN_REPOSITORY_RULE,
+  queryInRepositoryExemptions,
+  rowCallInLoopExemptions,
 } from "../../eslint/threa-plugin.js"
 
 /**
@@ -166,5 +170,21 @@ export default [
     rules: {
       "threa/no-inline-id-minting": "error",
     },
+  },
+
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...thinHandlerExemptions("apps/backend")],
+    rules: { "threa/thin-handlers": "error" },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...queryInRepositoryExemptions("apps/backend")],
+    rules: { "threa/query-in-repository": QUERY_IN_REPOSITORY_RULE },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", ...rowCallInLoopExemptions("apps/backend")],
+    rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
   },
 ]

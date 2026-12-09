@@ -36,6 +36,12 @@ import noRawMarkdownRender from "./rules/no-raw-markdown-render.js"
 import noSuccessToast from "./rules/no-success-toast.js"
 import streamLabelOwner from "./rules/stream-label-owner.js"
 import noDecryptOptsAssertion from "./rules/no-decrypt-opts-assertion.js"
+import thinHandlers from "./rules/thin-handlers.js"
+import queryInRepository from "./rules/query-in-repository.js"
+import noRowCallInLoopWithBatchSibling from "./rules/no-row-call-in-loop-with-batch-sibling.js"
+import { thinHandlerAllowlist } from "./allowlists/thin-handlers.js"
+import { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-repository.js"
+import { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
 
 export {
   aiProviderImportRestriction,
@@ -55,6 +61,9 @@ export {
 } from "./allowlists/workspace-scoped-sql.js"
 export { transactionConnectHolders } from "./allowlists/transaction-owner.js"
 export { timestampPredicateAllowlist } from "./allowlists/timestamp-predicates.js"
+export { thinHandlerAllowlist } from "./allowlists/thin-handlers.js"
+export { queryInRepositoryAllowlist, queryOwners } from "./allowlists/query-in-repository.js"
+export { rowCallInLoopAllowlist } from "./allowlists/no-row-call-in-loop-with-batch-sibling.js"
 
 const threaPlugin = {
   rules: {
@@ -87,6 +96,9 @@ const threaPlugin = {
     "no-success-toast": noSuccessToast,
     "stream-label-owner": streamLabelOwner,
     "no-decrypt-opts-assertion": noDecryptOptsAssertion,
+    "thin-handlers": thinHandlers,
+    "query-in-repository": queryInRepository,
+    "no-row-call-in-loop-with-batch-sibling": noRowCallInLoopWithBatchSibling,
   },
 }
 
@@ -195,6 +207,21 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
       ignores: ["src/**/*.test.ts"],
       rules: { "threa/no-inline-id-minting": "error" },
     },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...thinHandlerExemptions(packageDir)],
+      rules: { "threa/thin-handlers": "error" },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...queryInRepositoryExemptions(packageDir)],
+      rules: { "threa/query-in-repository": QUERY_IN_REPOSITORY_RULE },
+    },
+    {
+      files: ["src/**/*.ts"],
+      ignores: ["src/**/*.test.ts", ...rowCallInLoopExemptions(packageDir)],
+      rules: { "threa/no-row-call-in-loop-with-batch-sibling": "error" },
+    },
   ]
 }
 
@@ -206,6 +233,20 @@ export function transactionOwnerExemptions(packageDir) {
   return TRANSACTION_OWNER_PATHS.filter((path) => path.startsWith(`${packageDir}/`)).map((path) =>
     path.slice(packageDir.length + 1)
   )
+}
+
+export function thinHandlerExemptions(packageDir) {
+  return pathsUnderPackage(thinHandlerAllowlist, packageDir)
+}
+
+export const QUERY_IN_REPOSITORY_RULE = ["error", { owners: queryOwners }]
+
+export function queryInRepositoryExemptions(packageDir) {
+  return pathsUnderPackage(queryInRepositoryAllowlist, packageDir)
+}
+
+export function rowCallInLoopExemptions(packageDir) {
+  return pathsUnderPackage(rowCallInLoopAllowlist, packageDir)
 }
 
 export default threaPlugin

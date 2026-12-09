@@ -1,28 +1,9 @@
 import { staticPropertyName, unwrapTsExpression } from "../lib/ast.js"
-import { resolveConstInit } from "../lib/sql.js"
+import { ADVISORY_XACT_LOCK, transactionControlStatement } from "../lib/sql.js"
 
-const TRANSACTION_CONTROL = /^\s*(?:BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK|ABORT|SAVEPOINT|RELEASE)\b/i
 const TRANSACTION_OPENERS = new Set(["withTransaction", "withClient"])
 const POOL_NAME = /pool/i
 const QUERIER_NAMES = new Set(["db", "querier"])
-const ADVISORY_XACT_LOCK = /\bpg_(?:try_)?advisory_xact_lock\b/i
-
-function leadingText(sourceCode, expression, hops = 0) {
-  const node = unwrapTsExpression(expression)
-  if (!node) return null
-  if (node.type === "Literal") return typeof node.value === "string" ? node.value : null
-  if (node.type === "TemplateLiteral") return node.quasis[0].value.cooked ?? node.quasis[0].value.raw
-  if (node.type === "TaggedTemplateExpression") return leadingText(sourceCode, node.quasi, hops)
-  if (node.type === "ObjectExpression") {
-    const text = node.properties.find(
-      (property) => property.type === "Property" && !property.computed && property.key.name === "text"
-    )
-    return text ? leadingText(sourceCode, text.value, hops) : null
-  }
-  if (node.type === "Identifier" && hops < 2)
-    return leadingText(sourceCode, resolveConstInit(sourceCode, node), hops + 1)
-  return null
-}
 
 function calleeName(callee) {
   const node = unwrapTsExpression(callee)
@@ -102,10 +83,8 @@ export default {
       CallExpression(node) {
         const name = calleeName(node.callee)
         if (name === "query" && node.arguments.length > 0) {
-          const text = leadingText(sourceCode, node.arguments[0])
-          const statement = text?.match(TRANSACTION_CONTROL)?.[0].trim()
-          if (statement)
-            context.report({ node, messageId: "transactionControl", data: { statement: statement.toUpperCase() } })
+          const statement = transactionControlStatement(sourceCode, node.arguments[0])
+          if (statement) context.report({ node, messageId: "transactionControl", data: { statement } })
           return
         }
         if (isRepository && TRANSACTION_OPENERS.has(name)) {
