@@ -47,9 +47,35 @@ describe("findComments", () => {
     expect(findComments("x.sql", sql, false).map((span) => span.text)).toEqual(["-- real"])
   })
 
-  test("should leave hash characters inside YAML block scalars alone", () => {
-    const yaml = "run: |\n  echo hi # not yaml\nkey: value # trailing\n"
-    expect(findComments("x.yml", yaml, false).map((span) => span.text)).toEqual(["# trailing"])
+  test("should leave hash characters inside YAML block scalars and shell heredocs alone", () => {
+    const yaml = "run: |\n  # Heading\n  echo hi # not yaml\nbody: >- # folded\n  # text\nkey: value # trailing\n"
+    const sh = "cat <<'EOF' > out.md\n# Title\nEOF\n# real\necho \"<<NOT\"\n# also real\n"
+    expect({
+      yaml: findComments("x.yml", yaml, false).map((span) => span.text),
+      sh: findComments("x.sh", sh, false).map((span) => span.text),
+    }).toEqual({ yaml: ["# folded", "# trailing"], sh: ["# real", "# also real"] })
+  })
+
+  test("should not treat JSX text that looks like a comment as one", () => {
+    expect(findComments("x.tsx", "const a = <p>// not a comment {x}/* nor this */</p>\n", false)).toEqual([])
+  })
+
+  test("should flag prose that merely mentions a directive or license word", () => {
+    const src = [
+      "/* global window */",
+      "// global state lives in the store",
+      "// tailwind classes are sorted by prettier",
+      "// webpack used to bundle this",
+      "// shows the copyright notice in the footer",
+      'import(/* webpackChunkName: "a" */ "./a")',
+      "/**\n * Copyright 2026 Example\n */",
+    ].join("\n")
+    expect(findComments("x.ts", src, false).map((span) => span.text)).toEqual([
+      "// global state lives in the store",
+      "// tailwind classes are sorted by prettier",
+      "// webpack used to bundle this",
+      "// shows the copyright notice in the footer",
+    ])
   })
 })
 
@@ -69,6 +95,12 @@ describe("stripComments", () => {
     ].join("\n")
     expect(strip("x.tsx", src)).toBe(
       ["const a = 1", "const b = f(2)", "const c = (", "  <div>", "    <span />", "  </div>", ")", ""].join("\n")
+    )
+  })
+
+  test("should keep the braces around a comment that is not a JSX expression", () => {
+    expect(strip("x.tsx", "function f() {/* noop */}\nconst o = {/* empty */}\nconst e = <a>{/* gone */}</a>\n")).toBe(
+      "function f() {}\nconst o = {}\nconst e = <a></a>\n"
     )
   })
 

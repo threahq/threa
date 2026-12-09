@@ -1,10 +1,10 @@
 import ts from "typescript"
 
 const TOOL_DIRECTIVE =
-  /^(?:\/\/\/?|\/\*+|#)\s*(?:eslint|oxlint|@ts-|prettier-ignore|biome-ignore|istanbul |c8 |v8 |global |@jsx|@vite-ignore|webpack|[#@]__PURE__|[#@] sourceMappingURL|@vitest-environment|@jest-environment|@refresh |INV-\d+-allow:|<reference |<amd|shellcheck |syntax=|escape=|yaml-language-server:|stylelint-|tailwind)/
+  /^(?:\/\/\/?|\/\*+|#)\s*(?:eslint|oxlint|@ts-|prettier-ignore|biome-ignore|(?:istanbul|c8|v8) ignore|@jsx|@vite-ignore|webpack[A-Z]\w*\s*:|[#@]__PURE__|[#@] sourceMappingURL|@vitest-environment|@jest-environment|@refresh reset|INV-\d+-allow:|<reference |<amd-|shellcheck |syntax=|escape=|yaml-language-server:|stylelint-)|^\/\*\s*globals?\s/
 const EMBEDDED_LANGUAGE_TAG = /^\/\*\s*(?:GraphQL|graphql|gql|sql|SQL|html|css)\s*\*\/$/
 const JS_TYPE_ANNOTATION = /^\/\*\*\s*@(?:type|typedef|satisfies|param\s*\{|returns?\s*\{|template|import)\b/
-const LICENSE = /\b(?:copyright|spdx-license-identifier)\b|^\/\*!/i
+const LICENSE = /^(?:\/\/|\/\*+|#)[\s*]*(?:copyright\b|spdx-license-identifier:)|^\/\*!/i
 
 export type Language = "ts" | "sql" | "css" | "hash" | "html" | "astro"
 
@@ -49,7 +49,11 @@ function tsComments(path: string, src: string, publishedApi: boolean): CommentSp
   const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, kind)
   const ranges = new Map<number, ts.CommentRange>()
   const keepTsdoc = new Set<number>()
+  const jsxText: Array<[number, number]> = []
+  const emptyJsxExpressions: Array<[number, number]> = []
   const visit = (node: ts.Node) => {
+    if (ts.isJsxText(node)) jsxText.push([node.pos, node.end])
+    if (ts.isJsxExpression(node) && !node.expression) emptyJsxExpressions.push([node.getStart(sf), node.end])
     for (const r of ts.getLeadingCommentRanges(src, node.pos) ?? []) ranges.set(r.pos, r)
     for (const r of ts.getTrailingCommentRanges(src, node.end) ?? []) ranges.set(r.pos, r)
     if (publishedApi && "jsDoc" in node && Array.isArray(node.jsDoc) && isExportedApi(node)) {
@@ -60,10 +64,18 @@ function tsComments(path: string, src: string, publishedApi: boolean): CommentSp
   visit(sf)
   const spans: CommentSpan[] = []
   for (const r of [...ranges.values()].sort((a, b) => a.pos - b.pos)) {
+    if (jsxText.some(([start, end]) => r.pos >= start && r.pos < end)) continue
     const text = src.slice(r.pos, r.end)
     const line = sf.getLineAndCharacterOfPosition(r.pos).line + 1
     if (keepTsdoc.has(r.pos) || isKeptComment(text, { line, javascript })) continue
-    spans.push({ start: r.pos, end: r.end, text })
+    const [start, end] = emptyJsxExpressions.find(
+      ([open, close]) =>
+        open < r.pos &&
+        r.end < close &&
+        src.slice(open + 1, r.pos).trim() === "" &&
+        src.slice(r.end, close - 1).trim() === ""
+    ) ?? [r.pos, r.end]
+    spans.push({ start, end, text: src.slice(start, end) })
   }
   return spans
 }
@@ -167,17 +179,28 @@ function hashComments(src: string): CommentSpan[] {
   const spans: CommentSpan[] = []
   let offset = 0
   let inBlockScalar = -1
+  let heredoc: RegExp | null = null
   for (const line of src.split("\n")) {
     const indent = line.length - line.trimStart().length
     const trimmed = line.trimStart()
     if (inBlockScalar >= 0 && trimmed !== "" && indent <= inBlockScalar) inBlockScalar = -1
+    const isContent = heredoc !== null || inBlockScalar >= 0
+    if (heredoc?.test(line)) heredoc = null
+    if (isContent) {
+      offset += line.length + 1
+      continue
+    }
     if (trimmed.startsWith("#")) {
       spans.push({ start: offset + indent, end: offset + line.length, text: trimmed })
-    } else if (inBlockScalar < 0) {
-      const match = /\s#\s.*$/.exec(stripQuoted(line))
+    } else {
+      const unquoted = stripQuoted(line)
+      const match = /\s#\s.*$/.exec(unquoted)
       if (match)
         spans.push({ start: offset + match.index + 1, end: offset + line.length, text: line.slice(match.index + 1) })
-      if (/:\s*[|>][-+]?\s*$/.test(line)) inBlockScalar = indent
+      if (/:\s*[|>][-+]?\d?\s*$/.test(unquoted.slice(0, match?.index))) inBlockScalar = indent
+      const at = unquoted.replace(/<<</g, "   ").indexOf("<<")
+      const marker = at === -1 ? null : /^<<-?\s*(["']?)(\w+)\1/.exec(line.slice(at))
+      if (marker) heredoc = new RegExp(`^\\s*${marker[2]}\\s*$`)
     }
     offset += line.length + 1
   }
@@ -238,12 +261,7 @@ export function findComments(path: string, src: string, publishedApi: boolean): 
 export function stripComments(src: string, spans: CommentSpan[]): string {
   let out = src
   for (const span of [...spans].sort((a, b) => b.start - a.start)) {
-    let start = span.start
-    let end = span.end
-    if (out[start - 1] === "{" && out[end] === "}" && span.text.startsWith("/*")) {
-      start--
-      end++
-    }
+    const { start, end } = span
     const lineStart = out.lastIndexOf("\n", start - 1) + 1
     const lineEndIdx = out.indexOf("\n", end)
     const lineEnd = lineEndIdx === -1 ? out.length : lineEndIdx
@@ -258,7 +276,7 @@ export function stripComments(src: string, spans: CommentSpan[]): string {
     } else {
       const left = out.slice(0, start).replace(/[ \t]+$/, "")
       const right = out.slice(end).replace(/^[ \t]+/, "")
-      const joint = /[([{]$/.test(left) || /^[)\]},;]/.test(right) ? "" : " "
+      const joint = span.text.startsWith("{") || /[([{]$/.test(left) || /^[)\]},;]/.test(right) ? "" : " "
       out = left + joint + right
     }
   }
