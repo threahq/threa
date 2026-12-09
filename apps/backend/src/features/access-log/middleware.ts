@@ -72,7 +72,7 @@ function buildDetail(
   return Object.keys(detail).length > 0 ? detail : null
 }
 
-function onResponseDone(res: Response, cb: (aborted: boolean) => void): void {
+function onResponseDone(req: Request, res: Response, cb: (aborted: boolean) => void): void {
   let fired = false
   const fire = (aborted: boolean) => {
     if (fired) return
@@ -81,6 +81,9 @@ function onResponseDone(res: Response, cb: (aborted: boolean) => void): void {
   }
   res.on("finish", () => fire(false))
   res.on("close", () => fire(!res.writableFinished))
+  req.on("close", () => {
+    if (req.socket.destroyed) fire(!res.writableFinished)
+  })
 }
 
 export function createAuditMiddleware(accessLogService: AccessLogService): AuditFactory {
@@ -91,7 +94,7 @@ export function createAuditMiddleware(accessLogService: AccessLogService): Audit
       const routeParamRefs = Object.entries(req.params)
         .filter(([name]) => name !== "workspaceId" && name !== "secret")
         .map(([, value]) => ({ type: "param", id: value }))
-      onResponseDone(res, (aborted) => {
+      onResponseDone(req, res, (aborted) => {
         const identity = resolveIdentity(req)
         const record = (outcome: AccessOutcome, status: number, subjects: AuditSubjectRef[] | null) =>
           accessLogService.record({
@@ -144,7 +147,7 @@ export function createAuditMiddleware(accessLogService: AccessLogService): Audit
 
   audit.boundary = (req, res, next) => {
     const routeWorkspaceId = req.params.workspaceId ?? null
-    onResponseDone(res, (aborted) => {
+    onResponseDone(req, res, (aborted) => {
       if (res.locals.auditHandled) return
       const outcome = aborted && !res.headersSent ? "error" : outcomeFromStatus(res.statusCode)
       if (outcome !== "denied") return
