@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -386,6 +387,7 @@ test("should record the pi-local profile snapshot before the session launches", 
   const worktree = join(root, "operator-dir")
   mkdirSync(worktree)
   let atLaunch: Profile | undefined
+  spyOn(os, "homedir").mockReturnValue(root)
   spyOn(shell, "commandExists").mockReturnValue(true)
   spyOn(runtimes, "requireRuntimeBinary").mockReturnValue("/opt/pi/bin/pi")
   spyOn(tmux, "ensureTmuxSession").mockImplementation(() => {})
