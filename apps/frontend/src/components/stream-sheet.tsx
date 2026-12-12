@@ -58,6 +58,7 @@ export function StreamSheet({
             workspaceId={workspaceId}
             streamId={streamId}
             companionMode={stream.companionMode}
+            agentBotId={stream.agentBotId ?? null}
             e2e={isEncrypted}
           />
           {isEncrypted && (

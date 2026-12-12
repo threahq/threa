@@ -10,10 +10,12 @@ import { setParentThreadId } from "@/sync/stream-sync"
 import { deleteDraftScratchpadFromCache } from "@/stores/draft-store"
 import { reconcileOptimisticBoardPost } from "@/stores/board-store"
 import { rescopeScopeDrafts } from "./use-draft-message"
+import { draftAgentCreation } from "./use-draft-scratchpads"
 import { workspaceKeys } from "./use-workspaces"
 import {
   MessageErrorCodes,
   MessageReferenceErrorCodes,
+  ScratchpadAgentErrorCodes,
   StreamConnectionErrorCodes,
   StreamTypes,
   draftStreamScope,
@@ -34,13 +36,18 @@ import { recordConnectivityEvent } from "@/lib/connectivity-diagnostics/facade"
 
 const REFERENCE_FAILURE_CODES: ReadonlySet<string> = new Set(Object.values(MessageReferenceErrorCodes))
 
-const SEND_REFUSALS: ReadonlyMap<string, string> = new Map([
+const SEND_REFUSALS: ReadonlyMap<string, string> = new Map<string, string>([
   [StreamConnectionErrorCodes.WRITE_REFUSED, "The shared channel's host workspace didn't accept that message."],
   [StreamConnectionErrorCodes.COPY_WRITE_UNSUPPORTED, "That kind of message can't be sent in a shared channel yet."],
   [
     MessageErrorCodes.ENQUEUE_UNAVAILABLE,
     "Couldn't queue that message for the session's next turn. Edit it to send it now.",
   ],
+  ...[
+    ScratchpadAgentErrorCodes.BOT_NOT_FOUND,
+    ScratchpadAgentErrorCodes.BOT_NOT_PERSONAL,
+    ScratchpadAgentErrorCodes.BOT_NOT_SCRATCHPAD_CAPABLE,
+  ].map((code) => [code, "That bot can't answer here. Pick another agent and retry."] as const),
 ])
 
 function hasNodeOfType(node: unknown, type: string): boolean {
@@ -74,11 +81,17 @@ async function promoteDraft(
   if (next.promotedStreamId) {
     realStreamId = next.promotedStreamId
   } else {
+    const draft =
+      creation.type === StreamTypes.SCRATCHPAD && next.draftId
+        ? await database.draftScratchpads.get(next.draftId)
+        : undefined
+    const agent = draft ? draftAgentCreation(draft) : creation
     const newStream = await streamService.create(next.workspaceId, {
       type: creation.type,
       displayName: creation.displayName,
-      companionMode: creation.companionMode,
-      companionPersonaId: creation.companionPersonaId,
+      companionMode: agent.companionMode,
+      companionPersonaId: agent.companionPersonaId,
+      agentBotId: agent.agentBotId,
       parentStreamId: creation.parentStreamId,
       parentAnchorId: creation.parentAnchorId ?? creation.parentMessageId,
       allowedToolCategories: creation.allowedToolCategories,

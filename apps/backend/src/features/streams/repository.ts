@@ -122,6 +122,7 @@ export interface Stream {
   e2eEnabled?: boolean
   e2eOwnerKeyId?: string | null
   e2eActors?: E2eActor[]
+  agentBotId?: string | null
 }
 
 export interface InsertStreamParams {
@@ -387,6 +388,15 @@ export const StreamRepository = {
       sql`SELECT ${sql.raw(SELECT_FIELDS_WITH_E2E)} FROM ${sql.raw(FROM_STREAMS_WITH_E2E)} WHERE s.workspace_id = ${workspaceId} AND s.id = ANY(${ids})`
     )
     return result.rows.map(mapRowToStream)
+  },
+
+  async findAgentBotIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map()
+    const result = await db.query<{ root_stream_id: string; actor_id: string }>(sql`
+      SELECT root_stream_id, actor_id FROM stream_active_actors
+      WHERE workspace_id = ${workspaceId} AND root_stream_id = ANY(${ids as string[]}) AND actor_type = 'bot'
+    `)
+    return new Map(result.rows.map((row) => [row.root_stream_id, row.actor_id]))
   },
 
   async filterEffectivelyActiveIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<string[]> {

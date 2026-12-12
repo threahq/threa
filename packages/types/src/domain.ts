@@ -260,6 +260,7 @@ export interface Stream {
   e2eActors?: E2eActor[]
   sealedNameCiphertext?: string | null
   sealedNameEnvelope?: unknown | null
+  agentBotId?: string | null
 }
 
 export interface E2eActor {

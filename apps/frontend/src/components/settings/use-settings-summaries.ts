@@ -1,6 +1,7 @@
 import { useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
+  CompanionModes,
   DEFAULT_LINK_PREVIEW_OPEN_COUNT,
   DEFAULT_USER_PREFERENCES,
   DEFAULT_SUBAGENT_MODELS,
@@ -28,6 +29,7 @@ import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
+import { useDefaultAgentBot } from "@/hooks/use-active-bot-presence"
 import { useOverriddenFeatureFlags } from "@/hooks/use-feature-flags"
 import { usePushNotifications } from "@/hooks/use-push-notifications"
 import { useCachedWorkspaceBootstrap, useCurrentWorkspaceUser, useViewerPermissions } from "@/hooks/use-workspaces"
@@ -342,6 +344,7 @@ export function summarizeSettings(input: SettingsSummaryInput): SettingsSummarie
 interface StreamSummaryRow {
   companionMode: CompanionMode
   companionPersonaId: string | null
+  agentBotId?: string | null
   e2eEnabled?: boolean
   parentStreamId: string | null
 }
@@ -349,6 +352,7 @@ interface StreamSummaryRow {
 const pickSummaryRow = (row: StreamSummaryRow): StreamSummaryRow => ({
   companionMode: row.companionMode,
   companionPersonaId: row.companionPersonaId,
+  agentBotId: row.agentBotId,
   e2eEnabled: row.e2eEnabled,
   parentStreamId: row.parentStreamId,
 })
@@ -360,6 +364,7 @@ export function useSettingsSummaries(
 ): SettingsSummaries {
   const preferences = usePreferencesOptional()?.preferences
   const agents = useDefaultCompanionPersona(workspaceId)
+  const defaultBot = useDefaultAgentBot(workspaceId)
   const users = useWorkspaceUsers(workspaceId)
   const memberCount = users.filter(isPickableUser).length
   const memberships = useWorkspaceStreamMemberships(workspaceId)
@@ -377,11 +382,14 @@ export function useSettingsSummaries(
     parentStreamId: streamRow?.parentStreamId ?? null,
   }).level
   const roster = useCompanionRoster(workspaceId)
-  const streamAgentMode = streamRow?.companionMode
-  const streamAgentName =
+  const workspaceBots = useWorkspaceBots(workspaceId)
+  const agentBot = streamRow?.agentBotId ? workspaceBots.find((bot) => bot.id === streamRow.agentBotId) : undefined
+  const streamAgentMode = streamRow?.agentBotId ? CompanionModes.ON : streamRow?.companionMode
+  const personaName =
     streamRow && (streamRow.e2eEnabled || roster.length > 0)
       ? resolveCompanionSelection(roster, streamRow.companionPersonaId).companionName
       : undefined
+  const streamAgentName = streamRow?.agentBotId ? agentBot?.name : personaName
   const currentUser = useCurrentWorkspaceUser(workspaceId)
   const pushDevice = resolvePushDeviceState(usePushNotifications(workspaceId))
   const analyticsConfigured =
@@ -394,7 +402,7 @@ export function useSettingsSummaries(
     useCachedWorkspaceBootstrap(workspaceId, (bootstrap) => bootstrap.workspaceSettings?.subagentModels) ??
     DEFAULT_SUBAGENT_MODELS
   const workspaceName = useWorkspaceFromStore(workspaceId)?.name
-  const bots = useWorkspaceBots(workspaceId).filter((bot) => !bot.archivedAt)
+  const bots = workspaceBots.filter((bot) => !bot.archivedAt)
   const earlyFeatures = useOverriddenFeatureFlags(workspaceId).length
   const isAdmin = hasPermission(useViewerPermissions(workspaceId), WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const apiKeys = useQuery({
@@ -443,7 +451,7 @@ export function useSettingsSummaries(
     callPrefs,
     ownHours,
     workspaceHours,
-    defaultAgent: agents.effectiveDefault?.name,
+    defaultAgent: defaultBot?.bot.name ?? agents.effectiveDefault?.name,
     workspaceDefaultAgent: agents.workspaceDefault?.name,
     memberCount,
     workspaceSubagentModels,

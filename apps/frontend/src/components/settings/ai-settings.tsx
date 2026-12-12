@@ -30,11 +30,14 @@ import { usePreferences } from "@/contexts"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
+import { useDefaultAgentBot, useEligibleAgentBots } from "@/hooks/use-active-bot-presence"
 import { useArchivedPersonas, useUnarchivePersona } from "@/hooks/use-personas"
 import { useWorkspacePersonas } from "@/stores/workspace-store"
 import {
   COMPANION_DEFAULT_TAGS,
   CompanionAgentSelect,
+  botIdFromPickerValue,
+  botPickerValue,
   companionPickerValue,
   companionPointerFromPickerValue,
 } from "@/components/stream-settings/companion-agent-select"
@@ -42,14 +45,27 @@ import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useRouteStreamId, useStreamSettingsScope } from "./use-stream-settings-scope"
 
 export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: string }) {
-  const { preferences, updatePreference, isLoading } = usePreferences()
+  const { preferences, updatePreference, updatePreferences, isLoading } = usePreferences()
   const personas = useCompanionRoster(workspaceId)
+  const bots = useEligibleAgentBots(workspaceId)
+  const defaultBot = useDefaultAgentBot(workspaceId)
   const { workspaceDefault } = useDefaultCompanionPersona(workspaceId)
 
-  const value = companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
+  const value = defaultBot
+    ? botPickerValue(defaultBot.bot.id)
+    : companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
 
   const onChange = (next: string) => {
-    void updatePreference("defaultCompanionPersonaId", companionPointerFromPickerValue(next))
+    const botId = botIdFromPickerValue(next)
+    if (botId) {
+      void updatePreference("defaultAgentBotId", botId)
+      return
+    }
+    void updatePreferences({
+      defaultCompanionPersonaId: companionPointerFromPickerValue(next),
+      defaultAgentBotId: null,
+      lastAgentBotId: null,
+    })
   }
 
   return (
@@ -66,6 +82,7 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
         <CompanionAgentSelect
           workspaceId={workspaceId}
           personas={personas}
+          bots={bots}
           value={value}
           onChange={onChange}
           defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}

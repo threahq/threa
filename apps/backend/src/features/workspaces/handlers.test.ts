@@ -7,10 +7,12 @@ import { AgentSessionRepository } from "../agents"
 import { ActorCopyRepository } from "./actor-copy-repository"
 import { CustomEmojiRepository } from "../emoji"
 import { StreamConnectionRepository } from "../stream-connections"
+import { BotRuntimeInstanceRepository } from "../bot-runtimes"
 
 function makeStreamService(archivedStreams: unknown[]) {
   return {
     listWithPreviews: async () => [],
+    withAgentBotIds: async (_workspaceId: string, streams: unknown[]) => streams,
     listDmPeers: async () => [],
     resolveDmDisplayNames: async (
       _workspaceId: string,
@@ -96,6 +98,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
     spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+    spyOn(BotRuntimeInstanceRepository, "listLatestOnlineWithCapabilitiesForOwner").mockResolvedValue([])
 
     const archivedAt = new Date()
     const archivedChannel = { id: "stream_arch", workspaceId: "ws_1", type: "channel", archivedAt }
@@ -119,6 +122,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
     spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+    spyOn(BotRuntimeInstanceRepository, "listLatestOnlineWithCapabilitiesForOwner").mockResolvedValue([])
 
     const deps = makeDeps([])
     const streamService = (deps as any).streamService
@@ -217,6 +221,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
     spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+    spyOn(BotRuntimeInstanceRepository, "listLatestOnlineWithCapabilitiesForOwner").mockResolvedValue([])
 
     const deps = makeDeps([])
     ;(deps as any).workspaceService.getWorkspaceById = async () => {
@@ -238,6 +243,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
     spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+    spyOn(BotRuntimeInstanceRepository, "listLatestOnlineWithCapabilitiesForOwner").mockResolvedValue([])
 
     const handlers = createWorkspaceHandlers(makeDeps([]))
     const { req, res, getJson } = makeReqRes()
@@ -259,6 +265,7 @@ describe("workspace bootstrap handler", () => {
     spyOn(AgentSessionRepository, "listRunningByWorkspace").mockResolvedValue([] as never)
     spyOn(CustomEmojiRepository, "list").mockResolvedValue([])
     spyOn(StreamConnectionRepository, "listOtherWorkspaces").mockResolvedValue([])
+    spyOn(BotRuntimeInstanceRepository, "listLatestOnlineWithCapabilitiesForOwner").mockResolvedValue([])
 
     const deps = makeDeps([])
     ;(deps as any).featureFlagService.getFlagLayers = async () => ({

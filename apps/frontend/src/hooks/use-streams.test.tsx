@@ -123,6 +123,8 @@ function makeWorkspaceBootstrap(): WorkspaceBootstrap {
       statusPresets: [],
       workSchedule: null,
       defaultCompanionPersonaId: null,
+      defaultAgentBotId: null,
+      lastAgentBotId: null,
       gettingStartedDismissed: false,
       performanceDiagnosticsOptIn: false,
       analyticsConsent: "unset",

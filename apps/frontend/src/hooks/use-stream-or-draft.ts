@@ -10,7 +10,7 @@ import { reviveStaleActorWraps } from "@/lib/crypto/stream-key-cache"
 import { sealOutgoingMessage } from "@/lib/crypto/seal-send"
 import { useStreamBootstrap, streamKeys } from "./use-streams"
 import { workspaceKeys } from "./use-workspaces"
-import { useDraftScratchpads } from "./use-draft-scratchpads"
+import { draftAgentCreation, useDraftScratchpads } from "./use-draft-scratchpads"
 import { useQueueDraftMessage, conversationTag, type QueueDraftMessageInput } from "./use-queue-draft-message"
 import { useWorkspaceUsers, useWorkspaceStream, useWorkspaceDmPeers } from "@/stores/workspace-store"
 import { useSyncEngine } from "@/sync/sync-engine"
@@ -100,6 +100,7 @@ const pickStreamIdentity = (row: CachedStream) => ({
   slug: row.slug,
   displayName: row.displayName,
   companionMode: row.companionMode,
+  agentBotId: row.agentBotId,
   parentStreamId: row.parentStreamId,
   parentAnchorId: row.parentAnchorId,
   parentMessageId: row.parentMessageId,
@@ -129,6 +130,7 @@ export interface VirtualStream {
   slug?: string | null
   displayName: string | null
   companionMode: CompanionMode
+  agentBotId?: string | null
   isDraft: boolean
   parentStreamId: string | null
   parentAnchorId: string | null
@@ -183,6 +185,7 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
         type: StreamTypes.SCRATCHPAD,
         displayName: draft.displayName,
         companionMode: draft.companionMode,
+        agentBotId: draft.agentBotId ?? null,
         isDraft: true,
         parentStreamId: null,
         parentAnchorId: null,
@@ -225,7 +228,8 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
             .filter(
               (message) =>
                 message.draftId === streamId &&
-                (message.streamCreation !== undefined || message.promotedStreamId !== undefined)
+                (message.promotedStreamId !== undefined ||
+                  (message.streamCreation !== undefined && message.terminalFailure !== true))
             )
             .first()
       const promotedStreamId =
@@ -239,7 +243,6 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
         await queueDraftMessage(input, { workspaceId, streamId: promotedStreamId })
       } else {
         const draftData = await db.draftScratchpads.get(streamId)
-        const companionMode = draftData?.companionMode ?? "on"
 
         await queueDraftMessage(input, {
           workspaceId,
@@ -247,8 +250,7 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
           streamCreation: {
             type: StreamTypes.SCRATCHPAD,
             displayName: draftData?.displayName ?? undefined,
-            companionMode,
-            companionPersonaId: draftData?.companionPersonaId,
+            ...draftAgentCreation(draftData ?? { companionMode: CompanionModes.ON }),
             allowedToolCategories: draftData?.allowedToolCategories,
           },
           draftId: streamId,
@@ -552,6 +554,7 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
           slug: baseStream.slug,
           displayName,
           companionMode: baseStream.companionMode,
+          agentBotId: baseStream.agentBotId ?? null,
           isDraft: false,
           parentStreamId: baseStream.parentStreamId,
           parentAnchorId: baseStream.parentAnchorId ?? idbStream?.parentMessageId ?? null,

@@ -71,6 +71,7 @@ import type {
   StreamEvent,
   User,
   Bot,
+  BotSessionStarterEventPayload,
   WorkspaceBootstrap,
   FeatureFlagLayers,
   StreamMember,
@@ -1920,6 +1921,15 @@ export function registerWorkspaceSocketHandlers(
     await db.bots.put({ ...payload.bot, _cachedAt: Date.now() })
   }
 
+  const handleSessionStarter = (payload: BotSessionStarterEventPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
+      if (!old) return old
+      const others = (old.sessionStarters ?? []).filter((starter) => starter.botId !== payload.botId)
+      return { ...old, sessionStarters: payload.starter ? [...others, payload.starter] : others }
+    })
+  }
+
   const handleActorCopyUpserted = async (payload: { workspaceId: string; actorCopy: ActorCopy }) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -2420,6 +2430,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
   socket.on("bot:created", handleBotCreated)
   socket.on("bot:updated", handleBotUpdated)
+  socket.on("bot_runtime:session_starter", handleSessionStarter)
   socket.on("actor_copy:upserted", handleActorCopyUpserted)
   socket.on("agent_config:updated", handleAgentConfigUpdated)
   socket.on("activity:created", handleActivityCreated)
@@ -2502,6 +2513,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
     socket.off("bot:created", handleBotCreated)
     socket.off("bot:updated", handleBotUpdated)
+    socket.off("bot_runtime:session_starter", handleSessionStarter)
     socket.off("actor_copy:upserted", handleActorCopyUpserted)
     socket.off("agent_config:updated", handleAgentConfigUpdated)
     socket.off("activity:created", handleActivityCreated)
@@ -2668,6 +2680,7 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "archivedStreams",
   "activeAgentSessions",
   "activeCalls",
+  "sessionStarters",
   "emojiWeights",
   "commands",
   "configuredToolCategories",

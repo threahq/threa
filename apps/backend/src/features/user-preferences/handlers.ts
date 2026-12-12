@@ -165,6 +165,8 @@ const updatePreferencesSchema = z.object({
     .optional(),
   workSchedule: workScheduleSchema.nullable().optional(),
   defaultCompanionPersonaId: z.string().min(1).max(64).nullable().optional(),
+  defaultAgentBotId: z.string().min(1).max(64).nullable().optional(),
+  lastAgentBotId: z.string().min(1).max(64).nullable().optional(),
   subagentModels: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
   statusPresets: statusPresetsSchema.optional(),
   gettingStartedDismissed: z.boolean().optional(),

@@ -2,53 +2,87 @@ import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { toast } from "sonner"
 import { StreamTypes, type CompanionMode, type ToolPrivacyPolicy } from "@threahq/types"
-import { useUpdateCompanionMode, useUpdateToolPolicy } from "@/hooks/use-streams"
+import { useSetScratchpadAgent, useUpdateCompanionMode, useUpdateToolPolicy } from "@/hooks/use-streams"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
-import { useActiveBotPresence } from "@/hooks/use-active-bot-presence"
-import { AgentSettingsPanel } from "./agent-settings-panel"
+import { useActiveBotPresence, useEligibleAgentBots, type AgentBot } from "@/hooks/use-active-bot-presence"
+import {
+  AgentSettingsPanel,
+  useRecordLastAgentPick,
+  type AgentPick,
+  type ScratchpadAgent,
+} from "./agent-settings-panel"
 import { resolveCompanionSelection } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
+
+interface LiveAgentControl {
+  handlePick: (pick: AgentPick) => Promise<void>
+  busy: boolean
+  isOwner: boolean
+  bots: AgentBot[] | undefined
+  currentBot: AgentBot | null
+}
+
+export function useLiveAgentControl(
+  workspaceId: string,
+  streamId: string,
+  agent: ScratchpadAgent,
+  createdBy: string | undefined
+): LiveAgentControl {
+  const { mutateAsync: updateCompanionMode, isPending: companionBusy } = useUpdateCompanionMode(workspaceId, streamId)
+  const { mutateAsync: setAgent, isPending: agentBusy } = useSetScratchpadAgent(workspaceId, streamId)
+  const currentUser = useCurrentWorkspaceUser(workspaceId)
+  const eligibleBots = useEligibleAgentBots(workspaceId)
+  const currentBot = useActiveBotPresence(workspaceId, streamId, agent.agentBotId)
+  const recordLastPick = useRecordLastAgentPick()
+
+  const isOwner = !!createdBy && createdBy === currentUser?.id
+  const botAnswers = agent.agentBotId !== null
+
+  const handlePick = async (pick: AgentPick) => {
+    try {
+      if (pick.kind === "bot") await setAgent(pick.botId)
+      else await updateCompanionMode(pick.companion)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update agent")
+      return
+    }
+    recordLastPick(pick, botAnswers)
+  }
+
+  return {
+    handlePick,
+    busy: companionBusy || agentBusy || (!isOwner && botAnswers),
+    isOwner,
+    bots: isOwner ? eligibleBots : undefined,
+    currentBot,
+  }
+}
 
 interface LiveAgentSettingsProps {
   workspaceId: string
   streamId: string
   companionMode: CompanionMode
+  agentBotId: string | null
   e2e: boolean
 }
 
-export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }: LiveAgentSettingsProps) {
-  const { mutateAsync: updateCompanionMode, isPending: companionBusy } = useUpdateCompanionMode(workspaceId, streamId)
+export function LiveAgentSettings({ workspaceId, streamId, companionMode, agentBotId, e2e }: LiveAgentSettingsProps) {
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
-  const currentUser = useCurrentWorkspaceUser(workspaceId)
-  const externalAgent = useActiveBotPresence(workspaceId, streamId)
   const personas = useCompanionRoster(workspaceId)
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
   const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
-
-  const isOwner = !!bootstrap?.stream && bootstrap.stream.createdBy === currentUser?.id
-
-  const handleCompanion = async (mode: CompanionMode) => {
-    if (mode === companionMode) return
-    try {
-      await updateCompanionMode({ companionMode: mode })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update companion mode")
-    }
-  }
+  const agent = { companionMode, agentBotId }
+  const { handlePick, busy, isOwner, bots, currentBot } = useLiveAgentControl(
+    workspaceId,
+    streamId,
+    agent,
+    bootstrap?.stream?.createdBy
+  )
 
   const { selectedPersonaId } = resolveCompanionSelection(personas, bootstrap?.stream?.companionPersonaId)
-
-  const handlePersona = async (personaId: string) => {
-    if (personaId === selectedPersonaId) return
-    try {
-      await updateCompanionMode({ companionMode, companionPersonaId: personaId })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update companion agent")
-    }
-  }
 
   const handleToolPolicy = async (next: ToolPrivacyPolicy) => {
     try {
@@ -60,10 +94,9 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }:
 
   return (
     <AgentSettingsPanel
-      companionMode={companionMode}
-      onCompanionModeChange={handleCompanion}
-      companionBusy={companionBusy}
-      externalAgent={externalAgent}
+      agent={agent}
+      onPick={handlePick}
+      busy={busy}
       contextSummary={
         <AgentContextSummary
           workspaceId={workspaceId}
@@ -79,10 +112,10 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, e2e }:
           ? {
               workspaceId,
               personas,
+              bots,
+              currentBot,
               selectedPersonaId,
-              onChange: handlePersona,
               defaultBadges: { workspaceDefaultId: workspaceDefault?.id, personalDefaultId: personalDefault?.id },
-              busy: companionBusy,
             }
           : undefined
       }

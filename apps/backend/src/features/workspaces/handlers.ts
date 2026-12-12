@@ -208,7 +208,7 @@ export function createWorkspaceHandlers({
         users,
         streams,
         personas,
-        { bots, actorCopies, runningSessions, otherWorkspaces },
+        { bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters },
         emojiWeights,
         userPreferences,
         workspaceSettings,
@@ -227,7 +227,9 @@ export function createWorkspaceHandlers({
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
-        streamService.listWithPreviews(workspaceId, userId),
+        streamService
+          .listWithPreviews(workspaceId, userId)
+          .then((listed) => streamService.withAgentBotIds(workspaceId, listed)),
         workspaceService.getPersonasForWorkspace(workspaceId, userId),
         readBootstrapDirectory(pool, workspaceId, userId),
         workspaceService.getEmojiWeights(workspaceId, userId),
@@ -241,7 +243,9 @@ export function createWorkspaceHandlers({
         labelService.listForActor(workspaceId, userId),
         labelAssignmentService.listForViewer(workspaceId, { type: LabelActorTypes.USER, id: userId }),
         workspaceIntegrationService.getAvailableToolCategories(workspaceId),
-        streamService.listArchivedStreams(workspaceId, userId),
+        streamService
+          .listArchivedStreams(workspaceId, userId)
+          .then((listed) => streamService.withAgentBotIds(workspaceId, listed)),
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
         listCustomEmojiEntries(pool, workspaceId),
@@ -391,6 +395,7 @@ export function createWorkspaceHandlers({
         configuredToolCategories,
         activeAgentSessions,
         activeCalls,
+        sessionStarters,
         syncHead: syncHead.toString(),
       })
     },

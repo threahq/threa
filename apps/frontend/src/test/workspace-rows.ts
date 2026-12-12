@@ -1,7 +1,21 @@
 import { db, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
 
+export type { CachedBot, CachedPersona } from "@/db"
+
 export function workspaceUsersTable(): typeof db.workspaceUsers {
   return db.workspaceUsers
+}
+
+export function botsTable(): typeof db.bots {
+  return db.bots
+}
+
+export function personasTable(): typeof db.personas {
+  return db.personas
+}
+
+export function draftScratchpadsTable(): typeof db.draftScratchpads {
+  return db.draftScratchpads
 }
 
 export async function clearWorkspaceActorTables(): Promise<void> {

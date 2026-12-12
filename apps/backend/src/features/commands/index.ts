@@ -3,7 +3,7 @@ export { CommandDispatchService } from "./dispatch-service"
 
 export { CommandRegistry } from "./registry"
 
-export { CommandAvailabilityService, supervisorHeldPresenceExpired } from "./availability"
+export { CommandAvailabilityService, supervisorHeldPresenceExpired, toSuggestions } from "./availability"
 
 export {
   parseRuntimeCommandInvocationMetadata,

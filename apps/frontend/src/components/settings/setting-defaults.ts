@@ -54,6 +54,11 @@ function foldHeights(at: FoldHeightKey, to: FoldHeightKey): Record<"at" | "to", 
 const MESSAGE_FOLD = foldHeights("messageCollapseAtHeight", "messageCollapseToHeight")
 const BOARD_CARD_FOLD = foldHeights("boardCardCollapseAtHeight", "boardCardCollapseToHeight")
 
+function defaultAgent(): Required<SettingDefault> {
+  const { read, reset } = preference("defaultCompanionPersonaId", "defaultAgentBotId")
+  return { read, reset: (preferences) => ({ ...reset(preferences), lastAgentBotId: null }) }
+}
+
 function keep({ read }: SettingDefault): SettingDefault {
   return { read }
 }
@@ -105,7 +110,7 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "time-format": preference("timeFormat"),
   "date-format": preference("dateFormat"),
   "ai-instructions": keep(preference("scratchpadCustomPrompt")),
-  "default-companion": preference("defaultCompanionPersonaId"),
+  "default-companion": defaultAgent(),
   "subagent-models": preference("subagentModels"),
   "dictation-model": preference("voiceTranscriptionModel"),
   "dictation-polish": preference("voicePolishLevel"),

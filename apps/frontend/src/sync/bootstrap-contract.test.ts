@@ -112,6 +112,7 @@ const BOUND_EVENT_HEALING = classifyBoundEvents({
   "workspace_settings:updated": { bootstrapField: "workspaceSettings" },
   "stream_connection:updated": { bootstrapField: "connectedWorkspaces" },
   "bot_runtime:presence": { bootstrapField: "botRuntimePresence" },
+  "bot_runtime:session_starter": { bootstrapField: "sessionStarters" },
   "call:participants_changed": { bootstrapField: "activeCall" },
   "agent_session:progress": { bootstrapField: "activeAgentSessions" },
   "agent_session:activity_started": { bootstrapField: "activeAgentSessions" },
@@ -450,6 +451,7 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
   ],
   archivedStreams: [RETIRED],
   activeCalls: [{ callId: "call_1", streamId: DM.id, rootStreamId: DM.id, mode: "audio_only", participantCount: 2 }],
+  sessionStarters: [{ botId: "bot_desk", runtimeKind: "t3code", lastSeenAt: T0, modelSuggestions: [] }],
 }
 
 const ROADMAP_MEMBERSHIP: StreamMember = {

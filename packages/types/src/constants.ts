@@ -1227,6 +1227,13 @@ export const MessageErrorCodes = {
   ENQUEUE_UNAVAILABLE: "ENQUEUE_UNAVAILABLE",
 } as const
 
+export const ScratchpadAgentErrorCodes = {
+  BOT_NOT_FOUND: "AGENT_BOT_NOT_FOUND",
+  BOT_NOT_PERSONAL: "AGENT_BOT_NOT_PERSONAL",
+  BOT_NOT_SCRATCHPAD_CAPABLE: "AGENT_BOT_NOT_SCRATCHPAD_CAPABLE",
+  E2E_UNSUPPORTED: "SCRATCHPAD_AGENT_E2E_UNSUPPORTED",
+} as const
+
 export const INTERNAL_API_KEY_HEADER = "X-Internal-Api-Key"
 
 export const ENCLAVE_CALLBACK_TOKEN_HEADER = "X-Enclave-Callback-Token"
@@ -1304,6 +1311,8 @@ export const BotRuntimeKinds = {
   T3CODE: "t3code",
   CUSTOM: "custom",
 } as const satisfies Record<string, BotRuntimeKind>
+
+export const SUPERVISOR_HELD_PRESENCE_TTL_MS = 5 * 60_000
 
 export const PI_TOOL_TRACE_FORMAT = "pi_tool_trace" as const
 

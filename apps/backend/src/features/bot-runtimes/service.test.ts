@@ -14,7 +14,7 @@ import {
 import { OutboxRepository } from "../../lib/outbox"
 import { MessageRepository, type InvocationSourceState } from "../messaging"
 import { AgentSessionRepository } from "../agents"
-import { StreamEventRepository } from "../streams"
+import { StreamEventRepository, StreamRepository } from "../streams"
 import * as routeResolver from "./invocation-route-resolver"
 import type { CanonicalInvocationRoute } from "./invocation-route-resolver"
 import * as db from "../../db"
@@ -293,13 +293,14 @@ describe("BotRuntimeService outbox emission", () => {
       }
     }
 
-    it("emits bot:active_actor_changed with both displaced + new bot ids", async () => {
+    it("emits bot:active_actor_changed with both displaced + new bot ids, then the stream with its new agent", async () => {
       spyOn(StreamActiveActorRepository, "findByRootStream").mockResolvedValue(
         makeActor({ actorType: "bot", actorId: "bot_old" })
       )
       spyOn(StreamActiveActorRepository, "upsert").mockResolvedValue(
         makeActor({ actorType: "bot", actorId: "bot_new" })
       )
+      spyOn(StreamRepository, "findById").mockResolvedValue({ id: "stream_root" } as never)
       const insertSpy = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
 
       const service = new BotRuntimeService({ pool: fakePool })
@@ -311,8 +312,12 @@ describe("BotRuntimeService outbox emission", () => {
         createdBy: "usr_owner",
       })
 
-      expect(insertSpy).toHaveBeenCalledTimes(1)
-      expect(insertSpy.mock.calls[0]?.[1]).toBe("bot:active_actor_changed")
+      expect(insertSpy.mock.calls.map((call) => call[1])).toEqual(["bot:active_actor_changed", "stream:updated"])
+      expect(insertSpy.mock.calls[1]?.[2]).toEqual({
+        workspaceId: "ws_1",
+        streamId: "stream_root",
+        stream: { id: "stream_root", agentBotId: "bot_new" },
+      } as never)
       const payload = insertSpy.mock.calls[0]?.[2] as unknown as Record<string, unknown>
       expect(payload).toMatchObject({
         workspaceId: "ws_1",

@@ -80,7 +80,13 @@ export function sessionStarterHarness(pool: Pool) {
 
   async function postPresence(
     pad: Scratchpad,
-    body: { instanceId: string; runtimeKind?: string; runtimeSessionId?: string; capabilities?: object }
+    body: {
+      instanceId: string
+      runtimeKind?: string
+      runtimeSessionId?: string
+      status?: string
+      capabilities?: object
+    }
   ) {
     await call(handlers.upsertBotRuntimePresence, pad, {
       body: { runtimeKind: "t3code", status: "available", acceptingInvocations: true, ...body },

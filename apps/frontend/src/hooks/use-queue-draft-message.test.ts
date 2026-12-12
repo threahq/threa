@@ -137,6 +137,37 @@ describe("useQueueDraftMessage", () => {
     )
   })
 
+  it("should give a new scratchpad's sidebar row the agent its draft was seeded with", async () => {
+    const draftId = "draft_seeded"
+    await dbModule.db.draftScratchpads.put({
+      id: draftId,
+      workspaceId: WORKSPACE_ID,
+      displayName: null,
+      companionMode: "off",
+      agentBotId: "bot_mine",
+      createdAt: Date.now(),
+    })
+
+    const { result } = setup()
+    await act(async () => {
+      await result.current.queueDraftMessage(
+        { contentJson: CONTENT },
+        {
+          workspaceId: WORKSPACE_ID,
+          streamId: draftId,
+          streamCreation: { type: StreamTypes.SCRATCHPAD, companionMode: "on" },
+          draftId,
+        }
+      )
+    })
+    const row = await dbModule.db.streams.get([WORKSPACE_ID, draftId])
+
+    expect({ companionMode: row?.companionMode, agentBotId: row?.agentBotId }).toEqual({
+      companionMode: "off",
+      agentBotId: "bot_mine",
+    })
+  })
+
   it("bumps the anchor with an optimistic thread summary so the card keeps its preview row", async () => {
     const replySpy = vi.spyOn(streamSyncModule, "optimisticReplyCountUpdate")
 

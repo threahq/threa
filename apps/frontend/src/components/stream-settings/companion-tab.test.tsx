@@ -18,6 +18,7 @@ import { SettingsProvider } from "@/contexts"
 import { CompanionTab } from "./companion-tab"
 
 const companionMutate = vi.fn(async () => ({}) as Stream)
+const agentMutate = vi.fn(async () => ({}) as Stream)
 
 function persona(overrides: Partial<PersonaListItem> & Pick<PersonaListItem, "id" | "slug" | "name">): PersonaListItem {
   return {
@@ -38,11 +39,18 @@ const COACH = persona({ id: "persona_coach", slug: "coach", name: "Coach", avata
 
 beforeEach(() => {
   companionMutate.mockClear()
+  agentMutate.mockClear()
   vi.spyOn(workspacesHooks, "useCurrentWorkspaceUser").mockReturnValue(null)
   vi.spyOn(streamsHooks, "useUpdateCompanionMode").mockReturnValue({
     mutateAsync: companionMutate,
     isPending: false,
   } as unknown as ReturnType<typeof streamsHooks.useUpdateCompanionMode>)
+  vi.spyOn(streamsHooks, "useSetScratchpadAgent").mockReturnValue({
+    mutateAsync: agentMutate,
+    isPending: false,
+  } as unknown as ReturnType<typeof streamsHooks.useSetScratchpadAgent>)
+  vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([])
+  vi.spyOn(botPresenceHooks, "useDefaultAgentBot").mockReturnValue(null)
   vi.spyOn(rosterHooks, "useCompanionRoster").mockReturnValue([ARIADNE, COACH])
   vi.spyOn(defaultCompanionHooks, "useDefaultCompanionPersona").mockReturnValue({
     effectiveDefault: ARIADNE,
@@ -132,6 +140,107 @@ describe("CompanionTab persona picker", () => {
       agentPicker: screen.queryByRole("combobox", { name: "Agent" }),
       addBrief: screen.queryByRole("button", { name: "Add brief" }),
     }).toEqual({ modeUpdates: [[{ companionMode: "off" }]], agentPicker: null, addBrief: null })
+  })
+})
+
+describe("CompanionTab while a bot answers", () => {
+  const PI_BOX = {
+    bot: { id: "bot_mine", name: "Pi Box", avatarEmoji: null, avatarUrl: null },
+    connected: true,
+  } as unknown as botPresenceHooks.AgentBot
+
+  function asViewer(id: string) {
+    vi.spyOn(workspacesHooks, "useCurrentWorkspaceUser").mockReturnValue({ id } as unknown as ReturnType<
+      typeof workspacesHooks.useCurrentWorkspaceUser
+    >)
+  }
+
+  function renderWithBot(overrides: Partial<Stream> = {}) {
+    vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([PI_BOX])
+    vi.spyOn(botPresenceHooks, "useActiveBotPresence").mockReturnValue(PI_BOX)
+    return renderTab({ createdBy: "user_owner", agentBotId: "bot_mine", companionMode: "off", ...overrides })
+  }
+
+  it("should read On with the bot named while a bot answers", () => {
+    asViewer("user_owner")
+    renderWithBot()
+
+    expect({
+      on: screen.getByRole("radio", { name: "On" }).getAttribute("aria-checked"),
+      answers: screen.queryByText("Pi Box answers each new message in this scratchpad.") !== null,
+      agent: screen.getByRole("combobox", { name: "Agent" }).textContent,
+    }).toEqual({ on: "true", answers: true, agent: "Pi Box" })
+  })
+
+  it("should turn the companion on with the picked persona in one companion call", async () => {
+    asViewer("user_owner")
+    renderWithBot()
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
+    await userEvent.click(await screen.findByRole("option", { name: /Coach/i }))
+
+    expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
+      companion: [[{ companionMode: "on", companionPersonaId: "persona_coach" }]],
+      agent: [],
+    })
+  })
+
+  it("should clear the bot with one agent call when Quiet is picked", async () => {
+    asViewer("user_owner")
+    renderWithBot()
+
+    await userEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Agent replies" })).getByRole("radio", { name: "Quiet" })
+    )
+
+    expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
+      companion: [],
+      agent: [[null]],
+    })
+  })
+
+  it("should make the bot the agent with one agent call when the owner picks it", async () => {
+    asViewer("user_owner")
+    vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([PI_BOX])
+    renderTab({ createdBy: "user_owner", companionMode: "on" })
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
+    await userEvent.click(await screen.findByRole("option", { name: "Pi Box" }))
+
+    expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
+      companion: [],
+      agent: [["bot_mine"]],
+    })
+  })
+
+  it("should lock the agent controls for a member who is not the owner", () => {
+    asViewer("user_member")
+    renderWithBot()
+
+    expect({
+      modeOptions: screen.getAllByRole("radio").map((option) => (option as HTMLButtonElement).disabled),
+      agentPicker: (screen.getByRole("combobox", { name: "Agent" }) as HTMLButtonElement).disabled,
+    }).toEqual({ modeOptions: [true, true], agentPicker: true })
+  })
+
+  it("should offer a member who is not the owner none of their bots", async () => {
+    asViewer("user_member")
+    vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([PI_BOX])
+    renderTab({ createdBy: "user_owner", companionMode: "on" })
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      expect.stringContaining("Ariadne"),
+      expect.stringContaining("Coach"),
+    ])
+  })
+
+  it("should name the default bot as the default for new scratchpads", () => {
+    vi.spyOn(botPresenceHooks, "useDefaultAgentBot").mockReturnValue(PI_BOX)
+    renderTab({ companionMode: "on" })
+
+    expect(screen.getByText(/Your default for new scratchpads: Pi Box\./)).toBeInTheDocument()
   })
 })
 

@@ -1,15 +1,28 @@
-import { useId, type ReactNode } from "react"
+import { useCallback, useId, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { CompanionModes, type CompanionMode, type ToolPrivacyCategory, type ToolPrivacyPolicy } from "@threahq/types"
+import {
+  CompanionModes,
+  type CompanionMode,
+  type ToolPrivacyCategory,
+  type ToolPrivacyPolicy,
+  type UpdateCompanionModeInput,
+} from "@threahq/types"
 import { Label } from "@/components/ui/label"
-import type { ActiveBotPresence } from "@/hooks/use-active-bot-presence"
+import type { AgentBot } from "@/hooks/use-active-bot-presence"
 import { settingDef } from "@/components/settings/settings-registry"
 import { SegmentedControl } from "@/components/settings/setting-primitives"
 import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { useSettingHref } from "@/hooks/use-setting-href"
+import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { ToolPolicyControl } from "./tool-policy-picker"
-import { ExternalAgentIndicator } from "./external-agent-indicator"
-import { CompanionAgentSelect, type CompanionDefaultBadges, type CompanionPersona } from "./companion-agent-select"
+import {
+  CompanionAgentSelect,
+  botIdFromPickerValue,
+  botPickerValue,
+  companionPointerFromPickerValue,
+  type CompanionDefaultBadges,
+  type CompanionPersona,
+} from "./companion-agent-select"
 
 export interface AgentToolPolicyBinding {
   value: ToolPrivacyPolicy
@@ -23,47 +36,117 @@ export interface AgentPersonaBinding {
   workspaceId: string
   personas: CompanionPersona[]
   selectedPersonaId: string | undefined
-  onChange: (personaId: string) => void
+  bots?: AgentBot[]
+  currentBot?: AgentBot | null
   defaultOption?: { persona: CompanionPersona | undefined; tag: string }
   defaultBadges?: CompanionDefaultBadges
-  busy?: boolean
+}
+
+export interface ScratchpadAgent {
+  companionMode: CompanionMode
+  agentBotId: string | null
+}
+
+export type AgentPick =
+  | { kind: "companion"; companion: UpdateCompanionModeInput }
+  | { kind: "bot"; botId: string | null }
+
+interface AgentControls {
+  botAnswers: boolean
+  repliesValue: CompanionMode
+  agentValue: string | undefined
+  pickReplies: (mode: CompanionMode) => void
+  pickAgent: (value: string) => void
+}
+
+export function agentControls(
+  agent: ScratchpadAgent,
+  selectedPersonaId: string | undefined,
+  onPick: (pick: AgentPick) => void
+): AgentControls {
+  const botAnswers = agent.agentBotId !== null
+  const repliesValue = botAnswers ? CompanionModes.ON : agent.companionMode
+  const agentValue = agent.agentBotId !== null ? botPickerValue(agent.agentBotId) : selectedPersonaId
+  return {
+    botAnswers,
+    repliesValue,
+    agentValue,
+    pickReplies: (mode) => {
+      if (mode === repliesValue) return
+      onPick(botAnswers ? { kind: "bot", botId: null } : { kind: "companion", companion: { companionMode: mode } })
+    },
+    pickAgent: (value) => {
+      if (value === agentValue) return
+      const botId = botIdFromPickerValue(value)
+      if (botId) {
+        onPick({ kind: "bot", botId })
+        return
+      }
+      onPick({
+        kind: "companion",
+        companion: {
+          companionMode: botAnswers ? CompanionModes.ON : agent.companionMode,
+          companionPersonaId: companionPointerFromPickerValue(value),
+        },
+      })
+    },
+  }
+}
+
+function lastAgentPick(pick: AgentPick, botAnswered: boolean): string | null | undefined {
+  if (pick.kind === "bot") return pick.botId ?? undefined
+  return botAnswered ? null : undefined
+}
+
+export function useRecordLastAgentPick(): (pick: AgentPick, botAnswered: boolean) => void {
+  const updatePreference = usePreferencesOptional()?.updatePreference
+  return useCallback(
+    (pick, botAnswered) => {
+      const last = lastAgentPick(pick, botAnswered)
+      if (last === undefined || !updatePreference) return
+      updatePreference("lastAgentBotId", last, { errorShownInPlace: true }).catch(() => undefined)
+    },
+    [updatePreference]
+  )
 }
 
 interface AgentSettingsPanelProps {
-  companionMode: CompanionMode
-  onCompanionModeChange: (mode: CompanionMode) => void
-  companionBusy?: boolean
+  agent: ScratchpadAgent
+  onPick: (pick: AgentPick) => void
+  busy?: boolean
   personaPicker?: AgentPersonaBinding
   toolPolicy?: AgentToolPolicyBinding
-  externalAgent?: ActiveBotPresence | null
   contextSummary?: ReactNode
 }
 
 export function AgentSettingsPanel({
-  companionMode,
-  onCompanionModeChange,
-  companionBusy,
+  agent,
+  onPick,
+  busy,
   personaPicker,
   toolPolicy,
-  externalAgent,
   contextSummary,
 }: AgentSettingsPanelProps) {
   const repliesLabelId = useId()
   const agentLabelId = useId()
   const agentHintId = useId()
+  const { botAnswers, repliesValue, agentValue, pickReplies, pickAgent } = agentControls(
+    agent,
+    personaPicker?.selectedPersonaId,
+    onPick
+  )
+
   return (
     <div className="space-y-4">
-      {externalAgent && <ExternalAgentIndicator agent={externalAgent} compact />}
-
       <div className="space-y-2">
         <Label id={repliesLabelId} className="text-sm font-medium">
           {settingDef("stream-replies").label}
         </Label>
         <SegmentedControl
           options={REPLY_OPTIONS}
-          value={companionMode}
-          onValueChange={(next) => onCompanionModeChange(next as CompanionMode)}
-          disabled={companionBusy}
+          value={repliesValue}
+          onValueChange={(next) => pickReplies(next as CompanionMode)}
+          disabled={busy}
           aria-labelledby={repliesLabelId}
           className="w-full"
         />
@@ -77,11 +160,13 @@ export function AgentSettingsPanel({
           <CompanionAgentSelect
             workspaceId={personaPicker.workspaceId}
             personas={personaPicker.personas}
-            value={personaPicker.selectedPersonaId}
-            onChange={personaPicker.onChange}
+            bots={personaPicker.bots}
+            currentBot={personaPicker.currentBot}
+            value={agentValue}
+            onChange={pickAgent}
             defaultOption={personaPicker.defaultOption}
             defaultBadges={personaPicker.defaultBadges}
-            disabled={personaPicker.busy}
+            disabled={busy}
             triggerClassName="w-full"
             aria-labelledby={agentLabelId}
             aria-describedby={agentHintId}
@@ -92,7 +177,7 @@ export function AgentSettingsPanel({
         </div>
       )}
 
-      {toolPolicy && (
+      {toolPolicy && !botAnswers && (
         <div className="border-t pt-4">
           <ToolPolicyControl
             value={toolPolicy.value}
@@ -104,7 +189,7 @@ export function AgentSettingsPanel({
         </div>
       )}
 
-      {contextSummary}
+      {!botAnswers && contextSummary}
     </div>
   )
 }

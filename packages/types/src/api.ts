@@ -17,6 +17,7 @@ import type {
   DelegationReopenReason,
   SubagentStatus,
   ShareFlavor,
+  BotRuntimeKind,
 } from "./constants"
 import type { WorkspaceInvitableRole } from "./workspace-permissions"
 import type { ContextBag, ContextIntent, ContextRefKind } from "./context-bag"
@@ -149,6 +150,19 @@ export interface BotRuntimePresenceSummary {
   acceptingInvocations: boolean
   statusText: string | null
   lastSeenAt: string
+}
+
+export interface BotSessionStarter {
+  botId: string
+  runtimeKind: BotRuntimeKind
+  lastSeenAt: string
+  modelSuggestions: CommandArgumentSuggestion[]
+}
+
+export interface BotSessionStarterEventPayload {
+  workspaceId: string
+  botId: string
+  starter: BotSessionStarter | null
 }
 
 export interface BotProfileStream {
@@ -1003,6 +1017,7 @@ export interface WorkspaceBootstrap {
   activeAgentSessions?: ActiveAgentSession[]
   archivedStreams?: Stream[]
   activeCalls?: ActiveCall[]
+  sessionStarters?: BotSessionStarter[]
 }
 
 export interface ActiveAgentSession {

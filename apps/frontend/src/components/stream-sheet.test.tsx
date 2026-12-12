@@ -99,7 +99,11 @@ describe("StreamSheet", () => {
     vi.spyOn(useWorkspacesModule, "useCurrentWorkspaceUser").mockReturnValue({ id: "usr_1" } as unknown as ReturnType<
       typeof useWorkspacesModule.useCurrentWorkspaceUser
     >)
-    vi.spyOn(activeBotPresenceModule, "useActiveBotPresence").mockReturnValue(null)
+    vi.spyOn(useStreamsModule, "useSetScratchpadAgent").mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useStreamsModule.useSetScratchpadAgent>)
+    vi.spyOn(activeBotPresenceModule, "useEligibleAgentBots").mockReturnValue([])
   })
 
   it("colocates the full name, type, and companion-mode settings for a scratchpad", async () => {

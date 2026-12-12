@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import { resolveRuntimeKindConfig } from "../../src/features/bot-runtimes"
+import { BotRuntimeSessionLinkRepository, resolveRuntimeKindConfig } from "../../src/features/bot-runtimes"
 import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { MessageRepository } from "../../src/features/messaging"
@@ -334,10 +334,10 @@ describe("a first message starts a born-suspended session", () => {
       commands: await runtimeCommands(),
       streamSessions: [
         ...(
-          await service().findActivePiRemoteSessionsForBotsInStream({
+          await BotRuntimeSessionLinkRepository.findActiveByBotsAndStream(pool, {
             workspaceId: pad.workspace,
             botIds: [pad.bot],
-            streamId: pad.root,
+            activeStreamId: pad.root,
           })
         ).values(),
       ],
@@ -372,6 +372,59 @@ describe("a first message starts a born-suspended session", () => {
           instanceId: (entry.payload as { presence: { instanceId: string } | null }).presence?.instanceId ?? null,
         }))
     ).toEqual([{ room: `ws:${pad.workspace}:stream:${unlinked}`, instanceId: STARTER }])
+  })
+
+  test("should link a session for a starter that also advertises model suggestions", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad, STARTER, { ...STARTER_CAPABILITIES, modelSuggestions: [{ value: "sonnet" }] })
+
+    await sendMessage(pad, "start working")
+
+    expect(await activeRootLink(pad)).toMatchObject({ status: "active", metadata: { starterInstanceId: STARTER } })
+  })
+
+  test("should send the starter to its owner's sockets on every heartbeat and none once it goes offline", async () => {
+    const pad = await seedScratchpad()
+    const modelSuggestions = [{ value: "sonnet", label: "Sonnet" }]
+
+    harness.emitted.length = 0
+    await postStarter(pad, STARTER, { ...STARTER_CAPABILITIES, modelSuggestions })
+    await postPresence(pad, { instanceId: STARTER, status: "offline", capabilities: STARTER_CAPABILITIES })
+
+    expect(harness.emitted.filter((entry) => entry.event === "bot_runtime:session_starter")).toEqual([
+      {
+        room: `ws:${pad.workspace}:user:${pad.owner}`,
+        event: "bot_runtime:session_starter",
+        payload: {
+          workspaceId: pad.workspace,
+          botId: pad.bot,
+          starter: { botId: pad.bot, runtimeKind: "t3code", lastSeenAt: expect.any(String), modelSuggestions },
+        },
+      },
+      {
+        room: `ws:${pad.workspace}:user:${pad.owner}`,
+        event: "bot_runtime:session_starter",
+        payload: { workspaceId: pad.workspace, botId: pad.bot, starter: null },
+      },
+    ])
+  })
+
+  test("should read a linked scratchpad's presence from its session when the starter heartbeats after it", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    await sendMessage(pad, "start working")
+    const link = (await activeRootLink(pad))!
+    await postPresence(pad, { instanceId: link.instanceId, runtimeSessionId: link.runtimeSessionId })
+    await postStarter(pad)
+
+    const presences = await service().findStreamBotPresences({
+      workspaceId: pad.workspace,
+      botIds: [pad.bot],
+      streamId: pad.root,
+      sessionLinked: true,
+    })
+
+    expect(presences.get(pad.bot)?.instanceId).toBe(link.instanceId)
   })
 
   test("should end the unstarted link, cancel its turn and post the notice when the start fails", async () => {

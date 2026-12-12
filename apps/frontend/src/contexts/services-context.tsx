@@ -41,6 +41,7 @@ export interface StreamService {
   create: typeof streamsApi.create
   update: typeof streamsApi.update
   updateCompanionMode: typeof streamsApi.updateCompanionMode
+  setAgent: typeof streamsApi.setAgent
   updateToolPolicy: typeof streamsApi.updateToolPolicy
   archive: typeof streamsApi.archive
   unarchive: typeof streamsApi.unarchive

@@ -545,6 +545,23 @@ export const BotRuntimeInstanceRepository = {
     return result.rows[0] ? mapRuntimeInstance(result.rows[0]) : null
   },
 
+  async listLatestOnlineWithCapabilitiesForOwner(
+    db: Querier,
+    params: { workspaceId: string; ownerUserId: string; capabilities: Record<string, unknown> }
+  ): Promise<BotRuntimeInstance[]> {
+    const result = await db.query<BotRuntimeInstanceRow>(
+      sql`SELECT DISTINCT ON (i.bot_id) i.* FROM bot_runtime_instances i
+        JOIN bots b ON b.workspace_id = i.workspace_id AND b.id = i.bot_id
+        WHERE i.workspace_id = ${params.workspaceId}
+          AND b.type = 'personal'
+          AND b.owner_user_id = ${params.ownerUserId}
+          AND i.status <> 'offline'
+          AND i.capabilities @> ${JSON.stringify(params.capabilities)}::jsonb
+        ORDER BY i.bot_id, i.last_seen_at DESC, i.id DESC`
+    )
+    return result.rows.map(mapRuntimeInstance)
+  },
+
   async upsertPresence(
     db: Querier,
     params: {

@@ -328,6 +328,8 @@ export interface UserPreferences {
   accessibility: AccessibilityPreferences
   workSchedule: WorkSchedule | null
   defaultCompanionPersonaId: string | null
+  defaultAgentBotId: string | null
+  lastAgentBotId: string | null
   subagentModels: string[]
   statusPresets: StatusPreset[]
   gettingStartedDismissed: boolean
@@ -391,6 +393,8 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   accessibility: DEFAULT_ACCESSIBILITY,
   workSchedule: null,
   defaultCompanionPersonaId: null,
+  defaultAgentBotId: null,
+  lastAgentBotId: null,
   subagentModels: [],
   statusPresets: [],
   gettingStartedDismissed: false,
@@ -452,6 +456,8 @@ export interface UpdateUserPreferencesInput {
   accessibility?: Partial<AccessibilityPreferences>
   workSchedule?: WorkSchedule | null
   defaultCompanionPersonaId?: string | null
+  defaultAgentBotId?: string | null
+  lastAgentBotId?: string | null
   subagentModels?: string[]
   statusPresets?: StatusPreset[]
   gettingStartedDismissed?: boolean

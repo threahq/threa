@@ -114,6 +114,7 @@ export interface CachedStream {
   lastReplyAt?: string | null
   companionMode: "off" | "on"
   companionPersonaId: string | null
+  agentBotId?: string | null
   memoryMode?: "auto" | "off"
   purpose?: StreamPurpose | null
   originWorkspaceId?: string | null
@@ -245,6 +246,7 @@ export interface PendingStreamCreation {
   displayName?: string
   companionMode?: CompanionMode
   companionPersonaId?: string
+  agentBotId?: string
   parentStreamId?: string
   parentAnchorId?: string
   parentMessageId?: string
@@ -337,6 +339,7 @@ export interface DraftScratchpad {
   companionMode: "off" | "on"
   allowedToolCategories?: ToolPrivacyPolicy
   companionPersonaId?: string
+  agentBotId?: string
   createdAt: number
 }
 

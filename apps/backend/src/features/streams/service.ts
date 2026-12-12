@@ -408,6 +408,23 @@ export class StreamService {
     return StreamRepository.findById(this.pool, workspaceId, id)
   }
 
+  async withAgentBotIds<T extends Stream>(
+    workspaceId: string,
+    streams: T[]
+  ): Promise<Array<T & { agentBotId: string | null }>> {
+    const agentBotIds = await StreamRepository.findAgentBotIds(
+      this.pool,
+      workspaceId,
+      streams.map((stream) => stream.id)
+    )
+    return streams.map((stream) => ({ ...stream, agentBotId: agentBotIds.get(stream.id) ?? null }))
+  }
+
+  async withAgentBotId<T extends Stream>(workspaceId: string, stream: T): Promise<T & { agentBotId: string | null }> {
+    const [withAgent] = await this.withAgentBotIds(workspaceId, [stream])
+    return withAgent!
+  }
+
   async validateStreamAccess(streamId: string, workspaceId: string, userId: string): Promise<Stream> {
     const stream = await this.checkAccess(streamId, workspaceId, userId)
     if (!stream) throw new StreamNotFoundError()
@@ -1489,7 +1506,7 @@ export class StreamService {
         throw new Error("Stream not found")
       }
       if (companionMode !== CompanionModes.OFF && stream.type === StreamTypes.SCRATCHPAD) {
-        await clearScratchpadAgentInTransaction(client, { workspaceId, rootStreamId: stream.id })
+        await clearScratchpadAgentInTransaction(client, { workspaceId, root: stream, actingUserId })
       }
       await OutboxRepository.insert(client, "stream:updated", {
         workspaceId: stream.workspaceId,

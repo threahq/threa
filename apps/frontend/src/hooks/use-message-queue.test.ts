@@ -11,7 +11,7 @@ import * as draftStoreModule from "@/stores/draft-store"
 import * as diagnosticsModule from "@/lib/connectivity-diagnostics/facade"
 import * as useDraftMessageModule from "./use-draft-message"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamConnectionErrorCodes } from "@threahq/types"
+import { ScratchpadAgentErrorCodes, StreamConnectionErrorCodes } from "@threahq/types"
 import { toast } from "sonner"
 import { ApiError } from "@/api/client"
 import { retireAccountWork } from "@/sync/account-fence"
@@ -549,6 +549,76 @@ describe("useMessageQueue", () => {
     })
 
     expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  const queuedScratchpadDraft = (clientId: string): MockPendingMessage =>
+    ({
+      clientId,
+      workspaceId: "ws_1",
+      streamId: "draft_pad",
+      draftId: "draft_pad",
+      content: "Hello",
+      contentFormat: "markdown",
+      createdAt: 1000,
+      retryCount: 0,
+      streamCreation: { type: "scratchpad", companionMode: "on" },
+    }) as unknown as MockPendingMessage
+
+  it("should promote a draft with the bot it picks now and the companion off", async () => {
+    mockStreamCreate.mockResolvedValue({ id: "stream_real_pad", workspaceId: "ws_1", type: "scratchpad" })
+    vi.spyOn(dbModule.db.draftScratchpads, "get").mockResolvedValue({
+      id: "draft_pad",
+      workspaceId: "ws_1",
+      displayName: null,
+      companionMode: "on",
+      agentBotId: "bot_mine",
+      createdAt: 1,
+    } as never)
+    mockPendingMessages = [queuedScratchpadDraft("temp_bot_pad")]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_bot_pad"))
+
+    expect(mockStreamCreate.mock.calls).toEqual([
+      ["ws_1", expect.objectContaining({ type: "scratchpad", companionMode: "off", agentBotId: "bot_mine" })],
+    ])
+  })
+
+  it("should fail a promotion the server refuses for its bot once, without retrying or dropping the draft", async () => {
+    const errorToast = vi.spyOn(toast, "error").mockReturnValue("t5")
+    const deleteDraft = vi.spyOn(dbModule.db.draftScratchpads, "delete")
+    vi.spyOn(dbModule.db.draftScratchpads, "get").mockResolvedValue({
+      id: "draft_pad",
+      workspaceId: "ws_1",
+      displayName: null,
+      companionMode: "off",
+      agentBotId: "bot_gone",
+      createdAt: 1,
+    } as never)
+    mockStreamCreate.mockRejectedValue(
+      new ApiError(400, ScratchpadAgentErrorCodes.BOT_NOT_SCRATCHPAD_CAPABLE, "Not capable")
+    )
+    mockPendingMessages = [queuedScratchpadDraft("temp_refused_pad")]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await waitFor(() => expect(mockMarkFailed).toHaveBeenCalledWith("temp_refused_pad"))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+
+    expect({
+      creates: mockStreamCreate.mock.calls.length,
+      queueRow: mockUpdate.mock.calls,
+      event: mockEventsUpdate.mock.calls.at(-1),
+      toasts: errorToast.mock.calls.length,
+      draftDeleted: deleteDraft.mock.calls.length,
+    }).toEqual({
+      creates: 1,
+      queueRow: [["temp_refused_pad", { terminalFailure: true, retryAfter: undefined }]],
+      event: [["ws_1", "temp_refused_pad"], { _status: "failed" }],
+      toasts: 1,
+      draftDeleted: 0,
+    })
   })
 
   it("should skip messages whose retryAfter has not passed", async () => {

@@ -429,15 +429,6 @@ interface Dependencies {
   callService?: import("../calls").CallService
 }
 
-function presenceMatchesRuntimeSessionLink(
-  presence: Awaited<ReturnType<BotRuntimeService["findLatestPresence"]>>,
-  link: { instanceId: string; runtimeSessionId: string } | null | undefined
-): boolean {
-  if (!link) return true
-  if (!presence || presence.instanceId !== link.instanceId) return false
-  return presence.capabilities.runtimeSessionId === link.runtimeSessionId
-}
-
 export function createStreamHandlers({
   pool,
   streamService,
@@ -480,7 +471,7 @@ export function createStreamHandlers({
       }
 
       const streams = await streamService.list(workspaceId, userId, { types, archiveStatus })
-      res.json({ streams })
+      res.json({ streams: await streamService.withAgentBotIds(workspaceId, streams) })
     },
 
     async create(req: Request, res: Response) {
@@ -566,7 +557,7 @@ export function createStreamHandlers({
           draftId,
           agentBotId,
         })
-        return res.status(201).json({ stream })
+        return res.status(201).json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
       }
 
       const stream = await streamService.create({
@@ -589,7 +580,7 @@ export function createStreamHandlers({
         draftId,
       })
 
-      res.status(201).json({ stream })
+      res.status(201).json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
     },
 
     async get(req: Request, res: Response) {
@@ -598,7 +589,7 @@ export function createStreamHandlers({
       const { streamId } = req.params
 
       const stream = await streamService.validateStreamAccess(streamId, workspaceId, userId)
-      res.json({ stream })
+      res.json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
     },
 
     async update(req: Request, res: Response) {
@@ -781,7 +772,7 @@ export function createStreamHandlers({
         userId
       )
 
-      res.json({ stream: updated })
+      res.json({ stream: await streamService.withAgentBotId(workspaceId, updated) })
     },
 
     async setAgent(req: Request, res: Response) {
@@ -936,25 +927,15 @@ export function createStreamHandlers({
           : Promise.resolve(null),
         hostHidden ? Promise.resolve([]) : streamConnectionService.listConnectedWorkspaces({ workspaceId, stream }),
       ])
-      const botRuntimePresences = await botRuntimeService.findLatestPresences({ workspaceId, botIds: botMemberIds })
+      const botRuntimePresences = await botRuntimeService.findStreamBotPresences({
+        workspaceId,
+        botIds: botMemberIds,
+        streamId: stream.id,
+        sessionLinked: stream.type === StreamTypes.SCRATCHPAD,
+      })
       const commands = await commandAvailabilityService.listStreamCommands({ workspaceId, userId, streamId })
-      const botRuntimeLinkByBotId =
-        stream.type === StreamTypes.SCRATCHPAD
-          ? await botRuntimeService.findActivePiRemoteSessionsForBotsInStream({
-              workspaceId,
-              botIds: botMemberIds,
-              streamId: stream.id,
-            })
-          : new Map<string, { instanceId: string; runtimeSessionId: string }>()
       const botRuntimePresence = Object.fromEntries(
-        botMemberIds.map((botId) => {
-          const presence = botRuntimePresences.get(botId) ?? null
-          const link = botRuntimeLinkByBotId.get(botId)
-          return [
-            botId,
-            serializeBotRuntimePresence(presenceMatchesRuntimeSessionLink(presence, link) ? presence : null),
-          ]
-        })
+        botMemberIds.map((botId) => [botId, serializeBotRuntimePresence(botRuntimePresences.get(botId) ?? null)])
       )
 
       const { unreadCount, totalCount: messageCount } = await streamService.getEffectiveUnreadSummary(
@@ -1028,7 +1009,7 @@ export function createStreamHandlers({
         callService && canCarryCall ? await callService.getStreamActiveCall({ workspaceId, streamId, userId }) : null
 
       sendBootstrapJson(res, "stream", startedAt, {
-        stream,
+        stream: await streamService.withAgentBotId(workspaceId, stream),
         archivedAncestor: archivedAncestor
           ? { streamId: archivedAncestor.streamId, archivedAt: archivedAncestor.archivedAt.toISOString() }
           : null,

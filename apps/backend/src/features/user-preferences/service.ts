@@ -3,6 +3,7 @@ import { withTransaction, type Querier } from "../../db"
 import { UserPreferencesRepository } from "./repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { assertAssignablePersona } from "../agents"
+import { assertUsableAgentBot } from "../bot-runtimes"
 import { toShortcode } from "../emoji"
 import { UserDeviceContextRepository } from "../device-context"
 import { ReadStateRepository, releaseInboxHold } from "../streams"
@@ -114,6 +115,8 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "voiceSteeringWords",
     "workSchedule",
     "defaultCompanionPersonaId",
+    "defaultAgentBotId",
+    "lastAgentBotId",
     "subagentModels",
     "statusPresets",
     "gettingStartedDismissed",
@@ -176,6 +179,9 @@ export class UserPreferencesService {
     updates: UpdateUserPreferencesInput
   ): Promise<UserPreferences> {
     await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId, { callerUserId: userId })
+    for (const botId of [updates.defaultAgentBotId, updates.lastAgentBotId]) {
+      if (botId) await assertUsableAgentBot(this.pool, { workspaceId, userId, botId })
+    }
     if (updates.pushQuickReaction !== undefined && toShortcode(updates.pushQuickReaction) === null) {
       throw new HttpError("Invalid emoji", { status: 400, code: "INVALID_EMOJI" })
     }

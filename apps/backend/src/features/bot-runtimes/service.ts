@@ -9,6 +9,7 @@ import {
   LabelableResourceTypes,
   CompanionModes,
   MemoryModes,
+  ScratchpadAgentErrorCodes,
   StreamTypes,
   botHasCapability,
   type MemoryMode,
@@ -21,6 +22,7 @@ import type {
   BotRuntimeManifest,
   BotRuntimePresenceSummary,
   BotRuntimeStatus,
+  BotSessionStarter,
   BotTrait,
 } from "@threahq/types"
 import { advisoryXactLock, withTransaction } from "../../db"
@@ -53,7 +55,7 @@ import {
   type StreamActiveActor,
 } from "./repository"
 import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
-import { parseRuntimeCommandInvocationMetadata, supervisorHeldPresenceExpired } from "../commands"
+import { parseRuntimeCommandInvocationMetadata, supervisorHeldPresenceExpired, toSuggestions } from "../commands"
 import type { LabelAssignmentService } from "../labels"
 import {
   assertStreamWritable,
@@ -250,16 +252,105 @@ async function lockOwnedAgentScratchpad(
   return root
 }
 
+export async function assertUsableAgentBot(
+  db: Querier,
+  params: { workspaceId: string; userId: string; botId: string }
+): Promise<Bot> {
+  const bot = await BotRepository.findById(db, params.workspaceId, params.botId)
+  if (!bot || bot.archivedAt || (bot.type === "personal" && bot.ownerUserId !== params.userId)) {
+    throw new HttpError("Bot not found or archived", { status: 404, code: ScratchpadAgentErrorCodes.BOT_NOT_FOUND })
+  }
+  if (bot.type !== "personal") {
+    throw new HttpError("Only your own bots can be a scratchpad's agent", {
+      status: 400,
+      code: ScratchpadAgentErrorCodes.BOT_NOT_PERSONAL,
+    })
+  }
+  if (!botHasCapability(bot, "active-scratchpad")) {
+    throw new HttpError("This bot cannot run a scratchpad", {
+      status: 400,
+      code: ScratchpadAgentErrorCodes.BOT_NOT_SCRATCHPAD_CAPABLE,
+    })
+  }
+  return bot
+}
+
+function serializeSessionStarter(presence: BotRuntimeInstance): BotSessionStarter {
+  return {
+    botId: presence.botId,
+    runtimeKind: presence.runtimeKind,
+    lastSeenAt: presence.lastSeenAt.toISOString(),
+    modelSuggestions: toSuggestions(presence.capabilities.modelSuggestions),
+  }
+}
+
+export async function listSessionStarters(
+  db: Querier,
+  params: { workspaceId: string; ownerUserId: string }
+): Promise<BotSessionStarter[]> {
+  const starters = await BotRuntimeInstanceRepository.listLatestOnlineWithCapabilitiesForOwner(db, {
+    ...params,
+    capabilities: SESSION_STARTER_PRESENCE,
+  })
+  return starters.map(serializeSessionStarter)
+}
+
+export async function findSessionStarter(
+  db: Querier,
+  params: { workspaceId: string; botId: string }
+): Promise<BotSessionStarter | null> {
+  const starter = await BotRuntimeInstanceRepository.findLatestOnlineWithCapabilities(db, {
+    ...params,
+    capabilities: SESSION_STARTER_PRESENCE,
+  })
+  return starter ? serializeSessionStarter(starter) : null
+}
+
+async function findStartableAgent(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string; botId: string }
+): Promise<{ bot: Bot & { type: "personal" }; starter: BotRuntimeInstance } | null> {
+  const bot = await BotRepository.findById(db, params.workspaceId, params.botId)
+  if (bot?.type !== "personal" || bot.archivedAt || !botHasCapability(bot, "active-scratchpad")) return null
+  const root = await StreamRepository.findById(db, params.workspaceId, params.rootStreamId)
+  if (root?.createdBy !== bot.ownerUserId) return null
+  const starter = await BotRuntimeInstanceRepository.findLatestOnlineWithCapabilities(db, {
+    workspaceId: params.workspaceId,
+    botId: bot.id,
+    capabilities: SESSION_STARTER_PRESENCE,
+  })
+  if (!starter || supervisorHeldPresenceExpired(starter)) return null
+  if (resolveRuntimeKindConfig(starter.runtimeKind).sessionLinking !== "required") return null
+  return { bot, starter }
+}
+
+async function publishAgentBotChange(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string; agentBotId: string | null }
+): Promise<void> {
+  const stream = await StreamRepository.findById(db, params.workspaceId, params.rootStreamId)
+  if (!stream) throw new Error(`Stream ${params.rootStreamId} vanished while its agent changed`)
+  await OutboxRepository.insert(db, "stream:updated", {
+    workspaceId: params.workspaceId,
+    streamId: stream.id,
+    stream: { ...stream, agentBotId: params.agentBotId },
+  })
+}
+
 export async function clearScratchpadAgentInTransaction(
   db: Querier,
-  params: { workspaceId: string; rootStreamId: string }
+  params: { workspaceId: string; root: Pick<Stream, "id" | "createdBy">; actingUserId: string }
 ): Promise<void> {
-  await advisoryXactLock(db, "stream_active_actors", params.workspaceId, params.rootStreamId)
-  const removed = await StreamActiveActorRepository.delete(db, params.workspaceId, params.rootStreamId)
+  const { workspaceId, root } = params
+  await advisoryXactLock(db, "stream_active_actors", workspaceId, root.id)
+  const removed = await StreamActiveActorRepository.delete(db, workspaceId, root.id)
   if (!removed) return
+  if (removed.actorType === "bot" && root.createdBy !== params.actingUserId) {
+    throw new HttpError("Only the scratchpad's owner can replace its agent", { status: 403, code: "FORBIDDEN" })
+  }
   await OutboxRepository.insert(db, "bot:active_actor_changed", {
-    workspaceId: params.workspaceId,
-    rootStreamId: params.rootStreamId,
+    workspaceId,
+    rootStreamId: root.id,
     previousActorType: removed.actorType,
     previousActorId: removed.actorId,
     newActorType: null,
@@ -267,7 +358,8 @@ export async function clearScratchpadAgentInTransaction(
     affectedBotIds: removed.actorType === "bot" ? [removed.actorId] : [],
   })
   if (removed.actorType === "bot") {
-    await endAgentSessionInTransaction(db, { ...params, botId: removed.actorId })
+    await publishAgentBotChange(db, { workspaceId, rootStreamId: root.id, agentBotId: null })
+    await endAgentSessionInTransaction(db, { workspaceId, rootStreamId: root.id, botId: removed.actorId })
   }
 }
 
@@ -297,11 +389,40 @@ export class BotRuntimeService {
     return BotRuntimeInstanceRepository.findByInstance(this.pool, params)
   }
 
-  async findLatestPresences(params: {
+  async findStreamBotPresences(params: {
     workspaceId: string
     botIds: string[]
-  }): Promise<Map<string, BotRuntimeInstance>> {
-    return BotRuntimeInstanceRepository.findLatestForBots(this.pool, params.workspaceId, params.botIds)
+    streamId: string
+    sessionLinked: boolean
+  }): Promise<Map<string, BotRuntimeInstance | null>> {
+    const { workspaceId, botIds } = params
+    const links = params.sessionLinked
+      ? await BotRuntimeSessionLinkRepository.findActiveByBotsAndStream(this.pool, {
+          workspaceId,
+          botIds,
+          activeStreamId: params.streamId,
+        })
+      : new Map<string, BotRuntimeSessionLink>()
+    const latest = await BotRuntimeInstanceRepository.findLatestForBots(
+      this.pool,
+      workspaceId,
+      botIds.filter((botId) => !links.has(botId))
+    )
+    const presences = new Map<string, BotRuntimeInstance | null>()
+    for (const botId of botIds) {
+      const link = links.get(botId)
+      if (!link) {
+        presences.set(botId, latest.get(botId) ?? null)
+        continue
+      }
+      const presence = await BotRuntimeInstanceRepository.findByInstance(this.pool, {
+        workspaceId,
+        botId,
+        instanceId: link.instanceId,
+      })
+      presences.set(botId, presence?.capabilities.runtimeSessionId === link.runtimeSessionId ? presence : null)
+    }
+    return presences
   }
 
   async upsertPresenceFromBotKey(params: {
@@ -415,6 +536,15 @@ export class BotRuntimeService {
       newActorId: upserted.actorId,
       affectedBotIds,
     })
+    const previousBotId = previousActorType === "bot" ? previousActorId : null
+    const agentBotId = upserted.actorType === "bot" ? upserted.actorId : null
+    if (agentBotId !== previousBotId) {
+      await publishAgentBotChange(db, {
+        workspaceId: params.workspaceId,
+        rootStreamId: params.rootStreamId,
+        agentBotId,
+      })
+    }
     return upserted
   }
 
@@ -451,8 +581,12 @@ export class BotRuntimeService {
     return withTransaction(this.pool, async (client) => {
       if (botId) return this.setScratchpadAgentInTransaction(client, { ...params, botId })
       const root = await lockOwnedAgentScratchpad(client, params)
-      await clearScratchpadAgentInTransaction(client, { workspaceId: params.workspaceId, rootStreamId: root.id })
-      return root
+      await clearScratchpadAgentInTransaction(client, {
+        workspaceId: params.workspaceId,
+        root,
+        actingUserId: params.userId,
+      })
+      return { ...root, agentBotId: null }
     })
   }
 
@@ -467,22 +601,10 @@ export class BotRuntimeService {
     if (await E2eStreamsRepository.isE2eStream(client, workspaceId, root.id)) {
       throw new HttpError("An encrypted scratchpad cannot have a bot agent yet", {
         status: 400,
-        code: "SCRATCHPAD_AGENT_E2E_UNSUPPORTED",
+        code: ScratchpadAgentErrorCodes.E2E_UNSUPPORTED,
       })
     }
-    const bot = await BotRepository.findById(client, workspaceId, params.botId)
-    if (!bot || bot.archivedAt || (bot.type === "personal" && bot.ownerUserId !== userId)) {
-      throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
-    }
-    if (bot.type !== "personal") {
-      throw new HttpError("Only your own bots can be a scratchpad's agent", {
-        status: 400,
-        code: "AGENT_BOT_NOT_PERSONAL",
-      })
-    }
-    if (!botHasCapability(bot, "active-scratchpad")) {
-      throw new HttpError("This bot cannot run a scratchpad", { status: 400, code: "AGENT_BOT_NOT_SCRATCHPAD_CAPABLE" })
-    }
+    const bot = await assertUsableAgentBot(client, { workspaceId, userId, botId: params.botId })
 
     await advisoryXactLock(client, "stream_active_actors", workspaceId, root.id)
     const previous = await StreamActiveActorRepository.findByRootStream(client, workspaceId, root.id)
@@ -490,6 +612,13 @@ export class BotRuntimeService {
     if (previous?.actorType === "bot" && picked) {
       await endAgentSessionInTransaction(client, { workspaceId, botId: previous.actorId, rootStreamId: root.id })
     }
+    const changes = {
+      ...(root.companionMode !== CompanionModes.OFF && { companionMode: CompanionModes.OFF }),
+      ...(picked && root.memoryMode !== MemoryModes.OFF && { memoryMode: MemoryModes.OFF }),
+    }
+    const changed = Object.keys(changes).length > 0
+    const updated = changed ? await StreamRepository.update(client, workspaceId, root.id, changes) : root
+    if (!updated) throw new Error(`Scratchpad ${root.id} vanished while locked`)
     await this.setActiveActorInTransaction(client, {
       workspaceId,
       rootStreamId: root.id,
@@ -498,16 +627,10 @@ export class BotRuntimeService {
       createdBy: userId,
     })
     await streamService.addBotToStreamOn(client, root.id, bot.id, workspaceId, userId, userId)
-
-    const changes = {
-      ...(root.companionMode !== CompanionModes.OFF && { companionMode: CompanionModes.OFF }),
-      ...(picked && root.memoryMode !== MemoryModes.OFF && { memoryMode: MemoryModes.OFF }),
+    if (changed && !picked) {
+      await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: updated.id, stream: updated })
     }
-    if (Object.keys(changes).length === 0) return root
-    const updated = await StreamRepository.update(client, workspaceId, root.id, changes)
-    if (!updated) throw new Error(`Scratchpad ${root.id} vanished while locked`)
-    await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: updated.id, stream: updated })
-    return updated
+    return { ...updated, agentBotId: bot.id }
   }
 
   async findActivePiRemoteSession(params: {
@@ -529,18 +652,6 @@ export class BotRuntimeService {
       workspaceId: params.workspaceId,
       botId: params.botId,
       activeStreamIds: params.streamIds,
-    })
-  }
-
-  async findActivePiRemoteSessionsForBotsInStream(params: {
-    workspaceId: string
-    botIds: string[]
-    streamId: string
-  }): Promise<Map<string, BotRuntimeSessionLink>> {
-    return BotRuntimeSessionLinkRepository.findActiveByBotsAndStream(this.pool, {
-      workspaceId: params.workspaceId,
-      botIds: params.botIds,
-      activeStreamId: params.streamId,
     })
   }
 
@@ -1541,36 +1652,33 @@ export class BotRuntimeService {
       (route) => route.trigger === BotInvocationTriggers.ACTIVE_SCRATCHPAD && route.targetRuntimeSessionId === null
     )
     if (!unlinked) return false
-    const bot = await BotRepository.findById(db, source.workspaceId, unlinked.actorId)
-    if (bot?.type !== "personal") return false
-    const root = await StreamRepository.findById(db, source.workspaceId, unlinked.rootStreamId)
-    if (root?.createdBy !== bot.ownerUserId) return false
-    const starter = await BotRuntimeInstanceRepository.findLatestOnlineWithCapabilities(db, {
-      workspaceId: source.workspaceId,
-      botId: bot.id,
-      capabilities: SESSION_STARTER_PRESENCE,
-    })
-    if (!starter || supervisorHeldPresenceExpired(starter)) return false
-    if (resolveRuntimeKindConfig(starter.runtimeKind).sessionLinking !== "required") return false
-    await advisoryXactLock(db, "stream_active_actors", source.workspaceId, root.id)
-    const actorUnderLock = await StreamActiveActorRepository.findByRootStream(db, source.workspaceId, root.id)
-    const agentSwitchedSinceRouting = actorUnderLock?.actorType !== "bot" || actorUnderLock.actorId !== bot.id
-    if (agentSwitchedSinceRouting) return true
+    const workspaceId = source.workspaceId
+    const rootStreamId = unlinked.rootStreamId
+    const firstSeen = await findStartableAgent(db, { workspaceId, rootStreamId, botId: unlinked.actorId })
+    if (!firstSeen) return false
+    await advisoryXactLock(db, "stream_active_actors", workspaceId, rootStreamId)
+    const actorUnderLock = await StreamActiveActorRepository.findByRootStream(db, workspaceId, rootStreamId)
+    if (actorUnderLock?.actorType !== "bot") return true
+    const agent =
+      actorUnderLock.actorId === firstSeen.bot.id
+        ? firstSeen
+        : await findStartableAgent(db, { workspaceId, rootStreamId, botId: actorUnderLock.actorId })
+    if (!agent) return true
     const link = await BotRuntimeSessionLinkRepository.upsertUnlessActive(db, {
       id: botRuntimeSessionLinkId(),
-      workspaceId: source.workspaceId,
-      botId: bot.id,
-      runtimeKind: starter.runtimeKind,
+      workspaceId,
+      botId: agent.bot.id,
+      runtimeKind: agent.starter.runtimeKind,
       instanceId: startedRuntimeInstanceId(),
       runtimeSessionId: startedRuntimeSessionId(),
-      rootStreamId: root.id,
-      activeStreamId: root.id,
-      linkedBy: bot.ownerUserId,
-      metadata: starterLinkMetadata(starter.instanceId),
+      rootStreamId,
+      activeStreamId: rootStreamId,
+      linkedBy: agent.bot.ownerUserId,
+      metadata: starterLinkMetadata(agent.starter.instanceId),
     })
     if (link) {
       logger.info(
-        { workspaceId: source.workspaceId, botId: bot.id, rootStreamId: root.id, linkId: link.id },
+        { workspaceId, botId: agent.bot.id, rootStreamId, linkId: link.id },
         "Linked a session for the session starter to start"
       )
     }

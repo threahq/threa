@@ -4,6 +4,9 @@ export {
   isSupervisorHeld,
   isSessionStarter,
   clearScratchpadAgentInTransaction,
+  assertUsableAgentBot,
+  listSessionStarters,
+  findSessionStarter,
   SESSION_STARTER_CAPABILITY,
   SUPERVISOR_HELD_CAPABILITY,
 } from "./service"

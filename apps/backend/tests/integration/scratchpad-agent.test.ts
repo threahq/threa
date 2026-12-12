@@ -243,11 +243,14 @@ describe("a scratchpad's bot agent", () => {
     })
   })
 
-  test("should leave the previous agent no session when the owner switches the agent while a first message reconciles", async () => {
+  test("should link the new agent's session instead of the previous one when the owner switches the agent while a first message reconciles", async () => {
     const who = await seedOwner()
     const { stream } = await createScratchpad(who, { agentBotId: who.bot })
     const pad = { workspace: who.workspace, root: stream.id, owner: who.owner, bot: who.bot }
     await harness.postStarter(pad)
+    const next = await seedBot(who.workspace, who.owner)
+    const nextPad = { ...pad, bot: next }
+    await harness.postStarter(nextPad, "starter-next")
     const { message } = await new EventService(pool).createMessageForPrincipalReturningConversation(
       { kind: "user", userId: who.owner },
       {
@@ -259,7 +262,6 @@ describe("a scratchpad's bot agent", () => {
         contentMarkdown: "race the switch",
       }
     )
-    const next = await seedBot(who.workspace, who.owner)
 
     const gate = await pool.connect()
     await gate.query("BEGIN")
@@ -276,13 +278,19 @@ describe("a scratchpad's bot agent", () => {
       gate.release()
     }
     await reconciling
+    const nextLink = await harness.activeRootLink(nextPad)
 
     expect({
       previousLink: await harness.activeRootLink(pad),
-      previousTurns: (await harness.invocations(pad)).filter(
-        (row) => row.target_runtime_session_id !== null && row.status === "pending"
-      ),
-    }).toEqual({ previousLink: null, previousTurns: [] })
+      nextLink,
+      targetedTurns: (await harness.invocations(pad))
+        .filter((row) => row.target_runtime_session_id !== null && row.status === "pending")
+        .map((row) => [row.target_instance_id, row.target_runtime_session_id]),
+    }).toEqual({
+      previousLink: null,
+      nextLink: expect.objectContaining({ status: "active", metadata: { starterInstanceId: "starter-next" } }),
+      targetedTurns: [[nextLink?.instanceId, nextLink?.runtimeSessionId]],
+    })
   })
 
   test("should clear the agent and end its session when the owner removes it or turns the companion on", async () => {
@@ -323,6 +331,58 @@ describe("a scratchpad's bot agent", () => {
     expect(companionOn.stream.companionMode).toBe(CompanionModes.ON)
   })
 
+  test("should refuse a member who is not the owner turning the companion on while a bot answers", async () => {
+    const { pad, link, workspace } = await seedAgentScratchpadWithQueuedTurn()
+    const member = (await addTestMember(pool, workspace, `workos-${crypto.randomUUID()}`)).id
+    await StreamMemberRepository.insert(pool, workspace, pad.root, member)
+
+    const refused = await refusal(
+      call(handlers.updateCompanionMode, {
+        workspace,
+        userId: member,
+        streamId: pad.root,
+        body: { companionMode: CompanionModes.ON },
+      })
+    )
+    const { rows } = await pool.query<{ companion_mode: string }>("SELECT companion_mode FROM streams WHERE id = $1", [
+      pad.root,
+    ])
+
+    expect({
+      refused,
+      companionMode: rows[0]?.companion_mode,
+      actor: await activeActor(workspace, pad.root),
+      link: await linkStatus(link.id),
+      turns: (await harness.invocations(pad)).map((row) => row.status),
+    }).toEqual({
+      refused: { status: 403, code: "FORBIDDEN" },
+      companionMode: CompanionModes.OFF,
+      actor: { actor_type: "bot", actor_id: pad.bot },
+      link: "active",
+      turns: ["pending"],
+    })
+  })
+
+  test("should let a member who is not the owner turn the companion on when no bot answers", async () => {
+    const who = await seedOwner()
+    const { stream } = await call(handlers.create, {
+      workspace: who.workspace,
+      userId: who.owner,
+      body: { type: "scratchpad", displayName: "Plan the week", companionMode: CompanionModes.OFF },
+    })
+    const member = (await addTestMember(pool, who.workspace, `workos-${crypto.randomUUID()}`)).id
+    await StreamMemberRepository.insert(pool, who.workspace, stream.id, member)
+
+    const companionOn = await call(handlers.updateCompanionMode, {
+      workspace: who.workspace,
+      userId: member,
+      streamId: stream.id,
+      body: { companionMode: CompanionModes.ON },
+    })
+
+    expect(companionOn.stream.companionMode).toBe(CompanionModes.ON)
+  })
+
   test("should refuse an agent the caller may not put on the scratchpad", async () => {
     const who = await seedOwner()
     const { stream } = await createScratchpad(who)
@@ -341,9 +401,9 @@ describe("a scratchpad's bot agent", () => {
     }
 
     expect(refusals).toEqual({
-      othersBot: { status: 404, code: "NOT_FOUND" },
+      othersBot: { status: 404, code: "AGENT_BOT_NOT_FOUND" },
       sharedBot: { status: 400, code: "AGENT_BOT_NOT_PERSONAL" },
-      archivedBot: { status: 404, code: "NOT_FOUND" },
+      archivedBot: { status: 404, code: "AGENT_BOT_NOT_FOUND" },
       noTrait: { status: 400, code: "AGENT_BOT_NOT_SCRATCHPAD_CAPABLE" },
       onCreate: { status: 400, code: "AGENT_BOT_NOT_SCRATCHPAD_CAPABLE" },
     })

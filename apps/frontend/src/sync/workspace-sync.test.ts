@@ -1725,6 +1725,65 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
+  it("should clear a scratchpad's agent bot when stream:updated carries agentBotId null", async () => {
+    const queryClient = new QueryClient()
+    const scratchpad = makeStream("stream_pad", { type: "scratchpad", visibility: "private", agentBotId: "bot_desk" })
+    await db.streams.put({ ...scratchpad, lastMessagePreview: null, _cachedAt: Date.now() })
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({
+        streams: [scratchpad] as never,
+        streamMemberships: [
+          { streamId: scratchpad.id, memberId: "user_1", notificationLevel: null, joinedAt: scratchpad.createdAt },
+        ],
+      })
+    )
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("stream:updated", {
+      workspaceId: "ws_1",
+      streamId: scratchpad.id,
+      stream: { ...scratchpad, companionMode: "on", agentBotId: null },
+    })
+
+    expect({
+      stored: (await db.streams.get(["ws_1", scratchpad.id]))?.agentBotId,
+      cached: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.streams[0]?.agentBotId,
+    }).toEqual({ stored: null, cached: null })
+    cleanup()
+  })
+
+  it("should replace a bot's session starter on a heartbeat and drop it when it goes offline", () => {
+    const queryClient = new QueryClient()
+    const stale = { botId: "bot_desk", runtimeKind: "t3code" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
+    const other = { botId: "bot_pi", runtimeKind: "pi-local" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({
+        sessionStarters: [
+          { ...stale, modelSuggestions: [] },
+          { ...other, modelSuggestions: [] },
+        ],
+      })
+    )
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const starters = () =>
+      queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.sessionStarters
+
+    const fresh = { ...stale, lastSeenAt: "2026-12-01T08:04:00.000Z", modelSuggestions: [] }
+    emit("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: fresh })
+    const afterHeartbeat = starters()
+    emit("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: null })
+
+    expect({ afterHeartbeat, afterOffline: starters() }).toEqual({
+      afterHeartbeat: [{ ...other, modelSuggestions: [] }, fresh],
+      afterOffline: [{ ...other, modelSuggestions: [] }],
+    })
+    cleanup()
+  })
+
   it("keeps a newer socket title when an older workspace bootstrap finishes later", async () => {
     const newer = makeStream("stream_delayed_bootstrap", {
       displayName: "socket title",

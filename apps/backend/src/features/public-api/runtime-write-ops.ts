@@ -5,6 +5,7 @@ import { HttpError } from "@threahq/backend-common"
 import { invocationClaimNotFound } from "./errors"
 import {
   BotRuntimeKinds,
+  type BotSessionStarterEventPayload,
   type BotInvocationCancellationReason,
   type InvocationInputUpdateWire,
   AgentSessionStatuses,
@@ -12,6 +13,7 @@ import {
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import {
   assertManifestAllows,
+  findSessionStarter,
   isSessionStarter,
   type BotInvocation,
   type BotRuntimeInstance,
@@ -45,6 +47,7 @@ import { BotRepository } from "./bot-repository"
 import { botInvocationStepEvents, createBotInvocationTraceProjector } from "./trace-steps"
 import { sanitizeInvocationStepContent, sanitizeStatusText } from "./sanitize"
 import { logger } from "../../lib/logger"
+import { groupToRoom, userGroup } from "../../lib/outbox"
 
 export interface BotRuntimeWriteOpsDeps {
   pool: Pool
@@ -111,6 +114,17 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
     }
   }
 
+  async function sendSessionStarterToOwner(workspaceId: string, botId: string): Promise<void> {
+    const bot = await BotRepository.findById(pool, workspaceId, botId)
+    if (bot?.type !== "personal") return
+    const payload: BotSessionStarterEventPayload = {
+      workspaceId,
+      botId,
+      starter: await findSessionStarter(pool, { workspaceId, botId }),
+    }
+    io.to(groupToRoom(workspaceId, userGroup(bot.ownerUserId))).emit("bot_runtime:session_starter", payload)
+  }
+
   async function applyPresence(params: ApplyPresenceParams): Promise<BotRuntimeInstance> {
     const presence = await botRuntimeService.upsertPresenceFromBotKey({
       workspaceId: params.workspaceId,
@@ -131,6 +145,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       e2eKeys: params.e2eKeys,
     })
     await broadcastBotPresence(params.workspaceId, params.botId, presence)
+    if (isSessionStarter(presence.capabilities)) await sendSessionStarterToOwner(params.workspaceId, params.botId)
     return presence
   }
 

@@ -1,6 +1,17 @@
 import { ARIADNE_PERSONA_SLUG, type PersonaListItem } from "@threahq/types"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { PersonaListAvatar } from "@/components/persona-avatar"
+import { BotAvatar } from "@/components/workspace-settings/bot-avatar"
+import type { AgentBot } from "@/hooks/use-active-bot-presence"
+import { cn } from "@/lib/utils"
 
 export type CompanionPersona = Pick<PersonaListItem, "id" | "slug" | "name" | "avatarEmoji" | "avatarUrl" | "kind">
 
@@ -57,11 +68,35 @@ export function companionRowBadges(
   return { defaultBadge: defaultBadgeLabel(persona.id, badges), isPersonal: persona.kind === "personal" }
 }
 
+const BOT_OPTION_PREFIX = "bot:"
+
+export function botPickerValue(botId: string): string {
+  return `${BOT_OPTION_PREFIX}${botId}`
+}
+
+export function botIdFromPickerValue(value: string): string | null {
+  return value.startsWith(BOT_OPTION_PREFIX) ? value.slice(BOT_OPTION_PREFIX.length) : null
+}
+
+export function AgentStatusDot({ connected }: { connected: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full",
+        connected ? "bg-emerald-500" : "bg-muted-foreground/40"
+      )}
+    />
+  )
+}
+
 interface CompanionAgentSelectProps {
   workspaceId: string
   personas: CompanionPersona[]
+  bots?: AgentBot[]
+  currentBot?: AgentBot | null
   value: string | undefined
-  onChange: (personaId: string) => void
+  onChange: (value: string) => void
   disabled?: boolean
   triggerClassName?: string
   defaultOption?: { persona: CompanionPersona | undefined; tag: string }
@@ -73,6 +108,8 @@ interface CompanionAgentSelectProps {
 export function CompanionAgentSelect({
   workspaceId,
   personas,
+  bots,
+  currentBot,
   value,
   onChange,
   disabled,
@@ -83,6 +120,10 @@ export function CompanionAgentSelect({
   "aria-describedby": describedBy,
 }: CompanionAgentSelectProps) {
   const hydrating = personas.length === 0
+  const unofferedCurrentBot =
+    currentBot && value === botPickerValue(currentBot.bot.id) && !bots?.some(({ bot }) => bot.id === currentBot.bot.id)
+      ? currentBot
+      : null
   return (
     <Select value={hydrating ? undefined : value} onValueChange={onChange} disabled={disabled || hydrating}>
       <SelectTrigger
@@ -91,7 +132,9 @@ export function CompanionAgentSelect({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
       >
-        <SelectValue placeholder={hydrating ? "Loading agents…" : "Select an agent"} />
+        <SelectValue placeholder={hydrating ? "Loading agents…" : "Select an agent"}>
+          {unofferedCurrentBot ? <BotOption workspaceId={workspaceId} agent={unofferedCurrentBot} /> : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {defaultOption && (
@@ -111,8 +154,32 @@ export function CompanionAgentSelect({
             </SelectItem>
           )
         })}
+        {bots && bots.length > 0 && (
+          <>
+            <SelectSeparator />
+            <SelectGroup>
+              {bots.map((agent) => (
+                <SelectItem key={agent.bot.id} value={botPickerValue(agent.bot.id)}>
+                  <BotOption workspaceId={workspaceId} agent={agent} />
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </>
+        )}
       </SelectContent>
     </Select>
+  )
+}
+
+function BotOption({ workspaceId, agent }: { workspaceId: string; agent: AgentBot }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span aria-hidden="true">
+        <BotAvatar workspaceId={workspaceId} bot={agent.bot} size={20} />
+      </span>
+      <span className="truncate">{agent.bot.name}</span>
+      <AgentStatusDot connected={agent.connected} />
+    </span>
   )
 }
 

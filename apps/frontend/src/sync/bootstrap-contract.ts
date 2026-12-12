@@ -132,6 +132,9 @@ export const WORKSPACE_BOOTSTRAP_CONTRACT = {
   syncHead: { memoryOnly: "Protocol watermark that seeds the sync cursor." },
   activeAgentSessions: { memoryOnly: "Transient; re-seeded on every reconnect." },
   activeCalls: { memoryOnly: "Transient; re-seeded on every reconnect." },
+  sessionStarters: {
+    memoryOnly: "Transient presence; kept current by bot_runtime:session_starter and re-seeded on every reconnect.",
+  },
   analytics: { memoryOnly: "Static region config; nothing is captured offline." },
   invitations: { memoryOnly: "Unused: the users tab fetches its own invitation list." },
 } as const satisfies { [K in keyof WorkspaceBootstrap]-?: FieldContract<K, WorkspaceKnownGap> }

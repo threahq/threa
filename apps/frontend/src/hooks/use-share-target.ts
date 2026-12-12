@@ -2,8 +2,8 @@ import { useCallback } from "react"
 import { getActiveDb, type AccountWriteContext } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
 import type { DraftAttachment } from "@/db/database"
-import type { JSONContent } from "@threahq/types"
-import { generateDraftId } from "@/hooks/use-draft-scratchpads"
+import { CompanionModes, type JSONContent } from "@threahq/types"
+import { generateDraftId, newScratchpadAgent } from "@/hooks/use-draft-scratchpads"
 import { getDraftMessageKey, upsertLoadedDraft } from "@/hooks/use-draft-message"
 import { attachmentsApi } from "@/api/attachments"
 import { upsertDraftScratchpadInCache } from "@/stores/draft-store"
@@ -99,12 +99,14 @@ export function useShareTarget() {
       const content = buildSharedContent(shared.title, shared.text, shared.url)
       const attachments = shared.files.length > 0 ? await uploadSharedFiles(workspaceId, shared.files) : undefined
       assertSameAccount(account)
+      const agent = await newScratchpadAgent(account.database, workspaceId, CompanionModes.ON)
+      assertSameAccount(account)
 
       const scratchpad = {
         id: draftId,
         workspaceId,
         displayName: shared.title || null,
-        companionMode: "on" as const,
+        ...agent,
         createdAt: Date.now(),
       }
 
