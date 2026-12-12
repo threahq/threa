@@ -65,9 +65,15 @@ const PI_ENVIRONMENT = new Set([
   "THREA_E2E_KEY_STORE",
   "THREA_INSTANCE_ID",
   "THREA_RUNTIME_SESSION_ID",
+  "THREA_COLD_START_IF_MISSING",
   "THREA_EXPECTED_ROOT_STREAM_ID",
 ])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const THREA_STARTED_SESSION_ID_RE = /^brss_[0-9A-HJKMNP-TV-Z]{26}$/
+
+function isPiSessionId(value: string): boolean {
+  return UUID_RE.test(value) || THREA_STARTED_SESSION_ID_RE.test(value)
+}
 
 function strictShellWords(input: string): string[] | undefined {
   const words: string[] = []
@@ -223,7 +229,7 @@ export function parsePiLaunch(command: string): PiLaunch | undefined {
   if (!executable || basename(executable) !== "pi") return undefined
   if (words[index++] !== "--session-id") return undefined
   const sessionId = words[index++]
-  if (!sessionId || !UUID_RE.test(sessionId)) return undefined
+  if (!sessionId || !isPiSessionId(sessionId)) return undefined
   const choice: RuntimeModelChoice = {}
   while (index < words.length) {
     const option = words[index++]

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import type { HarnessLink } from "@threahq/harness-client"
-import { deriveClaudeRuntimeIdentity } from "./spawners"
+import { deriveClaudeRuntimeIdentity, piLaunchCommand } from "./spawners"
 import type { ManagedAgent } from "./types"
 import {
   defaultAgentIdentityResolver,
   findLocalClaudeChannelPane,
   parseClaudeChannelLaunch,
+  parsePiLaunch,
   parseTmuxPanes,
   resolveManagedAgentPane,
   type LocalTmuxPane,
@@ -238,5 +239,27 @@ describe("defaultAgentIdentityResolver", () => {
       pi: "pi-session-1",
       claude: "ccs-minted",
     })
+  })
+})
+
+describe("Pi pane discovery", () => {
+  const started = "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WX"
+  const local = "123e4567-e89b-42d3-a456-426614174000"
+  const piPane = (runtimeSessionId: string, paneId: string) =>
+    pane({ paneId, cwd: "/tmp/scratch", startCommand: piLaunchCommand("/opt/pi", runtimeSessionId, "pi-instance") })
+
+  test("should find the pane of a session Threa started as well as one Pi started with a UUID", () => {
+    const panes = [piPane(started, "%1"), piPane(local, "%2")]
+    const resolve = (runtimeSessionId: string) =>
+      resolveManagedAgentPane({ runtime: "pi", runtimeSessionId }, panes, {}, "host", noLinks, () => [])
+
+    expect([resolve(started), resolve(local)]).toEqual([
+      { status: "found", pane: panes[0]! },
+      { status: "found", pane: panes[1]! },
+    ])
+  })
+
+  test("should not take an arbitrary session id for a Pi launch", () => {
+    expect(parsePiLaunch(piLaunchCommand("/opt/pi", "brss_not-a-ulid", "pi-instance"))).toBeUndefined()
   })
 })

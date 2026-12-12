@@ -205,11 +205,19 @@ export function e2eKeyStoreEnvironment(platform: NodeJS.Platform = process.platf
   return store ? { THREA_E2E_KEY_STORE: store } : {}
 }
 
+export function harnessdEntrypoint(): string {
+  return process.env.THREA_HARNESSD_ENTRYPOINT || join(import.meta.dir, "index.ts")
+}
+
+export function harnessdBun(): string {
+  return process.env.THREA_HARNESSD_BUN_BIN || process.execPath
+}
+
 function harnessDaemonEnvironment(): string[] {
   return [
     ...Object.entries(e2eKeyStoreEnvironment()).map(([name, value]) => `${name}=${value}`),
-    `THREA_HARNESSD_ENTRYPOINT=${process.env.THREA_HARNESSD_ENTRYPOINT || join(import.meta.dir, "index.ts")}`,
-    `THREA_HARNESSD_BUN_BIN=${process.env.THREA_HARNESSD_BUN_BIN || process.execPath}`,
+    `THREA_HARNESSD_ENTRYPOINT=${harnessdEntrypoint()}`,
+    `THREA_HARNESSD_BUN_BIN=${harnessdBun()}`,
   ]
 }
 
@@ -217,13 +225,15 @@ export function piLaunchCommand(
   piBin: string,
   runtimeSessionId: string,
   instanceId: string,
-  choice: RuntimeModelChoice = {}
+  choice: RuntimeModelChoice = {},
+  linkOnly = false
 ): string {
   return [
     "env",
     ...harnessDaemonEnvironment(),
     `THREA_INSTANCE_ID=${instanceId}`,
     `THREA_RUNTIME_SESSION_ID=${runtimeSessionId}`,
+    ...(linkOnly ? ["THREA_COLD_START_IF_MISSING=error"] : []),
     ...piLaunchArgs(piBin, runtimeSessionId, choice),
   ]
     .map(shellQuote)
@@ -546,12 +556,12 @@ export class PiRuntimeSpawner extends RuntimeSpawner {
     const piBin = requireRuntimeBinary(runtimeDefinition("pi"))
 
     const session = tmuxSession(options)
-    ensureTmuxSession(session)
+    ensureTmuxSession(session, Boolean(options.linked))
     ensurePiDefaultLabel()
     const profile = this.profileFor(options)
     const { worktree, branch } = this.createWorktree(options, profile)
-    const runtimeSessionId = randomUUID()
-    const instanceId = `pi-${randomUUID()}`
+    const runtimeSessionId = options.linked?.runtimeSessionId ?? randomUUID()
+    const instanceId = options.linked?.instanceId ?? `pi-${randomUUID()}`
     recordProfileSnapshot({ worktree, runtimeSessionId, runtimeKind: "pi-local", profile })
     const partial: Partial<SpawnResult> = { worktree, branch, tmuxSession: session, instanceId, runtimeSessionId }
     try {
@@ -580,7 +590,13 @@ export class PiRuntimeSpawner extends RuntimeSpawner {
         session,
         window,
         worktree,
-        piLaunchCommand(piBin, runtimeSessionId, instanceId, { model: options.model, thinking: options.thinking })
+        piLaunchCommand(
+          piBin,
+          runtimeSessionId,
+          instanceId,
+          { model: options.model, thinking: options.thinking },
+          Boolean(options.linked)
+        )
       )
       Object.assign(partial, { tmuxWindow: window, tmuxWindowId: windowId, tmuxPaneId: paneId })
       console.log(`harnessd: launched Pi in tmux ${session}:${window} (${windowId})`)
@@ -591,7 +607,7 @@ export class PiRuntimeSpawner extends RuntimeSpawner {
         ? undefined
         : await linkPiRemoteSession({
             expectedInstanceId: instanceId,
-            expectedRootStreamId: options.attach?.rootStreamId,
+            expectedRootStreamId: options.attach?.rootStreamId ?? options.linked?.rootStreamId,
             attempts,
             bootWaitMs: Number(process.env.THREA_HARNESSD_PI_BOOT_WAIT_MS ?? 8000),
             responseWaitMs: Number(process.env.THREA_HARNESSD_PI_REMOTE_WAIT_MS ?? 6000),
@@ -696,19 +712,16 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
 
     const config = readThreaChannelConfig()
     const profile = this.profileFor(options)
-    const minted = await mintRuntimeIdentity({
-      worktree: plannedWorktreePath(options, profile),
-      runtimeKind: "claude-code-channel",
-      requireVacant: true,
-      declared: { instanceId: config.instanceId, runtimeSessionId: config.runtimeSessionId },
-      profile,
-    })
-    if (minted.status === "refused") die(`harnessd: refusing to spawn — ${minted.reason}`)
-    const identity = { instanceId: minted.instanceId, runtimeSessionId: minted.runtimeSessionId }
+    const identity = options.linked
+      ? { instanceId: options.linked.instanceId, runtimeSessionId: options.linked.runtimeSessionId }
+      : await this.mintIdentity(options, profile, config)
 
     const session = tmuxSession(options)
-    ensureTmuxSession(session)
+    ensureTmuxSession(session, Boolean(options.linked))
     const { worktree, branch } = this.createWorktree(options, profile)
+    if (options.linked) {
+      recordProfileSnapshot({ worktree, ...identity, runtimeKind: "claude-code-channel", profile })
+    }
     const partial: Partial<SpawnResult> = {
       worktree,
       branch,
@@ -736,6 +749,9 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
         activeStreamId = linked.activeStreamId
         partial.scratchpadUrl = scratchpadUrl
         partial.activeStreamId = activeStreamId
+      } else if (options.linked) {
+        const target = requireThreadSessionTarget(config, "start the session Threa linked")
+        scratchpadUrl = `${target.baseUrl}/w/${target.workspaceId}/s/${options.linked.rootStreamId}`
       } else {
         scratchpadUrl = await this.prelinkScratchpad(worktree, identity, config)
         if (scratchpadUrl) {
@@ -763,14 +779,15 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
       })
 
       const window = pickTmuxWindow(session, options.name)
-      const launchCommand = options.attach
+      const expectedRootStreamId = options.attach?.rootStreamId ?? options.linked?.rootStreamId
+      const launchCommand = expectedRootStreamId
         ? claudeLaunchCommand(
             args,
             identity,
             config,
             "wait",
             "error",
-            options.attach.rootStreamId,
+            expectedRootStreamId,
             activeStreamId,
             threaCli?.configPath
           )
@@ -880,6 +897,22 @@ export class ClaudeRuntimeSpawner extends RuntimeSpawner {
       run(["tmux", "kill-window", "-t", windowId], { allowFailure: true })
       throw error
     }
+  }
+
+  private async mintIdentity(
+    options: SpawnOptions,
+    profile: Profile,
+    config: ThreaChannelConfig
+  ): Promise<{ instanceId: string; runtimeSessionId: string }> {
+    const minted = await mintRuntimeIdentity({
+      worktree: plannedWorktreePath(options, profile),
+      runtimeKind: "claude-code-channel",
+      requireVacant: true,
+      declared: { instanceId: config.instanceId, runtimeSessionId: config.runtimeSessionId },
+      profile,
+    })
+    if (minted.status === "refused") die(`harnessd: refusing to spawn — ${minted.reason}`)
+    return { instanceId: minted.instanceId, runtimeSessionId: minted.runtimeSessionId }
   }
 
   private writeMcpConfig(
@@ -1012,8 +1045,8 @@ export function claudeLaunchCommand(
     THREA_RUNTIME_SESSION_ID: identity.runtimeSessionId,
     THREA_DISPLAY_NAME: process.env.THREA_DISPLAY_NAME || config.displayName || "Claude Code",
     THREA_DEFAULT_LABEL: process.env.THREA_DEFAULT_LABEL || config.defaultLabel || "coding",
-    THREA_HARNESSD_ENTRYPOINT: process.env.THREA_HARNESSD_ENTRYPOINT || join(import.meta.dir, "index.ts"),
-    THREA_HARNESSD_BUN_BIN: process.env.THREA_HARNESSD_BUN_BIN || process.execPath,
+    THREA_HARNESSD_ENTRYPOINT: harnessdEntrypoint(),
+    THREA_HARNESSD_BUN_BIN: harnessdBun(),
     ...e2eKeyStoreEnvironment(),
     THREA_COLD_START_IF_ARCHIVED: coldStartIfArchived,
     THREA_COLD_START_IF_MISSING: coldStartIfMissing,

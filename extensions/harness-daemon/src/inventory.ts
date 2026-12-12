@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite"
+import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
@@ -36,6 +37,10 @@ interface ManagedAgentRow {
   suspended_at: string | null
   suspend_hold_until: string | null
   held_presence: string | null
+}
+
+export function newAgentId(runtime: RuntimeKind): string {
+  return `${runtime}-${Date.now()}-${randomUUID().slice(0, 8)}`
 }
 
 export function inventoryPath(): string {

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto"
 import {
   BotSupervisorTransport,
   readHarnessLinks,
@@ -12,7 +11,7 @@ import { backfillIdentities, defaultBackfillDeps, summarizeBackfill, type Backfi
 import { installBootResume } from "./boot"
 import { acceptClaudeBootPrompts, blockedPromptSummary, classifyClaudePane } from "./claude-boot"
 import { liveClaudePidsIn } from "./claude-registry"
-import { defaultRepo, inferBranch, normalizeName, now } from "./cli"
+import { defaultRepo, inferBranch, normalizeName, now, spawnCommandLine } from "./cli"
 import {
   findLocalClaudeChannelPane,
   listLocalTmuxPanes,
@@ -28,6 +27,7 @@ import {
   findAgent,
   findAgentOrUndefined,
   inventoryPath,
+  newAgentId,
   readInventory,
   readInventoryReadonly,
   upsertAgent,
@@ -84,6 +84,7 @@ import { defaultReapDeps, reapArchivedWorktrees } from "./reap"
 import { defaultTombstoneDeps, summarizeTombstones, tombstoneAbandonedRows, type TombstoneOutcome } from "./tombstone"
 import { restorableWorktreeSource, restoreManagedWorktree } from "./worktree"
 import { createSourceChangeWatch } from "./source-version"
+import { createHarnessStarters, defaultHarnessStarterDeps, routeInvocation } from "./starter"
 import { formatWakeFailureNotice, wakeFailureDetail } from "./wake"
 import { runWatchLoop, unavailableBackoffMs, uniqueSupervisorTargets, watchIntervalMs } from "./watch"
 
@@ -98,29 +99,17 @@ export function restoredSessionMatches(
   )
 }
 
-function spawnCommand(options: SpawnOptions): string[] {
-  const command = ["threa-harnessd", "spawn", options.runtime, "--name", options.name]
-  if (options.branch) command.push("--branch", options.branch)
-  if (options.base) command.push("--base", options.base)
-  if (options.repo) command.push("--repo", options.repo)
-  if (options.cwd) command.push("--cwd", options.cwd)
-  if (options.profile) command.push("--profile", options.profile)
-  if (options.model) command.push("--model", options.model)
-  if (options.thinking) command.push("--thinking", options.thinking)
-  if (options.tmux) command.push("--tmux", options.tmux)
-  if (options.skipSetup) command.push("--skip-setup")
-  if (options.noRemote) command.push("--no-remote")
-  if (options.noRegister) command.push("--no-register")
-  if (options.noAutoAccept) command.push("--no-auto-accept")
-  if (options.noYolo) command.push("--no-yolo")
-  return command
-}
-
 export async function spawnAgent(options: SpawnOptions): Promise<SpawnResult> {
-  const command = spawnCommand(options)
-  const id = `${options.runtime}-${Date.now()}-${randomUUID().slice(0, 8)}`
-  const createdAt = now()
+  const command = spawnCommandLine(options)
+  const linkedSessionId = options.linked?.runtimeSessionId
+  const recorded = linkedSessionId ? readInventory().find((row) => row.runtimeSessionId === linkedSessionId) : undefined
+  const givenUp = () =>
+    recorded !== undefined && readInventory().find((row) => row.id === recorded.id)?.status === "stopped"
+  if (givenUp()) throw new Error(`harnessd: the watcher gave up on ${linkedSessionId}; not launching it`)
+  const id = recorded?.id ?? newAgentId(options.runtime)
+  const createdAt = recorded?.createdAt ?? now()
   const agent = {
+    ...recorded,
     id,
     name: options.name,
     runtime: options.runtime,
@@ -136,6 +125,10 @@ export async function spawnAgent(options: SpawnOptions): Promise<SpawnResult> {
   const spawner = spawnerFor(options.runtime)
   try {
     const result = await spawner.spawn(options)
+    if (givenUp()) {
+      const reason = `harnessd: the watcher gave up on ${linkedSessionId} while it started`
+      throw new RuntimeSpawnError(new Error(reason), result)
+    }
     upsertAgent({
       ...agent,
       worktree: result.worktree,
@@ -157,6 +150,10 @@ export async function spawnAgent(options: SpawnOptions): Promise<SpawnResult> {
     return result
   } catch (error) {
     const { output: _output, ...partial } = error instanceof RuntimeSpawnError ? error.partial : {}
+    if (givenUp()) {
+      if (partial.tmuxWindowId) output(["tmux", "kill-window", "-t", partial.tmuxWindowId], { allowFailure: true })
+      throw error
+    }
     upsertAgent({
       ...agent,
       ...partial,
@@ -489,16 +486,31 @@ export async function watchUnarchived(options: ResumeOptions): Promise<void> {
   await startupReconciliation(defaultStartupReconciliationDeps(() => reconcile(), options.dryRun ?? false))
   const vanishedPanes = createVanishedPaneSweep()
 
+  const starters = options.dryRun
+    ? []
+    : createHarnessStarters(claudeConfig, piConfig, session, defaultHarnessStarterDeps())
+  const listStartable = async () => {
+    await Promise.all(starters.map((starter) => starter.check()))
+  }
+  const onInvocationAvailable = routeInvocation({
+    isKnown: (runtimeSessionId) => readInventoryReadonly().some((row) => row.runtimeSessionId === runtimeSessionId),
+    wake,
+    listStartable,
+  })
   const transports = targets.map(
     (target) =>
       new BotSupervisorTransport({
         ...target,
-        onReady: () => reconcile(),
+        onReady: () => {
+          void listStartable()
+          return reconcile()
+        },
         onSessionRestored: (payload) => reconcile(payload),
-        onInvocationAvailable: (payload) => wake(payload),
+        onInvocationAvailable,
         log: (message) => console.warn(`harnessd: supervisor socket: ${message}`),
       })
   )
+  for (const starter of starters) void starter.start()
   console.log(`harnessd: listening for unarchived sessions with ${transports.length} supervisor socket(s)`)
   if (!idleSuspendEnabled()) {
     console.log(
@@ -510,6 +522,7 @@ export async function watchUnarchived(options: ResumeOptions): Promise<void> {
       if (sourceChanged()) {
         console.warn("harnessd: source changed on disk; exiting so systemd restarts it on current code")
         await reconcileChain
+        await Promise.all(starters.map((starter) => starter.stop()))
         process.exit(0)
       }
       await Promise.all(transports.map((transport) => transport.connect()))

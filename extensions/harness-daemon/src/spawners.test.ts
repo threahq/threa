@@ -4,6 +4,7 @@ import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
+  ClaudeRuntimeSpawner,
   PiRuntimeSpawner,
   claudeLaunchCommand,
   e2eKeyStoreEnvironment,
@@ -18,8 +19,10 @@ import {
   stopHookPaths,
   writeChannelMcpConfig,
 } from "./spawners"
-import { parseClaudeLaunch } from "./discovery"
+import * as claudeBoot from "./claude-boot"
+import { parseClaudeLaunch, parsePiLaunch } from "./discovery"
 import { profileForWorktree } from "./identity-store"
+import * as mintModule from "./mint"
 import { CWD_PROFILE, type Profile } from "./profiles"
 import * as runtimes from "./runtimes"
 import * as shell from "./shell"
@@ -375,6 +378,169 @@ class OperatorDirPiSpawner extends PiRuntimeSpawner {
     return { worktree: this.dir, branch: "operator-branch" }
   }
 }
+
+const LINKED = {
+  instanceId: "brsi_01KYQ8V2M3N4P5Q6R7S8T9V0WA",
+  runtimeSessionId: "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WB",
+  rootStreamId: "stream_01KYQ8V2M3N4P5Q6R7S8T9V0WC",
+}
+
+function stubLinkedLaunch(runtime: "claude" | "pi", config: Record<string, unknown>, piLinksRoot?: string) {
+  const configPath =
+    runtime === "pi"
+      ? join(root, ".pi", "agent", "threa-remote.json")
+      : join(root, ".claude", "threa-channel", "config.json")
+  mkdirSync(join(configPath, ".."), { recursive: true })
+  writeFileSync(configPath, JSON.stringify(config))
+  const folder = join(root, "scratch", "scratch-a1b2c3d4e5")
+  mkdirSync(folder, { recursive: true })
+  const windows: Array<{ session: string; cwd: string; command: string }> = []
+  const keys: string[][] = []
+  const tmuxSessions: Array<[string, boolean | undefined]> = []
+  spyOn(os, "homedir").mockReturnValue(root)
+  spyOn(shell, "commandExists").mockReturnValue(true)
+  spyOn(shell, "run").mockReturnValue({ stdout: "", stderr: "", exitCode: 0 })
+  spyOn(runtimes, "requireRuntimeBinary").mockReturnValue(`/opt/${runtime}/bin/${runtime}`)
+  spyOn(tmux, "ensureTmuxSession").mockImplementation((session, create) => void tmuxSessions.push([session, create]))
+  spyOn(tmux, "pickTmuxWindow").mockImplementation((_session, name) => name)
+  spyOn(tmux, "createWindow").mockImplementation((session, _name, cwd, command) => {
+    windows.push({ session, cwd, command })
+    return { windowId: "@7", paneId: "%8" }
+  })
+  spyOn(tmux, "capturePane").mockReturnValue("ready")
+  spyOn(tmux, "sendKeys").mockImplementation((_target, sent) => {
+    keys.push(sent)
+    if (!piLinksRoot) return
+    const link = { instanceId: LINKED.instanceId, rootStreamId: piLinksRoot, enabled: true }
+    writeFileSync(configPath, JSON.stringify({ ...config, linkedSessions: { [LINKED.runtimeSessionId]: link } }))
+  })
+  spyOn(claudeBoot, "acceptClaudeBootPrompts").mockResolvedValue({ settled: true, state: "idle", lastCapture: "" })
+  const mint = spyOn(mintModule, "mintRuntimeIdentity").mockRejectedValue(new Error("a linked start must not mint"))
+  const requests: string[] = []
+  globalThis.fetch = (async (url: string) => {
+    requests.push(String(url))
+    return new Response("unexpected", { status: 500 })
+  }) as any
+  return { folder, configPath, windows, keys, tmuxSessions, mint, requests }
+}
+
+test("should launch a linked Claude session on Threa's ids pinned to its scratchpad, without minting or pre-linking", async () => {
+  const stub = stubLinkedLaunch("claude", { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "claude-key" })
+  let result
+  try {
+    result = await new ClaudeRuntimeSpawner().spawn({
+      runtime: "claude",
+      name: "scratch-a1b2c3d4e5",
+      cwd: stub.folder,
+      tmux: "agents",
+      linked: LINKED,
+    })
+  } finally {
+    mock.restore()
+  }
+
+  const launch = parseClaudeLaunch(stub.windows[0]!.command)
+  const environment = Object.fromEntries(launch?.environment.map(({ name, value }) => [name, value]) ?? [])
+  expect({
+    windows: stub.windows.map(({ session, cwd }) => ({ session, cwd })),
+    tmuxSessions: stub.tmuxSessions,
+    environment: {
+      instance: environment.THREA_INSTANCE_ID,
+      session: environment.THREA_RUNTIME_SESSION_ID,
+      root: environment.THREA_EXPECTED_ROOT_STREAM_ID,
+      ifArchived: environment.THREA_COLD_START_IF_ARCHIVED,
+      ifMissing: environment.THREA_COLD_START_IF_MISSING,
+    },
+    mintCalls: stub.mint.mock.calls.length,
+    requests: stub.requests,
+    profile: profileForWorktree(stub.folder, "claude-code-channel"),
+    scratchpadUrl: result.scratchpadUrl,
+    ids: { instanceId: result.instanceId, runtimeSessionId: result.runtimeSessionId },
+  }).toEqual({
+    windows: [{ session: "agents", cwd: stub.folder }],
+    tmuxSessions: [["agents", true]],
+    environment: {
+      instance: LINKED.instanceId,
+      session: LINKED.runtimeSessionId,
+      root: LINKED.rootStreamId,
+      ifArchived: "wait",
+      ifMissing: "error",
+    },
+    mintCalls: 0,
+    requests: [],
+    profile: CWD_PROFILE,
+    scratchpadUrl: `https://threa.test/w/ws_1/s/${LINKED.rootStreamId}`,
+    ids: { instanceId: LINKED.instanceId, runtimeSessionId: LINKED.runtimeSessionId },
+  })
+})
+
+const PI_CONFIG = { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "pi-key", defaultLabel: "coding" }
+
+async function withoutPiWaits<T>(run: () => Promise<T>): Promise<T> {
+  const names = ["THREA_HARNESSD_PI_BOOT_WAIT_MS", "THREA_HARNESSD_PI_REMOTE_WAIT_MS"]
+  const saved = names.map((name) => process.env[name])
+  for (const name of names) process.env[name] = "0"
+  try {
+    return await run()
+  } finally {
+    names.forEach((name, index) => {
+      const value = saved[index]
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    })
+  }
+}
+
+test("should launch a linked Pi session under Threa's ids and wait for /remote-control to link its scratchpad", async () => {
+  const stub = stubLinkedLaunch("pi", PI_CONFIG, LINKED.rootStreamId)
+  let result
+  try {
+    result = await withoutPiWaits(() =>
+      new PiRuntimeSpawner().spawn({
+        runtime: "pi",
+        name: "scratch-a1b2c3d4e5",
+        cwd: stub.folder,
+        tmux: "agents",
+        linked: LINKED,
+      })
+    )
+  } finally {
+    mock.restore()
+  }
+
+  const launch = parsePiLaunch(stub.windows[0]!.command)
+  const environment = (name: string) => launch?.environment.find((entry) => entry.name === name)?.value
+  expect({
+    cwd: stub.windows[0]!.cwd,
+    sessionId: launch?.sessionId,
+    instanceId: environment("THREA_INSTANCE_ID"),
+    ifMissing: environment("THREA_COLD_START_IF_MISSING"),
+    keys: stub.keys,
+    scratchpadUrl: result.scratchpadUrl,
+    profile: profileForWorktree(stub.folder, "pi-local"),
+  }).toEqual({
+    cwd: stub.folder,
+    sessionId: LINKED.runtimeSessionId,
+    instanceId: LINKED.instanceId,
+    ifMissing: "error",
+    keys: [["/remote-control", "Enter"]],
+    scratchpadUrl: `https://threa.test/w/ws_1/s/${LINKED.rootStreamId}`,
+    profile: CWD_PROFILE,
+  })
+})
+
+test("should fail a linked Pi start when /remote-control links a different scratchpad", async () => {
+  const stub = stubLinkedLaunch("pi", PI_CONFIG, "stream_other")
+  try {
+    await expect(
+      withoutPiWaits(() =>
+        new PiRuntimeSpawner().spawn({ runtime: "pi", name: "s", cwd: stub.folder, tmux: "agents", linked: LINKED })
+      )
+    ).rejects.toThrow(`does not match the attached scratchpad ${LINKED.rootStreamId}`)
+  } finally {
+    mock.restore()
+  }
+})
 
 test("should record the pi-local profile snapshot before the session launches", async () => {
   const worktree = join(root, "operator-dir")
