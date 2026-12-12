@@ -144,6 +144,44 @@ it("should post runtime adoption identity and preserve terminal response", async
   })
 })
 
+describe("session starter calls", () => {
+  const client = new ThreaClient({ baseUrl: "https://example.test", workspaceId: "ws_1", apiKey: "key" })
+  const STARTABLE = {
+    rootStreamId: "stream_pad",
+    instanceId: "brti_minted",
+    runtimeSessionId: "brts_minted",
+    runtimeKind: "t3code",
+    displayName: null,
+  }
+
+  it("should list the sessions Threa linked for a starter", async () => {
+    fetchSpy.mockImplementation(jsonFetch({ data: [STARTABLE] }))
+
+    const listed = await client.listStartableSessions("t3-host starter")
+
+    expect({ listed, url: fetchSpy.mock.calls[0]![0] }).toEqual({
+      listed: [STARTABLE],
+      url: "https://example.test/api/v1/workspaces/ws_1/bot-runtime/sessions/startable?starterInstanceId=t3-host+starter",
+    })
+  })
+
+  it("should report a failed start and surface a session that already started as a 409", async () => {
+    fetchSpy.mockImplementation((async () =>
+      Response.json({ code: "RUNTIME_SESSION_STARTED", error: "started" }, { status: 409 })) as unknown as typeof fetch)
+    const body = { instanceId: "brti_minted", runtimeSessionId: "brts_minted", message: "did not come up" }
+
+    const error = await client.reportSessionStartFailed(body).catch((caught: unknown) => caught)
+
+    const [url, init] = fetchSpy.mock.calls[0]!
+    expect({ error, url, method: init?.method, body: JSON.parse(init?.body as string) }).toEqual({
+      error: expect.objectContaining({ status: 409, code: "RUNTIME_SESSION_STARTED" }),
+      url: "https://example.test/api/v1/workspaces/ws_1/bot-runtime/sessions/start-failed",
+      method: "POST",
+      body,
+    })
+  })
+})
+
 describe("setReaction", () => {
   const client = new ThreaClient({ baseUrl: "https://example.test", workspaceId: "ws_1", apiKey: "key" })
 

@@ -48,6 +48,16 @@ export {
   type SessionPresenceSnapshot,
 } from "./session-presence"
 export {
+  createSessionStarter,
+  SESSION_START_TIMEOUT_MS,
+  STARTER_TICK_MS,
+  type SessionStarter,
+  type SessionStarterClient,
+  type SessionStarterOptions,
+  type StartableSession,
+  type StarterClock,
+} from "./session-starter"
+export {
   takeSessionWakeNote,
   wakeNotesDir,
   writeSessionWakeNote,

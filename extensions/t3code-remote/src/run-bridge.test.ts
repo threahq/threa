@@ -1,9 +1,11 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { mkdtempSync, truncateSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type DownloadedAttachment, type TraceMode } from "@threahq/remote-session"
 import { T3AuthError } from "./auth"
+import { readJsonFile } from "./config"
+import { closableThreadStore, createFileThreadStore, withLastUsedModel } from "./connector"
 import { T3TurnRunner, type ThreadState } from "./run-bridge"
 import { T3ToolError, type PendingQuestion, type T3ToolName, type T3Tools } from "./t3-client"
 import { DECISION, fakeSession, fakeT3, item, picked, turn, until } from "./t3.test-support"
@@ -80,6 +82,155 @@ function traceOf(content: string): { headline: string; sections: unknown[] } {
   const { headline, sections } = JSON.parse(content) as { headline: string; sections: unknown[] }
   return { headline, sections }
 }
+
+describe("the last-used model across connectors", () => {
+  const MACHINE_MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-5-5" }
+
+  function connectorRunner(options: { startedSession: boolean; ownModel?: typeof MODEL; machineModel?: typeof MODEL }) {
+    const dir = mkdtempSync(join(tmpdir(), "t3-last-model-"))
+    const lastModelPath = join(dir, "last-model.json")
+    const threadsPath = join(dir, "threads.json")
+    if (options.machineModel) writeFileSync(lastModelPath, JSON.stringify({ model: options.machineModel }))
+    if (options.ownModel) writeFileSync(threadsPath, JSON.stringify({ threads: {}, model: options.ownModel }))
+    const t3 = fakeT3()
+    const session = fakeSession()
+    const runner = new T3TurnRunner({
+      client: t3.client,
+      session: session.session,
+      access: "full-access",
+      traceMode: "commands",
+      sealedFullTrace: false,
+      threadStore: withLastUsedModel(
+        createFileThreadStore(threadsPath),
+        lastModelPath,
+        options.startedSession,
+        () => {}
+      ),
+      sleep: () => idle(),
+    })
+    t3.script("run_1", [{ status: "completed", items: [item(1, "assistant_message", { text: "Done." })] }])
+    return { t3, session, runner, lastModelPath }
+  }
+
+  const launchedModels = (t3: ReturnType<typeof fakeT3>) =>
+    t3.callsOf("t3_thread_launch").map((call) => ({ scratch: call.scratch, modelSelection: call.modelSelection }))
+
+  test("should launch a started session's first thread in scratch mode on the machine's last-used model", async () => {
+    const { t3, session, runner } = connectorRunner({ startedSession: true, machineModel: MACHINE_MODEL })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(launchedModels(t3)).toEqual([{ scratch: true, modelSelection: MACHINE_MODEL }])
+  })
+
+  test("should keep a started session's own model over the machine's", async () => {
+    const { t3, session, runner, lastModelPath } = connectorRunner({
+      startedSession: true,
+      ownModel: MODEL,
+      machineModel: MACHINE_MODEL,
+    })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect({ launched: launchedModels(t3), machine: readJsonFile(lastModelPath) }).toEqual({
+      launched: [{ scratch: true, modelSelection: MODEL }],
+      machine: { model: MACHINE_MODEL },
+    })
+  })
+
+  test("should record a /model pick in any connector as the machine's last-used model", () => {
+    const { runner, lastModelPath } = connectorRunner({ startedSession: false, machineModel: MACHINE_MODEL })
+
+    runner.setModel(MODEL)
+
+    expect(readJsonFile(lastModelPath)).toEqual({ model: MODEL })
+  })
+
+  test("should start a started session that asks for /model when the machine's last-used model file is damaged", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "t3-last-model-"))
+    const lastModelPath = join(dir, "last-model.json")
+    writeFileSync(lastModelPath, "{")
+    const logs: string[] = []
+    const t3 = fakeT3()
+    const runner = new T3TurnRunner({
+      client: t3.client,
+      session: fakeSession().session,
+      access: "full-access",
+      traceMode: "commands",
+      sealedFullTrace: false,
+      threadStore: withLastUsedModel(createFileThreadStore(join(dir, "threads.json")), lastModelPath, true, (message) =>
+        logs.push(message)
+      ),
+      sleep: () => idle(),
+    })
+
+    await expect(runner.deliverTurn(turn())).rejects.toThrow(
+      "T3 Code needs a model for new threads: pick one with /model."
+    )
+    expect(logs).toEqual([expect.stringContaining(`ignoring the last-used model: Could not read ${lastModelPath}`)])
+  })
+
+  test("should save its own model and log when the machine's last-used model cannot be written", () => {
+    const dir = mkdtempSync(join(tmpdir(), "t3-last-model-"))
+    writeFileSync(join(dir, "not-a-dir"), "")
+    const lastModelPath = join(dir, "not-a-dir", "last-model.json")
+    const threadsPath = join(dir, "threads.json")
+    const logs: string[] = []
+    const runner = new T3TurnRunner({
+      client: fakeT3().client,
+      session: fakeSession().session,
+      access: "full-access",
+      traceMode: "commands",
+      sealedFullTrace: false,
+      threadStore: withLastUsedModel(createFileThreadStore(threadsPath), lastModelPath, false, (message) =>
+        logs.push(message)
+      ),
+      sleep: () => idle(),
+    })
+
+    runner.setModel(MODEL)
+
+    expect({ own: readJsonFile(threadsPath)?.model, logs }).toEqual({
+      own: MODEL,
+      logs: [expect.stringContaining("recording the last-used model failed:")],
+    })
+  })
+
+  test("should ask for /model when neither the session nor the machine has a model", async () => {
+    const { t3, runner } = connectorRunner({ startedSession: true })
+
+    await expect(runner.deliverTurn(turn())).rejects.toThrow(
+      "T3 Code needs a model for new threads: pick one with /model."
+    )
+    expect(launchedModels(t3)).toEqual([])
+  })
+})
+
+describe("closableThreadStore", () => {
+  test("should not recreate a removed session directory when the runner saves after the store closed", () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "t3-closed-store-")), "sessions", "t3s_gone")
+    const store = closableThreadStore(createFileThreadStore(join(dir, "threads.json")))
+    const runner = new T3TurnRunner({
+      client: fakeT3().client,
+      session: fakeSession().session,
+      access: "full-access",
+      traceMode: "commands",
+      sealedFullTrace: false,
+      threadStore: store,
+      sleep: () => idle(),
+    })
+    runner.setModel(MODEL)
+    const savedBeforeClose = existsSync(join(dir, "threads.json"))
+
+    store.close()
+    rmSync(dir, { recursive: true, force: true })
+    runner.setModel({ instanceId: "claudeAgent", model: "claude-sonnet-5-5" })
+
+    expect({ savedBeforeClose, recreated: existsSync(dir) }).toEqual({ savedBeforeClose: true, recreated: false })
+  })
+})
 
 describe("T3TurnRunner", () => {
   test("launches a scratch thread on the /model selection with the preamble, traces its tools and replies with the last message", async () => {

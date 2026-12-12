@@ -1,10 +1,13 @@
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { BotSupervisorTransport, heldPresenceBody, spawnRuntimesResolver } from "@threahq/harness-client"
 import {
   RemoteSession,
+  ThreaApiError,
   ThreaClient,
   writeFileAtomic,
   type RuntimePresenceReport,
+  type RuntimeSessionLink,
   type ShutdownOptions,
 } from "@threahq/remote-session"
 import { T3Auth, type FetchLike } from "./auth"
@@ -88,6 +91,80 @@ export function createFileThreadStore(path: string): ThreadStore {
   }
 }
 
+/**
+ * Mirrors this connector's model changes into the account's last-used model. With `startsFromIt`, a state that has no
+ * model of its own loads that one; a damaged file is skipped, since every connector of the account shares it.
+ */
+export function withLastUsedModel(
+  store: ThreadStore,
+  path: string,
+  startsFromIt: boolean,
+  log: (message: string) => void
+): ThreadStore {
+  const lastUsed = () => {
+    try {
+      return modelSelectionOf(readJsonFile(path)?.model)
+    } catch (error) {
+      log(`ignoring the last-used model: ${error instanceof Error ? error.message : String(error)}`)
+      return undefined
+    }
+  }
+  let current: ModelSelection | undefined
+  return {
+    load: () => {
+      const state = store.load()
+      const model = state.model ?? (startsFromIt ? lastUsed() : undefined)
+      current = model
+      return model ? { ...state, model } : state
+    },
+    save: (state) => {
+      store.save(state)
+      const changed = state.model && JSON.stringify(state.model) !== JSON.stringify(current)
+      current = state.model
+      if (!changed) return
+      try {
+        writeFileAtomic(path, `${JSON.stringify({ model: state.model })}\n`)
+      } catch (error) {
+        log(`recording the last-used model failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  }
+}
+
+/** Once closed, saves are dropped, so nothing recreates a session directory removed for good. */
+export function closableThreadStore(store: ThreadStore): ThreadStore & { close(): void } {
+  let closed = false
+  return {
+    load: () => store.load(),
+    save: (state) => {
+      if (!closed) store.save(state)
+    },
+    close: () => {
+      closed = true
+    },
+  }
+}
+
+class StartedSessionClient extends ThreaClient {
+  constructor(
+    config: T3RemoteConfig,
+    private readonly onLinkGone: () => void
+  ) {
+    super(config)
+  }
+
+  override async createSession(body: Record<string, unknown>): Promise<RuntimeSessionLink> {
+    try {
+      return await super.createSession(body)
+    } catch (error) {
+      if (error instanceof ThreaApiError && error.status === 409 && error.code === "RUNTIME_SESSION_NOT_FOUND") {
+        this.onLinkGone()
+      }
+      throw error
+    }
+  }
+}
+
 export interface T3ConnectorOptions {
   fetch?: FetchLike
   log?: (message: string) => void
@@ -117,8 +194,16 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
   })
   const t3 = new T3Client(config.t3.url, auth, options.fetch)
 
-  const client = new ThreaClient(config)
+  const client = config.startedSession ? new StartedSessionClient(config, () => linkGone()) : new ThreaClient(config)
   let session: RemoteSession
+  const threadStore = closableThreadStore(
+    withLastUsedModel(
+      createFileThreadStore(join(config.install.workDir, "threads.json")),
+      config.install.lastModelPath,
+      config.startedSession === true,
+      log
+    )
+  )
   const runner = new T3TurnRunner({
     client: t3,
     session: {
@@ -144,7 +229,7 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     ...(config.t3.projectId === undefined ? {} : { projectId: config.t3.projectId }),
     traceMode: config.traceMode,
     sealedFullTrace: config.sealedFullTrace,
-    threadStore: createFileThreadStore(join(config.install.workDir, "threads.json")),
+    threadStore,
     log,
   })
   const sessionControl = createT3SessionControl(runner, t3, {
@@ -160,9 +245,23 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
         options.hibernation ?? new Hibernation(hibernationDir(), systemctlUser, log),
         config.systemdUnit,
         config.runtimeSessionId,
-        log
+        log,
+        !config.startedSession
       )
     : undefined
+  let retired = false
+  const linkGone = () => {
+    if (retired) return
+    retired = true
+    log(`Threa no longer has session ${config.runtimeSessionId}; removing ${config.install.workDir}`)
+    threadStore.close()
+    try {
+      rmSync(config.install.workDir, { recursive: true, force: true })
+    } catch (error) {
+      log(`removing ${config.install.workDir} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    hibernation?.retire()
+  }
   const linkOnly = (rootStreamId: string) => ({
     coldStartIfArchived: "wait" as const,
     expectedRootStreamId: rootStreamId,

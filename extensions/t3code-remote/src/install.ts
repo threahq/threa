@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 import { connectorEntry, renderUserUnit, userUnitCommands } from "@threahq/remote-session"
-import { t3Install, type T3Install } from "./config"
+import { SESSION_RECORD_FILE, t3Install, type T3Install } from "./config"
 
 export interface InstallOptions {
   install: T3Install
@@ -47,15 +47,28 @@ export function runInstall(options: InstallOptions): void {
       }),
     },
   ]
+  const sessionDir = join(install.sessionsDir, "%i")
+  const sessionTemplate = {
+    path: install.sessionUnitPath,
+    content: renderUserUnit({
+      ...common,
+      description: "Threa T3 Code session %i",
+      workingDirectory: sessionDir,
+      logDir: sessionDir,
+      conditionPathExists: join(sessionDir, SESSION_RECORD_FILE),
+      pinnedEnvironment: { THREA_T3CODE_UNIT: "%n", THREA_T3CODE_SESSION: "%i" },
+    }),
+  }
   for (const dir of [dirname(install.unitPath), install.workDir, install.logDir]) {
     log(`${verb("creating", "would create")} ${dir}`)
     if (!options.dryRun) mkdirSync(dir, { recursive: true, mode: 0o700 })
   }
+  const files = [...units, sessionTemplate]
   if (!options.force && !options.dryRun) {
-    const existing = units.find((unit) => existsSync(unit.path))
+    const existing = files.find((unit) => existsSync(unit.path))
     if (existing) throw new Error(`${existing.path} already exists. Pass --force to overwrite it.`)
   }
-  for (const unit of units) {
+  for (const unit of files) {
     log(`${verb("writing", "would write")} ${unit.path}`)
     if (!options.dryRun) writeFileSync(unit.path, unit.content, { mode: 0o600 })
   }
@@ -95,7 +108,7 @@ function main(): void {
     log: (message) => process.stdout.write(`${message}\n`),
   })
   process.stdout.write(
-    `units: ${install.unitPath} ${install.wakeUnitPath}\nenv file: ${install.envFile}\nlogs: ${install.logDir}\n`
+    `units: ${install.unitPath} ${install.wakeUnitPath} ${install.sessionUnitPath}\nenv file: ${install.envFile}\nlogs: ${install.logDir}\n`
   )
 }
 

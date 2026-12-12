@@ -43,6 +43,7 @@ export {
   type AdoptRuntimeRunResponse,
   type ExternalHistoryMessage,
   type RuntimeSessionLink,
+  type StartableRuntimeSession,
   type StreamMessageSummary,
   type ThreaClientOptions,
 } from "./client"

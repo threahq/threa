@@ -53,8 +53,9 @@ from before the waker existed gets it, and the connector unit's `THREA_T3CODE_UN
 `threa-t3code-install --force --start`. The installer refuses to run from `npx`, whose cache npm clears under a running
 unit. From a checkout, `bun run install-service --start` writes units that run the source with bun.
 
-It writes `~/.config/systemd/user/threa-t3code-remote.service` and `threa-t3code-wake.service` (refusing to overwrite
-either without `--force`) and creates `~/.threa/t3code-remote/log/`, where the output of both lands. `--dry-run`
+It writes `~/.config/systemd/user/threa-t3code-remote.service`, `threa-t3code-wake.service` and the
+`threa-t3code-session@.service` template (see [Started sessions](#started-sessions); refusing to overwrite any of them
+without `--force`) and creates `~/.threa/t3code-remote/log/`, where the output of both lands. `--dry-run`
 prints the plan and touches nothing. Both units read their environment from `~/.config/threa/t3code-remote.env`, one `KEY=value`
 per line. With auto-login on, the connector runs `t3`, so put a `PATH` that reaches it in that file: a `PATH` there
 replaces the unit's own, so include the directory of the node or bun the unit runs too.
@@ -130,6 +131,34 @@ a file. T3 sends a message with images in its own "auto" mode: it is steered int
 one, and otherwise starts a run straight away instead of queueing. A failed upload fails the turn.
 
 A damaged `threads.json` or `token.json` stops the connector at start instead of being read as empty.
+
+## Started sessions
+
+When a scratchpad's agent is one of your bots, its first message starts a T3 Code session for it on this machine, with
+no project. The waker makes that possible: while it runs it tells Threa it can start sessions (presence under the
+connector's instance id plus `-starter`, renewed every minute and marked offline when it stops), and asks Threa which
+sessions to start when it connects, when a message names a session it does not know, and every minute.
+
+The installer also writes `threa-t3code-session@.service`, a template unit it never enables or starts. Each instance
+runs one session that Threa started for a scratchpad, named by its `runtimeSessionId`. Its directory,
+`~/.threa/t3code-remote/sessions/<runtimeSessionId>/`, holds `session.json` (`instanceId`, `runtimeSessionId`,
+`rootStreamId` and when the waker started it), the session's own `threads.json` and its logs. The waker writes the
+record and starts the unit, which systemd skips without failing or restart-looping while `session.json` is missing; a later message or restore for the session starts the unit again. A session that has not
+come up two minutes after its start, or whose start `systemctl` refused, is reported to the scratchpad with the last
+lines of its `connector.error.log`, then stopped and its directory removed. The record keeps the start time, so a
+restarted waker neither starts a session twice nor forgets one that never came up. The unit pins `THREA_T3CODE_SESSION` to the instance
+name, so the connector reads that record and only resumes that link, as runtime kind `t3code`, never creating or
+replacing a scratchpad. Every thread it launches is a scratch thread, whatever `T3CODE_PROJECT_ID` or `t3ProjectId`
+say, and it claims no delegations. The T3 token is the install's shared one.
+
+When Threa answers that the link no longer exists (the scratchpad's agent was switched or the session ended), the
+process removes its directory and stops its unit, leaving nothing that starts it again. An archived scratchpad
+hibernates the session as above, except that its unit is only stopped, and when woken it links without being enabled.
+
+New threads in a started session launch on the model last used on this machine, kept in
+`~/.threa/t3code-remote/last-model.json` under the account's home, unless the session has picked its own. Every T3
+connector of the account updates that file when its model changes, including per-topic ones run with their own
+`HOME`. With no model anywhere, the first turn asks for `/model`: T3 offers no default for new threads.
 
 ## Commands
 
