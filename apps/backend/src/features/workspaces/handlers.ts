@@ -227,9 +227,7 @@ export function createWorkspaceHandlers({
       ] = await Promise.all([
         workspaceService.getWorkspaceById(workspaceId),
         workspaceService.getUsers(workspaceId, { kind: "user", userId }),
-        streamService
-          .listWithPreviews(workspaceId, userId)
-          .then((listed) => streamService.withAgentBotIds(workspaceId, listed)),
+        streamService.listWithPreviews(workspaceId, userId),
         workspaceService.getPersonasForWorkspace(workspaceId, userId),
         readBootstrapDirectory(pool, workspaceId, userId),
         workspaceService.getEmojiWeights(workspaceId, userId),
@@ -243,9 +241,7 @@ export function createWorkspaceHandlers({
         labelService.listForActor(workspaceId, userId),
         labelAssignmentService.listForViewer(workspaceId, { type: LabelActorTypes.USER, id: userId }),
         workspaceIntegrationService.getAvailableToolCategories(workspaceId),
-        streamService
-          .listArchivedStreams(workspaceId, userId)
-          .then((listed) => streamService.withAgentBotIds(workspaceId, listed)),
+        streamService.listArchivedStreams(workspaceId, userId),
         streamService.listInboxHeldStreamIds(workspaceId, userId),
         onboardingService.findMeetAriadneStreamId(workspaceId, userId),
         listCustomEmojiEntries(pool, workspaceId),
@@ -255,9 +251,13 @@ export function createWorkspaceHandlers({
         return res.status(404).json({ error: "Workspace not found" })
       }
 
-      const [resolvedStreams, resolvedArchivedStreams] = await Promise.all([
+      const [resolvedStreams, resolvedArchivedStreams, withAgentBotId] = await Promise.all([
         streamService.resolveDmDisplayNames(workspaceId, streams, users, userId),
         streamService.resolveDmDisplayNames(workspaceId, archivedStreams, users, userId),
+        streamService.agentBotIdAttacher(
+          workspaceId,
+          [...streams, ...archivedStreams].map((s) => s.id)
+        ),
       ])
 
       const streamMemberships = await streamService.getMembershipsBatch(
@@ -358,8 +358,8 @@ export function createWorkspaceHandlers({
       sendBootstrapJson(res, "workspace", startedAt, {
         workspace: withRegion(workspace),
         users,
-        streams: resolvedStreams,
-        archivedStreams: resolvedArchivedStreams,
+        streams: resolvedStreams.map(withAgentBotId),
+        archivedStreams: resolvedArchivedStreams.map(withAgentBotId),
         streamMemberships,
         streamReadState,
         readMessageIds,

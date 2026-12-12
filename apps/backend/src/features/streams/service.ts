@@ -408,16 +408,23 @@ export class StreamService {
     return StreamRepository.findById(this.pool, workspaceId, id)
   }
 
+  async agentBotIdAttacher(
+    workspaceId: string,
+    streamIds: string[]
+  ): Promise<<T extends Stream>(stream: T) => T & { agentBotId: string | null }> {
+    const agentBotIds = await StreamRepository.findAgentBotIds(this.pool, workspaceId, streamIds)
+    return (stream) => ({ ...stream, agentBotId: agentBotIds.get(stream.id) ?? null })
+  }
+
   async withAgentBotIds<T extends Stream>(
     workspaceId: string,
     streams: T[]
   ): Promise<Array<T & { agentBotId: string | null }>> {
-    const agentBotIds = await StreamRepository.findAgentBotIds(
-      this.pool,
+    const withAgentBotId = await this.agentBotIdAttacher(
       workspaceId,
       streams.map((stream) => stream.id)
     )
-    return streams.map((stream) => ({ ...stream, agentBotId: agentBotIds.get(stream.id) ?? null }))
+    return streams.map(withAgentBotId)
   }
 
   async withAgentBotId<T extends Stream>(workspaceId: string, stream: T): Promise<T & { agentBotId: string | null }> {

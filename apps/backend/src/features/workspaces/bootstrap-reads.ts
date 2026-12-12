@@ -12,12 +12,17 @@ export async function readBootstrapSyncHead(pool: Pool, workspaceId: string): Pr
 }
 
 export async function readBootstrapDirectory(pool: Pool, workspaceId: string, userId: string) {
-  const [bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters] = await Promise.all([
-    BotRepository.listVisibleTo(pool, workspaceId, userId),
+  const botsAndStarters = BotRepository.listVisibleTo(pool, workspaceId, userId).then(async (bots) => ({
+    bots,
+    sessionStarters: bots.some((bot) => bot.ownerUserId === userId)
+      ? await listSessionStarters(pool, { workspaceId, ownerUserId: userId })
+      : [],
+  }))
+  const [{ bots, sessionStarters }, actorCopies, runningSessions, otherWorkspaces] = await Promise.all([
+    botsAndStarters,
     ActorCopyRepository.listByWorkspace(pool, workspaceId),
     AgentSessionRepository.listRunningByWorkspace(pool, workspaceId),
     StreamConnectionRepository.listOtherWorkspaces(pool, workspaceId),
-    listSessionStarters(pool, { workspaceId, ownerUserId: userId }),
   ])
   return { bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters }
 }
