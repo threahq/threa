@@ -169,7 +169,7 @@ describe("CompanionTab while a bot answers", () => {
       on: screen.getByRole("radio", { name: "On" }).getAttribute("aria-checked"),
       answers: screen.queryByText("Pi Box answers each new message in this scratchpad.") !== null,
       agent: screen.getByRole("combobox", { name: "Agent" }).textContent,
-    }).toEqual({ on: "true", answers: true, agent: "Pi Box" })
+    }).toEqual({ on: "true", answers: true, agent: expect.stringMatching(/^Pi Box\s*connected$/) })
   })
 
   it("should turn the companion on with the picked persona in one companion call", async () => {
@@ -205,7 +205,7 @@ describe("CompanionTab while a bot answers", () => {
     renderTab({ createdBy: "user_owner", companionMode: "on" })
 
     await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
-    await userEvent.click(await screen.findByRole("option", { name: "Pi Box" }))
+    await userEvent.click(await screen.findByRole("option", { name: /^Pi Box\s*connected$/ }))
 
     expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
       companion: [],

@@ -9,6 +9,7 @@ import {
   type ActivityCreatedPayload,
   type ActorCopy,
   type Bot,
+  type BotSessionStarterEventPayload,
   type EmojiCreatedPayload,
   type Label,
   type LabelAssignedPayload,
@@ -112,7 +113,6 @@ const BOUND_EVENT_HEALING = classifyBoundEvents({
   "workspace_settings:updated": { bootstrapField: "workspaceSettings" },
   "stream_connection:updated": { bootstrapField: "connectedWorkspaces" },
   "bot_runtime:presence": { bootstrapField: "botRuntimePresence" },
-  "bot_runtime:session_starter": { bootstrapField: "sessionStarters" },
   "call:participants_changed": { bootstrapField: "activeCall" },
   "agent_session:progress": { bootstrapField: "activeAgentSessions" },
   "agent_session:activity_started": { bootstrapField: "activeAgentSessions" },
@@ -670,6 +670,7 @@ const WORKSPACE_READERS: Record<WorkspaceStoredField, Reader> = {
   commands: fromMetadata("commands"),
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
+  sessionStarters: fromMetadata("sessionStarters"),
   userPreferences: async (database) => ({
     stored: omitRow(await database.userPreferences.get(WS), ["id", "_cachedAt"]),
     expected: WORKSPACE_FIXTURE.userPreferences,
@@ -991,6 +992,15 @@ const WORKSPACE_LIVE_CASES: LiveCases<typeof WORKSPACE_BOOTSTRAP_CONTRACT> = {
     event: "feature_flags:updated",
     payload: { workspaceId: WS, targetUserId: ME, overrides: { jumboEmoji: "on" } },
     expected: { workspace: WORKSPACE_FIXTURE.featureFlags.workspace, user: { jumboEmoji: "on" } },
+  },
+  sessionStarters: {
+    event: "bot_runtime:session_starter",
+    payload: {
+      workspaceId: WS,
+      botId: "bot_desk",
+      starter: { ...WORKSPACE_FIXTURE.sessionStarters[0], lastSeenAt: T1 },
+    } satisfies BotSessionStarterEventPayload,
+    expected: [{ ...WORKSPACE_FIXTURE.sessionStarters[0], lastSeenAt: T1 }],
   },
   userPreferences: {
     event: "user_preferences:updated",

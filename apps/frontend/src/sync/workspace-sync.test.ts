@@ -1754,7 +1754,7 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
-  it("should replace a bot's session starter on a heartbeat and drop it when it goes offline", () => {
+  it("should replace a bot's session starter on a heartbeat and drop it when it goes offline", async () => {
     const queryClient = new QueryClient()
     const stale = { botId: "bot_desk", runtimeKind: "t3code" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
     const other = { botId: "bot_pi", runtimeKind: "pi-local" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
@@ -1767,20 +1767,59 @@ describe("registerWorkspaceSocketHandlers", () => {
         ],
       })
     )
-    const { socket, emit } = createTestSocket()
+    const { socket, emitAsync } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
     const starters = () =>
       queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.sessionStarters
 
     const fresh = { ...stale, lastSeenAt: "2026-12-01T08:04:00.000Z", modelSuggestions: [] }
-    emit("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: fresh })
+    await emitAsync("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: fresh })
     const afterHeartbeat = starters()
-    emit("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: null })
+    await emitAsync("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: null })
 
     expect({ afterHeartbeat, afterOffline: starters() }).toEqual({
       afterHeartbeat: [{ ...other, modelSuggestions: [] }, fresh],
       afterOffline: [{ ...other, modelSuggestions: [] }],
     })
+    cleanup()
+  })
+
+  it("should leave the stored starter alone on a heartbeat that only moves its last-seen time a little", async () => {
+    const stored = {
+      botId: "bot_desk",
+      runtimeKind: "t3code" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      modelSuggestions: [],
+    }
+    await db.workspaceMetadata.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionStarters: [stored],
+      _cachedAt: 1,
+    })
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const heartbeat = (lastSeenAt: string) =>
+      emitAsync("bot_runtime:session_starter", {
+        workspaceId: "ws_1",
+        botId: "bot_desk",
+        starter: { ...stored, lastSeenAt },
+      })
+    const storedLastSeen = async () => (await db.workspaceMetadata.get("ws_1"))?.sessionStarters?.[0]?.lastSeenAt
+
+    await heartbeat("2026-12-01T08:01:00.000Z")
+    const afterNextHeartbeat = await storedLastSeen()
+    await heartbeat("2026-12-01T08:03:00.000Z")
+
+    expect({ afterNextHeartbeat, afterHalfTheWindow: await storedLastSeen() }).toEqual({
+      afterNextHeartbeat: "2026-12-01T08:00:00.000Z",
+      afterHalfTheWindow: "2026-12-01T08:03:00.000Z",
+    })
+    await db.workspaceMetadata.clear()
     cleanup()
   })
 

@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
-import { SUPERVISOR_HELD_PRESENCE_TTL_MS, type BotSessionStarter } from "@threahq/types"
-import type { CacheReadableWorkspaceBootstrap } from "@/sync/bootstrap-contract"
-import { useCachedWorkspaceBootstrap } from "./use-workspaces"
+import { SUPERVISOR_HELD_PRESENCE_TTL_MS } from "@threahq/types"
+import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
-const NO_STARTERS: BotSessionStarter[] = []
-
-const selectSessionStarters = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.sessionStarters ?? NO_STARTERS
+const NO_STARTERS: never[] = []
 
 export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet<string> {
-  const starters = useCachedWorkspaceBootstrap(workspaceId ?? "", selectSessionStarters) ?? NO_STARTERS
+  const starters = useWorkspaceMetadata(workspaceId)?.sessionStarters ?? NO_STARTERS
   const [lastExpiry, setLastExpiry] = useState(0)
 
   const { botIds, nextExpiry } = useMemo(() => {

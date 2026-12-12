@@ -98,6 +98,7 @@ function renderSection(path = "/w/ws_1") {
 }
 
 const row = () => screen.getByRole("combobox", { name: settingDef("default-companion").label })
+const PI_BOX_NOT_CONNECTED = /^Pi Box\s*not connected$/
 
 describe("PersonalDefaultCompanionSection", () => {
   beforeEach(async () => {
@@ -176,14 +177,19 @@ describe("PersonalDefaultCompanionSection", () => {
 
     await user.click(row())
     const listbox = await screen.findByRole("listbox")
-    await waitFor(() => expect(within(listbox).getByRole("option", { name: "Pi Box" })).toBeInTheDocument())
+    await waitFor(() => expect(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED })).toBeInTheDocument())
     const offered = within(listbox)
       .getAllByRole("option")
       .map((option) => option.textContent)
-    await user.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+    await user.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
     expect({ offered, single: updatePreference.mock.calls, both: updatePreferences.mock.calls }).toEqual({
-      offered: [expect.stringContaining("Ariadne"), expect.stringContaining("Ariadne"), "Coach", "Pi Box"],
+      offered: [
+        expect.stringContaining("Ariadne"),
+        expect.stringContaining("Ariadne"),
+        "Coach",
+        expect.stringMatching(PI_BOX_NOT_CONNECTED),
+      ],
       single: [["defaultAgentBotId", "bot_mine"]],
       both: [],
     })
@@ -202,7 +208,7 @@ describe("PersonalDefaultCompanionSection", () => {
     renderSection()
 
     await user.click(row())
-    await within(await screen.findByRole("listbox")).findByRole("option", { name: "Pi Box" })
+    await within(await screen.findByRole("listbox")).findByRole("option", { name: PI_BOX_NOT_CONNECTED })
     await user.keyboard("{Escape}")
 
     expect(row()).toHaveTextContent(/^\W*Coach$/)

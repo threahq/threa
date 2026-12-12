@@ -14,6 +14,10 @@ export function personasTable(): typeof db.personas {
   return db.personas
 }
 
+export function workspaceMetadataTable(): typeof db.workspaceMetadata {
+  return db.workspaceMetadata
+}
+
 export function draftScratchpadsTable(): typeof db.draftScratchpads {
   return db.draftScratchpads
 }

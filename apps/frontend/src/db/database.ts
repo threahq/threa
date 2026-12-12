@@ -4,6 +4,8 @@ import type {
   AuthorType,
   BoardPost,
   BoardPostMessage,
+  BotSessionStarter,
+  CommandArgumentSuggestion,
   CommandKind,
   CommandScope,
   CompanionMode,
@@ -545,6 +547,10 @@ export interface CachedE2eDeviceKey {
   trustedAt: string
 }
 
+type SessionStarterWithoutRecursiveArgs = Omit<BotSessionStarter, "modelSuggestions"> & {
+  modelSuggestions: Omit<CommandArgumentSuggestion, "args">[]
+}
+
 export interface CachedWorkspaceMetadata {
   id: string
   workspaceId: string
@@ -568,6 +574,7 @@ export interface CachedWorkspaceMetadata {
   featureFlags?: FeatureFlagLayers
   onboardingStreamId?: string | null
   otherWorkspaces?: ConnectedWorkspace[]
+  sessionStarters?: SessionStarterWithoutRecursiveArgs[]
   commands: Array<{
     name: string
     description: string

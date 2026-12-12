@@ -5,7 +5,7 @@ import { BotAvatar } from "@/components/workspace-settings/bot-avatar"
 import { useActiveBotPresence } from "@/hooks/use-active-bot-presence"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 import { cn } from "@/lib/utils"
-import { AgentStatusDot } from "./companion-agent-select"
+import { AgentStatusDot, agentConnectionLabel } from "./companion-agent-select"
 import { DraftAgentSettings } from "./draft-agent-settings"
 import { LiveAgentSettings } from "./live-agent-settings"
 
@@ -54,7 +54,7 @@ export function ScratchpadAgentPill({
     modeLabel = agentBot.bot.name
     pillVariant = "border-border bg-secondary text-foreground"
     hoverVariant = "hover:bg-accent"
-    interactiveAria = `${agentBot.bot.name} is ${agentBot.connected ? "connected" : "not connected"}. Click to change the agent.`
+    interactiveAria = `${agentConnectionLabel(agentBot)}. Click to change the agent.`
   } else if (isOn) {
     leadingVisual = <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
     modeLabel = "Companion"

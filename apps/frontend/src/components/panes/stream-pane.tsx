@@ -28,7 +28,7 @@ import {
   FilePlus,
 } from "lucide-react"
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
-import { AgentStatusDot } from "@/components/stream-settings/companion-agent-select"
+import { AgentStatusDot, agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -611,12 +611,14 @@ export function StreamPane({
       </>
     )
   } else if (isMobile && canOpenSheet) {
+    const headerAgent = isScratchpad && !isEncryptedScratchpad ? activeBotPresence : null
+    const agentState = headerAgent ? `, ${agentConnectionLabel(headerAgent)}` : ""
     headerTitle = (
       <StreamTitlePreview name={streamName}>
         <button
           type="button"
           onClick={() => setIsMenuDrawerOpen(true)}
-          aria-label={`${streamName} — stream details and actions`}
+          aria-label={`${streamName}${agentState} — stream details and actions`}
           aria-haspopup="dialog"
           className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
@@ -626,9 +628,7 @@ export function StreamPane({
             <h1 className="min-w-0 truncate font-semibold">{streamNameText}</h1>
           )}
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          {isScratchpad && !isEncryptedScratchpad && !!activeBotPresence && (
-            <AgentStatusDot connected={activeBotPresence.connected} />
-          )}
+          {headerAgent && <AgentStatusDot connected={headerAgent.connected} />}
           {isArchived && <ArchiveX className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>

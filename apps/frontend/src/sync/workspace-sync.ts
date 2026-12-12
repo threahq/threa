@@ -71,6 +71,7 @@ import type {
   StreamEvent,
   User,
   Bot,
+  BotSessionStarter,
   BotSessionStarterEventPayload,
   WorkspaceBootstrap,
   FeatureFlagLayers,
@@ -141,6 +142,7 @@ import { unsharedReferenceKeys } from "@/hooks/use-unshared-references"
 import { assignmentToCached, assignmentId } from "@/hooks/use-labels"
 import {
   SHAREABLE_SAFETY_STATUSES,
+  SUPERVISOR_HELD_PRESENCE_TTL_MS,
   StreamTypes,
   StreamPurposes,
   Visibilities,
@@ -759,6 +761,19 @@ export function mergeReconnectWorkspaceBootstrap({
 function resolveDmPeerUserId(dmUserIds: [string, string] | undefined, currentUserId: string | null): string | null {
   if (!currentUserId || !dmUserIds?.includes(currentUserId)) return null
   return dmUserIds.find((userId) => userId !== currentUserId) ?? null
+}
+
+function heartbeatChangesNothingStored(
+  stored: (Pick<BotSessionStarter, "runtimeKind" | "lastSeenAt"> & { modelSuggestions: unknown }) | undefined,
+  incoming: BotSessionStarter | null
+): boolean {
+  if (!stored || !incoming) return false
+  const sinceStored = Date.parse(incoming.lastSeenAt) - Date.parse(stored.lastSeenAt)
+  return (
+    sinceStored < SUPERVISOR_HELD_PRESENCE_TTL_MS / 2 &&
+    stored.runtimeKind === incoming.runtimeKind &&
+    JSON.stringify(stored.modelSuggestions) === JSON.stringify(incoming.modelSuggestions)
+  )
 }
 
 export function registerWorkspaceSocketHandlers(
@@ -1921,12 +1936,21 @@ export function registerWorkspaceSocketHandlers(
     await db.bots.put({ ...payload.bot, _cachedAt: Date.now() })
   }
 
-  const handleSessionStarter = (payload: BotSessionStarterEventPayload) => {
+  const handleSessionStarter = async (payload: BotSessionStarterEventPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
-      if (!old) return old
-      const others = (old.sessionStarters ?? []).filter((starter) => starter.botId !== payload.botId)
-      return { ...old, sessionStarters: payload.starter ? [...others, payload.starter] : others }
+    const metadata = await db.workspaceMetadata.get(workspaceId)
+    const stored = metadata?.sessionStarters?.find((starter) => starter.botId === payload.botId)
+    if (heartbeatChangesNothingStored(stored, payload.starter)) return
+    const replaceStarter = (starters: BotSessionStarter[] = []) => {
+      const others = starters.filter((starter) => starter.botId !== payload.botId)
+      return payload.starter ? [...others, payload.starter] : others
+    }
+    queryClient.setQueryData<WorkspaceBootstrap>(
+      workspaceKeys.bootstrap(workspaceId),
+      (old) => old && { ...old, sessionStarters: replaceStarter(old.sessionStarters) }
+    )
+    await db.workspaceMetadata.update(workspaceId, (row) => {
+      row.sessionStarters = replaceStarter(row.sessionStarters)
     })
   }
 
@@ -2825,6 +2849,7 @@ async function applyWorkspaceBootstrapOnce(
     featureFlags: bootstrap.featureFlags,
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
+    sessionStarters: bootstrap.sessionStarters,
     _cachedAt: now,
   }
 
@@ -3290,6 +3315,7 @@ export async function applyReconnectBootstrapBatch(
     featureFlags: finalBootstrap.featureFlags,
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
+    sessionStarters: finalBootstrap.sessionStarters,
     _cachedAt: now,
   }
 

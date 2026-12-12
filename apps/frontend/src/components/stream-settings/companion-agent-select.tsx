@@ -78,15 +78,26 @@ export function botIdFromPickerValue(value: string): string | null {
   return value.startsWith(BOT_OPTION_PREFIX) ? value.slice(BOT_OPTION_PREFIX.length) : null
 }
 
+function agentConnectionState(connected: boolean): string {
+  return connected ? "connected" : "not connected"
+}
+
+export function agentConnectionLabel({ bot, connected }: AgentBot): string {
+  return `${bot.name} is ${agentConnectionState(connected)}`
+}
+
 export function AgentStatusDot({ connected }: { connected: boolean }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-block size-2 shrink-0 rounded-full",
-        connected ? "bg-emerald-500" : "bg-muted-foreground/40"
-      )}
-    />
+    <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "inline-block size-2 shrink-0 rounded-full",
+          connected ? "bg-emerald-500" : "bg-muted-foreground/40"
+        )}
+      />
+      <span className="sr-only">{agentConnectionState(connected)}</span>
+    </>
   )
 }
 

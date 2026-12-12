@@ -25,6 +25,7 @@ import {
   personasTable,
   seedWorkspaceUser,
   streamsTable,
+  workspaceMetadataTable,
   type CachedBot,
   type CachedPersona,
 } from "@/test/workspace-rows"
@@ -98,6 +99,7 @@ interface Setup {
   botMemberIds?: string[]
   botRuntimePresence?: Record<string, { status: string }>
   sessionStarters?: Array<{ botId: string; lastSeenAt: string }>
+  workspaceBootstrapPending?: boolean
 }
 
 async function setup(streamId: string, opts: Setup = {}) {
@@ -119,7 +121,20 @@ async function setup(streamId: string, opts: Setup = {}) {
     })
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  queryClient.setQueryData(workspaceKeys.bootstrap(WS), { streams: [], sessionStarters: opts.sessionStarters ?? [] })
+  await workspaceMetadataTable().put({
+    id: WS,
+    workspaceId: WS,
+    emojis: [],
+    emojiWeights: {},
+    commands: [],
+    sessionStarters: (opts.sessionStarters ?? []).map((starter) => ({
+      ...starter,
+      runtimeKind: "t3code" as const,
+      modelSuggestions: [],
+    })),
+    _cachedAt: 1,
+  })
+  if (!opts.workspaceBootstrapPending) queryClient.setQueryData(workspaceKeys.bootstrap(WS), { streams: [] })
   queryClient.setQueryData(streamKeys.bootstrap(WS, LIVE), {
     stream,
     events: [],
@@ -186,6 +201,7 @@ async function setup(streamId: string, opts: Setup = {}) {
 }
 
 const pill = (name: RegExp) => screen.findByRole("button", { name })
+const PI_BOX_NOT_CONNECTED = /^Pi Box\s*not connected$/
 
 async function openAgentSelect(trigger: HTMLElement) {
   await userEvent.click(trigger)
@@ -220,7 +236,11 @@ describe("ScratchpadAgentPill", () => {
       within(listbox)
         .getAllByRole("option")
         .map((option) => option.textContent)
-    ).toEqual([expect.stringContaining("Ariadne"), expect.stringContaining("Coach"), "Pi Box"])
+    ).toEqual([
+      expect.stringContaining("Ariadne"),
+      expect.stringContaining("Coach"),
+      expect.stringMatching(PI_BOX_NOT_CONNECTED),
+    ])
   })
 
   it("should offer no agent select, so no bots, on an encrypted scratchpad", async () => {
@@ -236,7 +256,7 @@ describe("ScratchpadAgentPill", () => {
     await setup(DRAFT)
 
     const listbox = await openAgentSelect(await pill(/companion is on/i))
-    await userEvent.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+    await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
     await pill(/^pi box is/i)
     expect(await draftScratchpadsTable().get(DRAFT)).toMatchObject({ agentBotId: "bot_mine", companionMode: "off" })
@@ -280,7 +300,7 @@ describe("ScratchpadAgentPill", () => {
     const { streams } = await setup(LIVE)
 
     const listbox = await openAgentSelect(await pill(/companion is on/i))
-    await userEvent.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+    await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
     await pill(/^pi box is/i)
     expect({ setAgent: streams.setAgent.mock.calls, companion: streams.updateCompanionMode.mock.calls }).toEqual({
@@ -332,6 +352,32 @@ describe("ScratchpadAgentPill", () => {
     expect(await pill(/^pi box is connected/i)).toBeInTheDocument()
   })
 
+  it("should name the bot's connection state in the agent select's trigger and options", async () => {
+    await setup(LIVE, {
+      stream: { agentBotId: "bot_mine", companionMode: "off" },
+      sessionStarters: [{ botId: "bot_mine", lastSeenAt: new Date().toISOString() }],
+    })
+
+    await userEvent.click(await pill(/^pi box is connected/i))
+    const trigger = await screen.findByRole("combobox", { name: "Agent" })
+    await waitFor(() => expect(trigger).toHaveTextContent(/^Pi Box\s*connected$/))
+    await userEvent.click(trigger)
+
+    expect(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: /^Pi Box\s*connected$/ })
+    ).toBeInTheDocument()
+  })
+
+  it("should mark the bot connected from the stored starter before the workspace bootstrap answers", async () => {
+    await setup(LIVE, {
+      stream: { agentBotId: "bot_mine", companionMode: "off" },
+      sessionStarters: [{ botId: "bot_mine", lastSeenAt: new Date().toISOString() }],
+      workspaceBootstrapPending: true,
+    })
+
+    expect(await pill(/^pi box is connected/i)).toBeInTheDocument()
+  })
+
   it.each([
     ["stale", [{ botId: "bot_mine", lastSeenAt: "2026-01-01T00:00:00Z" }]],
     ["missing", [{ botId: "bot_plain", lastSeenAt: new Date().toISOString() }]],
@@ -363,7 +409,7 @@ describe("ScratchpadAgentPill", () => {
     await userEvent.click(select)
 
     expect(
-      within(await screen.findByRole("listbox")).queryByRole("option", { name: "Old Box" })
+      within(await screen.findByRole("listbox")).queryByRole("option", { name: /^old box/i })
     ).not.toBeInTheDocument()
   })
 
@@ -377,7 +423,11 @@ describe("ScratchpadAgentPill", () => {
       agent: select.textContent,
       agentDisabled: (select as HTMLButtonElement).disabled,
       quietDisabled: (screen.getByRole("radio", { name: "Quiet" }) as HTMLButtonElement).disabled,
-    }).toEqual({ agent: "Their Box", agentDisabled: true, quietDisabled: true })
+    }).toEqual({
+      agent: expect.stringMatching(/^Their Box\s*not connected$/),
+      agentDisabled: true,
+      quietDisabled: true,
+    })
   })
 
   it("should offer a non-owner the personas but none of their bots", async () => {
@@ -409,7 +459,7 @@ describe("ScratchpadAgentPill", () => {
       await setup(streamId)
 
       const listbox = await openAgentSelect(await pill(/companion is on/i))
-      await userEvent.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
       await pill(/^pi box is/i)
       expect(lastPicks()).toEqual([["lastAgentBotId", "bot_mine"]])
@@ -446,7 +496,7 @@ describe("ScratchpadAgentPill", () => {
       await setup(DRAFT)
 
       const listbox = await openAgentSelect(await pill(/companion is on/i))
-      await userEvent.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
       await pill(/^pi box is/i)
       expect(await draftScratchpadsTable().get(DRAFT)).toMatchObject({ agentBotId: "bot_mine", companionMode: "off" })
@@ -457,7 +507,7 @@ describe("ScratchpadAgentPill", () => {
       streams.setAgent.mockRejectedValueOnce(new Error("refused"))
 
       const listbox = await openAgentSelect(await pill(/companion is on/i))
-      await userEvent.click(within(listbox).getByRole("option", { name: "Pi Box" }))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
 
       await waitFor(() => expect(streams.setAgent).toHaveBeenCalledTimes(1))
       expect(lastPicks()).toEqual([])
