@@ -91,6 +91,7 @@ import {
   BotRuntimeService,
   RuntimeE2eKeysRepository,
   assertManifestAllows,
+  postBotRuntimeNotice,
   type BotInvocation,
   type BotRuntimeSessionLink,
   type BotRuntimeWriteOps,
@@ -183,6 +184,8 @@ import {
   renameRuntimeSessionSchema,
   rebindRuntimeSessionSchema,
   endRuntimeSessionSchema,
+  listStartableRuntimeSessionsSchema,
+  failRuntimeSessionStartSchema,
   briefRuntimeSessionSchema,
   claimInvocationSchema,
   adoptRuntimeRunSchema,
@@ -1659,6 +1662,65 @@ export function createPublicApiHandlers({
       })
       if (!ended) {
         throw new HttpError("No active runtime session link found", { status: 404, code: "NOT_FOUND" })
+      }
+      res.json({
+        data: {
+          linkId: ended.id,
+          rootStreamId: ended.rootStreamId,
+          activeStreamId: ended.activeStreamId,
+          status: "ended" as const,
+        },
+      })
+    },
+
+    async listStartableBotRuntimeSessions(req: Request, res: Response) {
+      if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
+      const query = validateRequest(listStartableRuntimeSessionsSchema, req.query)
+      const startable = await botRuntimeService.listStartableSessions({
+        workspaceId: req.workspaceId!,
+        botId: req.botApiKey.botId,
+        starterInstanceId: query.starterInstanceId,
+      })
+      res.json({
+        data: startable.map(({ link, rootDisplayName }) => ({
+          rootStreamId: link.rootStreamId,
+          instanceId: link.instanceId,
+          runtimeSessionId: link.runtimeSessionId,
+          runtimeKind: link.runtimeKind,
+          displayName: rootDisplayName,
+        })),
+      })
+    },
+
+    async failBotRuntimeSessionStart(req: Request, res: Response) {
+      if (!req.botApiKey) throw new HttpError("Bot API key required", { status: 403, code: "FORBIDDEN" })
+      const data = validateRequest(failRuntimeSessionStartSchema, req.body)
+      const workspaceId = req.workspaceId!
+      const botId = req.botApiKey.botId
+      const {
+        link: ended,
+        botName,
+        rootEncrypted,
+      } = await botRuntimeService.endUnstartedSession({
+        workspaceId,
+        botId,
+        instanceId: data.instanceId,
+        runtimeSessionId: data.runtimeSessionId,
+      })
+      if (rootEncrypted) {
+        logger.warn(
+          { workspaceId, botId, rootStreamId: ended.rootStreamId, linkId: ended.id },
+          "Skipped the plaintext session-start-failed notice in an encrypted scratchpad"
+        )
+      } else {
+        await postBotRuntimeNotice(eventService, {
+          workspaceId,
+          botId,
+          streamId: ended.rootStreamId,
+          contentMarkdown: `**${botName} could not start a session for this scratchpad.**\n\n${data.message}`,
+          clientMessageId: `bot-runtime-start-failed:${ended.rootStreamId}:${data.runtimeSessionId}`,
+          notice: "session_start_failed",
+        })
       }
       res.json({
         data: {

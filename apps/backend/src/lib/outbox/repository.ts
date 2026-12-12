@@ -883,8 +883,8 @@ export interface BotActiveActorChangedOutboxPayload extends WorkspaceScopedPaylo
   rootStreamId: string
   previousActorType: "bot" | "persona" | null
   previousActorId: string | null
-  newActorType: "bot" | "persona"
-  newActorId: string
+  newActorType: "bot" | "persona" | null
+  newActorId: string | null
   affectedBotIds: string[]
 }
 

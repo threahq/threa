@@ -624,6 +624,7 @@ export type {
   EnclaveMidTurnMessagesResponse,
   UpdateStreamInput,
   UpdateCompanionModeInput,
+  SetScratchpadAgentInput,
   StreamBootstrap,
   StreamPreviewHistory,
   StreamPreviewHistoryResult,

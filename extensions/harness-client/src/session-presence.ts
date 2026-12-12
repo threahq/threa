@@ -19,6 +19,9 @@ export interface SessionPresenceSnapshot {
 /** Marks presence a supervisor posted on a session's behalf; the server drops it once the supervisor stops re-posting. */
 export const SUPERVISOR_HELD_CAPABILITY = "supervisorHeld"
 
+/** Marks supervisor-held presence that starts the sessions Threa links for it, listed by `bot-runtime/sessions/startable`. */
+export const SESSION_STARTER_CAPABILITY = "sessionStarter"
+
 /**
  * Presence for a suspended session: available and advertising what it last advertised, with no status text and no BIK.
  * The `supervisorHeld` marker keeps the server from clearing the session's registered key on this keyless write.

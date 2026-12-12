@@ -481,6 +481,13 @@ export const StreamActiveActorRepository = {
     return result.rows[0] ? mapActiveActor(result.rows[0]) : null
   },
 
+  async delete(db: Querier, workspaceId: string, rootStreamId: string): Promise<StreamActiveActor | null> {
+    const result = await db.query<StreamActiveActorRow>(
+      sql`DELETE FROM stream_active_actors WHERE workspace_id = ${workspaceId} AND root_stream_id = ${rootStreamId} RETURNING *`
+    )
+    return result.rows[0] ? mapActiveActor(result.rows[0]) : null
+  },
+
   async findActiveForBot(db: Querier, params: { workspaceId: string; botId: string }): Promise<StreamActiveActor[]> {
     const result = await db.query<StreamActiveActorRow>(
       sql`SELECT * FROM stream_active_actors WHERE workspace_id = ${params.workspaceId} AND actor_type = 'bot' AND actor_id = ${params.botId}`
@@ -489,7 +496,7 @@ export const StreamActiveActorRepository = {
   },
 }
 
-export const StreamActiveActorReadRepository: Omit<typeof StreamActiveActorRepository, "upsert"> =
+export const StreamActiveActorReadRepository: Omit<typeof StreamActiveActorRepository, "upsert" | "delete"> =
   StreamActiveActorRepository
 
 export const BotRuntimeInstanceRepository = {
@@ -520,6 +527,22 @@ export const BotRuntimeInstanceRepository = {
       sql`SELECT DISTINCT ON (bot_id) * FROM bot_runtime_instances WHERE workspace_id = ${workspaceId} AND bot_id = ANY(${botIds}) ORDER BY bot_id, last_seen_at DESC`
     )
     return new Map(result.rows.map((row) => [row.bot_id, mapRuntimeInstance(row)]))
+  },
+
+  async findLatestOnlineWithCapabilities(
+    db: Querier,
+    params: { workspaceId: string; botId: string; capabilities: Record<string, unknown> }
+  ): Promise<BotRuntimeInstance | null> {
+    const result = await db.query<BotRuntimeInstanceRow>(
+      sql`SELECT * FROM bot_runtime_instances
+        WHERE workspace_id = ${params.workspaceId}
+          AND bot_id = ${params.botId}
+          AND status <> 'offline'
+          AND capabilities @> ${JSON.stringify(params.capabilities)}::jsonb
+        ORDER BY last_seen_at DESC, id DESC
+        LIMIT 1`
+    )
+    return result.rows[0] ? mapRuntimeInstance(result.rows[0]) : null
   },
 
   async upsertPresence(
@@ -640,9 +663,10 @@ export const BotRuntimeSessionLinkRepository = {
 
   async endLiveByStreams(
     db: Querier,
-    params: { workspaceId: string; streamIds: readonly string[] }
+    params: { workspaceId: string; streamIds: readonly string[]; botId?: string }
   ): Promise<Array<BotRuntimeSessionLink & { wasActive: boolean }>> {
     if (params.streamIds.length === 0) return []
+    const botId = params.botId ?? null
     const result = await db.query<
       BotRuntimeSessionLinkRow & { ended_runtime_session_id: string; was_active: boolean }
     >(sql`
@@ -650,6 +674,7 @@ export const BotRuntimeSessionLinkRepository = {
         SELECT id, runtime_session_id, status = 'active' AS was_active FROM bot_runtime_session_links
         WHERE workspace_id = ${params.workspaceId}
           AND active_stream_id = ANY(${params.streamIds as string[]})
+          AND (${botId}::text IS NULL OR bot_id = ${botId}::text)
           AND status IN ('active', 'archived')
         FOR UPDATE
       )
@@ -920,6 +945,28 @@ export const BotRuntimeSessionLinkRepository = {
       sql`SELECT DISTINCT ON (bot_id) * FROM bot_runtime_session_links WHERE workspace_id = ${params.workspaceId} AND bot_id = ANY(${params.botIds}) AND active_stream_id = ${params.activeStreamId} AND status = 'active' ORDER BY bot_id, updated_at DESC`
     )
     return new Map(result.rows.map((row) => [row.bot_id, mapSessionLink(row)]))
+  },
+
+  async listUnstartedRootLinks(
+    db: Querier,
+    params: { workspaceId: string; botId: string; metadata: Record<string, unknown> }
+  ): Promise<Array<{ link: BotRuntimeSessionLink; rootDisplayName: string | null }>> {
+    const result = await db.query<BotRuntimeSessionLinkRow & { root_display_name: string | null }>(
+      sql`SELECT l.*, s.display_name AS root_display_name
+        FROM bot_runtime_session_links l
+        JOIN streams s ON s.workspace_id = l.workspace_id AND s.id = l.root_stream_id
+        WHERE l.workspace_id = ${params.workspaceId}
+          AND l.bot_id = ${params.botId}
+          AND l.status = 'active'
+          AND l.active_stream_id = l.root_stream_id
+          AND l.metadata @> ${JSON.stringify(params.metadata)}::jsonb
+          AND NOT EXISTS (
+            SELECT 1 FROM bot_runtime_instances r
+            WHERE r.workspace_id = l.workspace_id AND r.bot_id = l.bot_id AND r.instance_id = l.instance_id
+          )
+        ORDER BY l.updated_at, l.id`
+    )
+    return result.rows.map((row) => ({ link: mapSessionLink(row), rootDisplayName: row.root_display_name }))
   },
 
   async findActiveByBotInstance(

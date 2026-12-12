@@ -1,4 +1,12 @@
-export { BotRuntimeService, serializeBotRuntimePresence, isSupervisorHeld, SUPERVISOR_HELD_CAPABILITY } from "./service"
+export {
+  BotRuntimeService,
+  serializeBotRuntimePresence,
+  isSupervisorHeld,
+  isSessionStarter,
+  clearScratchpadAgentInTransaction,
+  SESSION_STARTER_CAPABILITY,
+  SUPERVISOR_HELD_CAPABILITY,
+} from "./service"
 export {
   BotInvocationRepository,
   BotRuntimeInstanceRepository,
@@ -18,7 +26,7 @@ export { resolveRuntimeKindConfig } from "./runtime-kind-config"
 export { buildEditedSourcePrompt } from "./invocation-route-resolver"
 export { resolveLinkedRuntimeRouteTarget } from "./runtime-route-selection"
 
-export { BotInvocationOutboxHandler } from "./invocation-outbox-handler"
+export { BotInvocationOutboxHandler, postBotRuntimeNotice } from "./invocation-outbox-handler"
 export { endSessionLinksForStreams } from "./session-archive"
 export type {
   BotRuntimeWriteOps,

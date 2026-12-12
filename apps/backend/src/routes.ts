@@ -1089,6 +1089,12 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit("streams.update_companion", "write"),
     stream.updateCompanionMode
   )
+  app.put(
+    "/api/workspaces/:workspaceId/streams/:streamId/agent",
+    ...authed,
+    audit("streams.set_agent", "write"),
+    stream.setAgent
+  )
   app.patch(
     "/api/workspaces/:workspaceId/streams/:streamId/tool-policy",
     ...authed,
@@ -2483,6 +2489,8 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     renameBotRuntimeSession: publicApi.renameBotRuntimeSession,
     rebindBotRuntimeSession: publicApi.rebindBotRuntimeSession,
     endBotRuntimeSession: publicApi.endBotRuntimeSession,
+    listStartableBotRuntimeSessions: publicApi.listStartableBotRuntimeSessions,
+    failBotRuntimeSessionStart: publicApi.failBotRuntimeSessionStart,
     briefBotRuntimeSession: publicApi.briefBotRuntimeSession,
     adoptBotRuntimeRun: publicApi.adoptBotRuntimeRun,
     claimBotInvocation: publicApi.claimBotInvocation,

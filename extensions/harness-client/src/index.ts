@@ -41,6 +41,7 @@ export {
   clearSessionPresence,
   heldPresenceBody,
   readSessionPresence,
+  SESSION_STARTER_CAPABILITY,
   SUPERVISOR_HELD_CAPABILITY,
   sessionPresenceDir,
   writeSessionPresence,

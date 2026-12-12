@@ -7,8 +7,10 @@ import {
   UNROUTED_BOT_INVOCATION_TRIGGERS,
   LabelActorTypes,
   LabelableResourceTypes,
+  CompanionModes,
   MemoryModes,
   StreamTypes,
+  botHasCapability,
   type MemoryMode,
   AgentSessionStatuses,
 } from "@threahq/types"
@@ -30,6 +32,8 @@ import {
   botRuntimeInstanceId,
   botRuntimeSessionLinkId,
   eventId,
+  startedRuntimeInstanceId,
+  startedRuntimeSessionId,
   streamActiveActorId,
 } from "../../lib/id"
 import { logger } from "../../lib/logger"
@@ -49,12 +53,13 @@ import {
   type StreamActiveActor,
 } from "./repository"
 import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
-import { parseRuntimeCommandInvocationMetadata } from "../commands"
+import { parseRuntimeCommandInvocationMetadata, supervisorHeldPresenceExpired } from "../commands"
 import type { LabelAssignmentService } from "../labels"
 import {
   assertStreamWritable,
   StreamEventRepository,
   StreamRepository,
+  type CreateScratchpadParams,
   type Stream,
   type StreamService,
 } from "../streams"
@@ -70,6 +75,7 @@ import { MessageRepository, type InvocationSourceState } from "../messaging"
 import { UserRepository } from "../workspaces"
 import { parseReactionEvents, planReactionChange, reactionMetadata } from "./reaction-events"
 import { findBotLinkCoveringStream } from "./runtime-route-selection"
+import { resolveRuntimeKindConfig } from "./runtime-kind-config"
 import {
   buildCanonicalInvocationPrompt,
   resolveCanonicalInvocationRoutes,
@@ -81,6 +87,7 @@ interface BotRuntimeServiceDeps {
   streamService?: Pick<
     StreamService,
     | "createScratchpadInTransaction"
+    | "createOrFindScratchpadInTransaction"
     | "addBotToStreamOn"
     | "createThreadForPrincipalOn"
     | "archiveStreamOn"
@@ -93,8 +100,20 @@ class ClaimCandidateFenceLost extends Error {}
 
 export const SUPERVISOR_HELD_CAPABILITY = "supervisorHeld"
 
+export const SESSION_STARTER_CAPABILITY = "sessionStarter"
+
 export function isSupervisorHeld(capabilities: Record<string, unknown> | undefined): boolean {
   return capabilities?.[SUPERVISOR_HELD_CAPABILITY] === true
+}
+
+export function isSessionStarter(capabilities: Record<string, unknown> | undefined): boolean {
+  return capabilities?.[SESSION_STARTER_CAPABILITY] === true
+}
+
+const SESSION_STARTER_PRESENCE = { [SUPERVISOR_HELD_CAPABILITY]: true, [SESSION_STARTER_CAPABILITY]: true }
+
+function starterLinkMetadata(starterInstanceId: string) {
+  return { starterInstanceId }
 }
 
 const DELETED_SOURCE_SESSION_REPAIR_BATCH_SIZE = 100
@@ -136,16 +155,125 @@ function resolveAdvertisedKeys(params: {
 
 type BriefTarget = { anchorId: string; responseStreamId: string }
 
+async function terminalizeCancelledSessions(
+  db: Querier,
+  workspaceId: string,
+  invocations: BotInvocation[],
+  status: "deleted" | "superseded"
+): Promise<void> {
+  for (const invocation of invocations) {
+    const terminal = invocation.status === "cancelled" || (invocation.status === "completed" && status === "deleted")
+    if (!terminal) continue
+    const updated = await AgentSessionRepository.updateStatus(db, workspaceId, invocation.id, status, {
+      error: status === "deleted" ? "Invocation source deleted" : "Invocation route superseded",
+      onlyIfStatusIn:
+        status === "deleted"
+          ? [AgentSessionStatuses.RUNNING, AgentSessionStatuses.COMPLETED]
+          : [AgentSessionStatuses.RUNNING],
+    })
+    if (!updated || status !== "deleted") continue
+    const streamEvent = await StreamEventRepository.insert(db, {
+      id: eventId(),
+      workspaceId,
+      streamId: updated.streamId,
+      eventType: "agent_session:deleted",
+      payload: { sessionId: updated.id, deletedAt: updated.completedAt?.toISOString() ?? new Date().toISOString() },
+      actorId: updated.personaId,
+      actorType: AuthorTypes.BOT,
+    })
+    const stream = await StreamRepository.findById(db, workspaceId, updated.streamId)
+    await OutboxRepository.insert(db, "agent_session:deleted", {
+      workspaceId,
+      streamId: updated.streamId,
+      rootStreamId: stream?.rootStreamId ?? stream?.id,
+      event: serializeBigInt(streamEvent),
+    })
+  }
+}
+
+async function emitCancellationHints(db: Querier, invocations: BotInvocation[]): Promise<void> {
+  for (const invocation of invocations) {
+    if (invocation.status !== "cancelled" || !invocation.cancellationReason) continue
+    await OutboxRepository.insert(db, "bot_invocation:cancelled", {
+      workspaceId: invocation.workspaceId,
+      botId: invocation.actorId,
+      invocationId: invocation.id,
+      sourceRevision: invocation.sourceMessageRevision,
+      ...resolveControlTarget(invocation),
+      reason: invocation.cancellationReason,
+    })
+  }
+}
+
+async function cancelSessionTurnsInTransaction(
+  db: Querier,
+  params: { workspaceId: string; botId: string; runtimeSessionId: string; exceptInvocationId?: string }
+): Promise<BotInvocation[]> {
+  const cancelled = await BotInvocationRepository.cancelActiveByTargetRuntimeSession(db, params)
+  await terminalizeCancelledSessions(db, params.workspaceId, cancelled, "superseded")
+  await emitCancellationHints(db, cancelled)
+  return cancelled
+}
+
+async function endAgentSessionInTransaction(
+  db: Querier,
+  params: { workspaceId: string; botId: string; rootStreamId: string }
+): Promise<void> {
+  const ended = await endSessionLinksForStreams(db, {
+    workspaceId: params.workspaceId,
+    streamIds: [params.rootStreamId],
+    botId: params.botId,
+    cause: "agent_changed",
+  })
+  for (const link of ended) {
+    await cancelSessionTurnsInTransaction(db, {
+      workspaceId: params.workspaceId,
+      botId: params.botId,
+      runtimeSessionId: link.runtimeSessionId,
+    })
+  }
+}
+
+async function lockOwnedAgentScratchpad(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string; userId: string }
+): Promise<Stream> {
+  const root = await StreamRepository.findByIdForUpdateBlocking(db, params.workspaceId, params.rootStreamId)
+  if (!root) throw new HttpError("Scratchpad not found", { status: 404, code: "NOT_FOUND" })
+  if (root.type !== StreamTypes.SCRATCHPAD) {
+    throw new HttpError("Only a scratchpad has an agent", { status: 400, code: "AGENT_STREAM_NOT_SCRATCHPAD" })
+  }
+  if (root.createdBy !== params.userId) {
+    throw new HttpError("Only the scratchpad's owner can choose its agent", { status: 403, code: "FORBIDDEN" })
+  }
+  if (root.archivedAt) throw new HttpError("Scratchpad is archived", { status: 409, code: "SCRATCHPAD_ARCHIVED" })
+  return root
+}
+
+export async function clearScratchpadAgentInTransaction(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string }
+): Promise<void> {
+  await advisoryXactLock(db, "stream_active_actors", params.workspaceId, params.rootStreamId)
+  const removed = await StreamActiveActorRepository.delete(db, params.workspaceId, params.rootStreamId)
+  if (!removed) return
+  await OutboxRepository.insert(db, "bot:active_actor_changed", {
+    workspaceId: params.workspaceId,
+    rootStreamId: params.rootStreamId,
+    previousActorType: removed.actorType,
+    previousActorId: removed.actorId,
+    newActorType: null,
+    newActorId: null,
+    affectedBotIds: removed.actorType === "bot" ? [removed.actorId] : [],
+  })
+  if (removed.actorType === "bot") {
+    await endAgentSessionInTransaction(db, { ...params, botId: removed.actorId })
+  }
+}
+
 export class BotRuntimeService {
   private readonly pool: Pool
-  private readonly streamService?: Pick<
-    StreamService,
-    | "createScratchpadInTransaction"
-    | "addBotToStreamOn"
-    | "createThreadForPrincipalOn"
-    | "archiveStreamOn"
-    | "unarchiveStreamOn"
-  >
+  private readonly streamService?: BotRuntimeServiceDeps["streamService"]
   private readonly labelAssignmentService?: Pick<
     LabelAssignmentService,
     "assignByNameInTransaction" | "inheritInTransaction"
@@ -288,6 +416,98 @@ export class BotRuntimeService {
       affectedBotIds,
     })
     return upserted
+  }
+
+  async createAgentScratchpad(
+    params: Omit<CreateScratchpadParams, "companionMode" | "memoryMode" | "contextBag"> & { agentBotId: string }
+  ): Promise<Stream> {
+    const { streamService } = this
+    if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
+    const { agentBotId, ...create } = params
+    return withTransaction(this.pool, async (client) => {
+      const { stream, created } = await streamService.createOrFindScratchpadInTransaction(client, {
+        ...create,
+        companionMode: CompanionModes.OFF,
+        memoryMode: MemoryModes.OFF,
+      })
+      if (!created) return stream
+      await this.setScratchpadAgentInTransaction(client, {
+        workspaceId: params.workspaceId,
+        rootStreamId: stream.id,
+        userId: params.createdBy,
+        botId: agentBotId,
+      })
+      return stream
+    })
+  }
+
+  async setScratchpadAgent(params: {
+    workspaceId: string
+    rootStreamId: string
+    userId: string
+    botId: string | null
+  }): Promise<Stream> {
+    const { botId } = params
+    return withTransaction(this.pool, async (client) => {
+      if (botId) return this.setScratchpadAgentInTransaction(client, { ...params, botId })
+      const root = await lockOwnedAgentScratchpad(client, params)
+      await clearScratchpadAgentInTransaction(client, { workspaceId: params.workspaceId, rootStreamId: root.id })
+      return root
+    })
+  }
+
+  private async setScratchpadAgentInTransaction(
+    client: Querier,
+    params: { workspaceId: string; rootStreamId: string; userId: string; botId: string }
+  ): Promise<Stream> {
+    const { streamService } = this
+    if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
+    const { workspaceId, userId } = params
+    const root = await lockOwnedAgentScratchpad(client, params)
+    if (await E2eStreamsRepository.isE2eStream(client, workspaceId, root.id)) {
+      throw new HttpError("An encrypted scratchpad cannot have a bot agent yet", {
+        status: 400,
+        code: "SCRATCHPAD_AGENT_E2E_UNSUPPORTED",
+      })
+    }
+    const bot = await BotRepository.findById(client, workspaceId, params.botId)
+    if (!bot || bot.archivedAt || (bot.type === "personal" && bot.ownerUserId !== userId)) {
+      throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
+    }
+    if (bot.type !== "personal") {
+      throw new HttpError("Only your own bots can be a scratchpad's agent", {
+        status: 400,
+        code: "AGENT_BOT_NOT_PERSONAL",
+      })
+    }
+    if (!botHasCapability(bot, "active-scratchpad")) {
+      throw new HttpError("This bot cannot run a scratchpad", { status: 400, code: "AGENT_BOT_NOT_SCRATCHPAD_CAPABLE" })
+    }
+
+    await advisoryXactLock(client, "stream_active_actors", workspaceId, root.id)
+    const previous = await StreamActiveActorRepository.findByRootStream(client, workspaceId, root.id)
+    const picked = previous?.actorType !== "bot" || previous.actorId !== bot.id
+    if (previous?.actorType === "bot" && picked) {
+      await endAgentSessionInTransaction(client, { workspaceId, botId: previous.actorId, rootStreamId: root.id })
+    }
+    await this.setActiveActorInTransaction(client, {
+      workspaceId,
+      rootStreamId: root.id,
+      actorType: "bot",
+      actorId: bot.id,
+      createdBy: userId,
+    })
+    await streamService.addBotToStreamOn(client, root.id, bot.id, workspaceId, userId, userId)
+
+    const changes = {
+      ...(root.companionMode !== CompanionModes.OFF && { companionMode: CompanionModes.OFF }),
+      ...(picked && root.memoryMode !== MemoryModes.OFF && { memoryMode: MemoryModes.OFF }),
+    }
+    if (Object.keys(changes).length === 0) return root
+    const updated = await StreamRepository.update(client, workspaceId, root.id, changes)
+    if (!updated) throw new Error(`Scratchpad ${root.id} vanished while locked`)
+    await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: updated.id, stream: updated })
+    return updated
   }
 
   async findActivePiRemoteSession(params: {
@@ -681,7 +901,10 @@ export class BotRuntimeService {
   }
 
   async endSessionsForArchivedStream(params: { workspaceId: string; streamIds: readonly string[] }): Promise<number> {
-    return withTransaction(this.pool, (db) => endSessionLinksForStreams(db, { ...params, cause: "stream_archived" }))
+    return withTransaction(
+      this.pool,
+      async (db) => (await endSessionLinksForStreams(db, { ...params, cause: "stream_archived" })).length
+    )
   }
 
   async restoreSessionsForUnarchivedStream(params: {
@@ -778,34 +1001,80 @@ export class BotRuntimeService {
     runtimeSessionId: string
     exceptInvocationId?: string
   }): Promise<BotRuntimeSessionLink | null> {
+    return withTransaction(this.pool, (db) => this.endRuntimeSessionInTransaction(db, params))
+  }
+
+  private async endRuntimeSessionInTransaction(
+    db: Querier,
+    params: {
+      workspaceId: string
+      botId: string
+      instanceId: string
+      runtimeSessionId: string
+      exceptInvocationId?: string
+    }
+  ): Promise<BotRuntimeSessionLink | null> {
+    const ended = await BotRuntimeSessionLinkRepository.endActiveByRuntimeSession(db, {
+      workspaceId: params.workspaceId,
+      botId: params.botId,
+      instanceId: params.instanceId,
+      runtimeSessionId: params.runtimeSessionId,
+    })
+    if (!ended) return null
+    const cancelled = await cancelSessionTurnsInTransaction(db, {
+      workspaceId: params.workspaceId,
+      botId: params.botId,
+      runtimeSessionId: params.runtimeSessionId,
+      exceptInvocationId: params.exceptInvocationId,
+    })
+    logger.info(
+      {
+        workspaceId: params.workspaceId,
+        botId: params.botId,
+        rootStreamId: ended.rootStreamId,
+        activeStreamId: ended.activeStreamId,
+        linkId: ended.id,
+        cancelledInvocations: cancelled.length,
+      },
+      "Ended runtime session link"
+    )
+    return ended
+  }
+
+  async listStartableSessions(params: {
+    workspaceId: string
+    botId: string
+    starterInstanceId: string
+  }): Promise<Array<{ link: BotRuntimeSessionLink; rootDisplayName: string | null }>> {
+    return BotRuntimeSessionLinkRepository.listUnstartedRootLinks(this.pool, {
+      workspaceId: params.workspaceId,
+      botId: params.botId,
+      metadata: starterLinkMetadata(params.starterInstanceId),
+    })
+  }
+
+  async endUnstartedSession(params: {
+    workspaceId: string
+    botId: string
+    instanceId: string
+    runtimeSessionId: string
+  }): Promise<{ link: BotRuntimeSessionLink; botName: string; rootEncrypted: boolean }> {
     return withTransaction(this.pool, async (db) => {
-      const ended = await BotRuntimeSessionLinkRepository.endActiveByRuntimeSession(db, {
-        workspaceId: params.workspaceId,
-        botId: params.botId,
-        instanceId: params.instanceId,
-        runtimeSessionId: params.runtimeSessionId,
-      })
-      if (!ended) return null
-      const cancelled = await BotInvocationRepository.cancelActiveByTargetRuntimeSession(db, {
-        workspaceId: params.workspaceId,
-        botId: params.botId,
-        runtimeSessionId: params.runtimeSessionId,
-        exceptInvocationId: params.exceptInvocationId,
-      })
-      await this.terminalizeCancelledSessions(db, params.workspaceId, cancelled, "superseded")
-      await this.emitCancellationHints(db, cancelled)
-      logger.info(
-        {
-          workspaceId: params.workspaceId,
-          botId: params.botId,
-          rootStreamId: ended.rootStreamId,
-          activeStreamId: ended.activeStreamId,
-          linkId: ended.id,
-          cancelledInvocations: cancelled.length,
-        },
-        "Ended runtime session link"
-      )
-      return ended
+      const bot = await BotRepository.findById(db, params.workspaceId, params.botId)
+      if (!bot || bot.archivedAt) throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
+      const notFound = () => new HttpError("No session waiting to be started", { status: 404, code: "NOT_FOUND" })
+      const link = await BotRuntimeSessionLinkRepository.findActiveByRuntimeSession(db, params)
+      if (typeof link?.metadata.starterInstanceId !== "string") throw notFound()
+      if (await BotRuntimeInstanceRepository.findByInstance(db, params)) {
+        throw new HttpError("The runtime session has already started", {
+          status: 409,
+          code: "RUNTIME_SESSION_STARTED",
+        })
+      }
+      const ended = await this.endRuntimeSessionInTransaction(db, params)
+      if (!ended) throw notFound()
+      const rootEncrypted = await E2eStreamsRepository.isE2eStream(db, params.workspaceId, ended.rootStreamId)
+      return { link: ended, botName: bot.name, rootEncrypted }
     })
   }
 
@@ -911,7 +1180,7 @@ export class BotRuntimeService {
           reason: "routing_changed",
         })
         if (!cancelled) throw pendingReactionVanished(plan.invocationId)
-        await this.emitCancellationHints(db, [cancelled])
+        await emitCancellationHints(db, [cancelled])
         return
       }
 
@@ -1046,56 +1315,6 @@ export class BotRuntimeService {
     return { anchorId, responseStreamId: thread.id }
   }
 
-  private async terminalizeCancelledSessions(
-    db: Querier,
-    workspaceId: string,
-    invocations: BotInvocation[],
-    status: "deleted" | "superseded"
-  ): Promise<void> {
-    for (const invocation of invocations) {
-      const terminal = invocation.status === "cancelled" || (invocation.status === "completed" && status === "deleted")
-      if (!terminal) continue
-      const updated = await AgentSessionRepository.updateStatus(db, workspaceId, invocation.id, status, {
-        error: status === "deleted" ? "Invocation source deleted" : "Invocation route superseded",
-        onlyIfStatusIn:
-          status === "deleted"
-            ? [AgentSessionStatuses.RUNNING, AgentSessionStatuses.COMPLETED]
-            : [AgentSessionStatuses.RUNNING],
-      })
-      if (!updated || status !== "deleted") continue
-      const streamEvent = await StreamEventRepository.insert(db, {
-        id: eventId(),
-        workspaceId,
-        streamId: updated.streamId,
-        eventType: "agent_session:deleted",
-        payload: { sessionId: updated.id, deletedAt: updated.completedAt?.toISOString() ?? new Date().toISOString() },
-        actorId: updated.personaId,
-        actorType: AuthorTypes.BOT,
-      })
-      const stream = await StreamRepository.findById(db, workspaceId, updated.streamId)
-      await OutboxRepository.insert(db, "agent_session:deleted", {
-        workspaceId,
-        streamId: updated.streamId,
-        rootStreamId: stream?.rootStreamId ?? stream?.id,
-        event: serializeBigInt(streamEvent),
-      })
-    }
-  }
-
-  private async emitCancellationHints(db: Querier, invocations: BotInvocation[]): Promise<void> {
-    for (const invocation of invocations) {
-      if (invocation.status !== "cancelled" || !invocation.cancellationReason) continue
-      await OutboxRepository.insert(db, "bot_invocation:cancelled", {
-        workspaceId: invocation.workspaceId,
-        botId: invocation.actorId,
-        invocationId: invocation.id,
-        sourceRevision: invocation.sourceMessageRevision,
-        ...resolveControlTarget(invocation),
-        reason: invocation.cancellationReason,
-      })
-    }
-  }
-
   private async cancelInvocationsForDeletedSourceInTransaction(
     db: PoolClient,
     params: { workspaceId: string; sourceMessageId: string },
@@ -1106,13 +1325,13 @@ export class BotRuntimeService {
       { ...params, reason: "source_deleted" },
       options
     )
-    await this.terminalizeCancelledSessions(
+    await terminalizeCancelledSessions(
       db,
       params.workspaceId,
       [...cancelled.transitioned, ...cancelled.sessionRepairCandidates],
       "deleted"
     )
-    await this.emitCancellationHints(db, cancelled.transitioned)
+    await emitCancellationHints(db, cancelled.transitioned)
     return cancelled.transitioned.length + cancelled.sessionRepairCandidates.length
   }
 
@@ -1198,8 +1417,8 @@ export class BotRuntimeService {
           bumpToRevision: invocation.sourceMessageRevision,
         })
         if (!cancelled) return
-        await this.terminalizeCancelledSessions(db, invocation.workspaceId, [cancelled], "superseded")
-        await this.emitCancellationHints(db, [cancelled])
+        await terminalizeCancelledSessions(db, invocation.workspaceId, [cancelled], "superseded")
+        await emitCancellationHints(db, [cancelled])
         await this.insertCanonicalRoute(db, source, sourceMessageId, route, { locksHeld: true })
       }
       return
@@ -1270,11 +1489,11 @@ export class BotRuntimeService {
       return []
     }
 
-    const routes = await this.createReplyThreads(
-      db,
-      params.workspaceId,
-      await resolveCanonicalInvocationRoutes(db, source)
-    )
+    let resolved = await resolveCanonicalInvocationRoutes(db, source)
+    if (await this.linkStarterSessionInTransaction(db, source, resolved)) {
+      resolved = await resolveCanonicalInvocationRoutes(db, source)
+    }
+    const routes = await this.createReplyThreads(db, params.workspaceId, resolved)
     const dispatchable = routes.filter((route) => !route.missingLinkNotice)
     const cancelled = await BotInvocationRepository.cancelActiveRoutesNotDesired(
       db,
@@ -1292,8 +1511,8 @@ export class BotRuntimeService {
       },
       options
     )
-    await this.terminalizeCancelledSessions(db, params.workspaceId, cancelled, "superseded")
-    await this.emitCancellationHints(db, cancelled)
+    await terminalizeCancelledSessions(db, params.workspaceId, cancelled, "superseded")
+    await emitCancellationHints(db, cancelled)
     const orderedDispatchable = dispatchable.toSorted((left, right) => left.actorId.localeCompare(right.actorId))
     for (const route of orderedDispatchable) {
       await this.insertCanonicalRoute(db, source, params.sourceMessageId, route, options)
@@ -1311,6 +1530,51 @@ export class BotRuntimeService {
           ]
         : []
     )
+  }
+
+  private async linkStarterSessionInTransaction(
+    db: PoolClient,
+    source: InvocationSourceState,
+    routes: CanonicalInvocationRoute[]
+  ): Promise<boolean> {
+    const unlinked = routes.find(
+      (route) => route.trigger === BotInvocationTriggers.ACTIVE_SCRATCHPAD && route.targetRuntimeSessionId === null
+    )
+    if (!unlinked) return false
+    const bot = await BotRepository.findById(db, source.workspaceId, unlinked.actorId)
+    if (bot?.type !== "personal") return false
+    const root = await StreamRepository.findById(db, source.workspaceId, unlinked.rootStreamId)
+    if (root?.createdBy !== bot.ownerUserId) return false
+    const starter = await BotRuntimeInstanceRepository.findLatestOnlineWithCapabilities(db, {
+      workspaceId: source.workspaceId,
+      botId: bot.id,
+      capabilities: SESSION_STARTER_PRESENCE,
+    })
+    if (!starter || supervisorHeldPresenceExpired(starter)) return false
+    if (resolveRuntimeKindConfig(starter.runtimeKind).sessionLinking !== "required") return false
+    await advisoryXactLock(db, "stream_active_actors", source.workspaceId, root.id)
+    const actorUnderLock = await StreamActiveActorRepository.findByRootStream(db, source.workspaceId, root.id)
+    const agentSwitchedSinceRouting = actorUnderLock?.actorType !== "bot" || actorUnderLock.actorId !== bot.id
+    if (agentSwitchedSinceRouting) return true
+    const link = await BotRuntimeSessionLinkRepository.upsertUnlessActive(db, {
+      id: botRuntimeSessionLinkId(),
+      workspaceId: source.workspaceId,
+      botId: bot.id,
+      runtimeKind: starter.runtimeKind,
+      instanceId: startedRuntimeInstanceId(),
+      runtimeSessionId: startedRuntimeSessionId(),
+      rootStreamId: root.id,
+      activeStreamId: root.id,
+      linkedBy: bot.ownerUserId,
+      metadata: starterLinkMetadata(starter.instanceId),
+    })
+    if (link) {
+      logger.info(
+        { workspaceId: source.workspaceId, botId: bot.id, rootStreamId: root.id, linkId: link.id },
+        "Linked a session for the session starter to start"
+      )
+    }
+    return true
   }
 
   async reconcileInvocationSource(params: {
@@ -1682,7 +1946,7 @@ export class BotRuntimeService {
                 reason,
               })
               if (!cancelled) throw new ClaimCandidateFenceLost()
-              await this.terminalizeCancelledSessions(
+              await terminalizeCancelledSessions(
                 db,
                 claimed.workspaceId,
                 [cancelled],
@@ -1870,8 +2134,8 @@ export class BotRuntimeService {
       bumpToRevision: source?.revision ?? claim.sourceMessageRevision,
     })
     if (!cancelled) return
-    await this.terminalizeCancelledSessions(db, claim.workspaceId, [cancelled], "superseded")
-    await this.emitCancellationHints(db, [cancelled])
+    await terminalizeCancelledSessions(db, claim.workspaceId, [cancelled], "superseded")
+    await emitCancellationHints(db, [cancelled])
     if (claim.trigger === "session-control" || claim.trigger === "runtime-origin") return
     await this.reconcileInvocationSourceInTransaction(
       db,
@@ -1935,8 +2199,8 @@ export class BotRuntimeService {
         bumpToRevision: params.restartRequiredRevision,
       })
       if (!cancelled) return null
-      await this.terminalizeCancelledSessions(db, params.workspaceId, [cancelled], "superseded")
-      await this.emitCancellationHints(db, [cancelled])
+      await terminalizeCancelledSessions(db, params.workspaceId, [cancelled], "superseded")
+      await emitCancellationHints(db, [cancelled])
       if (cancelled.trigger !== "session-control" && cancelled.trigger !== "runtime-origin") {
         const source = await MessageRepository.findInvocationSourceStateForShare(db, {
           workspaceId: params.workspaceId,
@@ -1982,8 +2246,8 @@ export class BotRuntimeService {
       bumpToRevision: control.sourceMessageRevision,
     })
     if (!cancelled) return null
-    await this.terminalizeCancelledSessions(db, control.workspaceId, [cancelled], "superseded")
-    await this.emitCancellationHints(db, [cancelled])
+    await terminalizeCancelledSessions(db, control.workspaceId, [cancelled], "superseded")
+    await emitCancellationHints(db, [cancelled])
     return cancelled
   }
 

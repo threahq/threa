@@ -100,7 +100,12 @@ import { E2eStreamsRepository, E2eStreamActorsRepository, StreamE2eKeyWrapsRepos
 import { DynamicNamingStateRepository } from "../dynamic-naming"
 import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
 import { EnclaveRuntimesRepository, ENCLAVE_RUNTIME_STALENESS_MS } from "../enclave-runtimes"
-import { BOT_RUNTIME_BIK_STALENESS_MS, RuntimeE2eKeysRepository, endSessionLinksForStreams } from "../bot-runtimes"
+import {
+  BOT_RUNTIME_BIK_STALENESS_MS,
+  RuntimeE2eKeysRepository,
+  clearScratchpadAgentInTransaction,
+  endSessionLinksForStreams,
+} from "../bot-runtimes"
 import { BotRepository, serializeBot } from "../public-api"
 import {
   streamTypeSchema,
@@ -1482,6 +1487,9 @@ export class StreamService {
       })
       if (!stream) {
         throw new Error("Stream not found")
+      }
+      if (companionMode !== CompanionModes.OFF && stream.type === StreamTypes.SCRATCHPAD) {
+        await clearScratchpadAgentInTransaction(client, { workspaceId, rootStreamId: stream.id })
       }
       await OutboxRepository.insert(client, "stream:updated", {
         workspaceId: stream.workspaceId,

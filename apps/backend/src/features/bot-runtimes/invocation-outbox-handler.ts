@@ -155,43 +155,46 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
     if (await StreamRepository.isSharedCopy(this.pool, workspaceId, streamId)) return
     const notices = await this.service.reconcileInvocationSource({ workspaceId, sourceMessageId })
     for (const notice of notices) {
-      await this.createMissingLinkNotice({
+      await postBotRuntimeNotice(this.eventService, {
         workspaceId,
         botId: notice.botId,
         streamId: notice.streamId,
         contentMarkdown: notice.contentMarkdown,
-        rootStreamId: notice.rootStreamId,
-        sourceMessageId,
+        clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${sourceMessageId}`,
+        notice: "missing_session_link",
       })
     }
   }
+}
 
-  private async createMissingLinkNotice(params: {
+export async function postBotRuntimeNotice(
+  eventService: Pick<EventService, "createGeneratedMessage">,
+  params: {
     workspaceId: string
     botId: string
     streamId: string
     contentMarkdown: string
-    rootStreamId: string
-    sourceMessageId: string
-  }): Promise<void> {
-    try {
-      await this.eventService.createGeneratedMessage(
-        { kind: "bot", botId: params.botId },
-        {
-          workspaceId: params.workspaceId,
-          streamId: params.streamId,
-          authorId: AuthorTypes.SYSTEM,
-          authorType: AuthorTypes.SYSTEM,
-          contentJson: parseMarkdown(params.contentMarkdown),
-          contentMarkdown: params.contentMarkdown,
-          clientMessageId: `bot-runtime-unlinked:${params.rootStreamId}:${params.sourceMessageId}`,
-          metadata: { "bot_runtime.notice": "missing_session_link" },
-        }
-      )
-    } catch (error) {
-      const denial = error as { code?: string }
-      if (denial.code === "STREAM_READ_ONLY" || denial.code === "STREAM_NOT_FOUND") return
-      throw error
-    }
+    clientMessageId: string
+    notice: "missing_session_link" | "session_start_failed"
+  }
+): Promise<void> {
+  try {
+    await eventService.createGeneratedMessage(
+      { kind: "bot", botId: params.botId },
+      {
+        workspaceId: params.workspaceId,
+        streamId: params.streamId,
+        authorId: AuthorTypes.SYSTEM,
+        authorType: AuthorTypes.SYSTEM,
+        contentJson: parseMarkdown(params.contentMarkdown),
+        contentMarkdown: params.contentMarkdown,
+        clientMessageId: params.clientMessageId,
+        metadata: { "bot_runtime.notice": params.notice },
+      }
+    )
+  } catch (error) {
+    const denial = error as { code?: string }
+    if (denial.code === "STREAM_READ_ONLY" || denial.code === "STREAM_NOT_FOUND") return
+    throw error
   }
 }

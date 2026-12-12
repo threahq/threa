@@ -79,6 +79,7 @@ interface CreateStreamInputBase {
   contextBag?: ContextBag
   allowedToolCategories?: ToolPrivacyPolicy
   draftId?: string
+  agentBotId?: string
 }
 
 export type CreateStreamInput =
@@ -107,6 +108,10 @@ export interface UpdateStreamInput {
 export interface UpdateCompanionModeInput {
   companionMode: CompanionMode
   companionPersonaId?: string | null
+}
+
+export interface SetScratchpadAgentInput {
+  botId: string | null
 }
 
 export interface StreamContextRefSource {

@@ -105,10 +105,19 @@ const createStreamSchema = z
     e2eOwnerKeyId: z.string().min(1).optional(),
     allowedToolCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable().optional(),
     draftId: z.string().regex(DRAFT_ID_PATTERN).optional(),
+    agentBotId: z.string().min(1).optional(),
   })
   .refine((data) => data.draftId === undefined || data.type === "scratchpad", {
     message: "draftId is only supported on scratchpad creation",
     path: ["draftId"],
+  })
+  .refine((data) => data.agentBotId === undefined || data.type === "scratchpad", {
+    message: "agentBotId is only supported on scratchpad creation",
+    path: ["agentBotId"],
+  })
+  .refine((data) => data.agentBotId === undefined || (data.companionMode !== CompanionModes.ON && !data.contextBag), {
+    message: "A bot agent and the companion are mutually exclusive",
+    path: ["agentBotId"],
   })
   .refine((data) => data.type !== "channel" || data.slug, {
     message: "Slug is required for channels",
@@ -229,6 +238,10 @@ const regenerateTitleSchema = z
 const updateCompanionModeSchema = z.object({
   companionMode: companionModeSchema,
   companionPersonaId: z.string().nullable().optional(),
+})
+
+const setAgentSchema = z.object({
+  botId: z.string().min(1).nullable(),
 })
 
 const updateToolPolicySchema = z.object({
@@ -493,6 +506,7 @@ export function createStreamHandlers({
         e2eOwnerKeyId,
         allowedToolCategories,
         draftId,
+        agentBotId,
       } = data
 
       let resolvedE2eOwnerKeyId: string | undefined
@@ -538,6 +552,21 @@ export function createStreamHandlers({
       if (type === StreamTypes.SCRATCHPAD && !e2eEnabled && !resolvedPersonaId) {
         const defaultPersona = await resolveDefaultPersona(pool, workspaceId, userId)
         resolvedPersonaId = defaultPersona?.id
+      }
+
+      if (agentBotId) {
+        const stream = await botRuntimeService.createAgentScratchpad({
+          workspaceId,
+          displayName,
+          description,
+          companionPersonaId: resolvedPersonaId,
+          createdBy: userId,
+          e2e: resolvedE2eOwnerKeyId ? { ownerKeyId: resolvedE2eOwnerKeyId } : undefined,
+          allowedToolCategories,
+          draftId,
+          agentBotId,
+        })
+        return res.status(201).json({ stream })
       }
 
       const stream = await streamService.create({
@@ -753,6 +782,20 @@ export function createStreamHandlers({
       )
 
       res.json({ stream: updated })
+    },
+
+    async setAgent(req: Request, res: Response) {
+      const userId = req.user!.id
+      const workspaceId = req.workspaceId!
+      const { streamId } = req.params
+
+      const { botId } = validateRequest(setAgentSchema, req.body)
+
+      await streamService.validateStreamAccess(streamId, workspaceId, userId)
+
+      const stream = await botRuntimeService.setScratchpadAgent({ workspaceId, rootStreamId: streamId, userId, botId })
+
+      res.json({ stream })
     },
 
     async updateToolPolicy(req: Request, res: Response) {

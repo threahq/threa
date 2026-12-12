@@ -209,6 +209,16 @@ export const endRuntimeSessionSchema = z.object({
   exceptInvocationId: z.string().min(1).max(128).optional(),
 })
 
+export const listStartableRuntimeSessionsSchema = z.object({
+  starterInstanceId: z.string().min(1).max(128),
+})
+
+export const failRuntimeSessionStartSchema = z.object({
+  instanceId: z.string().min(1).max(128),
+  runtimeSessionId: z.string().min(1).max(256),
+  message: z.string().trim().min(1).max(2000),
+})
+
 export const briefRuntimeSessionSchema = z.object({
   instanceId: z.string().min(1).max(128),
   runtimeSessionId: z.string().min(1).max(256),

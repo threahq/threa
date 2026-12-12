@@ -12,6 +12,7 @@ import {
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import {
   assertManifestAllows,
+  isSessionStarter,
   type BotInvocation,
   type BotRuntimeInstance,
   type BotRuntimeService,
@@ -72,8 +73,9 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
   ): Promise<void> {
     const streamIds = await BotChannelAccessRepository.getGrantedStreamIds(pool, workspaceId, botId)
     if (streamIds.length === 0) return
+    const starter = isSessionStarter(presence?.capabilities)
     const links =
-      presence && resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking !== "none"
+      presence && (starter || resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking !== "none")
         ? await botRuntimeService.findActivePiRemoteSessionsForStreams({ workspaceId, botId, streamIds })
         : new Map<string, { instanceId: string; runtimeSessionId: string }>()
     const payload = {
@@ -96,6 +98,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       typeof presence?.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null
     for (const streamId of streamIds) {
       const link = links.get(streamId)
+      if (starter && link) continue
       const streamPresence =
         link && (!presence || presence.instanceId !== link.instanceId || runtimeSessionId !== link.runtimeSessionId)
           ? null
