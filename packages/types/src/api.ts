@@ -81,6 +81,7 @@ interface CreateStreamInputBase {
   allowedToolCategories?: ToolPrivacyPolicy
   draftId?: string
   agentBotId?: string
+  agentModel?: string
 }
 
 export type CreateStreamInput =
@@ -113,6 +114,7 @@ export interface UpdateCompanionModeInput {
 
 export interface SetScratchpadAgentInput {
   botId: string | null
+  model?: string | null
 }
 
 export interface StreamContextRefSource {

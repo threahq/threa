@@ -55,7 +55,7 @@ const MESSAGE_FOLD = foldHeights("messageCollapseAtHeight", "messageCollapseToHe
 const BOARD_CARD_FOLD = foldHeights("boardCardCollapseAtHeight", "boardCardCollapseToHeight")
 
 function defaultAgent(): Required<SettingDefault> {
-  const { read, reset } = preference("defaultCompanionPersonaId", "defaultAgentBotId")
+  const { read, reset } = preference("defaultCompanionPersonaId", "defaultAgentBotId", "defaultAgentModel")
   return { read, reset: (preferences) => ({ ...reset(preferences), lastAgentBotId: null }) }
 }
 

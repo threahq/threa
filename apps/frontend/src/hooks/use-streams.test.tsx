@@ -124,6 +124,7 @@ function makeWorkspaceBootstrap(): WorkspaceBootstrap {
       workSchedule: null,
       defaultCompanionPersonaId: null,
       defaultAgentBotId: null,
+      defaultAgentModel: null,
       lastAgentBotId: null,
       gettingStartedDismissed: false,
       performanceDiagnosticsOptIn: false,

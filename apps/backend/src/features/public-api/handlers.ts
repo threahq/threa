@@ -1682,12 +1682,13 @@ export function createPublicApiHandlers({
         starterInstanceId: query.starterInstanceId,
       })
       res.json({
-        data: startable.map(({ link, rootDisplayName }) => ({
+        data: startable.map(({ link, rootDisplayName, model }) => ({
           rootStreamId: link.rootStreamId,
           instanceId: link.instanceId,
           runtimeSessionId: link.runtimeSessionId,
           runtimeKind: link.runtimeKind,
           displayName: rootDisplayName,
+          model,
         })),
       })
     },

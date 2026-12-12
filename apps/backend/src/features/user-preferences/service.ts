@@ -16,6 +16,7 @@ import {
   DEFAULT_ACCESSIBILITY,
   ANALYTICS_CONSENT_KEY,
   ANALYTICS_CONSENT_GRANTED,
+  ScratchpadAgentErrorCodes,
 } from "@threahq/types"
 
 function mergeOverrides(
@@ -116,6 +117,7 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "workSchedule",
     "defaultCompanionPersonaId",
     "defaultAgentBotId",
+    "defaultAgentModel",
     "lastAgentBotId",
     "subagentModels",
     "statusPresets",
@@ -173,11 +175,29 @@ export class UserPreferencesService {
     return mergeOverrides(workspaceId, userId, overrides)
   }
 
-  async updatePreferences(
+  private async withDefaultAgentModel(
     workspaceId: string,
     userId: string,
     updates: UpdateUserPreferencesInput
+  ): Promise<UpdateUserPreferencesInput> {
+    const { defaultAgentBotId, defaultAgentModel } = updates
+    if (defaultAgentBotId) return { ...updates, defaultAgentModel: defaultAgentModel ?? null }
+    if (!defaultAgentModel) return defaultAgentBotId === null ? { ...updates, defaultAgentModel: null } : updates
+    if (defaultAgentBotId === undefined && (await this.getPreferences(workspaceId, userId)).defaultAgentBotId) {
+      return updates
+    }
+    throw new HttpError("A default model needs a default bot", {
+      status: 400,
+      code: ScratchpadAgentErrorCodes.MODEL_WITHOUT_BOT,
+    })
+  }
+
+  async updatePreferences(
+    workspaceId: string,
+    userId: string,
+    requested: UpdateUserPreferencesInput
   ): Promise<UserPreferences> {
+    const updates = await this.withDefaultAgentModel(workspaceId, userId, requested)
     await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId, { callerUserId: userId })
     for (const botId of [updates.defaultAgentBotId, updates.lastAgentBotId]) {
       if (botId) await assertUsableAgentBot(this.pool, { workspaceId, userId, botId })

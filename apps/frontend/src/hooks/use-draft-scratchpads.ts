@@ -15,23 +15,31 @@ export function generateDraftId(): string {
   return `draft_${timestamp}${random}`
 }
 
-export function draftAgentCreation(
-  draft: Pick<DraftScratchpad, "companionMode" | "companionPersonaId" | "agentBotId">
-): Pick<PendingStreamCreation, "companionMode" | "companionPersonaId" | "agentBotId"> {
+type DraftAgent = "companionMode" | "companionPersonaId" | "agentBotId" | "agentModel"
+
+export function draftAgentCreation(draft: Pick<DraftScratchpad, DraftAgent>): Pick<PendingStreamCreation, DraftAgent> {
   return {
     companionMode: draft.agentBotId ? CompanionModes.OFF : draft.companionMode,
     companionPersonaId: draft.companionPersonaId,
     agentBotId: draft.agentBotId,
+    agentModel: draft.agentBotId ? draft.agentModel : undefined,
   }
 }
 
-async function newScratchpadAgentBotId(database: ThreaDatabase, workspaceId: string): Promise<string | null> {
+type NewScratchpadBot = Required<Pick<DraftScratchpad, "agentBotId">> & Pick<DraftScratchpad, "agentModel">
+
+async function newScratchpadBot(database: ThreaDatabase, workspaceId: string): Promise<NewScratchpadBot | null> {
   const preferences = (await database.userPreferences.get(workspaceId)) as UserPreferences | undefined
   if (!preferences) return null
-  const { userId, defaultAgentBotId, lastAgentBotId } = preferences
-  for (const botId of [defaultAgentBotId, lastAgentBotId]) {
+  const { userId, defaultAgentBotId, defaultAgentModel, lastAgentBotId } = preferences
+  const candidates = [
+    { botId: defaultAgentBotId, agentModel: defaultAgentModel ?? undefined },
+    { botId: lastAgentBotId, agentModel: undefined },
+  ]
+  for (const { botId, agentModel } of candidates) {
     const bot = botId ? await database.bots.get(botId) : undefined
-    if (bot && isEligibleAgentBot(bot, userId)) return bot.id
+    if (bot && isEligibleAgentBot(bot, userId))
+      return { agentBotId: bot.id, ...(agentModel !== undefined && { agentModel }) }
   }
   return null
 }
@@ -40,13 +48,13 @@ export async function newScratchpadAgent(
   database: ThreaDatabase,
   workspaceId: string,
   companionMode: CompanionMode
-): Promise<Pick<DraftScratchpad, "companionMode" | "agentBotId">> {
+): Promise<Pick<DraftScratchpad, "companionMode" | "agentBotId" | "agentModel">> {
   if (companionMode !== CompanionModes.ON) return { companionMode }
-  const agentBotId = await newScratchpadAgentBotId(database, workspaceId).catch((error: unknown) => {
+  const bot = await newScratchpadBot(database, workspaceId).catch((error: unknown) => {
     console.error("Failed to read the default agent for a new scratchpad", error)
     return null
   })
-  return agentBotId ? { companionMode: CompanionModes.OFF, agentBotId } : { companionMode }
+  return bot ? { companionMode: CompanionModes.OFF, ...bot } : { companionMode }
 }
 
 export function useDraftScratchpads(workspaceId: string) {
@@ -75,7 +83,7 @@ export function useDraftScratchpads(workspaceId: string) {
       data: Partial<
         Pick<
           DraftScratchpad,
-          "displayName" | "companionMode" | "companionPersonaId" | "agentBotId" | "allowedToolCategories"
+          "displayName" | "companionMode" | "companionPersonaId" | "agentBotId" | "agentModel" | "allowedToolCategories"
         >
       >
     ) => {

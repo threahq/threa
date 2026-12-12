@@ -46,6 +46,7 @@ import { HttpError } from "../../lib/errors"
 import { validateRequest } from "@threahq/backend-common"
 import { sendBootstrapJson } from "../../lib/observability"
 import {
+  agentModelSchema,
   streamTypeSchema,
   visibilitySchema,
   companionModeSchema,
@@ -106,6 +107,11 @@ const createStreamSchema = z
     allowedToolCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable().optional(),
     draftId: z.string().regex(DRAFT_ID_PATTERN).optional(),
     agentBotId: z.string().min(1).optional(),
+    agentModel: agentModelSchema.optional(),
+  })
+  .refine((data) => data.agentModel === undefined || data.agentBotId !== undefined, {
+    message: "agentModel needs agentBotId",
+    path: ["agentModel"],
   })
   .refine((data) => data.draftId === undefined || data.type === "scratchpad", {
     message: "draftId is only supported on scratchpad creation",
@@ -240,9 +246,15 @@ const updateCompanionModeSchema = z.object({
   companionPersonaId: z.string().nullable().optional(),
 })
 
-const setAgentSchema = z.object({
-  botId: z.string().min(1).nullable(),
-})
+const setAgentSchema = z
+  .object({
+    botId: z.string().min(1).nullable(),
+    model: agentModelSchema.nullable().optional(),
+  })
+  .refine((data) => data.model == null || data.botId !== null, {
+    message: "model needs botId",
+    path: ["model"],
+  })
 
 const updateToolPolicySchema = z.object({
   allowedCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable(),
@@ -471,7 +483,7 @@ export function createStreamHandlers({
       }
 
       const streams = await streamService.list(workspaceId, userId, { types, archiveStatus })
-      res.json({ streams: await streamService.withAgentBotIds(workspaceId, streams) })
+      res.json({ streams: await streamService.withAgents(workspaceId, streams) })
     },
 
     async create(req: Request, res: Response) {
@@ -498,6 +510,7 @@ export function createStreamHandlers({
         allowedToolCategories,
         draftId,
         agentBotId,
+        agentModel,
       } = data
 
       let resolvedE2eOwnerKeyId: string | undefined
@@ -556,8 +569,9 @@ export function createStreamHandlers({
           allowedToolCategories,
           draftId,
           agentBotId,
+          agentModel: agentModel ?? null,
         })
-        return res.status(201).json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
+        return res.status(201).json({ stream: await streamService.withAgent(workspaceId, stream) })
       }
 
       const stream = await streamService.create({
@@ -580,7 +594,7 @@ export function createStreamHandlers({
         draftId,
       })
 
-      res.status(201).json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
+      res.status(201).json({ stream: await streamService.withAgent(workspaceId, stream) })
     },
 
     async get(req: Request, res: Response) {
@@ -589,7 +603,7 @@ export function createStreamHandlers({
       const { streamId } = req.params
 
       const stream = await streamService.validateStreamAccess(streamId, workspaceId, userId)
-      res.json({ stream: await streamService.withAgentBotId(workspaceId, stream) })
+      res.json({ stream: await streamService.withAgent(workspaceId, stream) })
     },
 
     async update(req: Request, res: Response) {
@@ -772,7 +786,7 @@ export function createStreamHandlers({
         userId
       )
 
-      res.json({ stream: await streamService.withAgentBotId(workspaceId, updated) })
+      res.json({ stream: await streamService.withAgent(workspaceId, updated) })
     },
 
     async setAgent(req: Request, res: Response) {
@@ -780,11 +794,17 @@ export function createStreamHandlers({
       const workspaceId = req.workspaceId!
       const { streamId } = req.params
 
-      const { botId } = validateRequest(setAgentSchema, req.body)
+      const { botId, model } = validateRequest(setAgentSchema, req.body)
 
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
-      const stream = await botRuntimeService.setScratchpadAgent({ workspaceId, rootStreamId: streamId, userId, botId })
+      const stream = await botRuntimeService.setScratchpadAgent({
+        workspaceId,
+        rootStreamId: streamId,
+        userId,
+        botId,
+        model: model ?? null,
+      })
 
       res.json({ stream })
     },
@@ -1009,7 +1029,7 @@ export function createStreamHandlers({
         callService && canCarryCall ? await callService.getStreamActiveCall({ workspaceId, streamId, userId }) : null
 
       sendBootstrapJson(res, "stream", startedAt, {
-        stream: await streamService.withAgentBotId(workspaceId, stream),
+        stream: await streamService.withAgent(workspaceId, stream),
         archivedAncestor: archivedAncestor
           ? { streamId: archivedAncestor.streamId, archivedAt: archivedAncestor.archivedAt.toISOString() }
           : null,

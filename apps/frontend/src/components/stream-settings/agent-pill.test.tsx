@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { BotTraits, SUPERVISOR_HELD_PRESENCE_TTL_MS, type Stream } from "@threahq/types"
+import { BotTraits, SUPERVISOR_HELD_PRESENCE_TTL_MS, type CommandArgumentSuggestion, type Stream } from "@threahq/types"
 import { AuthContext } from "@/auth/context"
 import { ServicesProvider, type StreamService } from "@/contexts"
 import { PendingMessagesProvider } from "@/contexts/pending-messages-context"
@@ -98,8 +98,9 @@ interface Setup {
   stream?: Partial<Stream>
   botMemberIds?: string[]
   botRuntimePresence?: Record<string, { status: string }>
-  sessionStarters?: Array<{ botId: string; lastSeenAt: string }>
+  sessionStarters?: Array<{ botId: string; lastSeenAt: string; modelSuggestions?: CommandArgumentSuggestion[] }>
   workspaceBootstrapPending?: boolean
+  draft?: { companionMode?: "on" | "off"; agentBotId?: string; agentModel?: string }
 }
 
 async function setup(streamId: string, opts: Setup = {}) {
@@ -118,6 +119,7 @@ async function setup(streamId: string, opts: Setup = {}) {
       displayName: null,
       companionMode: "on",
       createdAt: 1,
+      ...opts.draft,
     })
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -128,9 +130,9 @@ async function setup(streamId: string, opts: Setup = {}) {
     emojiWeights: {},
     commands: [],
     sessionStarters: (opts.sessionStarters ?? []).map((starter) => ({
-      ...starter,
       runtimeKind: "t3code" as const,
       modelSuggestions: [],
+      ...starter,
     })),
     _cachedAt: 1,
   })
@@ -196,8 +198,12 @@ async function setup(streamId: string, opts: Setup = {}) {
     )
   }
 
-  render(<Pill />, { wrapper: Wrapper })
-  return { streams }
+  const view = render(<Pill />, { wrapper: Wrapper })
+  const remount = () => {
+    view.unmount()
+    render(<Pill />, { wrapper: Wrapper })
+  }
+  return { streams, remount }
 }
 
 const pill = (name: RegExp) => screen.findByRole("button", { name })
@@ -511,6 +517,141 @@ describe("ScratchpadAgentPill", () => {
 
       await waitFor(() => expect(streams.setAgent).toHaveBeenCalledTimes(1))
       expect(lastPicks()).toEqual([])
+    })
+  })
+
+  describe("model", () => {
+    const MODELS: CommandArgumentSuggestion[] = [
+      { value: "opus", label: "Opus" },
+      { value: "sonnet", label: "Sonnet" },
+    ]
+    const advertising = (modelSuggestions = MODELS) => [
+      { botId: "bot_mine", lastSeenAt: new Date().toISOString(), modelSuggestions },
+    ]
+    const BOT_ANSWERS = { agentBotId: "bot_mine", companionMode: "off" } as const
+
+    async function openModelSelect(pillName: RegExp) {
+      await userEvent.click(await pill(pillName))
+      const select = await screen.findByRole("combobox", { name: "Model" })
+      await userEvent.click(select)
+      return screen.findByRole("listbox")
+    }
+
+    const storedModel = async () => (await draftScratchpadsTable().get(DRAFT))?.agentModel
+
+    it.each([
+      ["a bot whose starter advertises no list", { draft: BOT_ANSWERS, sessionStarters: advertising([]) }],
+      [
+        "a bot whose starter is stale",
+        { draft: BOT_ANSWERS, sessionStarters: [{ ...advertising()[0]!, lastSeenAt: "2026-01-01T00:00:00Z" }] },
+      ],
+      ["the companion", { sessionStarters: advertising() }],
+      ["Quiet", { draft: { companionMode: "off" as const }, sessionStarters: advertising() }],
+    ])("should show no model select on a draft for %s", async (_case, opts: Setup) => {
+      await setup(DRAFT, opts)
+
+      await userEvent.click(await pill(/^pi box is|companion is on|quiet mode/i))
+      await screen.findByRole("radio", { name: "On" })
+
+      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument()
+    })
+
+    it("should show no model select on a live scratchpad even when its bot advertises a list", async () => {
+      await setup(LIVE, { stream: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
+
+      await userEvent.click(await pill(/^pi box is connected/i))
+      await screen.findByRole("combobox", { name: "Agent" })
+
+      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument()
+    })
+
+    it("should offer the runtime's own choice first, then the advertised models, below the agent select", async () => {
+      await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
+
+      const listbox = await openModelSelect(/^pi box is/i)
+      const options = within(listbox)
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+      await userEvent.keyboard("{Escape}")
+
+      expect({
+        options,
+        order: screen.getAllByRole("combobox"),
+      }).toEqual({
+        options: ["Automatic", "Opus", "Sonnet"],
+        order: [screen.getByRole("combobox", { name: "Agent" }), screen.getByRole("combobox", { name: "Model" })],
+      })
+    })
+
+    it("should store a draft's model in IndexedDB, read it back after a remount, and record no preference", async () => {
+      const updatePreference = vi.fn().mockResolvedValue(undefined)
+      vi.spyOn(preferencesModule, "usePreferencesOptional").mockReturnValue({
+        preferences: null,
+        updatePreference,
+      } as unknown as ReturnType<typeof preferencesModule.usePreferencesOptional>)
+      const { remount } = await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
+
+      const listbox = await openModelSelect(/^pi box is/i)
+      await userEvent.click(within(listbox).getByRole("option", { name: "Opus" }))
+      await waitFor(async () => expect(await storedModel()).toBe("opus"))
+      remount()
+      await userEvent.click(await pill(/^pi box is/i))
+
+      expect(await screen.findByRole("combobox", { name: "Model" })).toHaveTextContent("Opus")
+      expect(updatePreference.mock.calls).toEqual([])
+    })
+
+    it("should clear a draft's model when a persona replaces its bot", async () => {
+      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
+
+      const listbox = await openAgentSelect(await pill(/^pi box is/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: /coach/i }))
+
+      await pill(/companion is on/i)
+      expect(await storedModel()).toBeUndefined()
+    })
+
+    it("should clear a draft's model when Quiet replaces its bot", async () => {
+      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
+
+      await userEvent.click(await pill(/^pi box is/i))
+      await userEvent.click(await screen.findByRole("radio", { name: "Quiet" }))
+
+      await pill(/quiet mode/i)
+      expect(await storedModel()).toBeUndefined()
+    })
+
+    it("should clear a draft's model when another bot replaces its bot", async () => {
+      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
+      await botsTable().put(bot("bot_other", "Mac Box"))
+
+      const listbox = await openAgentSelect(await pill(/^pi box is/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: /^Mac Box/ }))
+
+      await pill(/^mac box is/i)
+      const draft = await draftScratchpadsTable().get(DRAFT)
+      expect({ agentBotId: draft?.agentBotId, agentModel: draft?.agentModel }).toEqual({
+        agentBotId: "bot_other",
+        agentModel: undefined,
+      })
+    })
+
+    it("should show a stored model the list no longer has as the current value without offering it", async () => {
+      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "retired-model" }, sessionStarters: advertising() })
+
+      await userEvent.click(await pill(/^pi box is/i))
+      const select = await screen.findByRole("combobox", { name: "Model" })
+      expect(select).toHaveTextContent("retired-model")
+      await userEvent.click(select)
+      const listbox = await screen.findByRole("listbox")
+
+      expect(
+        within(listbox)
+          .getAllByRole("option")
+          .map((option) => option.textContent)
+      ).toEqual(["Automatic", "Opus", "Sonnet"])
+      await userEvent.click(within(listbox).getByRole("option", { name: "Automatic" }))
+      await waitFor(async () => expect(await storedModel()).toBeUndefined())
     })
   })
 

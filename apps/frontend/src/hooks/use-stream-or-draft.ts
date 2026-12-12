@@ -131,6 +131,7 @@ export interface VirtualStream {
   displayName: string | null
   companionMode: CompanionMode
   agentBotId?: string | null
+  agentModel?: string | null
   isDraft: boolean
   parentStreamId: string | null
   parentAnchorId: string | null
@@ -186,6 +187,7 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
         displayName: draft.displayName,
         companionMode: draft.companionMode,
         agentBotId: draft.agentBotId ?? null,
+        agentModel: draft.agentModel ?? null,
         isDraft: true,
         parentStreamId: null,
         parentAnchorId: null,

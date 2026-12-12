@@ -92,6 +92,7 @@ async function promoteDraft(
       companionMode: agent.companionMode,
       companionPersonaId: agent.companionPersonaId,
       agentBotId: agent.agentBotId,
+      agentModel: agent.agentModel,
       parentStreamId: creation.parentStreamId,
       parentAnchorId: creation.parentAnchorId ?? creation.parentMessageId,
       allowedToolCategories: creation.allowedToolCategories,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type {
   BotInvocationAvailablePayload,
+  ModelSuggestion,
   SessionStarterClient,
   StartableSession,
   StarterClock,
@@ -27,7 +28,7 @@ import {
   type StarterRuntime,
 } from "./starter"
 import { sessionStarterClient } from "./threa-http"
-import type { SpawnResult } from "./types"
+import type { RuntimeKind, SpawnResult } from "./types"
 import { createVanishedPaneSweep } from "./vanished"
 
 const ENV = ["THREA_HARNESSD_INVENTORY", "THREA_HARNESSD_SCRATCH_ROOT", "THREA_HARNESSD_ENTRYPOINT"] as const
@@ -82,7 +83,7 @@ function fakeThrea(listed: StartableSession[]) {
   return { client, reports }
 }
 
-function harness(listed: StartableSession[]) {
+function harness(listed: StartableSession[], catalogs: Partial<Record<RuntimeKind, ModelSuggestion[]>> = {}) {
   const threa = fakeThrea(listed)
   let now = T0
   const clock: StarterClock = { now: () => now, every: () => () => {} }
@@ -99,6 +100,7 @@ function harness(listed: StartableSession[]) {
     },
     capture: (paneId) => `pane ${paneId}: Error: channel could not link`,
     killWindow: (windowId) => void killed.push(windowId),
+    models: (runtime) => catalogs[runtime] ?? [],
     log: (message) => void logs.push(message),
     clock,
   }
@@ -194,6 +196,21 @@ describe("starters", () => {
     expect(starterInstanceId("pi-local", "host-a")).toBe(starterInstanceId("pi-local", "host-a"))
   })
 
+  test("should advertise the runtime's model catalog with its presence, without the runtime's own default", async () => {
+    const piModels = [{ value: "provider/model-a" }, { value: "provider/model-b", label: "Model B" }]
+    const run = harness([], { claude: [{ value: "default" }, { value: "opus", label: "Opus" }], pi: piModels })
+    const presence: Array<Record<string, unknown>> = []
+    const client = { ...run.client, updatePresence: async (body: Record<string, unknown>) => void presence.push(body) }
+    const deps = { ...run.deps, client: () => client }
+    await createHarnessStarter(CLAUDE, "agents", deps).start()
+    await createHarnessStarter({ runtime: "pi", runtimeKind: "pi-local", target: TARGET }, "agents", deps).start()
+
+    expect(presence.map((body) => body.capabilities)).toEqual([
+      { supervisorHeld: true, sessionStarter: true, modelSuggestions: [{ value: "opus", label: "Opus" }] },
+      { supervisorHeld: true, sessionStarter: true, modelSuggestions: piModels },
+    ])
+  })
+
   test("should offer only Claude Code, and say so once, when both runtimes share one key", () => {
     const logs: string[] = []
     const config = { baseUrl: "https://threa.test", workspaceId: "ws_1", apiKey: "shared-key" }
@@ -284,6 +301,68 @@ describe("starting a listed session", () => {
         },
       ],
       folder: true,
+    })
+  })
+
+  test("should launch a session with its picked model through --model, and one without a pick with none", async () => {
+    const run = harness(
+      [startable({ model: "opus" }), startable({ runtimeSessionId: "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WE", model: null })],
+      { claude: [{ value: "opus" }] }
+    )
+    const pi = harness(
+      [
+        startable({
+          runtimeSessionId: "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WF",
+          runtimeKind: "pi-local",
+          model: "provider/model-a",
+        }),
+      ],
+      { pi: [{ value: "provider/model-a" }] }
+    )
+    await run.starter().check()
+    await createHarnessStarter({ runtime: "pi", runtimeKind: "pi-local", target: TARGET }, "agents", pi.deps).check()
+
+    const models = [...run.launches, ...pi.launches].map((args) => parseSpawn(args.slice(2)).model)
+    const rowModels = readInventory().map((row) => parseSpawn(row.command.slice(2)).model)
+    expect({ models, rowModels: rowModels.sort() }).toEqual({
+      models: ["opus", undefined, "provider/model-a"],
+      rowModels: ["opus", "provider/model-a", undefined],
+    })
+  })
+
+  test("should report a picked model shaped like an option as a failed start, launching and recording nothing", async () => {
+    const session = startable({ model: "--no-remote" })
+    const run = harness([session], { claude: [{ value: "--no-remote" }] })
+    await run.starter().check()
+
+    expect({ reports: run.reports, launches: run.launches, rows: readInventory() }).toEqual({
+      reports: [
+        {
+          instanceId: session.instanceId,
+          runtimeSessionId: session.runtimeSessionId,
+          message: "Starting the session failed: --model must name a model, not an option: --no-remote",
+        },
+      ],
+      launches: [],
+      rows: [],
+    })
+  })
+
+  test("should report a picked model the runtime no longer lists as a failed start, launching and recording nothing", async () => {
+    const session = startable({ runtimeKind: "pi-local", model: "provider/model-gone" })
+    const run = harness([session], { pi: [{ value: "provider/model-a" }] })
+    await createHarnessStarter({ runtime: "pi", runtimeKind: "pi-local", target: TARGET }, "agents", run.deps).check()
+
+    expect({ reports: run.reports, launches: run.launches, rows: readInventory() }).toEqual({
+      reports: [
+        {
+          instanceId: session.instanceId,
+          runtimeSessionId: session.runtimeSessionId,
+          message: 'Starting the session failed: Pi does not offer the model "provider/model-gone"',
+        },
+      ],
+      launches: [],
+      rows: [],
     })
   })
 

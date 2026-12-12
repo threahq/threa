@@ -31,6 +31,7 @@ export interface StartableRuntimeSession {
   runtimeSessionId: string
   runtimeKind: string
   displayName: string | null
+  model?: string | null
 }
 
 export interface BriefSessionBody {

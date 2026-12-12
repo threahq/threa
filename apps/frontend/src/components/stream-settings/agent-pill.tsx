@@ -99,6 +99,7 @@ export function ScratchpadAgentPill({
             draftId={streamId}
             companionMode={stream.companionMode}
             agentBotId={stream.agentBotId ?? null}
+            agentModel={stream.agentModel ?? null}
             allowedToolCategories={stream.allowedToolCategories ?? null}
             configuredCategories={configuredCategories}
           />

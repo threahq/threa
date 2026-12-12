@@ -41,6 +41,7 @@ import {
   companionPickerValue,
   companionPointerFromPickerValue,
 } from "@/components/stream-settings/companion-agent-select"
+import { AgentModelSettingRow, useAgentModelBinding } from "@/components/stream-settings/agent-model-select"
 import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useRouteStreamId, useStreamSettingsScope } from "./use-stream-settings-scope"
 
@@ -55,44 +56,55 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
     ? botPickerValue(defaultBot.bot.id)
     : companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
 
+  const model = useAgentModelBinding(
+    workspaceId,
+    defaultBot?.bot.id ?? null,
+    preferences?.defaultAgentModel ?? null,
+    (next) => void updatePreference("defaultAgentModel", next)
+  )
+
   const onChange = (next: string) => {
     const botId = botIdFromPickerValue(next)
     if (botId) {
-      void updatePreference("defaultAgentBotId", botId)
+      void updatePreferences({ defaultAgentBotId: botId, defaultAgentModel: null })
       return
     }
     void updatePreferences({
       defaultCompanionPersonaId: companionPointerFromPickerValue(next),
       defaultAgentBotId: null,
+      defaultAgentModel: null,
       lastAgentBotId: null,
     })
   }
 
   return (
-    <SettingRow
-      setting="default-companion"
-      labelFor={false}
-      description={
-        <>
-          {settingDef("default-companion").description}
-          <ExistingScratchpadAgentLink workspaceId={workspaceId} />
-        </>
-      }
-      control={
-        <CompanionAgentSelect
-          workspaceId={workspaceId}
-          personas={personas}
-          bots={bots}
-          value={value}
-          onChange={onChange}
-          defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}
-          disabled={isLoading}
-          triggerClassName={SETTING_CONTROL_CLASS}
-          aria-labelledby={settingIds("default-companion").label}
-          aria-describedby={settingIds("default-companion").description}
-        />
-      }
-    />
+    <>
+      <SettingRow
+        setting="default-companion"
+        labelFor={false}
+        description={
+          <>
+            {settingDef("default-companion").description}
+            <ExistingScratchpadAgentLink workspaceId={workspaceId} />
+          </>
+        }
+        control={
+          <CompanionAgentSelect
+            workspaceId={workspaceId}
+            personas={personas}
+            bots={bots}
+            value={value}
+            onChange={onChange}
+            defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}
+            disabled={isLoading}
+            triggerClassName={SETTING_CONTROL_CLASS}
+            aria-labelledby={settingIds("default-companion").label}
+            aria-describedby={settingIds("default-companion").description}
+          />
+        }
+      />
+      {model && <AgentModelSettingRow {...model} disabled={isLoading} />}
+    </>
   )
 }
 

@@ -3,7 +3,15 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { DEFAULT_T3_URL, loadT3Config, loadT3Settings, readJsonFile, t3Install, writeSessionRecord } from "./config"
+import {
+  DEFAULT_T3_URL,
+  loadT3Config,
+  loadT3Settings,
+  readJsonFile,
+  t3Install,
+  writeSessionRecord,
+  type SessionRecord,
+} from "./config"
 
 const BASE_ENV = { THREA_WORKSPACE_ID: "ws_1", THREA_API_KEY: "threa_bk_test" }
 const INSTALL = t3Install("/home/u")
@@ -68,9 +76,9 @@ describe("loadT3Config for a started session", () => {
     startedAt: "2026-12-12T10:00:00.000Z",
   }
 
-  function startedSession(env: Record<string, string> = {}) {
+  function startedSession(env: Record<string, string> = {}, recorded: SessionRecord = record) {
     const install = t3Install(mkdtempSync(join(tmpdir(), "t3-session-config-")))
-    writeSessionRecord(install, record)
+    writeSessionRecord(install, recorded)
     const result = loadT3Config({
       env: { ...BASE_ENV, THREA_T3CODE_UNIT: "threa-t3code-session@t3s_started.service", ...env },
       cwd: install.workDir,
@@ -121,6 +129,16 @@ describe("loadT3Config for a started session", () => {
       localCwd: dir,
       install: { ...install, workDir: dir, logDir: dir, identity: undefined },
     })
+  })
+
+  test("should carry the recorded pick as the session's model, and none when the record has none", () => {
+    const model = { instanceId: "provider", model: "model-a", options: [{ id: "reasoningEffort", value: "high" }] }
+    const picked = startedSession({ THREA_T3CODE_SESSION: "t3s_started" }, { ...record, model }).result
+    const unpicked = startedSession({ THREA_T3CODE_SESSION: "t3s_started" }).result
+    if ("error" in picked) throw new Error(picked.error)
+    if ("error" in unpicked) throw new Error(unpicked.error)
+
+    expect([picked.config.startedModel, "startedModel" in unpicked.config]).toEqual([model, false])
   })
 
   test("should refuse to start when the session has no record", () => {

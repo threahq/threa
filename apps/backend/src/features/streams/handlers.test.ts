@@ -216,7 +216,7 @@ describe("createStreamHandlers.create — allowedToolCategories", () => {
 
   function makeHandlers(streamService: Partial<StreamService>) {
     return createStreamHandlers({
-      streamService: { withAgentBotId: async (_workspaceId: string, stream: unknown) => stream, ...streamService },
+      streamService: { withAgent: async (_workspaceId: string, stream: unknown) => stream, ...streamService },
       pool: {},
     } as unknown as Parameters<typeof createStreamHandlers>[0])
   }
@@ -476,7 +476,7 @@ describe("createStreamHandlers.list — query filters", () => {
           calls.push(filters)
           return [{ id: "stream_listed" }]
         },
-        withAgentBotIds: async (_workspaceId: string, streams: unknown[]) => streams,
+        withAgents: async (_workspaceId: string, streams: unknown[]) => streams,
       },
     } as unknown as Parameters<typeof createStreamHandlers>[0])
     let body: unknown
@@ -526,7 +526,11 @@ describe("createStreamHandlers.bootstrap", () => {
     const threads = options.threads ?? new Map<string, Thread>()
     const streamService = {
       validateStreamAccess: mock(async () => stream),
-      withAgentBotId: mock(async (_workspaceId: string, found: typeof stream) => ({ ...found, agentBotId: null })),
+      withAgent: mock(async (_workspaceId: string, found: typeof stream) => ({
+        ...found,
+        agentBotId: null,
+        agentModel: null,
+      })),
       readsDocWithoutGrant: mock(async () => options.readsDocWithoutGrant ?? true),
       getStreamToolPolicy: mock(async () => null),
       getMembers: mock(async () => {

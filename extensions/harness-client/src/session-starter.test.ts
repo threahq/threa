@@ -114,6 +114,50 @@ describe("createSessionStarter", () => {
     })
   })
 
+  test("should add the capabilities source's keys to each available heartbeat, read afresh each time", async () => {
+    const lists = [[{ value: "provider::model-a" }], [{ value: "provider::model-b" }]]
+    const { starter, presence, ticks } = setup({ capabilities: () => ({ modelSuggestions: lists.shift() }) })
+
+    await starter.start()
+    ticks[0]!.run()
+    await starter.check()
+    await starter.stop()
+
+    expect(presence.map((body) => body.capabilities)).toEqual([
+      { ...STARTER_CAPABILITIES, modelSuggestions: [{ value: "provider::model-a" }] },
+      { ...STARTER_CAPABILITIES, modelSuggestions: [{ value: "provider::model-b" }] },
+      STARTER_CAPABILITIES,
+    ])
+  })
+
+  test("should keep the heartbeat going without the extra capabilities while their source throws, logging once", async () => {
+    const logs: string[] = []
+    let failing = true
+    const { starter, presence, ticks } = setup({
+      log: (message) => void logs.push(message),
+      capabilities: () => {
+        if (failing) throw new Error("catalog unreadable")
+        return { modelSuggestions: [{ value: "provider::model-a" }] }
+      },
+    })
+
+    await starter.start()
+    ticks[0]!.run()
+    await starter.check()
+    failing = false
+    ticks[0]!.run()
+    await starter.check()
+
+    expect({ capabilities: presence.map((body) => body.capabilities), logs }).toEqual({
+      capabilities: [
+        STARTER_CAPABILITIES,
+        STARTER_CAPABILITIES,
+        { ...STARTER_CAPABILITIES, modelSuggestions: [{ value: "provider::model-a" }] },
+      ],
+      logs: ["reading starter capabilities failed: catalog unreadable; posting without them"],
+    })
+  })
+
   test("should start a listed session once and neither start nor report it again while it comes up", async () => {
     const { starter, started, reports, listings, setStartable, advance } = setup()
     setStartable([SESSION])

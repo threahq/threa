@@ -2569,9 +2569,17 @@
                             "type": "string",
                             "enum": ["pi-local", "hermes", "openclaw", "claude-code-channel", "t3code", "custom"]
                           },
-                          "displayName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                          "displayName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "model": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                         },
-                        "required": ["rootStreamId", "instanceId", "runtimeSessionId", "runtimeKind", "displayName"],
+                        "required": [
+                          "rootStreamId",
+                          "instanceId",
+                          "runtimeSessionId",
+                          "runtimeKind",
+                          "displayName",
+                          "model"
+                        ],
                         "additionalProperties": false
                       }
                     }

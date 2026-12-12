@@ -584,6 +584,27 @@ describe("useMessageQueue", () => {
     ])
   })
 
+  it("should promote a draft with the model it picks now for its bot", async () => {
+    mockStreamCreate.mockResolvedValue({ id: "stream_real_pad", workspaceId: "ws_1", type: "scratchpad" })
+    vi.spyOn(dbModule.db.draftScratchpads, "get").mockResolvedValue({
+      id: "draft_pad",
+      workspaceId: "ws_1",
+      displayName: null,
+      companionMode: "off",
+      agentBotId: "bot_mine",
+      agentModel: "opus",
+      createdAt: 1,
+    } as never)
+    mockPendingMessages = [queuedScratchpadDraft("temp_model_pad")]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_model_pad"))
+
+    expect(mockStreamCreate.mock.calls).toEqual([
+      ["ws_1", expect.objectContaining({ type: "scratchpad", agentBotId: "bot_mine", agentModel: "opus" })],
+    ])
+  })
+
   it("should fail a promotion the server refuses for its bot once, without retrying or dropping the draft", async () => {
     const errorToast = vi.spyOn(toast, "error").mockReturnValue("t5")
     const deleteDraft = vi.spyOn(dbModule.db.draftScratchpads, "delete")

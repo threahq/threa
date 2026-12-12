@@ -306,8 +306,7 @@ export function parseSpawn(args: string[]): SpawnOptions {
   const thinking = stringFlag(flags, "thinking")?.toLowerCase()
   const levels = runtimeDefinition(runtime).thinkingLevels
   if (thinking && !levels.includes(thinking)) die(`--thinking for ${runtime} must be one of: ${levels.join(", ")}`)
-  const model = stringFlag(flags, "model")
-  if (model?.startsWith("-")) die(`--model must name a model, not an option: ${model}`)
+  const model = modelArgument(stringFlag(flags, "model"))
   const linked = parseLinkedSpawn(flags, { cwd, attach })
 
   return {
@@ -349,6 +348,11 @@ function parseLinkedSpawn(
   return { instanceId, runtimeSessionId, rootStreamId }
 }
 
+function modelArgument(model: string | undefined): string | undefined {
+  if (model?.startsWith("-")) die(`--model must name a model, not an option: ${model}`)
+  return model
+}
+
 export function spawnCommandLine(options: SpawnOptions): string[] {
   const command = ["threa-harnessd", "spawn", options.runtime, "--name", options.name]
   if (options.branch) command.push("--branch", options.branch)
@@ -356,7 +360,8 @@ export function spawnCommandLine(options: SpawnOptions): string[] {
   if (options.repo) command.push("--repo", options.repo)
   if (options.cwd) command.push("--cwd", options.cwd)
   if (options.profile) command.push("--profile", options.profile)
-  if (options.model) command.push("--model", options.model)
+  const model = modelArgument(options.model)
+  if (model) command.push("--model", model)
   if (options.thinking) command.push("--thinking", options.thinking)
   if (options.tmux) command.push("--tmux", options.tmux)
   if (options.skipSetup) command.push("--skip-setup")

@@ -1,7 +1,15 @@
 import { z } from "zod"
 import { Pool } from "pg"
 import { advisoryXactLock, withClient, withTransaction, type Querier } from "../../db"
-import { StreamRepository, Stream, StreamWithPreview, type DmPeer, type UpdateStreamParams } from "./repository"
+import {
+  NO_AGENT,
+  StreamRepository,
+  Stream,
+  StreamWithPreview,
+  type DmPeer,
+  type StreamAgent,
+  type UpdateStreamParams,
+} from "./repository"
 import { StreamMemberRepository, StreamMember } from "./member-repository"
 import { StreamDirectoryStatsRepository } from "./directory-stats-repository"
 import { ReadStateRepository, type StreamReadState } from "./read-state-repository"
@@ -408,27 +416,24 @@ export class StreamService {
     return StreamRepository.findById(this.pool, workspaceId, id)
   }
 
-  async agentBotIdAttacher(
+  async agentAttacher(
     workspaceId: string,
     streamIds: string[]
-  ): Promise<<T extends Stream>(stream: T) => T & { agentBotId: string | null }> {
-    const agentBotIds = await StreamRepository.findAgentBotIds(this.pool, workspaceId, streamIds)
-    return (stream) => ({ ...stream, agentBotId: agentBotIds.get(stream.id) ?? null })
+  ): Promise<<T extends Stream>(stream: T) => T & StreamAgent> {
+    const agents = await StreamRepository.findAgents(this.pool, workspaceId, streamIds)
+    return (stream) => ({ ...stream, ...(agents.get(stream.id) ?? NO_AGENT) })
   }
 
-  async withAgentBotIds<T extends Stream>(
-    workspaceId: string,
-    streams: T[]
-  ): Promise<Array<T & { agentBotId: string | null }>> {
-    const withAgentBotId = await this.agentBotIdAttacher(
+  async withAgents<T extends Stream>(workspaceId: string, streams: T[]): Promise<Array<T & StreamAgent>> {
+    const withAgent = await this.agentAttacher(
       workspaceId,
       streams.map((stream) => stream.id)
     )
-    return streams.map(withAgentBotId)
+    return streams.map(withAgent)
   }
 
-  async withAgentBotId<T extends Stream>(workspaceId: string, stream: T): Promise<T & { agentBotId: string | null }> {
-    const [withAgent] = await this.withAgentBotIds(workspaceId, [stream])
+  async withAgent<T extends Stream>(workspaceId: string, stream: T): Promise<T & StreamAgent> {
+    const [withAgent] = await this.withAgents(workspaceId, [stream])
     return withAgent!
   }
 

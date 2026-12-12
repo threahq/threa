@@ -15,6 +15,7 @@ import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { ToolPolicyControl } from "./tool-policy-picker"
+import { AGENT_MODEL_LABEL, AgentModelSelect, type AgentModelBinding } from "./agent-model-select"
 import {
   CompanionAgentSelect,
   botIdFromPickerValue,
@@ -115,6 +116,7 @@ interface AgentSettingsPanelProps {
   onPick: (pick: AgentPick) => void
   busy?: boolean
   personaPicker?: AgentPersonaBinding
+  model?: AgentModelBinding
   toolPolicy?: AgentToolPolicyBinding
   contextSummary?: ReactNode
 }
@@ -124,12 +126,14 @@ export function AgentSettingsPanel({
   onPick,
   busy,
   personaPicker,
+  model,
   toolPolicy,
   contextSummary,
 }: AgentSettingsPanelProps) {
   const repliesLabelId = useId()
   const agentLabelId = useId()
   const agentHintId = useId()
+  const modelLabelId = useId()
   const { botAnswers, repliesValue, agentValue, pickReplies, pickAgent } = agentControls(
     agent,
     personaPicker?.selectedPersonaId,
@@ -174,6 +178,15 @@ export function AgentSettingsPanel({
           <p id={agentHintId} className={SETTING_MUTED_NOTE_TEXT}>
             Threads use this agent too. Running sessions keep theirs. <DefaultAgentLink />
           </p>
+        </div>
+      )}
+
+      {model && botAnswers && (
+        <div className="space-y-2">
+          <Label id={modelLabelId} className="text-sm font-medium">
+            {AGENT_MODEL_LABEL}
+          </Label>
+          <AgentModelSelect {...model} disabled={busy} triggerClassName="w-full" aria-labelledby={modelLabelId} />
         </div>
       )}
 

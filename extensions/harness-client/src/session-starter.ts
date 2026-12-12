@@ -7,6 +7,7 @@ export interface StartableSession {
   runtimeSessionId: string
   runtimeKind: string
   displayName: string | null
+  model?: string | null
 }
 
 export interface SessionStarterClient {
@@ -43,6 +44,11 @@ export interface SessionStarterOptions {
   lastErrorLines(session: StartableSession): string | undefined
   /** Stops whatever `start` began and removes its record. */
   giveUp(session: StartableSession): void
+  /**
+   * More presence capabilities, such as `modelSuggestions`, read at each heartbeat. It answers from what the caller
+   * already holds; when it throws, the heartbeat goes out without them.
+   */
+  capabilities?: () => Record<string, unknown>
   log: (message: string) => void
   clock?: StarterClock
 }
@@ -78,18 +84,32 @@ export function createSessionStarter(options: SessionStarterOptions): SessionSta
   let cancel: (() => void) | undefined
   let running: Promise<void> | undefined
   let again = false
+  let capabilitiesFailing = false
 
-  const presence = (status: "available" | "offline") => ({
+  const presence = (status: "available" | "offline", extra: Record<string, unknown> = {}) => ({
     runtimeKind: options.runtimeKind,
     instanceId: options.instanceId,
     status,
     acceptingInvocations: false,
-    capabilities: { [SUPERVISOR_HELD_CAPABILITY]: true, [SESSION_STARTER_CAPABILITY]: true },
+    capabilities: { ...extra, [SUPERVISOR_HELD_CAPABILITY]: true, [SESSION_STARTER_CAPABILITY]: true },
   })
+
+  const extraCapabilities = (): Record<string, unknown> => {
+    if (!options.capabilities) return {}
+    try {
+      const extra = options.capabilities()
+      capabilitiesFailing = false
+      return extra
+    } catch (error) {
+      if (!capabilitiesFailing) log(`reading starter capabilities failed: ${messageOf(error)}; posting without them`)
+      capabilitiesFailing = true
+      return {}
+    }
+  }
 
   const advertise = async () => {
     try {
-      await client.updatePresence(presence("available"))
+      await client.updatePresence(presence("available", extraCapabilities()))
     } catch (error) {
       log(`posting starter presence failed: ${messageOf(error)}`)
     }

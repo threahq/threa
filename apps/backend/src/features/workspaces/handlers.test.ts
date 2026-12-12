@@ -12,7 +12,7 @@ import { BotRuntimeInstanceRepository } from "../bot-runtimes"
 function makeStreamService(archivedStreams: unknown[]) {
   return {
     listWithPreviews: async () => [],
-    agentBotIdAttacher: async () => (stream: unknown) => stream,
+    agentAttacher: async () => (stream: unknown) => stream,
     listDmPeers: async () => [],
     resolveDmDisplayNames: async (
       _workspaceId: string,

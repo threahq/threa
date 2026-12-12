@@ -591,6 +591,7 @@ const startableRuntimeSessionSchema = z.object({
   runtimeSessionId: z.string(),
   runtimeKind: z.enum(BOT_RUNTIME_KINDS),
   displayName: z.string().nullable(),
+  model: z.string().nullable(),
 })
 
 const briefedRuntimeSessionSchema = z.object({

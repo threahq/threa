@@ -28,7 +28,11 @@ function bot(id: string, overrides: Partial<CachedBot> = {}): CachedBot {
   }
 }
 
-async function seedPreferences(defaultAgentBotId: string | null, lastAgentBotId: string | null) {
+async function seedPreferences(
+  defaultAgentBotId: string | null,
+  lastAgentBotId: string | null,
+  defaultAgentModel: string | null = null
+) {
   await db.userPreferences.put({
     id: WS,
     workspaceId: WS,
@@ -36,6 +40,7 @@ async function seedPreferences(defaultAgentBotId: string | null, lastAgentBotId:
     theme: "system",
     sendMode: "enter",
     defaultAgentBotId,
+    defaultAgentModel,
     lastAgentBotId,
     _cachedAt: 1,
   })
@@ -48,7 +53,7 @@ async function createDraft(companionMode?: "on" | "off") {
     id = await result.current.createScratchpad(companionMode)
   })
   const draft = await db.draftScratchpads.get(id)
-  return { companionMode: draft?.companionMode, agentBotId: draft?.agentBotId }
+  return { companionMode: draft?.companionMode, agentBotId: draft?.agentBotId, agentModel: draft?.agentModel }
 }
 
 describe("useDraftScratchpads createScratchpad", () => {
@@ -70,6 +75,18 @@ describe("useDraftScratchpads createScratchpad", () => {
     await seedPreferences("bot_default", "bot_last")
 
     expect(await createDraft("on")).toEqual({ companionMode: "off", agentBotId: "bot_default" })
+  })
+
+  it("should start a new scratchpad with the Settings default model when the Settings default bot seeds it", async () => {
+    await seedPreferences("bot_default", "bot_last", "opus")
+
+    expect(await createDraft("on")).toEqual({ companionMode: "off", agentBotId: "bot_default", agentModel: "opus" })
+  })
+
+  it("should start a scratchpad seeded from the last pick with no model", async () => {
+    await seedPreferences("bot_archived", "bot_last", "opus")
+
+    expect(await createDraft("on")).toEqual({ companionMode: "off", agentBotId: "bot_last", agentModel: undefined })
   })
 
   it("should fall through an archived default bot to the last picked bot", async () => {

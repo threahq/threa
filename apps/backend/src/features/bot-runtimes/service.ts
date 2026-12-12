@@ -39,6 +39,7 @@ import {
   streamActiveActorId,
 } from "../../lib/id"
 import { logger } from "../../lib/logger"
+import { agentModelSchema } from "../../lib/schemas"
 import { HttpError, serializeBigInt } from "@threahq/backend-common"
 import {
   BOT_CLAIM_MAX_ATTEMPTS,
@@ -60,9 +61,11 @@ import type { LabelAssignmentService } from "../labels"
 import {
   assertStreamWritable,
   StreamEventRepository,
+  NO_AGENT,
   StreamRepository,
   type CreateScratchpadParams,
   type Stream,
+  type StreamAgent,
   type StreamService,
 } from "../streams"
 import { AgentSessionRepository, failSessionWithLifecycleInTransaction } from "../agents"
@@ -114,8 +117,8 @@ export function isSessionStarter(capabilities: Record<string, unknown> | undefin
 
 const SESSION_STARTER_PRESENCE = { [SUPERVISOR_HELD_CAPABILITY]: true, [SESSION_STARTER_CAPABILITY]: true }
 
-function starterLinkMetadata(starterInstanceId: string) {
-  return { starterInstanceId }
+function starterLinkMetadata(starterInstanceId: string, model: string | null = null) {
+  return { starterInstanceId, ...(model !== null && { model }) }
 }
 
 const DELETED_SOURCE_SESSION_REPAIR_BATCH_SIZE = 100
@@ -280,7 +283,9 @@ function serializeSessionStarter(presence: BotRuntimeInstance): BotSessionStarte
     botId: presence.botId,
     runtimeKind: presence.runtimeKind,
     lastSeenAt: presence.lastSeenAt.toISOString(),
-    modelSuggestions: toSuggestions(presence.capabilities.modelSuggestions),
+    modelSuggestions: toSuggestions(presence.capabilities.modelSuggestions).filter(
+      (suggestion) => agentModelSchema.safeParse(suggestion.value).success
+    ),
   }
 }
 
@@ -324,16 +329,20 @@ async function findStartableAgent(
   return { bot, starter }
 }
 
-async function publishAgentBotChange(
+function agentOf(actor: StreamActiveActor | null): StreamAgent {
+  return actor?.actorType === "bot" ? { agentBotId: actor.actorId, agentModel: actor.model } : NO_AGENT
+}
+
+async function publishAgentChange(
   db: Querier,
-  params: { workspaceId: string; rootStreamId: string; agentBotId: string | null }
+  params: { workspaceId: string; rootStreamId: string; agent: StreamAgent }
 ): Promise<void> {
   const stream = await StreamRepository.findById(db, params.workspaceId, params.rootStreamId)
   if (!stream) throw new Error(`Stream ${params.rootStreamId} vanished while its agent changed`)
   await OutboxRepository.insert(db, "stream:updated", {
     workspaceId: params.workspaceId,
     streamId: stream.id,
-    stream: { ...stream, agentBotId: params.agentBotId },
+    stream: { ...stream, ...params.agent },
   })
 }
 
@@ -358,7 +367,7 @@ export async function clearScratchpadAgentInTransaction(
     affectedBotIds: removed.actorType === "bot" ? [removed.actorId] : [],
   })
   if (removed.actorType === "bot") {
-    await publishAgentBotChange(db, { workspaceId, rootStreamId: root.id, agentBotId: null })
+    await publishAgentChange(db, { workspaceId, rootStreamId: root.id, agent: agentOf(null) })
     await endAgentSessionInTransaction(db, { workspaceId, rootStreamId: root.id, botId: removed.actorId })
   }
 }
@@ -509,51 +518,54 @@ export class BotRuntimeService {
       rootStreamId: string
       actorType: "persona" | "bot"
       actorId: string
+      model?: string | null
       createdBy: string
     }
   ): Promise<StreamActiveActor> {
     await advisoryXactLock(db, "stream_active_actors", params.workspaceId, params.rootStreamId)
     const existing = await StreamActiveActorRepository.findByRootStream(db, params.workspaceId, params.rootStreamId)
+    const previousActorType = existing?.actorType ?? null
+    const previousActorId = existing?.actorId ?? null
+    const identityChanged = previousActorId !== params.actorId || previousActorType !== params.actorType
+    const keptModel = identityChanged ? null : (existing?.model ?? null)
     const upserted = await StreamActiveActorRepository.upsert(db, {
       id: streamActiveActorId(),
       ...params,
+      model: params.model === undefined ? keptModel : params.model,
     })
-    const previousActorType = existing?.actorType ?? null
-    const previousActorId = existing?.actorId ?? null
-    const identityChanged = previousActorId !== upserted.actorId || previousActorType !== upserted.actorType
-    if (!identityChanged) return upserted
 
-    const affectedBotIds: string[] = []
-    if (previousActorType === "bot" && previousActorId) affectedBotIds.push(previousActorId)
-    if (upserted.actorType === "bot" && upserted.actorId !== previousActorId) affectedBotIds.push(upserted.actorId)
+    if (identityChanged) {
+      const affectedBotIds: string[] = []
+      if (previousActorType === "bot" && previousActorId) affectedBotIds.push(previousActorId)
+      if (upserted.actorType === "bot" && upserted.actorId !== previousActorId) affectedBotIds.push(upserted.actorId)
 
-    await OutboxRepository.insert(db, "bot:active_actor_changed", {
-      workspaceId: params.workspaceId,
-      rootStreamId: params.rootStreamId,
-      previousActorType,
-      previousActorId,
-      newActorType: upserted.actorType,
-      newActorId: upserted.actorId,
-      affectedBotIds,
-    })
-    const previousBotId = previousActorType === "bot" ? previousActorId : null
-    const agentBotId = upserted.actorType === "bot" ? upserted.actorId : null
-    if (agentBotId !== previousBotId) {
-      await publishAgentBotChange(db, {
+      await OutboxRepository.insert(db, "bot:active_actor_changed", {
         workspaceId: params.workspaceId,
         rootStreamId: params.rootStreamId,
-        agentBotId,
+        previousActorType,
+        previousActorId,
+        newActorType: upserted.actorType,
+        newActorId: upserted.actorId,
+        affectedBotIds,
       })
+    }
+    const previousAgent = agentOf(existing)
+    const agent = agentOf(upserted)
+    if (agent.agentBotId !== previousAgent.agentBotId || agent.agentModel !== previousAgent.agentModel) {
+      await publishAgentChange(db, { workspaceId: params.workspaceId, rootStreamId: params.rootStreamId, agent })
     }
     return upserted
   }
 
   async createAgentScratchpad(
-    params: Omit<CreateScratchpadParams, "companionMode" | "memoryMode" | "contextBag"> & { agentBotId: string }
+    params: Omit<CreateScratchpadParams, "companionMode" | "memoryMode" | "contextBag"> & {
+      agentBotId: string
+      agentModel: string | null
+    }
   ): Promise<Stream> {
     const { streamService } = this
     if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
-    const { agentBotId, ...create } = params
+    const { agentBotId, agentModel, ...create } = params
     return withTransaction(this.pool, async (client) => {
       const { stream, created } = await streamService.createOrFindScratchpadInTransaction(client, {
         ...create,
@@ -566,6 +578,7 @@ export class BotRuntimeService {
         rootStreamId: stream.id,
         userId: params.createdBy,
         botId: agentBotId,
+        model: agentModel,
       })
       return stream
     })
@@ -576,6 +589,7 @@ export class BotRuntimeService {
     rootStreamId: string
     userId: string
     botId: string | null
+    model: string | null
   }): Promise<Stream> {
     const { botId } = params
     return withTransaction(this.pool, async (client) => {
@@ -586,13 +600,13 @@ export class BotRuntimeService {
         root,
         actingUserId: params.userId,
       })
-      return { ...root, agentBotId: null }
+      return { ...root, ...agentOf(null) }
     })
   }
 
   private async setScratchpadAgentInTransaction(
     client: Querier,
-    params: { workspaceId: string; rootStreamId: string; userId: string; botId: string }
+    params: { workspaceId: string; rootStreamId: string; userId: string; botId: string; model: string | null }
   ): Promise<Stream> {
     const { streamService } = this
     if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
@@ -619,18 +633,19 @@ export class BotRuntimeService {
     const changed = Object.keys(changes).length > 0
     const updated = changed ? await StreamRepository.update(client, workspaceId, root.id, changes) : root
     if (!updated) throw new Error(`Scratchpad ${root.id} vanished while locked`)
-    await this.setActiveActorInTransaction(client, {
+    const actor = await this.setActiveActorInTransaction(client, {
       workspaceId,
       rootStreamId: root.id,
       actorType: "bot",
       actorId: bot.id,
+      model: params.model,
       createdBy: userId,
     })
     await streamService.addBotToStreamOn(client, root.id, bot.id, workspaceId, userId, userId)
-    if (changed && !picked) {
+    if (changed && !picked && actor.model === previous?.model) {
       await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: updated.id, stream: updated })
     }
-    return { ...updated, agentBotId: bot.id }
+    return { ...updated, ...agentOf(actor) }
   }
 
   async findActivePiRemoteSession(params: {
@@ -1156,12 +1171,16 @@ export class BotRuntimeService {
     workspaceId: string
     botId: string
     starterInstanceId: string
-  }): Promise<Array<{ link: BotRuntimeSessionLink; rootDisplayName: string | null }>> {
-    return BotRuntimeSessionLinkRepository.listUnstartedRootLinks(this.pool, {
+  }): Promise<Array<{ link: BotRuntimeSessionLink; rootDisplayName: string | null; model: string | null }>> {
+    const links = await BotRuntimeSessionLinkRepository.listUnstartedRootLinks(this.pool, {
       workspaceId: params.workspaceId,
       botId: params.botId,
       metadata: starterLinkMetadata(params.starterInstanceId),
     })
+    return links.map((entry) => ({
+      ...entry,
+      model: typeof entry.link.metadata.model === "string" ? entry.link.metadata.model : null,
+    }))
   }
 
   async endUnstartedSession(params: {
@@ -1674,7 +1693,7 @@ export class BotRuntimeService {
       rootStreamId,
       activeStreamId: rootStreamId,
       linkedBy: agent.bot.ownerUserId,
-      metadata: starterLinkMetadata(agent.starter.instanceId),
+      metadata: starterLinkMetadata(agent.starter.instanceId, actorUnderLock.model),
     })
     if (link) {
       logger.info(

@@ -10,6 +10,7 @@ import {
   type RawConfig,
   type RemoteSessionConfig,
 } from "@threahq/remote-session"
+import type { ModelOption, ModelSelection } from "./t3-client"
 
 export const DEFAULT_T3_URL = "http://127.0.0.1:3773"
 
@@ -81,6 +82,20 @@ export interface SessionRecord {
   rootStreamId: string
   /** When the waker started the session's unit, so a restarted waker still knows how long it has been coming up. */
   startedAt: string
+  /** The model picked for the scratchpad, as the waker resolved it; absent when none was picked. */
+  model?: ModelSelection
+}
+
+function isModelOption(option: unknown): option is ModelOption {
+  const { id, value } = (option ?? {}) as { id?: unknown; value?: unknown }
+  return typeof id === "string" && (typeof value === "string" || typeof value === "boolean")
+}
+
+export function modelSelectionOf(value: unknown): ModelSelection | undefined {
+  const { instanceId, model, options } = (value ?? {}) as { instanceId?: unknown; model?: unknown; options?: unknown }
+  if (typeof instanceId !== "string" || typeof model !== "string") return undefined
+  const kept = Array.isArray(options) ? options.filter(isModelOption) : []
+  return { instanceId, model, ...(kept.length > 0 ? { options: kept } : {}) }
 }
 
 export const SESSION_RECORD_FILE = "session.json"
@@ -111,18 +126,20 @@ export function readSessionRecord(install: T3Install, runtimeSessionId: string):
   if (!raw) return undefined
   const rootStreamId = str(raw.rootStreamId)
   const startedAt = str(raw.startedAt)
+  const model = raw.model === undefined ? undefined : modelSelectionOf(raw.model)
   if (
     !isId(raw.instanceId) ||
     raw.runtimeSessionId !== runtimeSessionId ||
     !rootStreamId ||
     !startedAt ||
-    Number.isNaN(Date.parse(startedAt))
+    Number.isNaN(Date.parse(startedAt)) ||
+    (raw.model !== undefined && !model)
   ) {
     throw new Error(
-      `Could not read ${path}: expected instanceId, runtimeSessionId ${runtimeSessionId}, rootStreamId and startedAt`
+      `Could not read ${path}: expected instanceId, runtimeSessionId ${runtimeSessionId}, rootStreamId, startedAt and an optional model`
     )
   }
-  return { instanceId: raw.instanceId, runtimeSessionId, rootStreamId, startedAt }
+  return { instanceId: raw.instanceId, runtimeSessionId, rootStreamId, startedAt, ...(model ? { model } : {}) }
 }
 
 export interface T3Settings {
@@ -145,6 +162,8 @@ export interface T3RemoteConfig extends RemoteSessionConfig {
    * resumes that link, its unit is never enabled, and the server ending the link removes the session for good.
    */
   startedSession?: true
+  /** The started session's picked model: used while its own state has none, ahead of the machine's last-used one. */
+  startedModel?: ModelSelection
 }
 
 export interface T3RawConfig extends RawConfig {
@@ -257,6 +276,7 @@ function loadStartedSessionConfig(
       delegations: false,
       e2e: false,
       startedSession: true,
+      ...(record.model ? { startedModel: record.model } : {}),
     },
   }
 }

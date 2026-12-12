@@ -1,23 +1,21 @@
 import { useEffect, useMemo, useState } from "react"
-import { SUPERVISOR_HELD_PRESENCE_TTL_MS } from "@threahq/types"
+import { SUPERVISOR_HELD_PRESENCE_TTL_MS, type BotSessionStarter, type CommandArgumentSuggestion } from "@threahq/types"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
 const NO_STARTERS: never[] = []
+const NO_SUGGESTIONS: CommandArgumentSuggestion[] = []
 
-export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet<string> {
+function useFreshSessionStarters(workspaceId: string | undefined): BotSessionStarter[] {
   const starters = useWorkspaceMetadata(workspaceId)?.sessionStarters ?? NO_STARTERS
   const [lastExpiry, setLastExpiry] = useState(0)
 
-  const { botIds, nextExpiry } = useMemo(() => {
+  const { fresh, nextExpiry } = useMemo(() => {
     const now = Math.max(Date.now(), lastExpiry)
     const expiries = starters
-      .map((starter) => ({
-        botId: starter.botId,
-        expiresAt: Date.parse(starter.lastSeenAt) + SUPERVISOR_HELD_PRESENCE_TTL_MS,
-      }))
+      .map((starter) => ({ starter, expiresAt: Date.parse(starter.lastSeenAt) + SUPERVISOR_HELD_PRESENCE_TTL_MS }))
       .filter(({ expiresAt }) => expiresAt > now)
     return {
-      botIds: new Set(expiries.map(({ botId }) => botId)),
+      fresh: expiries.map(({ starter }) => starter),
       nextExpiry: expiries.length > 0 ? Math.min(...expiries.map(({ expiresAt }) => expiresAt)) : null,
     }
   }, [starters, lastExpiry])
@@ -28,5 +26,21 @@ export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet
     return () => clearTimeout(timer)
   }, [nextExpiry])
 
-  return botIds
+  return fresh
+}
+
+export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet<string> {
+  const fresh = useFreshSessionStarters(workspaceId)
+  return useMemo(() => new Set(fresh.map(({ botId }) => botId)), [fresh])
+}
+
+export function useBotModelSuggestions(
+  workspaceId: string | undefined,
+  botId: string | null | undefined
+): CommandArgumentSuggestion[] {
+  const fresh = useFreshSessionStarters(workspaceId)
+  return useMemo(
+    () => (botId ? fresh.find((starter) => starter.botId === botId)?.modelSuggestions : undefined) ?? NO_SUGGESTIONS,
+    [fresh, botId]
+  )
 }

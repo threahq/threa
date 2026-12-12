@@ -16,8 +16,11 @@ import {
   type T3Install,
   type T3RemoteConfig,
 } from "./config"
+import { readLastUsedModel, t3ClientFor } from "./connector"
 import { Hibernation, hibernationDir, systemctlUser, type HibernationRecord, type Systemctl } from "./hibernation"
 import { T3CODE_RUNTIME } from "./run-bridge"
+import { pickedModel, suggestionsFrom } from "./session-control"
+import type { ModelSelection, ProviderInfo } from "./t3-client"
 
 export interface WakerOptions {
   hibernating: () => HibernationRecord[]
@@ -87,10 +90,16 @@ export interface T3WakerDeps {
   /** The main connector's instance id; the starter's own is derived from it, since presence is keyed by instance. */
   connectorInstanceId: string
   client: SessionStarterClient & Pick<ThreaClient, "getStreamArchivedAt">
+  /** The models T3 Code offers now. */
+  providers: () => Promise<ProviderInfo[]>
   hibernationDir: string
   systemctl: Systemctl
   log: (message: string) => void
   clock?: StarterClock
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /** The waker's decisions without its socket: wake hibernating units, start the sessions Threa links for this machine. */
@@ -98,22 +107,47 @@ export function createT3Waker(deps: T3WakerDeps) {
   const { install, systemctl, log } = deps
   const hibernation = new Hibernation(deps.hibernationDir, systemctl, log)
   const unitOf = (session: StartableSession) => sessionUnitName(session.runtimeSessionId)
+  let models: ProviderInfo[] | undefined
+  let modelsFailing = false
+  const refreshModels = async (): Promise<void> => {
+    try {
+      models = await deps.providers()
+      modelsFailing = false
+    } catch (error) {
+      models = undefined
+      if (!modelsFailing) log(`reading the T3 Code models failed: ${messageOf(error)}; advertising none`)
+      modelsFailing = true
+    }
+  }
+  const resolvePick = async (pick: string): Promise<ModelSelection> => {
+    try {
+      models = await deps.providers()
+    } catch (error) {
+      throw new Error(`Could not read the T3 Code models to start on ${pick}: ${messageOf(error)}`)
+    }
+    const picked = pickedModel(models, pick, readLastUsedModel(install.lastModelPath, log))
+    if (!("selection" in picked)) throw new Error(`T3 Code cannot start on the picked model: ${picked.message}`)
+    return picked.selection
+  }
   const starter = createSessionStarter({
     client: deps.client,
     instanceId: `${deps.connectorInstanceId}-starter`,
     runtimeKind: T3CODE_RUNTIME.kind,
     log,
     ...(deps.clock ? { clock: deps.clock } : {}),
+    capabilities: () => (models?.length ? { modelSuggestions: suggestionsFrom(models) } : {}),
     startedAt: (session) => {
       const record = readSessionRecord(install, session.runtimeSessionId)
       return record ? Date.parse(record.startedAt) : undefined
     },
-    start: (session, startedAt) => {
+    start: async (session, startedAt) => {
+      const model = session.model ? await resolvePick(session.model) : undefined
       writeSessionRecord(install, {
         instanceId: session.instanceId,
         runtimeSessionId: session.runtimeSessionId,
         rootStreamId: session.rootStreamId,
         startedAt: new Date(startedAt).toISOString(),
+        ...(model ? { model } : {}),
       })
       systemctl(["start", unitOf(session)])
     },
@@ -142,20 +176,23 @@ export function createT3Waker(deps: T3WakerDeps) {
     listStartable: () => starter.check(),
     log,
   })
-  return { waker, starter, hibernation }
+  return { waker, starter, hibernation, refreshModels }
 }
 
 const WAKE_RECONNECT_MS = 60_000
 const WAKE_SWEEP_MS = 10 * 60_000
+const MODEL_REFRESH_MS = 10 * 60_000
 
 /** `threa-t3code wake`: the one resident process while connectors hibernate, starting each again when it is wanted, and starting the sessions Threa asks this machine for. */
 export function createWakeService(config: T3RemoteConfig, deps: { log: (message: string) => void }) {
   const { log } = deps
   const dir = hibernationDir()
-  const { waker, starter, hibernation } = createT3Waker({
+  const t3 = t3ClientFor(config, { log }).client
+  const { waker, starter, hibernation, refreshModels } = createT3Waker({
     install: config.install,
     connectorInstanceId: config.instanceId,
     client: new ThreaClient(config),
+    providers: async () => (await t3.call("orchestrator_capabilities", {})).providers,
     hibernationDir: dir,
     systemctl: systemctlUser,
     log,
@@ -180,7 +217,9 @@ export function createWakeService(config: T3RemoteConfig, deps: { log: (message:
       timers = [
         setInterval(() => void transport.connect(), WAKE_RECONNECT_MS),
         setInterval(() => void waker.sweep(), WAKE_SWEEP_MS),
+        setInterval(() => void refreshModels(), MODEL_REFRESH_MS),
       ]
+      void refreshModels()
       void transport.connect()
       void starter.start()
     },

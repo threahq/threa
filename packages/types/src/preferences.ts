@@ -329,6 +329,7 @@ export interface UserPreferences {
   workSchedule: WorkSchedule | null
   defaultCompanionPersonaId: string | null
   defaultAgentBotId: string | null
+  defaultAgentModel: string | null
   lastAgentBotId: string | null
   subagentModels: string[]
   statusPresets: StatusPreset[]
@@ -394,6 +395,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   workSchedule: null,
   defaultCompanionPersonaId: null,
   defaultAgentBotId: null,
+  defaultAgentModel: null,
   lastAgentBotId: null,
   subagentModels: [],
   statusPresets: [],
@@ -457,6 +459,7 @@ export interface UpdateUserPreferencesInput {
   workSchedule?: WorkSchedule | null
   defaultCompanionPersonaId?: string | null
   defaultAgentBotId?: string | null
+  defaultAgentModel?: string | null
   lastAgentBotId?: string | null
   subagentModels?: string[]
   statusPresets?: StatusPreset[]

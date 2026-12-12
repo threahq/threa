@@ -303,6 +303,7 @@ export {
   MessageReferenceErrorCodes,
   MessageErrorCodes,
   ScratchpadAgentErrorCodes,
+  AGENT_MODEL_MAX_LENGTH,
   INTERNAL_API_KEY_HEADER,
   ENCLAVE_CALLBACK_TOKEN_HEADER,
   THREA_CALLBACK_TOKEN_HEADER,

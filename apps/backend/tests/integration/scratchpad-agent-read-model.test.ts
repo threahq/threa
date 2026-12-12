@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import {
+  AGENT_MODEL_MAX_LENGTH,
   BotTraits,
   WORKSPACE_PERMISSION_SCOPES,
   type BotSessionStarter,
@@ -137,6 +138,227 @@ describe("a scratchpad agent's read model", () => {
     })
   })
 
+  test("should carry the picked model with its agent on every read and emit it once per change", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const next = await agentBot(owner, workspaceId)
+    const base = `/api/workspaces/${workspaceId}/streams`
+    const agentOf = (stream: Stream | undefined) => ({ bot: stream?.agentBotId, model: stream?.agentModel })
+    const modelReads = async (root: string) => ({
+      detail: agentOf((await owner.get<{ stream: Stream }>(`${base}/${root}`)).data.stream),
+      bootstrap: agentOf((await getBootstrap(owner, workspaceId, root)).stream as unknown as Stream),
+      workspace: agentOf(
+        (await getWorkspaceBootstrap(owner, workspaceId)).streams.find(
+          (stream) => stream.id === root
+        ) as unknown as Stream
+      ),
+    })
+
+    const created = await owner.post<{ stream: Stream }>(base, {
+      type: "scratchpad",
+      displayName: "Pick a model",
+      agentBotId: bot,
+      agentModel: "opus",
+    })
+    const root = created.data.stream.id
+    const afterCreate = await modelReads(root)
+    const changed = await owner.put<{ stream: Stream }>(`${base}/${root}/agent`, { botId: bot, model: "sonnet" })
+    const afterChange = await modelReads(root)
+    const repeated = await owner.put<{ stream: Stream }>(`${base}/${root}/agent`, { botId: bot, model: "sonnet" })
+    const switched = await owner.put<{ stream: Stream }>(`${base}/${root}/agent`, { botId: next })
+    const afterSwitch = await modelReads(root)
+    await owner.put(`${base}/${root}/agent`, { botId: next, model: "haiku" })
+    const cleared = await owner.put<{ stream: Stream }>(`${base}/${root}/agent`, { botId: null })
+    const afterClear = await modelReads(root)
+    const { rows: events } = await pool.query<{ bot: string | null; model: string | null }>(
+      `SELECT payload->'stream'->>'agentBotId' AS bot, payload->'stream'->>'agentModel' AS model FROM outbox
+       WHERE event_type = 'stream:updated' AND payload->>'streamId' = $1 AND payload->'stream' ? 'agentModel'
+       ORDER BY id`,
+      [root]
+    )
+
+    const everywhere = (bot: string | null, model: string | null) => ({
+      detail: { bot, model },
+      bootstrap: { bot, model },
+      workspace: { bot, model },
+    })
+    expect({
+      answers: [created, changed, repeated, switched, cleared].map((answer) => agentOf(answer.data.stream)),
+      afterCreate,
+      afterChange,
+      afterSwitch,
+      afterClear,
+      events,
+    }).toEqual({
+      answers: [
+        { bot, model: "opus" },
+        { bot, model: "sonnet" },
+        { bot, model: "sonnet" },
+        { bot: next, model: null },
+        { bot: null, model: null },
+      ],
+      afterCreate: everywhere(bot, "opus"),
+      afterChange: everywhere(bot, "sonnet"),
+      afterSwitch: everywhere(next, null),
+      afterClear: everywhere(null, null),
+      events: [
+        { bot, model: "opus" },
+        { bot, model: "sonnet" },
+        { bot: next, model: null },
+        { bot: next, model: "haiku" },
+        { bot: null, model: null },
+      ],
+    })
+  })
+
+  test("should treat an assignment without a model as no pick, keep the pick on a create retry and clear it with the companion", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const base = `/api/workspaces/${workspaceId}/streams`
+    const draftId = `draft_${crypto.randomUUID().replaceAll("-", "")}`
+    const create = (body: Record<string, string>) =>
+      owner.post<{ stream: Stream }>(base, { type: "scratchpad", displayName: "Retry me", agentBotId: bot, ...body })
+    const agentOf = (stream: Stream) => ({ bot: stream.agentBotId, model: stream.agentModel })
+
+    const withoutModel = await create({})
+    const created = await create({ draftId, agentModel: "opus" })
+    const retried = await create({ draftId, agentModel: "sonnet" })
+    const root = created.data.stream.id
+    const sameBot = await owner.put<{ stream: Stream }>(`${base}/${root}/agent`, { botId: bot })
+    await owner.put(`${base}/${root}/agent`, { botId: bot, model: "haiku" })
+    const companionOn = await owner.patch<{ stream: Stream }>(`${base}/${root}/companion`, { companionMode: "on" })
+    const detail = await owner.get<{ stream: Stream }>(`${base}/${root}`)
+    const { rows: events } = await pool.query<{ bot: string | null; model: string | null }>(
+      `SELECT payload->'stream'->>'agentBotId' AS bot, payload->'stream'->>'agentModel' AS model FROM outbox
+       WHERE event_type = 'stream:updated' AND payload->>'streamId' = $1 AND payload->'stream' ? 'agentModel'
+       ORDER BY id`,
+      [root]
+    )
+
+    expect({
+      withoutModel: agentOf(withoutModel.data.stream),
+      created: agentOf(created.data.stream),
+      retried: [retried.data.stream.id, agentOf(retried.data.stream)],
+      sameBot: agentOf(sameBot.data.stream),
+      companionOn: agentOf(companionOn.data.stream),
+      detail: agentOf(detail.data.stream),
+      events,
+    }).toEqual({
+      withoutModel: { bot, model: null },
+      created: { bot, model: "opus" },
+      retried: [root, { bot, model: "opus" }],
+      sameBot: { bot, model: null },
+      companionOn: { bot: null, model: null },
+      detail: { bot: null, model: null },
+      events: [
+        { bot, model: "opus" },
+        { bot, model: null },
+        { bot, model: "haiku" },
+        { bot: null, model: null },
+      ],
+    })
+  })
+
+  test("should refuse a model that is not one printable token of at most the maximum length", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const base = `/api/workspaces/${workspaceId}/streams`
+    const status = async (agentModel: unknown) =>
+      (await owner.post(base, { type: "scratchpad", displayName: "Model check", agentBotId: bot, agentModel })).status
+
+    expect({
+      empty: await status(""),
+      blank: await status("   "),
+      newline: await status("opus\n--dangerously-skip-permissions"),
+      control: await status("opus\u0007"),
+      tooLong: await status("m".repeat(AGENT_MODEL_MAX_LENGTH + 1)),
+      notString: await status(42),
+      longest: await status("m".repeat(AGENT_MODEL_MAX_LENGTH)),
+      t3: await status("claudeAgent::claude-opus-5-5"),
+      claudeAlias: await status("sonnet[1m]"),
+      pi: await status("openrouter/some-org/some-model:free"),
+      onChannel: (await owner.post(base, { type: "channel", slug: `ch-${runId}`, agentBotId: bot, agentModel: "opus" }))
+        .status,
+    }).toEqual({
+      empty: 400,
+      blank: 400,
+      newline: 400,
+      control: 400,
+      tooLong: 400,
+      notString: 400,
+      longest: 201,
+      t3: 201,
+      claudeAlias: 201,
+      pi: 201,
+      onChannel: 400,
+    })
+  })
+
+  test("should refuse a model without a bot on create, on set agent and as a preference", async () => {
+    const { owner, workspaceId } = await newOwner()
+    const base = `/api/workspaces/${workspaceId}/streams`
+    const pad = await owner.post<{ stream: Stream }>(base, { type: "scratchpad", displayName: "No agent" })
+    const outcome = (answer: { status: number; data: { code?: string } }) => ({
+      status: answer.status,
+      code: answer.data.code,
+    })
+
+    expect({
+      create: outcome(
+        await owner.post<{ code?: string }>(base, { type: "scratchpad", displayName: "x", agentModel: "opus" })
+      ),
+      setAgent: outcome(
+        await owner.put<{ code?: string }>(`${base}/${pad.data.stream.id}/agent`, { botId: null, model: "opus" })
+      ),
+      preference: outcome(
+        await owner.patch<{ code?: string }>(`/api/workspaces/${workspaceId}/preferences`, {
+          defaultAgentModel: "opus",
+        })
+      ),
+      clearingBotWithModel: outcome(
+        await owner.patch<{ code?: string }>(`/api/workspaces/${workspaceId}/preferences`, {
+          defaultAgentBotId: null,
+          defaultAgentModel: "opus",
+        })
+      ),
+    }).toEqual({
+      create: { status: 400, code: "VALIDATION_ERROR" },
+      setAgent: { status: 400, code: "VALIDATION_ERROR" },
+      preference: { status: 400, code: "AGENT_MODEL_WITHOUT_BOT" },
+      clearingBotWithModel: { status: 400, code: "AGENT_MODEL_WITHOUT_BOT" },
+    })
+  })
+
+  test("should keep the default model with the default bot and clear it whenever the bot is written without one", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const next = await agentBot(owner, workspaceId)
+    const path = `/api/workspaces/${workspaceId}/preferences`
+    const write = async (body: Record<string, string | null>) => {
+      const { preferences } = (await owner.patch<{ preferences: UserPreferences }>(path, body)).data
+      return [preferences.defaultAgentBotId, preferences.defaultAgentModel]
+    }
+
+    const both = await write({ defaultAgentBotId: bot, defaultAgentModel: "opus" })
+    const bootstrapped = (
+      (await getWorkspaceBootstrap(owner, workspaceId)) as unknown as { userPreferences: UserPreferences }
+    ).userPreferences.defaultAgentModel
+    const modelOnly = await write({ defaultAgentModel: "sonnet" })
+    const unrelated = [await write({ lastAgentBotId: next }), await write({ theme: "dark" })]
+    const otherBot = await write({ defaultAgentBotId: next })
+    const modelAgain = await write({ defaultAgentModel: "haiku" })
+    const noBot = await write({ defaultAgentBotId: null })
+
+    expect({ both, bootstrapped, modelOnly, unrelated, otherBot, modelAgain, noBot }).toEqual({
+      both: [bot, "opus"],
+      bootstrapped: "opus",
+      modelOnly: [bot, "sonnet"],
+      unrelated: [
+        [bot, "sonnet"],
+        [bot, "sonnet"],
+      ],
+      otherBot: [next, null],
+      modelAgain: [next, "haiku"],
+      noBot: [null, null],
+    })
+  })
+
   test("should emit one stream update carrying the agent and the companion turned off when a bot replaces the companion", async () => {
     const { owner, workspaceId, bot } = await newOwner()
     const base = `/api/workspaces/${workspaceId}/streams`
@@ -200,7 +422,7 @@ describe("a scratchpad agent's read model", () => {
     })
   })
 
-  test("should list a fresh starter to its owner only, with its model suggestions, until it goes offline", async () => {
+  test("should list a fresh starter to its owner only, with the model suggestions that can be picked, until it goes offline", async () => {
     const { owner, workspaceId, bot } = await newOwner()
     const member = await person("member")
     await joinWorkspace(member, workspaceId)
@@ -211,7 +433,9 @@ describe("a scratchpad agent's read model", () => {
         .sessionStarters
 
     const before = await starters(owner)
-    await postStarter(owner, workspaceId, key, { capabilities: { ...STARTER_CAPABILITIES, modelSuggestions } })
+    await postStarter(owner, workspaceId, key, {
+      capabilities: { ...STARTER_CAPABILITIES, modelSuggestions: [...modelSuggestions, { value: "two words" }] },
+    })
     const online = await starters(owner)
     const memberView = await starters(member)
     await postStarter(owner, workspaceId, key, { status: "offline" })

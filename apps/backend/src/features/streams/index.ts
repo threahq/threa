@@ -67,10 +67,11 @@ export { NOTIFICATION_CONFIG, isAllowedLevel } from "./notification-config"
 export { resolveNotificationLevelsForStream } from "./notification-resolver"
 export type { ResolvedNotification } from "./notification-resolver"
 
-export { StreamRepository } from "./repository"
+export { NO_AGENT, StreamRepository } from "./repository"
 export { StreamDirectoryStatsRepository, DIRECTORY_ACTIVITY_DAYS } from "./directory-stats-repository"
 export type {
   Stream,
+  StreamAgent,
   InsertStreamParams,
   UpdateStreamParams,
   StreamWithPreview,

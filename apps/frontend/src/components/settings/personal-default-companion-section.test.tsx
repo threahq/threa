@@ -12,7 +12,13 @@ import { SettingsProvider } from "@/contexts/settings-context"
 import * as rosterHooks from "@/hooks/use-companion-roster"
 import * as defaultCompanionHooks from "@/hooks/use-default-companion-persona"
 import * as emojiHooks from "@/hooks/use-workspace-emoji"
-import { botsTable, clearWorkspaceActorTables, seedWorkspaceUser, type CachedBot } from "@/test/workspace-rows"
+import {
+  botsTable,
+  clearWorkspaceActorTables,
+  seedWorkspaceUser,
+  workspaceMetadataTable,
+  type CachedBot,
+} from "@/test/workspace-rows"
 import { PersonalDefaultCompanionSection } from "./ai-settings"
 import { settingDef } from "./settings-registry"
 import { settingReset } from "./setting-defaults"
@@ -60,9 +66,13 @@ const COACH = persona({ id: "persona_coach", slug: "coach", name: "Coach", avata
 const updatePreference = vi.fn().mockResolvedValue(undefined)
 const updatePreferences = vi.fn().mockResolvedValue(undefined)
 
-function mockPreferences(defaultCompanionPersonaId: string | null, defaultAgentBotId: string | null = null) {
+function mockPreferences(
+  defaultCompanionPersonaId: string | null,
+  defaultAgentBotId: string | null = null,
+  defaultAgentModel: string | null = null
+) {
   const value = {
-    preferences: { userId: ME, defaultCompanionPersonaId, defaultAgentBotId },
+    preferences: { userId: ME, defaultCompanionPersonaId, defaultAgentBotId, defaultAgentModel },
     updatePreference,
     updatePreferences,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>
@@ -136,7 +146,16 @@ describe("PersonalDefaultCompanionSection", () => {
 
     expect({ single: updatePreference.mock.calls, both: updatePreferences.mock.calls }).toEqual({
       single: [],
-      both: [[{ defaultCompanionPersonaId: "persona_coach", defaultAgentBotId: null, lastAgentBotId: null }]],
+      both: [
+        [
+          {
+            defaultCompanionPersonaId: "persona_coach",
+            defaultAgentBotId: null,
+            defaultAgentModel: null,
+            lastAgentBotId: null,
+          },
+        ],
+      ],
     })
   })
 
@@ -149,19 +168,99 @@ describe("PersonalDefaultCompanionSection", () => {
     await user.click(await screen.findByRole("option", { name: /Workspace default/i }))
 
     expect(updatePreferences.mock.calls).toEqual([
-      [{ defaultCompanionPersonaId: null, defaultAgentBotId: null, lastAgentBotId: null }],
+      [{ defaultCompanionPersonaId: null, defaultAgentBotId: null, defaultAgentModel: null, lastAgentBotId: null }],
     ])
   })
 
-  it("should reset the default persona, default bot and last bot together", () => {
+  it("should reset the default persona, default bot, default model and last bot together", () => {
     expect(
       settingReset("default-companion", {
         ...DEFAULT_USER_PREFERENCES,
         defaultCompanionPersonaId: "persona_coach",
         defaultAgentBotId: "bot_mine",
+        defaultAgentModel: "opus",
         lastAgentBotId: "bot_mine",
       })
-    ).toEqual({ defaultCompanionPersonaId: null, defaultAgentBotId: null, lastAgentBotId: null })
+    ).toEqual({
+      defaultCompanionPersonaId: null,
+      defaultAgentBotId: null,
+      defaultAgentModel: null,
+      lastAgentBotId: null,
+    })
+  })
+
+  describe("default model", () => {
+    async function advertise(modelSuggestions: { value: string; label?: string }[]) {
+      await workspaceMetadataTable().put({
+        id: WS,
+        workspaceId: WS,
+        emojis: [],
+        emojiWeights: {},
+        commands: [],
+        sessionStarters: [
+          {
+            botId: "bot_mine",
+            runtimeKind: "claude-code-channel" as const,
+            lastSeenAt: new Date().toISOString(),
+            modelSuggestions,
+          },
+        ],
+        _cachedAt: 1,
+      })
+    }
+    const modelRow = () => screen.queryByRole("combobox", { name: "Model" })
+
+    it("should write only the default model when a model is picked for the default bot", async () => {
+      await advertise([{ value: "opus", label: "Opus" }])
+      mockPreferences("persona_coach", "bot_mine")
+      const user = userEvent.setup()
+      renderSection()
+
+      await user.click(await screen.findByRole("combobox", { name: "Model" }))
+      await user.click(await screen.findByRole("option", { name: "Opus" }))
+
+      expect({ single: updatePreference.mock.calls, both: updatePreferences.mock.calls }).toEqual({
+        single: [["defaultAgentModel", "opus"]],
+        both: [],
+      })
+    })
+
+    it("should show the stored default model as the current value", async () => {
+      await advertise([{ value: "opus", label: "Opus" }])
+      mockPreferences("persona_coach", "bot_mine", "opus")
+      renderSection()
+
+      expect(await screen.findByRole("combobox", { name: "Model" })).toHaveTextContent("Opus")
+    })
+
+    it("should show a stored default model the list no longer has without offering it", async () => {
+      await advertise([{ value: "opus", label: "Opus" }])
+      mockPreferences("persona_coach", "bot_mine", "retired-model")
+      const user = userEvent.setup()
+      renderSection()
+
+      const select = await screen.findByRole("combobox", { name: "Model" })
+      expect(select).toHaveTextContent("retired-model")
+      await user.click(select)
+
+      expect(
+        within(await screen.findByRole("listbox"))
+          .getAllByRole("option")
+          .map((option) => option.textContent)
+      ).toEqual(["Automatic", "Opus"])
+    })
+
+    it.each([
+      ["the default bot's starter advertises no list", [], "bot_mine"],
+      ["the default is a persona", [{ value: "opus" }], null],
+    ])("should show no model select when %s", async (_case, suggestions, defaultBot) => {
+      await advertise(suggestions)
+      mockPreferences("persona_coach", defaultBot)
+      renderSection()
+
+      await waitFor(() => expect(row()).toBeEnabled())
+      expect(modelRow()).not.toBeInTheDocument()
+    })
   })
 
   it("degrades an archived (off-roster) override to the workspace-default option", () => {
@@ -190,8 +289,8 @@ describe("PersonalDefaultCompanionSection", () => {
         "Coach",
         expect.stringMatching(PI_BOX_NOT_CONNECTED),
       ],
-      single: [["defaultAgentBotId", "bot_mine"]],
-      both: [],
+      single: [],
+      both: [[{ defaultAgentBotId: "bot_mine", defaultAgentModel: null }]],
     })
   })
 

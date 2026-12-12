@@ -251,10 +251,10 @@ export function createWorkspaceHandlers({
         return res.status(404).json({ error: "Workspace not found" })
       }
 
-      const [resolvedStreams, resolvedArchivedStreams, withAgentBotId] = await Promise.all([
+      const [resolvedStreams, resolvedArchivedStreams, withAgent] = await Promise.all([
         streamService.resolveDmDisplayNames(workspaceId, streams, users, userId),
         streamService.resolveDmDisplayNames(workspaceId, archivedStreams, users, userId),
-        streamService.agentBotIdAttacher(
+        streamService.agentAttacher(
           workspaceId,
           [...streams, ...archivedStreams].map((s) => s.id)
         ),
@@ -358,8 +358,8 @@ export function createWorkspaceHandlers({
       sendBootstrapJson(res, "workspace", startedAt, {
         workspace: withRegion(workspace),
         users,
-        streams: resolvedStreams.map(withAgentBotId),
-        archivedStreams: resolvedArchivedStreams.map(withAgentBotId),
+        streams: resolvedStreams.map(withAgent),
+        archivedStreams: resolvedArchivedStreams.map(withAgent),
         streamMemberships,
         streamReadState,
         readMessageIds,

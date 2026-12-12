@@ -86,7 +86,12 @@ function traceOf(content: string): { headline: string; sections: unknown[] } {
 describe("the last-used model across connectors", () => {
   const MACHINE_MODEL = { instanceId: "claudeAgent", model: "claude-sonnet-5-5" }
 
-  function connectorRunner(options: { startedSession: boolean; ownModel?: typeof MODEL; machineModel?: typeof MODEL }) {
+  function connectorRunner(options: {
+    startedSession: boolean
+    ownModel?: typeof MODEL
+    machineModel?: typeof MODEL
+    pickedModel?: typeof MODEL
+  }) {
     const dir = mkdtempSync(join(tmpdir(), "t3-last-model-"))
     const lastModelPath = join(dir, "last-model.json")
     const threadsPath = join(dir, "threads.json")
@@ -104,7 +109,8 @@ describe("the last-used model across connectors", () => {
         createFileThreadStore(threadsPath),
         lastModelPath,
         options.startedSession,
-        () => {}
+        () => {},
+        options.pickedModel
       ),
       sleep: () => idle(),
     })
@@ -138,6 +144,35 @@ describe("the last-used model across connectors", () => {
       launched: [{ scratch: true, modelSelection: MODEL }],
       machine: { model: MACHINE_MODEL },
     })
+  })
+
+  test("should launch a started session's first thread on its picked model ahead of the machine's, and record it as the machine's", async () => {
+    const { t3, session, runner, lastModelPath } = connectorRunner({
+      startedSession: true,
+      machineModel: MACHINE_MODEL,
+      pickedModel: MODEL,
+    })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect({ launched: launchedModels(t3), machine: readJsonFile(lastModelPath) }).toEqual({
+      launched: [{ scratch: true, modelSelection: MODEL }],
+      machine: { model: MODEL },
+    })
+  })
+
+  test("should keep a started session's own model over its pick", async () => {
+    const { t3, session, runner } = connectorRunner({
+      startedSession: true,
+      ownModel: MACHINE_MODEL,
+      pickedModel: MODEL,
+    })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(launchedModels(t3)).toEqual([{ scratch: true, modelSelection: MACHINE_MODEL }])
   })
 
   test("should record a /model pick in any connector as the machine's last-used model", () => {

@@ -123,7 +123,15 @@ export interface Stream {
   e2eOwnerKeyId?: string | null
   e2eActors?: E2eActor[]
   agentBotId?: string | null
+  agentModel?: string | null
 }
+
+export interface StreamAgent {
+  agentBotId: string | null
+  agentModel: string | null
+}
+
+export const NO_AGENT: StreamAgent = { agentBotId: null, agentModel: null }
 
 export interface InsertStreamParams {
   id: string
@@ -390,13 +398,13 @@ export const StreamRepository = {
     return result.rows.map(mapRowToStream)
   },
 
-  async findAgentBotIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<Map<string, string>> {
+  async findAgents(db: Querier, workspaceId: string, ids: readonly string[]): Promise<Map<string, StreamAgent>> {
     if (ids.length === 0) return new Map()
-    const result = await db.query<{ root_stream_id: string; actor_id: string }>(sql`
-      SELECT root_stream_id, actor_id FROM stream_active_actors
+    const result = await db.query<{ root_stream_id: string; actor_id: string; model: string | null }>(sql`
+      SELECT root_stream_id, actor_id, model FROM stream_active_actors
       WHERE workspace_id = ${workspaceId} AND root_stream_id = ANY(${ids as string[]}) AND actor_type = 'bot'
     `)
-    return new Map(result.rows.map((row) => [row.root_stream_id, row.actor_id]))
+    return new Map(result.rows.map((row) => [row.root_stream_id, { agentBotId: row.actor_id, agentModel: row.model }]))
   },
 
   async filterEffectivelyActiveIds(db: Querier, workspaceId: string, ids: readonly string[]): Promise<string[]> {

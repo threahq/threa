@@ -160,6 +160,13 @@ New threads in a started session launch on the model last used on this machine, 
 connector of the account updates that file when its model changes, including per-topic ones run with their own
 `HOME`. With no model anywhere, the first turn asks for `/model`: T3 offers no default for new threads.
 
+The waker's starter presence carries T3 Code's model list, read through `orchestrator_capabilities` when the waker
+starts and every ten minutes after, and omitted while T3 cannot be read. A model picked for the scratchpad in Threa is
+matched exactly against a fresh list when the session starts, at the thinking level of the last-used model when the
+picked model offers it, and saved in `session.json`. The session's first thread launches on it, ahead of the last-used
+model, and it becomes the last-used model. A pick T3 no longer offers is reported to the scratchpad as a failed start,
+and nothing is started.
+
 ## Commands
 
 - `/reattach` follows existing work in the linked T3 thread without sending a new prompt. Background runs create

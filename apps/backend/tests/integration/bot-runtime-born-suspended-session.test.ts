@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import { BotRuntimeSessionLinkRepository, resolveRuntimeKindConfig } from "../../src/features/bot-runtimes"
+import {
+  BotRuntimeSessionLinkRepository,
+  StreamActiveActorRepository,
+  resolveRuntimeKindConfig,
+} from "../../src/features/bot-runtimes"
 import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
 import { MessageRepository } from "../../src/features/messaging"
@@ -166,10 +170,117 @@ describe("a first message starts a born-suspended session", () => {
             runtimeSessionId: link!.runtimeSessionId,
             runtimeKind: "t3code",
             displayName: "Plan the week",
+            model: null,
           },
         ],
       },
       otherStarter: { data: [] },
+    })
+  })
+
+  const pickModel = (pad: Scratchpad, model: string | null) =>
+    service().setScratchpadAgent({
+      workspaceId: pad.workspace,
+      rootStreamId: pad.root,
+      userId: pad.owner,
+      botId: pad.bot,
+      model,
+    })
+
+  async function agentEvents(pad: Scratchpad) {
+    const { rows } = await pool.query<{ bot: string | null; model: string | null }>(
+      `SELECT payload->'stream'->>'agentBotId' AS bot, payload->'stream'->>'agentModel' AS model FROM outbox
+       WHERE event_type = 'stream:updated' AND payload->>'streamId' = $1 AND payload->'stream' ? 'agentModel'
+       ORDER BY id`,
+      [pad.root]
+    )
+    return rows
+  }
+
+  test("should hand each linked session the model picked when it was linked", async () => {
+    const pad = await seedScratchpad()
+    await pickModel(pad, "opus")
+    await postStarter(pad)
+
+    await sendMessage(pad, "draft the release notes")
+    const first = await activeRootLink(pad)
+    const firstListing = await startable(pad)
+    await pickModel(pad, "sonnet")
+    const afterRepick = await startable(pad)
+    await failStart(pad, first!, "no such model")
+    await sendMessage(pad, "try again")
+    const second = await activeRootLink(pad)
+
+    const entry = (link: typeof first, model: string) => ({
+      rootStreamId: pad.root,
+      instanceId: link!.instanceId,
+      runtimeSessionId: link!.runtimeSessionId,
+      runtimeKind: "t3code",
+      displayName: "Plan the week",
+      model,
+    })
+    expect({
+      firstListing,
+      afterRepick,
+      secondListing: await startable(pad),
+      sameSession: first!.runtimeSessionId === second!.runtimeSessionId,
+    }).toEqual({
+      firstListing: { data: [entry(first, "opus")] },
+      afterRepick: { data: [entry(first, "opus")] },
+      secondListing: { data: [entry(second, "sonnet")] },
+      sameSession: false,
+    })
+  })
+
+  test("should keep the pick silently when the started session resumes its link and clear it when a connector sets another bot", async () => {
+    const pad = await seedScratchpad()
+    await pickModel(pad, "opus")
+    await postStarter(pad)
+    await sendMessage(pad, "open the project")
+    const link = (await activeRootLink(pad))!
+    const eventsBeforeResume = await agentEvents(pad)
+
+    await call(handlers().createBotRuntimeSession, pad, {
+      body: {
+        runtimeKind: link.runtimeKind,
+        instanceId: link.instanceId,
+        runtimeSessionId: link.runtimeSessionId,
+        displayName: "Started from the desk",
+        ifArchived: "replace",
+        ifMissing: "create",
+      },
+    })
+    const afterResume = await StreamActiveActorRepository.findByRootStream(pool, pad.workspace, pad.root)
+    const eventsAfterResume = await agentEvents(pad)
+    const other = `bot_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`
+    await BotRepository.create(pool, {
+      id: other,
+      workspaceId: pad.workspace,
+      type: "personal",
+      ownerUserId: pad.owner,
+      traits: ["active-scratchpad"],
+      slug: `desk-${crypto.randomUUID().slice(0, 8)}`,
+      name: "Other desk agent",
+    })
+    await service().setActiveActor({
+      workspaceId: pad.workspace,
+      rootStreamId: pad.root,
+      actorType: "bot",
+      actorId: other,
+      createdBy: pad.owner,
+    })
+    const afterOtherBot = await StreamActiveActorRepository.findByRootStream(pool, pad.workspace, pad.root)
+
+    expect({
+      afterResume: afterResume?.model,
+      newEventsOnResume: eventsAfterResume.length - eventsBeforeResume.length,
+      afterOtherBot: [afterOtherBot?.actorId, afterOtherBot?.model],
+      lastEvent: (await agentEvents(pad)).at(-1),
+    }).toEqual({
+      afterResume: "opus",
+      newEventsOnResume: 0,
+      afterOtherBot: [other, null],
+      lastEvent: { bot: other, model: null },
     })
   })
 

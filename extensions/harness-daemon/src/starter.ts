@@ -7,6 +7,7 @@ import {
   createSessionStarter,
   isSafeSessionFileName,
   type BotInvocationAvailablePayload,
+  type ModelSuggestion,
   type SessionStarter,
   type SessionStarterClient,
   type StartableSession,
@@ -15,6 +16,7 @@ import {
 import { normalizeName, now, spawnCommandLine } from "./cli"
 import { resolveManagedAgentPane, type ManagedAgentPane } from "./discovery"
 import { inventoryPath, newAgentId, readInventory, upsertAgent } from "./inventory"
+import { runtimeDefinition } from "./runtimes"
 import { output } from "./shell"
 import { harnessdBun, harnessdEntrypoint, requireThreadSessionTarget } from "./spawners"
 import { sessionStarterClient, type ThreaTarget } from "./threa-http"
@@ -109,6 +111,7 @@ export interface HarnessStarterDeps {
   resolvePane: (agent: ManagedAgent) => ManagedAgentPane
   capture: (paneId: string) => string
   killWindow: (windowId: string) => void
+  models: (runtime: RuntimeKind) => ModelSuggestion[]
   log: (message: string) => void
   clock?: StarterClock
 }
@@ -117,6 +120,7 @@ export function defaultHarnessStarterDeps(): HarnessStarterDeps {
   return {
     client: sessionStarterClient,
     launch: launchDetached,
+    models: (runtime) => runtimeDefinition(runtime).models(),
     resolvePane: (agent) => resolveManagedAgentPane(agent),
     capture: (paneId) => capturePane(paneId),
     killWindow: (windowId) => {
@@ -130,17 +134,32 @@ function recordedSession(session: StartableSession): ManagedAgent | undefined {
   return readInventory().find((row) => row.runtimeSessionId === session.runtimeSessionId)
 }
 
+const RUNTIME_OWN_CHOICE = "default"
+
+function launchModel(session: StartableSession, runtime: RuntimeKind, offered: ModelSuggestion[]): string | undefined {
+  if (!session.model) return undefined
+  if (!offered.some((model) => model.value === session.model)) {
+    throw new Error(`${runtimeDefinition(runtime).label} does not offer the model ${JSON.stringify(session.model)}`)
+  }
+  return session.model
+}
+
 export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps: HarnessStarterDeps): SessionStarter {
   const livePane = (agent: ManagedAgent) => {
     const resolved = deps.resolvePane(agent)
     return resolved.status === "found" ? resolved.pane : undefined
   }
+  const offeredModels = () => deps.models(runtime.runtime).filter((model) => model.value !== RUNTIME_OWN_CHOICE)
   return createSessionStarter({
     client: deps.client(runtime.target),
     instanceId: starterInstanceId(runtime.runtimeKind),
     runtimeKind: runtime.runtimeKind,
     log: deps.log,
     ...(deps.clock ? { clock: deps.clock } : {}),
+    capabilities: () => {
+      const models = offeredModels()
+      return models.length > 0 ? { modelSuggestions: models } : {}
+    },
     startedAt: (session) => {
       const row = recordedSession(session)
       return row ? Date.parse(row.createdAt) : undefined
@@ -158,6 +177,7 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
         runtime: runtime.runtime,
         name,
         cwd,
+        model: launchModel(session, runtime.runtime, offeredModels()),
         tmux,
         linked: {
           instanceId: session.instanceId,

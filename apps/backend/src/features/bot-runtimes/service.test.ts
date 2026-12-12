@@ -286,6 +286,7 @@ describe("BotRuntimeService outbox emission", () => {
         rootStreamId: "stream_root",
         actorType: "bot",
         actorId: "bot_new",
+        model: null,
         createdBy: "usr_owner",
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -316,7 +317,7 @@ describe("BotRuntimeService outbox emission", () => {
       expect(insertSpy.mock.calls[1]?.[2]).toEqual({
         workspaceId: "ws_1",
         streamId: "stream_root",
-        stream: { id: "stream_root", agentBotId: "bot_new" },
+        stream: { id: "stream_root", agentBotId: "bot_new", agentModel: null },
       } as never)
       const payload = insertSpy.mock.calls[0]?.[2] as unknown as Record<string, unknown>
       expect(payload).toMatchObject({
@@ -340,6 +341,7 @@ describe("BotRuntimeService outbox emission", () => {
         rootStreamId: "stream_root",
         actorType: "bot",
         actorId: "bot_alice",
+        model: null,
         createdBy: "usr_owner",
         createdAt: new Date("2026-05-26T11:00:00Z"),
         updatedAt: new Date("2026-05-26T11:30:00Z"),

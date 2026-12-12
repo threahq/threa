@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { SESSION_START_TIMEOUT_MS, type StartableSession } from "@threahq/harness-client"
 import { readSessionRecord, sessionDir, t3Install, writeSessionRecord } from "./config"
 import { Hibernation } from "./hibernation"
+import type { ProviderInfo } from "./t3-client"
 import { createT3Waker, createWaker } from "./waker"
 
 describe("createWaker", () => {
@@ -69,8 +70,9 @@ describe("createT3Waker starting sessions", () => {
   const UNIT = "threa-t3code-session@brts_minted.service"
   const T0 = Date.parse("2026-12-12T10:00:00.000Z")
 
-  function setup(options: { refuseStart?: boolean } = {}) {
+  function setup(options: { refuseStart?: boolean; providers?: () => Promise<ProviderInfo[]> } = {}) {
     const install = t3Install(mkdtempSync(join(tmpdir(), "t3wake-start-")))
+    const logs: string[] = []
     let now = T0
     let startable: StartableSession[] = []
     const presence: Array<Record<string, unknown>> = []
@@ -91,12 +93,13 @@ describe("createT3Waker starting sessions", () => {
           reportSessionStartFailed: async (body) => void reports.push(body),
           getStreamArchivedAt: async () => null,
         },
+        providers: options.providers ?? (async () => []),
         hibernationDir: join(install.configDir, "hibernating"),
         systemctl: (args) => {
           systemctl.push(args)
           if (options.refuseStart && args[0] === "start") throw new Error(`Unit ${args[1]} not found.`)
         },
-        log: () => {},
+        log: (message) => void logs.push(message),
         clock: {
           now: () => now,
           every: (_ms, run) => {
@@ -108,6 +111,7 @@ describe("createT3Waker starting sessions", () => {
     return {
       install,
       build,
+      logs,
       presence,
       listings,
       reports,
@@ -245,6 +249,94 @@ describe("createT3Waker starting sessions", () => {
     expect({ young, reported: reports.map((report) => report.runtimeSessionId) }).toEqual({
       young: { systemctl: [["start", UNIT]], reports: 0 },
       reported: ["brts_minted"],
+    })
+  })
+
+  const PROVIDERS: ProviderInfo[] = [
+    {
+      providerInstanceId: "provider",
+      displayName: "Provider",
+      models: [
+        { id: "model-a", label: "Model A", options: [{ id: "reasoningEffort", values: ["low", "high"] }] },
+        { id: "model-a-long" },
+      ],
+    },
+  ]
+
+  test("should advertise T3's models from the last refresh, and none while T3 cannot be read, logging that once", async () => {
+    let reachable = true
+    const { build, presence, logs } = setup({
+      providers: async () => {
+        if (!reachable) throw new Error("connect ECONNREFUSED")
+        return PROVIDERS
+      },
+    })
+    const { starter, refreshModels } = build()
+
+    await refreshModels()
+    await starter.start()
+    reachable = false
+    await refreshModels()
+    await refreshModels()
+    await starter.start()
+
+    expect({ capabilities: presence.map((body) => body.capabilities), logs }).toEqual({
+      capabilities: [
+        {
+          modelSuggestions: [
+            { value: "provider::model-a", label: "Model A", description: "Provider" },
+            { value: "provider::model-a-long", label: "model-a-long", description: "Provider" },
+          ],
+          supervisorHeld: true,
+          sessionStarter: true,
+        },
+        { supervisorHeld: true, sessionStarter: true },
+      ],
+      logs: ["reading the T3 Code models failed: connect ECONNREFUSED; advertising none"],
+    })
+  })
+
+  test("should record a picked model resolved as /model does, at the last-used thinking level, before starting the unit", async () => {
+    const { build, install, systemctl, reports, setStartable } = setup({ providers: async () => PROVIDERS })
+    mkdirSync(dirname(install.lastModelPath), { recursive: true })
+    writeFileSync(
+      install.lastModelPath,
+      JSON.stringify({ model: { instanceId: "other", model: "model-z", options: [{ id: "effort", value: "high" }] } })
+    )
+    setStartable([{ ...SESSION, model: "provider::model-a" }])
+
+    await build().starter.check()
+
+    expect({ record: readSessionRecord(install, "brts_minted"), systemctl, reports }).toEqual({
+      record: {
+        instanceId: "brti_minted",
+        runtimeSessionId: "brts_minted",
+        rootStreamId: "stream_pad",
+        startedAt: "2026-12-12T10:00:00.000Z",
+        model: { instanceId: "provider", model: "model-a", options: [{ id: "reasoningEffort", value: "high" }] },
+      },
+      systemctl: [["start", UNIT]],
+      reports: [],
+    })
+  })
+
+  test("should report a pick T3 no longer offers as a failed start, without starting the unit or keeping a record", async () => {
+    const { build, install, systemctl, reports, setStartable } = setup({ providers: async () => PROVIDERS })
+    setStartable([{ ...SESSION, model: "provider::model-a-lo" }])
+
+    await build().starter.check()
+
+    expect({ reports, systemctl, sessionDirLeft: existsSync(sessionDir(install, "brts_minted")) }).toEqual({
+      reports: [
+        {
+          instanceId: "brti_minted",
+          runtimeSessionId: "brts_minted",
+          message:
+            'Starting the session failed: T3 Code cannot start on the picked model: No model matches "provider::model-a-lo".',
+        },
+      ],
+      systemctl: [["stop", "--no-block", UNIT]],
+      sessionDirLeft: false,
     })
   })
 })

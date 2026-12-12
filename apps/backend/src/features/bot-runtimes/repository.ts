@@ -37,6 +37,7 @@ export interface StreamActiveActor {
   rootStreamId: string
   actorType: "persona" | "bot"
   actorId: string
+  model: string | null
   createdBy: string
   createdAt: Date
   updatedAt: Date
@@ -145,6 +146,7 @@ interface StreamActiveActorRow {
   root_stream_id: string
   actor_type: string
   actor_id: string
+  model: string | null
   created_by: string
   created_at: Date
   updated_at: Date
@@ -360,6 +362,7 @@ function mapActiveActor(row: StreamActiveActorRow): StreamActiveActor {
     rootStreamId: row.root_stream_id,
     actorType: row.actor_type,
     actorId: row.actor_id,
+    model: row.model,
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -463,13 +466,14 @@ export const StreamActiveActorRepository = {
       rootStreamId: string
       actorType: "persona" | "bot"
       actorId: string
+      model: string | null
       createdBy: string
     }
   ): Promise<StreamActiveActor> {
     const result =
-      await db.query<StreamActiveActorRow>(sql`INSERT INTO stream_active_actors (id, workspace_id, root_stream_id, actor_type, actor_id, created_by)
-      VALUES (${params.id}, ${params.workspaceId}, ${params.rootStreamId}, ${params.actorType}, ${params.actorId}, ${params.createdBy})
-      ON CONFLICT (workspace_id, root_stream_id) DO UPDATE SET actor_type = EXCLUDED.actor_type, actor_id = EXCLUDED.actor_id, updated_at = NOW()
+      await db.query<StreamActiveActorRow>(sql`INSERT INTO stream_active_actors (id, workspace_id, root_stream_id, actor_type, actor_id, model, created_by)
+      VALUES (${params.id}, ${params.workspaceId}, ${params.rootStreamId}, ${params.actorType}, ${params.actorId}, ${params.model}, ${params.createdBy})
+      ON CONFLICT (workspace_id, root_stream_id) DO UPDATE SET actor_type = EXCLUDED.actor_type, actor_id = EXCLUDED.actor_id, model = EXCLUDED.model, updated_at = NOW()
       RETURNING *`)
     return mapActiveActor(result.rows[0]!)
   },
