@@ -23,6 +23,7 @@ interface StartableSession {
   instanceId: string
   runtimeSessionId: string
   runtimeKind: string
+  model?: string | null
 }
 
 async function proof(page: Page, name: string): Promise<void> {
@@ -207,8 +208,13 @@ async function openNewScratchpad(page: Page, workspaceId: string, phone = false)
 
 const agentPill = (page: Page): Locator =>
   page.getByRole("button", { name: /Click to change|Companion|Quiet mode/ }).first()
-const modelRow = (page: Page): Locator => page.getByRole("combobox", { name: "Model", exact: true })
-const thinkingRow = (page: Page): Locator => page.getByRole("combobox", { name: "Thinking", exact: true })
+const card = (page: Page): Locator => page.getByRole("dialog")
+const agentRow = (page: Page): Locator => card(page).getByRole("combobox", { name: "Agent", exact: true })
+const modelRow = (page: Page): Locator => card(page).getByRole("combobox", { name: "Model", exact: true })
+const thinkingRow = (page: Page): Locator => card(page).getByRole("combobox", { name: "Thinking", exact: true })
+const emptyScreen = (page: Page): Locator => page.locator("[data-slot='empty']")
+const emptyScreenPicker = (page: Page, name: string): Locator =>
+  emptyScreen(page).getByRole("combobox", { name, exact: true })
 const commandRow = (page: Page, name: string): Locator =>
   page.getByRole("button").filter({ has: page.locator("code", { hasText: new RegExp(`^/${name}$`) }) })
 
@@ -223,7 +229,7 @@ async function pickInSelect(page: Page, trigger: Locator, option: string | RegEx
 async function pickDeskAgent(page: Page, tap = false): Promise<void> {
   if (tap) await agentPill(page).tap()
   else await agentPill(page).click()
-  await pickInSelect(page, page.getByRole("combobox", { name: "Agent", exact: true }), new RegExp(BOT_NAME), tap)
+  await pickInSelect(page, agentRow(page), new RegExp(BOT_NAME), tap)
   await expect(modelRow(page)).toBeVisible()
 }
 
@@ -267,14 +273,15 @@ test.describe("Scratchpad session commands before the first message", () => {
     const { context, page, machine } = await setup(browser, "sess-a")
     try {
       await openNewScratchpad(page, machine.workspaceId)
-      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await expect(emptyScreen(page)).toContainText("Talk to Ariadne")
       await pickDeskAgent(page)
       await expect(modelRow(page)).toHaveText("Sonnet")
       await expect(thinkingRow(page)).toHaveText("low")
       await page.keyboard.press("Escape")
       await expect(modelRow(page)).toHaveCount(0)
-      await expect(page.getByText(`Talk to ${BOT_NAME}`)).toBeVisible()
-      await expect(page.getByText("Sonnet · low")).toBeVisible()
+      await expect(emptyScreen(page)).toContainText(`Talk to ${BOT_NAME}`)
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Sonnet")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("low")
       await proof(page, "1-talk-to-empty-state.jpg")
 
       const editor = page.locator("[contenteditable='true']").first()
@@ -436,28 +443,92 @@ test.describe("Scratchpad session commands before the first message", () => {
     }
   })
 
-  test("should leave a persona-answered or quiet draft unchanged", async ({ browser }) => {
+  test("should offer no model or thinking level for a persona, and no pickers at all while quiet", async ({
+    browser,
+  }) => {
     test.setTimeout(90_000)
     const { context, page, machine } = await setup(browser, "sess-e")
     try {
       await openNewScratchpad(page, machine.workspaceId)
-      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await expect(emptyScreen(page)).toContainText("Talk to Ariadne")
+      await expect(emptyScreenPicker(page, "Model")).toHaveCount(0)
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveCount(0)
       await agentPill(page).click()
-      await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toBeVisible()
+      await expect(agentRow(page)).toBeVisible()
       await expect(modelRow(page)).toHaveCount(0)
       await expect(thinkingRow(page)).toHaveCount(0)
       await proof(page, "e-persona-card.jpg")
 
-      await pickInSelect(page, page.getByRole("combobox", { name: "Agent", exact: true }), new RegExp(BOT_NAME))
+      await pickInSelect(page, agentRow(page), new RegExp(BOT_NAME))
       await expect(modelRow(page)).toBeVisible()
       await page.getByRole("radio", { name: "Quiet" }).click()
       await expect(modelRow(page)).toHaveCount(0)
       await expect(thinkingRow(page)).toHaveCount(0)
       await page.keyboard.press("Escape")
-      await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toHaveCount(0)
+      await expect(agentRow(page)).toHaveCount(0)
       await expect(page.getByText("Start a conversation")).toBeVisible()
-      await expect(page.getByText(`Talk to ${BOT_NAME}`)).toHaveCount(0)
+      await expect(emptyScreen(page).getByRole("combobox")).toHaveCount(0)
       await proof(page, "e-quiet-empty-state.jpg")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should pick the agent and model on the empty screen without starting a session, then start on them", async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-g")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await expect(emptyScreenPicker(page, "Agent")).toHaveText("Ariadne")
+      await proof(page, "8-empty-screen-persona.jpg")
+      await pickInSelect(page, emptyScreenPicker(page, "Agent"), new RegExp(BOT_NAME))
+      await expect(emptyScreenPicker(page, "Agent")).toHaveText(BOT_NAME)
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Sonnet")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("low")
+      await proof(page, "8b-empty-screen-bot.jpg")
+
+      await emptyScreenPicker(page, "Model").click()
+      await expect(page.getByRole("option", { name: "Opus" })).toBeVisible()
+      await proof(page, "8c-empty-screen-model-list.jpg")
+      await page.getByRole("option", { name: "Opus" }).click()
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("default thinking")
+      await expect(page).toHaveURL(/\/s\/draft_/)
+      expect(await startable(page, machine)).toEqual([])
+      await proof(page, "8d-empty-screen-model-picked.jpg")
+
+      await pickInSelect(page, emptyScreenPicker(page, "Thinking"), "high")
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      await expect(commandRow(page, "thinking")).toContainText("high")
+      const session = await waitForStartable(page, machine)
+      expect(session.model).toBe("opus")
+      await sessionPresence(page, machine, session, { model: "opus", thinking: "low" })
+      expect(await runNextCommand(page, machine, session)).toBe("/thinking high")
+      await expect(commandRow(page, "thinking")).toContainText("thinking set to high")
+      await proof(page, "8e-thinking-picked-session-started.jpg")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should pick the agent and model on the empty screen by touch on a phone", async ({ browser }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-h", { viewport: PHONE, hasTouch: true })
+    try {
+      await openNewScratchpad(page, machine.workspaceId, true)
+      await pickInSelect(page, emptyScreenPicker(page, "Agent"), new RegExp(BOT_NAME), true)
+      await expect(emptyScreenPicker(page, "Agent")).toHaveText(BOT_NAME)
+      await proof(page, "9-mobile-empty-screen-bot.jpg")
+      await pickInSelect(page, emptyScreenPicker(page, "Model"), "Opus", true)
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
+      await expect(page).toHaveURL(/\/s\/draft_/)
+      await proof(page, "9b-mobile-empty-screen-model-picked.jpg")
+
+      await pickInSelect(page, emptyScreenPicker(page, "Thinking"), "high", true)
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      expect((await waitForStartable(page, machine)).model).toBe("opus")
     } finally {
       await context.close()
     }

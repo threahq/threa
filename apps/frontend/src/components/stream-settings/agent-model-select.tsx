@@ -61,7 +61,7 @@ export function AgentModelSelect({
   )
 }
 
-function SuggestionItems({ suggestions }: { suggestions: CommandArgumentSuggestion[] }) {
+export function SuggestionItems({ suggestions }: { suggestions: CommandArgumentSuggestion[] }) {
   return suggestions.map((suggestion) => (
     <SelectItem key={suggestion.value} value={suggestion.value}>
       {suggestion.label ?? suggestion.value}
