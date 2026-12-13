@@ -1,0 +1,506 @@
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test"
+import * as fs from "fs"
+import { devLogin, expectApiOk, generateTestId, setAllSidebarPreset, waitForWorkspaceProvisioned } from "./helpers"
+
+const PROOF_DIR = process.env.SESSION_COMMANDS_PROOF_DIR
+const BOT_NAME = "Desk agent"
+const STARTER_INSTANCE = "starter-desk"
+const MODELS = [
+  { value: "sonnet", label: "Sonnet" },
+  { value: "opus", label: "Opus" },
+]
+const LEVELS = ["low", "high"]
+const PHONE = { width: 390, height: 844 }
+
+interface Machine {
+  workspaceId: string
+  botId: string
+  key: string
+}
+
+interface StartableSession {
+  rootStreamId: string
+  instanceId: string
+  runtimeSessionId: string
+  runtimeKind: string
+}
+
+async function proof(page: Page, name: string): Promise<void> {
+  if (!PROOF_DIR) return
+  fs.mkdirSync(PROOF_DIR, { recursive: true })
+  await page.screenshot({ path: `${PROOF_DIR}/${name}`, type: "jpeg", quality: 70 })
+}
+
+async function setup(
+  browser: Browser,
+  prefix: string,
+  options: { viewport?: { width: number; height: number }; hasTouch?: boolean } = {}
+): Promise<{ context: BrowserContext; page: Page; machine: Machine }> {
+  const context = await browser.newContext(options)
+  const page = await context.newPage()
+  const testId = generateTestId()
+  await devLogin(page, `${prefix}-${testId}@example.com`, `${prefix} ${testId}`)
+  const controlPlanePort = process.env.PLAYWRIGHT_CONTROL_PLANE_PORT
+  const wsRes = await page.request.post(`http://localhost:${controlPlanePort}/api/workspaces`, {
+    data: { name: `Session cmds ${testId}` },
+  })
+  await expectApiOk(wsRes, "Workspace creation")
+  const workspaceId = ((await wsRes.json()) as { workspace: { id: string } }).workspace.id
+  await waitForWorkspaceProvisioned(page, workspaceId)
+  await setAllSidebarPreset(page, workspaceId)
+
+  const botRes = await page.request.post(`/api/workspaces/${workspaceId}/bots`, {
+    data: { type: "personal", name: BOT_NAME, slug: `desk-${testId}`, traits: ["active-scratchpad"] },
+  })
+  await expectApiOk(botRes, "Create personal bot")
+  const botId = ((await botRes.json()) as { data: { id: string } }).data.id
+  const keyRes = await page.request.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, {
+    data: { name: `desk-key-${testId}`, scopes: ["bot-runtime:write", "bot-invocations:write"] },
+  })
+  await expectApiOk(keyRes, "Create bot key")
+  const key = ((await keyRes.json()) as { value: string }).value
+  const machine = { workspaceId, botId, key }
+  await postStarter(page, machine)
+  return { context, page, machine }
+}
+
+function runtimeApi(page: Page, machine: Machine) {
+  const headers = { Authorization: `Bearer ${machine.key}`, "Content-Type": "application/json" }
+  const base = `/api/v1/workspaces/${machine.workspaceId}`
+  return {
+    post: async (path: string, data: unknown, action: string) => {
+      const res = await page.request.post(`${base}${path}`, { headers, data })
+      await expectApiOk(res, action)
+      return (await res.json()) as { data: unknown }
+    },
+    get: async (path: string, action: string) => {
+      const res = await page.request.get(`${base}${path}`, { headers })
+      await expectApiOk(res, action)
+      return (await res.json()) as { data: unknown }
+    },
+  }
+}
+
+async function postStarter(page: Page, machine: Machine): Promise<void> {
+  await runtimeApi(page, machine).post(
+    "/bot-runtime/presence",
+    {
+      runtimeKind: "t3code",
+      instanceId: STARTER_INSTANCE,
+      status: "available",
+      acceptingInvocations: true,
+      capabilities: {
+        supervisorHeld: true,
+        sessionStarter: true,
+        sessionControlCommands: ["model", "thinking"],
+        modelSuggestions: MODELS,
+        thinkingLevels: LEVELS,
+        startModel: "sonnet",
+        startThinkingLevel: "low",
+      },
+    },
+    "Starter presence"
+  )
+}
+
+async function startable(page: Page, machine: Machine): Promise<StartableSession[]> {
+  const body = await runtimeApi(page, machine).get(
+    `/bot-runtime/sessions/startable?starterInstanceId=${STARTER_INSTANCE}`,
+    "List startable sessions"
+  )
+  return body.data as StartableSession[]
+}
+
+async function waitForStartable(page: Page, machine: Machine): Promise<StartableSession> {
+  let found: StartableSession[] = []
+  await expect
+    .poll(
+      async () => {
+        found = await startable(page, machine)
+        return found.length
+      },
+      { timeout: 10_000 }
+    )
+    .toBe(1)
+  return found[0]!
+}
+
+async function sessionPresence(
+  page: Page,
+  machine: Machine,
+  session: StartableSession,
+  current: { model: string; thinking: string }
+): Promise<void> {
+  await runtimeApi(page, machine).post(
+    "/bot-runtime/presence",
+    {
+      runtimeKind: session.runtimeKind,
+      instanceId: session.instanceId,
+      runtimeSessionId: session.runtimeSessionId,
+      status: "available",
+      acceptingInvocations: true,
+      capabilities: {
+        runtimeSessionId: session.runtimeSessionId,
+        supportsActiveScratchpad: true,
+        supportsPersistentSessions: true,
+        supportsSessionControlCommands: true,
+        sessionControlCommands: ["model", "thinking"],
+        modelSuggestions: MODELS,
+        thinkingLevels: LEVELS,
+        currentModel: current.model,
+        currentThinkingLevel: current.thinking,
+      },
+    },
+    "Session presence"
+  )
+}
+
+async function runNextCommand(page: Page, machine: Machine, session: StartableSession): Promise<string> {
+  const api = runtimeApi(page, machine)
+  type Claimed = { id: string; claimToken: string; sourceRevision: number; metadata: Record<string, unknown> }
+  let claimed = null as Claimed | null
+  await expect
+    .poll(
+      async () => {
+        claimed = (
+          await api.post(
+            "/bot-invocations/claim",
+            {
+              runtimeKind: session.runtimeKind,
+              instanceId: session.instanceId,
+              runtimeSessionId: session.runtimeSessionId,
+              supportedCapabilities: ["session-control"],
+            },
+            "Claim command"
+          )
+        ).data as Claimed | null
+        return claimed !== null
+      },
+      { timeout: 10_000, message: "No session-control invocation to claim" }
+    )
+    .toBe(true)
+  if (!claimed) throw new Error("No session-control invocation to claim")
+  const command = (claimed.metadata.command as { name?: string; args?: string } | undefined) ?? {}
+  await api.post(
+    `/bot-invocations/${claimed.id}/complete`,
+    {
+      instanceId: session.instanceId,
+      claimToken: claimed.claimToken,
+      sourceRevision: claimed.sourceRevision,
+      summary: `${command.name} set to ${command.args}`,
+    },
+    "Complete command"
+  )
+  return `/${command.name} ${command.args}`
+}
+
+async function openNewScratchpad(page: Page, workspaceId: string, phone = false): Promise<void> {
+  await page.goto(`/w/${workspaceId}`)
+  if (phone) {
+    await page.getByRole("button", { name: "New", exact: true }).tap({ timeout: 20_000 })
+    await page.getByText("New Scratchpad", { exact: true }).tap()
+  } else {
+    await page.getByRole("button", { name: "+ New Scratchpad" }).click({ timeout: 20_000 })
+  }
+  await expect(page).toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+}
+
+const agentPill = (page: Page): Locator =>
+  page.getByRole("button", { name: /Click to change|Companion|Quiet mode/ }).first()
+const modelRow = (page: Page): Locator => page.getByRole("combobox", { name: "Model", exact: true })
+const thinkingRow = (page: Page): Locator => page.getByRole("combobox", { name: "Thinking", exact: true })
+const commandRow = (page: Page, name: string): Locator =>
+  page.getByRole("button").filter({ has: page.locator("code", { hasText: new RegExp(`^/${name}$`) }) })
+
+async function pickInSelect(page: Page, trigger: Locator, option: string | RegExp, tap = false): Promise<void> {
+  if (tap) await trigger.tap()
+  else await trigger.click()
+  const item = page.getByRole("option", { name: option })
+  if (tap) await item.tap()
+  else await item.click()
+}
+
+async function pickDeskAgent(page: Page, tap = false): Promise<void> {
+  if (tap) await agentPill(page).tap()
+  else await agentPill(page).click()
+  await pickInSelect(page, page.getByRole("combobox", { name: "Agent", exact: true }), new RegExp(BOT_NAME), tap)
+  await expect(modelRow(page)).toBeVisible()
+}
+
+async function watchCard(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __cardSamples: string[]; __cardWatch?: number; __cardLast?: string }
+    w.__cardSamples = []
+    w.__cardLast = undefined
+    const read = (label: string) => {
+      const labelEl = Array.from(document.querySelectorAll("label")).find((el) => el.textContent === label)
+      if (!labelEl?.id) return "<absent>"
+      const trigger = document.querySelector(`[aria-labelledby="${labelEl.id}"]`)
+      return trigger ? (trigger.textContent ?? "").trim() || "<empty>" : "<absent>"
+    }
+    w.__cardWatch = window.setInterval(() => {
+      const sample = `${read("Model")} | ${read("Thinking")}`
+      if (w.__cardLast === sample) return
+      w.__cardLast = sample
+      w.__cardSamples.push(`${sample} @${Math.round(performance.now())}ms`)
+    }, 16)
+  })
+}
+
+async function cardSamples(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (window as unknown as { __cardSamples: string[] }).__cardSamples.map((sample) => sample.replace(/ @\d+ms$/, ""))
+  )
+}
+
+async function letCardWatcherSample(page: Page, ms: number): Promise<void> {
+  await page.waitForTimeout(ms)
+}
+
+test.describe("Scratchpad session commands before the first message", () => {
+  test.use({ actionTimeout: 10_000 })
+
+  test("should greet the draft with the bot and offer its start values in the slash list and card", async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-a")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await pickDeskAgent(page)
+      await expect(modelRow(page)).toHaveText("Sonnet")
+      await expect(thinkingRow(page)).toHaveText("low")
+      await page.keyboard.press("Escape")
+      await expect(modelRow(page)).toHaveCount(0)
+      await expect(page.getByText(`Talk to ${BOT_NAME}`)).toBeVisible()
+      await expect(page.getByText("Sonnet · low")).toBeVisible()
+      await proof(page, "1-talk-to-empty-state.jpg")
+
+      const editor = page.locator("[contenteditable='true']").first()
+      await editor.click()
+      await page.keyboard.type("/")
+      const commandPopup = page.locator("[aria-label='Slash command suggestions']")
+      await expect(commandPopup).toBeVisible()
+      await expect(commandPopup.getByRole("option", { name: /^\/?model/ })).toBeVisible()
+      await expect(commandPopup.getByRole("option", { name: /^\/?thinking/ })).toBeVisible()
+      await commandPopup.getByRole("option", { name: /^\/?model/ }).click()
+      const argPopup = page.locator("[aria-label='Command option suggestions']")
+      await expect(argPopup.getByRole("option", { name: /Sonnet/ })).toBeVisible()
+      await expect(argPopup.getByRole("option", { name: /Opus/ })).toBeVisible()
+      await proof(page, "2-slash-model-list.jpg")
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("ControlOrMeta+a")
+      await page.keyboard.press("Backspace")
+
+      await agentPill(page).click()
+      await expect(modelRow(page)).toHaveText("Sonnet")
+      await expect(thinkingRow(page)).toHaveText("low")
+      await proof(page, "3-card-start-values.jpg")
+      expect(await startable(page, machine)).toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should queue card picks on a started session and show what the session reports once it runs them", async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-b")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await pickDeskAgent(page)
+      await watchCard(page)
+
+      await pickInSelect(page, modelRow(page), "Opus")
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      await letCardWatcherSample(page, 1_500)
+      await expect(modelRow(page), "card stays open across the first pick").toBeVisible()
+      await pickInSelect(page, thinkingRow(page), "high")
+      await expect(thinkingRow(page)).toHaveText("high")
+
+      await expect(commandRow(page, "model")).toContainText("opus")
+      await expect(commandRow(page, "model")).toContainText("running")
+      await expect(commandRow(page, "thinking")).toContainText("high")
+      await expect(commandRow(page, "thinking")).toContainText("running")
+      await letCardWatcherSample(page, 500)
+      await proof(page, "4-card-after-picks-waiting.jpg")
+      expect
+        .soft(await cardSamples(page), "card rows never flicker or regress while picking")
+        .toEqual(["Sonnet | low", "Opus | low", "Opus | high"])
+      await page.keyboard.press("Escape")
+      await expect(modelRow(page)).toHaveCount(0)
+      await proof(page, "4b-timeline-waiting.jpg")
+      await agentPill(page).click()
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(thinkingRow(page)).toHaveText("high")
+      await watchCard(page)
+
+      const session = await waitForStartable(page, machine)
+      await sessionPresence(page, machine, session, { model: "sonnet", thinking: "low" })
+      await letCardWatcherSample(page, 1_000)
+      const ran = [await runNextCommand(page, machine, session)]
+      await sessionPresence(page, machine, session, { model: "opus", thinking: "low" })
+      await letCardWatcherSample(page, 1_000)
+      ran.push(await runNextCommand(page, machine, session))
+      await sessionPresence(page, machine, session, { model: "opus", thinking: "high" })
+      expect(ran).toEqual(["/model opus", "/thinking high"])
+
+      await expect(commandRow(page, "model")).toContainText("model set to opus")
+      await expect(commandRow(page, "thinking")).toContainText("thinking set to high")
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(thinkingRow(page)).toHaveText("high")
+      expect(await startable(page, machine)).toEqual([])
+      await letCardWatcherSample(page, 500)
+      await proof(page, "5-session-online-completed.jpg")
+      expect(await cardSamples(page), "card rows hold steady while the session runs the commands").toEqual([
+        "Opus | high",
+      ])
+      await page.keyboard.press("Escape")
+      await expect(modelRow(page)).toHaveCount(0)
+      await proof(page, "5b-timeline-completed.jpg")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should run a typed /model before the first message the same way as a card pick", async ({ browser }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-c")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await pickDeskAgent(page)
+      await page.keyboard.press("Escape")
+      const editor = page.locator("[contenteditable='true']").first()
+      await editor.click()
+      await page.keyboard.type("/model")
+      await page
+        .locator("[aria-label='Slash command suggestions']")
+        .getByRole("option", { name: /^\/?model/ })
+        .click()
+      const argPopup = page.locator("[aria-label='Command option suggestions']")
+      await expect(argPopup).toBeVisible()
+      await page.keyboard.type("opus")
+      await expect(argPopup.getByRole("option", { name: /Opus/ })).toHaveAttribute("aria-selected", "true")
+      await page.keyboard.press("Enter")
+      await expect(argPopup).not.toBeVisible()
+      await expect(editor).toHaveText(/^\/model opus\s*$/)
+      await page.keyboard.press("Enter")
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      await expect(commandRow(page, "model")).toContainText("running")
+
+      const session = await waitForStartable(page, machine)
+      await agentPill(page).click()
+      await expect(modelRow(page)).toHaveText("Opus")
+      await watchCard(page)
+      await sessionPresence(page, machine, session, { model: "sonnet", thinking: "low" })
+      await letCardWatcherSample(page, 1_000)
+      expect(await runNextCommand(page, machine, session)).toBe("/model opus")
+      await sessionPresence(page, machine, session, { model: "opus", thinking: "low" })
+      await expect(commandRow(page, "model")).toContainText("model set to opus")
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(thinkingRow(page)).toHaveText("low")
+      await letCardWatcherSample(page, 500)
+      expect(await cardSamples(page), "card rows never flicker or regress").toEqual(["Opus | low"])
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should fail the waiting command with a fixed reason when the session cannot start", async ({ browser }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-d")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await pickDeskAgent(page)
+      await pickInSelect(page, modelRow(page), "Opus")
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      await page.keyboard.press("Escape")
+      await expect(commandRow(page, "model")).toContainText("running")
+
+      const session = await waitForStartable(page, machine)
+      const machineText = "The desk machine has no T3 Code binary on PATH."
+      await runtimeApi(page, machine).post(
+        "/bot-runtime/sessions/start-failed",
+        { instanceId: session!.instanceId, runtimeSessionId: session!.runtimeSessionId, message: machineText },
+        "Report start failure"
+      )
+      await expect(commandRow(page, "model")).toContainText("failed: The session could not start.")
+      await expect(commandRow(page, "model")).not.toContainText(machineText)
+      await expect(page.getByText(machineText), "the owner's notice carries the machine's own text").toBeVisible()
+      await proof(page, "6-start-failed.jpg")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should leave a persona-answered or quiet draft unchanged", async ({ browser }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-e")
+    try {
+      await openNewScratchpad(page, machine.workspaceId)
+      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await agentPill(page).click()
+      await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toBeVisible()
+      await expect(modelRow(page)).toHaveCount(0)
+      await expect(thinkingRow(page)).toHaveCount(0)
+      await proof(page, "e-persona-card.jpg")
+
+      await pickInSelect(page, page.getByRole("combobox", { name: "Agent", exact: true }), new RegExp(BOT_NAME))
+      await expect(modelRow(page)).toBeVisible()
+      await page.getByRole("radio", { name: "Quiet" }).click()
+      await expect(modelRow(page)).toHaveCount(0)
+      await expect(thinkingRow(page)).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("combobox", { name: "Agent", exact: true })).toHaveCount(0)
+      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await expect(page.getByText(`Talk to ${BOT_NAME}`)).toHaveCount(0)
+      await proof(page, "e-quiet-empty-state.jpg")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should offer the rows by touch on a phone, in the draft card and in the created scratchpad's sheet", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000)
+    const { context, page, machine } = await setup(browser, "sess-f", { viewport: PHONE, hasTouch: true })
+    try {
+      await openNewScratchpad(page, machine.workspaceId, true)
+      await pickDeskAgent(page, true)
+      await expect(modelRow(page)).toHaveText("Sonnet")
+      await expect(thinkingRow(page)).toHaveText("low")
+      await proof(page, "7-mobile-card.jpg")
+
+      await pickInSelect(page, modelRow(page), "Opus", true)
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
+      await letCardWatcherSample(page, 1_000)
+      await proof(page, "7b-mobile-card-after-pick.jpg")
+      await expect.soft(modelRow(page), "card stays open across the first pick").toHaveText("Opus")
+      await page.keyboard.press("Escape")
+      await expect(commandRow(page, "model")).toContainText("running")
+
+      const session = await waitForStartable(page, machine)
+      await sessionPresence(page, machine, session!, { model: "sonnet", thinking: "low" })
+      expect(await runNextCommand(page, machine, session!)).toBe("/model opus")
+      await sessionPresence(page, machine, session!, { model: "opus", thinking: "low" })
+      await expect(commandRow(page, "model")).toContainText("model set to opus")
+
+      await page.getByRole("button", { name: /stream details and actions/ }).tap()
+      await expect(modelRow(page)).toHaveText("Opus")
+      await expect(thinkingRow(page)).toHaveText("low")
+      await pickInSelect(page, thinkingRow(page), "high", true)
+      await expect(thinkingRow(page)).toHaveText("high")
+      await proof(page, "7c-mobile-sheet-live.jpg")
+      expect(await runNextCommand(page, machine, session!)).toBe("/thinking high")
+      await sessionPresence(page, machine, session!, { model: "opus", thinking: "high" })
+      await expect(thinkingRow(page)).toHaveText("high")
+    } finally {
+      await context.close()
+    }
+  })
+})
