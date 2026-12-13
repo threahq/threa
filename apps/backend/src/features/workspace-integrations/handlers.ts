@@ -58,7 +58,7 @@ export function createWorkspaceIntegrationHandlers({
 
     async connectGithub(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const connectUrl = workspaceIntegrationService.getGithubConnectUrl(workspaceId)
+      const connectUrl = workspaceIntegrationService.getGithubConnectUrl(workspaceId, req.user!.id)
       res.redirect(connectUrl)
     },
 
@@ -105,7 +105,7 @@ export function createWorkspaceIntegrationHandlers({
 
     async connectLinear(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const connectUrl = workspaceIntegrationService.getLinearConnectUrl(workspaceId)
+      const connectUrl = workspaceIntegrationService.getLinearConnectUrl(workspaceId, req.user!.id)
       res.redirect(connectUrl)
     },
 
@@ -123,6 +123,7 @@ export function createWorkspaceIntegrationHandlers({
         state: query.state,
         code: query.code,
         workosUserId,
+        viewerPermissions: req.authUser?.permissions ?? null,
       })
 
       res.redirect(buildProviderCallbackRedirectUrl(req, workspaceId, allowedFrontendOrigins))

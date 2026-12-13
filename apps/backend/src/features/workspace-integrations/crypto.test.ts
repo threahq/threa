@@ -88,18 +88,47 @@ describe("workspace integration crypto helpers", () => {
     ).toEqual({ installationId: 7, accessToken: "synthetic-access-token", tokenExpiresAt: "2026-12-06T10:00:00.000Z" })
   })
 
-  test("signs and verifies GitHub installation state", () => {
+  const claims = { workspaceId: "ws_123", userId: "usr_alice" }
+
+  test("signs and verifies GitHub installation state, carrying the initiating user", () => {
     const secret = "workspace-integration-secret"
     const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const state = createGithubInstallState(secret, "ws_123", now)
+    const state = createGithubInstallState(secret, claims, now)
 
-    expect(verifyGithubInstallState(secret, state, now + 1_000)).toEqual({ workspaceId: "ws_123" })
+    expect(verifyGithubInstallState(secret, state, now + 1_000)).toEqual(claims)
+  })
+
+  test("mints a distinct state per call for the same user and instant", () => {
+    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
+    expect(createGithubInstallState("s", claims, now)).not.toBe(createGithubInstallState("s", claims, now))
+  })
+
+  test("rejects a state whose user was swapped for another", () => {
+    const secret = "workspace-integration-secret"
+    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
+    const parts = createGithubInstallState(secret, claims, now).split(".")
+    parts[1] = "usr_mallory"
+
+    expect(() => verifyGithubInstallState(secret, parts.join("."), now + 1_000)).toThrow(
+      "Invalid GitHub install state signature"
+    )
+  })
+
+  test("rejects a state minted before the user binding", () => {
+    const secret = "workspace-integration-secret"
+    const now = Date.UTC(2026, 3, 7, 12, 0, 0)
+    const payload = `ws_123.${now}`
+    const signature = createHmac("sha256", secret).update(`github-install-state:${payload}`).digest("hex")
+
+    expect(() => verifyGithubInstallState(secret, `${payload}.${signature}`, now + 1_000)).toThrow(
+      "Malformed GitHub install state"
+    )
   })
 
   test("rejects expired GitHub installation state", () => {
     const secret = "workspace-integration-secret"
     const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const state = createGithubInstallState(secret, "ws_123", now)
+    const state = createGithubInstallState(secret, claims, now)
 
     expect(() => verifyGithubInstallState(secret, state, now + 10 * 60 * 1000 + 1)).toThrow(
       "GitHub install state has expired"
@@ -109,15 +138,15 @@ describe("workspace integration crypto helpers", () => {
   test("signs and verifies Linear installation state", () => {
     const secret = "workspace-integration-secret"
     const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const state = createLinearInstallState(secret, "ws_abc", now)
+    const state = createLinearInstallState(secret, claims, now)
 
-    expect(verifyLinearInstallState(secret, state, now + 1_000)).toEqual({ workspaceId: "ws_abc" })
+    expect(verifyLinearInstallState(secret, state, now + 1_000)).toEqual(claims)
   })
 
   test("rejects a Linear state replayed against the GitHub verifier (cross-provider replay)", () => {
     const secret = "workspace-integration-secret"
     const now = Date.UTC(2026, 3, 7, 12, 0, 0)
-    const linearState = createLinearInstallState(secret, "ws_abc", now)
+    const linearState = createLinearInstallState(secret, claims, now)
 
     expect(() => verifyGithubInstallState(secret, linearState, now + 1_000)).toThrow(
       "Invalid GitHub install state signature"

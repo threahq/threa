@@ -20,6 +20,7 @@ import {
   type LinearRateLimit,
   type LinearWorkspaceIntegration,
   type ToolPrivacyCategory,
+  type WorkspaceIntegrationProvider,
 } from "@threahq/types"
 import {
   decryptJson,
@@ -28,6 +29,7 @@ import {
   createLinearInstallState,
   verifyGithubInstallState,
   verifyLinearInstallState,
+  type InstallStateClaims,
 } from "./crypto"
 import {
   WorkspaceIntegrationRepository,
@@ -290,9 +292,19 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  getGithubConnectUrl(workspaceId: string): string {
+  /** The provider of one of this workspace's integrations, or null when the id is not one of them. */
+  async findIntegrationProvider(
+    workspaceId: string,
+    integrationId: string
+  ): Promise<WorkspaceIntegrationProvider | null> {
+    const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
+    return record?.provider ?? null
+  }
+
+  /** `userId` is the workspace user starting the install; only that user's session can complete it. */
+  getGithubConnectUrl(workspaceId: string, userId: string): string {
     this.requireGitHubEnabled()
-    const state = createGithubInstallState(this.deps.github.integrationSecret, workspaceId)
+    const state = createGithubInstallState(this.deps.github.integrationSecret, { workspaceId, userId })
     return `https://github.com/apps/${this.deps.github.appSlug}/installations/new?state=${encodeURIComponent(state)}`
   }
 
@@ -607,30 +619,48 @@ export class WorkspaceIntegrationService {
   }): Promise<{ workspaceId: string }> {
     this.requireGitHubEnabled()
 
-    let workspaceId: string
+    let claims: InstallStateClaims
     try {
-      workspaceId = verifyGithubInstallState(this.deps.github.integrationSecret, params.state).workspaceId
+      claims = verifyGithubInstallState(this.deps.github.integrationSecret, params.state)
     } catch (error) {
       throw new HttpError((error as Error).message, { status: 400, code: "INVALID_GITHUB_INSTALL_STATE" })
     }
 
-    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, workspaceId, params.workosUserId)
+    const userId = await this.authorizeInstallCallback(claims, params, "GitHub")
+    await this.completeGithubInstallation(claims.workspaceId, userId, params.installationId)
+    return { workspaceId: claims.workspaceId }
+  }
+
+  /**
+   * The callback's session must be the user the install state was minted for, and that user must still hold
+   * workspace:admin. A leaked or forwarded install URL cannot be completed by anyone else.
+   */
+  private async authorizeInstallCallback(
+    claims: InstallStateClaims,
+    params: { workosUserId: string; viewerPermissions: string[] | null },
+    providerLabel: string
+  ): Promise<string> {
+    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, claims.workspaceId, params.workosUserId)
     if (!access.workspaceExists) {
       throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
     }
     if (!access.user) {
       throw new HttpError("Not a member of this workspace", { status: 403, code: "FORBIDDEN" })
     }
+    if (access.user.id !== claims.userId) {
+      throw new HttpError(`This ${providerLabel} install was started by another user`, {
+        status: 403,
+        code: "INSTALL_STATE_USER_MISMATCH",
+      })
+    }
     if (
       !sessionPermissions(params.viewerPermissions, access.user.role).includes(
         WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN
       )
     ) {
-      throw new HttpError("Only admins can connect GitHub", { status: 403, code: "FORBIDDEN" })
+      throw new HttpError(`Only admins can connect ${providerLabel}`, { status: 403, code: "FORBIDDEN" })
     }
-
-    await this.completeGithubInstallation(workspaceId, access.user.id, params.installationId)
-    return { workspaceId }
+    return access.user.id
   }
 
   async getGithubClient(
@@ -1015,9 +1045,10 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  getLinearConnectUrl(workspaceId: string): string {
+  /** `userId` is the workspace user starting the install; only that user's session can complete it. */
+  getLinearConnectUrl(workspaceId: string, userId: string): string {
     this.requireLinearEnabled()
-    const state = createLinearInstallState(this.deps.linear.integrationSecret, workspaceId)
+    const state = createLinearInstallState(this.deps.linear.integrationSecret, { workspaceId, userId })
     return buildLinearAuthorizationUrl({
       clientId: this.deps.linear.clientId,
       redirectUri: this.deps.linear.redirectUri,
@@ -1057,29 +1088,20 @@ export class WorkspaceIntegrationService {
     state: string
     code: string
     workosUserId: string
+    viewerPermissions: string[] | null
   }): Promise<{ workspaceId: string }> {
     this.requireLinearEnabled()
 
-    let workspaceId: string
+    let claims: InstallStateClaims
     try {
-      workspaceId = verifyLinearInstallState(this.deps.linear.integrationSecret, params.state).workspaceId
+      claims = verifyLinearInstallState(this.deps.linear.integrationSecret, params.state)
     } catch (error) {
       throw new HttpError((error as Error).message, { status: 400, code: "INVALID_LINEAR_INSTALL_STATE" })
     }
 
-    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, workspaceId, params.workosUserId)
-    if (!access.workspaceExists) {
-      throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
-    }
-    if (!access.user) {
-      throw new HttpError("Not a member of this workspace", { status: 403, code: "FORBIDDEN" })
-    }
-    if (access.user.role !== "admin" && access.user.role !== "owner") {
-      throw new HttpError("Only admins can connect Linear", { status: 403, code: "FORBIDDEN" })
-    }
-
-    await this.completeLinearInstallation(workspaceId, access.user.id, params.code)
-    return { workspaceId }
+    const userId = await this.authorizeInstallCallback(claims, params, "Linear")
+    await this.completeLinearInstallation(claims.workspaceId, userId, params.code)
+    return { workspaceId: claims.workspaceId }
   }
 
   async getLinearClient(workspaceId: string): Promise<LinearClient | null> {

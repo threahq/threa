@@ -26,6 +26,7 @@ import {
   LABELABLE_RESOURCE_TYPES,
   STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH,
   EMOJI_TYPES,
+  WORKSPACE_INTEGRATION_PROVIDERS,
 } from "@threahq/types"
 import { messageMetadataSchema, messageMetadataFilterSchema, sealedBodySchema } from "../messaging"
 import {
@@ -104,6 +105,14 @@ export const docIdParamSchema = z.object({
 
 export const labelIdParamSchema = z.object({
   labelId: z.string().min(1).max(64),
+})
+
+export const integrationProviderParamSchema = z.object({
+  provider: z.enum(WORKSPACE_INTEGRATION_PROVIDERS),
+})
+
+export const integrationIdParamSchema = z.object({
+  integrationId: z.string().min(1).max(64),
 })
 
 export const assignLabelByNameSchema = z.object({

@@ -23,6 +23,8 @@ import {
   DELEGATION_STATUSES,
   E2E_KEY_WRAP_RECIPIENT_KINDS,
   EMOJI_TYPES,
+  WORKSPACE_INTEGRATION_PROVIDERS,
+  WORKSPACE_INTEGRATION_STATUSES,
   signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
@@ -856,6 +858,88 @@ const labelIdParam = {
   description: "Label ID (prefixed ULID)",
 }
 
+const integrationProviderParam = {
+  name: "provider",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Integration provider: `github` or `linear`",
+}
+
+const integrationIdParam = {
+  name: "integrationId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Integration ID (an installation `id` from listIntegrations)",
+}
+
+const integrationBaseSchema = {
+  id: z.string(),
+  workspaceId: z.string(),
+  status: z.enum(WORKSPACE_INTEGRATION_STATUSES),
+  installedBy: z.string().describe("Workspace user who connected the integration"),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}
+
+const githubIntegrationSchema = z.object({
+  ...integrationBaseSchema,
+  provider: z.literal("github"),
+  accountLogin: z.string().nullable(),
+  installationId: z.string().nullable(),
+  accountType: z.enum(["Organization", "User"]).nullable(),
+  repositorySelection: z.enum(["all", "selected"]).nullable(),
+  configurationUrl: z.string().nullable().describe("Where a human manages the installation on GitHub"),
+  permissions: z.record(z.string(), z.string()),
+  repositories: z.array(z.object({ fullName: z.string(), private: z.boolean() })),
+  rateLimit: z.object({ remaining: z.number().nullable(), resetAt: z.string().nullable() }),
+})
+
+const linearIntegrationSchema = z.object({
+  ...integrationBaseSchema,
+  provider: z.literal("linear"),
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+  organizationUrlKey: z.string().nullable(),
+  authorizedUser: z.object({ id: z.string(), name: z.string(), email: z.string().nullable() }).nullable(),
+  scope: z.string().nullable(),
+  rateLimit: z.object({
+    requestsRemaining: z.number().nullable(),
+    requestsResetAt: z.string().nullable(),
+    complexityRemaining: z.number().nullable(),
+    complexityResetAt: z.string().nullable(),
+  }),
+})
+
+const githubIntegrationStatusSchema = z.object({
+  provider: z.literal("github"),
+  configured: z.boolean().describe("Whether this Threa deployment has the GitHub app set up"),
+  integrations: z.array(githubIntegrationSchema).describe("Every installation, one per GitHub account"),
+})
+
+const linearIntegrationStatusSchema = z.object({
+  provider: z.literal("linear"),
+  configured: z.boolean().describe("Whether this Threa deployment has the Linear OAuth app set up"),
+  integration: linearIntegrationSchema.nullable(),
+})
+
+const integrationStatusSchema = z.discriminatedUnion("provider", [
+  githubIntegrationStatusSchema,
+  linearIntegrationStatusSchema,
+])
+
+const integrationSchema = z.discriminatedUnion("provider", [githubIntegrationSchema, linearIntegrationSchema])
+
+const integrationListSchema = z.object({
+  providers: z
+    .array(z.object({ provider: z.enum(WORKSPACE_INTEGRATION_PROVIDERS), configured: z.boolean() }))
+    .describe("Whether this Threa deployment has an app set up for each provider; unconfigured ones cannot connect"),
+  installations: z
+    .array(integrationSchema)
+    .describe("Every installation in the workspace, any status. Act on one by its `id`."),
+})
+
 const callbackTokenHeaderParam = {
   name: THREA_CALLBACK_TOKEN_HEADER,
   in: "header" as const,
@@ -962,6 +1046,11 @@ export type OperationId =
   | "unassignLabel"
   | "updateLabel"
   | "deleteLabel"
+  | "listIntegrations"
+  | "getIntegration"
+  | "createIntegrationInstallUrl"
+  | "syncIntegration"
+  | "deleteIntegration"
   | "listDocs"
   | "getDoc"
   | "createDoc"
@@ -2210,6 +2299,81 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     tags: ["Labels"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.LABELS_WRITE],
     parameters: [workspaceIdParam, labelIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/integrations",
+    operationId: "listIntegrations",
+    summary: "List integrations",
+    description:
+      "Every GitHub and Linear installation in the workspace as one list, each with its `id`, `provider` and " +
+      "`status`; sync or disconnect one by that `id`. `providers` says whether this Threa deployment has an app " +
+      "set up for each provider; nothing can be connected to an unconfigured one. Never returns tokens.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam],
+    responseSchema: dataEnvelope(integrationListSchema),
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/{provider}",
+    operationId: "getIntegration",
+    summary: "Get an integration",
+    description:
+      "Connection status of one provider. GitHub lists every installation (one per GitHub account); Linear has " +
+      "at most one connection. Never returns tokens.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationProviderParam],
+    responseSchema: dataEnvelope(integrationStatusSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/{provider}/install-url",
+    operationId: "createIntegrationInstallUrl",
+    summary: "Create an integration install URL",
+    description:
+      "A URL to the provider's consent screen. The provider needs a human: hand the URL to the key's user, who " +
+      "opens it in a browser where they are signed in to Threa. The URL is bound to that user and expires after " +
+      "10 minutes; the callback refuses anyone else, and refuses the user once they no longer hold " +
+      "`workspace:admin`. Only a user key can create one (403 USER_KEY_REQUIRED). 503 when the deployment has " +
+      "no app set up for the provider.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationProviderParam],
+    responseSchema: dataEnvelope(z.object({ installUrl: z.string() })),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/installations/{integrationId}/sync",
+    operationId: "syncIntegration",
+    summary: "Sync an integration",
+    description:
+      "Refresh a GitHub installation's repository list from GitHub and return the installation. Linear " +
+      "installations have nothing to sync: 400 INTEGRATION_SYNC_UNSUPPORTED. 404 NOT_FOUND when the id is not " +
+      "an installation in this workspace. 409 when the installation is gone on GitHub or was disconnected mid-sync.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationIdParam],
+    responseSchema: dataEnvelope(githubIntegrationSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/installations/{integrationId}",
+    operationId: "deleteIntegration",
+    summary: "Disconnect an integration",
+    description:
+      "Disconnect one installation; for Linear this also revokes its token. The installation stays listed as " +
+      "`inactive`, and disconnecting it again succeeds. 404 NOT_FOUND when the id is not an installation in " +
+      "this workspace.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationIdParam],
     responseSchema: z.void(),
     successStatus: 204,
     canReturn404: true,

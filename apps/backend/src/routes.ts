@@ -96,6 +96,7 @@ import {
   createDelegationPublicApiHandlers,
   createDelegationCompletionService,
   createDocPublicApiHandlers,
+  createIntegrationPublicApiHandlers,
   createDecisionPublicApi,
   PUBLIC_API_ROUTES,
   type OperationId,
@@ -2461,6 +2462,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     streamService,
     getAccessibleStreamIds,
   })
+  const integrationPublicApi = createIntegrationPublicApiHandlers({ workspaceIntegrationService })
   const delegationPublicApi = createDelegationPublicApiHandlers({
     pool,
     delegationService,
@@ -2562,6 +2564,11 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     unassignLabel: publicApi.unassignLabel,
     updateLabel: publicApi.updateLabel,
     deleteLabel: publicApi.deleteLabel,
+    listIntegrations: integrationPublicApi.listIntegrations,
+    getIntegration: integrationPublicApi.getIntegration,
+    createIntegrationInstallUrl: integrationPublicApi.createIntegrationInstallUrl,
+    syncIntegration: integrationPublicApi.syncIntegration,
+    deleteIntegration: integrationPublicApi.deleteIntegration,
     getMe: publicApi.getMe,
     listMyBots: publicApi.listMyBots,
     getMyE2eKey: publicApi.getMyE2eKey,

@@ -59,6 +59,10 @@ const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Emoji", description: "List the native and custom emoji a workspace offers" },
   { name: "Audit", description: "Read the workspace access log: what users, keys, and agents did" },
   { name: "Labels", description: "List, create, edit, archive, join, and apply workspace labels" },
+  {
+    name: "Integrations",
+    description: "See, connect, sync, and disconnect the workspace's GitHub and Linear integrations",
+  },
   { name: "Docs", description: "List, read, create, edit, comment on, and move the docs hosted by a stream" },
   {
     name: "Bot runtimes",
