@@ -49,6 +49,7 @@ export {
 } from "./session-presence"
 export {
   createSessionStarter,
+  lastLogLines,
   SESSION_START_TIMEOUT_MS,
   STARTER_TICK_MS,
   type SessionStarter,

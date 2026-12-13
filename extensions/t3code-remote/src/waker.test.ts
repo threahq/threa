@@ -75,9 +75,14 @@ describe("createT3Waker starting sessions", () => {
       refuseStart?: boolean
       providers?: () => Promise<ProviderInfo[]>
       sessionKeys?: SessionStarterOptions["sessionKeys"]
+      templateInstalled?: boolean
     } = {}
   ) {
     const install = t3Install(mkdtempSync(join(tmpdir(), "t3wake-start-")))
+    if (options.templateInstalled ?? true) {
+      mkdirSync(dirname(install.sessionUnitPath), { recursive: true })
+      writeFileSync(install.sessionUnitPath, "[Unit]\n")
+    }
     const logs: string[] = []
     let now = T0
     let startable: StartableSession[] = []
@@ -149,6 +154,28 @@ describe("createT3Waker starting sessions", () => {
       capabilities: { supervisorHeld: true, sessionStarter: true },
     }
     expect(presence).toEqual([available, available])
+  })
+
+  test("should advertise no starter until the session template unit is installed, logging the reinstall once", async () => {
+    const { build, install, presence, logs, ticks } = setup({ templateInstalled: false })
+    const { starter } = build()
+
+    await starter.start()
+    ticks[0]!()
+    await starter.check()
+    const beforeInstall = presence.length
+    mkdirSync(dirname(install.sessionUnitPath), { recursive: true })
+    writeFileSync(install.sessionUnitPath, "[Unit]\n")
+    ticks[0]!()
+    await starter.check()
+
+    expect({ beforeInstall, after: presence.map((body) => body.instanceId), logs }).toEqual({
+      beforeInstall: 0,
+      after: ["t3-host-starter"],
+      logs: [
+        `${install.sessionUnitPath} is not installed, so this machine starts no sessions; run threa-t3code-install --force`,
+      ],
+    })
   })
 
   test("should post the key its started sessions load as e2eKeys with its presence", async () => {

@@ -308,6 +308,9 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     holdPresence: async () => {
       if (presence) await client.updatePresence(heldPresenceBody(presence))
     },
+    ...(config.startedSession && hibernation
+      ? { stopAfterWindDown: (rootStreamId: string) => hibernation.stopIdle(rootStreamId) }
+      : {}),
     archivedWhileIdle: archived,
     idleAfterMs: IDLE_WIND_DOWN_AFTER_MS,
     log,

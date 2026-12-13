@@ -63,14 +63,14 @@ export class Hibernation {
   }
 
   /**
-   * Records the unit, then disables and stops it. `--no-block`: the stop job SIGTERMs this very process.
+   * Records the unit, then disables and stops it.
    * A unit that is never enabled, like a started session's, is only stopped.
    */
   hibernate(record: HibernationRecord, enabled = true): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(this.path(record.unit), `${JSON.stringify(record)}\n`)
     if (enabled) this.systemctl(["disable", record.unit])
-    this.systemctl(["stop", "--no-block", record.unit])
+    this.stop(record.unit)
   }
 
   /** The unit linked again: enabled first, so a failed enable keeps the record and the waker can still start it. */
@@ -84,6 +84,11 @@ export class Hibernation {
   /** The unit is done for good: no record is left for the waker to start it from. */
   retire(unit: string): void {
     rmSync(this.path(unit), { force: true })
+    this.stop(unit)
+  }
+
+  /** `--no-block`: the stop job SIGTERMs this very process. */
+  stop(unit: string): void {
     this.systemctl(["stop", "--no-block", unit])
   }
 
@@ -105,6 +110,8 @@ export interface UnitHibernation {
   readonly root: string | undefined
   /** Records, disables and stops the unit; false when that failed and the connector must wait in-process. */
   hibernate(rootStreamId?: string): boolean
+  /** Stops the unit without a record, for a started session idle on `rootStreamId`; false when the stop failed. */
+  stopIdle(rootStreamId: string): boolean
   /** The unit linked again: enable it (unless it is never enabled) and drop its record. */
   linked(): void
   /** Drops any record and stops the unit for good. */
@@ -131,6 +138,17 @@ export function unitHibernation(
         log(`scratchpad ${rootStreamId ?? "for this session"} archived; hibernating ${unit} until it is restored`)
       } catch (error) {
         log(`hibernating ${unit} failed: ${messageOf(error)}`)
+      }
+      return hibernating
+    },
+    stopIdle: (rootStreamId) => {
+      if (hibernating) return true
+      try {
+        store.stop(unit)
+        hibernating = true
+        log(`stopping ${unit} until scratchpad ${rootStreamId} is used`)
+      } catch (error) {
+        log(`stopping idle ${unit} failed: ${messageOf(error)}; staying up`)
       }
       return hibernating
     },

@@ -1,12 +1,13 @@
 import { spawn as nodeSpawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs"
+import { appendFileSync, closeSync, mkdirSync, openSync } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import type { RuntimeKeySettings } from "@threahq/bot-runtime-client"
 import {
   createSessionStarter,
   isSafeSessionFileName,
+  lastLogLines,
   type BotInvocationAvailablePayload,
   type ModelSuggestion,
   type SessionStarter,
@@ -69,17 +70,6 @@ export function launchDetached(args: string[], logPath: string): void {
 }
 
 const FAILURE_LOG_LINES = 30
-
-function logTail(path: string): string | undefined {
-  let text: string
-  try {
-    text = readFileSync(path, "utf8")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
-    throw error
-  }
-  return text.trimEnd().split("\n").slice(-FAILURE_LOG_LINES).join("\n") || undefined
-}
 
 export interface StarterRuntime {
   runtime: RuntimeKind
@@ -226,7 +216,7 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
       const row = recordedSession(session)
       const pane = row ? livePane(row) : undefined
       if (pane) return deps.capture(pane.paneId)
-      return row?.lastOutput || logTail(startLogPath(session.runtimeSessionId))
+      return row?.lastOutput || lastLogLines(startLogPath(session.runtimeSessionId), FAILURE_LOG_LINES)
     },
     giveUp: (session) => {
       const row = recordedSession(session)

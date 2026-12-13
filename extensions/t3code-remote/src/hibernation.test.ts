@@ -4,7 +4,7 @@ import * as os from "node:os"
 import { join } from "node:path"
 import { loadT3Config, t3Install, writeSessionRecord } from "./config"
 import { createT3Connector, type T3Connector } from "./connector"
-import { Hibernation, hibernationDir } from "./hibernation"
+import { Hibernation, hibernationDir, unitHibernation } from "./hibernation"
 import { until } from "./t3.test-support"
 
 const UNIT = "threa-t3-demo.service"
@@ -295,6 +295,43 @@ describe("a started session run from the template unit", () => {
       calls: [],
       creates: [RESUME],
     })
+  })
+})
+
+describe("an idle started session stopping its unit", () => {
+  const SESSION_UNIT = "threa-t3code-session@t3s_started.service"
+
+  test("should stop its unit without disabling it or leaving a record, logging why", () => {
+    const dir = mkdtempSync(join(os.tmpdir(), "t3hib-idle-"))
+    const { calls, systemctl } = recordingSystemctl()
+    const store = new Hibernation(dir, systemctl, () => {})
+    const logs: string[] = []
+
+    const stopped = unitHibernation(store, SESSION_UNIT, "t3s_started", (line) => logs.push(line), false).stopIdle(
+      "stream_root"
+    )
+
+    expect({ stopped, records: store.list(), calls, logs }).toEqual({
+      stopped: true,
+      records: [],
+      calls: [["stop", "--no-block", SESSION_UNIT]],
+      logs: [`stopping ${SESSION_UNIT} until scratchpad stream_root is used`],
+    })
+  })
+
+  test("should report a refused stop, so the connector stays up and holds its presence", () => {
+    const dir = mkdtempSync(join(os.tmpdir(), "t3hib-idle-"))
+    const store = new Hibernation(
+      dir,
+      () => {
+        throw new Error("Failed to connect to bus")
+      },
+      () => {}
+    )
+
+    const stopped = unitHibernation(store, SESSION_UNIT, "t3s_started", () => {}, false).stopIdle("stream_root")
+
+    expect(stopped).toBe(false)
   })
 })
 

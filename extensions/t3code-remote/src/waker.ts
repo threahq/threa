@@ -1,8 +1,9 @@
-import { readFileSync, rmSync } from "node:fs"
+import { existsSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import {
   BotSupervisorTransport,
   createSessionStarter,
+  lastLogLines,
   type SessionStarterClient,
   type SessionStarterOptions,
   type StartableSession,
@@ -34,6 +35,10 @@ export interface WakerOptions {
   log: (message: string) => void
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /** Starts hibernating connector units and started sessions again from one supervisor socket; starting a unit that is already up is a no-op. */
 export function createWaker(options: WakerOptions) {
   const startUnit = (unit: string, why: string) => {
@@ -41,7 +46,7 @@ export function createWaker(options: WakerOptions) {
     try {
       options.start(unit)
     } catch (error) {
-      options.log(`starting ${unit} failed: ${error instanceof Error ? error.message : String(error)}`)
+      options.log(`starting ${unit} failed: ${messageOf(error)}`)
     }
   }
   return {
@@ -62,9 +67,7 @@ export function createWaker(options: WakerOptions) {
           const archived = await options.isArchived(record.rootStreamId)
           if (!archived) startUnit(record.unit, `scratchpad ${record.rootStreamId} restored`)
         } catch (error) {
-          options.log(
-            `could not check scratchpad ${record.rootStreamId}: ${error instanceof Error ? error.message : String(error)}`
-          )
+          options.log(`could not check scratchpad ${record.rootStreamId}: ${messageOf(error)}`)
         }
       }
     },
@@ -73,18 +76,6 @@ export function createWaker(options: WakerOptions) {
 
 const SESSION_ERROR_LOG = "connector.error.log"
 const FAILURE_LOG_LINES = 20
-
-function lastLines(path: string, count: number): string | undefined {
-  let text: string
-  try {
-    text = readFileSync(path, "utf8")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
-    throw error
-  }
-  const lines = text.trimEnd().split("\n").slice(-count).join("\n")
-  return lines || undefined
-}
 
 export interface T3WakerDeps {
   install: T3Install
@@ -99,10 +90,6 @@ export interface T3WakerDeps {
   sessionKeys?: SessionStarterOptions["sessionKeys"]
   log: (message: string) => void
   clock?: StarterClock
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** The waker's decisions without its socket: wake hibernating units, start the sessions Threa links for this machine. */
@@ -132,6 +119,17 @@ export function createT3Waker(deps: T3WakerDeps) {
     if (!("selection" in picked)) throw new Error(`T3 Code cannot start on the picked model: ${picked.message}`)
     return picked.selection
   }
+  let templateMissing = false
+  const templateInstalled = (): boolean => {
+    const installed = existsSync(install.sessionUnitPath)
+    if (!installed && !templateMissing) {
+      log(
+        `${install.sessionUnitPath} is not installed, so this machine starts no sessions; run threa-t3code-install --force`
+      )
+    }
+    templateMissing = !installed
+    return installed
+  }
   const starter = createSessionStarter({
     client: deps.client,
     instanceId: `${deps.connectorInstanceId}-starter`,
@@ -140,6 +138,7 @@ export function createT3Waker(deps: T3WakerDeps) {
     ...(deps.clock ? { clock: deps.clock } : {}),
     ...(deps.sessionKeys ? { sessionKeys: deps.sessionKeys } : {}),
     capabilities: () => (models?.length ? { modelSuggestions: suggestionsFrom(models) } : {}),
+    canStart: templateInstalled,
     startedAt: (session) => {
       const record = readSessionRecord(install, session.runtimeSessionId)
       return record ? Date.parse(record.startedAt) : undefined
@@ -156,7 +155,7 @@ export function createT3Waker(deps: T3WakerDeps) {
       systemctl(["start", unitOf(session)])
     },
     lastErrorLines: (session) =>
-      lastLines(join(sessionDir(install, session.runtimeSessionId), SESSION_ERROR_LOG), FAILURE_LOG_LINES),
+      lastLogLines(join(sessionDir(install, session.runtimeSessionId), SESSION_ERROR_LOG), FAILURE_LOG_LINES),
     giveUp: (session) => {
       try {
         hibernation.retire(unitOf(session))
@@ -173,7 +172,7 @@ export function createT3Waker(deps: T3WakerDeps) {
       try {
         return readSessionRecord(install, runtimeSessionId) !== undefined
       } catch (error) {
-        log(`reading session ${runtimeSessionId}: ${error instanceof Error ? error.message : String(error)}`)
+        log(`reading session ${runtimeSessionId}: ${messageOf(error)}`)
         return false
       }
     },

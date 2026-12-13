@@ -123,7 +123,8 @@ stays up instead and links the scratchpad again once it is restored.
 
 After 90 minutes with no turn running the connector ends the session too, and keeps posting the bot's last presence so
 the scratchpad still shows it available with its commands. The next message or command for it links the session again
-and runs. An idle scratchpad that is then archived hibernates the same way. T3 keeps running either way.
+and runs. An idle scratchpad that is then archived hibernates the same way. A started session stops instead; see
+[Started sessions](#started-sessions). T3 keeps running either way.
 
 Attachments on a message are downloaded and listed by path in the text T3 receives. PNG, JPEG, GIF and WebP images up
 to 10 MiB, at most 8 per message, are also uploaded to T3 and sent as images, so the model sees them without reading
@@ -154,6 +155,13 @@ say, and it claims no delegations. The T3 token is the install's shared one.
 When Threa answers that the link no longer exists (the scratchpad's agent was switched or the session ended), the
 process removes its directory and stops its unit, leaving nothing that starts it again. An archived scratchpad
 hibernates the session as above, except that its unit is only stopped, and when woken it links without being enabled.
+
+After 90 idle minutes a started session stops its unit. Threa keeps offering its commands while the waker is
+connected, and the next message or command for the session starts it again. If the stop fails, the session stays up
+and holds its presence itself.
+
+The waker offers to start sessions only while `threa-t3code-session@.service` is installed. A machine upgraded without
+it logs that once; `threa-t3code-install --force` writes it.
 
 New threads in a started session launch on the model last used on this machine, kept in
 `~/.threa/t3code-remote/last-model.json` under the account's home, unless the session has picked its own. Every T3

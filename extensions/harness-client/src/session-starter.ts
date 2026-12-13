@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { isAbsolute } from "node:path"
 import { runtimeKeyring, type E2eKeyScope, type RuntimeKeySettings } from "@threahq/bot-runtime-client"
 import { SESSION_STARTER_CAPABILITY, SUPERVISOR_HELD_CAPABILITY } from "./session-presence"
@@ -51,6 +52,8 @@ export interface SessionStarterOptions {
    * already holds; when it throws, the heartbeat goes out without them.
    */
   capabilities?: () => Record<string, unknown>
+  /** Read at each heartbeat: while false the starter posts no presence, so Threa links no new sessions to it. */
+  canStart?: () => boolean
   /**
    * The settings a started session loads its E2E key with. Under the `host` and `identity` scopes every session
    * started here holds that one key, so the starter loads it once (minting it when the machine has none) and posts it
@@ -78,6 +81,18 @@ export interface SessionStarter {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** The last `count` lines of a session's log, for `lastErrorLines`; undefined when the log is missing or empty. */
+export function lastLogLines(path: string, count: number): string | undefined {
+  let text: string
+  try {
+    text = readFileSync(path, "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    throw error
+  }
+  return text.trimEnd().split("\n").slice(-count).join("\n") || undefined
 }
 
 function statusOf(error: unknown): unknown {
@@ -120,6 +135,7 @@ export function createSessionStarter(options: SessionStarterOptions): SessionSta
   }
 
   const advertise = async () => {
+    if (options.canStart && !options.canStart()) return
     try {
       await client.updatePresence({
         ...presence("available", extraCapabilities()),
