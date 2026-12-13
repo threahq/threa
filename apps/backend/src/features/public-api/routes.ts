@@ -56,6 +56,8 @@ import {
   renameRuntimeSessionSchema,
   rebindRuntimeSessionSchema,
   endRuntimeSessionSchema,
+  listStartableRuntimeSessionsSchema,
+  failRuntimeSessionStartSchema,
   briefRuntimeSessionSchema,
   claimInvocationSchema,
   adoptRuntimeRunSchema,
@@ -583,6 +585,15 @@ const endedRuntimeSessionLinkSchema = z.object({
   status: z.literal("ended"),
 })
 
+const startableRuntimeSessionSchema = z.object({
+  rootStreamId: z.string(),
+  instanceId: z.string(),
+  runtimeSessionId: z.string(),
+  runtimeKind: z.enum(BOT_RUNTIME_KINDS),
+  displayName: z.string().nullable(),
+  model: z.string().nullable(),
+})
+
 const briefedRuntimeSessionSchema = z.object({
   invocationId: z.string(),
   streamId: z.string(),
@@ -878,6 +889,8 @@ export type OperationId =
   | "renameBotRuntimeSession"
   | "rebindBotRuntimeSession"
   | "endBotRuntimeSession"
+  | "listStartableBotRuntimeSessions"
+  | "failBotRuntimeSessionStart"
   | "briefBotRuntimeSession"
   | "adoptBotRuntimeRun"
   | "claimBotInvocation"
@@ -1228,6 +1241,36 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestIn: "body",
     responseSchema: dataEnvelope(endedRuntimeSessionLinkSchema),
     canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bot-runtime/sessions/startable",
+    operationId: "listStartableBotRuntimeSessions",
+    summary: "List the sessions a session starter must start",
+    description:
+      "The calling bot's scratchpad sessions that Threa linked for the session starter `starterInstanceId` and that no runtime has started yet. Start a process with each entry's `instanceId` and `runtimeSessionId`; once it posts presence, the entry leaves this list.",
+    tags: ["Bot runtimes"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: listStartableRuntimeSessionsSchema,
+    requestIn: "query",
+    responseSchema: dataArrayEnvelope(startableRuntimeSessionSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bot-runtime/sessions/start-failed",
+    operationId: "failBotRuntimeSessionStart",
+    summary: "Report that a session could not be started",
+    description:
+      "Ends a session Threa linked for a session starter that no runtime has started, cancels the turns waiting on it and shows `message` to the scratchpad's owner. 404 for any other session; refused with 409 `RUNTIME_SESSION_STARTED` once a runtime has posted presence for the session.",
+    tags: ["Bot runtimes"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: failRuntimeSessionStartSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(endedRuntimeSessionLinkSchema),
+    canReturn404: true,
+    canReturn409: true,
   },
   {
     method: "post",

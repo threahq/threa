@@ -3,6 +3,7 @@ import { withTransaction, type Querier } from "../../db"
 import { UserPreferencesRepository } from "./repository"
 import { OutboxRepository } from "../../lib/outbox"
 import { assertAssignablePersona } from "../agents"
+import { assertUsableAgentBot } from "../bot-runtimes"
 import { toShortcode } from "../emoji"
 import { UserDeviceContextRepository } from "../device-context"
 import { ReadStateRepository, releaseInboxHold } from "../streams"
@@ -15,6 +16,7 @@ import {
   DEFAULT_ACCESSIBILITY,
   ANALYTICS_CONSENT_KEY,
   ANALYTICS_CONSENT_GRANTED,
+  ScratchpadAgentErrorCodes,
 } from "@threahq/types"
 
 function mergeOverrides(
@@ -114,6 +116,9 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "voiceSteeringWords",
     "workSchedule",
     "defaultCompanionPersonaId",
+    "defaultAgentBotId",
+    "defaultAgentModel",
+    "lastAgentBotId",
     "subagentModels",
     "statusPresets",
     "gettingStartedDismissed",
@@ -152,6 +157,18 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
   return pairs
 }
 
+function withDefaultAgentModel(updates: UpdateUserPreferencesInput): UpdateUserPreferencesInput {
+  const { defaultAgentBotId, defaultAgentModel } = updates
+  if (defaultAgentBotId) return { ...updates, defaultAgentModel: defaultAgentModel ?? null }
+  if (defaultAgentModel) {
+    throw new HttpError("A default model is written with its default bot", {
+      status: 400,
+      code: ScratchpadAgentErrorCodes.MODEL_WITHOUT_BOT,
+    })
+  }
+  return defaultAgentBotId === null ? { ...updates, defaultAgentModel: null } : updates
+}
+
 export class UserPreferencesService {
   constructor(private pool: Pool) {}
 
@@ -173,9 +190,13 @@ export class UserPreferencesService {
   async updatePreferences(
     workspaceId: string,
     userId: string,
-    updates: UpdateUserPreferencesInput
+    requested: UpdateUserPreferencesInput
   ): Promise<UserPreferences> {
+    const updates = withDefaultAgentModel(requested)
     await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId, { callerUserId: userId })
+    for (const botId of [updates.defaultAgentBotId, updates.lastAgentBotId]) {
+      if (botId) await assertUsableAgentBot(this.pool, { workspaceId, userId, botId })
+    }
     if (updates.pushQuickReaction !== undefined && toShortcode(updates.pushQuickReaction) === null) {
       throw new HttpError("Invalid emoji", { status: 400, code: "INVALID_EMOJI" })
     }

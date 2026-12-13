@@ -57,6 +57,7 @@ export interface SpawnOptions {
   noAutoAccept?: boolean
   noYolo?: boolean
   attach?: { rootStreamId: string; anchorId: string }
+  linked?: { instanceId: string; runtimeSessionId: string; rootStreamId: string }
   briefFile?: string
   claimFile?: string
 }
@@ -98,4 +99,8 @@ export interface ThreaChannelConfig {
   defaultLabel?: string
   instanceId?: string
   runtimeSessionId?: string
+  keyScope?: string
+  keyStore?: string
+  keyDir?: string
+  bikPath?: string
 }

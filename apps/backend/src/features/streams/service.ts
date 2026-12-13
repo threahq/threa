@@ -1,7 +1,15 @@
 import { z } from "zod"
 import { Pool } from "pg"
 import { advisoryXactLock, withClient, withTransaction, type Querier } from "../../db"
-import { StreamRepository, Stream, StreamWithPreview, type DmPeer, type UpdateStreamParams } from "./repository"
+import {
+  NO_AGENT,
+  StreamRepository,
+  Stream,
+  StreamWithPreview,
+  type DmPeer,
+  type StreamAgent,
+  type UpdateStreamParams,
+} from "./repository"
 import { StreamMemberRepository, StreamMember } from "./member-repository"
 import { StreamDirectoryStatsRepository } from "./directory-stats-repository"
 import { ReadStateRepository, type StreamReadState } from "./read-state-repository"
@@ -100,7 +108,13 @@ import { E2eStreamsRepository, E2eStreamActorsRepository, StreamE2eKeyWrapsRepos
 import { DynamicNamingStateRepository } from "../dynamic-naming"
 import type { E2eStream, StreamE2eKeyWrap } from "../e2e-streams"
 import { EnclaveRuntimesRepository, ENCLAVE_RUNTIME_STALENESS_MS } from "../enclave-runtimes"
-import { BOT_RUNTIME_BIK_STALENESS_MS, RuntimeE2eKeysRepository, endSessionLinksForStreams } from "../bot-runtimes"
+import {
+  BOT_RUNTIME_BIK_STALENESS_MS,
+  RuntimeE2eKeysRepository,
+  clearScratchpadAgentInTransaction,
+  endSessionLinksForStreams,
+  signalTurnsAwaitingKeyGrant,
+} from "../bot-runtimes"
 import { BotRepository, serializeBot } from "../public-api"
 import {
   streamTypeSchema,
@@ -143,6 +157,11 @@ const createScratchpadParamsSchema = z.object({
 
 export interface E2eCreateParams {
   ownerKeyId: string
+}
+
+export interface ActorMutation {
+  stream: Stream
+  keyRoll: E2eKeyRoll | null
 }
 
 export type CreateScratchpadParams = z.infer<typeof createScratchpadParamsSchema> & {
@@ -401,6 +420,27 @@ export class StreamService {
 
   async getStreamById(workspaceId: string, id: string): Promise<Stream | null> {
     return StreamRepository.findById(this.pool, workspaceId, id)
+  }
+
+  async agentAttacher(
+    workspaceId: string,
+    streamIds: string[]
+  ): Promise<<T extends Stream>(stream: T) => T & StreamAgent> {
+    const agents = await StreamRepository.findAgents(this.pool, workspaceId, streamIds)
+    return (stream) => ({ ...stream, ...(agents.get(stream.id) ?? NO_AGENT) })
+  }
+
+  async withAgents<T extends Stream>(workspaceId: string, streams: T[]): Promise<Array<T & StreamAgent>> {
+    const withAgent = await this.agentAttacher(
+      workspaceId,
+      streams.map((stream) => stream.id)
+    )
+    return streams.map(withAgent)
+  }
+
+  async withAgent<T extends Stream>(workspaceId: string, stream: T): Promise<T & StreamAgent> {
+    const [withAgent] = await this.withAgents(workspaceId, [stream])
+    return withAgent!
   }
 
   async validateStreamAccess(streamId: string, workspaceId: string, userId: string): Promise<Stream> {
@@ -1483,6 +1523,9 @@ export class StreamService {
       if (!stream) {
         throw new Error("Stream not found")
       }
+      if (companionMode !== CompanionModes.OFF && stream.type === StreamTypes.SCRATCHPAD) {
+        await clearScratchpadAgentInTransaction(client, { workspaceId, root: stream, actingUserId })
+      }
       await OutboxRepository.insert(client, "stream:updated", {
         workspaceId: stream.workspaceId,
         streamId: stream.id,
@@ -1750,48 +1793,64 @@ export class StreamService {
     userId: string,
     kind: E2eActorKind,
     actorId?: string
-  ): Promise<{ stream: Stream; keyRoll: E2eKeyRoll | null }> {
+  ): Promise<ActorMutation> {
     return withTransaction(this.pool, async (client) => {
-      const e2e = await E2eStreamsRepository.getByStreamId(client, workspaceId, streamId)
-      if (!e2e) {
-        throw new HttpError("Stream is not end-to-end encrypted", { status: 400, code: "STREAM_NOT_E2E" })
-      }
-      if (e2e.ownerUserId !== userId) {
-        throw new HttpError("Only the stream owner can invite an actor", { status: 403, code: "NOT_STREAM_OWNER" })
-      }
-
-      const pinnedActorId = await this.resolvePinnedActorId(client, workspaceId, kind, actorId)
-
-      const added = await E2eStreamActorsRepository.add(client, workspaceId, streamId, kind, pinnedActorId, null)
-      if (!added) {
+      const { invited, ...result } = await this.inviteActorInTransaction(client, {
+        workspaceId,
+        streamId,
+        userId,
+        kind,
+        actorId,
+      })
+      if (!invited) {
         throw new HttpError("This actor is already invited to this stream", {
           status: 409,
           code: "ACTOR_ALREADY_INVITED",
         })
       }
-
-      const stream = await StreamRepository.findById(client, workspaceId, streamId)
-      if (!stream) throw new StreamNotFoundError()
-
-      await OutboxRepository.insert(client, "stream:updated", {
-        workspaceId,
-        streamId,
-        stream,
-      })
-
-      if (kind === "bot") {
-        await OutboxRepository.insert(client, "bot:e2e_grant", {
-          workspaceId,
-          botId: pinnedActorId,
-          streamId: stream.rootStreamId ?? stream.id,
-        })
-      }
-
-      const recipients = await this.resolveActorRecipients(client, e2e)
-      const keyRoll = recipients.length > 0 ? { nextGeneration: e2e.currentKeyGeneration + 1, recipients } : null
-
-      return { stream, keyRoll }
+      return result
     })
+  }
+
+  async inviteActorInTransaction(
+    client: Querier,
+    params: { workspaceId: string; streamId: string; userId: string; kind: E2eActorKind; actorId?: string }
+  ): Promise<ActorMutation & { invited: boolean }> {
+    const { workspaceId, streamId, kind } = params
+    const e2e = await E2eStreamsRepository.getByStreamId(client, workspaceId, streamId)
+    if (!e2e) {
+      throw new HttpError("Stream is not end-to-end encrypted", { status: 400, code: "STREAM_NOT_E2E" })
+    }
+    if (e2e.ownerUserId !== params.userId) {
+      throw new HttpError("Only the stream owner can invite an actor", { status: 403, code: "NOT_STREAM_OWNER" })
+    }
+
+    const pinnedActorId = await this.resolvePinnedActorId(client, workspaceId, kind, params.actorId)
+
+    const invited = await E2eStreamActorsRepository.add(client, workspaceId, streamId, kind, pinnedActorId, null)
+
+    const stream = await StreamRepository.findById(client, workspaceId, streamId)
+    if (!stream) throw new StreamNotFoundError()
+    if (!invited) return { stream, keyRoll: null, invited }
+
+    await OutboxRepository.insert(client, "stream:updated", {
+      workspaceId,
+      streamId,
+      stream,
+    })
+
+    if (kind === "bot") {
+      await OutboxRepository.insert(client, "bot:e2e_grant", {
+        workspaceId,
+        botId: pinnedActorId,
+        streamId: stream.rootStreamId ?? stream.id,
+      })
+    }
+
+    const recipients = await this.resolveActorRecipients(client, e2e)
+    const keyRoll = recipients.length > 0 ? { nextGeneration: e2e.currentKeyGeneration + 1, recipients } : null
+
+    return { stream, keyRoll, invited }
   }
 
   async revokeActor(
@@ -1942,7 +2001,7 @@ export class StreamService {
         })
       }
 
-      await StreamE2eKeyWrapsRepository.insertMany(
+      const inserted = await StreamE2eKeyWrapsRepository.insertMany(
         client,
         input.wraps.map((w) => ({
           workspaceId,
@@ -1966,6 +2025,7 @@ export class StreamService {
           code: "E2E_STALE_GENERATION",
         })
       }
+      await signalTurnsAwaitingKeyGrant(client, { workspaceId, rootStreamId: streamId, insertedWraps: inserted })
     })
   }
 
@@ -2063,7 +2123,7 @@ export class StreamService {
         }
       }
 
-      await StreamE2eKeyWrapsRepository.insertMany(
+      const inserted = await StreamE2eKeyWrapsRepository.insertMany(
         client,
         input.wraps.map((w) => ({
           workspaceId,
@@ -2075,6 +2135,7 @@ export class StreamService {
           wrapCt: w.wrapCt,
         }))
       )
+      await signalTurnsAwaitingKeyGrant(client, { workspaceId, rootStreamId: streamId, insertedWraps: inserted })
     })
   }
 

@@ -41,11 +41,23 @@ export {
   clearSessionPresence,
   heldPresenceBody,
   readSessionPresence,
+  SESSION_STARTER_CAPABILITY,
   SUPERVISOR_HELD_CAPABILITY,
   sessionPresenceDir,
   writeSessionPresence,
   type SessionPresenceSnapshot,
 } from "./session-presence"
+export {
+  createSessionStarter,
+  lastLogLines,
+  SESSION_START_TIMEOUT_MS,
+  STARTER_TICK_MS,
+  type SessionStarter,
+  type SessionStarterClient,
+  type SessionStarterOptions,
+  type StartableSession,
+  type StarterClock,
+} from "./session-starter"
 export {
   takeSessionWakeNote,
   wakeNotesDir,

@@ -12,7 +12,8 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-alert-dialog"
 import { cn } from "@/lib/utils"
-import { useInviteActor, useRevokeActor, canInviteActor, E2E_ACTOR_LABELS } from "@/hooks/use-e2e-actors"
+import { useInviteActor, useRevokeActor, canInviteActor } from "@/hooks/use-e2e-actors"
+import { E2E_ACTOR_LABELS } from "@/lib/crypto/stream-key-roll"
 import type { E2eActorKind } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 

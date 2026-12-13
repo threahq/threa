@@ -16,8 +16,6 @@ import {
   CornerDownRight,
   Paperclip,
   SlidersHorizontal,
-  Sparkles,
-  Moon,
   Lock,
   Tag,
   Users,
@@ -29,9 +27,8 @@ import {
   MessageSquareDashed,
   FilePlus,
 } from "lucide-react"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { DraftAgentSettings } from "@/components/stream-settings/draft-agent-settings"
-import { LiveAgentSettings } from "@/components/stream-settings/live-agent-settings"
+import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
+import { AgentStatusDot, agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -87,8 +84,6 @@ import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
 import { PANEL_PARAM, panelIdsOf, primaryPanelOf, soleFirstPanelOf } from "@/lib/panel-tabs"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
 import {
-  BotRuntimeStatuses,
-  CompanionModes,
   LabelableResourceTypes,
   StreamTypes,
   streamTypeCapabilities,
@@ -198,7 +193,7 @@ export function StreamPane({
   useEffect(() => {
     if (renameError) toast.error(renameError.message)
   }, [renameError])
-  const activeBotPresence = useActiveBotPresence(workspaceId, streamId)
+  const activeBotPresence = useActiveBotPresence(workspaceId, streamId, stream?.agentBotId)
 
   const isThread = stream?.type === StreamTypes.THREAD
   const isChannel = stream?.type === StreamTypes.CHANNEL
@@ -464,108 +459,16 @@ export function StreamPane({
     }
   }
 
-  const externalConnected =
-    activeBotPresence?.presence?.status === BotRuntimeStatuses.AVAILABLE ||
-    activeBotPresence?.presence?.status === BotRuntimeStatuses.BUSY
-
-  let companionModeIndicator: React.ReactNode = null
-  if (stream && isScratchpad && (!isMobile || isDraft)) {
-    const isEncrypted = !!stream.e2eEnabled
-    const isExternal = !isEncrypted && !!activeBotPresence
-    const isOn = !isEncrypted && !isExternal && stream.companionMode === CompanionModes.ON
-
-    let leadingVisual: React.ReactNode
-    let modeLabel: string
-    let pillVariant: string
-    let hoverVariant: string
-    let interactiveAria: string
-    let iconOnly = false
-
-    if (isEncrypted) {
-      leadingVisual = <Lock className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-      modeLabel = "Encrypted"
-      pillVariant = "border-border bg-secondary text-foreground"
-      hoverVariant = "hover:bg-accent"
-      interactiveAria = "End-to-end encrypted. Companion and tool settings."
-      iconOnly = true
-    } else if (isExternal) {
-      leadingVisual = (
-        <span
-          className={cn(
-            "inline-block size-2 shrink-0 rounded-full",
-            externalConnected ? "bg-emerald-500" : "bg-muted-foreground/40"
-          )}
-          aria-hidden="true"
-        />
-      )
-      modeLabel = "External"
-      pillVariant = "border-border bg-secondary text-foreground"
-      hoverVariant = "hover:bg-accent"
-      interactiveAria = externalConnected
-        ? "External agent connected. Click to change companion mode and tool access."
-        : "External agent attached, not connected. Click to change companion mode and tool access."
-    } else if (isOn) {
-      leadingVisual = <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
-      modeLabel = "Companion"
-      pillVariant = "border-primary/30 bg-primary/5 text-foreground"
-      hoverVariant = "hover:bg-primary/10"
-      interactiveAria = "Companion is on. Click to change companion mode and tool access."
-    } else {
-      leadingVisual = <Moon className="h-3 w-3" aria-hidden="true" />
-      modeLabel = "Quiet"
-      pillVariant = "border-border bg-secondary text-muted-foreground"
-      hoverVariant = "hover:bg-accent hover:text-foreground"
-      interactiveAria = "Quiet mode. Click to change companion mode and tool access."
-    }
-
-    const pillBase = cn(
-      "inline-flex items-center gap-1 rounded-full border py-0.5 text-xs font-semibold",
-      iconOnly ? "px-1.5" : "px-2.5"
-    )
-
-    companionModeIndicator = (
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={interactiveAria}
-            className={cn(
-              pillBase,
-              pillVariant,
-              "cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              hoverVariant
-            )}
-          >
-            {leadingVisual}
-            {!iconOnly && (
-              <>
-                <span>{modeLabel}</span>
-                <ChevronDown className="h-3 w-3 -mr-0.5 opacity-60" aria-hidden="true" />
-              </>
-            )}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-80">
-          {isDraft ? (
-            <DraftAgentSettings
-              workspaceId={workspaceId}
-              draftId={streamId}
-              companionMode={stream.companionMode}
-              allowedToolCategories={stream.allowedToolCategories ?? null}
-              configuredCategories={workspaceMetadata?.configuredToolCategories}
-            />
-          ) : (
-            <LiveAgentSettings
-              workspaceId={workspaceId}
-              streamId={streamId}
-              companionMode={stream.companionMode}
-              e2e={isEncrypted}
-            />
-          )}
-        </PopoverContent>
-      </Popover>
-    )
-  }
+  const companionModeIndicator =
+    stream && isScratchpad && (!isMobile || isDraft) ? (
+      <ScratchpadAgentPill
+        workspaceId={workspaceId}
+        streamId={streamId}
+        stream={stream}
+        isDraft={isDraft}
+        configuredCategories={workspaceMetadata?.configuredToolCategories}
+      />
+    ) : null
 
   const offersStreamActions = !isArchived || offersArchiveAction
   const canOpenSheet = !!stream && !isDraft && (offersStreamActions || sheetViewActions.length > 0)
@@ -708,12 +611,14 @@ export function StreamPane({
       </>
     )
   } else if (isMobile && canOpenSheet) {
+    const headerAgent = isScratchpad ? activeBotPresence : null
+    const agentState = headerAgent ? `, ${agentConnectionLabel(headerAgent)}` : ""
     headerTitle = (
       <StreamTitlePreview name={streamName}>
         <button
           type="button"
           onClick={() => setIsMenuDrawerOpen(true)}
-          aria-label={`${streamName} — stream details and actions`}
+          aria-label={`${streamName}${agentState} — stream details and actions`}
           aria-haspopup="dialog"
           className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
@@ -723,15 +628,7 @@ export function StreamPane({
             <h1 className="min-w-0 truncate font-semibold">{streamNameText}</h1>
           )}
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          {isScratchpad && !isEncryptedScratchpad && !!activeBotPresence && (
-            <span
-              className={cn(
-                "inline-block size-2 shrink-0 rounded-full",
-                externalConnected ? "bg-emerald-500" : "bg-muted-foreground/40"
-              )}
-              aria-hidden="true"
-            />
-          )}
+          {headerAgent && <AgentStatusDot connected={headerAgent.connected} />}
           {isArchived && <ArchiveX className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>

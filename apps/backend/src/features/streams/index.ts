@@ -10,7 +10,13 @@ export { StreamService, onboardingStreamUniquenessKey } from "./service"
 export { StreamReadService } from "./read-service"
 export { resolveInboxClearMode } from "./inbox-clear-mode"
 export { releaseInboxHold } from "./inbox-release"
-export type { CreateScratchpadParams, CreateChannelParams, CreateThreadParams, MoveDocParams } from "./service"
+export type {
+  ActorMutation,
+  CreateScratchpadParams,
+  CreateChannelParams,
+  CreateThreadParams,
+  MoveDocParams,
+} from "./service"
 
 export { normalizeStreamDescription } from "./description"
 export type { NormalizedStreamDescription } from "./description"
@@ -67,10 +73,11 @@ export { NOTIFICATION_CONFIG, isAllowedLevel } from "./notification-config"
 export { resolveNotificationLevelsForStream } from "./notification-resolver"
 export type { ResolvedNotification } from "./notification-resolver"
 
-export { StreamRepository } from "./repository"
+export { NO_AGENT, StreamRepository } from "./repository"
 export { StreamDirectoryStatsRepository, DIRECTORY_ACTIVITY_DAYS } from "./directory-stats-repository"
 export type {
   Stream,
+  StreamAgent,
   InsertStreamParams,
   UpdateStreamParams,
   StreamWithPreview,

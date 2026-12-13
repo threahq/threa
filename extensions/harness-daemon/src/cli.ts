@@ -14,6 +14,7 @@ Usage:
       [--cwd <path>] [--profile <name>]   (--cwd uses an existing folder and provisions nothing)
       [--model <model>] [--thinking <level>]   (what the runtime starts on; revivals reuse both)
       [--attach <root-stream-id> --anchor <anchor-id> [--brief-file <path>] [--claim-file <path>]]   (link to a thread under that scratchpad instead of creating one)
+      [--instance-id <id> --runtime-session-id <id> --root-stream-id <stream-id>]   (with --cwd: start the session Threa already linked to that scratchpad, never creating one)
   threa-harnessd do <natural language command>
   threa-harnessd list
   threa-harnessd up [--tmux <session>] [--dry-run] [--recreate-worktree]
@@ -49,6 +50,7 @@ Usage:
 
 Environment:
   THREA_HARNESSD_IDLE_SUSPEND=0   (turn the idle sweep off for the whole daemon; 0/off/false/no)
+  THREA_HARNESSD_SCRATCH_ROOT=<dir>   (where watch-unarchived makes a folder for each session Threa asks it to start; default ~/.threa/scratch)
 
 Examples:
   threa-harnessd spawn pi --name explore-long-chat-perf --branch explore/long-chat-perf
@@ -304,8 +306,8 @@ export function parseSpawn(args: string[]): SpawnOptions {
   const thinking = stringFlag(flags, "thinking")?.toLowerCase()
   const levels = runtimeDefinition(runtime).thinkingLevels
   if (thinking && !levels.includes(thinking)) die(`--thinking for ${runtime} must be one of: ${levels.join(", ")}`)
-  const model = stringFlag(flags, "model")
-  if (model?.startsWith("-")) die(`--model must name a model, not an option: ${model}`)
+  const model = modelArgument(stringFlag(flags, "model"))
+  const linked = parseLinkedSpawn(flags, { cwd, attach })
 
   return {
     runtime,
@@ -323,7 +325,59 @@ export function parseSpawn(args: string[]): SpawnOptions {
     noAutoAccept: boolFlag(flags, "no-auto-accept"),
     noYolo: boolFlag(flags, "no-yolo"),
     ...(attach && anchor ? { attach: { rootStreamId: attach, anchorId: anchor } } : {}),
+    ...(linked ? { linked } : {}),
     ...(briefFile ? { briefFile } : {}),
     ...(claimFile ? { claimFile } : {}),
   }
+}
+
+const LINKED_SPAWN_FLAGS = ["instance-id", "runtime-session-id", "root-stream-id"] as const
+
+function parseLinkedSpawn(
+  flags: Record<string, string | boolean>,
+  given: { cwd?: string; attach?: string }
+): SpawnOptions["linked"] {
+  const present = LINKED_SPAWN_FLAGS.filter((flag) => flags[flag] !== undefined)
+  if (present.length === 0) return undefined
+  const [instanceId, runtimeSessionId, rootStreamId] = LINKED_SPAWN_FLAGS.map((flag) => stringFlag(flags, flag))
+  if (!instanceId || !runtimeSessionId || !rootStreamId) {
+    die(`${LINKED_SPAWN_FLAGS.map((flag) => `--${flag}`).join(", ")} go together, each with a value`)
+  }
+  if (given.cwd === undefined) die("a spawn linked to an existing session needs --cwd <path>")
+  if (given.attach) die("--attach cannot be combined with a spawn linked to an existing session")
+  return { instanceId, runtimeSessionId, rootStreamId }
+}
+
+function modelArgument(model: string | undefined): string | undefined {
+  if (model?.startsWith("-")) die(`--model must name a model, not an option: ${model}`)
+  return model
+}
+
+export function spawnCommandLine(options: SpawnOptions): string[] {
+  const command = ["threa-harnessd", "spawn", options.runtime, "--name", options.name]
+  if (options.branch) command.push("--branch", options.branch)
+  if (options.base) command.push("--base", options.base)
+  if (options.repo) command.push("--repo", options.repo)
+  if (options.cwd) command.push("--cwd", options.cwd)
+  if (options.profile) command.push("--profile", options.profile)
+  const model = modelArgument(options.model)
+  if (model) command.push("--model", model)
+  if (options.thinking) command.push("--thinking", options.thinking)
+  if (options.tmux) command.push("--tmux", options.tmux)
+  if (options.skipSetup) command.push("--skip-setup")
+  if (options.noRemote) command.push("--no-remote")
+  if (options.noRegister) command.push("--no-register")
+  if (options.noAutoAccept) command.push("--no-auto-accept")
+  if (options.noYolo) command.push("--no-yolo")
+  if (options.linked) {
+    command.push(
+      "--instance-id",
+      options.linked.instanceId,
+      "--runtime-session-id",
+      options.linked.runtimeSessionId,
+      "--root-stream-id",
+      options.linked.rootStreamId
+    )
+  }
+  return command
 }

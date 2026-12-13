@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import * as os from "node:os"
 import { join } from "node:path"
-import { loadT3Config, t3Install } from "./config"
+import { loadT3Config, t3Install, writeSessionRecord } from "./config"
 import { createT3Connector, type T3Connector } from "./connector"
-import { Hibernation, hibernationDir } from "./hibernation"
+import { Hibernation, hibernationDir, unitHibernation } from "./hibernation"
 import { until } from "./t3.test-support"
 
 const UNIT = "threa-t3-demo.service"
@@ -21,7 +21,10 @@ function recordingSystemctl() {
   return { calls, systemctl: (args: string[]) => void calls.push(args) }
 }
 
-function fakeThrea(link: () => Record<string, unknown> | undefined, archived: () => boolean, creates: unknown[]) {
+type ArchivedScratchpad = undefined
+type LinkAnswer = Record<string, unknown> | ArchivedScratchpad | "gone" | "unavailable"
+
+function fakeThrea(link: () => LinkAnswer, archived: () => boolean, creates: unknown[]) {
   return Bun.serve({
     port: 0,
     fetch: async (request) => {
@@ -34,6 +37,13 @@ function fakeThrea(link: () => Record<string, unknown> | undefined, archived: ()
       if (request.method === "POST" && url.pathname.endsWith("/bot-runtime/sessions")) {
         creates.push(await request.json())
         const data = link()
+        if (data === "gone") {
+          return Response.json(
+            { code: "RUNTIME_SESSION_NOT_FOUND", error: "No runtime session link exists for this identity" },
+            { status: 409 }
+          )
+        }
+        if (data === "unavailable") return Response.json({ error: "Service unavailable" }, { status: 503 })
         return data
           ? Response.json({ data })
           : Response.json(
@@ -54,15 +64,24 @@ afterEach(async () => {
   }
 })
 
+const SESSION = {
+  instanceId: "t3i_started",
+  runtimeSessionId: "t3s_started",
+  rootStreamId: "stream_root",
+  startedAt: "2026-12-12T10:00:00.000Z",
+}
+
 function startConnector(options: {
   unit?: string
-  link: () => Record<string, unknown> | undefined
+  link: () => LinkAnswer
   archived?: () => boolean
   hibernatedRoot?: string
+  startedSession?: boolean
 }) {
   const home = mkdtempSync(join(os.tmpdir(), "t3hib-"))
   const install = t3Install(home)
   mkdirSync(install.workDir, { recursive: true })
+  if (options.startedSession) writeSessionRecord(install, SESSION)
   const creates: Array<Record<string, unknown>> = []
   const server = fakeThrea(options.link, options.archived ?? (() => false), creates)
   const loaded = loadT3Config({
@@ -72,6 +91,7 @@ function startConnector(options: {
       THREA_BASE_URL: `http://127.0.0.1:${server.port}`,
       THREA_POLL_MS: "1000",
       ...(options.unit ? { THREA_T3CODE_UNIT: options.unit } : {}),
+      ...(options.startedSession ? { THREA_T3CODE_SESSION: SESSION.runtimeSessionId } : {}),
     },
     cwd: install.workDir,
     hostname: "host",
@@ -86,7 +106,7 @@ function startConnector(options: {
   const { calls, systemctl } = recordingSystemctl()
   if (options.hibernatedRoot) {
     quietHibernation(dir).hibernate({
-      unit: UNIT,
+      unit: options.unit ?? UNIT,
       runtimeSessionId: loaded.config.runtimeSessionId,
       rootStreamId: options.hibernatedRoot,
     })
@@ -100,7 +120,15 @@ function startConnector(options: {
     log: (message) => logs.push(message),
   })
   running.push({ connector, server })
-  return { connector, hibernation, calls, logs, creates, runtimeSessionId: loaded.config.runtimeSessionId }
+  return {
+    connector,
+    hibernation,
+    calls,
+    logs,
+    creates,
+    runtimeSessionId: loaded.config.runtimeSessionId,
+    workDir: loaded.config.install.workDir,
+  }
 }
 
 describe("a connector run as a unit", () => {
@@ -173,6 +201,137 @@ describe("a connector run as a unit", () => {
         ["stop", "--no-block", UNIT],
       ],
     })
+  })
+})
+
+describe("a started session run from the template unit", () => {
+  const SESSION_UNIT = "threa-t3code-session@t3s_started.service"
+  const LINK = {
+    linkId: "brsl_1",
+    rootStreamId: "stream_root",
+    activeStreamId: "stream_root",
+    runtimeSessionId: "t3s_started",
+    streamUrlPath: "/w/ws_test/s/stream_root",
+  }
+  const resumes = (creates: Array<Record<string, unknown>>) =>
+    creates.map(({ instanceId, runtimeSessionId, runtimeKind, ifMissing }) => ({
+      instanceId,
+      runtimeSessionId,
+      runtimeKind,
+      ifMissing,
+    }))
+  const RESUME = {
+    instanceId: "t3i_started",
+    runtimeSessionId: "t3s_started",
+    runtimeKind: "t3code",
+    ifMissing: "error",
+  }
+
+  test("should stop its unit once and remove its directory when the server no longer has its link", async () => {
+    const { connector, hibernation, calls, creates, workDir } = startConnector({
+      unit: SESSION_UNIT,
+      startedSession: true,
+      hibernatedRoot: "stream_root",
+      link: () => "gone",
+    })
+
+    await connector.start()
+    await until(() => creates.length > 1)
+
+    expect({
+      calls,
+      records: hibernation.list(),
+      sessionDirLeft: existsSync(workDir),
+      creates: resumes(creates),
+    }).toEqual({
+      calls: [["stop", "--no-block", SESSION_UNIT]],
+      records: [],
+      sessionDirLeft: false,
+      creates: [RESUME, RESUME],
+    })
+  })
+
+  test("should keep retrying without stopping when linking fails for another reason", async () => {
+    const { connector, calls, creates, workDir } = startConnector({
+      unit: SESSION_UNIT,
+      startedSession: true,
+      link: () => "unavailable",
+    })
+
+    await connector.start()
+    await until(() => creates.length > 1)
+
+    expect({ calls, sessionDirLeft: existsSync(workDir) }).toEqual({ calls: [], sessionDirLeft: true })
+  })
+
+  test("should hibernate on an archived scratchpad by stopping its unit without disabling it", async () => {
+    const { connector, hibernation, calls, runtimeSessionId } = startConnector({
+      unit: SESSION_UNIT,
+      startedSession: true,
+      link: () => undefined,
+    })
+
+    await connector.start()
+    await until(() => calls.length > 0)
+
+    expect({ records: hibernation.list(), calls }).toEqual({
+      records: [{ unit: SESSION_UNIT, runtimeSessionId, rootStreamId: "stream_root" }],
+      calls: [["stop", "--no-block", SESSION_UNIT]],
+    })
+  })
+
+  test("should link again when woken after a restore and drop its record without enabling its unit", async () => {
+    const { connector, hibernation, calls, creates } = startConnector({
+      unit: SESSION_UNIT,
+      startedSession: true,
+      hibernatedRoot: "stream_root",
+      link: () => LINK,
+    })
+
+    await connector.start()
+
+    expect({ records: hibernation.list(), calls, creates: resumes(creates) }).toEqual({
+      records: [],
+      calls: [],
+      creates: [RESUME],
+    })
+  })
+})
+
+describe("an idle started session stopping its unit", () => {
+  const SESSION_UNIT = "threa-t3code-session@t3s_started.service"
+
+  test("should stop its unit without disabling it or leaving a record, logging why", () => {
+    const dir = mkdtempSync(join(os.tmpdir(), "t3hib-idle-"))
+    const { calls, systemctl } = recordingSystemctl()
+    const store = new Hibernation(dir, systemctl, () => {})
+    const logs: string[] = []
+
+    const stopped = unitHibernation(store, SESSION_UNIT, "t3s_started", (line) => logs.push(line), false).stopIdle(
+      "stream_root"
+    )
+
+    expect({ stopped, records: store.list(), calls, logs }).toEqual({
+      stopped: true,
+      records: [],
+      calls: [["stop", "--no-block", SESSION_UNIT]],
+      logs: [`stopping ${SESSION_UNIT} until scratchpad stream_root is used`],
+    })
+  })
+
+  test("should report a refused stop, so the connector stays up and holds its presence", () => {
+    const dir = mkdtempSync(join(os.tmpdir(), "t3hib-idle-"))
+    const store = new Hibernation(
+      dir,
+      () => {
+        throw new Error("Failed to connect to bus")
+      },
+      () => {}
+    )
+
+    const stopped = unitHibernation(store, SESSION_UNIT, "t3s_started", () => {}, false).stopIdle("stream_root")
+
+    expect(stopped).toBe(false)
   })
 })
 

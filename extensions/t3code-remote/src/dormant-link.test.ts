@@ -17,6 +17,7 @@ function harness(
     revive?: (rootStreamId: string) => Promise<void>
     windDown?: () => Promise<void>
     holdPresence?: () => Promise<void>
+    stops?: boolean
     target?: string
   } = {}
 ) {
@@ -32,6 +33,7 @@ function harness(
   }
   let nudge: (runtimeSessionId?: string) => void = () => {}
   let check: Promise<boolean> | undefined
+  const { stops } = options
   const link = new DormantLink({
     runtimeSessionId: "rts_ours",
     watch: (onNudge) => {
@@ -56,6 +58,14 @@ function harness(
       await options.holdPresence?.()
       state.events.push("held")
     },
+    ...(stops === undefined
+      ? {}
+      : {
+          stopAfterWindDown: (rootStreamId: string) => {
+            state.events.push(`stopping on ${rootStreamId}`)
+            return stops
+          },
+        }),
     archivedWhileIdle: (rootStreamId) => {
       state.events.push(`archived ${rootStreamId}`)
       link.sleep(rootStreamId)
@@ -218,6 +228,60 @@ describe("DormantLink", () => {
       whileShuttingDown: [],
       events: ["wound down", "held", "revived"],
     })
+  })
+})
+
+describe("DormantLink stopping an idle session", () => {
+  test("should stop after the wind-down without holding presence, and then not link again when work names it", async () => {
+    const { link, state, nudge } = harness({ target: "stream_root", stops: true })
+    state.archived = false
+    state.now = 90 * MINUTE
+    await link.tick()
+    await nudge()
+
+    state.now = 91 * MINUTE
+    await link.tick()
+    await nudge("rts_ours")
+    const awake = await link.ensureAwake()
+
+    expect({ events: state.events, open: state.open, awake }).toEqual({
+      events: ["wound down", "stopping on stream_root"],
+      open: 0,
+      awake: false,
+    })
+  })
+
+  test("should hold presence in-process and link again on a message when the stop is refused", async () => {
+    const { link, state, nudge } = harness({ target: "stream_root", stops: false })
+    state.archived = false
+    state.now = 90 * MINUTE
+    await link.tick()
+    await nudge()
+
+    state.now = 91 * MINUTE
+    await link.tick()
+    await nudge("rts_ours")
+
+    expect(state.events).toEqual(["wound down", "stopping on stream_root", "held", "held", "revived"])
+  })
+
+  test("should not stop when a message arrives during the wind-down", async () => {
+    const shutdown = deferred<void>()
+    const { link, state, nudge } = harness({
+      target: "stream_root",
+      stops: true,
+      windDown: () => shutdown.promise,
+    })
+    state.archived = false
+    state.now = 90 * MINUTE
+
+    await link.tick()
+    await nudge()
+    await nudge("rts_ours")
+    shutdown.resolve()
+    await tick()
+
+    expect(state.events).toEqual(["wound down", "held", "revived"])
   })
 })
 

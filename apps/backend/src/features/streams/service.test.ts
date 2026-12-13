@@ -908,7 +908,7 @@ describe("StreamService.rollStreamKey", () => {
     service = new StreamService({} as never)
     spyOn(db, "withTransaction").mockImplementation((_pool, fn) => fn(lockClient))
     mockGetByStreamId.mockReset().mockResolvedValue(ownedStream)
-    mockInsertManyWraps.mockReset().mockResolvedValue(undefined as never)
+    mockInsertManyWraps.mockReset().mockResolvedValue([])
     mockBumpGeneration.mockReset().mockResolvedValue({
       streamId: "stream_e2e",
       workspaceId: "ws_1",
@@ -1007,7 +1007,7 @@ describe("StreamService.reviveActorKeyWraps", () => {
     service = new StreamService({} as never)
     spyOn(db, "withTransaction").mockImplementation((_pool, fn) => fn(lockClient))
     mockGetByStreamId.mockReset().mockResolvedValue(ownedStream)
-    mockInsertManyWraps.mockReset().mockResolvedValue(undefined as never)
+    mockInsertManyWraps.mockReset().mockResolvedValue([])
     mockEnclaveGenerations.mockReset().mockResolvedValue([])
     mockListActors.mockReset().mockResolvedValue([{ kind: "enclave", actorId: "enclave", keyId: null }])
     mockListLiveEiks.mockReset().mockResolvedValue([{ keyId: "eik_fresh", publicKey: new Uint8Array([1]) }] as never)

@@ -8,6 +8,7 @@ import {
   StreamTypes,
   botHasCapability,
   isAsideHostType,
+  SUPERVISOR_HELD_PRESENCE_TTL_MS,
   type BotRuntimeKind,
   type CommandArgumentInfo,
   type CommandArgumentSuggestion,
@@ -18,6 +19,7 @@ import { canHostAside, checkStreamAccess, projectStreamForUser, StreamRepository
 import { BotRepository } from "../public-api"
 import {
   isSupervisorHeld,
+  linkStarterIsFresh,
   BotRuntimeInstanceRepository,
   type BotRuntimeInstance,
   type BotRuntimeSessionLink,
@@ -36,8 +38,6 @@ import {
   SPAWN_MODEL_ARG,
   SPAWN_THINKING_ARG,
 } from "./catalog"
-
-const SUPERVISOR_HELD_PRESENCE_TTL_MS = 5 * 60_000
 
 export function supervisorHeldPresenceExpired(presence: BotRuntimeInstance, nowMs = Date.now()): boolean {
   if (!isSupervisorHeld(presence.capabilities)) return false
@@ -239,8 +239,6 @@ async function resolveRuntimeCommandTarget(
   })
   if (!presence) return null
   if (resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking === "none") return null
-  if (presence.status !== BotRuntimeStatuses.AVAILABLE && presence.status !== BotRuntimeStatuses.BUSY) return null
-  if (supervisorHeldPresenceExpired(presence)) return null
 
   const runtimeSessionId =
     typeof presence.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null
@@ -248,6 +246,11 @@ async function resolveRuntimeCommandTarget(
 
   const advertisedCommandNames = resolveAdvertisedSessionControlCommandNames(presence)
   if (advertisedCommandNames.size === 0) return null
+
+  const live =
+    (presence.status === BotRuntimeStatuses.AVAILABLE || presence.status === BotRuntimeStatuses.BUSY) &&
+    !supervisorHeldPresenceExpired(presence)
+  if (!live && !(await linkStarterIsFresh(db, link))) return null
 
   return {
     botId: bot.id,
@@ -275,7 +278,7 @@ function toStrings(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((value): value is string => typeof value === "string") : []
 }
 
-function toSuggestions(raw: unknown): CommandArgumentSuggestion[] {
+export function toSuggestions(raw: unknown): CommandArgumentSuggestion[] {
   if (!Array.isArray(raw)) return []
   return raw.map(toSuggestion).filter((one): one is CommandArgumentSuggestion => one !== null)
 }

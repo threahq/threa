@@ -5,6 +5,7 @@ import { HttpError } from "@threahq/backend-common"
 import { invocationClaimNotFound } from "./errors"
 import {
   BotRuntimeKinds,
+  type BotSessionStarterEventPayload,
   type BotInvocationCancellationReason,
   type InvocationInputUpdateWire,
   AgentSessionStatuses,
@@ -12,6 +13,8 @@ import {
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import {
   assertManifestAllows,
+  findSessionStarter,
+  isSessionStarter,
   type BotInvocation,
   type BotRuntimeInstance,
   type BotRuntimeService,
@@ -44,6 +47,7 @@ import { BotRepository } from "./bot-repository"
 import { botInvocationStepEvents, createBotInvocationTraceProjector } from "./trace-steps"
 import { sanitizeInvocationStepContent, sanitizeStatusText } from "./sanitize"
 import { logger } from "../../lib/logger"
+import { groupToRoom, userGroup } from "../../lib/outbox"
 
 export interface BotRuntimeWriteOpsDeps {
   pool: Pool
@@ -72,8 +76,9 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
   ): Promise<void> {
     const streamIds = await BotChannelAccessRepository.getGrantedStreamIds(pool, workspaceId, botId)
     if (streamIds.length === 0) return
+    const starter = isSessionStarter(presence?.capabilities)
     const links =
-      presence && resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking !== "none"
+      presence && (starter || resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking !== "none")
         ? await botRuntimeService.findActivePiRemoteSessionsForStreams({ workspaceId, botId, streamIds })
         : new Map<string, { instanceId: string; runtimeSessionId: string }>()
     const payload = {
@@ -96,6 +101,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       typeof presence?.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null
     for (const streamId of streamIds) {
       const link = links.get(streamId)
+      if (starter && link) continue
       const streamPresence =
         link && (!presence || presence.instanceId !== link.instanceId || runtimeSessionId !== link.runtimeSessionId)
           ? null
@@ -106,6 +112,17 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
         streamId,
       })
     }
+  }
+
+  async function sendSessionStarterToOwner(workspaceId: string, botId: string): Promise<void> {
+    const bot = await BotRepository.findById(pool, workspaceId, botId)
+    if (bot?.type !== "personal") return
+    const payload: BotSessionStarterEventPayload = {
+      workspaceId,
+      botId,
+      starter: await findSessionStarter(pool, { workspaceId, botId }),
+    }
+    io.to(groupToRoom(workspaceId, userGroup(bot.ownerUserId))).emit("bot_runtime:session_starter", payload)
   }
 
   async function applyPresence(params: ApplyPresenceParams): Promise<BotRuntimeInstance> {
@@ -128,6 +145,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
       e2eKeys: params.e2eKeys,
     })
     await broadcastBotPresence(params.workspaceId, params.botId, presence)
+    if (isSessionStarter(presence.capabilities)) await sendSessionStarterToOwner(params.workspaceId, params.botId)
     return presence
   }
 

@@ -24,6 +24,7 @@ import { nextOptimisticSequence } from "@/lib/optimistic-sequence"
 import { sealOutgoingMessage, type SealOutgoingMessageResult } from "@/lib/crypto/seal-send"
 import { reviveStaleActorWraps } from "@/lib/crypto/stream-key-cache"
 import { generateClientId } from "./use-stream-or-draft"
+import { draftAgentCreation } from "./use-draft-scratchpads"
 import { publishOptimisticRailEvent, revokeOptimisticRailEvent } from "./use-board-card-messages"
 import type { AttachmentSummary } from "./create-optimistic-bootstrap"
 
@@ -167,6 +168,7 @@ export function useQueueDraftMessage(workspaceId: string) {
 
       if (params.streamCreation?.type === StreamTypes.SCRATCHPAD) {
         const draftScratchpad = params.draftId ? await account.database.draftScratchpads.get(params.draftId) : undefined
+        const agent = draftScratchpad ? draftAgentCreation(draftScratchpad) : params.streamCreation
         const optimisticStream: CachedStream = {
           id: params.streamId,
           workspaceId: params.workspaceId,
@@ -178,8 +180,9 @@ export function useQueueDraftMessage(workspaceId: string) {
           parentStreamId: null,
           parentMessageId: null,
           rootStreamId: null,
-          companionMode: params.streamCreation.companionMode ?? "on",
+          companionMode: agent.companionMode ?? "on",
           companionPersonaId: null,
+          agentBotId: agent.agentBotId ?? null,
           createdBy: currentUserId,
           createdAt: draftScratchpad ? new Date(draftScratchpad.createdAt).toISOString() : now,
           updatedAt: now,

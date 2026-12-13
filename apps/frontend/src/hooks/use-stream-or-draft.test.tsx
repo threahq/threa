@@ -427,6 +427,50 @@ describe("useStreamOrDraft scratchpad draft send", () => {
       "follow-up": { streamId: "stream_promoted", streamCreation: undefined },
     })
   })
+
+  it("should queue a draft's promotion with its picked bot and the companion off", async () => {
+    const { result } = await mountScratchpadDraftSend("bot")
+    await db.draftScratchpads.update("draft_bot", { agentBotId: "bot_mine" })
+    await waitFor(() => expect(result.current.stream?.agentBotId).toBe("bot_mine"))
+
+    await act(async () => {
+      await result.current.sendMessage({
+        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "hi" }] }] },
+      })
+    })
+
+    const [queued] = await db.pendingMessages.toArray()
+    expect(queued?.streamCreation).toMatchObject({ type: "scratchpad", companionMode: "off", agentBotId: "bot_mine" })
+  })
+
+  it("should queue its own promotion, not wait, when the draft's earlier promotion was refused", async () => {
+    const { result } = await mountScratchpadDraftSend("refused")
+    await db.pendingMessages.put({
+      clientId: "temp_refused",
+      workspaceId: "ws_refused",
+      streamId: "draft_refused",
+      draftId: "draft_refused",
+      content: "first",
+      contentFormat: "markdown",
+      createdAt: 1,
+      retryCount: 0,
+      terminalFailure: true,
+      streamCreation: { type: "scratchpad", companionMode: "off", agentBotId: "bot_gone" },
+    })
+    await db.draftScratchpads.update("draft_refused", { agentBotId: "bot_mine", companionMode: "off" })
+
+    await act(async () => {
+      await result.current.sendMessage({
+        contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "again" }] }] },
+      })
+    })
+
+    const again = (await db.pendingMessages.toArray()).find((message) => message.content === "again")
+    expect({ streamId: again?.streamId, streamCreation: again?.streamCreation }).toEqual({
+      streamId: "draft_refused",
+      streamCreation: expect.objectContaining({ type: "scratchpad", agentBotId: "bot_mine" }),
+    })
+  })
 })
 
 describe("useStreamOrDraft draft DM send", () => {

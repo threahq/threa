@@ -1,18 +1,27 @@
 import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
-import { BotRuntimeSessionLinkRepository } from "./repository"
+import { BotRuntimeSessionLinkRepository, type BotRuntimeSessionLink } from "./repository"
 
 export async function endSessionLinksForStreams(
   db: Querier,
-  params: { workspaceId: string; streamIds: readonly string[]; cause: "stream_archived" | "doc_moved" }
-): Promise<number> {
+  params: {
+    workspaceId: string
+    streamIds: readonly string[]
+    cause: "stream_archived" | "doc_moved" | "agent_changed"
+    botId?: string
+  }
+): Promise<BotRuntimeSessionLink[]> {
   const scope = { workspaceId: params.workspaceId, streamIds: params.streamIds }
   const ended =
     params.cause === "stream_archived"
-      ? await BotRuntimeSessionLinkRepository.archiveActiveByStreams(db, scope)
-      : (await BotRuntimeSessionLinkRepository.endLiveByStreams(db, scope)).filter((link) => link.wasActive)
+      ? (await BotRuntimeSessionLinkRepository.archiveActiveByStreams(db, scope)).map((link) => ({
+          ...link,
+          wasActive: true,
+        }))
+      : await BotRuntimeSessionLinkRepository.endLiveByStreams(db, { ...scope, botId: params.botId })
   for (const link of ended) {
+    if (!link.wasActive) continue
     await OutboxRepository.insert(db, "bot:session_archived", {
       workspaceId: params.workspaceId,
       botId: link.botId,
@@ -27,5 +36,5 @@ export async function endSessionLinksForStreams(
       "Ended runtime session links"
     )
   }
-  return ended.length
+  return ended
 }

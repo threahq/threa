@@ -20,6 +20,8 @@ export interface UserUnitInput {
    * override `Environment=`, and an env file shared between connectors must not repoint these.
    */
   pinnedEnvironment?: Record<string, string>
+  /** systemd skips a start, without failing or restarting, while this path is missing. */
+  conditionPathExists?: string
 }
 
 /** A connector's systemd user unit: absolute paths, restart always, logs appended under `logDir`. */
@@ -32,6 +34,7 @@ export function renderUserUnit(input: UserUnitInput): string {
     input.envFile,
     ...Object.values(input.pinnedEnvironment ?? {}),
     ...(input.args ?? []),
+    ...(input.conditionPathExists === undefined ? [] : [input.conditionPathExists]),
   ]) {
     if (/[\s\\\0]/.test(value)) {
       throw new Error(
@@ -48,6 +51,7 @@ export function renderUserUnit(input: UserUnitInput): string {
     `Description=${input.description}`,
     `After=${["network-online.target", ...wants].join(" ")}`,
     ...(wants.length > 0 ? [`Wants=${wants.join(" ")}`] : []),
+    ...(input.conditionPathExists === undefined ? [] : [`ConditionPathExists=${input.conditionPathExists}`]),
     "",
     "[Service]",
     "Type=simple",

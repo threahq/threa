@@ -34,10 +34,10 @@ async function main(): Promise<void> {
     fail(`Unknown command "${command}". Usage: threa-t3code [login [pairing-code] | wake]`)
   }
 
-  mkdirSync(install.workDir, { recursive: true, mode: 0o700 })
-  process.chdir(install.workDir)
   const result = loadT3Config({ env: process.env, cwd: install.workDir, hostname: hostname(), install, file })
   if ("error" in result) fail(result.error)
+  mkdirSync(result.config.install.workDir, { recursive: true, mode: 0o700 })
+  process.chdir(result.config.install.workDir)
   const log = (message: string) => process.stderr.write(`${LOG_PREFIX} ${message}\n`)
   const service =
     command === "wake" ? createWakeService(result.config, { log }) : createT3Connector(result.config, { log })

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest"
+import { toast } from "sonner"
 import { db, getActiveDb, ThreaDatabase } from "@/db"
 import { setActiveDb } from "@/db/database"
 import { bumpAccountGeneration } from "@/db/event-writes"
@@ -55,6 +56,7 @@ import {
 import type { Socket } from "socket.io-client"
 import { SW_MSG_CLEAR_NOTIFICATIONS } from "@/lib/sw-messages"
 import { FakeImage, stubImageDecoding } from "@/test/image"
+import { makeAgentBot } from "@/test/workspace-rows"
 
 function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBootstrap {
   return {
@@ -1722,6 +1724,168 @@ describe("registerWorkspaceSocketHandlers", () => {
       ).toEqual([])
     )
     expect({ callsWhileShared, calls: queryFn.mock.calls.length }).toEqual({ callsWhileShared: 0, calls: 1 })
+    cleanup()
+  })
+
+  it("should clear a scratchpad's agent bot when stream:updated carries agentBotId null", async () => {
+    const queryClient = new QueryClient()
+    const scratchpad = makeStream("stream_pad", { type: "scratchpad", visibility: "private", agentBotId: "bot_desk" })
+    await db.streams.put({ ...scratchpad, lastMessagePreview: null, _cachedAt: Date.now() })
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({
+        streams: [scratchpad] as never,
+        streamMemberships: [
+          { streamId: scratchpad.id, memberId: "user_1", notificationLevel: null, joinedAt: scratchpad.createdAt },
+        ],
+      })
+    )
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("stream:updated", {
+      workspaceId: "ws_1",
+      streamId: scratchpad.id,
+      stream: { ...scratchpad, companionMode: "on", agentBotId: null },
+    })
+
+    expect({
+      stored: (await db.streams.get(["ws_1", scratchpad.id]))?.agentBotId,
+      cached: queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.streams[0]?.agentBotId,
+    }).toEqual({ stored: null, cached: null })
+    cleanup()
+  })
+
+  it("should replace a bot's session starter on a heartbeat and drop it when it goes offline", async () => {
+    const queryClient = new QueryClient()
+    const stale = { botId: "bot_desk", runtimeKind: "t3code" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
+    const other = { botId: "bot_pi", runtimeKind: "pi-local" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
+    queryClient.setQueryData(
+      workspaceKeys.bootstrap("ws_1"),
+      makeBootstrap({
+        sessionStarters: [
+          { ...stale, modelSuggestions: [] },
+          { ...other, modelSuggestions: [] },
+        ],
+      })
+    )
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const starters = () =>
+      queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap("ws_1"))?.sessionStarters
+
+    const fresh = { ...stale, lastSeenAt: "2026-12-01T08:04:00.000Z", modelSuggestions: [] }
+    await emitAsync("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: fresh })
+    const afterHeartbeat = starters()
+    await emitAsync("bot_runtime:session_starter", { workspaceId: "ws_1", botId: "bot_desk", starter: null })
+
+    expect({ afterHeartbeat, afterOffline: starters() }).toEqual({
+      afterHeartbeat: [{ ...other, modelSuggestions: [] }, fresh],
+      afterOffline: [{ ...other, modelSuggestions: [] }],
+    })
+    cleanup()
+  })
+
+  it("should toast each encrypted-scratchpad notice in the bot's name and ignore other workspaces", async () => {
+    const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+    await db.bots.put(makeAgentBot("ws_1", "bot_desk", { name: "Desk Box" }))
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const notice = { workspaceId: "ws_1", streamId: "stream_enc", botId: "bot_desk" }
+
+    await emitAsync("bot_runtime:notice", { ...notice, notice: "missing_session_link", detail: null })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      notice: "session_start_failed",
+      detail: "Pi does not offer the model x.",
+    })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      botId: "bot_gone",
+      notice: "session_start_failed",
+      detail: null,
+    })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      workspaceId: "ws_other",
+      notice: "missing_session_link",
+      detail: null,
+    })
+
+    const missed = "bot-runtime-notice:stream_enc:missing_session_link"
+    const failed = "bot-runtime-notice:stream_enc:session_start_failed"
+    expect(error.mock.calls).toEqual([
+      ["Desk Box isn't connected here and missed your message. Send it again once it is.", { id: missed }],
+      [
+        "Desk Box couldn't start. Send your message again to retry.",
+        { id: failed, description: "Pi does not offer the model x." },
+      ],
+      ["Your agent couldn't start. Send your message again to retry.", { id: failed, description: undefined }],
+    ])
+    cleanup()
+  })
+
+  it("should fold a machine's multi-line failure log into one short line when a session cannot start", async () => {
+    const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const tail = Array.from({ length: 80 }, (_, i) => `line ${i}: pi exited`).join("\n")
+
+    await emitAsync("bot_runtime:notice", {
+      workspaceId: "ws_1",
+      streamId: "stream_enc",
+      botId: "bot_desk",
+      notice: "session_start_failed",
+      detail: `pi exited with code 1\n\n\`\`\`\n${tail}\n\`\`\``,
+    })
+
+    const description = (error.mock.lastCall?.[1] as { description: string }).description
+    expect({
+      startsWithReason: description.startsWith("pi exited with code 1 line 0: pi exited line 1"),
+      singleLine: !description.includes("\n") && !description.includes("```"),
+      length: [...description].length,
+    }).toEqual({ startsWithReason: true, singleLine: true, length: 281 })
+    cleanup()
+  })
+
+  it("should leave the stored starter alone on a heartbeat that only moves its last-seen time a little", async () => {
+    const stored = {
+      botId: "bot_desk",
+      runtimeKind: "t3code" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      modelSuggestions: [],
+    }
+    await db.workspaceMetadata.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionStarters: [stored],
+      _cachedAt: 1,
+    })
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const heartbeat = (lastSeenAt: string) =>
+      emitAsync("bot_runtime:session_starter", {
+        workspaceId: "ws_1",
+        botId: "bot_desk",
+        starter: { ...stored, lastSeenAt },
+      })
+    const storedLastSeen = async () => (await db.workspaceMetadata.get("ws_1"))?.sessionStarters?.[0]?.lastSeenAt
+
+    await heartbeat("2026-12-01T08:01:00.000Z")
+    const afterNextHeartbeat = await storedLastSeen()
+    await heartbeat("2026-12-01T08:03:00.000Z")
+
+    expect({ afterNextHeartbeat, afterHalfTheWindow: await storedLastSeen() }).toEqual({
+      afterNextHeartbeat: "2026-12-01T08:00:00.000Z",
+      afterHalfTheWindow: "2026-12-01T08:03:00.000Z",
+    })
+    await db.workspaceMetadata.clear()
     cleanup()
   })
 

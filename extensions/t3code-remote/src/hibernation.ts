@@ -62,20 +62,34 @@ export class Hibernation {
     return this.read(this.path(unit))
   }
 
-  /** Records the unit, then disables and stops it. `--no-block`: the stop job SIGTERMs this very process. */
-  hibernate(record: HibernationRecord): void {
+  /**
+   * Records the unit, then disables and stops it.
+   * A unit that is never enabled, like a started session's, is only stopped.
+   */
+  hibernate(record: HibernationRecord, enabled = true): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 })
     writeFileAtomic(this.path(record.unit), `${JSON.stringify(record)}\n`)
-    this.systemctl(["disable", record.unit])
-    this.systemctl(["stop", "--no-block", record.unit])
+    if (enabled) this.systemctl(["disable", record.unit])
+    this.stop(record.unit)
   }
 
   /** The unit linked again: enabled first, so a failed enable keeps the record and the waker can still start it. */
-  release(unit: string): boolean {
+  release(unit: string, enabled = true): boolean {
     if (!this.find(unit)) return false
-    this.systemctl(["enable", unit])
+    if (enabled) this.systemctl(["enable", unit])
     rmSync(this.path(unit), { force: true })
     return true
+  }
+
+  /** The unit is done for good: no record is left for the waker to start it from. */
+  retire(unit: string): void {
+    rmSync(this.path(unit), { force: true })
+    this.stop(unit)
+  }
+
+  /** `--no-block`: the stop job SIGTERMs this very process. */
+  stop(unit: string): void {
+    this.systemctl(["stop", "--no-block", unit])
   }
 
   private read(path: string): HibernationRecord | undefined {
@@ -96,8 +110,12 @@ export interface UnitHibernation {
   readonly root: string | undefined
   /** Records, disables and stops the unit; false when that failed and the connector must wait in-process. */
   hibernate(rootStreamId?: string): boolean
-  /** The unit linked again: enable it and drop its record. */
+  /** Stops the unit without a record, for a started session idle on `rootStreamId`; false when the stop failed. */
+  stopIdle(rootStreamId: string): boolean
+  /** The unit linked again: enable it (unless it is never enabled) and drop its record. */
   linked(): void
+  /** Drops any record and stops the unit for good. */
+  retire(): void
 }
 
 /** One connector's hibernation: at most once per process, and never undone by a link racing the stop. */
@@ -105,7 +123,8 @@ export function unitHibernation(
   store: Hibernation,
   unit: string,
   runtimeSessionId: string,
-  log: (message: string) => void
+  log: (message: string) => void,
+  enabled = true
 ): UnitHibernation {
   let hibernating = false
   const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -114,7 +133,7 @@ export function unitHibernation(
     hibernate: (rootStreamId) => {
       if (hibernating) return true
       try {
-        store.hibernate({ unit, runtimeSessionId, ...(rootStreamId ? { rootStreamId } : {}) })
+        store.hibernate({ unit, runtimeSessionId, ...(rootStreamId ? { rootStreamId } : {}) }, enabled)
         hibernating = true
         log(`scratchpad ${rootStreamId ?? "for this session"} archived; hibernating ${unit} until it is restored`)
       } catch (error) {
@@ -122,12 +141,31 @@ export function unitHibernation(
       }
       return hibernating
     },
+    stopIdle: (rootStreamId) => {
+      if (hibernating) return true
+      try {
+        store.stop(unit)
+        hibernating = true
+        log(`stopping ${unit} until scratchpad ${rootStreamId} is used`)
+      } catch (error) {
+        log(`stopping idle ${unit} failed: ${messageOf(error)}; staying up`)
+      }
+      return hibernating
+    },
     linked: () => {
       if (hibernating) return
       try {
-        if (store.release(unit)) log(`linked again; ${unit} enabled`)
+        if (store.release(unit, enabled)) log(`linked again; ${unit} ${enabled ? "enabled" : "woken"}`)
       } catch (error) {
         log(`re-enabling ${unit} failed: ${messageOf(error)}`)
+      }
+    },
+    retire: () => {
+      hibernating = true
+      try {
+        store.retire(unit)
+      } catch (error) {
+        log(`stopping ${unit} failed: ${messageOf(error)}`)
       }
     },
   }

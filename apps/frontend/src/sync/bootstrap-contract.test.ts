@@ -9,6 +9,7 @@ import {
   type ActivityCreatedPayload,
   type ActorCopy,
   type Bot,
+  type BotSessionStarterEventPayload,
   type EmojiCreatedPayload,
   type Label,
   type LabelAssignedPayload,
@@ -130,6 +131,9 @@ const BOUND_EVENT_HEALING = classifyBoundEvents({
   "draft:deleted": { reconnectRead: "The sync engine re-pulls the author's drafts on every connect." },
   "call:invitation_created": { transient: "A ring expires within seconds; a missed one is already over." },
   "call:invitation_settled": { transient: "A ring expires within seconds; a missed one is already over." },
+  "bot_runtime:notice": {
+    transient: "A notice is only a toast; nothing is stored, and the next message tries again.",
+  },
   "invitation:sent": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
   "invitation:accepted": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
   "invitation:revoked": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
@@ -450,6 +454,7 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
   ],
   archivedStreams: [RETIRED],
   activeCalls: [{ callId: "call_1", streamId: DM.id, rootStreamId: DM.id, mode: "audio_only", participantCount: 2 }],
+  sessionStarters: [{ botId: "bot_desk", runtimeKind: "t3code", lastSeenAt: T0, modelSuggestions: [] }],
 }
 
 const ROADMAP_MEMBERSHIP: StreamMember = {
@@ -668,6 +673,7 @@ const WORKSPACE_READERS: Record<WorkspaceStoredField, Reader> = {
   commands: fromMetadata("commands"),
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
+  sessionStarters: fromMetadata("sessionStarters"),
   userPreferences: async (database) => ({
     stored: omitRow(await database.userPreferences.get(WS), ["id", "_cachedAt"]),
     expected: WORKSPACE_FIXTURE.userPreferences,
@@ -989,6 +995,15 @@ const WORKSPACE_LIVE_CASES: LiveCases<typeof WORKSPACE_BOOTSTRAP_CONTRACT> = {
     event: "feature_flags:updated",
     payload: { workspaceId: WS, targetUserId: ME, overrides: { jumboEmoji: "on" } },
     expected: { workspace: WORKSPACE_FIXTURE.featureFlags.workspace, user: { jumboEmoji: "on" } },
+  },
+  sessionStarters: {
+    event: "bot_runtime:session_starter",
+    payload: {
+      workspaceId: WS,
+      botId: "bot_desk",
+      starter: { ...WORKSPACE_FIXTURE.sessionStarters[0], lastSeenAt: T1 },
+    } satisfies BotSessionStarterEventPayload,
+    expected: [{ ...WORKSPACE_FIXTURE.sessionStarters[0], lastSeenAt: T1 }],
   },
   userPreferences: {
     event: "user_preferences:updated",

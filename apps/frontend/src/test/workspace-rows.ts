@@ -1,7 +1,46 @@
-import { db, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
+import { BotTraits } from "@threahq/types"
+import { db, type CachedBot, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
+
+export type { CachedBot, CachedPersona } from "@/db"
+
+export function makeAgentBot(workspaceId: string, id: string, overrides: Partial<CachedBot> = {}): CachedBot {
+  return {
+    id,
+    workspaceId,
+    type: "personal",
+    ownerUserId: "member_1",
+    traits: [BotTraits.ACTIVE_SCRATCHPAD],
+    slug: id,
+    name: id,
+    description: null,
+    avatarEmoji: null,
+    avatarUrl: null,
+    archivedAt: null,
+    createdAt: "2026-03-01T10:00:00Z",
+    updatedAt: "2026-03-01T10:00:00Z",
+    _cachedAt: 1,
+    ...overrides,
+  }
+}
 
 export function workspaceUsersTable(): typeof db.workspaceUsers {
   return db.workspaceUsers
+}
+
+export function botsTable(): typeof db.bots {
+  return db.bots
+}
+
+export function personasTable(): typeof db.personas {
+  return db.personas
+}
+
+export function workspaceMetadataTable(): typeof db.workspaceMetadata {
+  return db.workspaceMetadata
+}
+
+export function draftScratchpadsTable(): typeof db.draftScratchpads {
+  return db.draftScratchpads
 }
 
 export async function clearWorkspaceActorTables(): Promise<void> {

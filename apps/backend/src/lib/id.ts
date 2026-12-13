@@ -70,6 +70,8 @@ export {
   botRuntimeSessionLinkId,
   botInvocationId,
   botRuntimePairingCodeId,
+  startedRuntimeInstanceId,
+  startedRuntimeSessionId,
   labelId,
   voiceSessionId,
   userEncryptionKeyId,

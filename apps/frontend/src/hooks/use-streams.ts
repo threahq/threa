@@ -1,5 +1,5 @@
 import { useCallback } from "react"
-import { useQuery, useQueryClient, type QueryStatus } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient, type QueryStatus } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useSocket, useStreamService } from "@/contexts"
 import { debugBootstrap } from "@/lib/bootstrap-debug"
@@ -18,10 +18,14 @@ import type {
   WorkspaceBootstrap,
   NotificationLevel,
   CompanionMode,
+  SetScratchpadAgentInput,
+  SetScratchpadAgentResponse,
   ToolPrivacyPolicy,
 } from "@threahq/types"
 import type { CreateStreamInput, UpdateStreamInput } from "@/api"
-import { workspaceKeys } from "./use-workspaces"
+import { getE2eSessionState } from "@/stores/e2e-session-store"
+import { useCurrentWorkspaceUser, workspaceKeys } from "./use-workspaces"
+import { streamKeyOwner, wrapStreamKeyToNewBot, type StreamKeyOwner } from "@/lib/crypto/stream-key-roll"
 import { useOptionalSyncEngine, useSyncEngine } from "@/sync/sync-engine"
 import { mergeStreamByRevision, persistStreamByRevision } from "@/lib/title-merge"
 import type { CacheReadableStreamBootstrap, StreamBootstrapSelect } from "@/sync/bootstrap-contract"
@@ -220,6 +224,34 @@ export function useUpdateStream(workspaceId: string, streamId: string) {
   })
 }
 
+async function showAgentAnswer(queryClient: QueryClient, workspaceId: string, updatedStream: Stream) {
+  const streamId = updatedStream.id
+  queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
+    old ? mergeStreamByRevision(old, updatedStream) : updatedStream
+  )
+
+  queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
+    if (!old || typeof old !== "object") return old
+    const bootstrap = old as { stream?: Stream }
+    return {
+      ...bootstrap,
+      stream: bootstrap.stream ? mergeStreamByRevision(bootstrap.stream, updatedStream) : updatedStream,
+    }
+  })
+
+  queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
+    if (!old) return old
+    return {
+      ...old,
+      streams: old.streams.map((s) =>
+        s.id === streamId ? { ...mergeStreamByRevision(s, updatedStream), lastMessagePreview: s.lastMessagePreview } : s
+      ),
+    }
+  })
+
+  await persistStreamByRevision(updatedStream)
+}
+
 export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
@@ -227,34 +259,36 @@ export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   return useActionMutation({
     mutationFn: (input: { companionMode: CompanionMode; companionPersonaId?: string | null }) =>
       streamService.updateCompanionMode(workspaceId, streamId, input),
-    showResult: async (updatedStream) => {
-      queryClient.setQueryData<Stream>(streamKeys.detail(workspaceId, streamId), (old) =>
-        old ? mergeStreamByRevision(old, updatedStream) : updatedStream
-      )
+    showResult: (updatedStream) => showAgentAnswer(queryClient, workspaceId, updatedStream),
+  })
+}
 
-      queryClient.setQueryData(streamKeys.bootstrap(workspaceId, streamId), (old: unknown) => {
-        if (!old || typeof old !== "object") return old
-        const bootstrap = old as { stream?: Stream }
-        return {
-          ...bootstrap,
-          stream: bootstrap.stream ? mergeStreamByRevision(bootstrap.stream, updatedStream) : updatedStream,
-        }
-      })
+export async function showScratchpadAgentAnswer(
+  queryClient: QueryClient,
+  workspaceId: string,
+  answer: SetScratchpadAgentResponse,
+  owner: StreamKeyOwner | null
+): Promise<void> {
+  await showAgentAnswer(queryClient, workspaceId, answer.stream)
+  if ("keyRoll" in answer) {
+    await wrapStreamKeyToNewBot({ workspaceId, streamId: answer.stream.id, keyRoll: answer.keyRoll, owner })
+  }
+}
 
-      queryClient.setQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(workspaceId), (old) => {
-        if (!old) return old
-        return {
-          ...old,
-          streams: old.streams.map((s) =>
-            s.id === streamId
-              ? { ...mergeStreamByRevision(s, updatedStream), lastMessagePreview: s.lastMessagePreview }
-              : s
-          ),
-        }
-      })
+export function useSetScratchpadAgent(workspaceId: string, streamId: string) {
+  const streamService = useStreamService()
+  const queryClient = useQueryClient()
+  const userId = useCurrentWorkspaceUser(workspaceId)?.id
 
-      await persistStreamByRevision(updatedStream)
-    },
+  return useActionMutation({
+    mutationFn: (input: SetScratchpadAgentInput) => streamService.setAgent(workspaceId, streamId, input),
+    showResult: (answer) =>
+      showScratchpadAgentAnswer(
+        queryClient,
+        workspaceId,
+        answer,
+        userId ? streamKeyOwner(getE2eSessionState(workspaceId, userId)) : null
+      ),
   })
 }
 

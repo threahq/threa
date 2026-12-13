@@ -16,6 +16,19 @@ describe("renderUserUnit", () => {
       "whitespace and backslashes"
     )
   })
+
+  test("should render ConditionPathExists in [Unit] when given, and nothing otherwise", () => {
+    const plain = renderUserUnit(UNIT)
+    const guarded = renderUserUnit({ ...UNIT, conditionPathExists: "/home/u/.threa/demo/%i/session.json" })
+
+    expect(guarded).toBe(
+      plain.replace(
+        "After=network-online.target\n",
+        "After=network-online.target\nConditionPathExists=/home/u/.threa/demo/%i/session.json\n"
+      )
+    )
+    expect(plain).not.toContain("Condition")
+  })
 })
 
 describe("connectorEntry", () => {

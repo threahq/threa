@@ -30,52 +30,83 @@ import { usePreferences } from "@/contexts"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
+import { useDefaultAgentBot, useEligibleAgentBots } from "@/hooks/use-active-bot-presence"
 import { useArchivedPersonas, useUnarchivePersona } from "@/hooks/use-personas"
 import { useWorkspacePersonas } from "@/stores/workspace-store"
 import {
   COMPANION_DEFAULT_TAGS,
   CompanionAgentSelect,
+  botIdFromPickerValue,
+  botPickerValue,
   companionPickerValue,
   companionPointerFromPickerValue,
 } from "@/components/stream-settings/companion-agent-select"
+import { AgentModelSettingRow, useAgentModelBinding } from "@/components/stream-settings/agent-model-select"
 import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useRouteStreamId, useStreamSettingsScope } from "./use-stream-settings-scope"
 
 export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: string }) {
-  const { preferences, updatePreference, isLoading } = usePreferences()
+  const { preferences, updatePreferences, isLoading } = usePreferences()
   const personas = useCompanionRoster(workspaceId)
+  const bots = useEligibleAgentBots(workspaceId)
+  const defaultBot = useDefaultAgentBot(workspaceId)
   const { workspaceDefault } = useDefaultCompanionPersona(workspaceId)
 
-  const value = companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
+  const value = defaultBot
+    ? botPickerValue(defaultBot.bot.id)
+    : companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
+
+  const defaultBotId = defaultBot?.bot.id ?? null
+  const isSettingsDefault = defaultBotId !== null && defaultBotId === preferences?.defaultAgentBotId
+  const model = useAgentModelBinding(
+    workspaceId,
+    defaultBotId,
+    isSettingsDefault ? (preferences?.defaultAgentModel ?? null) : null,
+    (next) => void updatePreferences({ defaultAgentBotId: defaultBotId, defaultAgentModel: next })
+  )
 
   const onChange = (next: string) => {
-    void updatePreference("defaultCompanionPersonaId", companionPointerFromPickerValue(next))
+    const botId = botIdFromPickerValue(next)
+    if (botId) {
+      void updatePreferences({ defaultAgentBotId: botId, defaultAgentModel: null })
+      return
+    }
+    void updatePreferences({
+      defaultCompanionPersonaId: companionPointerFromPickerValue(next),
+      defaultAgentBotId: null,
+      defaultAgentModel: null,
+      lastAgentBotId: null,
+    })
   }
 
   return (
-    <SettingRow
-      setting="default-companion"
-      labelFor={false}
-      description={
-        <>
-          {settingDef("default-companion").description}
-          <ExistingScratchpadAgentLink workspaceId={workspaceId} />
-        </>
-      }
-      control={
-        <CompanionAgentSelect
-          workspaceId={workspaceId}
-          personas={personas}
-          value={value}
-          onChange={onChange}
-          defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}
-          disabled={isLoading}
-          triggerClassName={SETTING_CONTROL_CLASS}
-          aria-labelledby={settingIds("default-companion").label}
-          aria-describedby={settingIds("default-companion").description}
-        />
-      }
-    />
+    <>
+      <SettingRow
+        setting="default-companion"
+        labelFor={false}
+        description={
+          <>
+            {settingDef("default-companion").description}
+            <ExistingScratchpadAgentLink workspaceId={workspaceId} />
+          </>
+        }
+        control={
+          <CompanionAgentSelect
+            workspaceId={workspaceId}
+            personas={personas}
+            bots={bots}
+            value={value}
+            onChange={onChange}
+            defaultOption={{ persona: workspaceDefault, tag: COMPANION_DEFAULT_TAGS.workspace }}
+            disabled={isLoading}
+            triggerClassName={SETTING_CONTROL_CLASS}
+            aria-labelledby={settingIds("default-companion").label}
+            aria-describedby={settingIds("default-companion").description}
+          />
+        }
+      />
+      {model && <AgentModelSettingRow {...model} disabled={isLoading} />}
+    </>
   )
 }
 

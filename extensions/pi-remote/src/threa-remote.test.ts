@@ -2346,6 +2346,94 @@ describe("bare /remote-control on a linked session", () => {
   })
 })
 
+describe("first link of a session harnessd started for Threa", () => {
+  async function firstLinkBody(runtimeSessionId: string, env: Record<string, string>) {
+    const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
+    threaRemote({
+      registerTool: () => {},
+      registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
+        commands.set(name, options),
+      on: () => {},
+      sendUserMessage: () => {},
+    } as never)
+    writeFileSync(
+      __testing.storagePaths().configPath,
+      JSON.stringify({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })
+    )
+    const names = ["THREA_INSTANCE_ID", "THREA_RUNTIME_SESSION_ID", "THREA_COLD_START_IF_MISSING"]
+    const saved = names.map((name) => process.env[name])
+    for (const name of names) delete process.env[name]
+    Object.assign(process.env, env)
+    const bodies: Array<Record<string, unknown>> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      if (String(input).endsWith("/bot-runtime/sessions")) bodies.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ error: "No runtime session link exists for this identity" }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      })
+    }) as typeof fetch)
+    try {
+      const outcome = await commands
+        .get("remote-control")!
+        .handler("", {
+          sessionManager: { getSessionId: () => runtimeSessionId },
+          isIdle: () => true,
+          cwd: "/tmp",
+          ui: { setStatus: () => {}, notify: () => {} },
+        })
+        .then(
+          () => "linked",
+          () => "failed"
+        )
+      const linked = JSON.parse(readFileSync(__testing.storagePaths().configPath, "utf8")).linkedSessions
+      return { body: bodies[0], outcome, linked }
+    } finally {
+      fetchSpy.mockRestore()
+      names.forEach((name, index) => {
+        const value = saved[index]
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      })
+    }
+  }
+
+  test("should refuse to create a scratchpad when the link Threa started has ended", async () => {
+    const runtimeSessionId = "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WB"
+    const result = await firstLinkBody(runtimeSessionId, {
+      THREA_INSTANCE_ID: "brsi_01KYQ8V2M3N4P5Q6R7S8T9V0WA",
+      THREA_RUNTIME_SESSION_ID: runtimeSessionId,
+      THREA_COLD_START_IF_MISSING: "error",
+    })
+
+    expect({
+      instanceId: result.body?.instanceId,
+      runtimeSessionId: result.body?.runtimeSessionId,
+      ifMissing: result.body?.ifMissing,
+      outcome: result.outcome,
+      linked: result.linked,
+    }).toEqual({
+      instanceId: "brsi_01KYQ8V2M3N4P5Q6R7S8T9V0WA",
+      runtimeSessionId,
+      ifMissing: "error",
+      outcome: "failed",
+      linked: undefined,
+    })
+  })
+
+  test("should keep creating a scratchpad for any other session, even one that inherited the variable", async () => {
+    const result = await firstLinkBody("runtime_child", {
+      THREA_INSTANCE_ID: "brsi_01KYQ8V2M3N4P5Q6R7S8T9V0WA",
+      THREA_RUNTIME_SESSION_ID: "brss_01KYQ8V2M3N4P5Q6R7S8T9V0WB",
+      THREA_COLD_START_IF_MISSING: "error",
+    })
+
+    expect(result.body && "ifMissing" in result.body).toBe(false)
+  })
+})
+
 describe("session-control settle heartbeat", () => {
   test("should heartbeat available when a no-turn control command fails without throwing", async () => {
     __testing.setConfigForTesting({ baseUrl: "https://example.test", workspaceId: "ws_123", apiKey: "threa_bk_test" })

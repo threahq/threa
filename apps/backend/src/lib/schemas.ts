@@ -11,7 +11,15 @@ import {
   STATUS_TEXT_MAX_LENGTH,
   MAX_STATUS_PRESETS,
   BOT_INPUT_UPDATE_MODES,
+  AGENT_MODEL_MAX_LENGTH,
 } from "@threahq/types"
+
+const SINGLE_PRINTABLE_TOKEN = /^[^\s\p{C}]+$/u
+
+export const agentModelSchema = z
+  .string()
+  .max(AGENT_MODEL_MAX_LENGTH)
+  .regex(SINGLE_PRINTABLE_TOKEN, "A model is one printable token without spaces")
 
 export const streamTypeSchema = z.enum(STREAM_TYPES)
 export const streamPurposeSchema = z.enum(STREAM_PURPOSES)

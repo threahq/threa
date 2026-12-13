@@ -81,6 +81,7 @@ export const ACCESS_LOG_OPERATIONS = [
   "streams.get_brief",
   "streams.put_brief",
   "streams.update_companion",
+  "streams.set_agent",
   "streams.update_tool_policy",
   "streams.set_notification_level",
   "streams.join",

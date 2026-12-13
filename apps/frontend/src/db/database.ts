@@ -4,6 +4,8 @@ import type {
   AuthorType,
   BoardPost,
   BoardPostMessage,
+  BotSessionStarter,
+  CommandArgumentSuggestion,
   CommandKind,
   CommandScope,
   CompanionMode,
@@ -114,6 +116,7 @@ export interface CachedStream {
   lastReplyAt?: string | null
   companionMode: "off" | "on"
   companionPersonaId: string | null
+  agentBotId?: string | null
   memoryMode?: "auto" | "off"
   purpose?: StreamPurpose | null
   originWorkspaceId?: string | null
@@ -245,6 +248,8 @@ export interface PendingStreamCreation {
   displayName?: string
   companionMode?: CompanionMode
   companionPersonaId?: string
+  agentBotId?: string
+  agentModel?: string
   parentStreamId?: string
   parentAnchorId?: string
   parentMessageId?: string
@@ -337,6 +342,8 @@ export interface DraftScratchpad {
   companionMode: "off" | "on"
   allowedToolCategories?: ToolPrivacyPolicy
   companionPersonaId?: string
+  agentBotId?: string
+  agentModel?: string
   createdAt: number
 }
 
@@ -542,6 +549,10 @@ export interface CachedE2eDeviceKey {
   trustedAt: string
 }
 
+type SessionStarterWithoutRecursiveArgs = Omit<BotSessionStarter, "modelSuggestions"> & {
+  modelSuggestions: Omit<CommandArgumentSuggestion, "args">[]
+}
+
 export interface CachedWorkspaceMetadata {
   id: string
   workspaceId: string
@@ -565,6 +576,7 @@ export interface CachedWorkspaceMetadata {
   featureFlags?: FeatureFlagLayers
   onboardingStreamId?: string | null
   otherWorkspaces?: ConnectedWorkspace[]
+  sessionStarters?: SessionStarterWithoutRecursiveArgs[]
   commands: Array<{
     name: string
     description: string

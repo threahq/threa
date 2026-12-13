@@ -15,6 +15,7 @@ import * as streamsModule from "../streams"
 import { BotRepository } from "../public-api"
 import { EventService, type InvocationSourceState } from "../messaging"
 import { E2eStreamActorsRepository, E2eStreamsRepository } from "../e2e-streams"
+import { OutboxRepository } from "../../lib/outbox"
 
 const pool = {} as Pool
 
@@ -261,7 +262,13 @@ describe("BotInvocationOutboxHandler canonical reconciliation", () => {
 
   it("posts missing-link notices only after reconciliation with an idempotent source key", async () => {
     spyOn(BotRuntimeService.prototype, "reconcileInvocationSource").mockResolvedValue([
-      { botId: "bot_1", streamId: "stream_1", rootStreamId: "stream_root", contentMarkdown: "Link Scout" },
+      {
+        botId: "bot_1",
+        streamId: "stream_1",
+        rootStreamId: "stream_root",
+        recipientUserId: "usr_1",
+        contentMarkdown: "Link Scout",
+      },
     ])
     const createMessage = spyOn(EventService.prototype, "createGeneratedMessage").mockResolvedValue(undefined as never)
     const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
@@ -277,6 +284,41 @@ describe("BotInvocationOutboxHandler canonical reconciliation", () => {
         clientMessageId: "bot-runtime-unlinked:stream_root:msg_1",
       })
     )
+  })
+
+  it("should send the sender a notice event instead when the stream refuses a plaintext notice", async () => {
+    spyOn(BotRuntimeService.prototype, "reconcileInvocationSource").mockResolvedValue([
+      {
+        botId: "bot_1",
+        streamId: "stream_1",
+        rootStreamId: "stream_root",
+        recipientUserId: "usr_1",
+        contentMarkdown: "Link Scout",
+      },
+    ])
+    spyOn(EventService.prototype, "createGeneratedMessage").mockRejectedValue(
+      Object.assign(new Error("ciphertext required"), { code: "E2E_STREAM_REQUIRES_CIPHERTEXT" })
+    )
+    const insert = spyOn(OutboxRepository, "insert").mockResolvedValue(undefined as never)
+    const handler = new BotInvocationOutboxHandler(pool, new BotRuntimeService({ pool }))
+
+    await (handler as unknown as { processMessageMutation(payload: unknown): Promise<void> }).processMessageMutation(
+      createdPayload
+    )
+
+    expect(insert.mock.calls.map(([, type, payload]): unknown[] => [type, payload])).toEqual([
+      [
+        "bot_runtime:notice",
+        {
+          workspaceId: "ws_1",
+          targetUserId: "usr_1",
+          streamId: "stream_1",
+          botId: "bot_1",
+          notice: "missing_session_link",
+          detail: null,
+        },
+      ],
+    ])
   })
 })
 

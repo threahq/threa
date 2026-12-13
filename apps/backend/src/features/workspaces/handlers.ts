@@ -208,7 +208,7 @@ export function createWorkspaceHandlers({
         users,
         streams,
         personas,
-        { bots, actorCopies, runningSessions, otherWorkspaces },
+        { bots, actorCopies, runningSessions, otherWorkspaces, sessionStarters },
         emojiWeights,
         userPreferences,
         workspaceSettings,
@@ -251,9 +251,13 @@ export function createWorkspaceHandlers({
         return res.status(404).json({ error: "Workspace not found" })
       }
 
-      const [resolvedStreams, resolvedArchivedStreams] = await Promise.all([
+      const [resolvedStreams, resolvedArchivedStreams, withAgent] = await Promise.all([
         streamService.resolveDmDisplayNames(workspaceId, streams, users, userId),
         streamService.resolveDmDisplayNames(workspaceId, archivedStreams, users, userId),
+        streamService.agentAttacher(
+          workspaceId,
+          [...streams, ...archivedStreams].map((s) => s.id)
+        ),
       ])
 
       const streamMemberships = await streamService.getMembershipsBatch(
@@ -354,8 +358,8 @@ export function createWorkspaceHandlers({
       sendBootstrapJson(res, "workspace", startedAt, {
         workspace: withRegion(workspace),
         users,
-        streams: resolvedStreams,
-        archivedStreams: resolvedArchivedStreams,
+        streams: resolvedStreams.map(withAgent),
+        archivedStreams: resolvedArchivedStreams.map(withAgent),
         streamMemberships,
         streamReadState,
         readMessageIds,
@@ -391,6 +395,7 @@ export function createWorkspaceHandlers({
         configuredToolCategories,
         activeAgentSessions,
         activeCalls,
+        sessionStarters,
         syncHead: syncHead.toString(),
       })
     },

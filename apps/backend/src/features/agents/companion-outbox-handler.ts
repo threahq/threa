@@ -88,6 +88,10 @@ export class CompanionHandler extends DebouncedOutboxHandler<OutboxEvent> {
         return
       }
     } else {
+      const rootAgents = stream.rootStreamId
+        ? await StreamRepository.findAgents(this.db, workspaceId, [stream.rootStreamId])
+        : new Map()
+      if (rootAgents.size > 0) return
       if (stream.companionMode !== CompanionModes.ON && stream.rootStreamId) {
         const rootStream = await StreamRepository.findById(this.db, stream.workspaceId, stream.rootStreamId)
         if (

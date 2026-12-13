@@ -213,6 +213,15 @@ describe("computeMissingActorWraps", () => {
     expect(missing).toEqual([])
   })
 
+  it("should flag the current generation for a bot made the agent while the owner's keys were locked", () => {
+    const missing = computeMissingActorWraps({
+      currentKeyGeneration: 0,
+      wraps: [wrap(0, "e2ek_owner", "user")],
+      liveActorRecipients: [bik],
+    })
+    expect(missing).toEqual([{ recipient: bik, keyGeneration: 0 }])
+  })
+
   it("flags the enclave's already-held older generations, but never a bot's", () => {
     const missing = computeMissingActorWraps({
       currentKeyGeneration: 2,

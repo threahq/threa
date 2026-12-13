@@ -3,17 +3,18 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { StreamTypes, type E2eActorKind, type Stream, type WorkspaceBootstrap } from "@threahq/types"
 import { e2eActorsApi } from "@/api/e2e-actors"
-import { rekeyStream } from "@/lib/crypto/stream-key-cache"
+import {
+  E2E_ACTOR_LABELS,
+  rollStreamKeyToActors,
+  streamKeyOwner,
+  warnInvitedUnwrapped,
+  type StreamKeyOwner,
+} from "@/lib/crypto/stream-key-roll"
 import { useE2eSession } from "@/stores/e2e-session-store"
 import { db } from "@/db"
 import { streamKeys } from "./use-streams"
 import { workspaceKeys, useWorkspaceUserId } from "./use-workspaces"
 import type { VirtualStream } from "./use-stream-or-draft"
-
-export const E2E_ACTOR_LABELS: Record<E2eActorKind, string> = {
-  enclave: "Ariadne",
-  bot: "Agent",
-}
 
 type ActorGate = Pick<VirtualStream, "type" | "isDraft" | "e2eEnabled" | "e2eActors">
 
@@ -66,26 +67,14 @@ export async function inviteActorToStream(params: {
   kind: E2eActorKind
   actorId?: string
   queryClient: QueryClient
-  owner: { keyId: string; publicKey: Uint8Array } | null
+  owner: StreamKeyOwner | null
 }): Promise<"wrapped" | "invited-unwrapped"> {
   const { workspaceId, streamId, kind, actorId, queryClient, owner } = params
   const { stream, keyRoll } = await e2eActorsApi.invite(workspaceId, streamId, kind, actorId)
 
   await applyActorChange({ workspaceId, streamId, stream, queryClient })
 
-  if (keyRoll) {
-    if (!owner) return "invited-unwrapped"
-    await rekeyStream({
-      workspaceId,
-      streamId,
-      nextGeneration: keyRoll.nextGeneration,
-      ownerKeyId: owner.keyId,
-      ownerPublicKey: owner.publicKey,
-      actorRecipients: keyRoll.recipients,
-    })
-  }
-
-  return "wrapped"
+  return (await rollStreamKeyToActors({ workspaceId, streamId, keyRoll, owner })) ? "wrapped" : "invited-unwrapped"
 }
 
 export function useInviteActor(workspaceId: string, streamId: string) {
@@ -98,14 +87,9 @@ export function useInviteActor(workspaceId: string, streamId: string) {
     async (kind: E2eActorKind, actorId?: string) => {
       setIsInviting(true)
       try {
-        const owner =
-          session.status === "unlocked" && session.keyId && session.publicKey
-            ? { keyId: session.keyId, publicKey: session.publicKey }
-            : null
+        const owner = streamKeyOwner(session)
         const result = await inviteActorToStream({ workspaceId, streamId, kind, actorId, queryClient, owner })
-        if (result === "invited-unwrapped") {
-          toast.warning(`${E2E_ACTOR_LABELS[kind]} invited — unlock this scratchpad's encryption to grant it access.`)
-        }
+        if (result === "invited-unwrapped") warnInvitedUnwrapped(kind)
       } catch (err) {
         const message = err instanceof Error ? err.message : `Failed to invite ${E2E_ACTOR_LABELS[kind]}`
         toast.error(message)
@@ -114,7 +98,7 @@ export function useInviteActor(workspaceId: string, streamId: string) {
         setIsInviting(false)
       }
     },
-    [workspaceId, streamId, queryClient, session.status, session.keyId, session.publicKey]
+    [workspaceId, streamId, queryClient, session]
   )
 
   return { invite, isInviting, isUnlocked: session.status === "unlocked" }
@@ -126,26 +110,14 @@ export async function revokeActorFromStream(params: {
   kind: E2eActorKind
   actorId: string
   queryClient: QueryClient
-  owner: { keyId: string; publicKey: Uint8Array } | null
+  owner: StreamKeyOwner | null
 }): Promise<"rolled" | "revoked-unrolled"> {
   const { workspaceId, streamId, kind, actorId, queryClient, owner } = params
   const { stream, keyRoll } = await e2eActorsApi.revoke(workspaceId, streamId, kind, actorId)
 
   await applyActorChange({ workspaceId, streamId, stream, queryClient })
 
-  if (keyRoll) {
-    if (!owner) return "revoked-unrolled"
-    await rekeyStream({
-      workspaceId,
-      streamId,
-      nextGeneration: keyRoll.nextGeneration,
-      ownerKeyId: owner.keyId,
-      ownerPublicKey: owner.publicKey,
-      actorRecipients: keyRoll.recipients,
-    })
-  }
-
-  return "rolled"
+  return (await rollStreamKeyToActors({ workspaceId, streamId, keyRoll, owner })) ? "rolled" : "revoked-unrolled"
 }
 
 export function useRevokeActor(workspaceId: string, streamId: string) {
@@ -158,10 +130,7 @@ export function useRevokeActor(workspaceId: string, streamId: string) {
     async (kind: E2eActorKind, actorId: string) => {
       setIsRevoking(true)
       try {
-        const owner =
-          session.status === "unlocked" && session.keyId && session.publicKey
-            ? { keyId: session.keyId, publicKey: session.publicKey }
-            : null
+        const owner = streamKeyOwner(session)
         const result = await revokeActorFromStream({ workspaceId, streamId, kind, actorId, queryClient, owner })
         if (result === "revoked-unrolled") {
           toast.warning(
@@ -176,7 +145,7 @@ export function useRevokeActor(workspaceId: string, streamId: string) {
         setIsRevoking(false)
       }
     },
-    [workspaceId, streamId, queryClient, session.status, session.keyId, session.publicKey]
+    [workspaceId, streamId, queryClient, session]
   )
 
   return { revoke, isRevoking, isUnlocked: session.status === "unlocked" }

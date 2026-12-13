@@ -1,30 +1,37 @@
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { BotSupervisorTransport, heldPresenceBody, spawnRuntimesResolver } from "@threahq/harness-client"
 import {
   RemoteSession,
+  ThreaApiError,
   ThreaClient,
   writeFileAtomic,
   type RuntimePresenceReport,
+  type RuntimeSessionLink,
   type ShutdownOptions,
 } from "@threahq/remote-session"
 import { T3Auth, type FetchLike } from "./auth"
-import { readJsonFile, type T3RemoteConfig } from "./config"
+import { modelSelectionOf, readJsonFile, type T3RemoteConfig } from "./config"
 import { DormantLink } from "./dormant-link"
 import { Hibernation, hibernationDir, systemctlUser, unitHibernation } from "./hibernation"
 import { T3CODE_RUNTIME, T3TurnRunner, type PendingSpawn, type ThreadStore } from "./run-bridge"
 import { createT3SessionControl } from "./session-control"
-import { T3Client, type ModelOption, type ModelSelection } from "./t3-client"
+import { T3Client, type ModelSelection } from "./t3-client"
 
-function isModelOption(option: unknown): option is ModelOption {
-  const { id, value } = (option ?? {}) as { id?: unknown; value?: unknown }
-  return typeof id === "string" && (typeof value === "string" || typeof value === "boolean")
-}
-
-function modelSelectionOf(value: unknown): ModelSelection | undefined {
-  const { instanceId, model, options } = (value ?? {}) as { instanceId?: unknown; model?: unknown; options?: unknown }
-  if (typeof instanceId !== "string" || typeof model !== "string") return undefined
-  const kept = Array.isArray(options) ? options.filter(isModelOption) : []
-  return { instanceId, model, ...(kept.length > 0 ? { options: kept } : {}) }
+/** The T3 Code MCP client and its token source, as every process of the install builds them from its config. */
+export function t3ClientFor(
+  config: T3RemoteConfig,
+  options: { fetch?: FetchLike; log: (message: string) => void }
+): { auth: T3Auth; client: T3Client } {
+  const auth = new T3Auth({
+    url: config.t3.url,
+    access: config.t3.access,
+    tokenPath: config.install.tokenPath,
+    autoLogin: config.t3.autoLogin,
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    log: options.log,
+  })
+  return { auth, client: new T3Client(config.t3.url, auth, options.fetch) }
 }
 
 function pendingSpawnOf(value: unknown): PendingSpawn | undefined {
@@ -88,6 +95,84 @@ export function createFileThreadStore(path: string): ThreadStore {
   }
 }
 
+/** The account's last-used model; a damaged file is skipped, since every connector of the account shares it. */
+export function readLastUsedModel(path: string, log: (message: string) => void): ModelSelection | undefined {
+  try {
+    return modelSelectionOf(readJsonFile(path)?.model)
+  } catch (error) {
+    log(`ignoring the last-used model: ${error instanceof Error ? error.message : String(error)}`)
+    return undefined
+  }
+}
+
+/**
+ * Mirrors this connector's model changes into the account's last-used model. With `startsFromIt`, a state that has no
+ * model of its own loads `picked`, else the last-used one; `picked` is mirrored on the next save like any change.
+ */
+export function withLastUsedModel(
+  store: ThreadStore,
+  path: string,
+  startsFromIt: boolean,
+  log: (message: string) => void,
+  picked?: ModelSelection
+): ThreadStore {
+  let current: ModelSelection | undefined
+  return {
+    load: () => {
+      const state = store.load()
+      const seed = startsFromIt && !state.model ? picked : undefined
+      const model = state.model ?? seed ?? (startsFromIt ? readLastUsedModel(path, log) : undefined)
+      current = seed ? undefined : model
+      return model ? { ...state, model } : state
+    },
+    save: (state) => {
+      store.save(state)
+      const changed = state.model && JSON.stringify(state.model) !== JSON.stringify(current)
+      current = state.model
+      if (!changed) return
+      try {
+        writeFileAtomic(path, `${JSON.stringify({ model: state.model })}\n`)
+      } catch (error) {
+        log(`recording the last-used model failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  }
+}
+
+/** Once closed, saves are dropped, so nothing recreates a session directory removed for good. */
+export function closableThreadStore(store: ThreadStore): ThreadStore & { close(): void } {
+  let closed = false
+  return {
+    load: () => store.load(),
+    save: (state) => {
+      if (!closed) store.save(state)
+    },
+    close: () => {
+      closed = true
+    },
+  }
+}
+
+class StartedSessionClient extends ThreaClient {
+  constructor(
+    config: T3RemoteConfig,
+    private readonly onLinkGone: () => void
+  ) {
+    super(config)
+  }
+
+  override async createSession(body: Record<string, unknown>): Promise<RuntimeSessionLink> {
+    try {
+      return await super.createSession(body)
+    } catch (error) {
+      if (error instanceof ThreaApiError && error.status === 409 && error.code === "RUNTIME_SESSION_NOT_FOUND") {
+        this.onLinkGone()
+      }
+      throw error
+    }
+  }
+}
+
 export interface T3ConnectorOptions {
   fetch?: FetchLike
   log?: (message: string) => void
@@ -107,18 +192,19 @@ export interface T3Connector {
 
 export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOptions = {}): T3Connector {
   const log = options.log ?? (() => {})
-  const auth = new T3Auth({
-    url: config.t3.url,
-    access: config.t3.access,
-    tokenPath: config.install.tokenPath,
-    autoLogin: config.t3.autoLogin,
-    ...(options.fetch ? { fetch: options.fetch } : {}),
-    log,
-  })
-  const t3 = new T3Client(config.t3.url, auth, options.fetch)
+  const { auth, client: t3 } = t3ClientFor(config, { ...(options.fetch ? { fetch: options.fetch } : {}), log })
 
-  const client = new ThreaClient(config)
+  const client = config.startedSession ? new StartedSessionClient(config, () => linkGone()) : new ThreaClient(config)
   let session: RemoteSession
+  const threadStore = closableThreadStore(
+    withLastUsedModel(
+      createFileThreadStore(join(config.install.workDir, "threads.json")),
+      config.install.lastModelPath,
+      config.startedSession === true,
+      log,
+      config.startedModel
+    )
+  )
   const runner = new T3TurnRunner({
     client: t3,
     session: {
@@ -144,7 +230,7 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     ...(config.t3.projectId === undefined ? {} : { projectId: config.t3.projectId }),
     traceMode: config.traceMode,
     sealedFullTrace: config.sealedFullTrace,
-    threadStore: createFileThreadStore(join(config.install.workDir, "threads.json")),
+    threadStore,
     log,
   })
   const sessionControl = createT3SessionControl(runner, t3, {
@@ -160,9 +246,23 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
         options.hibernation ?? new Hibernation(hibernationDir(), systemctlUser, log),
         config.systemdUnit,
         config.runtimeSessionId,
-        log
+        log,
+        !config.startedSession
       )
     : undefined
+  let retired = false
+  const linkGone = () => {
+    if (retired) return
+    retired = true
+    log(`Threa no longer has session ${config.runtimeSessionId}; removing ${config.install.workDir}`)
+    threadStore.close()
+    try {
+      rmSync(config.install.workDir, { recursive: true, force: true })
+    } catch (error) {
+      log(`removing ${config.install.workDir} failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    hibernation?.retire()
+  }
   const linkOnly = (rootStreamId: string) => ({
     coldStartIfArchived: "wait" as const,
     expectedRootStreamId: rootStreamId,
@@ -208,6 +308,9 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     holdPresence: async () => {
       if (presence) await client.updatePresence(heldPresenceBody(presence))
     },
+    ...(config.startedSession && hibernation
+      ? { stopAfterWindDown: (rootStreamId: string) => hibernation.stopIdle(rootStreamId) }
+      : {}),
     archivedWhileIdle: archived,
     idleAfterMs: IDLE_WIND_DOWN_AFTER_MS,
     log,

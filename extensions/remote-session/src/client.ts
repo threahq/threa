@@ -25,6 +25,15 @@ export interface RuntimeSessionLink {
   e2eEnabled?: boolean
 }
 
+export interface StartableRuntimeSession {
+  rootStreamId: string
+  instanceId: string
+  runtimeSessionId: string
+  runtimeKind: string
+  displayName: string | null
+  model?: string | null
+}
+
 export interface BriefSessionBody {
   instanceId: string
   runtimeSessionId: string
@@ -359,6 +368,27 @@ export class ThreaClient {
   /** Presence over HTTP, for a supervisor holding it while no session runs. */
   async updatePresence(body: Record<string, unknown>): Promise<void> {
     await this.request(this.workspacePath("/bot-runtime/presence"), { method: "POST", body: JSON.stringify(body) })
+  }
+
+  /** Sessions Threa linked for this starter whose process has not posted presence yet. */
+  async listStartableSessions(starterInstanceId: string): Promise<StartableRuntimeSession[]> {
+    const query = new URLSearchParams({ starterInstanceId })
+    const body = await this.request<{ data: StartableRuntimeSession[] }>(
+      this.workspacePath(`/bot-runtime/sessions/startable?${query}`)
+    )
+    return body.data
+  }
+
+  /** Ends a session that never started and tells its scratchpad why. 409 once it has presence; 404 once it is gone. */
+  async reportSessionStartFailed(body: {
+    instanceId: string
+    runtimeSessionId: string
+    message: string
+  }): Promise<void> {
+    await this.request(this.workspacePath("/bot-runtime/sessions/start-failed"), {
+      method: "POST",
+      body: JSON.stringify(body),
+    })
   }
 
   /** `archivedAt` for a stream, or null while it is live. Requires `streams:read`. */

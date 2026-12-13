@@ -16,6 +16,7 @@ import type {
   LastMessagePreview,
   ActorCopy,
   Bot as WireBot,
+  BotRuntimeNoticeEventPayload,
   BotInvocationCapability,
   Label,
   LabelAssignment,
@@ -160,6 +161,7 @@ export type OutboxEventType =
   | "bot:session_restored"
   | "bot:e2e_grant"
   | "bot:e2e_revoke"
+  | "bot_runtime:notice"
   | "label:created"
   | "label:updated"
   | "label:deleted"
@@ -744,6 +746,10 @@ export interface BoardStreamMuteChangedOutboxPayload extends WorkspaceScopedPayl
   active: boolean
 }
 
+export interface BotRuntimeNoticeOutboxPayload extends BotRuntimeNoticeEventPayload {
+  targetUserId: string
+}
+
 export interface E2eRewrapNeededOutboxPayload extends WorkspaceScopedPayload {
   targetUserId: string
   rootStreamId: string
@@ -883,8 +889,8 @@ export interface BotActiveActorChangedOutboxPayload extends WorkspaceScopedPaylo
   rootStreamId: string
   previousActorType: "bot" | "persona" | null
   previousActorId: string | null
-  newActorType: "bot" | "persona"
-  newActorId: string
+  newActorType: "bot" | "persona" | null
+  newActorId: string | null
   affectedBotIds: string[]
 }
 
@@ -1081,6 +1087,7 @@ export interface OutboxEventPayloadMap extends MemoryOutboxPayloadMap {
   "bot:session_restored": BotSessionRestoredOutboxPayload
   "bot:e2e_grant": BotE2eGrantOutboxPayload
   "bot:e2e_revoke": BotE2eRevokeOutboxPayload
+  "bot_runtime:notice": BotRuntimeNoticeOutboxPayload
   "label:created": LabelUpsertedOutboxPayload
   "label:updated": LabelUpsertedOutboxPayload
   "label:deleted": LabelDeletedOutboxPayload
@@ -1181,6 +1188,7 @@ const STREAM_SCOPED_EVENTS: StreamScopedEventType[] = [
 export const SYNC_LOG_EXCLUDED_EVENT_TYPES: ReadonlySet<OutboxEventType> = new Set<OutboxEventType>([
   "doc:updated",
   "link_favicon:ready",
+  "bot_runtime:notice",
 ])
 
 export function isStreamScopedEvent(event: OutboxEvent): event is OutboxEvent<StreamScopedEventType> {
@@ -1234,6 +1242,7 @@ export type UserScopedEventType =
   | "board:stream_mute_changed"
   | "feature_flags:updated"
   | "e2e:rewrap_needed"
+  | "bot_runtime:notice"
   | "call:invitation_created"
   | "call:invitation_settled"
 
@@ -1253,6 +1262,7 @@ const USER_SCOPED_EVENTS: UserScopedEventType[] = [
   "board:stream_mute_changed",
   "feature_flags:updated",
   "e2e:rewrap_needed",
+  "bot_runtime:notice",
   "call:invitation_created",
   "call:invitation_settled",
 ]

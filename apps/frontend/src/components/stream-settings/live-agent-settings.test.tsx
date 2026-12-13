@@ -8,6 +8,7 @@ import type { ToolPrivacyCategory, ToolPrivacyPolicy } from "@threahq/types"
 import { streamKeys } from "@/hooks"
 import * as streamsHooks from "@/hooks/use-streams"
 import * as rosterHooks from "@/hooks/use-companion-roster"
+import * as agentBotHooks from "@/hooks/use-active-bot-presence"
 import * as emojiHooks from "@/hooks/use-workspace-emoji"
 import * as workspacesHooks from "@/hooks/use-workspaces"
 import * as workspaceStore from "@/stores/workspace-store"
@@ -28,6 +29,11 @@ beforeEach(() => {
     mutateAsync: companionMutate,
     isPending: false,
   } as unknown as ReturnType<typeof streamsHooks.useUpdateCompanionMode>)
+  vi.spyOn(streamsHooks, "useSetScratchpadAgent").mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  } as unknown as ReturnType<typeof streamsHooks.useSetScratchpadAgent>)
+  vi.spyOn(agentBotHooks, "useEligibleAgentBots").mockReturnValue([])
   vi.spyOn(streamsHooks, "useUpdateToolPolicy").mockReturnValue({
     mutateAsync: toolMutate,
     isPending: false,
@@ -114,7 +120,13 @@ function seedAndRender(opts: {
       : inner
   }
   return render(
-    <LiveAgentSettings workspaceId="ws_1" streamId="stream_sp" companionMode="on" e2e={opts.e2e ?? false} />,
+    <LiveAgentSettings
+      workspaceId="ws_1"
+      streamId="stream_sp"
+      companionMode="on"
+      agentBotId={null}
+      e2e={opts.e2e ?? false}
+    />,
     { wrapper: Wrapper }
   )
 }

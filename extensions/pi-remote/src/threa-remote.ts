@@ -588,6 +588,12 @@ function instanceIdForRemoteCreate(runtimeSessionId: string): string {
   return launchedInstanceId
 }
 
+function launchedLinkOnly(runtimeSessionId: string): boolean {
+  return (
+    process.env.THREA_RUNTIME_SESSION_ID === runtimeSessionId && process.env.THREA_COLD_START_IF_MISSING === "error"
+  )
+}
+
 function migrateInstanceId(stored: unknown): string {
   if (typeof stored !== "string" || stored.length === 0) return createRandomInstanceId()
   const cleaned = INSTANCE_ID_REGEX.test(stored) ? stored : sanitizeInstanceIdSegment(stored)
@@ -1436,6 +1442,7 @@ async function createRemoteSession(ctx: ExtensionCommandContext, args: string): 
         localCwd: ctx.cwd,
         ...(config.defaultLabel && { labelName: config.defaultLabel }),
         ...(e2e ? { e2e: { ownerKeyId: e2e.ownerKeyId } } : {}),
+        ...(launchedLinkOnly(runtimeSessionId) ? { ifMissing: "error" } : {}),
       }),
     }
   )

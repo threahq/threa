@@ -46,6 +46,7 @@ import { HttpError } from "../../lib/errors"
 import { validateRequest } from "@threahq/backend-common"
 import { sendBootstrapJson } from "../../lib/observability"
 import {
+  agentModelSchema,
   streamTypeSchema,
   visibilitySchema,
   companionModeSchema,
@@ -105,10 +106,24 @@ const createStreamSchema = z
     e2eOwnerKeyId: z.string().min(1).optional(),
     allowedToolCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable().optional(),
     draftId: z.string().regex(DRAFT_ID_PATTERN).optional(),
+    agentBotId: z.string().min(1).optional(),
+    agentModel: agentModelSchema.optional(),
+  })
+  .refine((data) => data.agentModel === undefined || data.agentBotId !== undefined, {
+    message: "agentModel needs agentBotId",
+    path: ["agentModel"],
   })
   .refine((data) => data.draftId === undefined || data.type === "scratchpad", {
     message: "draftId is only supported on scratchpad creation",
     path: ["draftId"],
+  })
+  .refine((data) => data.agentBotId === undefined || data.type === "scratchpad", {
+    message: "agentBotId is only supported on scratchpad creation",
+    path: ["agentBotId"],
+  })
+  .refine((data) => data.agentBotId === undefined || (data.companionMode !== CompanionModes.ON && !data.contextBag), {
+    message: "A bot agent and the companion are mutually exclusive",
+    path: ["agentBotId"],
   })
   .refine((data) => data.type !== "channel" || data.slug, {
     message: "Slug is required for channels",
@@ -230,6 +245,16 @@ const updateCompanionModeSchema = z.object({
   companionMode: companionModeSchema,
   companionPersonaId: z.string().nullable().optional(),
 })
+
+const setAgentSchema = z
+  .object({
+    botId: z.string().min(1).nullable(),
+    model: agentModelSchema.nullable().optional(),
+  })
+  .refine((data) => data.model == null || data.botId !== null, {
+    message: "model needs botId",
+    path: ["model"],
+  })
 
 const updateToolPolicySchema = z.object({
   allowedCategories: z.array(z.enum(TOOL_PRIVACY_CATEGORIES)).nullable(),
@@ -416,15 +441,6 @@ interface Dependencies {
   callService?: import("../calls").CallService
 }
 
-function presenceMatchesRuntimeSessionLink(
-  presence: Awaited<ReturnType<BotRuntimeService["findLatestPresence"]>>,
-  link: { instanceId: string; runtimeSessionId: string } | null | undefined
-): boolean {
-  if (!link) return true
-  if (!presence || presence.instanceId !== link.instanceId) return false
-  return presence.capabilities.runtimeSessionId === link.runtimeSessionId
-}
-
 export function createStreamHandlers({
   pool,
   streamService,
@@ -467,7 +483,7 @@ export function createStreamHandlers({
       }
 
       const streams = await streamService.list(workspaceId, userId, { types, archiveStatus })
-      res.json({ streams })
+      res.json({ streams: await streamService.withAgents(workspaceId, streams) })
     },
 
     async create(req: Request, res: Response) {
@@ -493,6 +509,8 @@ export function createStreamHandlers({
         e2eOwnerKeyId,
         allowedToolCategories,
         draftId,
+        agentBotId,
+        agentModel,
       } = data
 
       let resolvedE2eOwnerKeyId: string | undefined
@@ -540,6 +558,22 @@ export function createStreamHandlers({
         resolvedPersonaId = defaultPersona?.id
       }
 
+      if (agentBotId) {
+        const stream = await botRuntimeService.createAgentScratchpad({
+          workspaceId,
+          displayName,
+          description,
+          companionPersonaId: resolvedPersonaId,
+          createdBy: userId,
+          e2e: resolvedE2eOwnerKeyId ? { ownerKeyId: resolvedE2eOwnerKeyId } : undefined,
+          allowedToolCategories,
+          draftId,
+          agentBotId,
+          agentModel: agentModel ?? null,
+        })
+        return res.status(201).json({ stream: await streamService.withAgent(workspaceId, stream) })
+      }
+
       const stream = await streamService.create({
         workspaceId,
         type,
@@ -560,7 +594,7 @@ export function createStreamHandlers({
         draftId,
       })
 
-      res.status(201).json({ stream })
+      res.status(201).json({ stream: await streamService.withAgent(workspaceId, stream) })
     },
 
     async get(req: Request, res: Response) {
@@ -569,7 +603,7 @@ export function createStreamHandlers({
       const { streamId } = req.params
 
       const stream = await streamService.validateStreamAccess(streamId, workspaceId, userId)
-      res.json({ stream })
+      res.json({ stream: await streamService.withAgent(workspaceId, stream) })
     },
 
     async update(req: Request, res: Response) {
@@ -752,7 +786,27 @@ export function createStreamHandlers({
         userId
       )
 
-      res.json({ stream: updated })
+      res.json({ stream: await streamService.withAgent(workspaceId, updated) })
+    },
+
+    async setAgent(req: Request, res: Response) {
+      const userId = req.user!.id
+      const workspaceId = req.workspaceId!
+      const { streamId } = req.params
+
+      const { botId, model } = validateRequest(setAgentSchema, req.body)
+
+      await streamService.validateStreamAccess(streamId, workspaceId, userId)
+
+      const answer = await botRuntimeService.setScratchpadAgent({
+        workspaceId,
+        rootStreamId: streamId,
+        userId,
+        botId,
+        model: model ?? null,
+      })
+
+      res.json(answer)
     },
 
     async updateToolPolicy(req: Request, res: Response) {
@@ -893,25 +947,15 @@ export function createStreamHandlers({
           : Promise.resolve(null),
         hostHidden ? Promise.resolve([]) : streamConnectionService.listConnectedWorkspaces({ workspaceId, stream }),
       ])
-      const botRuntimePresences = await botRuntimeService.findLatestPresences({ workspaceId, botIds: botMemberIds })
+      const botRuntimePresences = await botRuntimeService.findStreamBotPresences({
+        workspaceId,
+        botIds: botMemberIds,
+        streamId: stream.id,
+        sessionLinked: stream.type === StreamTypes.SCRATCHPAD,
+      })
       const commands = await commandAvailabilityService.listStreamCommands({ workspaceId, userId, streamId })
-      const botRuntimeLinkByBotId =
-        stream.type === StreamTypes.SCRATCHPAD
-          ? await botRuntimeService.findActivePiRemoteSessionsForBotsInStream({
-              workspaceId,
-              botIds: botMemberIds,
-              streamId: stream.id,
-            })
-          : new Map<string, { instanceId: string; runtimeSessionId: string }>()
       const botRuntimePresence = Object.fromEntries(
-        botMemberIds.map((botId) => {
-          const presence = botRuntimePresences.get(botId) ?? null
-          const link = botRuntimeLinkByBotId.get(botId)
-          return [
-            botId,
-            serializeBotRuntimePresence(presenceMatchesRuntimeSessionLink(presence, link) ? presence : null),
-          ]
-        })
+        botMemberIds.map((botId) => [botId, serializeBotRuntimePresence(botRuntimePresences.get(botId) ?? null)])
       )
 
       const { unreadCount, totalCount: messageCount } = await streamService.getEffectiveUnreadSummary(
@@ -985,7 +1029,7 @@ export function createStreamHandlers({
         callService && canCarryCall ? await callService.getStreamActiveCall({ workspaceId, streamId, userId }) : null
 
       sendBootstrapJson(res, "stream", startedAt, {
-        stream,
+        stream: await streamService.withAgent(workspaceId, stream),
         archivedAncestor: archivedAncestor
           ? { streamId: archivedAncestor.streamId, archivedAt: archivedAncestor.archivedAt.toISOString() }
           : null,

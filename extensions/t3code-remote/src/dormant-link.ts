@@ -19,6 +19,11 @@ export interface DormantLinkOptions {
   windDown: () => Promise<void>
   /** Posts the wound-down session's last presence on its behalf, so messages and commands still reach it. */
   holdPresence: () => Promise<void>
+  /**
+   * Runs once after the wind-down, instead of the first held presence: true when it stopped this process, and this
+   * link then does nothing more; false holds presence in-process as without it.
+   */
+  stopAfterWindDown?: (rootStreamId: string) => boolean
   /** The wound-down session's scratchpad was archived; its archive push went to the ended session, never the watcher. */
   archivedWhileIdle: (rootStreamId: string) => void
   idleAfterMs: number
@@ -129,7 +134,7 @@ export class DormantLink {
     this.settling = this.options
       .windDown()
       .catch((error) => this.options.log(`winding down failed: ${messageOf(error)}`))
-    await this.hold()
+    await this.hold(this.options.stopAfterWindDown)
   }
 
   private leave(): void {
@@ -153,8 +158,12 @@ export class DormantLink {
     this.options.archivedWhileIdle(rootStreamId)
   }
 
-  private hold(): Promise<void> {
+  private hold(stopInstead?: (rootStreamId: string) => boolean): Promise<void> {
     this.settling = this.settling.then(async () => {
+      const rootStreamId = this.rootStreamId
+      if (stopInstead && rootStreamId && this.mode === "idle" && !this.wanted && !this.stopped) {
+        if (stopInstead(rootStreamId)) return void this.stop()
+      }
       try {
         await this.options.holdPresence()
       } catch (error) {

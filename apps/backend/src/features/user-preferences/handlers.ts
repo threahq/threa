@@ -53,7 +53,7 @@ import {
   BOARD_MASS_BADGE_MODES,
   degradeBoardLens,
 } from "@threahq/types"
-import { workScheduleSchema, statusPresetsSchema } from "../../lib/schemas"
+import { agentModelSchema, workScheduleSchema, statusPresetsSchema } from "../../lib/schemas"
 import { validateRequest } from "@threahq/backend-common"
 
 const CODE_LANGUAGE_ID_SET = new Set<string>(CODE_LANGUAGE_IDS)
@@ -165,6 +165,9 @@ const updatePreferencesSchema = z.object({
     .optional(),
   workSchedule: workScheduleSchema.nullable().optional(),
   defaultCompanionPersonaId: z.string().min(1).max(64).nullable().optional(),
+  defaultAgentBotId: z.string().min(1).max(64).nullable().optional(),
+  defaultAgentModel: agentModelSchema.nullable().optional(),
+  lastAgentBotId: z.string().min(1).max(64).nullable().optional(),
   subagentModels: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
   statusPresets: statusPresetsSchema.optional(),
   gettingStartedDismissed: z.boolean().optional(),

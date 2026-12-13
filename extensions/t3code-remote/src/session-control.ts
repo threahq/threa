@@ -105,7 +105,41 @@ function withEffort(
   return { ...selection, options: [...others, { id: option.id, value: level }] }
 }
 
-function suggestionsFrom(providers: readonly ProviderInfo[]): ModelSuggestionInfo[] {
+/**
+ * The one model `arg` names among `providers`, at `current`'s thinking level when it offers it: how `/model` reads its
+ * argument.
+ */
+export function pickModel(
+  providers: readonly ProviderInfo[],
+  arg: string,
+  current: ModelSelection | undefined
+): { selection: ModelSelection } | { ok: false; message: string } {
+  const matches = matchModel(choicesOf(providers), arg)
+  if (matches.length === 0) return { ok: false, message: `No model matches "${arg.trim()}".` }
+  if (matches.length > 1) {
+    const candidates = matches.slice(0, MAX_AMBIGUOUS_CANDIDATES).map(label)
+    const more = matches.length > candidates.length ? ` (and ${matches.length - candidates.length} more)` : ""
+    return { ok: false, message: `"${arg.trim()}" matches several models: ${candidates.join(", ")}${more}` }
+  }
+  const choice = matches[0]!
+  const effort = effortOf(current)
+  return { selection: (effort !== undefined && withEffort(providers, choice, effort)) || choice }
+}
+
+/** A model picked in Threa before any session ran: one of `suggestionsFrom`'s values, so a near match is no match. */
+export function pickedModel(
+  providers: readonly ProviderInfo[],
+  pick: string,
+  current: ModelSelection | undefined
+): { selection: ModelSelection } | { ok: false; message: string } {
+  const picked = pickModel(providers, pick, current)
+  if ("selection" in picked && label(picked.selection) !== pick.trim()) {
+    return { ok: false, message: `No model matches "${pick.trim()}".` }
+  }
+  return picked
+}
+
+export function suggestionsFrom(providers: readonly ProviderInfo[]): ModelSuggestionInfo[] {
   return providers.flatMap((provider) =>
     provider.models.map((model) => ({
       value: label({ instanceId: provider.providerInstanceId, model: model.id }),
@@ -177,20 +211,6 @@ export function createT3SessionControl(
     return { ok: true, summary }
   }
 
-  /** The one model `arg` names, at the launch model's thinking level when it offers it. Needs fresh providers. */
-  function pickModel(arg: string): { selection: ModelSelection } | CommandResult {
-    const matches = matchModel(choicesOf(providers), arg)
-    if (matches.length === 0) return { ok: false, message: `No model matches "${arg.trim()}".` }
-    if (matches.length > 1) {
-      const candidates = matches.slice(0, MAX_AMBIGUOUS_CANDIDATES).map(label)
-      const more = matches.length > candidates.length ? ` (and ${matches.length - candidates.length} more)` : ""
-      return { ok: false, message: `"${arg.trim()}" matches several models: ${candidates.join(", ")}${more}` }
-    }
-    const choice = matches[0]!
-    const effort = effortOf(runner.model)
-    return { selection: (effort !== undefined && withEffort(providers, choice, effort)) || choice }
-  }
-
   /** `model` thinking at `arg`, matched case-insensitively. Needs fresh providers. */
   function pickThinking(
     model: ModelSelection,
@@ -207,7 +227,7 @@ export function createT3SessionControl(
   async function setModel(arg: string, rootStreamId: string): Promise<CommandResult> {
     const failure = await refreshProviders()
     if (failure) return failure
-    const picked = pickModel(arg)
+    const picked = pickModel(providers, arg, runner.model)
     if (!("selection" in picked)) return picked
     const { selection } = picked
     runner.setModel(selection)
@@ -326,7 +346,7 @@ export function createT3SessionControl(
     if (!prompt) return { ok: false, message: "T3 Code needs a prompt to start the thread." }
     let model = runner.model
     if (modelArg) {
-      const picked = pickModel(modelArg)
+      const picked = pickModel(providers, modelArg, runner.model)
       if (!("selection" in picked)) return picked
       model = picked.selection
     }

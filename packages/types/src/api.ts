@@ -17,6 +17,7 @@ import type {
   DelegationReopenReason,
   SubagentStatus,
   ShareFlavor,
+  BotRuntimeKind,
 } from "./constants"
 import type { WorkspaceInvitableRole } from "./workspace-permissions"
 import type { ContextBag, ContextIntent, ContextRefKind } from "./context-bag"
@@ -79,6 +80,8 @@ interface CreateStreamInputBase {
   contextBag?: ContextBag
   allowedToolCategories?: ToolPrivacyPolicy
   draftId?: string
+  agentBotId?: string
+  agentModel?: string
 }
 
 export type CreateStreamInput =
@@ -107,6 +110,11 @@ export interface UpdateStreamInput {
 export interface UpdateCompanionModeInput {
   companionMode: CompanionMode
   companionPersonaId?: string | null
+}
+
+export interface SetScratchpadAgentInput {
+  botId: string | null
+  model?: string | null
 }
 
 export interface StreamContextRefSource {
@@ -144,6 +152,27 @@ export interface BotRuntimePresenceSummary {
   acceptingInvocations: boolean
   statusText: string | null
   lastSeenAt: string
+}
+
+export interface BotSessionStarter {
+  botId: string
+  runtimeKind: BotRuntimeKind
+  lastSeenAt: string
+  modelSuggestions: CommandArgumentSuggestion[]
+}
+
+export interface BotSessionStarterEventPayload {
+  workspaceId: string
+  botId: string
+  starter: BotSessionStarter | null
+}
+
+export interface BotRuntimeNoticeEventPayload {
+  workspaceId: string
+  streamId: string
+  botId: string
+  notice: "missing_session_link" | "session_start_failed"
+  detail: string | null
 }
 
 export interface BotProfileStream {
@@ -331,6 +360,8 @@ export interface E2eActorMutationResponse {
   stream: Stream
   keyRoll: E2eKeyRoll | null
 }
+
+export type SetScratchpadAgentResponse = { stream: Stream } | E2eActorMutationResponse
 
 export interface E2eKeyWrapInput {
   recipientKeyId: string
@@ -998,6 +1029,7 @@ export interface WorkspaceBootstrap {
   activeAgentSessions?: ActiveAgentSession[]
   archivedStreams?: Stream[]
   activeCalls?: ActiveCall[]
+  sessionStarters?: BotSessionStarter[]
 }
 
 export interface ActiveAgentSession {

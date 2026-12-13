@@ -99,10 +99,36 @@ describe("CompanionHandler", () => {
     spyOn(E2eStreamsRepository, "isE2eStream").mockResolvedValue(false)
     spyOn(PersonaConfigDraftRepository, "findByTestStreamId").mockResolvedValue(null)
     spyOn(SubagentRunRepository, "findActiveByThreadStreamId").mockResolvedValue(null)
+    spyOn(StreamRepository, "findAgents").mockResolvedValue(new Map())
   })
 
   afterEach(() => {
     mock.restore()
+  })
+
+  it("should not dispatch in a thread that kept companion on when its root scratchpad's agent is a bot", async () => {
+    mockUserMessageEvent("stream_thread_bot")
+    const thread = makeStream({
+      id: "stream_thread_bot",
+      type: StreamTypes.THREAD,
+      parentStreamId: "stream_scratchpad_bot",
+      rootStreamId: "stream_scratchpad_bot",
+      companionMode: CompanionModes.ON,
+      companionPersonaId: "persona_scratchpad",
+    })
+    spyOn(StreamRepository, "findById").mockResolvedValue(thread)
+    const findAgents = spyOn(StreamRepository, "findAgents").mockResolvedValue(
+      new Map([["stream_scratchpad_bot", { agentBotId: "bot_desk", agentModel: null }]])
+    )
+    spyOn(PersonaRepository, "findById").mockResolvedValue(activePersona)
+    spyOn(AgentSessionRepository, "findLatestByStream").mockResolvedValue(null)
+
+    const { handler, completed, jobQueue } = createHandler()
+    handler.handle()
+    await completed
+
+    expect(findAgents).toHaveBeenCalledWith(expect.anything(), "ws_1", ["stream_scratchpad_bot"])
+    expect(jobQueue.send).not.toHaveBeenCalled()
   })
 
   it("dispatches persona agent for messages in a thread whose root is a scratchpad with companion on", async () => {

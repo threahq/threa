@@ -53,8 +53,9 @@ from before the waker existed gets it, and the connector unit's `THREA_T3CODE_UN
 `threa-t3code-install --force --start`. The installer refuses to run from `npx`, whose cache npm clears under a running
 unit. From a checkout, `bun run install-service --start` writes units that run the source with bun.
 
-It writes `~/.config/systemd/user/threa-t3code-remote.service` and `threa-t3code-wake.service` (refusing to overwrite
-either without `--force`) and creates `~/.threa/t3code-remote/log/`, where the output of both lands. `--dry-run`
+It writes `~/.config/systemd/user/threa-t3code-remote.service`, `threa-t3code-wake.service` and the
+`threa-t3code-session@.service` template (see [Started sessions](#started-sessions); refusing to overwrite any of them
+without `--force`) and creates `~/.threa/t3code-remote/log/`, where the output of both lands. `--dry-run`
 prints the plan and touches nothing. Both units read their environment from `~/.config/threa/t3code-remote.env`, one `KEY=value`
 per line. With auto-login on, the connector runs `t3`, so put a `PATH` that reaches it in that file: a `PATH` there
 replaces the unit's own, so include the directory of the node or bun the unit runs too.
@@ -122,7 +123,8 @@ stays up instead and links the scratchpad again once it is restored.
 
 After 90 minutes with no turn running the connector ends the session too, and keeps posting the bot's last presence so
 the scratchpad still shows it available with its commands. The next message or command for it links the session again
-and runs. An idle scratchpad that is then archived hibernates the same way. T3 keeps running either way.
+and runs. An idle scratchpad that is then archived hibernates the same way. A started session stops instead; see
+[Started sessions](#started-sessions). T3 keeps running either way.
 
 Attachments on a message are downloaded and listed by path in the text T3 receives. PNG, JPEG, GIF and WebP images up
 to 10 MiB, at most 8 per message, are also uploaded to T3 and sent as images, so the model sees them without reading
@@ -130,6 +132,55 @@ a file. T3 sends a message with images in its own "auto" mode: it is steered int
 one, and otherwise starts a run straight away instead of queueing. A failed upload fails the turn.
 
 A damaged `threads.json` or `token.json` stops the connector at start instead of being read as empty.
+
+## Started sessions
+
+When a scratchpad's agent is one of your bots, its first message starts a T3 Code session for it on this machine, with
+no project. The waker makes that possible: while it runs it tells Threa it can start sessions (presence under the
+connector's instance id plus `-starter`, renewed every minute and marked offline when it stops), and asks Threa which
+sessions to start when it connects, when a message names a session it does not know, and every minute.
+
+The installer also writes `threa-t3code-session@.service`, a template unit it never enables or starts. Each instance
+runs one session that Threa started for a scratchpad, named by its `runtimeSessionId`. Its directory,
+`~/.threa/t3code-remote/sessions/<runtimeSessionId>/`, holds `session.json` (`instanceId`, `runtimeSessionId`,
+`rootStreamId` and when the waker started it), the session's own `threads.json` and its logs. The waker writes the
+record and starts the unit, which systemd skips without failing or restart-looping while `session.json` is missing; a later message or restore for the session starts the unit again. A session that has not
+come up two minutes after its start, or whose start `systemctl` refused, is reported to the scratchpad with the last
+lines of its `connector.error.log`, then stopped and its directory removed. The record keeps the start time, so a
+restarted waker neither starts a session twice nor forgets one that never came up. The unit pins `THREA_T3CODE_SESSION` to the instance
+name, so the connector reads that record and only resumes that link, as runtime kind `t3code`, never creating or
+replacing a scratchpad. Every thread it launches is a scratch thread, whatever `T3CODE_PROJECT_ID` or `t3ProjectId`
+say, and it claims no delegations. The T3 token is the install's shared one.
+
+When Threa answers that the link no longer exists (the scratchpad's agent was switched or the session ended), the
+process removes its directory and stops its unit, leaving nothing that starts it again. An archived scratchpad
+hibernates the session as above, except that its unit is only stopped, and when woken it links without being enabled.
+
+After 90 idle minutes a started session stops its unit. Threa keeps offering its commands while the waker is
+connected, and the next message or command for the session starts it again. If the stop fails, the session stays up
+and holds its presence itself.
+
+The waker offers to start sessions only while `threa-t3code-session@.service` is installed. A machine upgraded without
+it logs that once; `threa-t3code-install --force` writes it.
+
+New threads in a started session launch on the model last used on this machine, kept in
+`~/.threa/t3code-remote/last-model.json` under the account's home, unless the session has picked its own. Every T3
+connector of the account updates that file when its model changes, including per-topic ones run with their own
+`HOME`. With no model anywhere, the first turn asks for `/model`: T3 offers no default for new threads.
+
+The waker's starter presence carries T3 Code's model list, read through `orchestrator_capabilities` when the waker
+starts and every ten minutes after, and omitted while T3 cannot be read. A model picked for the scratchpad in Threa is
+matched exactly against a fresh list when the session starts, at the thinking level of the last-used model when the
+picked model offers it, and saved in `session.json`. The session's first thread launches on it, ahead of the last-used
+model, and it becomes the last-used model. A pick T3 no longer offers is reported to the scratchpad as a failed start,
+and nothing is started.
+
+The starter presence also carries the E2E key a started session will hold, so the owner's browser can share an
+encrypted scratchpad's key with it when picking the agent, before the session exists. The waker and its sessions read
+one config, so it loads the same key, minting it if none exists yet. It publishes one only under key scope `host` or
+`identity`; under `instance` or `stream` each session holds its own key, and the session asks for the scratchpad key
+once it is up. It publishes none either when `keyDir` or `bikPath` is relative, since each session resolves it in its
+own directory. A key the waker cannot load is logged once and leaves the presence without one.
 
 ## Commands
 

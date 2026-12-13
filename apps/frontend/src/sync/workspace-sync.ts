@@ -71,6 +71,9 @@ import type {
   StreamEvent,
   User,
   Bot,
+  BotSessionStarter,
+  BotSessionStarterEventPayload,
+  BotRuntimeNoticeEventPayload,
   WorkspaceBootstrap,
   FeatureFlagLayers,
   StreamMember,
@@ -116,6 +119,8 @@ import type {
   CompanionMode,
   AttachmentAudioSummary,
 } from "@threahq/types"
+import { toast } from "sonner"
+import { stripMarkdownToInline, truncateInline } from "@/lib/markdown/strip"
 import { cachedPersonaFromListItem } from "@/lib/personas"
 import { persistSavedRows, removeSavedRow, savedKeys } from "@/hooks/use-saved"
 import { conversationKeys } from "@/hooks/use-conversations"
@@ -140,6 +145,7 @@ import { unsharedReferenceKeys } from "@/hooks/use-unshared-references"
 import { assignmentToCached, assignmentId } from "@/hooks/use-labels"
 import {
   SHAREABLE_SAFETY_STATUSES,
+  SUPERVISOR_HELD_PRESENCE_TTL_MS,
   StreamTypes,
   StreamPurposes,
   Visibilities,
@@ -759,6 +765,21 @@ function resolveDmPeerUserId(dmUserIds: [string, string] | undefined, currentUse
   if (!currentUserId || !dmUserIds?.includes(currentUserId)) return null
   return dmUserIds.find((userId) => userId !== currentUserId) ?? null
 }
+
+function heartbeatChangesNothingStored(
+  stored: (Pick<BotSessionStarter, "runtimeKind" | "lastSeenAt"> & { modelSuggestions: unknown }) | undefined,
+  incoming: BotSessionStarter | null
+): boolean {
+  if (!stored || !incoming) return false
+  const sinceStored = Date.parse(incoming.lastSeenAt) - Date.parse(stored.lastSeenAt)
+  return (
+    sinceStored < SUPERVISOR_HELD_PRESENCE_TTL_MS / 2 &&
+    stored.runtimeKind === incoming.runtimeKind &&
+    JSON.stringify(stored.modelSuggestions) === JSON.stringify(incoming.modelSuggestions)
+  )
+}
+
+const NOTICE_DETAIL_MAX_CHARS = 280
 
 export function registerWorkspaceSocketHandlers(
   socket: SyncEventSource,
@@ -1920,6 +1941,40 @@ export function registerWorkspaceSocketHandlers(
     await db.bots.put({ ...payload.bot, _cachedAt: Date.now() })
   }
 
+  const handleSessionStarter = async (payload: BotSessionStarterEventPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    const metadata = await db.workspaceMetadata.get(workspaceId)
+    const stored = metadata?.sessionStarters?.find((starter) => starter.botId === payload.botId)
+    if (heartbeatChangesNothingStored(stored, payload.starter)) return
+    const replaceStarter = (starters: BotSessionStarter[] = []) => {
+      const others = starters.filter((starter) => starter.botId !== payload.botId)
+      return payload.starter ? [...others, payload.starter] : others
+    }
+    queryClient.setQueryData<WorkspaceBootstrap>(
+      workspaceKeys.bootstrap(workspaceId),
+      (old) => old && { ...old, sessionStarters: replaceStarter(old.sessionStarters) }
+    )
+    await db.workspaceMetadata.update(workspaceId, (row) => {
+      row.sessionStarters = replaceStarter(row.sessionStarters)
+    })
+  }
+
+  const handleBotRuntimeNotice = async (payload: BotRuntimeNoticeEventPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    const name = (await db.bots.get(payload.botId))?.name ?? "Your agent"
+    const id = `bot-runtime-notice:${payload.streamId}:${payload.notice}`
+    if (payload.notice === "missing_session_link") {
+      toast.error(`${name} isn't connected here and missed your message. Send it again once it is.`, { id })
+      return
+    }
+    toast.error(`${name} couldn't start. Send your message again to retry.`, {
+      id,
+      description: payload.detail
+        ? truncateInline(stripMarkdownToInline(payload.detail), NOTICE_DETAIL_MAX_CHARS)
+        : undefined,
+    })
+  }
+
   const handleActorCopyUpserted = async (payload: { workspaceId: string; actorCopy: ActorCopy }) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -2420,6 +2475,8 @@ export function registerWorkspaceSocketHandlers(
   socket.on("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
   socket.on("bot:created", handleBotCreated)
   socket.on("bot:updated", handleBotUpdated)
+  socket.on("bot_runtime:session_starter", handleSessionStarter)
+  socket.on("bot_runtime:notice", handleBotRuntimeNotice)
   socket.on("actor_copy:upserted", handleActorCopyUpserted)
   socket.on("agent_config:updated", handleAgentConfigUpdated)
   socket.on("activity:created", handleActivityCreated)
@@ -2502,6 +2559,8 @@ export function registerWorkspaceSocketHandlers(
     socket.off("feature_flags:workspace_updated", handleFeatureFlagsWorkspaceUpdated)
     socket.off("bot:created", handleBotCreated)
     socket.off("bot:updated", handleBotUpdated)
+    socket.off("bot_runtime:session_starter", handleSessionStarter)
+    socket.off("bot_runtime:notice", handleBotRuntimeNotice)
     socket.off("actor_copy:upserted", handleActorCopyUpserted)
     socket.off("agent_config:updated", handleAgentConfigUpdated)
     socket.off("activity:created", handleActivityCreated)
@@ -2668,6 +2727,7 @@ const BOOTSTRAP_NON_ROW_FIELDS = [
   "archivedStreams",
   "activeAgentSessions",
   "activeCalls",
+  "sessionStarters",
   "emojiWeights",
   "commands",
   "configuredToolCategories",
@@ -2812,6 +2872,7 @@ async function applyWorkspaceBootstrapOnce(
     featureFlags: bootstrap.featureFlags,
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
+    sessionStarters: bootstrap.sessionStarters,
     _cachedAt: now,
   }
 
@@ -3277,6 +3338,7 @@ export async function applyReconnectBootstrapBatch(
     featureFlags: finalBootstrap.featureFlags,
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
+    sessionStarters: finalBootstrap.sessionStarters,
     _cachedAt: now,
   }
 

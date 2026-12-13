@@ -43,6 +43,7 @@ export {
   type AdoptRuntimeRunResponse,
   type ExternalHistoryMessage,
   type RuntimeSessionLink,
+  type StartableRuntimeSession,
   type StreamMessageSummary,
   type ThreaClientOptions,
 } from "./client"
@@ -53,6 +54,7 @@ export {
   sanitizeId,
   deriveStableId,
   defaultDisplayName,
+  sessionKeySettings,
   type ConnectorIdentity,
   type LoadConfigInput,
   type LoadConfigResult,

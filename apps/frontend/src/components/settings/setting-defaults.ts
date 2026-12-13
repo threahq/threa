@@ -105,7 +105,12 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "time-format": preference("timeFormat"),
   "date-format": preference("dateFormat"),
   "ai-instructions": keep(preference("scratchpadCustomPrompt")),
-  "default-companion": preference("defaultCompanionPersonaId"),
+  "default-companion": preference(
+    "defaultCompanionPersonaId",
+    "defaultAgentBotId",
+    "defaultAgentModel",
+    "lastAgentBotId"
+  ),
   "subagent-models": preference("subagentModels"),
   "dictation-model": preference("voiceTranscriptionModel"),
   "dictation-polish": preference("voicePolishLevel"),
