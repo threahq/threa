@@ -25,6 +25,21 @@ function keyRow(overrides: Partial<BotApiKeyRow>): BotApiKeyRow {
   }
 }
 
+describe("BotApiKeyService scopes", () => {
+  test("should reject workspace:admin on a bot key", async () => {
+    await expect(
+      new BotApiKeyService({} as Pool).createKey({
+        workspaceId: "ws_1",
+        botId: "bot_1",
+        name: "automation",
+        scopes: ["workspace:admin"],
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        apiVersion: null,
+      })
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_SCOPE" })
+  })
+})
+
 describe("BotApiKeyService.validateKey", () => {
   test("should touch last_used_at in the matched key's workspace when another workspace's key shares the prefix", async () => {
     const value = `${BOT_KEY_PREFIX}abcdefgh-secret`

@@ -7,24 +7,36 @@ import { userApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
 import type { WorkspacePermissionSlug } from "@threahq/types"
-import { API_KEY_ELIGIBLE_SCOPES } from "@threahq/types"
+import { ADMIN_API_KEY_MAX_EXPIRY_DAYS, adminApiKeyExpiryViolation, isApiKeyEligibleScope } from "@threahq/types"
 import type { ApiVersion } from "../public-api"
 
 const KEY_PREFIX = "threa_uk_"
 const KEY_BYTE_LENGTH = 32
 
-const ELIGIBLE_SCOPES = new Set<WorkspacePermissionSlug>(API_KEY_ELIGIBLE_SCOPES)
 const MAX_ACTIVE_KEYS_PER_USER = 25
 
 function validateScopes(scopes: WorkspacePermissionSlug[]): void {
   for (const scope of scopes) {
-    if (!ELIGIBLE_SCOPES.has(scope)) {
+    if (!isApiKeyEligibleScope("user", scope)) {
       throw new HttpError(`Invalid scope: ${scope}`, { status: 400, code: "INVALID_SCOPE" })
     }
   }
 
   if (scopes.length === 0) {
     throw new HttpError("At least one scope is required", { status: 400, code: "INVALID_SCOPE" })
+  }
+}
+
+function validateAdminExpiry(scopes: WorkspacePermissionSlug[], expiresAt: Date | null): void {
+  const violation = adminApiKeyExpiryViolation(scopes, expiresAt, new Date())
+  if (violation === "ADMIN_KEY_EXPIRY_REQUIRED") {
+    throw new HttpError("A key with admin scopes must have an expiry date", { status: 400, code: violation })
+  }
+  if (violation === "ADMIN_KEY_EXPIRY_TOO_LONG") {
+    throw new HttpError(`A key with admin scopes must expire within ${ADMIN_API_KEY_MAX_EXPIRY_DAYS} days`, {
+      status: 400,
+      code: violation,
+    })
   }
 }
 
@@ -57,6 +69,7 @@ export class UserApiKeyService {
     apiVersion: ApiVersion | null
   }): Promise<{ row: UserApiKeyRow; value: string }> {
     validateScopes(params.scopes)
+    validateAdminExpiry(params.scopes, params.expiresAt)
 
     const value = generateKeyValue()
     const keyHash = hashApiKey(value)
@@ -105,6 +118,12 @@ export class UserApiKeyService {
     scopes: WorkspacePermissionSlug[]
   }): Promise<UserApiKeyRow> {
     validateScopes(params.scopes)
+    // Expiry is fixed at creation, so checking the stored value before the update cannot race.
+    const existing = await UserApiKeyRepository.findById(this.pool, params.workspaceId, params.keyId)
+    if (!existing || existing.userId !== params.userId || existing.revokedAt !== null) {
+      throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
+    }
+    validateAdminExpiry(params.scopes, existing.expiresAt)
     const row = await UserApiKeyRepository.updateScopesOwned(
       this.pool,
       params.workspaceId,

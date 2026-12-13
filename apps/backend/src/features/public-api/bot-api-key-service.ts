@@ -6,17 +6,16 @@ import { botApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError, hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
-import { API_KEY_ELIGIBLE_SCOPES, BOT_KEY_PREFIX } from "@threahq/types"
+import { BOT_KEY_PREFIX, isApiKeyEligibleScope } from "@threahq/types"
 import type { ApiVersion } from "./versions"
 
 const KEY_BYTE_LENGTH = 32
 
-const ELIGIBLE_SCOPES = new Set<WorkspacePermissionSlug>(API_KEY_ELIGIBLE_SCOPES)
 const MAX_ACTIVE_KEYS_PER_BOT = 25
 
 function validateScopes(scopes: WorkspacePermissionSlug[]): void {
   for (const scope of scopes) {
-    if (!ELIGIBLE_SCOPES.has(scope)) {
+    if (!isApiKeyEligibleScope("bot", scope)) {
       throw new HttpError(`Invalid scope: ${scope}`, { status: 400, code: "INVALID_SCOPE" })
     }
   }

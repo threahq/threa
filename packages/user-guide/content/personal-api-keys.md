@@ -31,7 +31,7 @@ The picker offers these permissions, each with a short description:
 - Read bot invocations, Write bot invocations
 - Read delegations, Work delegations
 
-Admin and owner permissions, and the permissions for creating or managing bots and for managing members, cannot be given to a key, even if your own role has them. Choose the narrowest set that does the job.
+Below them, an **Admin** section offers the admin permissions: managing members (`members:write`), managing bots (`bots:manage`), creating shared bots (`bots:create:shared`) and workspace administration (`workspace:admin`). You can give a key only the admin permissions you hold yourself, and a key with any of them must expire within 90 days, so the form asks for an **Expires** date. No key can own the workspace. When an agent uses one of your keys to give a key admin permissions, Threa asks you to approve it first (see [Answering agent questions](/guide/decision-cards)). Choose the narrowest set that does the job.
 
 ## The key list
 
@@ -43,6 +43,6 @@ Each key shows its name, the first characters of the key (on wider screens), its
 
 Each key also has an **API version:** control, which reads "Latest" followed by the current version by default. Open it to choose **Always latest** or pin the key to a dated version so its behavior stays fixed.
 
-Keys created here have no expiry date, so revoke any you no longer use.
+Keys without admin permissions have no expiry date, so revoke any you no longer use.
 
 Authentication, scopes and request examples are documented at https://threa.io/developers.

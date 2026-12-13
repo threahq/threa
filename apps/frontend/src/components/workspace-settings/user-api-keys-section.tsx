@@ -10,6 +10,7 @@ export function UserApiKeysSection({ workspaceId }: UserApiKeysSectionProps) {
   return (
     <ApiKeysPanel
       source={{
+        kind: "user",
         queryKey: userApiKeyKeys.list(workspaceId),
         secretPrefix: "threa_uk_",
         list: () => workspacesApi.listUserApiKeys(workspaceId),

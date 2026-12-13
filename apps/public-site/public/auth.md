@@ -29,7 +29,10 @@ app and copies it once; Threa cannot show it again.
 
 Each key carries a set of scopes chosen at creation and editable afterwards
 (`messages:read`, `messages:write`, `memos:read`, `delegations:write`, and so
-on). Workspace-admin powers are not grantable to a key. The full scope table is
+on). A user key can also carry the admin scopes `members:write`, `bots:manage`,
+`bots:create:shared`, and `workspace:admin`, which grant nothing unless its
+user holds that power; bot keys cannot, and no key can carry `workspace:owner`.
+A key with an admin scope must expire within 90 days. The full scope table is
 at <https://threa.io/developers/authentication.md>.
 
 ## Using the credential

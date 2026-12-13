@@ -11,7 +11,13 @@ import {
   VERSION_CHANGES,
 } from "../src/features/public-api/versions"
 import type { ApiVersion, OpenApiSpec } from "../src/features/public-api/versions"
-import { API_KEY_ELIGIBLE_PICKER_SCOPES, THREA_VERSION_HEADER } from "@threahq/types"
+import {
+  ADMIN_API_KEY_MAX_EXPIRY_DAYS,
+  THREA_VERSION_HEADER,
+  WORKSPACE_PERMISSIONS,
+  isApiKeyAdminScope,
+  isApiKeyEligibleScope,
+} from "@threahq/types"
 
 const REPO_ROOT = resolve(import.meta.dirname!, "../../..")
 const OUTPUT_PATH = resolve(REPO_ROOT, "docs/public-api/openapi.json")
@@ -251,7 +257,12 @@ function buildSpec() {
         "",
         "API keys are granted specific scopes that control access:",
         "",
-        ...API_KEY_ELIGIBLE_PICKER_SCOPES.map((p) => `- \`${p.slug}\`: ${p.description}`),
+        ...WORKSPACE_PERMISSIONS.filter((p) => isApiKeyEligibleScope("user", p.slug)).map(
+          (p) => `- \`${p.slug}\`: ${p.description}${isApiKeyAdminScope(p.slug) ? " (personal access keys only)" : ""}`
+        ),
+        "",
+        "Admin scopes are only grantable to personal access keys, grant nothing unless the key's user holds",
+        `that power, and require the key to expire within ${ADMIN_API_KEY_MAX_EXPIRY_DAYS} days.`,
         "",
         "## Rate Limits",
         "",

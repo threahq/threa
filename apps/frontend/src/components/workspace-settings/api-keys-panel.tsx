@@ -2,7 +2,14 @@ import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { MoreHorizontal } from "lucide-react"
-import type { CreateApiKeyInput, UserApiKey, WorkspacePermissionSlug } from "@threahq/types"
+import {
+  ADMIN_API_KEY_MAX_EXPIRY_DAYS,
+  adminApiKeyExpiryViolation,
+  type ApiKeyKind,
+  type CreateApiKeyInput,
+  type UserApiKey,
+  type WorkspacePermissionSlug,
+} from "@threahq/types"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
@@ -54,10 +61,11 @@ import {
 
 type ApiKey = Pick<
   UserApiKey,
-  "id" | "name" | "keyPrefix" | "scopes" | "apiVersion" | "lastUsedAt" | "revokedAt" | "createdAt"
+  "id" | "name" | "keyPrefix" | "scopes" | "apiVersion" | "lastUsedAt" | "expiresAt" | "revokedAt" | "createdAt"
 >
 
 interface ApiKeysSource {
+  kind: ApiKeyKind
   queryKey: QueryKey
   secretPrefix: string
   list: () => Promise<ApiKey[]>
@@ -172,7 +180,7 @@ export function ApiKeysPanel({
                   {!readOnly && (
                     <DropdownMenuItem
                       disabled={createForm.isPending}
-                      onSelect={() => createForm.open(draftFromKey(key))}
+                      onSelect={() => createForm.open(draftFromKey(source.kind, key))}
                     >
                       Duplicate
                     </DropdownMenuItem>
@@ -212,9 +220,15 @@ export function ApiKeysPanel({
       )}
       {revokeMutation.error && <SettingFieldError>Couldn&apos;t revoke the key. Try again.</SettingFieldError>}
 
-      <ApiKeyCreateDialog form={createForm.form} nameLabel={nameLabel} namePlaceholder={namePlaceholder} />
+      <ApiKeyCreateDialog
+        kind={source.kind}
+        form={createForm.form}
+        nameLabel={nameLabel}
+        namePlaceholder={namePlaceholder}
+      />
 
       <ApiKeyScopesDialog
+        kind={source.kind}
         target={scopesTarget}
         onClose={() => setScopesTarget(null)}
         save={source.updateScopes}
@@ -276,11 +290,13 @@ export function RevokedList({
 }
 
 function ApiKeyScopesDialog({
+  kind,
   target,
   onClose,
   save,
   onSaved,
 }: {
+  kind: ApiKeyKind
   target: ApiKey | null
   onClose: () => void
   save: (keyId: string, scopes: WorkspacePermissionSlug[]) => Promise<unknown>
@@ -294,24 +310,40 @@ function ApiKeyScopesDialog({
       historyEntry={false}
     >
       <ResponsiveDialogContent desktopClassName={API_KEY_DIALOG_DESKTOP_CLASS} drawerClassName="max-h-[92dvh]">
-        {target && <ApiKeyScopesForm key={target.id} target={target} onClose={onClose} save={save} onSaved={onSaved} />}
+        {target && (
+          <ApiKeyScopesForm
+            key={target.id}
+            kind={kind}
+            target={target}
+            onClose={onClose}
+            save={save}
+            onSaved={onSaved}
+          />
+        )}
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )
 }
 
 function ApiKeyScopesForm({
+  kind,
   target,
   onClose,
   save,
   onSaved,
 }: {
+  kind: ApiKeyKind
   target: ApiKey
   onClose: () => void
   save: (keyId: string, scopes: WorkspacePermissionSlug[]) => Promise<unknown>
   onSaved: () => void
 }) {
   const [scopes, setScopes] = useState<Set<WorkspacePermissionSlug>>(() => new Set(target.scopes))
+  const expiryViolation = adminApiKeyExpiryViolation(
+    scopes,
+    target.expiresAt ? new Date(target.expiresAt) : null,
+    new Date()
+  )
   const mutation = useActionMutation({
     mutationFn: () => save(target.id, [...scopes]),
     resultShownBy: "refetch: the parent's onSaved invalidates the API keys",
@@ -328,15 +360,24 @@ function ApiKeyScopesForm({
         <ResponsiveDialogDescription>{target.name}</ResponsiveDialogDescription>
       </ResponsiveDialogHeader>
       <ApiKeyDialogBody>
-        <ApiKeyPermissionPicker scopes={scopes} onChange={setScopes} disabled={mutation.isPending} />
+        <ApiKeyPermissionPicker kind={kind} scopes={scopes} onChange={setScopes} disabled={mutation.isPending} />
+        {expiryViolation && (
+          <SettingFieldError>
+            Admin permissions need a key that expires within {ADMIN_API_KEY_MAX_EXPIRY_DAYS} days. Create a new key for
+            them.
+          </SettingFieldError>
+        )}
         {mutation.error && <SettingFieldError>Couldn&apos;t save the permissions. Try again.</SettingFieldError>}
       </ApiKeyDialogBody>
       <ResponsiveDialogFooter className={API_KEY_DIALOG_FOOTER_CLASS}>
-        <PermissionCount scopes={scopes} />
+        <PermissionCount kind={kind} scopes={scopes} />
         <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
-        <Button onClick={() => mutation.mutate()} disabled={eligibleCount(scopes) === 0 || mutation.isPending}>
+        <Button
+          onClick={() => mutation.mutate()}
+          disabled={eligibleCount(kind, scopes) === 0 || expiryViolation !== null || mutation.isPending}
+        >
           {mutation.isPending ? "Saving…" : "Save permissions"}
         </Button>
       </ResponsiveDialogFooter>

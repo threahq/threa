@@ -127,7 +127,7 @@ describe("UserApiKeysSection — create and duplicate", () => {
 
   it("mints a new key from an existing key's name, scopes, and pin, dropping scopes keys can no longer hold", async () => {
     vi.spyOn(workspacesApi, "listUserApiKeys").mockResolvedValue([
-      makeKey({ scopes: ["messages:write", "streams:read", "bots:manage"], apiVersion: OLDER_API_VERSION }),
+      makeKey({ scopes: ["messages:write", "streams:read", "workspace:owner"], apiVersion: OLDER_API_VERSION }),
     ])
     const create = vi
       .spyOn(workspacesApi, "createUserApiKey")
@@ -140,7 +140,7 @@ describe("UserApiKeysSection — create and duplicate", () => {
 
     const nameInput = screen.getByRole("textbox", {
       name: "Name",
-      description: "Not copied, no longer available for keys: Manage bots",
+      description: "Not copied, no longer available for keys: Manage workspace owners",
     }) as HTMLInputElement
     expect(nameInput.value).toBe("CI pipeline (copy)")
 
@@ -154,6 +154,47 @@ describe("UserApiKeysSection — create and duplicate", () => {
       })
     )
     expect(await screen.findByText("New key: CI pipeline (copy)")).toBeTruthy()
+  })
+
+  it("requires an expiry within 90 days once an admin permission is ticked", async () => {
+    vi.spyOn(workspacesApi, "listUserApiKeys").mockResolvedValue([])
+    const create = vi
+      .spyOn(workspacesApi, "createUserApiKey")
+      .mockResolvedValue({ key: makeKey({ id: "uak_2", name: "admin agent" }), value: "threa_uk_new" })
+    const user = userEvent.setup()
+
+    renderSection()
+
+    await user.click(await screen.findByRole("button", { name: "New key" }))
+    await user.type(screen.getByLabelText("Name"), "admin agent")
+    await user.click(screen.getByRole("radio", { name: "Read only" }))
+    expect(screen.queryByLabelText("Expires")).toBeNull()
+
+    await user.click(screen.getByRole("checkbox", { name: /Administer workspace/ }))
+    const createButton = screen.getByRole("button", { name: "Create key" }) as HTMLButtonElement
+    const expires = screen.getByLabelText("Expires") as HTMLInputElement
+    expect({ required: expires.required, createDisabled: createButton.disabled }).toEqual({
+      required: true,
+      createDisabled: true,
+    })
+
+    const dateOut = (days: number) => {
+      const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    }
+    await user.type(expires, dateOut(120))
+    expect(createButton.disabled).toBe(true)
+
+    await user.clear(expires)
+    await user.type(expires, dateOut(30))
+    await user.click(createButton)
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const input = create.mock.calls[0][1]
+    expect({ admin: input.scopes.includes("workspace:admin"), hasExpiry: typeof input.expiresAt }).toEqual({
+      admin: true,
+      hasExpiry: "string",
+    })
   })
 
   it("locks the dialog until an in-flight create settles", async () => {

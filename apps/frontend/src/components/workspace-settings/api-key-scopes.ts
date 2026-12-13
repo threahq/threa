@@ -16,7 +16,13 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
-import { API_KEY_ELIGIBLE_SCOPES, WORKSPACE_PERMISSION_SCOPES as S, type WorkspacePermissionSlug } from "@threahq/types"
+import {
+  BOT_API_KEY_ELIGIBLE_SCOPES,
+  WORKSPACE_PERMISSION_SCOPES as S,
+  apiKeyEligibleScopes,
+  type ApiKeyKind,
+  type WorkspacePermissionSlug,
+} from "@threahq/types"
 
 export type ScopeLevel = "none" | "read" | "write"
 export type AreaLevel = ScopeLevel | "partial"
@@ -116,15 +122,30 @@ interface ScopePreset {
 export const API_KEY_SCOPE_PRESETS: readonly ScopePreset[] = [
   { id: "read-only", label: "Read only", icon: Eye, scopes: ALL_AREAS.flatMap((area) => area.read) },
   { id: "connected-bot", label: "Connected bot", icon: Plug, scopes: CONNECTED_BOT_SCOPES },
-  { id: "full", label: "Full access", icon: ShieldCheck, scopes: API_KEY_ELIGIBLE_SCOPES },
+  // Full access stops at the area scopes: admin scopes are always picked one by one.
+  { id: "full", label: "Full access", icon: ShieldCheck, scopes: BOT_API_KEY_ELIGIBLE_SCOPES },
 ]
 
-const ELIGIBLE: ReadonlySet<string> = new Set(API_KEY_ELIGIBLE_SCOPES)
+// The areas and presets cover the scopes every key kind can hold. A user key's admin scopes sit outside them.
+const AREA_SCOPES: ReadonlySet<string> = new Set(BOT_API_KEY_ELIGIBLE_SCOPES)
 
-export function eligibleCount(scopes: Iterable<string>): number {
+export function isAreaScope(scope: string): boolean {
+  return AREA_SCOPES.has(scope)
+}
+
+function countIn(set: ReadonlySet<string>, scopes: Iterable<string>): number {
   let count = 0
-  for (const scope of scopes) if (ELIGIBLE.has(scope)) count++
+  for (const scope of scopes) if (set.has(scope)) count++
   return count
+}
+
+const ELIGIBLE_BY_KIND: Record<ApiKeyKind, ReadonlySet<string>> = {
+  user: new Set(apiKeyEligibleScopes("user")),
+  bot: new Set(apiKeyEligibleScopes("bot")),
+}
+
+export function eligibleCount(kind: ApiKeyKind, scopes: Iterable<string>): number {
+  return countIn(ELIGIBLE_BY_KIND[kind], scopes)
 }
 
 export function areaLevel(area: ScopeArea, scopes: ReadonlySet<string>): AreaLevel {
@@ -162,7 +183,7 @@ export function groupLevel(group: ScopeAreaGroup, scopes: ReadonlySet<string>): 
 }
 
 export function matchingPreset(scopes: ReadonlySet<string>): ScopePreset | null {
-  const count = eligibleCount(scopes)
+  const count = countIn(AREA_SCOPES, scopes)
   return API_KEY_SCOPE_PRESETS.find((p) => p.scopes.length === count && p.scopes.every((s) => scopes.has(s))) ?? null
 }
 
