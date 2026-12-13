@@ -46,7 +46,7 @@ import { StreamTypes, type JSONContent } from "@threahq/types"
 import { useRouteStreamId, useStreamSettingsScope } from "./use-stream-settings-scope"
 
 export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: string }) {
-  const { preferences, updatePreference, updatePreferences, isLoading } = usePreferences()
+  const { preferences, updatePreferences, isLoading } = usePreferences()
   const personas = useCompanionRoster(workspaceId)
   const bots = useEligibleAgentBots(workspaceId)
   const defaultBot = useDefaultAgentBot(workspaceId)
@@ -62,10 +62,7 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
     workspaceId,
     defaultBotId,
     isSettingsDefault ? (preferences?.defaultAgentModel ?? null) : null,
-    (next) =>
-      void (isSettingsDefault
-        ? updatePreference("defaultAgentModel", next)
-        : updatePreferences({ defaultAgentBotId: defaultBotId, defaultAgentModel: next }))
+    (next) => void updatePreferences({ defaultAgentBotId: defaultBotId, defaultAgentModel: next })
   )
 
   const onChange = (next: string) => {

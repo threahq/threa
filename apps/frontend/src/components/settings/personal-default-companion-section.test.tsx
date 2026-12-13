@@ -196,7 +196,7 @@ describe("PersonalDefaultCompanionSection", () => {
     }
     const modelRow = () => screen.queryByRole("combobox", { name: "Model" })
 
-    it("should write only the default model when a model is picked for the default bot", async () => {
+    it("should write the default model together with its bot when a model is picked for the default bot", async () => {
       await advertise([{ value: "opus", label: "Opus" }])
       mockPreferences("persona_coach", "bot_mine")
       const user = userEvent.setup()
@@ -206,8 +206,8 @@ describe("PersonalDefaultCompanionSection", () => {
       await user.click(await screen.findByRole("option", { name: "Opus" }))
 
       expect({ single: updatePreference.mock.calls, both: updatePreferences.mock.calls }).toEqual({
-        single: [["defaultAgentModel", "opus"]],
-        both: [],
+        single: [],
+        both: [[{ defaultAgentBotId: "bot_mine", defaultAgentModel: "opus" }]],
       })
     })
 

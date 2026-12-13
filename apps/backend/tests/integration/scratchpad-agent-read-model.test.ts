@@ -325,7 +325,7 @@ describe("a scratchpad agent's read model", () => {
     })
   })
 
-  test("should keep the default model with the default bot and clear it whenever the bot is written without one", async () => {
+  test("should take a default model only together with its bot and clear it whenever the bot is written without one", async () => {
     const { owner, workspaceId, bot } = await newOwner()
     const next = await agentBot(owner, workspaceId)
     const path = `/api/workspaces/${workspaceId}/preferences`
@@ -338,22 +338,20 @@ describe("a scratchpad agent's read model", () => {
     const bootstrapped = (
       (await getWorkspaceBootstrap(owner, workspaceId)) as unknown as { userPreferences: UserPreferences }
     ).userPreferences.defaultAgentModel
-    const modelOnly = await write({ defaultAgentModel: "sonnet" })
+    const modelOnly = (await owner.patch<{ code?: string }>(path, { defaultAgentModel: "sonnet" })).data.code
     const unrelated = [await write({ lastAgentBotId: next }), await write({ theme: "dark" })]
     const otherBot = await write({ defaultAgentBotId: next })
-    const modelAgain = await write({ defaultAgentModel: "haiku" })
     const noBot = await write({ defaultAgentBotId: null })
 
-    expect({ both, bootstrapped, modelOnly, unrelated, otherBot, modelAgain, noBot }).toEqual({
+    expect({ both, bootstrapped, modelOnly, unrelated, otherBot, noBot }).toEqual({
       both: [bot, "opus"],
       bootstrapped: "opus",
-      modelOnly: [bot, "sonnet"],
+      modelOnly: "AGENT_MODEL_WITHOUT_BOT",
       unrelated: [
-        [bot, "sonnet"],
-        [bot, "sonnet"],
+        [bot, "opus"],
+        [bot, "opus"],
       ],
       otherBot: [next, null],
-      modelAgain: [next, "haiku"],
       noBot: [null, null],
     })
   })
