@@ -12,6 +12,7 @@ import * as hooksModule from "@/hooks"
 import * as useStreamsModule from "@/hooks/use-streams"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as activeBotPresenceModule from "@/hooks/use-active-bot-presence"
+import * as sessionCommandPickersModule from "@/components/stream-settings/use-session-command-pickers"
 
 function makeStream(overrides: Partial<VirtualStream> = {}): VirtualStream {
   return {
@@ -104,6 +105,7 @@ describe("StreamSheet", () => {
       isPending: false,
     } as unknown as ReturnType<typeof useStreamsModule.useSetScratchpadAgent>)
     vi.spyOn(activeBotPresenceModule, "useEligibleAgentBots").mockReturnValue([])
+    vi.spyOn(sessionCommandPickersModule, "useSessionCommandPickers").mockReturnValue({})
   })
 
   it("colocates the full name, type, and companion-mode settings for a scratchpad", async () => {

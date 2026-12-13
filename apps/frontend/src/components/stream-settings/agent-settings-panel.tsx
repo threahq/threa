@@ -15,7 +15,8 @@ import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { ToolPolicyControl } from "./tool-policy-picker"
-import { AGENT_MODEL_LABEL, AgentModelSelect, type AgentModelBinding } from "./agent-model-select"
+import { AGENT_MODEL_LABEL, AGENT_THINKING_LABEL, SessionCommandSelect } from "./agent-model-select"
+import type { SessionCommandPicker, SessionCommandPickers } from "./use-session-command-pickers"
 import {
   CompanionAgentSelect,
   botIdFromPickerValue,
@@ -116,7 +117,7 @@ interface AgentSettingsPanelProps {
   onPick: (pick: AgentPick) => void
   busy?: boolean
   personaPicker?: AgentPersonaBinding
-  model?: AgentModelBinding
+  sessionCommands?: SessionCommandPickers
   toolPolicy?: AgentToolPolicyBinding
   contextSummary?: ReactNode
 }
@@ -126,14 +127,13 @@ export function AgentSettingsPanel({
   onPick,
   busy,
   personaPicker,
-  model,
+  sessionCommands,
   toolPolicy,
   contextSummary,
 }: AgentSettingsPanelProps) {
   const repliesLabelId = useId()
   const agentLabelId = useId()
   const agentHintId = useId()
-  const modelLabelId = useId()
   const { botAnswers, repliesValue, agentValue, pickReplies, pickAgent } = agentControls(
     agent,
     personaPicker?.selectedPersonaId,
@@ -181,13 +181,11 @@ export function AgentSettingsPanel({
         </div>
       )}
 
-      {model && botAnswers && (
-        <div className="space-y-2">
-          <Label id={modelLabelId} className="text-sm font-medium">
-            {AGENT_MODEL_LABEL}
-          </Label>
-          <AgentModelSelect {...model} disabled={busy} triggerClassName="w-full" aria-labelledby={modelLabelId} />
-        </div>
+      {sessionCommands?.model && (
+        <SessionCommandRow label={AGENT_MODEL_LABEL} picker={sessionCommands.model} disabled={busy} />
+      )}
+      {sessionCommands?.thinking && (
+        <SessionCommandRow label={AGENT_THINKING_LABEL} picker={sessionCommands.thinking} disabled={busy} />
       )}
 
       {toolPolicy && !botAnswers && (
@@ -203,6 +201,26 @@ export function AgentSettingsPanel({
       )}
 
       {!botAnswers && contextSummary}
+    </div>
+  )
+}
+
+function SessionCommandRow({
+  label,
+  picker,
+  disabled,
+}: {
+  label: string
+  picker: SessionCommandPicker
+  disabled?: boolean
+}) {
+  const labelId = useId()
+  return (
+    <div className="space-y-2">
+      <Label id={labelId} className="text-sm font-medium">
+        {label}
+      </Label>
+      <SessionCommandSelect {...picker} disabled={disabled} triggerClassName="w-full" aria-labelledby={labelId} />
     </div>
   )
 }

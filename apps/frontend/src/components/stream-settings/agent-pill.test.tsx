@@ -1,14 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
-import { MemoryRouter } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { base64ToBytes, buildWrapAad, bytesToBase64, unwrapStreamKey } from "@threahq/crypto"
 import {
   SUPERVISOR_HELD_PRESENCE_TTL_MS,
+  type BotRuntimePresenceSummary,
+  type BotSessionStarter,
   type CommandArgumentSuggestion,
+  type CommandInfo,
   type E2eKeyRollInput,
   type SetScratchpadAgentResponse,
   type Stream,
@@ -28,12 +31,15 @@ import { useStreamOrDraft } from "@/hooks/use-stream-or-draft"
 import * as briefHooks from "@/hooks/use-stream-brief"
 import * as emojiHooks from "@/hooks/use-workspace-emoji"
 import { SyncEngineContext } from "@/sync/sync-engine"
+import { promoteDraft, type DraftPromotionRequest } from "@/sync/draft-promotion"
 import {
   botsTable,
   clearStreams,
   clearWorkspaceActorTables,
   draftScratchpadsTable,
+  eventsTable,
   makeAgentBot,
+  pendingOperationsTable,
   makeCachedStream,
   personasTable,
   seedWorkspaceUser,
@@ -94,8 +100,13 @@ function liveStream(overrides: Partial<Stream> = {}): Stream {
 interface Setup {
   stream?: Partial<Stream>
   botMemberIds?: string[]
-  botRuntimePresence?: Record<string, { status: string }>
-  sessionStarters?: Array<{ botId: string; lastSeenAt: string; modelSuggestions?: CommandArgumentSuggestion[] }>
+  botRuntimePresence?: Record<string, Partial<BotRuntimePresenceSummary>>
+  commands?: CommandInfo[]
+  sessionStarters?: Array<
+    { botId: string; lastSeenAt: string } & Partial<
+      Pick<BotSessionStarter, "modelSuggestions" | "commands" | "startModel" | "startThinkingLevel">
+    >
+  >
   workspaceBootstrapPending?: boolean
   draft?: { companionMode?: "on" | "off"; agentBotId?: string; agentModel?: string }
 }
@@ -111,7 +122,7 @@ async function setup(streamId: string, opts: Setup = {}) {
   if (streamId === LIVE) await streamsTable().put({ ...stream, _cachedAt: 1 } as never)
   else
     await draftScratchpadsTable().put({
-      id: DRAFT,
+      id: streamId,
       workspaceId: WS,
       displayName: null,
       companionMode: "on",
@@ -129,6 +140,9 @@ async function setup(streamId: string, opts: Setup = {}) {
     sessionStarters: (opts.sessionStarters ?? []).map((starter) => ({
       runtimeKind: "t3code" as const,
       modelSuggestions: [],
+      commands: [],
+      startModel: null,
+      startThinkingLevel: null,
       ...starter,
     })),
     _cachedAt: 1,
@@ -140,6 +154,7 @@ async function setup(streamId: string, opts: Setup = {}) {
     members: [],
     botMemberIds: opts.botMemberIds ?? [],
     botRuntimePresence: opts.botRuntimePresence,
+    commands: opts.commands ?? [],
     membership: null,
     latestSequence: "0",
   })
@@ -157,19 +172,28 @@ async function setup(streamId: string, opts: Setup = {}) {
     ),
   }
 
-  function Pill() {
-    const { stream: current } = useStreamOrDraft(WS, streamId)
+  function RoutedPill() {
+    const routeStreamId = useParams<{ streamId: string }>().streamId!
+    const { stream: current } = useStreamOrDraft(WS, routeStreamId)
     if (!current) return null
-    return <ScratchpadAgentPill workspaceId={WS} streamId={streamId} stream={current} isDraft={current.isDraft} />
+    return <ScratchpadAgentPill workspaceId={WS} streamId={routeStreamId} stream={current} isDraft={current.isDraft} />
+  }
+
+  function Pill() {
+    return (
+      <Routes>
+        <Route path="/w/:workspaceId/s/:streamId" element={<RoutedPill />} />
+      </Routes>
+    )
   }
 
   function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       MemoryRouter,
-      undefined,
+      { initialEntries: [`/w/${WS}/s/${streamId}`] },
       createElement(
         SyncEngineContext.Provider,
-        { value: { subscribeStream: vi.fn() } as never },
+        { value: { subscribeStream: vi.fn(), kickOperationQueue: vi.fn() } as never },
         createElement(
           QueryClientProvider,
           { client: queryClient },
@@ -202,7 +226,7 @@ async function setup(streamId: string, opts: Setup = {}) {
     view.unmount()
     render(<Pill />, { wrapper: Wrapper })
   }
-  return { streams, remount }
+  return { streams, remount, queryClient }
 }
 
 const pill = (name: RegExp) => screen.findByRole("button", { name })
@@ -541,85 +565,306 @@ describe("ScratchpadAgentPill", () => {
     })
   })
 
-  describe("model", () => {
+  describe("model and thinking", () => {
     const MODELS: CommandArgumentSuggestion[] = [
       { value: "opus", label: "Opus" },
       { value: "sonnet", label: "Sonnet" },
     ]
-    const advertising = (modelSuggestions = MODELS) => [
-      { botId: "bot_mine", lastSeenAt: new Date().toISOString(), modelSuggestions },
+    const LEVELS: CommandArgumentSuggestion[] = [{ value: "low" }, { value: "high" }]
+    const command = (name: string, suggestions: CommandArgumentSuggestion[]): CommandInfo => ({
+      name,
+      description: `Set the ${name}`,
+      kind: "bot-runtime",
+      args: [{ name, required: true, suggestions }],
+    })
+    const SESSION_COMMANDS = [command("model", MODELS), command("thinking", LEVELS)]
+    const advertising = (overrides: Partial<BotSessionStarter> = {}) => [
+      {
+        botId: "bot_mine",
+        lastSeenAt: new Date().toISOString(),
+        modelSuggestions: MODELS,
+        commands: SESSION_COMMANDS,
+        startModel: "sonnet",
+        startThinkingLevel: "high",
+        ...overrides,
+      },
     ]
     const BOT_ANSWERS = { agentBotId: "bot_mine", companionMode: "off" } as const
-
-    async function openModelSelect(pillName: RegExp) {
-      await userEvent.click(await pill(pillName))
-      const select = await screen.findByRole("combobox", { name: "Model" })
-      await userEvent.click(select)
-      return screen.findByRole("listbox")
+    const LIVE_SESSION = {
+      stream: BOT_ANSWERS,
+      commands: SESSION_COMMANDS,
+      sessionStarters: advertising(),
+      botRuntimePresence: {
+        bot_mine: {
+          botId: "bot_mine",
+          status: "available" as const,
+          currentModel: "opus",
+          currentThinkingLevel: "low",
+        },
+      },
     }
 
     const storedModel = async () => (await draftScratchpadsTable().get(DRAFT))?.agentModel
 
-    it.each([
-      ["a bot whose starter advertises no list", { draft: BOT_ANSWERS, sessionStarters: advertising([]) }],
-      [
-        "a bot whose starter is stale",
-        { draft: BOT_ANSWERS, sessionStarters: [{ ...advertising()[0]!, lastSeenAt: "2026-01-01T00:00:00Z" }] },
-      ],
-      ["the companion", { sessionStarters: advertising() }],
-      ["Quiet", { draft: { companionMode: "off" as const }, sessionStarters: advertising() }],
-    ])("should show no model select on a draft for %s", async (_case, opts: Setup) => {
-      await setup(DRAFT, opts)
+    async function openCard(pillName: RegExp = /^pi box is/i) {
+      await userEvent.click(await pill(pillName))
+      return {
+        model: await screen.findByRole("combobox", { name: "Model" }),
+        thinking: await screen.findByRole("combobox", { name: "Thinking" }),
+      }
+    }
 
-      await userEvent.click(await pill(/^pi box is|companion is on|quiet mode/i))
-      await screen.findByRole("radio", { name: "On" })
+    async function pickModel(name: string) {
+      const { model } = await openCard()
+      await userEvent.click(model)
+      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name }))
+      return model
+    }
 
-      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument()
+    const queuedDispatches = () => pendingOperationsTable().where("type").equals("dispatch_command").toArray()
+    const queuedCommands = async () =>
+      (await queuedDispatches()).map(({ payload }) => ({
+        streamId: payload.streamId,
+        command: payload.command,
+        createsScratchpad: payload.streamCreation !== undefined,
+      }))
+
+    beforeEach(async () => {
+      await Promise.all([pendingOperationsTable().clear(), eventsTable().clear()])
     })
 
-    it("should show no model select on a live scratchpad even when its bot advertises a list", async () => {
-      await setup(LIVE, { stream: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
-
-      await userEvent.click(await pill(/^pi box is connected/i))
-      await screen.findByRole("combobox", { name: "Agent" })
-
-      expect(screen.queryByRole("combobox", { name: "Model" })).not.toBeInTheDocument()
-    })
-
-    it("should offer the runtime's own choice first, then the advertised models, below the agent select", async () => {
+    it("should show a draft's start model and thinking level from its bot's starter", async () => {
       await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
 
-      const listbox = await openModelSelect(/^pi box is/i)
-      const options = within(listbox)
+      const { model, thinking } = await openCard()
+
+      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({
+        model: "Sonnet",
+        thinking: "high",
+      })
+    })
+
+    it("should offer only the command's suggestions, below the agent select", async () => {
+      await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
+
+      const { model, thinking } = await openCard()
+      await userEvent.click(thinking)
+      const options = within(await screen.findByRole("listbox"))
         .getAllByRole("option")
         .map((option) => option.textContent)
       await userEvent.keyboard("{Escape}")
 
-      expect({
-        options,
-        order: screen.getAllByRole("combobox"),
-      }).toEqual({
-        options: ["Automatic", "Opus", "Sonnet"],
-        order: [screen.getByRole("combobox", { name: "Agent" }), screen.getByRole("combobox", { name: "Model" })],
+      expect({ options, order: screen.getAllByRole("combobox") }).toEqual({
+        options: ["low", "high"],
+        order: [screen.getByRole("combobox", { name: "Agent" }), model, thinking],
       })
     })
 
-    it("should store a draft's model in IndexedDB, read it back after a remount, and record no preference", async () => {
-      const updatePreference = vi.fn().mockResolvedValue(undefined)
-      vi.spyOn(preferencesModule, "usePreferencesOptional").mockReturnValue({
-        preferences: null,
-        updatePreference,
-      } as unknown as ReturnType<typeof preferencesModule.usePreferencesOptional>)
-      const { remount } = await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
+    it("should show the draft's own model and no thinking level when it differs from the start model", async () => {
+      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
 
-      const listbox = await openModelSelect(/^pi box is/i)
-      await userEvent.click(within(listbox).getByRole("option", { name: "Opus" }))
-      await waitFor(async () => expect(await storedModel()).toBe("opus"))
-      remount()
+      const { model, thinking } = await openCard()
+
+      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({ model: "Opus", thinking: "" })
+    })
+
+    it("should show a value no option matches as no selection", async () => {
+      await setup(DRAFT, {
+        draft: BOT_ANSWERS,
+        sessionStarters: advertising({ startModel: "retired-model", startThinkingLevel: "max" }),
+      })
+
+      const { model, thinking } = await openCard()
+
+      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({ model: "", thinking: "" })
+    })
+
+    it("should show a live session's current model and thinking level over the starter's", async () => {
+      await setup(LIVE, LIVE_SESSION)
+
+      const { model, thinking } = await openCard(/^pi box is connected/i)
+
+      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({ model: "Opus", thinking: "low" })
+    })
+
+    it.each([
+      ["a draft", DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() }, true],
+      ["a live scratchpad", LIVE, LIVE_SESSION, false],
+    ])(
+      "should queue /model for %s and show the pick at once",
+      async (_case, streamId, opts: Setup, createsScratchpad) => {
+        await setup(streamId, opts)
+
+        const model = await pickModel(streamId === DRAFT ? "Opus" : "Sonnet")
+
+        const picked = streamId === DRAFT ? "opus" : "sonnet"
+        await waitFor(async () =>
+          expect(await queuedCommands()).toEqual([{ streamId, command: `/model ${picked}`, createsScratchpad }])
+        )
+        await waitFor(async () =>
+          expect({ shown: model.textContent, storedModel: await storedModel() }).toEqual({
+            shown: streamId === DRAFT ? "Opus" : "Sonnet",
+            storedModel: undefined,
+          })
+        )
+      }
+    )
+
+    it("should return the control to the session's model when the command fails", async () => {
+      await setup(LIVE, LIVE_SESSION)
+
+      const model = await pickModel("Sonnet")
+      const operation = await waitFor(async () => {
+        const [queued] = await queuedDispatches()
+        expect(queued).toBeDefined()
+        return queued!
+      })
+      await waitFor(() => expect(model.textContent).toBe("Sonnet"))
+      const commandId = operation.payload.optimisticEventId as string
+      await eventsTable().put({
+        id: `${commandId}:failed`,
+        workspaceId: WS,
+        streamId: LIVE,
+        sequence: "2",
+        eventType: "command_failed",
+        payload: { commandId, error: "Unknown model" },
+        actorId: ME,
+        actorType: "user",
+        createdAt: new Date().toISOString(),
+        _sequenceNum: 2,
+        _status: "failed",
+        _cachedAt: Date.now(),
+      })
+
+      await waitFor(() => expect(model.textContent).toBe("Opus"))
+    })
+
+    function commandEvent(eventType: string, sequence: number, payload: Record<string, unknown>) {
+      return {
+        id: `evt_${eventType}_${sequence}`,
+        workspaceId: WS,
+        streamId: LIVE,
+        sequence: String(sequence),
+        eventType,
+        payload,
+        actorId: ME,
+        actorType: "user",
+        createdAt: "2026-03-01T10:00:00Z",
+        _sequenceNum: sequence,
+        _cachedAt: 1,
+      } as never
+    }
+
+    it.each([
+      ["dispatched", "opus", "2026-03-01T10:00:01Z", "Sonnet"],
+      ["completed", "opus", "2026-03-01T10:00:01Z", "Opus"],
+      ["completed", "opus", "2026-03-01T09:59:59Z", "Sonnet"],
+      ["completed", undefined, "2026-03-01T10:00:01Z", "Sonnet"],
+      ["failed", "opus", "2026-03-01T10:00:01Z", "Opus"],
+    ] as const)(
+      "should show a %s /model sonnet, with the session reporting %s as of %s, as %s",
+      async (status, currentModel, lastSeenAt, shown) => {
+        await eventsTable().bulkPut([
+          commandEvent("command_dispatched", 5, { commandId: "cmd_1", name: "model", args: "sonnet" }),
+          ...(status === "dispatched"
+            ? []
+            : [commandEvent(`command_${status}`, 6, { commandId: "cmd_1", error: "Unknown model" })]),
+        ])
+        await setup(LIVE, {
+          ...LIVE_SESSION,
+          botRuntimePresence: {
+            bot_mine: { botId: "bot_mine", status: "available", currentModel, currentThinkingLevel: "low", lastSeenAt },
+          },
+        })
+
+        const { model } = await openCard(/^pi box is connected/i)
+
+        await waitFor(() => expect(model.textContent).toBe(shown))
+      }
+    )
+
+    it("should keep the card open across a draft's promotion and queue the next pick for the real scratchpad", async () => {
+      const draftId = "draft_promoted"
+      const realId = "stream_promoted"
+      const promoted = liveStream({ ...BOT_ANSWERS, id: realId })
+      const { queryClient } = await setup(draftId, {
+        draft: BOT_ANSWERS,
+        sessionStarters: advertising({ startThinkingLevel: null }),
+      })
+      queryClient.setQueryData(streamKeys.bootstrap(WS, realId), {
+        stream: promoted,
+        events: [],
+        members: [],
+        botMemberIds: [],
+        botRuntimePresence: { bot_mine: { botId: "bot_mine", status: "available", currentThinkingLevel: "high" } },
+        commands: SESSION_COMMANDS,
+        membership: null,
+        latestSequence: "0",
+      })
+
+      await pickModel("Opus")
+      const [operation] = await waitFor(async () => {
+        const queued = await queuedDispatches()
+        expect(queued).toHaveLength(1)
+        return queued
+      })
+      const { streamCreation, draftId: queuedDraftId, ...dispatch } = operation!.payload
+      await act(async () => {
+        await promoteDraft(
+          {
+            workspaceId: WS,
+            draftStreamId: draftId,
+            draftId: queuedDraftId as string,
+            creation: streamCreation as DraftPromotionRequest["creation"],
+            optimisticEventId: dispatch.optimisticEventId as string,
+            recordPromotion: (id) =>
+              pendingOperationsTable().update(operation!.id, { payload: { ...dispatch, streamId: id } }),
+          },
+          {
+            streamService: { create: async () => promoted },
+            syncEngine: { subscribeStream: async () => undefined, kickOperationQueue: () => undefined },
+            queryClient,
+          },
+          eventsTable().db as Parameters<typeof promoteDraft>[2],
+          { isRetired: () => false }
+        )
+      })
+
+      await waitFor(() =>
+        expect({
+          model: screen.getByRole("combobox", { name: "Model" }).textContent,
+          thinking: screen.getByRole("combobox", { name: "Thinking" }).textContent,
+        }).toEqual({ model: "Opus", thinking: "high" })
+      )
+      await userEvent.click(screen.getByRole("combobox", { name: "Thinking" }))
+      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "low" }))
+
+      await waitFor(async () =>
+        expect(await queuedCommands()).toEqual([
+          { streamId: realId, command: "/model opus", createsScratchpad: false },
+          { streamId: realId, command: "/thinking low", createsScratchpad: false },
+        ])
+      )
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Thinking" }).textContent).toBe("low"))
+    })
+
+    it.each([
+      [
+        "a draft whose starter offers neither command",
+        DRAFT,
+        { draft: BOT_ANSWERS, sessionStarters: advertising({ commands: [] }) },
+      ],
+      ["a live scratchpad whose commands have neither", LIVE, { ...LIVE_SESSION, commands: [] }],
+    ])("should show neither row for %s", async (_case, streamId, opts: Setup) => {
+      await setup(streamId, opts)
+
       await userEvent.click(await pill(/^pi box is/i))
+      await screen.findByRole("combobox", { name: "Agent" })
 
-      expect(await screen.findByRole("combobox", { name: "Model" })).toHaveTextContent("Opus")
-      expect(updatePreference.mock.calls).toEqual([])
+      expect({
+        model: screen.queryByRole("combobox", { name: "Model" }),
+        thinking: screen.queryByRole("combobox", { name: "Thinking" }),
+      }).toEqual({ model: null, thinking: null })
     })
 
     it("should clear a draft's model when a persona replaces its bot", async () => {
@@ -655,24 +900,6 @@ describe("ScratchpadAgentPill", () => {
         agentBotId: "bot_other",
         agentModel: undefined,
       })
-    })
-
-    it("should show a stored model the list no longer has as the current value without offering it", async () => {
-      await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "retired-model" }, sessionStarters: advertising() })
-
-      await userEvent.click(await pill(/^pi box is/i))
-      const select = await screen.findByRole("combobox", { name: "Model" })
-      expect(select).toHaveTextContent("retired-model")
-      await userEvent.click(select)
-      const listbox = await screen.findByRole("listbox")
-
-      expect(
-        within(listbox)
-          .getAllByRole("option")
-          .map((option) => option.textContent)
-      ).toEqual(["Automatic", "Opus", "Sonnet"])
-      await userEvent.click(within(listbox).getByRole("option", { name: "Automatic" }))
-      await waitFor(async () => expect(await storedModel()).toBeUndefined())
     })
   })
 

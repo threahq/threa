@@ -7,16 +7,16 @@ import { defaultModelForPickedBot, useActiveBotPresence, useEligibleAgentBots } 
 import { AgentSettingsPanel, useRecordLastAgentPick, type AgentPick } from "./agent-settings-panel"
 import { COMPANION_DEFAULT_TAGS, companionPickerValue, companionPointerFromPickerValue } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
-import { useAgentModelBinding } from "./agent-model-select"
+import type { SessionCommandPickers } from "./use-session-command-pickers"
 
 interface DraftAgentSettingsProps {
   workspaceId: string
   draftId: string
   companionMode: CompanionMode
   agentBotId: string | null
-  agentModel: string | null
   allowedToolCategories: ToolPrivacyPolicy
   configuredCategories?: ToolPrivacyCategory[]
+  sessionCommands: SessionCommandPickers
 }
 
 export function DraftAgentSettings({
@@ -24,9 +24,9 @@ export function DraftAgentSettings({
   draftId,
   companionMode,
   agentBotId,
-  agentModel,
   allowedToolCategories,
   configuredCategories,
+  sessionCommands,
 }: DraftAgentSettingsProps) {
   const { getScratchpad, updateScratchpad } = useDraftScratchpads(workspaceId)
   const personas = useCompanionRoster(workspaceId)
@@ -35,9 +35,6 @@ export function DraftAgentSettings({
   const { effectiveDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
   const recordLastPick = useRecordLastAgentPick()
   const preferences = usePreferencesOptional()?.preferences
-  const model = useAgentModelBinding(workspaceId, agentBotId, agentModel, (next) => {
-    void updateScratchpad(draftId, { agentModel: next ?? undefined })
-  })
 
   const pickerValue = companionPickerValue(personas, getScratchpad(draftId)?.companionPersonaId)
   const personaId = companionPointerFromPickerValue(pickerValue) ?? effectiveDefault?.id
@@ -67,7 +64,7 @@ export function DraftAgentSettings({
     <AgentSettingsPanel
       agent={{ companionMode, agentBotId }}
       onPick={handlePick}
-      model={model}
+      sessionCommands={sessionCommands}
       contextSummary={
         <AgentContextSummary workspaceId={workspaceId} personaId={personaId} e2e={false} variant="panel" />
       }
