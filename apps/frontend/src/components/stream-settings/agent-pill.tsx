@@ -129,11 +129,9 @@ export function ScratchpadAgentSettings({
     <DraftAgentSettings
       workspaceId={workspaceId}
       draftId={streamId}
-      companionMode={stream.companionMode}
-      agentBotId={agentBotId}
       allowedToolCategories={stream.allowedToolCategories ?? null}
       configuredCategories={configuredCategories}
-      sessionCommands={sessionCommands}
+      thinking={sessionCommands.thinking}
     />
   ) : (
     <LiveAgentSettings

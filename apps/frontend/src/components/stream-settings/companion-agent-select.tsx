@@ -147,41 +147,63 @@ export function CompanionAgentSelect({
           {unofferedCurrentBot ? <BotOption workspaceId={workspaceId} agent={unofferedCurrentBot} /> : undefined}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent>
-        {defaultOption && (
-          <SelectItem value={COMPANION_DEFAULT_OPTION_VALUE}>
-            <CompanionOption workspaceId={workspaceId} persona={defaultOption.persona} tags={[defaultOption.tag]} />
-          </SelectItem>
-        )}
-        {personas.map((persona) => {
-          const { defaultBadge, isPersonal } = companionRowBadges(persona, defaultBadges)
-          return (
-            <SelectItem key={persona.id} value={persona.id}>
-              <CompanionOption
-                workspaceId={workspaceId}
-                persona={persona}
-                tags={[defaultBadge, isPersonal ? "Personal" : null]}
-              />
-            </SelectItem>
-          )
-        })}
-        {bots && bots.length > 0 && (
-          <>
-            <SelectSeparator />
-            <SelectGroup>
-              {bots.map((agent) => (
-                <SelectItem key={agent.bot.id} value={botPickerValue(agent.bot.id)}>
-                  <BotOption
-                    workspaceId={workspaceId}
-                    agent={currentBot?.bot.id === agent.bot.id ? currentBot : agent}
-                  />
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </>
-        )}
-      </SelectContent>
+      <CompanionAgentOptions
+        workspaceId={workspaceId}
+        personas={personas}
+        bots={bots}
+        currentBot={currentBot}
+        defaultOption={defaultOption}
+        defaultBadges={defaultBadges}
+      />
     </Select>
+  )
+}
+
+type CompanionAgentOptionsProps = Pick<
+  CompanionAgentSelectProps,
+  "workspaceId" | "personas" | "bots" | "currentBot" | "defaultOption" | "defaultBadges"
+>
+
+export function CompanionAgentOptions({
+  workspaceId,
+  personas,
+  bots,
+  currentBot,
+  defaultOption,
+  defaultBadges,
+}: CompanionAgentOptionsProps) {
+  return (
+    <SelectContent>
+      {defaultOption && (
+        <SelectItem value={COMPANION_DEFAULT_OPTION_VALUE}>
+          <CompanionOption workspaceId={workspaceId} persona={defaultOption.persona} tags={[defaultOption.tag]} />
+        </SelectItem>
+      )}
+      {personas.map((persona) => {
+        const { defaultBadge, isPersonal } = companionRowBadges(persona, defaultBadges)
+        return (
+          <SelectItem key={persona.id} value={persona.id}>
+            <CompanionOption
+              workspaceId={workspaceId}
+              persona={persona}
+              tags={[defaultBadge, isPersonal ? "Personal" : null]}
+            />
+          </SelectItem>
+        )
+      })}
+      {bots && bots.length > 0 && (
+        <>
+          <SelectSeparator />
+          <SelectGroup>
+            {bots.map((agent) => (
+              <SelectItem key={agent.bot.id} value={botPickerValue(agent.bot.id)}>
+                <BotOption workspaceId={workspaceId} agent={currentBot?.bot.id === agent.bot.id ? currentBot : agent} />
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </>
+      )}
+    </SelectContent>
   )
 }
 
