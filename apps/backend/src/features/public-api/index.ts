@@ -9,6 +9,7 @@ export { createDelegationCompletionService } from "./delegation-completion-servi
 export { createDocPublicApiHandlers } from "./doc-handlers"
 export { createDecisionPublicApi } from "./decision-handlers"
 export { createIntegrationPublicApiHandlers } from "./integration-handlers"
+export { createMemberPublicApiHandlers } from "./member-handlers"
 export { createApprovalGate, type ApprovalConsumer } from "./approval"
 export { PUBLIC_API_ROUTES, type OperationId } from "./routes"
 export { toExpressPath, assertHandlerParity } from "./mount"

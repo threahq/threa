@@ -62,6 +62,10 @@ const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Memos", description: "Search preserved workspace knowledge and inspect memo provenance" },
   { name: "Attachments", description: "Search attachments, inspect extracted content, and fetch download URLs" },
   { name: "Users", description: "List workspace users" },
+  {
+    name: "Members",
+    description: "Invite people by email or link, manage invitations, change members' roles, and remove members",
+  },
   { name: "Emoji", description: "List the native and custom emoji a workspace offers" },
   { name: "Audit", description: "Read the workspace access log: what users, keys, and agents did" },
   { name: "Labels", description: "List, create, edit, archive, join, and apply workspace labels" },

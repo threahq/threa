@@ -10095,6 +10095,895 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "summary": "List invitations",
+        "tags": ["Members"],
+        "description": "Every email invitation and invitation link in the workspace, any status. Never returns link tokens.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "workspaceId": { "type": "string" },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["email", "link"],
+                            "description": "`email` invites one address; `link` is a shareable multi-use link"
+                          },
+                          "email": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "The invited address; null for a link"
+                          },
+                          "role": { "type": "string", "enum": ["member", "admin", "guest"] },
+                          "invitedBy": { "type": "string", "description": "Workspace user who created the invitation" },
+                          "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+                          "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "createdAt": { "type": "string" },
+                          "expiresAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "acceptedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "maxUses": {
+                            "anyOf": [{ "type": "number" }, { "type": "null" }],
+                            "description": "Link only: how many people may join through it; null is unlimited"
+                          },
+                          "useCount": { "type": "number" }
+                        },
+                        "required": [
+                          "id",
+                          "workspaceId",
+                          "kind",
+                          "email",
+                          "role",
+                          "invitedBy",
+                          "status",
+                          "note",
+                          "createdAt",
+                          "expiresAt",
+                          "acceptedAt",
+                          "maxUses",
+                          "useCount"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      },
+      "post": {
+        "operationId": "createInvitations",
+        "summary": "Invite people by email",
+        "tags": ["Members"],
+        "description": "Email an invitation to each address, as the key's user. Addresses that already belong to a member or have a pending invitation are skipped and listed in `skipped` with the reason. Only a user key can invite (403 USER_KEY_REQUIRED). Inviting as admin needs human approval when called with a user key: the first call answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the `Threa-Approval` header.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "Threa-Approval",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Approval token from getApproval, for retrying a call a human approved."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "emails": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "role": { "default": "member", "type": "string", "enum": ["member", "admin", "guest"] }
+                },
+                "required": ["emails", "role"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "sent": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string" },
+                              "workspaceId": { "type": "string" },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["email", "link"],
+                                "description": "`email` invites one address; `link` is a shareable multi-use link"
+                              },
+                              "email": {
+                                "anyOf": [{ "type": "string" }, { "type": "null" }],
+                                "description": "The invited address; null for a link"
+                              },
+                              "role": { "type": "string", "enum": ["member", "admin", "guest"] },
+                              "invitedBy": {
+                                "type": "string",
+                                "description": "Workspace user who created the invitation"
+                              },
+                              "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+                              "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "createdAt": { "type": "string" },
+                              "expiresAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "acceptedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "maxUses": {
+                                "anyOf": [{ "type": "number" }, { "type": "null" }],
+                                "description": "Link only: how many people may join through it; null is unlimited"
+                              },
+                              "useCount": { "type": "number" }
+                            },
+                            "required": [
+                              "id",
+                              "workspaceId",
+                              "kind",
+                              "email",
+                              "role",
+                              "invitedBy",
+                              "status",
+                              "note",
+                              "createdAt",
+                              "expiresAt",
+                              "acceptedAt",
+                              "maxUses",
+                              "useCount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "email": { "type": "string" },
+                              "reason": { "type": "string", "enum": ["already_user", "pending_invitation"] }
+                            },
+                            "required": ["email", "reason"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["sent", "skipped"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations/links": {
+      "post": {
+        "operationId": "createInvitationLink",
+        "summary": "Create an invitation link",
+        "tags": ["Members"],
+        "description": "A shareable link that lets people join as members. `token` is returned only here; the join URL is `/join/{token}` on the Threa web app. Only a user key can create one (403 USER_KEY_REQUIRED).",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "role": { "type": "string", "const": "member" },
+                  "note": { "type": "string", "maxLength": 200 },
+                  "maxUses": {
+                    "anyOf": [{ "type": "integer", "exclusiveMinimum": 0, "maximum": 2147483647 }, { "type": "null" }]
+                  },
+                  "expiresAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+                },
+                "required": ["role"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invitation": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string" },
+                            "workspaceId": { "type": "string" },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["email", "link"],
+                              "description": "`email` invites one address; `link` is a shareable multi-use link"
+                            },
+                            "email": {
+                              "anyOf": [{ "type": "string" }, { "type": "null" }],
+                              "description": "The invited address; null for a link"
+                            },
+                            "role": { "type": "string", "enum": ["member", "admin", "guest"] },
+                            "invitedBy": {
+                              "type": "string",
+                              "description": "Workspace user who created the invitation"
+                            },
+                            "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+                            "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "createdAt": { "type": "string" },
+                            "expiresAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "acceptedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "maxUses": {
+                              "anyOf": [{ "type": "number" }, { "type": "null" }],
+                              "description": "Link only: how many people may join through it; null is unlimited"
+                            },
+                            "useCount": { "type": "number" }
+                          },
+                          "required": [
+                            "id",
+                            "workspaceId",
+                            "kind",
+                            "email",
+                            "role",
+                            "invitedBy",
+                            "status",
+                            "note",
+                            "createdAt",
+                            "expiresAt",
+                            "acceptedAt",
+                            "maxUses",
+                            "useCount"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "token": { "type": "string" }
+                      },
+                      "required": ["invitation", "token"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}": {
+      "patch": {
+        "operationId": "updateInvitationLink",
+        "summary": "Update an invitation link",
+        "tags": ["Members"],
+        "description": "Change a link's use limit or expiry. 409 INVITATION_NOT_EDITABLE when the invitation is not a pending link.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Invitation ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": {
+                  "maxUses": {
+                    "anyOf": [{ "type": "integer", "exclusiveMinimum": 0, "maximum": 2147483647 }, { "type": "null" }]
+                  },
+                  "expiresAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "workspaceId": { "type": "string" },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["email", "link"],
+                          "description": "`email` invites one address; `link` is a shareable multi-use link"
+                        },
+                        "email": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "The invited address; null for a link"
+                        },
+                        "role": { "type": "string", "enum": ["member", "admin", "guest"] },
+                        "invitedBy": { "type": "string", "description": "Workspace user who created the invitation" },
+                        "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+                        "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "createdAt": { "type": "string" },
+                        "expiresAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "acceptedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "maxUses": {
+                          "anyOf": [{ "type": "number" }, { "type": "null" }],
+                          "description": "Link only: how many people may join through it; null is unlimited"
+                        },
+                        "useCount": { "type": "number" }
+                      },
+                      "required": [
+                        "id",
+                        "workspaceId",
+                        "kind",
+                        "email",
+                        "role",
+                        "invitedBy",
+                        "status",
+                        "note",
+                        "createdAt",
+                        "expiresAt",
+                        "acceptedAt",
+                        "maxUses",
+                        "useCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/revoke": {
+      "post": {
+        "operationId": "revokeInvitation",
+        "summary": "Revoke an invitation",
+        "tags": ["Members"],
+        "description": "Revoke a pending invitation or link. 404 NOT_FOUND when it is not pending in this workspace.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Invitation ID (prefixed ULID)"
+          }
+        ],
+        "responses": {
+          "204": { "description": "No content" },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend": {
+      "post": {
+        "operationId": "resendInvitation",
+        "summary": "Resend an email invitation",
+        "tags": ["Members"],
+        "description": "Send a pending email invitation again with a fresh expiry. 404 NOT_FOUND when it is not a pending invitation in this workspace.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Invitation ID (prefixed ULID)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "workspaceId": { "type": "string" },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["email", "link"],
+                          "description": "`email` invites one address; `link` is a shareable multi-use link"
+                        },
+                        "email": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "The invited address; null for a link"
+                        },
+                        "role": { "type": "string", "enum": ["member", "admin", "guest"] },
+                        "invitedBy": { "type": "string", "description": "Workspace user who created the invitation" },
+                        "status": { "type": "string", "enum": ["pending", "accepted", "expired", "revoked"] },
+                        "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "createdAt": { "type": "string" },
+                        "expiresAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "acceptedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "maxUses": {
+                          "anyOf": [{ "type": "number" }, { "type": "null" }],
+                          "description": "Link only: how many people may join through it; null is unlimited"
+                        },
+                        "useCount": { "type": "number" }
+                      },
+                      "required": [
+                        "id",
+                        "workspaceId",
+                        "kind",
+                        "email",
+                        "role",
+                        "invitedBy",
+                        "status",
+                        "note",
+                        "createdAt",
+                        "expiresAt",
+                        "acceptedAt",
+                        "maxUses",
+                        "useCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/users/{userId}/role": {
+      "put": {
+        "operationId": "changeMemberRole",
+        "summary": "Change a member's role",
+        "tags": ["Members"],
+        "description": "Set a member's workspace role. Only owners grant, change or remove the owner role (403 OWNER_ACTION); an owner cannot demote themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). 409 USER_UNCLAIMED when the user has not claimed their account. Making someone an admin or owner needs human approval when called with a user key: the first call answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the `Threa-Approval` header.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace user ID (prefixed ULID), as listUsers returns it"
+          },
+          {
+            "name": "Threa-Approval",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Approval token from getApproval, for retrying a call a human approved."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": { "role": { "type": "string", "enum": ["member", "admin", "owner"] } },
+                "required": ["role"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "No content" },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/users/{userId}": {
+      "delete": {
+        "operationId": "removeMember",
+        "summary": "Remove a member",
+        "tags": ["Members"],
+        "description": "Remove a member from the workspace. Only owners remove an owner (403 OWNER_ACTION); nobody removes themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). 409 USER_UNCLAIMED when the user has not claimed their account. Needs human approval when called with a user key: the first call answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the `Threa-Approval` header.",
+        "security": [{ "apiKey": ["members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace user ID (prefixed ULID), as listUsers returns it"
+          },
+          {
+            "name": "Threa-Approval",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Approval token from getApproval, for retrying a call a human approved."
+          }
+        ],
+        "responses": {
+          "204": { "description": "No content" },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/integrations": {
       "get": {
         "operationId": "listIntegrations",
@@ -11293,6 +12182,10 @@
     { "name": "Memos", "description": "Search preserved workspace knowledge and inspect memo provenance" },
     { "name": "Attachments", "description": "Search attachments, inspect extracted content, and fetch download URLs" },
     { "name": "Users", "description": "List workspace users" },
+    {
+      "name": "Members",
+      "description": "Invite people by email or link, manage invitations, change members' roles, and remove members"
+    },
     { "name": "Emoji", "description": "List the native and custom emoji a workspace offers" },
     { "name": "Audit", "description": "Read the workspace access log: what users, keys, and agents did" },
     { "name": "Labels", "description": "List, create, edit, archive, join, and apply workspace labels" },

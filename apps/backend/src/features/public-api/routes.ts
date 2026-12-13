@@ -27,6 +27,8 @@ import {
   EMOJI_TYPES,
   WORKSPACE_INTEGRATION_PROVIDERS,
   WORKSPACE_INTEGRATION_STATUSES,
+  WORKSPACE_INVITABLE_ROLES,
+  INVITATION_STATUSES,
   signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
@@ -92,6 +94,10 @@ import {
   commentOnDocSectionSchema,
   moveDocSchema,
   listAuditEventsSchema,
+  createInvitationsSchema,
+  createInvitationLinkSchema,
+  updateInvitationLinkSchema,
+  changeMemberRoleSchema,
 } from "./schemas"
 
 const streamSchema = z.object({
@@ -959,6 +965,38 @@ const integrationListSchema = z.object({
     .describe("Every installation in the workspace, any status. Act on one by its `id`."),
 })
 
+const invitationIdParam = {
+  name: "invitationId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Invitation ID (prefixed ULID)",
+}
+
+const userIdParam = {
+  name: "userId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Workspace user ID (prefixed ULID), as listUsers returns it",
+}
+
+const invitationSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  kind: z.enum(["email", "link"]).describe("`email` invites one address; `link` is a shareable multi-use link"),
+  email: z.string().nullable().describe("The invited address; null for a link"),
+  role: z.enum(WORKSPACE_INVITABLE_ROLES),
+  invitedBy: z.string().describe("Workspace user who created the invitation"),
+  status: z.enum(INVITATION_STATUSES),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string().nullable(),
+  acceptedAt: z.string().nullable(),
+  maxUses: z.number().nullable().describe("Link only: how many people may join through it; null is unlimited"),
+  useCount: z.number(),
+})
+
 const callbackTokenHeaderParam = {
   name: THREA_CALLBACK_TOKEN_HEADER,
   in: "header" as const,
@@ -1082,6 +1120,14 @@ export type OperationId =
   | "unassignLabel"
   | "updateLabel"
   | "deleteLabel"
+  | "listInvitations"
+  | "createInvitations"
+  | "createInvitationLink"
+  | "updateInvitationLink"
+  | "revokeInvitation"
+  | "resendInvitation"
+  | "changeMemberRole"
+  | "removeMember"
   | "listIntegrations"
   | "getIntegration"
   | "createIntegrationInstallUrl"
@@ -2359,6 +2405,139 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     responseSchema: z.void(),
     successStatus: 204,
     canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/invitations",
+    operationId: "listInvitations",
+    summary: "List invitations",
+    description: "Every email invitation and invitation link in the workspace, any status. Never returns link tokens.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam],
+    responseSchema: dataArrayEnvelope(invitationSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations",
+    operationId: "createInvitations",
+    summary: "Invite people by email",
+    description:
+      "Email an invitation to each address, as the key's user. Addresses that already belong to a member or have a " +
+      "pending invitation are skipped and listed in `skipped` with the reason. Only a user key can invite (403 " +
+      "USER_KEY_REQUIRED). Inviting as admin needs human approval when called with a user key: the first call " +
+      "answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it " +
+      `in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, approvalHeaderParam],
+    requestSchema: createInvitationsSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(
+      z.object({
+        sent: z.array(invitationSchema),
+        skipped: z.array(z.object({ email: z.string(), reason: z.enum(["already_user", "pending_invitation"]) })),
+      })
+    ),
+    successStatus: 201,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/links",
+    operationId: "createInvitationLink",
+    summary: "Create an invitation link",
+    description:
+      "A shareable link that lets people join as members. `token` is returned only here; the join URL is " +
+      "`/join/{token}` on the Threa web app. Only a user key can create one (403 USER_KEY_REQUIRED).",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: createInvitationLinkSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ invitation: invitationSchema, token: z.string() })),
+    successStatus: 201,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}",
+    operationId: "updateInvitationLink",
+    summary: "Update an invitation link",
+    description:
+      "Change a link's use limit or expiry. 409 INVITATION_NOT_EDITABLE when the invitation is not a pending link.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    requestSchema: updateInvitationLinkSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(invitationSchema),
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/revoke",
+    operationId: "revokeInvitation",
+    summary: "Revoke an invitation",
+    description: "Revoke a pending invitation or link. 404 NOT_FOUND when it is not pending in this workspace.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend",
+    operationId: "resendInvitation",
+    summary: "Resend an email invitation",
+    description:
+      "Send a pending email invitation again with a fresh expiry. 404 NOT_FOUND when it is not a pending invitation " +
+      "in this workspace.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    responseSchema: dataEnvelope(invitationSchema),
+    canReturn404: true,
+  },
+  {
+    method: "put",
+    path: "/api/v1/workspaces/{workspaceId}/users/{userId}/role",
+    operationId: "changeMemberRole",
+    summary: "Change a member's role",
+    description:
+      "Set a member's workspace role. Only owners grant, change or remove the owner role (403 OWNER_ACTION); an " +
+      "owner cannot demote themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). " +
+      "409 USER_UNCLAIMED when the user has not claimed their account. Making someone an admin or owner needs human approval when called with a user key: the first call " +
+      "answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it " +
+      `in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, userIdParam, approvalHeaderParam],
+    requestSchema: changeMemberRoleSchema,
+    requestIn: "body",
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/users/{userId}",
+    operationId: "removeMember",
+    summary: "Remove a member",
+    description:
+      "Remove a member from the workspace. Only owners remove an owner (403 OWNER_ACTION); nobody removes " +
+      "themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). 409 USER_UNCLAIMED " +
+      "when the user has not claimed their account. Needs human approval when called with a user key: the first call answers " +
+      "403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, userIdParam, approvalHeaderParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+    canReturn409: true,
   },
   {
     method: "get",

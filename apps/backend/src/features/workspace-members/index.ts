@@ -1,1 +1,1 @@
-export { createWorkspaceMemberManagementHandlers } from "./handlers"
+export { WorkspaceMemberService } from "./service"

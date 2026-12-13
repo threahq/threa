@@ -27,6 +27,9 @@ import {
   STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH,
   EMOJI_TYPES,
   WORKSPACE_INTEGRATION_PROVIDERS,
+  WORKSPACE_ASSIGNABLE_ROLES,
+  WORKSPACE_INVITABLE_ROLES,
+  WORKSPACE_ROLE_SLUGS,
 } from "@threahq/types"
 import { messageMetadataSchema, messageMetadataFilterSchema, sealedBodySchema } from "../messaging"
 import {
@@ -113,6 +116,52 @@ export const integrationProviderParamSchema = z.object({
 
 export const integrationIdParamSchema = z.object({
   integrationId: z.string().min(1).max(64),
+})
+
+export const invitationIdParamSchema = z.object({
+  invitationId: z.string().min(1).max(64),
+})
+
+export const userIdParamSchema = z.object({
+  userId: z.string().min(1).max(64),
+})
+
+export const createInvitationsSchema = z.object({
+  emails: z
+    .array(z.string().email("Invalid email address"))
+    .min(1, "At least one email is required")
+    .max(20, "Maximum 20 emails per request"),
+  role: z.enum(WORKSPACE_INVITABLE_ROLES).optional().default(WORKSPACE_ROLE_SLUGS.MEMBER),
+})
+
+const invitationMaxUsesSchema = z.number().int().positive().max(2_147_483_647).nullable().optional()
+
+const isFutureOrUnset = (value: string | null | undefined) =>
+  value === undefined || value === null || new Date(value).getTime() > Date.now()
+
+export const createInvitationLinkSchema = z
+  .object({
+    role: z.literal(WORKSPACE_ROLE_SLUGS.MEMBER),
+    note: z.string().trim().max(200).optional(),
+    maxUses: invitationMaxUsesSchema,
+    expiresAt: z.string().datetime().nullable().optional(),
+  })
+  .strict()
+  .refine((value) => isFutureOrUnset(value.expiresAt), { message: "expiresAt must be in the future" })
+
+export const updateInvitationLinkSchema = z
+  .object({
+    maxUses: invitationMaxUsesSchema,
+    expiresAt: z.string().datetime().nullable().optional(),
+  })
+  .strict()
+  .refine((value) => value.maxUses !== undefined || value.expiresAt !== undefined, {
+    message: "Set maxUses, expiresAt or both",
+  })
+  .refine((value) => isFutureOrUnset(value.expiresAt), { message: "expiresAt must be in the future" })
+
+export const changeMemberRoleSchema = z.object({
+  role: z.enum(WORKSPACE_ASSIGNABLE_ROLES),
 })
 
 export const approvalIdParamSchema = z.object({

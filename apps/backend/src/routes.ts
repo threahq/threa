@@ -22,7 +22,7 @@ import {
   createWorkspaceHandlers,
   createWorkspaceTierSyncHandlers,
 } from "./features/workspaces"
-import { createWorkspaceMemberManagementHandlers } from "./features/workspace-members"
+import { WorkspaceMemberService } from "./features/workspace-members"
 import type { ControlPlaneClient } from "./lib/control-plane-client"
 import {
   createStreamHandlers,
@@ -97,6 +97,7 @@ import {
   createDelegationCompletionService,
   createDocPublicApiHandlers,
   createIntegrationPublicApiHandlers,
+  createMemberPublicApiHandlers,
   createApprovalGate,
   createDecisionPublicApi,
   PUBLIC_API_ROUTES,
@@ -1557,67 +1558,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     command.listForStream
   )
 
-  const requireMembersWrite = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
-
-  const memberManagement = createWorkspaceMemberManagementHandlers({ pool, controlPlaneClient })
-  app.post(
-    "/api/workspaces/:workspaceId/users/:userId/role",
-    ...authed,
-    audit("members.change_role", "write"),
-    requireMembersWrite,
-    memberManagement.changeRole
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/users/:userId",
-    ...authed,
-    audit("members.remove", "write"),
-    requireMembersWrite,
-    memberManagement.removeMember
-  )
-
-  app.get(
-    "/api/workspaces/:workspaceId/invitations",
-    ...authed,
-    audit("invitations.list", "read"),
-    requireMembersWrite,
-    invitation.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations",
-    ...authed,
-    audit("invitations.send", "write"),
-    requireMembersWrite,
-    invitation.send
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/links",
-    ...authed,
-    audit("invitations.create_link", "write"),
-    requireMembersWrite,
-    invitation.createLink
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/invitations/:invitationId",
-    ...authed,
-    audit("invitations.update", "write"),
-    requireMembersWrite,
-    invitation.updateLink
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/:invitationId/revoke",
-    ...authed,
-    audit("invitations.revoke", "write"),
-    requireMembersWrite,
-    invitation.revoke
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/:invitationId/resend",
-    ...authed,
-    audit("invitations.resend", "write"),
-    requireMembersWrite,
-    invitation.resend
-  )
-
   app.get(
     "/api/workspaces/:workspaceId/slug-available",
     ...authed,
@@ -2048,57 +1988,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   )
 
   app.get(
-    "/api/workspaces/:workspaceId/integrations/github",
-    ...authed,
-    audit("integrations.get_github", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.getGithub
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/github/connect",
-    ...authed,
-    audit("integrations.connect_github", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.connectGithub
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/integrations/github/:integrationId",
-    ...authed,
-    audit("integrations.disconnect_github", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.disconnectGithub
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/integrations/github/:integrationId/sync",
-    ...authed,
-    audit("integrations.sync_github", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.syncGithub
-  )
-
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/linear",
-    ...authed,
-    audit("integrations.get_linear", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.getLinear
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/linear/connect",
-    ...authed,
-    audit("integrations.connect_linear", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.connectLinear
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/integrations/linear",
-    ...authed,
-    audit("integrations.disconnect_linear", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.disconnectLinear
-  )
-
-  app.get(
     "/api/integrations/github/callback",
     systemScope,
     auth,
@@ -2464,9 +2353,13 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     streamService,
     getAccessibleStreamIds,
   })
-  const integrationPublicApi = createIntegrationPublicApiHandlers({
-    workspaceIntegrationService,
-    approvalGate: createApprovalGate({ decisionService }),
+  const approvalGate = createApprovalGate({ decisionService })
+  const integrationPublicApi = createIntegrationPublicApiHandlers({ workspaceIntegrationService, approvalGate })
+  const memberPublicApi = createMemberPublicApiHandlers({
+    workspaceService,
+    invitationService,
+    workspaceMemberService: new WorkspaceMemberService({ pool, controlPlaneClient }),
+    approvalGate,
   })
   const delegationPublicApi = createDelegationPublicApiHandlers({
     pool,
@@ -2571,6 +2464,14 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     unassignLabel: publicApi.unassignLabel,
     updateLabel: publicApi.updateLabel,
     deleteLabel: publicApi.deleteLabel,
+    listInvitations: memberPublicApi.listInvitations,
+    createInvitations: memberPublicApi.createInvitations,
+    createInvitationLink: memberPublicApi.createInvitationLink,
+    updateInvitationLink: memberPublicApi.updateInvitationLink,
+    revokeInvitation: memberPublicApi.revokeInvitation,
+    resendInvitation: memberPublicApi.resendInvitation,
+    changeMemberRole: memberPublicApi.changeMemberRole,
+    removeMember: memberPublicApi.removeMember,
     listIntegrations: integrationPublicApi.listIntegrations,
     getIntegration: integrationPublicApi.getIntegration,
     createIntegrationInstallUrl: integrationPublicApi.createIntegrationInstallUrl,

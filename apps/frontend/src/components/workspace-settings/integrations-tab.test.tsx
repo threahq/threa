@@ -67,7 +67,7 @@ describe("IntegrationsTab GitHub installations", () => {
       ],
     })
     vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-    const disconnect = vi.spyOn(integrationsApi, "disconnectGithub").mockResolvedValue(undefined)
+    const disconnect = vi.spyOn(integrationsApi, "disconnect").mockResolvedValue(undefined)
     const user = userEvent.setup()
 
     renderTab(queryClient)
@@ -90,7 +90,7 @@ describe("IntegrationsTab GitHub installations", () => {
       ],
     })
     vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
-    vi.spyOn(integrationsApi, "disconnectGithub").mockRejectedValue(new Error("GitHub said no"))
+    vi.spyOn(integrationsApi, "disconnect").mockRejectedValue(new Error("GitHub said no"))
     const user = userEvent.setup()
 
     renderTab(queryClient)
@@ -136,6 +136,78 @@ describe("IntegrationsTab GitHub installations", () => {
 
     expect(await screen.findByText("Error")).toBeInTheDocument()
     expect(getGithub.mock.calls.length).toBeGreaterThan(fetchesBefore)
+  })
+
+  it("shows a synced installation from the sync answer, leaving the other rows as they were", async () => {
+    const queryClient = new QueryClient()
+    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
+      configured: true,
+      integrations: [
+        githubInstall({ id: "wsint_org", accountLogin: "acme" }),
+        githubInstall({ id: "wsint_user", accountLogin: "kris", accountType: "User" }),
+      ],
+    })
+    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
+    vi.spyOn(integrationsApi, "syncGithub").mockResolvedValue(
+      githubInstall({
+        id: "wsint_user",
+        accountLogin: "kris",
+        accountType: "User",
+        repositories: [{ fullName: "kris/dotfiles", private: false }],
+      })
+    )
+    const user = userEvent.setup()
+
+    renderTab(queryClient)
+    const secondRow = (await screen.findByText("kris")).closest("li") as HTMLElement
+    await user.click(within(secondRow).getByRole("button", { name: /sync repos/i }))
+
+    expect(await within(secondRow).findByText("kris/dotfiles")).toBeInTheDocument()
+    expect(screen.getByText("acme")).toBeInTheDocument()
+  })
+})
+
+describe("IntegrationsTab connect", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("navigates to the install URL the server minted for the provider whose Connect was clicked", async () => {
+    const queryClient = new QueryClient()
+    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
+    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: true, integration: null })
+    const getInstallUrl = vi
+      .spyOn(integrationsApi, "getInstallUrl")
+      .mockResolvedValue("https://linear.app/oauth/authorize?state=s")
+    const assign = vi.fn()
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign })
+    const user = userEvent.setup()
+
+    renderTab(queryClient)
+    await user.click(await screen.findByRole("button", { name: "Connect Linear" }))
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://linear.app/oauth/authorize?state=s"))
+    expect(getInstallUrl.mock.calls).toEqual([["ws_1", "linear"]])
+  })
+
+  it("shows why connecting could not start in the provider's row", async () => {
+    const queryClient = new QueryClient()
+    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
+    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: true, integration: null })
+    vi.spyOn(integrationsApi, "getInstallUrl").mockRejectedValue(
+      new ApiError(503, "GITHUB_NOT_CONFIGURED", "GitHub is not set up")
+    )
+    const user = userEvent.setup()
+
+    renderTab(queryClient)
+    const connect = await screen.findByRole("button", { name: "Connect GitHub" })
+    await user.click(connect)
+
+    expect(await screen.findByText("GitHub is not set up")).toBeInTheDocument()
+    expect(connect).toBeEnabled()
   })
 })
 

@@ -29,10 +29,23 @@ The bot can withdraw a card, and it can give a card a deadline of up to 24 hours
 
 In an encrypted scratchpad the card is sealed, along with its note. Unlock the scratchpad to read and answer it. See [Encrypted scratchpads](/guide/encrypted-scratchpads).
 
+## Approving your agent
+
+An agent working with one of your [personal API keys](/guide/personal-api-keys) has to ask you before it:
+
+- removes a member from the workspace
+- makes someone an admin or owner, or changes an admin's or owner's role
+- invites people as admins
+- gives a key admin permissions
+- archives a bot
+- disconnects an integration
+
+Threa stops the request and posts a card to you, headed **Your agent**, with **Approve** and **Deny**. The title names the key and what it wants to do; for invitations the body lists every email address. Only you can answer it, and it expires after 30 minutes. Approving lets that exact request run once: the agent retries it, and a different or repeated request needs a new approval.
+
 ## Discussing a card
 
 A thread can be opened under a card to discuss it (see [Threads](/guide/threads)).
 
 ## Where they come from
 
-A bot opens a decision card through the Threa API using a bot key. A personal API key can't open one. For bots in general see [Bots overview](/guide/bots-overview), and for the API see [threa.io/developers](https://threa.io/developers).
+A bot opens a decision card through the Threa API using a bot key. A personal API key can't open one; Threa opens approval cards for it. For bots in general see [Bots overview](/guide/bots-overview), and for the API see [threa.io/developers](https://threa.io/developers).
