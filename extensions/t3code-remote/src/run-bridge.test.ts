@@ -90,12 +90,17 @@ describe("the last-used model across connectors", () => {
     startedSession: boolean
     ownModel?: typeof MODEL
     machineModel?: typeof MODEL
+    accountModel?: typeof MODEL
     pickedModel?: typeof MODEL
   }) {
     const dir = mkdtempSync(join(tmpdir(), "t3-last-model-"))
     const lastModelPath = join(dir, "last-model.json")
+    const accountStatePath = join(dir, "account-threads.json")
     const threadsPath = join(dir, "threads.json")
     if (options.machineModel) writeFileSync(lastModelPath, JSON.stringify({ model: options.machineModel }))
+    if (options.accountModel) {
+      writeFileSync(accountStatePath, JSON.stringify({ threads: {}, model: options.accountModel }))
+    }
     if (options.ownModel) writeFileSync(threadsPath, JSON.stringify({ threads: {}, model: options.ownModel }))
     const t3 = fakeT3()
     const session = fakeSession()
@@ -107,7 +112,7 @@ describe("the last-used model across connectors", () => {
       sealedFullTrace: false,
       threadStore: withLastUsedModel(
         createFileThreadStore(threadsPath),
-        lastModelPath,
+        { lastModelPath, accountStatePath },
         options.startedSession,
         () => {},
         options.pickedModel
@@ -123,6 +128,28 @@ describe("the last-used model across connectors", () => {
 
   test("should launch a started session's first thread in scratch mode on the machine's last-used model", async () => {
     const { t3, session, runner } = connectorRunner({ startedSession: true, machineModel: MACHINE_MODEL })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(launchedModels(t3)).toEqual([{ scratch: true, modelSelection: MACHINE_MODEL }])
+  })
+
+  test("should launch a started session on the main connector's model when the machine has no last-used record yet", async () => {
+    const { t3, session, runner } = connectorRunner({ startedSession: true, accountModel: MACHINE_MODEL })
+
+    await runner.deliverTurn(turn())
+    await session.settled()
+
+    expect(launchedModels(t3)).toEqual([{ scratch: true, modelSelection: MACHINE_MODEL }])
+  })
+
+  test("should launch a started session on the machine's last-used model ahead of the main connector's", async () => {
+    const { t3, session, runner } = connectorRunner({
+      startedSession: true,
+      machineModel: MACHINE_MODEL,
+      accountModel: MODEL,
+    })
 
     await runner.deliverTurn(turn())
     await session.settled()
@@ -195,8 +222,11 @@ describe("the last-used model across connectors", () => {
       access: "full-access",
       traceMode: "commands",
       sealedFullTrace: false,
-      threadStore: withLastUsedModel(createFileThreadStore(join(dir, "threads.json")), lastModelPath, true, (message) =>
-        logs.push(message)
+      threadStore: withLastUsedModel(
+        createFileThreadStore(join(dir, "threads.json")),
+        { lastModelPath, accountStatePath: join(dir, "account-threads.json") },
+        true,
+        (message) => logs.push(message)
       ),
       sleep: () => idle(),
     })
@@ -219,8 +249,11 @@ describe("the last-used model across connectors", () => {
       access: "full-access",
       traceMode: "commands",
       sealedFullTrace: false,
-      threadStore: withLastUsedModel(createFileThreadStore(threadsPath), lastModelPath, false, (message) =>
-        logs.push(message)
+      threadStore: withLastUsedModel(
+        createFileThreadStore(threadsPath),
+        { lastModelPath, accountStatePath: join(dir, "account-threads.json") },
+        false,
+        (message) => logs.push(message)
       ),
       sleep: () => idle(),
     })

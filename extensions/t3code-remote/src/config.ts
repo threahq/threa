@@ -35,9 +35,14 @@ export interface T3Install {
   sessionsDir: string
   /** The model new threads last launched on, shared by every T3 connector of the account. */
   lastModelPath: string
+  /** The account's main connector's state: an install from before the record above has its last-used model only there. */
+  accountStatePath: string
   envFile: string
   identity: ConnectorIdentity
 }
+
+/** A connector's state file, in its work directory. */
+export const THREAD_STATE_FILE = "threads.json"
 
 /**
  * Paths under `homeDir`, which defaults to `$HOME`. State shared across connectors defaults to the account's home
@@ -65,6 +70,7 @@ export function t3Install(homeDir?: string): T3Install {
     sessionUnitPath: join(unitDir, sessionServiceName),
     sessionsDir: join(sharedDir, "sessions"),
     lastModelPath: join(sharedDir, "last-model.json"),
+    accountStatePath: join(sharedDir, "work", THREAD_STATE_FILE),
     envFile: join(home, ".config", "threa", "t3code-remote.env"),
     identity: {
       idPrefix: "t3",
