@@ -413,7 +413,9 @@ describe("ScratchpadAgentPill", () => {
   })
 
   it("should mute the bot once its starter goes stale, without any event", async () => {
-    const almostStale = new Date(Date.now() - SUPERVISOR_HELD_PRESENCE_TTL_MS + 1_000).toISOString()
+    const now = Date.now()
+    vi.spyOn(Date, "now").mockReturnValue(now)
+    const almostStale = new Date(now - SUPERVISOR_HELD_PRESENCE_TTL_MS + 1_000).toISOString()
     await setup(LIVE, {
       stream: { agentBotId: "bot_mine", companionMode: "off" },
       sessionStarters: [{ botId: "bot_mine", lastSeenAt: almostStale }],
@@ -918,6 +920,20 @@ describe("ScratchpadAgentPill", () => {
     })
 
     expect(await pill(/^pi box is connected/i)).toBeInTheDocument()
+  })
+
+  it("should show a live session as connected in the picker too when its starter is gone", async () => {
+    await setup(LIVE, {
+      stream: { agentBotId: "bot_mine", companionMode: "off" },
+      botRuntimePresence: { bot_mine: { status: "available" } },
+    })
+
+    await userEvent.click(await pill(/^pi box is connected/i))
+    await userEvent.click(await screen.findByRole("combobox", { name: "Agent" }))
+
+    expect(
+      within(await screen.findByRole("listbox")).getByRole("option", { name: /^pi box\s*connected/i })
+    ).toBeInTheDocument()
   })
 
   it("should show a stopped session as not connected when no starter can start it", async () => {

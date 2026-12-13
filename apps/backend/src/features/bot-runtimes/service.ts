@@ -1851,6 +1851,7 @@ export class BotRuntimeService {
     const followed = await BotRuntimeSessionLinkRepository.retargetUnstartedStarter(db, {
       workspaceId: params.workspaceId,
       linkId: link.id,
+      runtimeSessionId: link.runtimeSessionId,
       fromStarterInstanceId,
       toStarterInstanceId: agent.starter.instanceId,
       runtimeKind: agent.starter.runtimeKind,

@@ -1,5 +1,6 @@
 import { useCallback } from "react"
-import { db, type DraftScratchpad, type PendingStreamCreation, type ThreaDatabase } from "@/db"
+import { db, getActiveDb, type DraftScratchpad, type PendingStreamCreation, type ThreaDatabase } from "@/db"
+import { getAccountGeneration } from "@/db/event-writes"
 import {
   deleteDraftScratchpadFromCache,
   upsertDraftScratchpadInCache,
@@ -57,15 +58,16 @@ export function useDraftScratchpads(workspaceId: string) {
   const createScratchpad = useCallback(
     async (companionMode: CompanionMode = "on"): Promise<string> => {
       const id = generateDraftId()
+      const account = { generation: getAccountGeneration(), database: getActiveDb() }
       const scratchpad: DraftScratchpad = {
         id,
         workspaceId,
         displayName: null,
-        ...(await newScratchpadAgent(db, workspaceId, companionMode)),
+        ...(await newScratchpadAgent(account.database, workspaceId, companionMode)),
         createdAt: Date.now(),
       }
-      await db.draftScratchpads.add(scratchpad)
-      upsertDraftScratchpadInCache(workspaceId, scratchpad)
+      await account.database.draftScratchpads.add(scratchpad)
+      if (getAccountGeneration() === account.generation) upsertDraftScratchpadInCache(workspaceId, scratchpad)
       return id
     },
     [workspaceId]

@@ -744,14 +744,16 @@ describe("a scratchpad's bot agent", () => {
       const heldBack = await claimAs(pad, link)
 
       await reviveWrap(pad, 0, sessionKey.keyId)
+      const signalsOnWrap = await availabilitySignals(pad.bot)
       await reviveWrap(pad, 0, sessionKey.keyId)
       const claimed = await claimAs(pad, link)
 
       const signal = { invocationId: signalsOnSend[0]?.invocationId, targetRuntimeSessionId: link.runtimeSessionId }
       const signals = await availabilitySignals(pad.bot)
-      expect({ signalsOnSend, heldBack, signals, claimed: claimed.data?.id }).toEqual({
+      expect({ signalsOnSend, heldBack, signalsOnWrap, signals, claimed: claimed.data?.id }).toEqual({
         signalsOnSend: [signal],
         heldBack: { data: null },
+        signalsOnWrap: [signal, signal],
         signals: [signal, signal],
         claimed: signal.invocationId,
       })

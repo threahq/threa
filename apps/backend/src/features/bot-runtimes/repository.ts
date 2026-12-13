@@ -1012,6 +1012,7 @@ export const BotRuntimeSessionLinkRepository = {
     params: {
       workspaceId: string
       linkId: string
+      runtimeSessionId: string
       fromStarterInstanceId: string
       toStarterInstanceId: string
       runtimeKind: BotRuntimeKind
@@ -1023,6 +1024,7 @@ export const BotRuntimeSessionLinkRepository = {
           runtime_kind = ${params.runtimeKind}, updated_at = NOW()
         WHERE l.workspace_id = ${params.workspaceId}
           AND l.id = ${params.linkId}
+          AND l.runtime_session_id = ${params.runtimeSessionId}
           AND l.status = 'active'
           AND l.metadata->>'starterInstanceId' = ${params.fromStarterInstanceId}
           AND NOT EXISTS (

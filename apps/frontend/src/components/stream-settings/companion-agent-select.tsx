@@ -171,7 +171,10 @@ export function CompanionAgentSelect({
             <SelectGroup>
               {bots.map((agent) => (
                 <SelectItem key={agent.bot.id} value={botPickerValue(agent.bot.id)}>
-                  <BotOption workspaceId={workspaceId} agent={agent} />
+                  <BotOption
+                    workspaceId={workspaceId}
+                    agent={currentBot?.bot.id === agent.bot.id ? currentBot : agent}
+                  />
                 </SelectItem>
               ))}
             </SelectGroup>
