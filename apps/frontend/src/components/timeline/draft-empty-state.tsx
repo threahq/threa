@@ -23,7 +23,7 @@ interface DraftEmptyStateProps {
 }
 
 export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) {
-  const { agent, agentModel, model, currentBot, persona, personaPicker, onPick } = useDraftAgentPicker(
+  const { isLoaded, agent, agentModel, model, currentBot, persona, personaPicker, onPick } = useDraftAgentPicker(
     workspaceId,
     draftId
   )
@@ -35,6 +35,8 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
   )
 
   const agentName = botAnswers ? currentBot?.bot.name : persona.companionName
+
+  if (!isLoaded) return null
 
   return (
     <Empty className="h-full border-0">
@@ -62,10 +64,10 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
             </EmptyTitle>
             {(model || thinking) && (
               <EmptyDescription className="flex flex-wrap items-baseline justify-center gap-x-1.5">
-                {model && <SuggestionPicker label={AGENT_MODEL_LABEL} unset="default model" picker={model} />}
+                {model && <SuggestionPicker label={AGENT_MODEL_LABEL} unset="automatic model" picker={model} />}
                 {model && thinking && <span>on</span>}
                 {thinking && (
-                  <SuggestionPicker label={AGENT_THINKING_LABEL} unset="default thinking" picker={thinking} />
+                  <SuggestionPicker label={AGENT_THINKING_LABEL} unset="automatic thinking" picker={thinking} />
                 )}
               </EmptyDescription>
             )}

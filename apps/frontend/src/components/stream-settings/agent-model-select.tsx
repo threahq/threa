@@ -11,7 +11,8 @@ export const AGENT_THINKING_LABEL = "Thinking"
 const UNSET_VALUE = "__runtime_default__"
 const UNSET_LABEL = "Automatic"
 const NO_SELECTION = ""
-const SESSION_DEFAULT_LABEL = "Default"
+
+export const AUTOMATIC_MODEL: CommandArgumentSuggestion = { value: UNSET_VALUE, label: UNSET_LABEL }
 
 export interface AgentModelBinding {
   suggestions: CommandArgumentSuggestion[]
@@ -88,7 +89,7 @@ export function SessionCommandSelect({
   return (
     <Select value={selected} onValueChange={onPick} disabled={disabled}>
       <SelectTrigger className={triggerClassName} aria-labelledby={labelledBy}>
-        <SelectValue placeholder={value ?? SESSION_DEFAULT_LABEL} />
+        <SelectValue placeholder={value ?? UNSET_LABEL} />
       </SelectTrigger>
       <SelectContent>
         <SuggestionItems suggestions={suggestions} />

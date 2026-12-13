@@ -215,9 +215,7 @@ export async function createScratchpadFromSidebar(page: Page): Promise<void> {
   await expect(addButton).toBeVisible({ timeout: 10000 })
   await addButton.click()
   await page.getByRole("menuitem", { name: "New Scratchpad", exact: true }).click()
-  await expect(page.getByText(/Type a message|No messages yet|Start a conversation/).first()).toBeVisible({
-    timeout: 10000,
-  })
+  await expect(page.locator("[data-slot='empty']")).toBeVisible({ timeout: 10000 })
 }
 
 export async function createChannel(

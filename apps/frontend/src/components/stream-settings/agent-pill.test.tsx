@@ -667,11 +667,11 @@ describe("ScratchpadAgentPill", () => {
 
       expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({
         model: "Opus",
-        thinking: "Default",
+        thinking: "Automatic",
       })
     })
 
-    it("should name a value no option matches without selecting an option", async () => {
+    it("should show a start model no option matches as Automatic, and name such a thinking level", async () => {
       await setup(DRAFT, {
         draft: BOT_ANSWERS,
         sessionStarters: advertising({ startModel: "retired-model", startThinkingLevel: "max" }),
@@ -680,9 +680,26 @@ describe("ScratchpadAgentPill", () => {
       const { model, thinking } = await openCard()
 
       expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({
-        model: "retired-model",
+        model: "Automatic",
         thinking: "max",
       })
+    })
+
+    it("should let a draft go back to Automatic when its bot's starter names no start model", async () => {
+      await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising({ startModel: null }) })
+
+      const model = await pickModel("Opus")
+      await waitFor(async () => expect(await storedModel()).toBe("opus"))
+      await userEvent.click(model)
+      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "Automatic" }))
+
+      await waitFor(async () =>
+        expect({ shown: model.textContent, storedModel: await storedModel() }).toEqual({
+          shown: "Automatic",
+          storedModel: undefined,
+        })
+      )
+      expect(await queuedCommands()).toEqual([])
     })
 
     it("should show a live session's current model and thinking level over the starter's", async () => {

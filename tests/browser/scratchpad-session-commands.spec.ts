@@ -82,7 +82,11 @@ function runtimeApi(page: Page, machine: Machine) {
   }
 }
 
-async function postStarter(page: Page, machine: Machine): Promise<void> {
+async function postStarter(
+  page: Page,
+  machine: Machine,
+  start: { startModel?: string; startThinkingLevel?: string } = { startModel: "sonnet", startThinkingLevel: "low" }
+): Promise<void> {
   await runtimeApi(page, machine).post(
     "/bot-runtime/presence",
     {
@@ -96,8 +100,7 @@ async function postStarter(page: Page, machine: Machine): Promise<void> {
         sessionControlCommands: ["model", "thinking"],
         modelSuggestions: MODELS,
         thinkingLevels: LEVELS,
-        startModel: "sonnet",
-        startThinkingLevel: "low",
+        ...start,
       },
     },
     "Starter presence"
@@ -322,14 +325,14 @@ test.describe("Scratchpad session commands before the first message", () => {
 
       await pickInSelect(page, modelRow(page), "Opus")
       await expect(modelRow(page)).toHaveText("Opus")
-      await expect(thinkingRow(page)).toHaveText("Default")
+      await expect(thinkingRow(page)).toHaveText("Automatic")
       await letCardWatcherSample(page, 500)
       await expect(page).toHaveURL(/\/s\/draft_/)
       expect(await startable(page, machine)).toEqual([])
       await proof(page, "4-card-model-stored.jpg")
       await page.keyboard.press("Escape")
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
-      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("default thinking")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("automatic thinking")
       await agentPill(page).click()
 
       await pickInSelect(page, thinkingRow(page), "high")
@@ -342,7 +345,7 @@ test.describe("Scratchpad session commands before the first message", () => {
       await expect(commandRow(page, "model")).toHaveCount(0)
       expect
         .soft(await cardSamples(page), "card rows never flicker or regress while picking")
-        .toEqual(["Sonnet | low", "Opus | Default", "Opus | high"])
+        .toEqual(["Sonnet | low", "Opus | Automatic", "Opus | high"])
       await page.keyboard.press("Escape")
       await expect(modelRow(page)).toHaveCount(0)
       await proof(page, "4b-timeline-waiting.jpg")
@@ -503,7 +506,7 @@ test.describe("Scratchpad session commands before the first message", () => {
       await proof(page, "8c-empty-screen-model-list.jpg")
       await page.getByRole("option", { name: "Opus" }).click()
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
-      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("default thinking")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("automatic thinking")
       await expect(page).toHaveURL(/\/s\/draft_/)
       expect(await startable(page, machine)).toEqual([])
       await proof(page, "8d-empty-screen-model-picked.jpg")
@@ -538,6 +541,35 @@ test.describe("Scratchpad session commands before the first message", () => {
       await pickInSelect(page, emptyScreenPicker(page, "Thinking"), "high", true)
       await expect(page).not.toHaveURL(/\/s\/draft_/, { timeout: 10_000 })
       expect((await waitForStartable(page, machine)).model).toBe("opus")
+    } finally {
+      await context.close()
+    }
+  })
+
+  test("should offer Automatic for a machine that names no start model, and go back to it after a pick", async ({
+    browser,
+  }) => {
+    test.setTimeout(90_000)
+    const { context, page, machine } = await setup(browser, "sess-i")
+    try {
+      await postStarter(page, machine, {})
+      await openNewScratchpad(page, machine.workspaceId)
+      await pickInSelect(page, emptyScreenPicker(page, "Agent"), new RegExp(BOT_NAME))
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Automatic")
+      await expect(emptyScreenPicker(page, "Thinking")).toHaveText("automatic thinking")
+      await proof(page, "10-empty-screen-automatic.jpg")
+
+      await pickInSelect(page, emptyScreenPicker(page, "Model"), "Opus")
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
+      await pickInSelect(page, emptyScreenPicker(page, "Model"), "Automatic")
+      await expect(emptyScreenPicker(page, "Model")).toHaveText("Automatic")
+
+      await agentPill(page).click()
+      await expect(modelRow(page)).toHaveText("Automatic")
+      await expect(thinkingRow(page)).toHaveText("Automatic")
+      await proof(page, "10b-card-automatic.jpg")
+      await expect(page).toHaveURL(/\/s\/draft_/)
+      expect(await startable(page, machine)).toEqual([])
     } finally {
       await context.close()
     }

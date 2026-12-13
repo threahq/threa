@@ -18,10 +18,11 @@ const persona = {
 type DraftAgent = ReturnType<typeof draftAgent.useDraftAgentPicker>
 
 function setup(
-  draft: Partial<Pick<DraftAgent, "agent" | "currentBot" | "model">>,
+  draft: Partial<Pick<DraftAgent, "isLoaded" | "agent" | "currentBot" | "model">>,
   thinking?: pickers.SessionCommandPicker
 ) {
   vi.spyOn(draftAgent, "useDraftAgentPicker").mockReturnValue({
+    isLoaded: true,
     agent: { companionMode: "on", agentBotId: null },
     agentModel: null,
     model: undefined,
@@ -59,8 +60,8 @@ describe("DraftEmptyState", () => {
 
   it("names a model and a thinking level the session has not settled on", () => {
     setup({ ...botDraft, model: { ...models, value: null } }, { ...levels, value: null })
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("default model")
-    expect(screen.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("default thinking")
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("automatic model")
+    expect(screen.getByRole("combobox", { name: "Thinking" })).toHaveTextContent("automatic thinking")
   })
 
   it("offers only the agent when the bot's machine advertises no models or levels", () => {
@@ -80,6 +81,12 @@ describe("DraftEmptyState", () => {
     setup({ agent: { companionMode: "off", agentBotId: null } })
     expect(screen.getByText("Start a conversation")).toBeInTheDocument()
     expect(screen.getByText("Type a message below to begin this scratchpad.")).toBeInTheDocument()
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
+  })
+
+  it("shows nothing until the draft is read, so the quiet copy never flashes first", () => {
+    setup({ isLoaded: false, agent: { companionMode: "off", agentBotId: null } })
+    expect(screen.queryByText("Start a conversation")).not.toBeInTheDocument()
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument()
   })
 })
