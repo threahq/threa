@@ -10,6 +10,8 @@ import {
   type DeliveredEvent,
   type ListByActorParams,
   type ListBySubjectParams,
+  type AccessLogPageRow,
+  type ListWorkspacePageParams,
   type ReconstructDeliveredParams,
 } from "./repository"
 import { capSubjects, type AuditSubjectRef } from "./subjects"
@@ -89,6 +91,10 @@ export class AccessLogService {
 
   listBySubject(params: ListBySubjectParams): Promise<AccessLogRow[]> {
     return AccessLogRepository.listBySubject(this.pool, params)
+  }
+
+  listWorkspacePage(params: ListWorkspacePageParams): Promise<AccessLogPageRow[]> {
+    return AccessLogRepository.listWorkspacePage(this.pool, params)
   }
 
   reconstructDeliveredEvents(params: ReconstructDeliveredParams): Promise<DeliveredEvent[]> {

@@ -34,6 +34,7 @@ export interface ValidatedBotApiKey {
   id: string
   workspaceId: string
   botId: string
+  botOwnerUserId: string | null
   name: string
   scopes: Set<string>
   apiVersion: ApiVersion | null
@@ -174,6 +175,7 @@ export class BotApiKeyService {
       id: match.id,
       workspaceId: match.workspaceId,
       botId: match.botId,
+      botOwnerUserId: match.botOwnerUserId,
       name: match.name,
       scopes: new Set(match.scopes),
       apiVersion: match.apiVersion as ApiVersion | null,

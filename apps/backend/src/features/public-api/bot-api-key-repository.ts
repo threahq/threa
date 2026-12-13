@@ -75,16 +75,23 @@ export const BotApiKeyRepository = {
     return result.rows.map(mapRow)
   },
 
-  async findActiveByPrefix(db: Querier, prefix: string): Promise<BotApiKeyRow[]> {
+  async findActiveByPrefix(
+    db: Querier,
+    prefix: string
+  ): Promise<Array<BotApiKeyRow & { botOwnerUserId: string | null }>> {
     const result = await db.query<Record<string, unknown>>(sql`
       -- threa:cross-workspace bot_api_keys -- the API key prefix discovers the workspace; key rows are never copied
-      SELECT ${sql.raw(SELECT_FIELDS)}
+      SELECT ${sql.raw(SELECT_FIELDS)},
+        (
+          SELECT bots.owner_user_id FROM bots
+          WHERE bots.id = bot_api_keys.bot_id AND bots.workspace_id = bot_api_keys.workspace_id
+        ) AS bot_owner_user_id
       FROM bot_api_keys
       WHERE key_prefix = ${prefix}
         AND revoked_at IS NULL
         AND (expires_at IS NULL OR expires_at > NOW())
     `)
-    return result.rows.map(mapRow)
+    return result.rows.map((row) => ({ ...mapRow(row), botOwnerUserId: row.bot_owner_user_id as string | null }))
   },
 
   async updateScopesOwned(

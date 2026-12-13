@@ -560,6 +560,16 @@ export const listDocsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 })
 
+export const listAuditEventsSchema = z.object({
+  actorId: z.string().min(1).optional(),
+  onBehalfOfUserId: z.string().min(1).optional(),
+  operation: z.string().min(1).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
+  after: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+})
+
 export const createDocSchema = z
   .object({
     streamId: docHostStreamId.optional(),

@@ -29,6 +29,7 @@ describe("WORKSPACE_ROLE_DEFINITIONS", () => {
       "labels:write",
       "docs:read",
       "docs:write",
+      "audit:read",
       "delegations:read",
       "delegations:write",
     ])
@@ -67,11 +68,11 @@ describe("WORKSPACE_ROLE_DEFINITIONS", () => {
     }
   })
 
-  test("absolute permission counts (member=17, admin=25, owner=26, guest=15)", () => {
-    expect(getRole(WORKSPACE_ROLE_SLUGS.MEMBER).permissions).toHaveLength(17)
-    expect(getRole(WORKSPACE_ROLE_SLUGS.ADMIN).permissions).toHaveLength(25)
-    expect(getRole(WORKSPACE_ROLE_SLUGS.OWNER).permissions).toHaveLength(26)
-    expect(getRole(WORKSPACE_ROLE_SLUGS.GUEST).permissions).toHaveLength(15)
+  test("absolute permission counts (member=18, admin=26, owner=27, guest=16)", () => {
+    expect(getRole(WORKSPACE_ROLE_SLUGS.MEMBER).permissions).toHaveLength(18)
+    expect(getRole(WORKSPACE_ROLE_SLUGS.ADMIN).permissions).toHaveLength(26)
+    expect(getRole(WORKSPACE_ROLE_SLUGS.OWNER).permissions).toHaveLength(27)
+    expect(getRole(WORKSPACE_ROLE_SLUGS.GUEST).permissions).toHaveLength(16)
   })
 })
 

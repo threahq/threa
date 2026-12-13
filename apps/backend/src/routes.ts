@@ -2449,6 +2449,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     conversationService,
     labelService,
     labelAssignmentService,
+    accessLogService,
     pool,
     io: deps.io,
   })
@@ -2554,6 +2555,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     listUsers: publicApi.listUsers,
     listEmojis: publicApi.listEmojis,
     listMyMostUsedEmojis: publicApi.listMyMostUsedEmojis,
+    listAuditEvents: publicApi.listAuditEvents,
     listLabels: publicApi.listLabels,
     createLabel: publicApi.createLabel,
     assignLabel: publicApi.assignLabel,

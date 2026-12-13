@@ -3,7 +3,7 @@
   "info": {
     "title": "Threa Public API",
     "version": "2026-07-24",
-    "description": "The Threa Public API lets you programmatically read and write messages, list streams, and search messages, memos, and attachments.\n\n## Authentication\n\nAll requests require a Bearer token in the `Authorization` header:\n\n```\nAuthorization: Bearer threa_uk_your_api_key_here\n```\n\nKeys use two prefixes. A **personal access key** (`threa_uk_…`) carries a member's own\nidentity and access; any member creates one in the Threa app under **Settings > API keys**.\nA **bot key** (`threa_bk_…`) belongs to a bot with its own identity in the workspace\n(a personal bot or a shared workspace bot) and is minted from the bot's settings\n(personal bots by their owner, shared bots by an admin).\nEach key is scoped to a workspace and granted specific permissions (scopes).\n\nHuman-readable docs: https://threa.io/developers (agent-friendly mirror: https://threa.io/llms.txt).\n\n## Scopes\n\nAPI keys are granted specific scopes that control access:\n\n- `messages:search`: Grants access to search messages in public streams in a workspace. Application level stream grants can extend permissions to private streams.\n- `streams:read`: Grants access to list and search accessible streams in a workspace.\n- `streams:write`: Grants access to set a stream's description (rich text) and to archive or unarchive accessible streams.\n- `messages:read`: Grants access to read messages in accessible streams.\n- `messages:write`: Grants access to send, update, and delete messages in accessible streams.\n- `users:read`: Grants access to list and search workspace users.\n- `memos:read`: Grants access to search preserved workspace memos and inspect their provenance.\n- `attachments:read`: Grants access to search accessible attachments, inspect extracted content, and fetch download URLs.\n- `attachments:write`: Grants access to upload and replace attachments in accessible streams.\n- `labels:read`: Grants access to list workspace labels and their assignments on accessible resources.\n- `labels:write`: Grants access to create, edit, archive, join, and apply labels to accessible resources such as streams.\n- `docs:read`: Grants access to list and read the docs on accessible streams.\n- `docs:write`: Grants access to create docs on writable streams and edit their content.\n- `bot-runtime:read`: Grants access to read bot runtime presence and invocation state.\n- `bot-runtime:write`: Grants access to heartbeat bot runtime presence and link runtime sessions.\n- `bot-invocations:read`: Grants access to read bot invocation state.\n- `bot-invocations:write`: Grants access to claim, complete, or fail bot invocations.\n- `delegations:read`: Grants access to list and inspect delegated tasks in accessible streams.\n- `delegations:write`: Grants an agent access to claim or release delegated tasks and report progress, completion (posting the result as the key's identity), or failure.\n\n## Rate Limits\n\nRequests are rate-limited per workspace and per API key. Rate limit headers are included in responses.\n\n## Pagination\n\nList endpoints return paginated results with `hasMore` and `cursor` fields.\nPass the `cursor` value as the `after` query parameter to fetch the next page."
+    "description": "The Threa Public API lets you programmatically read and write messages, list streams, and search messages, memos, and attachments.\n\n## Authentication\n\nAll requests require a Bearer token in the `Authorization` header:\n\n```\nAuthorization: Bearer threa_uk_your_api_key_here\n```\n\nKeys use two prefixes. A **personal access key** (`threa_uk_…`) carries a member's own\nidentity and access; any member creates one in the Threa app under **Settings > API keys**.\nA **bot key** (`threa_bk_…`) belongs to a bot with its own identity in the workspace\n(a personal bot or a shared workspace bot) and is minted from the bot's settings\n(personal bots by their owner, shared bots by an admin).\nEach key is scoped to a workspace and granted specific permissions (scopes).\n\nHuman-readable docs: https://threa.io/developers (agent-friendly mirror: https://threa.io/llms.txt).\n\n## Scopes\n\nAPI keys are granted specific scopes that control access:\n\n- `messages:search`: Grants access to search messages in public streams in a workspace. Application level stream grants can extend permissions to private streams.\n- `streams:read`: Grants access to list and search accessible streams in a workspace.\n- `streams:write`: Grants access to set a stream's description (rich text) and to archive or unarchive accessible streams.\n- `messages:read`: Grants access to read messages in accessible streams.\n- `messages:write`: Grants access to send, update, and delete messages in accessible streams.\n- `users:read`: Grants access to list and search workspace users.\n- `memos:read`: Grants access to search preserved workspace memos and inspect their provenance.\n- `attachments:read`: Grants access to search accessible attachments, inspect extracted content, and fetch download URLs.\n- `attachments:write`: Grants access to upload and replace attachments in accessible streams.\n- `labels:read`: Grants access to list workspace labels and their assignments on accessible resources.\n- `audit:read`: Grants access to the workspace access log: your own activity and your keys' and agents' activity, or every row for workspace admins.\n- `labels:write`: Grants access to create, edit, archive, join, and apply labels to accessible resources such as streams.\n- `docs:read`: Grants access to list and read the docs on accessible streams.\n- `docs:write`: Grants access to create docs on writable streams and edit their content.\n- `bot-runtime:read`: Grants access to read bot runtime presence and invocation state.\n- `bot-runtime:write`: Grants access to heartbeat bot runtime presence and link runtime sessions.\n- `bot-invocations:read`: Grants access to read bot invocation state.\n- `bot-invocations:write`: Grants access to claim, complete, or fail bot invocations.\n- `delegations:read`: Grants access to list and inspect delegated tasks in accessible streams.\n- `delegations:write`: Grants an agent access to claim or release delegated tasks and report progress, completion (posting the result as the key's identity), or failure.\n\n## Rate Limits\n\nRequests are rate-limited per workspace and per API key. Rate limit headers are included in responses.\n\n## Pagination\n\nList endpoints return paginated results with `hasMore` and `cursor` fields.\nPass the `cursor` value as the `after` query parameter to fetch the next page."
   },
   "servers": [{ "url": "https://app.threa.io", "description": "Production" }],
   "security": [{ "apiKey": [] }],
@@ -10112,6 +10112,155 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/audit": {
+      "get": {
+        "operationId": "listAuditEvents",
+        "summary": "List audit events",
+        "tags": ["Audit"],
+        "description": "The workspace access log, newest first, with cursor pagination. A key whose principal holds `workspace:admin` sees every row; any other key sees only rows where its user (or bot) is the actor or the user acted for. `ip` and `userAgent` are present only on rows where the caller is the actor. `from` is inclusive, `to` exclusive.",
+        "security": [{ "apiKey": ["audit:read"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          { "name": "actorId", "in": "query", "required": false, "schema": { "type": "string", "minLength": 1 } },
+          {
+            "name": "onBehalfOfUserId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "minLength": 1 }
+          },
+          { "name": "operation", "in": "query", "required": false, "schema": { "type": "string", "minLength": 1 } },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string" } },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "default": 50, "type": "integer", "minimum": 1, "maximum": 200 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "occurredAt": { "type": "string", "description": "ISO 8601" },
+                          "actor": {
+                            "type": "object",
+                            "properties": { "type": { "type": "string" }, "id": { "type": "string" } },
+                            "required": ["type", "id"],
+                            "additionalProperties": false
+                          },
+                          "onBehalfOfUserId": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "The user a key or agent acted for"
+                          },
+                          "authRef": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "The API key id; null for browser sessions"
+                          },
+                          "operation": { "type": "string" },
+                          "accessKind": { "type": "string" },
+                          "outcome": { "type": "string" },
+                          "subjects": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": { "type": { "type": "string" }, "id": { "type": "string" } },
+                                  "required": ["type"],
+                                  "additionalProperties": {}
+                                }
+                              },
+                              { "type": "null" }
+                            ],
+                            "description": "What the operation touched; refs may carry sequence or count ranges"
+                          },
+                          "detail": {
+                            "anyOf": [
+                              { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} },
+                              { "type": "null" }
+                            ]
+                          },
+                          "ip": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "Only on rows where the caller is the actor"
+                          },
+                          "userAgent": {
+                            "anyOf": [{ "type": "string" }, { "type": "null" }],
+                            "description": "Only on rows where the caller is the actor"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "occurredAt",
+                          "actor",
+                          "onBehalfOfUserId",
+                          "authRef",
+                          "operation",
+                          "accessKind",
+                          "outcome",
+                          "subjects",
+                          "detail",
+                          "ip",
+                          "userAgent"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "hasMore": { "type": "boolean" },
+                    "cursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                  },
+                  "required": ["data", "hasMore", "cursor"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/labels": {
       "get": {
         "operationId": "listLabels",
@@ -11161,6 +11310,7 @@
     { "name": "Attachments", "description": "Search attachments, inspect extracted content, and fetch download URLs" },
     { "name": "Users", "description": "List workspace users" },
     { "name": "Emoji", "description": "List the native and custom emoji a workspace offers" },
+    { "name": "Audit", "description": "Read the workspace access log: what users, keys, and agents did" },
     { "name": "Labels", "description": "List, create, edit, archive, join, and apply workspace labels" },
     { "name": "Docs", "description": "List, read, create, edit, comment on, and move the docs hosted by a stream" },
     {

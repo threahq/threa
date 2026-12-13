@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Paperclip,
   Plug,
+  ScrollText,
   Search,
   Send,
   ShieldCheck,
@@ -86,6 +87,7 @@ export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
         read: [S.BOT_INVOCATIONS_READ],
         write: [S.BOT_INVOCATIONS_WRITE],
       },
+      { id: "audit", label: "Audit log", icon: ScrollText, read: [S.AUDIT_READ], write: [] },
     ],
   },
 ]

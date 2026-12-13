@@ -28,7 +28,12 @@ function resolveIdentity(req: Request): Identity | null {
     return { actorType: "bot", actorId: req.incomingWebhook.botId, authRef: req.incomingWebhook.id }
   }
   if (req.botApiKey) {
-    return { actorType: "bot", actorId: req.botApiKey.botId, authRef: req.botApiKey.id }
+    return {
+      actorType: "bot",
+      actorId: req.botApiKey.botId,
+      authRef: req.botApiKey.id,
+      onBehalfOfUserId: req.botApiKey.botOwnerUserId ?? undefined,
+    }
   }
   if (req.sandboxSession) {
     return {

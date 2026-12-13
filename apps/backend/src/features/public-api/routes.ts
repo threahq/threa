@@ -87,6 +87,7 @@ import {
   editDocSchema,
   commentOnDocSectionSchema,
   moveDocSchema,
+  listAuditEventsSchema,
 } from "./schemas"
 
 const streamSchema = z.object({
@@ -726,6 +727,24 @@ function paginated(itemSchema: z.ZodType) {
   })
 }
 
+const auditEventSchema = z.object({
+  id: z.string(),
+  occurredAt: z.string().describe("ISO 8601"),
+  actor: z.object({ type: z.string(), id: z.string() }),
+  onBehalfOfUserId: z.string().nullable().describe("The user a key or agent acted for"),
+  authRef: z.string().nullable().describe("The API key id; null for browser sessions"),
+  operation: z.string(),
+  accessKind: z.string(),
+  outcome: z.string(),
+  subjects: z
+    .array(z.object({ type: z.string(), id: z.string().optional() }).catchall(z.unknown()))
+    .nullable()
+    .describe("What the operation touched; refs may carry sequence or count ranges"),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  ip: z.string().nullable().describe("Only on rows where the caller is the actor"),
+  userAgent: z.string().nullable().describe("Only on rows where the caller is the actor"),
+})
+
 const docSchema = z.object({
   id: z.string(),
   hostStreamId: z.string().nullable(),
@@ -936,6 +955,7 @@ export type OperationId =
   | "listUsers"
   | "listEmojis"
   | "listMyMostUsedEmojis"
+  | "listAuditEvents"
   | "listLabels"
   | "createLabel"
   | "assignLabel"
@@ -2089,6 +2109,22 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     responseSchema: dataEnvelope(docSchema),
     canReturn404: true,
     canReturn409: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/audit",
+    operationId: "listAuditEvents",
+    summary: "List audit events",
+    description:
+      "The workspace access log, newest first, with cursor pagination. A key whose principal holds `workspace:admin` " +
+      "sees every row; any other key sees only rows where its user (or bot) is the actor or the user acted for. " +
+      "`ip` and `userAgent` are present only on rows where the caller is the actor. `from` is inclusive, `to` exclusive.",
+    tags: ["Audit"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.AUDIT_READ],
+    parameters: [workspaceIdParam],
+    requestSchema: listAuditEventsSchema,
+    requestIn: "query",
+    responseSchema: paginated(auditEventSchema),
   },
   {
     method: "get",

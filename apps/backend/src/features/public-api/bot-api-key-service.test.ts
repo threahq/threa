@@ -34,7 +34,10 @@ describe("BotApiKeyService.validateKey", () => {
       botId: "bot_matched",
       keyHash: createHash("sha256").update(value).digest("hex"),
     })
-    spyOn(BotApiKeyRepository, "findActiveByPrefix").mockResolvedValue([keyRow({}), matched])
+    spyOn(BotApiKeyRepository, "findActiveByPrefix").mockResolvedValue([
+      { ...keyRow({}), botOwnerUserId: null },
+      { ...matched, botOwnerUserId: null },
+    ])
     const touch = spyOn(BotApiKeyRepository, "touchLastUsed").mockResolvedValue(undefined)
     const pool = {} as Pool
 

@@ -2,7 +2,9 @@ import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool, PoolClient } from "pg"
 import type { Server } from "socket.io"
-import { setAuditSubjects } from "../access-log"
+import { AccessLogService, setAuditSubjects } from "../access-log"
+import { principalHasPermission } from "../../middleware/workspace-permission"
+import { decodeKeysetCursor, encodeKeysetCursor } from "../../lib/keyset-cursor"
 import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
 import { type BotChannelService } from "../api-keys"
 import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
@@ -83,6 +85,7 @@ import {
   THREA_CALLBACK_TOKEN_HEADER,
   sentViaApiKey,
   signUploadPartsSchema,
+  WORKSPACE_PERMISSION_SCOPES,
   type AuthorType,
   type JSONContent,
   type SealedTurnContext,
@@ -205,6 +208,7 @@ import {
   assignLabelByNameSchema,
   unassignLabelByNameSchema,
   labelIdParamSchema,
+  listAuditEventsSchema,
 } from "./schemas"
 
 const E2E_PLACEHOLDER_CONTENT_JSON: JSONContent = {
@@ -766,6 +770,7 @@ export interface PublicApiDeps {
   conversationService?: ConversationService
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
+  accessLogService?: AccessLogService
   pool: Pool
   io: Server
 }
@@ -807,9 +812,11 @@ export function createPublicApiHandlers({
   conversationService: providedConversationService,
   labelService,
   labelAssignmentService,
+  accessLogService: providedAccessLogService,
   pool,
   io,
 }: PublicApiDeps) {
+  const accessLogService = providedAccessLogService ?? new AccessLogService({ pool })
   const botRuntimeWriteOps =
     providedWriteOps ?? createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
   const conversationService = providedConversationService ?? new ConversationService(pool)
@@ -3692,6 +3699,52 @@ export function createPublicApiHandlers({
           kdfParams: key.kdfParams,
           createdAt: key.createdAt.toISOString(),
         },
+      })
+    },
+
+    async listAuditEvents(req: Request, res: Response) {
+      const { actorId, onBehalfOfUserId, operation, from, to, after, limit } = validateRequest(
+        listAuditEventsSchema,
+        req.query
+      )
+      const principal = apiKeyPrincipal(req)
+      const callerId = principal.kind === "user" ? principal.userId : principal.botId
+      const isAdmin = principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
+      const rows = await accessLogService.listWorkspacePage({
+        workspaceId: req.workspaceId!,
+        visibleToId: isAdmin ? undefined : callerId,
+        actorId,
+        onBehalfOfUserId,
+        operation,
+        from: from ? new Date(from) : undefined,
+        to: to ? new Date(to) : undefined,
+        cursor: decodeKeysetCursor(after),
+        limit: limit + 1,
+      })
+
+      const hasMore = rows.length > limit
+      const page = hasMore ? rows.slice(0, limit) : rows
+      const last = page[page.length - 1]
+      res.json({
+        data: page.map((row) => {
+          const ownRow = row.actorId === callerId
+          return {
+            id: row.id,
+            occurredAt: row.occurredAt.toISOString(),
+            actor: { type: row.actorType, id: row.actorId },
+            onBehalfOfUserId: row.onBehalfOfUserId,
+            authRef: row.authRef,
+            operation: row.operation,
+            accessKind: row.accessKind,
+            outcome: row.outcome,
+            subjects: row.subjects,
+            detail: row.detail,
+            ip: ownRow ? row.ip : null,
+            userAgent: ownRow ? row.userAgent : null,
+          }
+        }),
+        hasMore,
+        cursor: last ? encodeKeysetCursor({ at: last.cursorKey, id: last.id }) : null,
       })
     },
 

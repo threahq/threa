@@ -1,4 +1,5 @@
-import type { Querier } from "../../db"
+import { composeSql, type Querier } from "../../db"
+import { KEYSET_EPOCH, type KeysetCursor } from "../../lib/keyset-cursor"
 import type { AccessKind, AccessLogOperation, AccessOutcome, ActorType } from "./operations"
 import type { AuditSubjectRef } from "./subjects"
 
@@ -54,6 +55,20 @@ export interface ListBySubjectParams {
   to?: Date
   limit?: number
 }
+
+export interface ListWorkspacePageParams {
+  workspaceId: string
+  visibleToId?: string
+  actorId?: string
+  onBehalfOfUserId?: string
+  operation?: string
+  from?: Date
+  to?: Date
+  cursor?: KeysetCursor
+  limit: number
+}
+
+export type AccessLogPageRow = AccessLogRow & { cursorKey: string }
 
 export interface ReconstructDeliveredParams {
   workspaceId: string
@@ -230,6 +245,30 @@ export const AccessLogRepository = {
       values
     )
     return result.rows.map(mapRow)
+  },
+
+  async listWorkspacePage(querier: Querier, params: ListWorkspacePageParams): Promise<AccessLogPageRow[]> {
+    const cursor = params.cursor
+    const visibleToId = params.visibleToId ?? null
+    const result = await querier.query<DbRow & { cursor_key: string }>(composeSql`
+      SELECT ${{ text: COLUMNS, values: [] }},
+             to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_key
+      FROM access_log
+      WHERE workspace_id = ${params.workspaceId}
+        AND (${visibleToId}::text IS NULL OR actor_id = ${visibleToId} OR on_behalf_of_user_id = ${visibleToId})
+        AND (${params.actorId ?? null}::text IS NULL OR actor_id = ${params.actorId ?? null})
+        AND (${params.onBehalfOfUserId ?? null}::text IS NULL OR on_behalf_of_user_id = ${params.onBehalfOfUserId ?? null})
+        AND (${params.operation ?? null}::text IS NULL OR operation = ${params.operation ?? null})
+        AND (${params.from ?? null}::timestamptz IS NULL OR occurred_at >= ${params.from ?? null})
+        AND (${params.to ?? null}::timestamptz IS NULL OR occurred_at < ${params.to ?? null})
+        AND (
+          ${cursor === undefined}
+          OR (occurred_at, id) < (${cursor?.at ?? KEYSET_EPOCH}::timestamptz, ${cursor?.id ?? ""}::text)
+        )
+      ORDER BY occurred_at DESC, id DESC
+      LIMIT ${params.limit}
+    `)
+    return result.rows.map((row) => ({ ...mapRow(row), cursorKey: row.cursor_key }))
   },
 
   async reconstructDeliveredEvents(querier: Querier, params: ReconstructDeliveredParams): Promise<DeliveredEvent[]> {
