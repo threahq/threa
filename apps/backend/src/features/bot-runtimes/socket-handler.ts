@@ -8,7 +8,7 @@ import {
   PHASED_STEP_TYPES,
   STEP_FRAME_PHASES,
 } from "@threahq/types"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, withWorkspaceScope } from "@threahq/backend-common"
 import type { BotRuntimeService } from "./service"
 import type { BotInvocation, BotInvocationCancellation, BotRuntimeSessionLink, StreamActiveActor } from "./repository"
 import type { BotRuntimeWriteOps } from "./runtime-write-ops"
@@ -169,6 +169,7 @@ export function attachBotNamespace(deps: BotSocketHandlerDeps): void {
       return
     }
     const { workspaceId, botId } = auth
+    socket.use((_packet, next) => withWorkspaceScope(workspaceId, next))
 
     const ip = socketHandshakeIp(socket.handshake)
     const userAgent = socket.handshake.headers["user-agent"] ?? null

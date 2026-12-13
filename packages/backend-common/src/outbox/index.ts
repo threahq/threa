@@ -4,6 +4,7 @@ export { DebouncedOutboxHandler, type DebouncedOutboxHandlerConfig } from "./deb
 export {
   OutboxRepository,
   OUTBOX_CHANNEL,
+  withOutboxEventScope,
   type OutboxEvent,
   type OutboxEventStatus,
   type OutboxEventProcessingStatus,

@@ -14,6 +14,7 @@ import {
   type Visibility,
   type WorkspaceRoleSlug,
 } from "@threahq/types"
+import { withSystemScope } from "@threahq/backend-common"
 import { withTransaction } from "../../db"
 import { HttpError, StreamNotFoundError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
@@ -232,21 +233,23 @@ export class StreamConnectionService {
   }
 
   private async project(snapshots: StreamConnectionSnapshot[]): Promise<number> {
-    return withTransaction(this.pool, async (client) => {
-      const { localRows, changed } = await StreamConnectionRepository.applySnapshots(client, snapshots)
-      await this.publishChanges(client, changed)
-      await this.publishOtherWorkspaces(client, changed)
-      await this.syncCopies(client, changed)
-      await enqueuePulls(
-        client,
-        changed
-          .filter(
-            ({ connection }) => connection.role === "partner" && connection.state === StreamConnectionStates.ACTIVE
-          )
-          .map(({ workspaceId, connection }) => ({ workspaceId, connectionId: connection.id }))
-      )
-      return localRows
-    })
+    return withSystemScope(() =>
+      withTransaction(this.pool, async (client) => {
+        const { localRows, changed } = await StreamConnectionRepository.applySnapshots(client, snapshots)
+        await this.publishChanges(client, changed)
+        await this.publishOtherWorkspaces(client, changed)
+        await this.syncCopies(client, changed)
+        await enqueuePulls(
+          client,
+          changed
+            .filter(
+              ({ connection }) => connection.role === "partner" && connection.state === StreamConnectionStates.ACTIVE
+            )
+            .map(({ workspaceId, connection }) => ({ workspaceId, connectionId: connection.id }))
+        )
+        return localRows
+      })
+    )
   }
 
   private async syncCopies(client: PoolClient, changed: AppliedStreamConnection[]): Promise<void> {

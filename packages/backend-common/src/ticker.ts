@@ -1,3 +1,4 @@
+import { withSystemScope } from "./db/db-scope"
 import { logger } from "./logger"
 
 export interface TickerConfig {
@@ -28,7 +29,7 @@ export class Ticker {
 
       this.inFlightCount++
 
-      const promise = callback()
+      const promise = withSystemScope(callback)
         .catch((err) => {
           logger.error({ tickerName: this.config.name, err }, "Ticker callback error")
         })

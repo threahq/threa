@@ -1,5 +1,6 @@
 import { Pool } from "pg"
 import { sql, withClient } from "../db/index"
+import { withSystemScope } from "../db/db-scope"
 import { opaqueToken } from "../id"
 import { calculateBackoffMs } from "../backoff"
 import { logger } from "../logger"
@@ -146,9 +147,16 @@ export class CursorLock {
     this.gapCeilingMs = config.gapCeilingMs ?? DEFAULT_GAP_CEILING_MS
   }
 
-  async run(
+  run(
     processor: (cursor: bigint, processedIds: bigint[]) => Promise<ProcessResult>,
     getNow: () => Date = () => new Date()
+  ): Promise<boolean> {
+    return withSystemScope(() => this.runLocked(processor, getNow))
+  }
+
+  private async runLocked(
+    processor: (cursor: bigint, processedIds: bigint[]) => Promise<ProcessResult>,
+    getNow: () => Date
   ): Promise<boolean> {
     const now = getNow()
 

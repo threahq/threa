@@ -1,0 +1,360 @@
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
+import type { Pool } from "pg"
+import webpush from "web-push"
+import { randomBytes } from "node:crypto"
+import { AgentSessionStatuses, AgentStepTypes, AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
+import {
+  DisabledAnalyticsReporter,
+  MissingDbScopeError,
+  createDatabasePools,
+  streamConnectionId,
+  withSystemScope,
+  withWorkspaceScope,
+  type DatabasePools,
+} from "@threahq/backend-common"
+import { AgentSessionRepository } from "../../src/features/agents"
+import { EventService } from "../../src/features/messaging"
+import { FeatureFlagService } from "../../src/features/feature-flags"
+import { StreamConnectionService } from "../../src/features/stream-connections"
+import { ControlPlaneClient } from "../../src/lib/control-plane-client"
+import { PushService, PushSubscriptionRepository, PushTelemetry, UserSessionRepository } from "../../src/features/push"
+import { StreamRepository } from "../../src/features/streams"
+import { WorkspaceRepository } from "../../src/features/workspaces"
+import { messageId, personaId, sessionId, stepId, streamId, workspaceId } from "../../src/lib/id"
+import { addTestMember, setupIsolatedTestDatabase, testContentJson } from "./setup"
+
+describe("tenant isolation under row-level security", () => {
+  let admin: Pool
+  let cleanup: () => Promise<void>
+  let pools: DatabasePools
+  const workspaceA = workspaceId()
+  const workspaceB = workspaceId()
+  const seeded: Record<string, { ownerId: string; streamId: string; messageId: string }> = {}
+
+  async function seedWorkspace(ws: string) {
+    const owner = await withSystemScope(() => addTestMember(pools.main, ws, `owner_${ws}`))
+    await withSystemScope(() =>
+      WorkspaceRepository.insert(pools.main, { id: ws, name: ws, slug: `slug-${ws}`, createdBy: owner.id })
+    )
+    seeded[ws] = await withWorkspaceScope(ws, async () => {
+      const stream = await StreamRepository.insert(pools.main, {
+        id: streamId(),
+        workspaceId: ws,
+        type: StreamTypes.CHANNEL,
+        slug: `general-${ws.slice(-6).toLowerCase()}`,
+        visibility: Visibilities.PUBLIC,
+        createdBy: owner.id,
+      })
+      const message = await new EventService(pools.main).createMessage({
+        workspaceId: ws,
+        streamId: stream.id,
+        authorId: owner.id,
+        authorType: AuthorTypes.USER,
+        contentJson: testContentJson("hello"),
+        contentMarkdown: "hello",
+      })
+      return { ownerId: owner.id, streamId: stream.id, messageId: message.id }
+    })
+  }
+
+  function rlsPools(mainMax: number): DatabasePools {
+    return createDatabasePools(admin.options.connectionString!, {
+      mainMax,
+      realtimeMax: 1,
+      listenMax: 1,
+      enforceRls: true,
+    })
+  }
+
+  async function endPools(target: DatabasePools): Promise<void> {
+    await Promise.all([target.main, target.realtime, target.listen, target.owner].map((pool) => pool.end()))
+  }
+
+  async function workspaceTables(): Promise<string[]> {
+    const result = await admin.query<{ table: string }>(`
+      SELECT c.relname AS table
+      FROM pg_class c
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+      ORDER BY 1
+    `)
+    return result.rows.map((row) => row.table)
+  }
+
+  beforeAll(async () => {
+    const isolated = await setupIsolatedTestDatabase("tenant_isolation")
+    admin = isolated.pool
+    cleanup = isolated.cleanup
+    pools = rlsPools(4)
+    await seedWorkspace(workspaceA)
+    await seedWorkspace(workspaceB)
+  }, 60_000)
+
+  afterAll(async () => {
+    await endPools(pools)
+    await cleanup()
+  }, 30_000)
+
+  test("every table carrying workspace_id, and workspaces itself, has row-level security and the isolation policy", async () => {
+    const result = await admin.query<{ table: string; protected: boolean }>(`
+      SELECT c.relname AS table,
+        coalesce(c.relrowsecurity AND p.cmd = 'ALL' AND p.qual = p.with_check AND p.qual = format(
+          '(%s = current_setting(''app.workspace_id''::text, true))',
+          CASE WHEN c.relname = 'workspaces' THEN 'id' ELSE 'workspace_id' END
+        ), false) AS protected
+      FROM pg_class c
+      LEFT JOIN pg_policies p ON p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'workspace_isolation'
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+        AND (c.relname = 'workspaces' OR EXISTS (
+          SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
+        ))
+    `)
+    const others = await admin.query<{ policy: string }>(`
+      SELECT tablename || '.' || policyname || ' ' || cmd || ' ' || qual AS policy
+      FROM pg_policies WHERE schemaname = 'public' AND policyname <> 'workspace_isolation'
+    `)
+    const unprotected = result.rows.filter((row) => !row.protected).map((row) => row.table)
+
+    expect({ tables: result.rows.length > 100, unprotected, others: others.rows.map((row) => row.policy) }).toEqual({
+      tables: true,
+      unprotected: [],
+      others: ["personas.global_personas SELECT (workspace_id IS NULL)"],
+    })
+  })
+
+  test("the app role cannot bypass or own its way out of the policies; the system role bypasses them", async () => {
+    const roles = await admin.query<{ role: string; superuser: boolean; bypass: boolean; owned: number }>(`
+      SELECT r.rolname AS role, r.rolsuper AS superuser, r.rolbypassrls AS bypass,
+        (SELECT count(*)::int FROM pg_class c WHERE c.relowner = r.oid AND c.relnamespace = 'public'::regnamespace) AS owned
+      FROM pg_roles r WHERE r.rolname IN ('threa_app', 'threa_system') ORDER BY 1
+    `)
+    const disable = await withWorkspaceScope(workspaceA, () =>
+      pools.main.query("ALTER TABLE messages DISABLE ROW LEVEL SECURITY").then(
+        () => "altered",
+        (error: { code?: string }) => error.code
+      )
+    )
+
+    expect({ roles: roles.rows, disable }).toEqual({
+      roles: [
+        { role: "threa_app", superuser: false, bypass: false, owned: 0 },
+        { role: "threa_system", superuser: false, bypass: true, owned: 0 },
+      ],
+      disable: "42501",
+    })
+  })
+
+  test("a workspace-scoped connection sees none of another workspace's rows in any table, even when it asks for them", async () => {
+    const leaks: Record<string, number> = {}
+    const seededB: Record<string, number> = {}
+    for (const table of await workspaceTables()) {
+      const visible = await withWorkspaceScope(workspaceA, () =>
+        pools.main.query<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}" WHERE workspace_id <> $1`, [
+          workspaceA,
+        ])
+      )
+      if (visible.rows[0].n > 0) leaks[table] = visible.rows[0].n
+      const owned = await admin.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM "${table}" WHERE workspace_id = $1`,
+        [workspaceB]
+      )
+      if (owned.rows[0].n > 0) seededB[table] = owned.rows[0].n
+    }
+
+    expect({
+      leaks,
+      seededB: Object.keys(seededB).filter((table) =>
+        ["messages", "streams", "users", "stream_events"].includes(table)
+      ),
+    }).toEqual({ leaks: {}, seededB: ["messages", "stream_events", "streams", "users"] })
+  })
+
+  test("writes aimed at another workspace touch nothing or are refused", async () => {
+    const outcome = await withWorkspaceScope(workspaceA, async () => {
+      const update = await pools.main.query("UPDATE messages SET content_markdown = 'pwned' WHERE workspace_id = $1", [
+        workspaceB,
+      ])
+      const remove = await pools.main.query("DELETE FROM streams WHERE workspace_id = $1", [workspaceB])
+      const move = await pools.main
+        .query("UPDATE streams SET workspace_id = $1 WHERE workspace_id = $2", [workspaceB, workspaceA])
+        .then(
+          () => "moved",
+          (error: { code?: string }) => error.code
+        )
+      const workspaceRow = await pools.main.query("SELECT id FROM workspaces")
+      const removedGlobalPersonas = await pools.main.query("DELETE FROM personas WHERE workspace_id IS NULL")
+      const globalPersonas = await pools.main.query("SELECT id FROM personas WHERE workspace_id IS NULL")
+      return {
+        updated: update.rowCount,
+        deleted: remove.rowCount,
+        move,
+        workspaces: workspaceRow.rows.map((row) => row.id),
+        globalPersonas: { deleted: removedGlobalPersonas.rowCount, readable: globalPersonas.rows.length > 0 },
+      }
+    })
+
+    expect(outcome).toEqual({
+      updated: 0,
+      deleted: 0,
+      move: "42501",
+      workspaces: [workspaceA],
+      globalPersonas: { deleted: 0, readable: true },
+    })
+  })
+
+  test("one physical connection reused across scopes carries only the current one, and a checkout with no scope is refused or, when reported, sees nothing", async () => {
+    const single = rlsPools(1)
+    const reporting = createDatabasePools(admin.options.connectionString!, {
+      mainMax: 1,
+      realtimeMax: 1,
+      listenMax: 1,
+      enforceRls: true,
+      onMissingScope: () => {},
+    })
+    const workspacesIn = (pool: Pool) => async () =>
+      (await pool.query<{ workspace_id: string }>("SELECT DISTINCT workspace_id FROM streams ORDER BY 1")).rows.map(
+        (row) => row.workspace_id
+      )
+    const streams = workspacesIn(single.main)
+    const a = await withWorkspaceScope(workspaceA, streams)
+    const b = await withWorkspaceScope(workspaceB, streams)
+    const system = await withSystemScope(streams)
+    const afterSystem = await withWorkspaceScope(workspaceA, streams)
+    const unscoped = await streams().then(
+      () => "allowed",
+      (error) => (error instanceof MissingDbScopeError ? "refused" : String(error))
+    )
+    await withSystemScope(workspacesIn(reporting.main))
+    const reported = await workspacesIn(reporting.main)()
+    await Promise.all([endPools(single), endPools(reporting)])
+
+    expect({ a, b, system, afterSystem, unscoped, reported }).toEqual({
+      a: [workspaceA],
+      b: [workspaceB],
+      system: [workspaceA, workspaceB].sort(),
+      afterSystem: [workspaceA],
+      unscoped: "refused",
+      reported: [],
+    })
+  })
+
+  test("a browser active in another workspace keeps its push subscription in this one alive", async () => {
+    const send = spyOn(webpush, "sendNotification").mockResolvedValue({} as never)
+    const deviceKey = `device_${workspaceA}`
+    const service = new PushService({
+      pool: pools.main,
+      telemetry: new PushTelemetry({ reporter: new DisabledAnalyticsReporter() }),
+      vapidConfig: {
+        publicKey: "BM1RQ2UEVpAlbEgYOQ3bDrGAOrJGBmmh4_4UkmtGRzhi-5WPFmPuJbA6zv4kCp0iycvTaH6eveCXedCE0xSnZbk",
+        privateKey: "eHUfakWGHrS4ft0HiSGyhTOBCQJ9VAKWl4XK53qsjMg",
+        subject: "mailto:test@threa.app",
+      },
+      lookups: {} as ConstructorParameters<typeof PushService>[0]["lookups"],
+    })
+    const subscription = await withWorkspaceScope(workspaceA, () =>
+      PushSubscriptionRepository.insert(pools.main, {
+        workspaceId: workspaceA,
+        userId: seeded[workspaceA].ownerId,
+        endpoint: "https://push.example.com/sub/tenant-isolation",
+        p256dh: webpush.generateVAPIDKeys().publicKey,
+        auth: randomBytes(16).toString("base64url"),
+        deviceKey,
+      })
+    )
+    await admin.query("UPDATE push_subscriptions SET updated_at = now() - interval '60 days' WHERE id = $1", [
+      subscription.id,
+    ])
+    await withWorkspaceScope(workspaceB, () =>
+      UserSessionRepository.upsert(pools.main, {
+        workspaceId: workspaceB,
+        userId: seeded[workspaceB].ownerId,
+        deviceKey,
+      })
+    )
+
+    await withWorkspaceScope(workspaceA, () =>
+      service.deliverSessionExpired({
+        workspaceId: workspaceA,
+        subscriptionId: subscription.id,
+        generation: subscription.generation,
+      })
+    )
+    const kept = await admin.query("SELECT 1 FROM push_subscriptions WHERE id = $1", [subscription.id])
+    const sent = send.mock.calls.filter(([target]) => target.endpoint === subscription.endpoint).length
+    send.mockRestore()
+
+    expect({ sent, kept: kept.rowCount }).toEqual({ sent: 0, kept: 1 })
+  })
+
+  test("appending a step under an id another workspace already holds is refused instead of retrying forever", async () => {
+    const takenId = stepId()
+    const sessions: Record<string, string> = {}
+    for (const ws of [workspaceA, workspaceB]) {
+      sessions[ws] = sessionId()
+      await withWorkspaceScope(ws, () =>
+        AgentSessionRepository.insert(pools.main, {
+          id: sessions[ws],
+          workspaceId: ws,
+          streamId: seeded[ws].streamId,
+          personaId: personaId(),
+          triggerMessageId: messageId(),
+          status: AgentSessionStatuses.RUNNING,
+        })
+      )
+    }
+    const append = (ws: string) =>
+      withWorkspaceScope(ws, () =>
+        AgentSessionRepository.appendStep(pools.main, ws, {
+          id: takenId,
+          sessionId: sessions[ws],
+          stepType: AgentStepTypes.THINKING,
+          startedAt: new Date(),
+        })
+      )
+    await append(workspaceB)
+
+    const outcome = await append(workspaceA).then(
+      () => "appended",
+      (error: Error) => error.message
+    )
+
+    expect(outcome).toBe(`agent_session_steps could not append step id ${takenId}`)
+  })
+
+  test("accepting a shared channel from inside one workspace writes the connection on both sides in the region", async () => {
+    const service = new StreamConnectionService({
+      pool: pools.main,
+      controlPlaneClient: new ControlPlaneClient("http://127.0.0.1:9", "unused"),
+      featureFlagService: new FeatureFlagService(pools.main),
+    })
+    const connectionId = streamConnectionId()
+
+    await withWorkspaceScope(workspaceB, () =>
+      service.applySnapshot({
+        id: connectionId,
+        revision: 2,
+        state: "active",
+        hostWorkspaceId: workspaceA,
+        hostWorkspaceName: "Acme",
+        hostRegion: "eu",
+        hostStreamId: seeded[workspaceA].streamId,
+        invitedBy: seeded[workspaceA].ownerId,
+        partnerWorkspaceId: workspaceB,
+        partnerWorkspaceName: "Globex",
+        partnerRegion: "eu",
+        partnerVisibility: "private",
+        acceptedBy: seeded[workspaceB].ownerId,
+        peerWorkspaceIds: [],
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        hostWorkspaceIconKey: null,
+        partnerWorkspaceIconKey: null,
+      })
+    )
+    const sides = await admin.query<{ workspace_id: string }>(
+      "SELECT workspace_id FROM stream_connections WHERE id = $1 ORDER BY 1",
+      [connectionId]
+    )
+
+    expect(sides.rows.map((row) => row.workspace_id)).toEqual([workspaceA, workspaceB].sort())
+  })
+})

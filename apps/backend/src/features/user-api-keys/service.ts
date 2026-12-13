@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto"
 import type { Pool } from "pg"
 import { hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
-import { withTransaction, sql } from "../../db"
+import { withSystemScope, withTransaction, withWorkspaceScope, sql } from "../../db"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
@@ -150,15 +150,17 @@ export class UserApiKeyService {
   async validateKey(value: string): Promise<ValidatedUserApiKey | null> {
     if (!value.startsWith(KEY_PREFIX)) return null
 
-    const candidates = await UserApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, KEY_PREFIX))
+    const candidates = await withSystemScope(() =>
+      UserApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, KEY_PREFIX))
+    )
     if (candidates.length === 0) return null
 
     const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
-    UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
-      logger.warn({ err, keyId: match.id }, "API key last-used update failed")
-    )
+    withWorkspaceScope(match.workspaceId, () =>
+      UserApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
+    ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
 
     return {
       id: match.id,

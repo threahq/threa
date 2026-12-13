@@ -1,4 +1,5 @@
 import { sql, type Querier } from "../db/index"
+import { withWorkspaceScope, workspaceIdOf } from "../db/db-scope"
 import { bigIntReplacer } from "../serialization"
 
 export interface OutboxEvent<T extends string = string> {
@@ -205,4 +206,9 @@ export const OutboxRepository = {
 
     return result.rowCount ?? 0
   },
+}
+
+export function withOutboxEventScope<T>(event: object, fn: () => T): T {
+  const workspaceId = workspaceIdOf("payload" in event ? event.payload : null)
+  return workspaceId ? withWorkspaceScope(workspaceId, fn) : fn()
 }

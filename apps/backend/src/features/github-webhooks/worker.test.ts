@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import { createGithubWebhookWorker } from "./worker"
-import type { Job } from "@threahq/backend-common"
+import { SYSTEM_JOB_WORKSPACE_ID, type Job } from "@threahq/backend-common"
 import type { GithubWebhookProcessJobData } from "../../lib/queue/job-queue"
 import { LinkPreviewService, LinkPreviewRepository, githubPreview, type LinkPreview } from "../link-previews"
 import { MessageRepository } from "../messaging"
@@ -77,7 +77,7 @@ function prJob(overrides: Partial<GithubWebhookProcessJobData> = {}): Job<Github
     id: "q_1",
     name: "github_webhook.process",
     data: {
-      workspaceId: "system",
+      workspaceId: SYSTEM_JOB_WORKSPACE_ID,
       deliveryGuid: "guid-1",
       eventType: "pull_request",
       action: "synchronize",

@@ -4,6 +4,7 @@ import { sql } from "squid/pg"
 import { ulid } from "ulid"
 import { logger } from "../logger"
 import { holdingConnection } from "./connection-hold"
+import { WorkspacePool, type WorkspacePoolOptions } from "./workspace-pool"
 
 export { sql }
 
@@ -21,12 +22,16 @@ const DEFAULT_POOL_CONFIG: Partial<PoolConfig> = {
 }
 
 export function createDatabasePool(connectionString: string, config?: Partial<PoolConfig>): Pool {
-  const pool = new Pool({
-    connectionString,
-    ...DEFAULT_POOL_CONFIG,
-    ...config,
-  })
+  return logPoolErrors(
+    new Pool({
+      connectionString,
+      ...DEFAULT_POOL_CONFIG,
+      ...config,
+    })
+  )
+}
 
+function logPoolErrors<P extends Pool>(pool: P): P {
   pool.on("error", (err: Error & { code?: string }) => {
     if (err.code === "57P05") {
       logger.info(
@@ -41,14 +46,14 @@ export function createDatabasePool(connectionString: string, config?: Partial<Po
 
     logger.error({ err, code: err.code }, "Unexpected database pool error")
   })
-
   return pool
 }
 
 export interface DatabasePools {
   main: Pool
-  listen: Pool
   realtime: Pool
+  listen: Pool
+  owner: Pool
 }
 
 export interface DatabasePoolSizes {
@@ -57,22 +62,32 @@ export interface DatabasePoolSizes {
   realtimeMax: number
 }
 
+interface DatabasePoolOptions extends DatabasePoolSizes {
+  enforceRls: boolean
+  onMissingScope?: WorkspacePoolOptions["onMissingScope"]
+}
+
+const DB_ROLES = { workspace: "threa_app", system: "threa_system" }
+
 export function createDatabasePools(
   connectionString: string,
-  { mainMax, listenMax, realtimeMax }: DatabasePoolSizes
+  { mainMax, listenMax, realtimeMax, enforceRls, onMissingScope }: DatabasePoolOptions
 ): DatabasePools {
-  const main = createDatabasePool(connectionString, { max: mainMax })
+  const scopedPool = (max: number) =>
+    enforceRls
+      ? logPoolErrors(
+          new WorkspacePool({ connectionString, ...DEFAULT_POOL_CONFIG, max }, { roles: DB_ROLES, onMissingScope })
+        )
+      : createDatabasePool(connectionString, { max })
 
-  const listen = createDatabasePool(connectionString, {
-    max: listenMax,
-    idleTimeoutMillis: 60000,
-  })
+  const main = scopedPool(mainMax)
+  const listen = createDatabasePool(connectionString, { max: listenMax, idleTimeoutMillis: 60000 })
+  const realtime = scopedPool(realtimeMax)
+  const owner = createDatabasePool(connectionString, { max: 1, idleTimeoutMillis: 10000 })
 
-  const realtime = createDatabasePool(connectionString, { max: realtimeMax })
+  logger.info({ mainMax, listenMax, realtimeMax, enforceRls }, "Database pools created")
 
-  logger.info({ mainMax, listenMax, realtimeMax }, "Database pools created")
-
-  return { main, listen, realtime }
+  return { main, listen, realtime, owner }
 }
 
 function isRecoverableConnectionError(err: unknown): boolean {

@@ -8,7 +8,6 @@ export const rowCallInLoopAllowlist = {
   "apps/backend/src/features/bot-runtimes/session-archive.ts": 1,
   "apps/backend/src/features/conversations/service.ts": 8,
   "apps/backend/src/features/docs/service.ts": 1,
-  "apps/backend/src/features/enclave-runtimes/dispatch/enclave-dispatch-handler.ts": 2,
   "apps/backend/src/features/invitations/service.ts": 1,
   "apps/backend/src/features/labels/assignment-service.ts": 1,
   "apps/backend/src/features/streams/service.ts": 2,

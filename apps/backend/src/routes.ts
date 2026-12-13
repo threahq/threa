@@ -1,6 +1,6 @@
 import express, { type Express, type RequestHandler } from "express"
 import type { Server } from "socket.io"
-import { createAuthMiddleware } from "@threahq/backend-common"
+import { createAuthMiddleware, withSystemScope, withWorkspaceScope } from "@threahq/backend-common"
 import { createWorkspaceUserMiddleware } from "./middleware/workspace"
 import {
   createUploadMiddleware,
@@ -362,6 +362,10 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     posthog,
   } = deps
 
+  app.param("workspaceId", (_req, _res, next, workspaceId: string) => withWorkspaceScope(workspaceId, next))
+  const systemScope: RequestHandler = (_req, _res, next) => withSystemScope(next)
+  app.use("/internal", systemScope)
+
   const audit = createAuditMiddleware(accessLogService)
   const auth = createAuthMiddleware({ authService, sessionCookies })
   const workspaceUser = createWorkspaceUserMiddleware({ pool, workspaceService, controlPlaneClient })
@@ -496,9 +500,9 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     allowedFrontendOrigins: corsAllowedOrigins,
   })
 
-  app.get("/readyz", opsAccess, debug.readiness)
-  app.get("/debug/pool", opsAccess, debug.poolState)
-  app.get("/metrics", opsAccess, debug.metrics)
+  app.get("/readyz", systemScope, opsAccess, debug.readiness)
+  app.get("/debug/pool", systemScope, opsAccess, debug.poolState)
+  app.get("/metrics", systemScope, opsAccess, debug.metrics)
 
   const enclave = createEnclaveRuntimesHandlers({
     enclaveRuntimesService,
@@ -669,8 +673,8 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
     const devAudit = audit.none("dev-only stub auth route")
     app.get("/test-auth-login", authStub.getLoginPage)
-    app.post("/test-auth-login", authStub.handleLogin)
-    app.post("/api/dev/login", devAudit, authStub.handleDevLogin)
+    app.post("/test-auth-login", systemScope, authStub.handleLogin)
+    app.post("/api/dev/login", systemScope, devAudit, authStub.handleDevLogin)
     app.post("/api/dev/workspaces/:workspaceId/join", auth, devAudit, authStub.handleWorkspaceJoin)
     app.post(
       "/api/dev/workspaces/:workspaceId/streams/:streamId/join",
@@ -683,8 +687,8 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
   app.get("/api/auth/me", auth, audit("auth.me", "read"), authHandlers.me)
 
-  app.get("/api/workspaces", auth, audit("workspace.list", "read"), workspace.list)
-  app.post("/api/workspaces", auth, audit("workspace.create", "write"), workspace.create)
+  app.get("/api/workspaces", systemScope, auth, audit("workspace.list", "read"), workspace.list)
+  app.post("/api/workspaces", systemScope, auth, audit("workspace.create", "write"), workspace.create)
   app.get("/api/workspaces/:workspaceId", ...authed, audit("workspace.get", "read"), workspace.get)
   app.patch(
     "/api/workspaces/:workspaceId",
@@ -1966,7 +1970,13 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     push.recordReceipt,
     pushReceiptErrors
   )
-  app.post("/api/push/cleanup-endpoint", auth, audit("push.cleanup_endpoint", "write"), push.cleanupEndpoint)
+  app.post(
+    "/api/push/cleanup-endpoint",
+    systemScope,
+    auth,
+    audit("push.cleanup_endpoint", "write"),
+    push.cleanupEndpoint
+  )
 
   app.get(
     "/api/workspaces/:workspaceId/agent-sessions/:sessionId",
@@ -2088,12 +2098,14 @@ export function registerRoutes(app: Express, deps: Dependencies) {
 
   app.get(
     "/api/integrations/github/callback",
+    systemScope,
     auth,
     audit("integrations.github_callback", "read"),
     workspaceIntegration.githubCallback
   )
   app.get(
     "/api/integrations/linear/callback",
+    systemScope,
     auth,
     audit("integrations.linear_callback", "read"),
     workspaceIntegration.linearCallback

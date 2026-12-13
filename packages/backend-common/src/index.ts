@@ -40,6 +40,8 @@ export type { WorkosConfig } from "./auth/types"
 
 export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
 export type { Querier, DatabasePools, DatabasePoolSizes, TransactionOptions } from "./db/index"
+export { withWorkspaceScope, withSystemScope, workspaceIdOf } from "./db/db-scope"
+export { MissingDbScopeError } from "./db/workspace-pool"
 export { composeSql } from "./db/compose"
 export { advisoryLockKey, advisoryXactLock, advisoryXactLockKeys, type AdvisoryLockKey } from "./db/advisory-lock"
 export { assertNoHeldConnection, HeldConnectionError } from "./db/connection-hold"
@@ -220,6 +222,7 @@ export {
   compact,
   hasUnfilledGaps,
   OUTBOX_CHANNEL,
+  withOutboxEventScope,
 } from "./outbox/index"
 export type {
   OutboxHandler,
@@ -241,6 +244,7 @@ export {
   QueueManager,
   QueueTiers,
   QueueFairness,
+  SYSTEM_JOB_WORKSPACE_ID,
   ScheduleManager,
   CleanupWorker,
   QueueRetentionWorker,

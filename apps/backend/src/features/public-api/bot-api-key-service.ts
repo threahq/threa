@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto"
 import type { Pool } from "pg"
-import { withTransaction, sql } from "../../db"
+import { withSystemScope, withTransaction, withWorkspaceScope, sql } from "../../db"
 import { BotApiKeyRepository, type BotApiKeyRow } from "./bot-api-key-repository"
 import { botApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
@@ -158,15 +158,17 @@ export class BotApiKeyService {
   async validateKey(value: string): Promise<ValidatedBotApiKey | null> {
     if (!value.startsWith(BOT_KEY_PREFIX)) return null
 
-    const candidates = await BotApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, BOT_KEY_PREFIX))
+    const candidates = await withSystemScope(() =>
+      BotApiKeyRepository.findActiveByPrefix(this.pool, splitKeyPrefix(value, BOT_KEY_PREFIX))
+    )
     if (candidates.length === 0) return null
 
     const match = candidates.find((k) => verifyApiKey(value, k))
     if (!match) return null
 
-    BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id).catch((err) =>
-      logger.warn({ err, keyId: match.id }, "API key last-used update failed")
-    )
+    withWorkspaceScope(match.workspaceId, () =>
+      BotApiKeyRepository.touchLastUsed(this.pool, match.workspaceId, match.id)
+    ).catch((err) => logger.warn({ err, keyId: match.id }, "API key last-used update failed"))
 
     return {
       id: match.id,

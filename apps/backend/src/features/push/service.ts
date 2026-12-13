@@ -63,7 +63,12 @@ import type {
   CallInvitationCreatedOutboxPayload,
   CallInvitationSettledOutboxPayload,
 } from "../../lib/outbox"
-import { QueueRepository, type InsertQueueMessageParams, type QueueClaim } from "@threahq/backend-common"
+import {
+  QueueRepository,
+  withSystemScope,
+  type InsertQueueMessageParams,
+  type QueueClaim,
+} from "@threahq/backend-common"
 import { JobQueues, type PushDeliverJobData, type PushSessionExpiredJobData } from "../../lib/queue"
 import type { ActivityPushInvalidReason, ActivityPushResolution } from "../activity"
 import type { FiredReminderSource } from "../saved-messages"
@@ -555,11 +560,7 @@ export class PushService {
     const subscription = await PushSubscriptionRepository.findById(this.pool, workspaceId, subscriptionId)
     if (!subscription || subscription.generation !== generation) return
 
-    const recentDeviceKeys = await UserSessionRepository.getRecentDeviceKeys(
-      this.pool,
-      [subscription.deviceKey],
-      SESSION_EXPIRY_WINDOW_MS
-    )
+    const recentDeviceKeys = await this.recentDeviceKeys([subscription.deviceKey])
     if (isSessionLive(subscription, recentDeviceKeys)) return
 
     const pushPayload = JSON.stringify({ data: { action: "session_expired" as const, workspaceId } })
@@ -575,12 +576,14 @@ export class PushService {
     })
 
     try {
-      await PushSubscriptionRepository.deleteStaleAtGeneration(this.pool, {
-        workspaceId,
-        id: subscriptionId,
-        generation,
-        staleForMs: SESSION_EXPIRY_WINDOW_MS,
-      })
+      await withSystemScope(() =>
+        PushSubscriptionRepository.deleteStaleAtGeneration(this.pool, {
+          workspaceId,
+          id: subscriptionId,
+          generation,
+          staleForMs: SESSION_EXPIRY_WINDOW_MS,
+        })
+      )
     } catch (err) {
       logger.warn({ errorCode: safeErrorCode(err) }, "Failed to clean up push subscription for expired session")
     }
@@ -1128,17 +1131,22 @@ export class PushService {
     this.telemetry.recordSuppressed(kind, reason)
   }
 
+  private recentDeviceKeys(deviceKeys: string[]): Promise<Set<string>> {
+    return withSystemScope(() =>
+      UserSessionRepository.getRecentDeviceKeys(this.pool, [...new Set(deviceKeys)], SESSION_EXPIRY_WINDOW_MS)
+    )
+  }
+
   private async getTargetSubscriptions(
     workspaceId: string,
     userId: string
   ): Promise<{ active: PushSubscription[]; expired: PushSubscription[] }> {
-    const { allSubs, activeSessions, recentDeviceKeys } = await withClient(this.pool, async (client) => {
+    const { allSubs, activeSessions } = await withClient(this.pool, async (client) => {
       const subs = await PushSubscriptionRepository.findByUserId(client, workspaceId, userId)
       if (subs.length === 0)
         return {
           allSubs: subs,
           activeSessions: [] as Awaited<ReturnType<typeof UserSessionRepository.getActiveSessions>>,
-          recentDeviceKeys: new Set<string>(),
         }
       const sessions = await UserSessionRepository.getActiveSessions(
         client,
@@ -1146,15 +1154,10 @@ export class PushService {
         userId,
         ACTIVE_SESSION_WINDOW_MS
       )
-      const subDeviceKeys = [...new Set(subs.map((s) => s.deviceKey))]
-      const deviceKeys = await UserSessionRepository.getRecentDeviceKeys(
-        client,
-        subDeviceKeys,
-        SESSION_EXPIRY_WINDOW_MS
-      )
-      return { allSubs: subs, activeSessions: sessions, recentDeviceKeys: deviceKeys }
+      return { allSubs: subs, activeSessions: sessions }
     })
     if (allSubs.length === 0) return { active: [], expired: [] }
+    const recentDeviceKeys = await this.recentDeviceKeys(allSubs.map((sub) => sub.deviceKey))
 
     const activeSubs: PushSubscription[] = []
     const expiredSubs: PushSubscription[] = []

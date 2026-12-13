@@ -1,4 +1,5 @@
 import type { Request, Response } from "express"
+import { SYSTEM_JOB_WORKSPACE_ID } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 import { githubWebhookEventSchema } from "./config"
@@ -6,8 +7,6 @@ import { githubWebhookEventSchema } from "./config"
 interface GithubWebhookHandlerDeps {
   jobQueue: ThreaQueueManager
 }
-
-const SYSTEM_WORKSPACE_ID = "system"
 
 export function createGithubWebhookHandlers(deps: GithubWebhookHandlerDeps) {
   return {
@@ -19,7 +18,7 @@ export function createGithubWebhookHandlers(deps: GithubWebhookHandlerDeps) {
 
       await deps.jobQueue.send(
         JobQueues.GITHUB_WEBHOOK_PROCESS,
-        { workspaceId: SYSTEM_WORKSPACE_ID, ...parsed.data },
+        { workspaceId: SYSTEM_JOB_WORKSPACE_ID, ...parsed.data },
         { messageId: `ghwh_${parsed.data.deliveryGuid}` }
       )
 
