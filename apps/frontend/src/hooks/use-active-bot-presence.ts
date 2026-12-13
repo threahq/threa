@@ -55,7 +55,7 @@ export function defaultModelForPickedBot(
   return preferences.defaultAgentModel ?? undefined
 }
 
-function sessionConnected(presence: BotRuntimePresenceSummary): boolean {
+export function sessionConnected(presence: BotRuntimePresenceSummary): boolean {
   return presence.status === BotRuntimeStatuses.AVAILABLE || presence.status === BotRuntimeStatuses.BUSY
 }
 
@@ -86,7 +86,7 @@ export function useDefaultAgentBot(workspaceId: string): AgentBot | null {
   }, [bots, defaultAgentBotId, lastAgentBotId, userId, startable])
 }
 
-const selectBotRuntimePresence = (cached: CacheReadableStreamBootstrap) => cached.botRuntimePresence
+export const selectBotRuntimePresence = (cached: CacheReadableStreamBootstrap) => cached.botRuntimePresence
 
 export function useActiveBotPresence(
   workspaceId: string | undefined,

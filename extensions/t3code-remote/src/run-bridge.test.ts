@@ -21,6 +21,7 @@ function setup(
     projectId?: string
     t3?: ReturnType<typeof fakeT3>
     traceMode?: TraceMode
+    onModelNoted?: () => void
   } = {}
 ) {
   const t3 = options.t3 ?? fakeT3()
@@ -34,6 +35,7 @@ function setup(
     traceMode: options.traceMode ?? "commands",
     sealedFullTrace: options.sealedFullTrace ?? false,
     ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
+    ...(options.onModelNoted ? { onModelNoted: options.onModelNoted } : {}),
     threadStore: { load: () => options.state ?? { threads: {}, model: MODEL }, save: (state) => saved.push(state) },
     sleep: () => idle(),
     log: (message) => logs.push(message),
@@ -348,7 +350,12 @@ describe("T3TurnRunner", () => {
   })
 
   test("launches into the configured project on its default model, which later launches keep", async () => {
-    const { t3, session, saved, runner } = setup({ projectId: "project_1", state: { threads: {} } })
+    let noted = 0
+    const { t3, session, saved, runner } = setup({
+      projectId: "project_1",
+      state: { threads: {} },
+      onModelNoted: () => (noted += 1),
+    })
     t3.script("run_1", [{ status: "completed", items: [item(1, "assistant_message", { text: "Hi" })] }])
 
     await runner.deliverTurn(turn())
@@ -363,6 +370,7 @@ describe("T3TurnRunner", () => {
       },
     ])
     expect(saved.at(-1)).toEqual({ threads: { stream_root: "thread_1" }, model: MODEL, owed: { thread_1: ["run_1"] } })
+    expect(noted).toBe(1)
   })
 
   test.each([

@@ -177,6 +177,9 @@ picked model offers it, and saved in `session.json`. The session's first thread 
 model, and it becomes the last-used model. A pick T3 no longer offers is reported to the scratchpad as a failed start,
 and nothing is started.
 
+With the model list, the presence names the commands a new session takes as its first delivery: `/model`, plus
+`/thinking` with the thinking levels of the last-used model when it offers any.
+
 The starter presence also carries the E2E key a started session will hold, so the owner's browser can share an
 encrypted scratchpad's key with it when picking the agent, before the session exists. The waker and its sessions read
 one config, so it loads the same key, minting it if none exists yet. It publishes one only under key scope `host` or

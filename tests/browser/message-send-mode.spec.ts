@@ -78,7 +78,7 @@ test.describe("Message Send Mode", () => {
       await expect(editor).toContainText(line1)
       await expect(editor).toContainText(line2)
 
-      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await expect(page.locator("[data-slot='empty']")).toBeVisible()
     })
   })
 
@@ -116,7 +116,7 @@ test.describe("Message Send Mode", () => {
       await expect(editor).toContainText(line1)
       await expect(editor).toContainText(line2)
 
-      await expect(page.getByText("Start a conversation")).toBeVisible()
+      await expect(page.locator("[data-slot='empty']")).toBeVisible()
     })
   })
 

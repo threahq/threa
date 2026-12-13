@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { ToolPrivacyCategory, ToolPrivacyPolicy } from "@threahq/types"
 import { streamKeys } from "@/hooks"
@@ -50,6 +50,10 @@ beforeEach(() => {
   vi.spyOn(emojiHooks, "useWorkspaceEmoji").mockReturnValue({
     toEmoji: (shortcode: string) => shortcode,
   } as unknown as ReturnType<typeof emojiHooks.useWorkspaceEmoji>)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 const ROSTER = [
@@ -126,6 +130,7 @@ function seedAndRender(opts: {
       companionMode="on"
       agentBotId={null}
       e2e={opts.e2e ?? false}
+      sessionCommands={{}}
     />,
     { wrapper: Wrapper }
   )

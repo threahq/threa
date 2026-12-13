@@ -32,6 +32,7 @@ import {
 } from "./agent-settings-panel"
 import { resolveCompanionSelection, type CompanionPersona } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
+import type { SessionCommandPickers } from "./use-session-command-pickers"
 
 interface LiveAgentControl {
   handlePick: (pick: AgentPick) => Promise<void>
@@ -107,9 +108,17 @@ interface LiveAgentSettingsProps {
   companionMode: CompanionMode
   agentBotId: string | null
   e2e: boolean
+  sessionCommands: SessionCommandPickers
 }
 
-export function LiveAgentSettings({ workspaceId, streamId, companionMode, agentBotId, e2e }: LiveAgentSettingsProps) {
+export function LiveAgentSettings({
+  workspaceId,
+  streamId,
+  companionMode,
+  agentBotId,
+  e2e,
+  sessionCommands,
+}: LiveAgentSettingsProps) {
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
@@ -138,6 +147,7 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, agentB
       agent={agent}
       onPick={handlePick}
       busy={busy}
+      sessionCommands={sessionCommands}
       contextSummary={
         <AgentContextSummary
           workspaceId={workspaceId}

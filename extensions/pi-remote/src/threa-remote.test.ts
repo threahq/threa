@@ -385,6 +385,7 @@ describe("Pi reload session control", () => {
     const followUps: Array<{ text: string; options: unknown }> = []
     const pi = {
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
         commands.set(name, options),
       on: () => {},
@@ -1162,6 +1163,96 @@ describe("claim drain serialization", () => {
     }
   })
 
+  test("a fresh session runs /model and /thinking as its first deliveries before its first turn", async () => {
+    __testing.setConfigForTesting({
+      baseUrl: "https://app.threa.io",
+      workspaceId: "ws_123",
+      apiKey: "threa_bk_test",
+      linkedSessions: { runtime: { enabled: true, instanceId: "pi-instance", runtimeSessionId: "runtime" } },
+    })
+    const queue = [
+      { id: "binv_model", promptMarkdown: "/model provider/model-a", requiredCapability: "session-control" },
+      { id: "binv_thinking", promptMarkdown: "/thinking high", requiredCapability: "session-control" },
+      { id: "binv_first", promptMarkdown: "hello", requiredCapability: "active-scratchpad" },
+    ]
+    const json = (data: unknown) =>
+      new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } })
+    const published: Array<{ currentModel?: string; currentThinkingLevel?: string }> = []
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
+      const url = String(input)
+      if (url.endsWith("/bot-runtime/presence")) {
+        const { currentModel, currentThinkingLevel } = JSON.parse(String(init?.body)).capabilities
+        published.push({ currentModel, currentThinkingLevel })
+      }
+      if (url.endsWith("/bot-invocations/claim")) {
+        const next = queue.shift()
+        return json({
+          data: next
+            ? {
+                ...next,
+                activeStreamId: "stream_1",
+                sourceMessageId: `msg_${next.id}`,
+                claimToken: "claim",
+                claimExpiresAt: null,
+              }
+            : null,
+        })
+      }
+      if (url.includes("/streams/stream_1/messages?")) return json({ data: [] })
+      return json({ data: {} })
+    }) as typeof fetch)
+    const modelA = { provider: "provider", id: "model-a", name: "Model A", input: ["text"] }
+    const events: string[] = []
+    let thinking = "off"
+    __testing.setThinkingLevelReaderForTesting(() => thinking)
+    const session: { model?: typeof modelA } = {}
+    const ctx = {
+      sessionManager: { getSessionId: () => "runtime", getBranch: () => [] },
+      isIdle: () => true,
+      cwd: "/tmp",
+      get model() {
+        return session.model
+      },
+      modelRegistry: { getAvailable: () => [modelA] },
+      ui: { notify: () => {}, setStatus: () => {}, theme: { fg: (_tone: string, text: string) => text } },
+    } as never
+    const pi = {
+      setModel: async (model: typeof modelA) => {
+        session.model = model
+        events.push(`model ${model.provider}/${model.id}`)
+        return true
+      },
+      getThinkingLevel: () => thinking,
+      setThinkingLevel: (level: string) => {
+        thinking = level
+        events.push(`thinking ${level}`)
+      },
+      sendUserMessage: (text: string) => events.push(`turn ${text.endsWith("hello")}`),
+    } as never
+
+    try {
+      await __testing.claimIfIdle(pi, ctx)
+      expect(events).toEqual(["model provider/model-a", "thinking high", "turn true"])
+      expect(published).toContainEqual({ currentModel: "provider/model-a", currentThinkingLevel: "off" })
+      expect(published.at(-1)).toEqual({ currentModel: "provider/model-a", currentThinkingLevel: "high" })
+      const capabilities = __testing.buildRuntimeCapabilities(
+        ctx,
+        () => false,
+        () => []
+      )
+      expect(
+        (capabilities.modelSuggestions as Array<{ value: string }>).map((suggestion) => suggestion.value)
+      ).toContain(capabilities.currentModel)
+      expect(capabilities.thinkingLevels).toContain(capabilities.currentThinkingLevel)
+    } finally {
+      __testing.setThinkingLevelReaderForTesting(undefined)
+      fetchSpy.mockRestore()
+    }
+  })
+
   test("drains all pending invocations from one wakeup", async () => {
     __testing.setConfigForTesting({
       baseUrl: "https://app.threa.io",
@@ -1250,6 +1341,7 @@ describe("session-scoped lifecycle isolation", () => {
     const shutdownHandlers: Array<(event: unknown, ctx: unknown) => Promise<void>> = []
     threaRemote({
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: () => {},
       on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => {
         if (event === "session_shutdown") shutdownHandlers.push(handler)
@@ -1316,6 +1408,7 @@ describe("reload claim continuity", () => {
     const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
     const pi = {
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: () => {},
       on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
       sendUserMessage: () => {},
@@ -1384,6 +1477,7 @@ describe("reload claim continuity", () => {
     const deliveries: Array<{ text: string; options?: unknown }> = []
     const pi = {
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
         commands.set(name, options),
       on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
@@ -1965,6 +2059,7 @@ describe("invocation edit regressions", () => {
     const handlers = new Map<string, (event: any, ctx: any) => Promise<void>>()
     const pi = {
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: () => {},
       on: (event: string, handler: (event: any, ctx: any) => Promise<void>) => handlers.set(event, handler),
       sendUserMessage: () => {},
@@ -2057,6 +2152,7 @@ describe("Pi threa_react tool", () => {
       registerCommand: () => {},
       on: () => {},
       registerTool: (tool: { name: string }) => tools.set(tool.name, tool as never),
+      getThinkingLevel: () => "off",
     } as never)
     return tools.get("threa_react")!
   }
@@ -2150,6 +2246,7 @@ describe("presence carries the E2E keyring", () => {
     const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>()
     threaRemote({
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: () => {},
       on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
       sendUserMessage: () => {},
@@ -2222,6 +2319,7 @@ describe("a stalled socket dial never blocks the poll loop", () => {
     const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
     threaRemote({
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
         commands.set(name, options),
       on: (event: string, handler: (event: unknown, ctx: any) => Promise<void>) => handlers.set(event, handler),
@@ -2295,6 +2393,7 @@ describe("bare /remote-control on a linked session", () => {
     const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
     threaRemote({
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
         commands.set(name, options),
       on: () => {},
@@ -2351,6 +2450,7 @@ describe("first link of a session harnessd started for Threa", () => {
     const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>()
     threaRemote({
       registerTool: () => {},
+      getThinkingLevel: () => "off",
       registerCommand: (name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) =>
         commands.set(name, options),
       on: () => {},

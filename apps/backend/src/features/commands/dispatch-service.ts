@@ -10,7 +10,11 @@ import {
 import type { BotRuntimeKind, CommandDispatchedPayload } from "@threahq/types"
 import { withTransaction, type Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
-import { commandRequiresWritableAuthority, type CommandAvailabilityService } from "./availability"
+import {
+  commandRequiresWritableAuthority,
+  type CommandAvailabilityService,
+  type RuntimeCommandTarget,
+} from "./availability"
 import type { BotRuntimeService } from "../bot-runtimes"
 import { buildRuntimeCommandInvocationMetadata, insertCommandDispatchedEvent } from "./events"
 import { CommandDispatchRepository } from "./repository"
@@ -181,7 +185,7 @@ export class CommandDispatchService {
         { includeReadOnlyWorkCommands: true }
       )
       if (!current || current.executionKind !== CommandKinds.SERVER) {
-        throw new HttpError("Command is no longer available", { status: 404, code: "COMMAND_NOT_AVAILABLE" })
+        throw commandNotAvailable()
       }
 
       if (name === THREAD_COMMAND) {
@@ -262,8 +266,9 @@ export class CommandDispatchService {
         { includeReadOnlyWorkCommands: true }
       )
       if (!current || current.executionKind !== CommandKinds.BOT_RUNTIME) {
-        throw new HttpError("Command is no longer available", { status: 404, code: "COMMAND_NOT_AVAILABLE" })
+        throw commandNotAvailable()
       }
+      const session = current.runtime.session ?? (await this.linkStarterSession(client, workspaceId, current.runtime))
 
       const commandMessage =
         name === "spawn"
@@ -314,12 +319,30 @@ export class CommandDispatchService {
         requiredCapability: routing.requiredCapability,
         promptMarkdown: `/${name}${args ? ` ${args}` : ""}`,
         authorUserId: userId,
-        targetInstanceId: current.runtime.targetInstanceId,
-        targetRuntimeSessionId: current.runtime.targetRuntimeSessionId,
+        targetInstanceId: session.instanceId,
+        targetRuntimeSessionId: session.runtimeSessionId,
         metadata,
       })
 
       return { commandId, command: name, args, event }
     })
   }
+
+  private async linkStarterSession(
+    client: Querier,
+    workspaceId: string,
+    runtime: RuntimeCommandTarget
+  ): Promise<{ instanceId: string; runtimeSessionId: string }> {
+    const link = await this.deps.botRuntimeService.linkStarterSessionForCommandInTransaction(client, {
+      workspaceId,
+      rootStreamId: runtime.rootStreamId,
+      botId: runtime.botId,
+    })
+    if (!link) throw commandNotAvailable()
+    return { instanceId: link.instanceId, runtimeSessionId: link.runtimeSessionId }
+  }
+}
+
+function commandNotAvailable(): HttpError {
+  return new HttpError("Command is no longer available", { status: 404, code: "COMMAND_NOT_AVAILABLE" })
 }

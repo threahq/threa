@@ -66,6 +66,19 @@ export interface SessionStarterOptions {
 
 const SHARED_KEY_SCOPES: ReadonlySet<E2eKeyScope> = new Set(["host", "identity"])
 
+/**
+ * The session commands a brand-new session accepts as its first delivery: `/model` always, `/thinking` only when the
+ * model it starts on offers `thinkingLevels`.
+ */
+export function starterCommandCapabilities(thinkingLevels: readonly string[]): {
+  sessionControlCommands: string[]
+  thinkingLevels?: string[]
+} {
+  return thinkingLevels.length > 0
+    ? { sessionControlCommands: ["model", "thinking"], thinkingLevels: [...thinkingLevels] }
+    : { sessionControlCommands: ["model"] }
+}
+
 export const STARTER_TICK_MS = 60_000
 export const SESSION_START_TIMEOUT_MS = 2 * 60_000
 const MAX_FAILURE_MESSAGE_CHARS = 2000

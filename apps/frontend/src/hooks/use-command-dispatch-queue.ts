@@ -3,7 +3,9 @@ import { useLiveQuery } from "dexie-react-hooks"
 import { useUser } from "@/auth"
 import { usePendingMessages } from "@/contexts"
 import { db, sequenceToNum } from "@/db"
+import { getPromotedStreamId } from "@/lib/draft-promotions"
 import { enqueueOperation } from "@/sync/operation-queue"
+import { draftScratchpadCreation, isScratchpadDraftId } from "./use-stream-or-draft"
 import { getLatestPersistedSequence } from "@/sync/stream-sync"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { useWorkspaceUsers } from "@/stores/workspace-store"
@@ -73,7 +75,7 @@ function parseCommandArgs(commandMarkdown: string): string {
 
 export function useCommandDispatchQueue(
   workspaceId: string,
-  streamId: string,
+  hostStreamId: string,
   { publishToTimeline }: { publishToTimeline: boolean }
 ) {
   const user = useUser()
@@ -91,6 +93,9 @@ export function useCommandDispatchQueue(
         throw new Error("Cannot dispatch command: user identity not resolved yet")
       }
 
+      const promotedStreamId = getPromotedStreamId(workspaceId, hostStreamId)
+      const streamId = promotedStreamId ?? hostStreamId
+      const createsScratchpad = !promotedStreamId && isScratchpadDraftId(hostStreamId)
       const optimisticEventId = `temp_cmd_${Date.now()}_${Math.random().toString(36).slice(2)}`
       const now = new Date().toISOString()
       const optimisticEvent: Omit<StreamEvent, "sequence"> = {
@@ -123,6 +128,9 @@ export function useCommandDispatchQueue(
       }
 
       try {
+        const draftCreation = createsScratchpad
+          ? { draftId: streamId, streamCreation: await draftScratchpadCreation(streamId) }
+          : {}
         await db.transaction("rw", [db.events, db.pendingOperations], async () => {
           const [anchorSequence, optimisticSequence] = await Promise.all([
             getLatestPersistedSequence(workspaceId, streamId),
@@ -142,6 +150,7 @@ export function useCommandDispatchQueue(
             command: params.commandMarkdown,
             optimisticEventId,
             ...(params.conversationId && { conversationId: params.conversationId }),
+            ...draftCreation,
           })
         })
       } catch (err) {
@@ -152,7 +161,15 @@ export function useCommandDispatchQueue(
       syncEngine?.kickOperationQueue()
       return optimisticEventId
     },
-    [currentUserId, publishOptimisticEvent, publishToTimeline, revokeOptimisticEvent, streamId, syncEngine, workspaceId]
+    [
+      currentUserId,
+      hostStreamId,
+      publishOptimisticEvent,
+      publishToTimeline,
+      revokeOptimisticEvent,
+      syncEngine,
+      workspaceId,
+    ]
   )
 
   return { queueCommand }

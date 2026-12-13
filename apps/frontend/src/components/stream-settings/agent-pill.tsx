@@ -8,13 +8,19 @@ import { cn } from "@/lib/utils"
 import { AgentStatusDot, agentConnectionLabel } from "./companion-agent-select"
 import { DraftAgentSettings } from "./draft-agent-settings"
 import { LiveAgentSettings } from "./live-agent-settings"
+import { useSessionCommandPickers } from "./use-session-command-pickers"
 
-interface ScratchpadAgentPillProps {
+interface ScratchpadAgentSettingsProps {
   workspaceId: string
   streamId: string
   stream: VirtualStream
   isDraft: boolean
   configuredCategories?: ToolPrivacyCategory[]
+}
+
+interface ScratchpadAgentPillProps extends ScratchpadAgentSettingsProps {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 export function ScratchpadAgentPill({
@@ -23,6 +29,8 @@ export function ScratchpadAgentPill({
   stream,
   isDraft,
   configuredCategories,
+  open,
+  onOpenChange,
 }: ScratchpadAgentPillProps) {
   const isEncrypted = !!stream.e2eEnabled
   const agentBot = useActiveBotPresence(workspaceId, streamId, stream.agentBotId)
@@ -70,7 +78,7 @@ export function ScratchpadAgentPill({
   }
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -93,26 +101,46 @@ export function ScratchpadAgentPill({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80">
-        {isDraft ? (
-          <DraftAgentSettings
-            workspaceId={workspaceId}
-            draftId={streamId}
-            companionMode={stream.companionMode}
-            agentBotId={stream.agentBotId ?? null}
-            agentModel={stream.agentModel ?? null}
-            allowedToolCategories={stream.allowedToolCategories ?? null}
-            configuredCategories={configuredCategories}
-          />
-        ) : (
-          <LiveAgentSettings
-            workspaceId={workspaceId}
-            streamId={streamId}
-            companionMode={stream.companionMode}
-            agentBotId={stream.agentBotId ?? null}
-            e2e={isEncrypted}
-          />
-        )}
+        <ScratchpadAgentSettings
+          workspaceId={workspaceId}
+          streamId={streamId}
+          stream={stream}
+          isDraft={isDraft}
+          configuredCategories={configuredCategories}
+        />
       </PopoverContent>
     </Popover>
+  )
+}
+
+export function ScratchpadAgentSettings({
+  workspaceId,
+  streamId,
+  stream,
+  isDraft,
+  configuredCategories,
+}: ScratchpadAgentSettingsProps) {
+  const agentBotId = stream.agentBotId ?? null
+  const sessionCommands = useSessionCommandPickers(workspaceId, streamId, {
+    agentBotId,
+    agentModel: stream.agentModel ?? null,
+  })
+  return isDraft ? (
+    <DraftAgentSettings
+      workspaceId={workspaceId}
+      draftId={streamId}
+      allowedToolCategories={stream.allowedToolCategories ?? null}
+      configuredCategories={configuredCategories}
+      thinking={sessionCommands.thinking}
+    />
+  ) : (
+    <LiveAgentSettings
+      workspaceId={workspaceId}
+      streamId={streamId}
+      companionMode={stream.companionMode}
+      agentBotId={agentBotId}
+      e2e={!!stream.e2eEnabled}
+      sessionCommands={sessionCommands}
+    />
   )
 }

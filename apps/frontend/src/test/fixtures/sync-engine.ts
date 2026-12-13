@@ -228,6 +228,9 @@ export function makeDeps() {
     workspaceService: { bootstrap: workspaceBootstrap },
     streamService: {
       bootstrap: streamBootstrap,
+      create: vi.fn(async (): Promise<never> => {
+        throw new Error("stream creation is not stubbed in this fixture")
+      }),
       previewHistory: vi.fn(
         async (
           _workspaceId: string,

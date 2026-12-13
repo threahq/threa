@@ -249,8 +249,7 @@ describe("runtime command dispatch source", () => {
     rootStreamId: "stream_root",
     activeStreamId: "stream_root",
     responseStreamId: "stream_root",
-    targetInstanceId: "inst_1",
-    targetRuntimeSessionId: "rts_1",
+    session: { instanceId: "inst_1", runtimeSessionId: "rts_1" },
   }
 
   async function dispatchRuntimeCommand(command: string) {

@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react"
-import { SUPERVISOR_HELD_PRESENCE_TTL_MS, type BotSessionStarter, type CommandArgumentSuggestion } from "@threahq/types"
+import {
+  SUPERVISOR_HELD_PRESENCE_TTL_MS,
+  type BotSessionStarter,
+  type CommandArgumentSuggestion,
+  type CommandInfo,
+} from "@threahq/types"
 import { useWorkspaceMetadata } from "@/stores/workspace-store"
 
 const NO_STARTERS: never[] = []
 const NO_SUGGESTIONS: CommandArgumentSuggestion[] = []
+const NO_COMMANDS: CommandInfo[] = []
 
 function useFreshSessionStarters(workspaceId: string | undefined): BotSessionStarter[] {
   const starters = useWorkspaceMetadata(workspaceId)?.sessionStarters ?? NO_STARTERS
@@ -34,13 +40,24 @@ export function useStartableBotIds(workspaceId: string | undefined): ReadonlySet
   return useMemo(() => new Set(fresh.map(({ botId }) => botId)), [fresh])
 }
 
+export function useFreshStarter(
+  workspaceId: string | undefined,
+  botId: string | null | undefined
+): BotSessionStarter | undefined {
+  const fresh = useFreshSessionStarters(workspaceId)
+  return useMemo(() => (botId ? fresh.find((starter) => starter.botId === botId) : undefined), [fresh, botId])
+}
+
 export function useBotModelSuggestions(
   workspaceId: string | undefined,
   botId: string | null | undefined
 ): CommandArgumentSuggestion[] {
-  const fresh = useFreshSessionStarters(workspaceId)
-  return useMemo(
-    () => (botId ? fresh.find((starter) => starter.botId === botId)?.modelSuggestions : undefined) ?? NO_SUGGESTIONS,
-    [fresh, botId]
-  )
+  return useFreshStarter(workspaceId, botId)?.modelSuggestions ?? NO_SUGGESTIONS
+}
+
+export function useBotStarterCommands(
+  workspaceId: string | undefined,
+  botId: string | null | undefined
+): CommandInfo[] {
+  return useFreshStarter(workspaceId, botId)?.commands ?? NO_COMMANDS
 }

@@ -943,6 +943,8 @@ describe("registerStreamSocketHandlers — bot_runtime:presence cache patching",
       acceptingInvocations: false,
       statusText: "Searching the workspace…",
       lastSeenAt: new Date(1700000000000).toISOString(),
+      currentModel: "model-a",
+      currentThinkingLevel: "medium",
       ...overrides,
     }
   }
@@ -992,6 +994,27 @@ describe("registerStreamSocketHandlers — bot_runtime:presence cache patching",
     const after = queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap("ws_1", streamId))
     expect(after).not.toBe(before)
     expect(after?.botRuntimePresence?.bot_1?.statusText).toBe("Composing reply…")
+
+    cleanup()
+  })
+
+  it("should store the presence when only the session's current model changes", () => {
+    const queryClient = new QueryClient()
+    const streamId = "stream_presence_model"
+    seedBootstrap(queryClient, streamId, { bot_1: makePresence({ currentModel: "model-a" }) })
+
+    const { socket, emit } = createTestSocket()
+    const cleanup = registerStreamSocketHandlers(socket, "ws_1", streamId, queryClient)
+
+    emit("bot_runtime:presence", {
+      workspaceId: "ws_1",
+      streamId,
+      botId: "bot_1",
+      presence: makePresence({ currentModel: "model-b" }),
+    })
+
+    const after = queryClient.getQueryData<CachedStreamBootstrap>(streamKeys.bootstrap("ws_1", streamId))
+    expect(after?.botRuntimePresence?.bot_1).toEqual(makePresence({ currentModel: "model-b" }))
 
     cleanup()
   })

@@ -1755,7 +1755,9 @@ function bindStreamSocketHandlers(
         previous?.displayName === next?.displayName &&
         previous?.acceptingInvocations === next?.acceptingInvocations &&
         previous?.runtimeKind === next?.runtimeKind &&
-        previous?.instanceId === next?.instanceId
+        previous?.instanceId === next?.instanceId &&
+        previous?.currentModel === next?.currentModel &&
+        previous?.currentThinkingLevel === next?.currentThinkingLevel
       ) {
         return old
       }

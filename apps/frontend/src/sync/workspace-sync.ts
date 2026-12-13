@@ -767,7 +767,12 @@ function resolveDmPeerUserId(dmUserIds: [string, string] | undefined, currentUse
 }
 
 function heartbeatChangesNothingStored(
-  stored: (Pick<BotSessionStarter, "runtimeKind" | "lastSeenAt"> & { modelSuggestions: unknown }) | undefined,
+  stored:
+    | (Pick<BotSessionStarter, "runtimeKind" | "lastSeenAt" | "startModel" | "startThinkingLevel"> & {
+        modelSuggestions: unknown
+        commands: unknown
+      })
+    | undefined,
   incoming: BotSessionStarter | null
 ): boolean {
   if (!stored || !incoming) return false
@@ -775,7 +780,10 @@ function heartbeatChangesNothingStored(
   return (
     sinceStored < SUPERVISOR_HELD_PRESENCE_TTL_MS / 2 &&
     stored.runtimeKind === incoming.runtimeKind &&
-    JSON.stringify(stored.modelSuggestions) === JSON.stringify(incoming.modelSuggestions)
+    stored.startModel === incoming.startModel &&
+    stored.startThinkingLevel === incoming.startThinkingLevel &&
+    JSON.stringify(stored.modelSuggestions) === JSON.stringify(incoming.modelSuggestions) &&
+    JSON.stringify(stored.commands) === JSON.stringify(incoming.commands)
   )
 }
 

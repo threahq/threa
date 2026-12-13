@@ -25,7 +25,7 @@ export const SPAWN_RUNTIMES = [
     label: "Pi",
     binary: "pi",
     binEnv: "THREA_HARNESSD_PI_BIN",
-    thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+    thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"],
     models: piModelSuggestions,
   },
 ] as const satisfies readonly SpawnRuntimeDefinition[]

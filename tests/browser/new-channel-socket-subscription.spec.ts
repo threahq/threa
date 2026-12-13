@@ -66,9 +66,7 @@ test.describe("New Channel Socket Subscription", () => {
       await expect(userA.page.getByRole("dialog")).toBeVisible()
       await userA.page.keyboard.type("> New Scratchpad")
       await userA.page.keyboard.press("Enter")
-      await expect(userA.page.getByRole("main").getByText(/Type a message|No messages yet/)).toBeVisible({
-        timeout: 5000,
-      })
+      await expect(userA.page.getByRole("main").locator("[data-slot='empty']")).toBeVisible({ timeout: 5000 })
 
       const initialChannelLink = userA.page.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()
       const everythingElseToggle = userA.page.getByRole("button", { name: "Expand Everything Else" })

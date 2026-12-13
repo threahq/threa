@@ -243,6 +243,7 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
     traceMode: config.traceMode,
     sealedFullTrace: config.sealedFullTrace,
     threadStore,
+    onModelNoted: () => void session.refreshCapabilities(),
     log,
   })
   const sessionControl = createT3SessionControl(runner, t3, {

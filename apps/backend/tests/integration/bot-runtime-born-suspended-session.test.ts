@@ -1,15 +1,22 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import {
   BotRuntimeSessionLinkRepository,
   StreamActiveActorRepository,
+  listSessionStarters,
   resolveRuntimeKindConfig,
 } from "../../src/features/bot-runtimes"
-import { CommandAvailabilityService, CommandRegistry } from "../../src/features/commands"
+import {
+  CommandAvailabilityService,
+  CommandDispatchService,
+  CommandRegistry,
+  createCommandHandlers,
+} from "../../src/features/commands"
 import { E2eStreamsRepository } from "../../src/features/e2e-streams"
-import { MessageRepository } from "../../src/features/messaging"
+import { EventService, MessageRepository } from "../../src/features/messaging"
 import { BotRepository } from "../../src/features/public-api"
 import { StreamMemberRepository } from "../../src/features/streams"
 import { botChannelAccessId, streamId, workspaceId } from "../../src/lib/id"
@@ -616,18 +623,9 @@ describe("a first message starts a born-suspended session", () => {
     expect({ live, offline: await runtimeCommandsFor(pad) }).toEqual({ live: ["status"], offline: [] })
   })
 
-  test("should give a starter no runtime commands and no session, before or after it gets a link", async () => {
+  test("should give a starter no session of its own, before or after it gets a link", async () => {
     const pad = await seedScratchpad()
-    await postStarter(pad, STARTER, {
-      ...STARTER_CAPABILITIES,
-      supportsSessionControlCommands: true,
-      sessionControlCommands: ["status", "model"],
-    })
-    const commands = new CommandAvailabilityService({ pool, commandRegistry: new CommandRegistry() })
-    const runtimeCommands = async () =>
-      (await commands.listStreamCommands({ workspaceId: pad.workspace, userId: pad.owner, streamId: pad.root }))
-        .filter((command) => command.kind === "bot-runtime")
-        .map((command) => command.name)
+    await postStarter(pad, STARTER, { ...STARTER_CAPABILITIES, sessionControlCommands: ["model"] })
     const starterSessions = async () =>
       (
         await service().getBootstrapForRuntime({
@@ -639,7 +637,6 @@ describe("a first message starts a born-suspended session", () => {
       ).activeSessionLinks
 
     const before = {
-      commands: await runtimeCommands(),
       streamSessions: [
         ...(
           await BotRuntimeSessionLinkRepository.findActiveByBotsAndStream(pool, {
@@ -652,11 +649,11 @@ describe("a first message starts a born-suspended session", () => {
       starterSessions: await starterSessions(),
     }
     await sendMessage(pad, "start working")
-    const after = { commands: await runtimeCommands(), starterSessions: await starterSessions() }
+    const after = { starterSessions: await starterSessions() }
 
     expect({ before, after }).toEqual({
-      before: { commands: [], streamSessions: [], starterSessions: [] },
-      after: { commands: [], starterSessions: [] },
+      before: { streamSessions: [], starterSessions: [] },
+      after: { starterSessions: [] },
     })
   })
 
@@ -696,7 +693,12 @@ describe("a first message starts a born-suspended session", () => {
     const modelSuggestions = [{ value: "sonnet", label: "Sonnet" }]
 
     harness.emitted.length = 0
-    await postStarter(pad, STARTER, { ...STARTER_CAPABILITIES, modelSuggestions })
+    await postStarter(pad, STARTER, {
+      ...STARTER_CAPABILITIES,
+      modelSuggestions,
+      sessionControlCommands: ["model"],
+      startModel: "sonnet",
+    })
     await postPresence(pad, { instanceId: STARTER, status: "offline", capabilities: STARTER_CAPABILITIES })
 
     expect(harness.emitted.filter((entry) => entry.event === "bot_runtime:session_starter")).toEqual([
@@ -706,7 +708,20 @@ describe("a first message starts a born-suspended session", () => {
         payload: {
           workspaceId: pad.workspace,
           botId: pad.bot,
-          starter: { botId: pad.bot, runtimeKind: "t3code", lastSeenAt: expect.any(String), modelSuggestions },
+          starter: {
+            botId: pad.bot,
+            runtimeKind: "t3code",
+            lastSeenAt: expect.any(String),
+            modelSuggestions,
+            commands: [
+              expect.objectContaining({
+                name: "model",
+                args: [expect.objectContaining({ name: "model", suggestions: modelSuggestions })],
+              }),
+            ],
+            startModel: "sonnet",
+            startThinkingLevel: null,
+          },
         },
       },
       {
@@ -874,5 +889,247 @@ describe("a first message starts a born-suspended session", () => {
       code: "RUNTIME_SESSION_STARTED",
     })
     expect(await activeRootLink(pad)).toMatchObject({ id: link.id, status: "active" })
+  })
+
+  describe("session commands before the session exists", () => {
+    const modelSuggestions = [{ value: "sonnet", label: "Sonnet" }]
+    const contract = {
+      ...STARTER_CAPABILITIES,
+      sessionControlCommands: ["model", "thinking"],
+      thinkingLevels: ["low", "high"],
+      modelSuggestions,
+    }
+
+    const availability = () => new CommandAvailabilityService({ pool, commandRegistry: new CommandRegistry() })
+
+    const runtimeCommandInfos = async (pad: Scratchpad, userId = pad.owner) =>
+      (await availability().listStreamCommands({ workspaceId: pad.workspace, userId, streamId: pad.root })).filter(
+        (command) => command.kind === "bot-runtime"
+      )
+
+    async function dispatch(pad: Scratchpad, command: string, userId = pad.owner) {
+      const commandAvailabilityService = availability()
+      const handlers = createCommandHandlers({
+        commandAvailabilityService,
+        commandDispatchService: new CommandDispatchService({
+          pool,
+          commandAvailabilityService,
+          botRuntimeService: service(),
+          eventService: new EventService(pool),
+        }),
+      })
+      let status = 200
+      let body: unknown
+      const res = {} as Response
+      res.status = ((code: number) => {
+        status = code
+        return res
+      }) as Response["status"]
+      res.json = ((payload: unknown) => {
+        body = payload
+        return res
+      }) as Response["json"]
+      await handlers.dispatch(
+        {
+          user: { id: userId },
+          workspaceId: pad.workspace,
+          body: { command, streamId: pad.root },
+        } as unknown as Request,
+        res
+      )
+      return { status, commandId: (body as { commandId?: string }).commandId }
+    }
+
+    async function commandInvocations(pad: Scratchpad) {
+      const { rows } = await pool.query<{
+        status: string
+        trigger: string
+        command: string | null
+        target_instance_id: string | null
+        target_runtime_session_id: string | null
+      }>(
+        `SELECT status, trigger, metadata->'command'->>'name' AS command, target_instance_id, target_runtime_session_id
+         FROM bot_invocations WHERE workspace_id = $1 ORDER BY created_at, id`,
+        [pad.workspace]
+      )
+      return rows
+    }
+
+    async function availableHints(pad: Scratchpad) {
+      const { rows } = await pool.query<{ payload: { targetRuntimeSessionId: string; sessionControlCommand: string } }>(
+        `SELECT payload FROM outbox WHERE event_type = 'bot_invocation:available' AND payload->>'botId' = $1 ORDER BY id`,
+        [pad.bot]
+      )
+      return rows.map(({ payload }) => [payload.targetRuntimeSessionId, payload.sessionControlCommand])
+    }
+
+    async function rootLinks(pad: Scratchpad) {
+      const { rows } = await pool.query<{ id: string; status: string }>(
+        "SELECT id, status FROM bot_runtime_session_links WHERE workspace_id = $1 AND root_stream_id = $2",
+        [pad.workspace, pad.root]
+      )
+      return rows
+    }
+
+    async function commandEvents(pad: Scratchpad) {
+      const { rows } = await pool.query<{ event_type: string; command_id: string; error: string | null }>(
+        `SELECT event_type, payload->>'commandId' AS command_id, payload->>'error' AS error
+         FROM stream_events WHERE stream_id = $1 AND event_type LIKE 'command_%' ORDER BY sequence`,
+        [pad.root]
+      )
+      return rows
+    }
+
+    test("should offer the owner the starter's /model and /thinking with its suggestions, as the starter lists them, when no session exists", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+
+      const offered = await runtimeCommandInfos(pad)
+
+      expect(offered).toEqual([
+        expect.objectContaining({ name: "model", args: [expect.objectContaining({ suggestions: modelSuggestions })] }),
+        expect.objectContaining({
+          name: "thinking",
+          args: [expect.objectContaining({ suggestions: [{ value: "low" }, { value: "high" }] })],
+        }),
+      ])
+      expect(await listSessionStarters(pool, { workspaceId: pad.workspace, ownerUserId: pad.owner })).toEqual([
+        expect.objectContaining({ botId: pad.bot, commands: offered }),
+      ])
+    })
+
+    test("should link one session for the starter and queue each command on it when the owner runs commands before the session exists", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+
+      const model = await dispatch(pad, "/model sonnet")
+      const link = (await activeRootLink(pad))!
+      const offeredOnUnstartedLink = (await runtimeCommandInfos(pad)).map((command) => command.name)
+      const thinking = await dispatch(pad, "/thinking high")
+
+      const target = {
+        status: "pending",
+        trigger: "session-control",
+        target_instance_id: link.instanceId,
+        target_runtime_session_id: link.runtimeSessionId,
+      }
+      expect({
+        dispatched: [model.status, thinking.status],
+        link,
+        links: await rootLinks(pad),
+        offeredOnUnstartedLink,
+        invocations: await commandInvocations(pad),
+        hints: await availableHints(pad),
+        startable: await startable(pad),
+      }).toEqual({
+        dispatched: [202, 202],
+        link: expect.objectContaining({
+          instanceId: expect.stringMatching(/^brsi_/),
+          runtimeSessionId: expect.stringMatching(/^brss_/),
+          linkedBy: pad.owner,
+          metadata: { starterInstanceId: STARTER },
+        }),
+        links: [{ id: link.id, status: "active" }],
+        offeredOnUnstartedLink: ["model", "thinking"],
+        invocations: [
+          { ...target, command: "model" },
+          { ...target, command: "thinking" },
+        ],
+        hints: [
+          [link.runtimeSessionId, "model"],
+          [link.runtimeSessionId, "thinking"],
+        ],
+        startable: {
+          data: [expect.objectContaining({ instanceId: link.instanceId, runtimeSessionId: link.runtimeSessionId })],
+        },
+      })
+    })
+
+    test("should fail a command waiting on a session whose start fails", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+      const { commandId } = await dispatch(pad, "/model sonnet")
+      const link = (await activeRootLink(pad))!
+
+      await failStart(pad, link, "T3 Code is not installed on this machine.")
+
+      expect({
+        invocations: (await commandInvocations(pad)).map((row) => row.status),
+        events: await commandEvents(pad),
+      }).toEqual({
+        invocations: ["cancelled"],
+        events: [
+          { event_type: "command_dispatched", command_id: commandId!, error: null },
+          { event_type: "command_failed", command_id: commandId!, error: "The session could not start." },
+        ],
+      })
+    })
+
+    test("should keep offering the starter's commands while the started session advertises none yet", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+      await dispatch(pad, "/model sonnet")
+      const link = (await activeRootLink(pad))!
+
+      await postPresence(pad, {
+        instanceId: link.instanceId,
+        runtimeSessionId: link.runtimeSessionId,
+        capabilities: {},
+      })
+
+      expect((await runtimeCommandInfos(pad)).map((command) => command.name)).toEqual(["model", "thinking"])
+    })
+
+    test("should fail a command waiting on the session when the owner removes the scratchpad's agent", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+      const { commandId } = await dispatch(pad, "/model sonnet")
+
+      await service().setScratchpadAgent({
+        workspaceId: pad.workspace,
+        rootStreamId: pad.root,
+        userId: pad.owner,
+        botId: null,
+        model: null,
+      })
+
+      expect({
+        link: await activeRootLink(pad),
+        invocations: (await commandInvocations(pad)).map((row) => row.status),
+        events: await commandEvents(pad),
+      }).toEqual({
+        link: null,
+        invocations: ["cancelled"],
+        events: [
+          { event_type: "command_dispatched", command_id: commandId!, error: null },
+          { event_type: "command_failed", command_id: commandId!, error: "The session ended before the command ran." },
+        ],
+      })
+    })
+
+    test("should offer nothing and link no session when the starter advertises no session commands", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, { ...STARTER_CAPABILITIES, modelSuggestions })
+
+      expect({
+        offered: await runtimeCommandInfos(pad),
+        dispatched: (await dispatch(pad, "/model sonnet")).status,
+        links: await rootLinks(pad),
+      }).toEqual({ offered: [], dispatched: 404, links: [] })
+    })
+
+    test("should offer a member who is not the owner nothing before a session exists", async () => {
+      const pad = await seedScratchpad()
+      await postStarter(pad, STARTER, contract)
+      const member = (await addTestMember(pool, pad.workspace, `workos-${crypto.randomUUID()}`)).id
+      await StreamMemberRepository.insert(pool, pad.workspace, pad.root, member)
+
+      expect({
+        member: await runtimeCommandInfos(pad, member),
+        dispatched: (await dispatch(pad, "/model sonnet", member)).status,
+        links: await rootLinks(pad),
+        owner: (await runtimeCommandInfos(pad)).map((command) => command.name),
+      }).toEqual({ member: [], dispatched: 404, links: [], owner: ["model", "thinking"] })
+    })
   })
 })

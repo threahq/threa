@@ -240,6 +240,7 @@ export function StreamPane({
   const [isMenuDrawerOpen, setIsMenuDrawerOpen] = useState(false)
   const [labelPickerOpen, setLabelPickerOpen] = useState(false)
   const [moveDocOpen, setMoveDocOpen] = useState(false)
+  const [agentCardOpen, setAgentCardOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const isScratchpad = stream?.type === StreamTypes.SCRATCHPAD
@@ -460,13 +461,15 @@ export function StreamPane({
   }
 
   const companionModeIndicator =
-    stream && isScratchpad && (!isMobile || isDraft) ? (
+    stream && isScratchpad && (!isMobile || isDraft || agentCardOpen) ? (
       <ScratchpadAgentPill
         workspaceId={workspaceId}
         streamId={streamId}
         stream={stream}
         isDraft={isDraft}
         configuredCategories={workspaceMetadata?.configuredToolCategories}
+        open={agentCardOpen}
+        onOpenChange={setAgentCardOpen}
       />
     ) : null
 

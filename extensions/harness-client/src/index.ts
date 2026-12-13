@@ -52,6 +52,7 @@ export {
   lastLogLines,
   SESSION_START_TIMEOUT_MS,
   STARTER_TICK_MS,
+  starterCommandCapabilities,
   type SessionStarter,
   type SessionStarterClient,
   type SessionStarterOptions,

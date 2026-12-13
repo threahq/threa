@@ -33,7 +33,7 @@ import {
 import { authorizeSealedCallback, finalizeSealedStep } from "./sealed-callbacks"
 import { E2eStreamsRepository, StreamE2eKeyWrapsRepository, resolveSealingContext } from "../e2e-streams"
 import { MessageRepository } from "../messaging"
-import { RuntimeE2eKeysRepository } from "../bot-runtimes"
+import { RuntimeE2eKeysRepository, serializeBotRuntimePresence } from "../bot-runtimes"
 import { buildSealedInputUpdate } from "./sealed-turn-context"
 import { BotChannelAccessRepository, type BotChannelService } from "../api-keys"
 import {
@@ -84,18 +84,7 @@ export function createBotRuntimeWriteOps(deps: BotRuntimeWriteOpsDeps): BotRunti
     const payload = {
       workspaceId,
       botId,
-      presence: presence
-        ? {
-            botId: presence.botId,
-            runtimeKind: presence.runtimeKind,
-            instanceId: presence.instanceId,
-            displayName: presence.displayName,
-            status: presence.status,
-            acceptingInvocations: presence.acceptingInvocations,
-            statusText: presence.statusText,
-            lastSeenAt: presence.lastSeenAt.toISOString(),
-          }
-        : null,
+      presence: serializeBotRuntimePresence(presence),
     }
     const runtimeSessionId =
       typeof presence?.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null

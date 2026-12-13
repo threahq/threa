@@ -2630,6 +2630,7 @@ describe("session-control options", () => {
     return {
       session,
       transport,
+      presence,
       connects: () => connects,
       controlLogs: () => logs.filter((message) => message.startsWith("session-control")),
       pickerOptions: () =>
@@ -2685,6 +2686,39 @@ describe("session-control options", () => {
     } finally {
       await h.session.shutdown()
       jest.useRealTimers()
+      h.cleanup()
+    }
+  })
+
+  test("publishes what the session runs now and republishes only when it changes", async () => {
+    let currentModel: string | undefined
+    const control: SessionControlActuator = {
+      ...modelControl(async () => {}),
+      get currentModel() {
+        return currentModel
+      },
+      currentThinkingLevel: "high",
+    }
+    const h = makeStartableSession(control)
+    const published = () =>
+      h.presence.map((body) => {
+        const { currentModel, currentThinkingLevel } = body.capabilities as Record<string, unknown>
+        return { currentModel, currentThinkingLevel }
+      })
+    try {
+      await h.session.start()
+      await flush()
+      await h.session.refreshCapabilities()
+      currentModel = "provider::model-a"
+      await h.session.refreshCapabilities()
+      await h.session.refreshCapabilities()
+
+      expect(published()).toEqual([
+        { currentModel: undefined, currentThinkingLevel: "high" },
+        { currentModel: "provider::model-a", currentThinkingLevel: "high" },
+      ])
+    } finally {
+      await h.session.shutdown()
       h.cleanup()
     }
   })

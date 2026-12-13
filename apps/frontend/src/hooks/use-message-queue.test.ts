@@ -584,6 +584,32 @@ describe("useMessageQueue", () => {
     ])
   })
 
+  it("should send a draft's message only after a command queued before it from the same draft leaves the queue", async () => {
+    mockStreamCreate.mockResolvedValue({ id: "stream_real_pad", workspaceId: "ws_1", type: "scratchpad" })
+    vi.spyOn(dbModule.db.draftScratchpads, "get").mockResolvedValue(undefined)
+    await dbModule.db.pendingOperations.put({
+      id: "op_model_pick",
+      workspaceId: "ws_1",
+      type: "dispatch_command",
+      payload: { streamId: "draft_pad", draftId: "draft_pad", command: "/model opus" },
+      createdAt: 500,
+      retryCount: 0,
+    })
+    onTestFinished(() => dbModule.db.pendingOperations.delete("op_model_pick"))
+    mockPendingMessages = [queuedScratchpadDraft("temp_after_pick")]
+
+    renderHook(() => useMessageQueue(), { wrapper: createWrapper() })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    const whileCommandQueued = { creates: mockStreamCreate.mock.calls.length, sends: mockCreate.mock.calls.length }
+    await act(() => dbModule.db.pendingOperations.delete("op_model_pick"))
+    await waitFor(() => expect(mockMarkSent).toHaveBeenCalledWith("temp_after_pick"))
+
+    expect({ whileCommandQueued, sends: mockCreate.mock.calls.length }).toEqual({
+      whileCommandQueued: { creates: 0, sends: 0 },
+      sends: 1,
+    })
+  })
+
   it("should promote a draft with the model it picks now for its bot", async () => {
     mockStreamCreate.mockResolvedValue({ id: "stream_real_pad", workspaceId: "ws_1", type: "scratchpad" })
     vi.spyOn(dbModule.db.draftScratchpads, "get").mockResolvedValue({

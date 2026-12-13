@@ -44,6 +44,8 @@ function withTmuxEnv<T>(env: { TMUX?: string; TMUX_PANE?: string }, fn: () => T)
   }
 }
 
+const CONTEXT = { rootStreamId: "stream_root", streamId: "stream_root", sourceMessageId: "msg_1" }
+
 function steeringControl(carryOn?: () => CarryOnController, refused: () => boolean = () => false) {
   return withTmuxEnv({ TMUX: "/tmp/tmux-1/default,1,0", TMUX_PANE: "%1" }, () =>
     createClaudeSessionControl(
@@ -120,6 +122,29 @@ describe("createClaudeSessionControl", () => {
     } finally {
       carryOn.stop()
       pasted.mockRestore()
+    }
+  })
+
+  it("reports the model and thinking level last set through Threa, in the offered vocabulary, and nothing before", async () => {
+    const modelChange = spyOn(tmuxControl, "submitModelChange").mockResolvedValue({ ok: true, confirmed: false })
+    const line = spyOn(tmuxControl, "submitLine").mockResolvedValue(true)
+    try {
+      const actuator = steeringControl()
+      const before = { model: actuator.currentModel, level: actuator.currentThinkingLevel }
+      await actuator.runCommand("model", " OPUS ", CONTEXT)
+      await actuator.runCommand("thinking", "HIGH", CONTEXT)
+      await actuator.runCommand("thinking", "bogus", CONTEXT)
+      const after = { model: actuator.currentModel, level: actuator.currentThinkingLevel }
+
+      expect({ before, after }).toEqual({
+        before: { model: undefined, level: undefined },
+        after: { model: "opus", level: "high" },
+      })
+      expect(actuator.modelSuggestions?.map((suggestion) => suggestion.value)).toContain(after.model)
+      expect(actuator.thinkingLevels).toContain(after.level)
+    } finally {
+      modelChange.mockRestore()
+      line.mockRestore()
     }
   })
 

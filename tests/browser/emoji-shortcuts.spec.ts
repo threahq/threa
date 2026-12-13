@@ -13,7 +13,7 @@ test.describe("Emoji Shortcuts", () => {
     await loginAndCreateWorkspace(page, "emoji")
 
     await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-    await expect(page.getByText(/Type a message|No messages yet/)).toBeVisible({ timeout: 5000 })
+    await expect(page.locator("[data-slot='empty']")).toBeVisible({ timeout: 5000 })
 
     const editor = page.locator("[contenteditable='true']")
     await editor.click()

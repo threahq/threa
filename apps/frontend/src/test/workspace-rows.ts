@@ -91,6 +91,14 @@ export async function clearStreams(): Promise<void> {
   await db.streams.clear()
 }
 
+export function eventsTable(): typeof db.events {
+  return db.events
+}
+
+export function pendingOperationsTable(): typeof db.pendingOperations {
+  return db.pendingOperations
+}
+
 export function makeCachedStream(workspaceId: string, id: string, overrides: Partial<CachedStream> = {}): CachedStream {
   return {
     id,

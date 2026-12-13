@@ -202,8 +202,7 @@ describe("cross-bot linked scratchpad routing", () => {
         executionKind: "bot-runtime",
         runtime: {
           botId: scenario.childBot,
-          targetInstanceId: scenario.childInstance,
-          targetRuntimeSessionId: scenario.childSession,
+          session: { instanceId: scenario.childInstance, runtimeSessionId: scenario.childSession },
         },
       })
 

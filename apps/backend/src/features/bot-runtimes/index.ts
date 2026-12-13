@@ -9,6 +9,8 @@ export {
   listSessionStarters,
   findSessionStarter,
   linkStarterIsFresh,
+  findFreshLinkStarter,
+  findStartableAgentForUnlinkedRoot,
   SESSION_STARTER_CAPABILITIES,
   SUPERVISOR_HELD_CAPABILITY,
 } from "./service"

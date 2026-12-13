@@ -3,11 +3,16 @@ import type { CommandArgumentSuggestion } from "@threahq/types"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SETTING_CONTROL_CLASS, SettingRow, settingIds } from "@/components/settings/setting-primitives"
 import { useBotModelSuggestions } from "@/hooks/use-session-starters"
+import type { SessionCommandPicker } from "./use-session-command-pickers"
 
 export const AGENT_MODEL_LABEL = "Model"
+export const AGENT_THINKING_LABEL = "Thinking"
 
 const UNSET_VALUE = "__runtime_default__"
 const UNSET_LABEL = "Automatic"
+const NO_SELECTION = ""
+
+export const AUTOMATIC_MODEL: CommandArgumentSuggestion = { value: UNSET_VALUE, label: UNSET_LABEL }
 
 export interface AgentModelBinding {
   suggestions: CommandArgumentSuggestion[]
@@ -52,11 +57,42 @@ export function AgentModelSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={UNSET_VALUE}>{UNSET_LABEL}</SelectItem>
-        {suggestions.map((suggestion) => (
-          <SelectItem key={suggestion.value} value={suggestion.value}>
-            {suggestion.label ?? suggestion.value}
-          </SelectItem>
-        ))}
+        <SuggestionItems suggestions={suggestions} />
+      </SelectContent>
+    </Select>
+  )
+}
+
+export function SuggestionItems({ suggestions }: { suggestions: CommandArgumentSuggestion[] }) {
+  return suggestions.map((suggestion) => (
+    <SelectItem key={suggestion.value} value={suggestion.value}>
+      {suggestion.label ?? suggestion.value}
+    </SelectItem>
+  ))
+}
+
+interface SessionCommandSelectProps extends SessionCommandPicker {
+  disabled?: boolean
+  triggerClassName?: string
+  "aria-labelledby": string
+}
+
+export function SessionCommandSelect({
+  suggestions,
+  value,
+  onPick,
+  disabled,
+  triggerClassName,
+  "aria-labelledby": labelledBy,
+}: SessionCommandSelectProps) {
+  const selected = value !== null && suggestions.some((suggestion) => suggestion.value === value) ? value : NO_SELECTION
+  return (
+    <Select value={selected} onValueChange={onPick} disabled={disabled}>
+      <SelectTrigger className={triggerClassName} aria-labelledby={labelledBy}>
+        <SelectValue placeholder={value ?? UNSET_LABEL} />
+      </SelectTrigger>
+      <SelectContent>
+        <SuggestionItems suggestions={suggestions} />
       </SelectContent>
     </Select>
   )

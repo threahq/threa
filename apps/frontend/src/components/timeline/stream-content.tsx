@@ -4,7 +4,7 @@ import { memo, useMemo, useEffect, useLayoutEffect, useCallback, useRef, useStat
 import { createPortal } from "react-dom"
 import { useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { type VirtualizerHandle } from "virtua"
-import { MessageSquare, ArrowDown, X, Move, Loader2, Check, Plus } from "lucide-react"
+import { ArrowDown, X, Move, Loader2, Check, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useCoverClose } from "@/hooks/use-cover-close"
 import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
@@ -77,7 +77,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
+import { DraftEmptyState } from "./draft-empty-state"
 import { ErrorView } from "@/components/error-view"
 import {
   StreamReadOnlyReasons,
@@ -2131,15 +2131,7 @@ export function StreamContent({
                             batch={batchState}
                           />
                         ) : (
-                          <Empty className="h-full border-0">
-                            <EmptyHeader>
-                              <EmptyMedia variant="icon">
-                                <MessageSquare />
-                              </EmptyMedia>
-                              <EmptyTitle>Start a conversation</EmptyTitle>
-                              <EmptyDescription>Type a message below to begin this scratchpad.</EmptyDescription>
-                            </EmptyHeader>
-                          </Empty>
+                          <DraftEmptyState workspaceId={workspaceId} draftId={streamId} />
                         )}
                       </div>
                     )}

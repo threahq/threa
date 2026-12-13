@@ -2,7 +2,7 @@ import { ArchiveX } from "lucide-react"
 import { LabelableResourceTypes, StreamTypes } from "@threahq/types"
 import { Badge } from "@/components/ui/badge"
 import { SidebarActionDrawer, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
-import { LiveAgentSettings } from "@/components/stream-settings/live-agent-settings"
+import { ScratchpadAgentSettings } from "@/components/stream-settings/agent-pill"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
 import { StreamHeaderEncryptionAction } from "@/components/encryption/stream-encryption-affordance"
 import { LabelStack } from "@/components/labels/label-stack"
@@ -54,13 +54,7 @@ export function StreamSheet({
       </div>
       {isScratchpad && (
         <div className="rounded-xl bg-muted/40 p-3">
-          <LiveAgentSettings
-            workspaceId={workspaceId}
-            streamId={streamId}
-            companionMode={stream.companionMode}
-            agentBotId={stream.agentBotId ?? null}
-            e2e={isEncrypted}
-          />
+          <ScratchpadAgentSettings workspaceId={workspaceId} streamId={streamId} stream={stream} isDraft={false} />
           {isEncrypted && (
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
               <InviteActorButton workspaceId={workspaceId} stream={stream} kind="enclave" />

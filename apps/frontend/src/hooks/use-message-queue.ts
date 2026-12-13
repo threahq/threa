@@ -1,34 +1,22 @@
 import { useEffect, useRef, useCallback } from "react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useLiveQuery } from "dexie-react-hooks"
 import { useSocketConnected, useMessageService, useStreamService, usePendingMessages } from "@/contexts"
 import { useSyncEngine } from "@/sync/sync-engine"
-import { getActiveDb, sequenceToNum, type ThreaDatabase } from "@/db"
+import { getActiveDb, type ThreaDatabase } from "@/db"
 import { currentAccountFence, runAccountOwnedWork, type AccountWorkFence } from "@/sync/account-fence"
+import { promoteDraft, type DraftPromotionServices } from "@/sync/draft-promotion"
+import { hasEarlierDraftCommand } from "@/sync/operation-queue"
 import { parseMarkdown } from "@threahq/prosemirror"
-import { emitDraftPromoted } from "@/lib/draft-promotions"
-import { setParentThreadId } from "@/sync/stream-sync"
-import { deleteDraftScratchpadFromCache } from "@/stores/draft-store"
 import { reconcileOptimisticBoardPost } from "@/stores/board-store"
-import { rescopeScopeDrafts } from "./use-draft-message"
-import { draftAgentCreation } from "./use-draft-scratchpads"
-import { workspaceKeys } from "./use-workspaces"
 import {
   MessageErrorCodes,
   MessageReferenceErrorCodes,
   ScratchpadAgentErrorCodes,
   StreamConnectionErrorCodes,
-  StreamTypes,
-  draftStreamScope,
-  draftThreadScope,
 } from "@threahq/types"
 import type { PendingMessage } from "@/db"
-import type {
-  AttachmentSummary,
-  BoardScopeStreamType,
-  CreateStreamInput,
-  Stream,
-  StreamWithPreview,
-} from "@threahq/types"
+import type { AttachmentSummary, BoardScopeStreamType } from "@threahq/types"
 import { toast } from "sonner"
 import { ApiError } from "@/api/client"
 import { isPrivacyConfirmationError, surfacePrivacyBlockToast } from "@/lib/share-privacy-toast"
@@ -64,118 +52,33 @@ function getRetryDelay(retryCount: number): number {
   return 120_000
 }
 
-async function promoteDraft(
+type PendingMessageUpdate = (key: string, changes: Record<string, unknown>) => Promise<number>
+
+async function promotePendingMessage(
   next: PendingMessage,
-  streamService: { create: (workspaceId: string, data: CreateStreamInput) => Promise<Stream> },
-  syncEngine: { subscribeStream: (id: string) => Promise<void>; kickOperationQueue: () => void },
-  queryClient: QueryClient,
+  services: DraftPromotionServices,
   database: ThreaDatabase,
   fence: AccountWorkFence
 ): Promise<string | null> {
-  const creation = next.streamCreation!
-  const draftStreamId = next.streamId
+  const update: PendingMessageUpdate = (key, changes) =>
+    (database.pendingMessages.update as unknown as PendingMessageUpdate)(key, changes)
+  const realStreamId = await promoteDraft(
+    {
+      workspaceId: next.workspaceId,
+      draftStreamId: next.streamId,
+      draftId: next.draftId,
+      creation: next.streamCreation!,
+      promotedStreamId: next.promotedStreamId,
+      optimisticEventId: next.clientId,
+      recordPromotion: (promotedStreamId) => update(next.clientId, { promotedStreamId }),
+    },
+    services,
+    database,
+    fence
+  )
+  if (realStreamId === null) return null
 
-  let realStreamId: string
-  let createdStream: Stream | undefined
-
-  if (next.promotedStreamId) {
-    realStreamId = next.promotedStreamId
-  } else {
-    const draft =
-      creation.type === StreamTypes.SCRATCHPAD && next.draftId
-        ? await database.draftScratchpads.get(next.draftId)
-        : undefined
-    const agent = draft ? draftAgentCreation(draft) : creation
-    const newStream = await streamService.create(next.workspaceId, {
-      type: creation.type,
-      displayName: creation.displayName,
-      companionMode: agent.companionMode,
-      companionPersonaId: agent.companionPersonaId,
-      agentBotId: agent.agentBotId,
-      agentModel: agent.agentModel,
-      parentStreamId: creation.parentStreamId,
-      parentAnchorId: creation.parentAnchorId ?? creation.parentMessageId,
-      allowedToolCategories: creation.allowedToolCategories,
-      ...(creation.type === StreamTypes.SCRATCHPAD && next.draftId ? { draftId: next.draftId } : {}),
-    })
-    realStreamId = newStream.id
-    createdStream = newStream
-
-    type PromoteFn = (key: string, changes: Record<string, unknown>) => Promise<number>
-    await (database.pendingMessages.update as unknown as PromoteFn)(next.clientId, {
-      promotedStreamId: realStreamId,
-    })
-
-    await database.streams.put({
-      ...newStream,
-      lastMessagePreview: null,
-      _cachedAt: Date.now(),
-    })
-  }
-
-  if (fence.isRetired()) return null
-
-  if (createdStream) {
-    const newStream = createdStream
-    queryClient.setQueryData(workspaceKeys.bootstrap(next.workspaceId), (old: any) => {
-      if (!old) return old
-      const streamExists = old.streams?.some((s: { id: string }) => s.id === realStreamId)
-      if (streamExists) return old
-      const optimisticBootstrapStream: StreamWithPreview = {
-        ...newStream,
-        lastMessagePreview: null,
-      }
-      return {
-        ...old,
-        streams: [...(old.streams ?? []), optimisticBootstrapStream],
-      }
-    })
-  }
-
-  const optimisticEvent = await database.events.get([next.workspaceId, next.clientId])
-  const movedEvent = optimisticEvent
-    ? { ...optimisticEvent, streamId: realStreamId, _sequenceNum: sequenceToNum(optimisticEvent.sequence) }
-    : undefined
-  if (movedEvent) await database.events.put(movedEvent)
-  if (fence.isRetired()) return null
-
-  void syncEngine.subscribeStream(realStreamId)
-
-  emitDraftPromoted({
-    draftId: draftStreamId,
-    realStreamId,
-    workspaceId: next.workspaceId,
-    events: movedEvent ? [movedEvent] : [],
-    stream: createdStream,
-  })
-
-  const anchorId = creation.parentAnchorId ?? creation.parentMessageId
-  if (creation.type === StreamTypes.THREAD && creation.parentStreamId && anchorId) {
-    await setParentThreadId(next.workspaceId, creation.parentStreamId, anchorId, realStreamId, database)
-    if (fence.isRetired()) return null
-  }
-
-  if (next.draftId) {
-    await database.transaction("rw", database.draftScratchpads, database.streams, async () => {
-      await database.draftScratchpads.delete(next.draftId!)
-      if (draftStreamId !== realStreamId) {
-        await database.streams.delete([next.workspaceId, draftStreamId])
-      }
-    })
-    if (fence.isRetired()) return null
-    deleteDraftScratchpadFromCache(next.workspaceId, next.draftId)
-    const fromScope =
-      creation.type === StreamTypes.THREAD && anchorId ? draftThreadScope(anchorId) : draftStreamScope(next.draftId)
-    await rescopeScopeDrafts(next.workspaceId, fromScope, draftStreamScope(realStreamId), database)
-    if (fence.isRetired()) return null
-    syncEngine.kickOperationQueue()
-  }
-
-  type UpdateFn = (key: string, changes: Record<string, unknown>) => Promise<number>
-  await (database.pendingMessages.update as unknown as UpdateFn)(next.clientId, {
-    streamId: realStreamId,
-    streamCreation: undefined,
-  })
+  await update(next.clientId, { streamId: realStreamId, streamCreation: undefined })
   return fence.isRetired() ? null : realStreamId
 }
 
@@ -251,7 +154,7 @@ export function useMessageQueue(workspaceId: string): void {
         if (!next) break
 
         const fresh = await database.pendingMessages.get(next.clientId)
-        if (!fresh || fresh.status === "editing") {
+        if (!fresh || fresh.status === "editing" || (await hasEarlierDraftCommand(database, next))) {
           skippedIds.add(next.clientId)
           continue
         }
@@ -263,7 +166,12 @@ export function useMessageQueue(workspaceId: string): void {
 
         try {
           if (next.streamCreation) {
-            const realStreamId = await promoteDraft(next, streamService, syncEngine, queryClient, database, fence)
+            const realStreamId = await promotePendingMessage(
+              next,
+              { streamService, syncEngine, queryClient },
+              database,
+              fence
+            )
             if (realStreamId === null) return
             next.streamId = realStreamId
             next.streamCreation = undefined
@@ -480,4 +388,17 @@ export function useMessageQueue(workspaceId: string): void {
       void processQueue()
     }
   }, [isConnected, processQueue])
+
+  const queuedCommands = useLiveQuery(
+    () => getActiveDb().pendingOperations.where("type").equals("dispatch_command").count(),
+    [workspaceId]
+  )
+  const previousQueuedCommands = useRef(queuedCommands)
+  useEffect(() => {
+    const previous = previousQueuedCommands.current
+    previousQueuedCommands.current = queuedCommands
+    if (isConnected && previous !== undefined && queuedCommands !== undefined && queuedCommands < previous) {
+      void processQueue()
+    }
+  }, [isConnected, processQueue, queuedCommands])
 }

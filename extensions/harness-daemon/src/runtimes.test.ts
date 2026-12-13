@@ -15,7 +15,7 @@ test("should list both runtimes as installed with their resolved paths when both
     {
       value: "pi",
       label: "Pi",
-      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"],
       installed: true,
       models: expect.any(Array),
       description: "/usr/local/bin/pi",
@@ -38,7 +38,7 @@ test("should prefer the env override path over PATH lookup when the override is 
     {
       value: "pi",
       label: "Pi",
-      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"],
       installed: true,
       models: expect.any(Array),
       description: "/usr/local/bin/pi",
@@ -59,7 +59,7 @@ test("should keep a runtime whose binary is missing in the catalog as not instal
     {
       value: "pi",
       label: "Pi",
-      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+      thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"],
       installed: true,
       models: expect.any(Array),
       description: "/usr/local/bin/pi",

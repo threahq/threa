@@ -223,6 +223,20 @@ export const areas: Area[] = [
     sources: [`${fe}components/persona-editor/`, `${fe}components/bot-profile/`, `${be}bot-runtimes/`],
     specs: ["bot-"],
   },
+  {
+    name: "session-commands",
+    sources: [
+      `${be}bot-runtimes/`,
+      `${be}commands/`,
+      `${fe}components/stream-settings/`,
+      `${fe}components/timeline/draft-empty-state`,
+      `${fe}hooks/use-command-dispatch-queue`,
+      `${fe}hooks/use-stream-commands`,
+      `${fe}hooks/use-session-starters`,
+      `${fe}sync/draft-promotion`,
+    ],
+    specs: ["scratchpad-session-commands"],
+  },
 ]
 
 export const mainOnlySpecs = [
