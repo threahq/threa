@@ -68,9 +68,8 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
               </InlinePicker>
             </EmptyTitle>
             {(model || thinking) && (
-              <EmptyDescription className="flex flex-wrap items-baseline justify-center gap-x-1.5">
+              <EmptyDescription className="flex flex-wrap items-baseline justify-center gap-x-5">
                 {model && <SuggestionPicker label={AGENT_MODEL_LABEL} unset="default model" picker={model} />}
-                {model && thinking && <span aria-hidden="true">·</span>}
                 {thinking && (
                   <SuggestionPicker label={AGENT_THINKING_LABEL} unset="default thinking" picker={thinking} />
                 )}
