@@ -122,9 +122,8 @@ export function ScratchpadAgentSettings({
 }: ScratchpadAgentSettingsProps) {
   const agentBotId = stream.agentBotId ?? null
   const sessionCommands = useSessionCommandPickers(workspaceId, streamId, {
-    isDraft,
     agentBotId,
-    draftAgentModel: stream.agentModel ?? null,
+    agentModel: stream.agentModel ?? null,
   })
   return isDraft ? (
     <DraftAgentSettings

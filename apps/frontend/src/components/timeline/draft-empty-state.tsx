@@ -14,9 +14,8 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
   const agentBotId = draft?.agentBotId ?? null
   const agentBot = useActiveBotPresence(workspaceId, draftId, agentBotId)
   const { model, thinking } = useSessionCommandValues(workspaceId, draftId, {
-    isDraft: true,
     agentBotId,
-    draftAgentModel: draft?.agentModel ?? null,
+    agentModel: draft?.agentModel ?? null,
   })
 
   if (!agentBot) {

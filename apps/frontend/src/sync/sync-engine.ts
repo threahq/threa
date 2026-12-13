@@ -142,6 +142,7 @@ async function mapBounded<T, R>(items: T[], map: (item: T) => Promise<R>): Promi
 export const CATCHUP_COLLAPSE_THRESHOLD = 200
 
 const HEARTBEAT_GRACE_MS = 2_000
+const alreadyDraining = () => {}
 
 export function replayHealedQueryKeys(workspaceId: string): QueryKey[] {
   return [
@@ -600,7 +601,11 @@ export class SyncEngine {
       this.deps.draftsService,
       () => this.socket !== null && !this.isDestroyed,
       () => this.kickOperationQueue(),
-      { streamService: { create }, syncEngine: this, queryClient }
+      {
+        streamService: { create },
+        syncEngine: { subscribeStream: (id) => this.subscribeStream(id), kickOperationQueue: alreadyDraining },
+        queryClient,
+      }
     ).then((retryAt) => {
       if (retryAt === null || this.isDestroyed || !this.socket) return
       if (this.operationQueueRetryTimer) clearTimeout(this.operationQueueRetryTimer)

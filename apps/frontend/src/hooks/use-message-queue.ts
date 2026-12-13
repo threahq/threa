@@ -60,7 +60,8 @@ async function promotePendingMessage(
   database: ThreaDatabase,
   fence: AccountWorkFence
 ): Promise<string | null> {
-  const update = database.pendingMessages.update as unknown as PendingMessageUpdate
+  const update: PendingMessageUpdate = (key, changes) =>
+    (database.pendingMessages.update as unknown as PendingMessageUpdate)(key, changes)
   const realStreamId = await promoteDraft(
     {
       workspaceId: next.workspaceId,

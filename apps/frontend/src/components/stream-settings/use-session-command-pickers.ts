@@ -12,7 +12,6 @@ import { useCommandDispatchQueue } from "@/hooks/use-command-dispatch-queue"
 import { useCommandRuns, type CommandRun } from "@/hooks/use-command-failure-restore"
 import { useFreshStarter } from "@/hooks/use-session-starters"
 import { useStreamCommands } from "@/hooks/use-stream-commands"
-import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 
 const SESSION_COMMANDS = ["model", "thinking"] as const
 type SessionCommand = (typeof SESSION_COMMANDS)[number]
@@ -31,9 +30,8 @@ export type SessionCommandValues = Partial<Record<SessionCommand, SessionCommand
 export type SessionCommandPickers = Partial<Record<SessionCommand, SessionCommandPicker>>
 
 interface ScratchpadAgent {
-  isDraft: boolean
   agentBotId: string | null
-  draftAgentModel: string | null
+  agentModel: string | null
 }
 
 interface ReportingSession {
@@ -42,8 +40,6 @@ interface ReportingSession {
 }
 
 const NO_SUGGESTIONS: CommandArgumentSuggestion[] = []
-
-const selectStreamAgentModel = streamHydrationFallback(["stream"], (bootstrap) => bootstrap.stream?.agentModel ?? null)
 
 function commandSuggestions(commands: CommandInfo[], name: SessionCommand): CommandArgumentSuggestion[] {
   return commands.find((command) => command.name === name)?.args?.[0]?.suggestions ?? NO_SUGGESTIONS
@@ -61,15 +57,11 @@ function isReportingSession(
   )
 }
 
-function startValues(
-  starter: BotSessionStarter | undefined,
-  agentModel: string | null,
-  modelSuggestions: CommandArgumentSuggestion[]
-): SessionValues {
+function startValues(starter: BotSessionStarter | undefined, agentModel: string | null): SessionValues {
   const startModel = starter?.startModel ?? null
   const startsOnStartModel = agentModel === null || agentModel === startModel
   return {
-    model: isOffered(modelSuggestions, agentModel) ? agentModel : startModel,
+    model: agentModel ?? startModel,
     thinking: startsOnStartModel ? (starter?.startThinkingLevel ?? null) : null,
   }
 }
@@ -94,7 +86,7 @@ function shownValue(
 export function useSessionCommandValues(
   workspaceId: string,
   streamId: string,
-  { isDraft, agentBotId, draftAgentModel }: ScratchpadAgent
+  { agentBotId, agentModel }: ScratchpadAgent
 ): SessionCommandValues {
   const commands = useStreamCommands(workspaceId, streamId)
   const presenceByBot = useCachedStreamBootstrap(
@@ -102,7 +94,6 @@ export function useSessionCommandValues(
     agentBotId ? streamId : undefined,
     selectBotRuntimePresence
   )
-  const liveAgentModel = useCachedStreamBootstrap(workspaceId, isDraft ? undefined : streamId, selectStreamAgentModel)
   const starter = useFreshStarter(workspaceId, agentBotId)
   const runs = useCommandRuns(workspaceId, streamId, SESSION_COMMANDS)
 
@@ -116,7 +107,7 @@ export function useSessionCommandValues(
     model: session.currentModel ?? null,
     thinking: session.currentThinkingLevel ?? null,
   }
-  const start = startValues(starter, isDraft ? draftAgentModel : (liveAgentModel ?? null), suggestions.model)
+  const start = startValues(starter, agentModel)
 
   const valueFor = (name: SessionCommand): SessionCommandValue | undefined => {
     if (suggestions[name].length === 0) return undefined
