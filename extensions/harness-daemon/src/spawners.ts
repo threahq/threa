@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { E2E_KEY_SCOPES, E2E_KEY_STORE_KINDS, type RuntimeKeySettings } from "@threahq/bot-runtime-client"
 import type { CommandClaim } from "@threahq/harness-client"
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import { homedir, hostname } from "node:os"
@@ -200,9 +201,50 @@ export function piLaunchArgs(piBin: string, runtimeSessionId: string, choice: Ru
   return args
 }
 
-export function e2eKeyStoreEnvironment(platform: NodeJS.Platform = process.platform): Record<string, string> {
-  const store = process.env.THREA_E2E_KEY_STORE || (platform === "linux" ? "file" : undefined)
+export function e2eKeyStoreEnvironment(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): Record<string, string> {
+  const store = env.THREA_E2E_KEY_STORE || (platform === "linux" ? "file" : undefined)
   return store ? { THREA_E2E_KEY_STORE: store } : {}
+}
+
+export function claudeKeyEnvironment(
+  config: ThreaChannelConfig,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): Record<string, string> {
+  const setting = (name: string, file: string | undefined) => env[name]?.trim() || file?.trim() || undefined
+  const store = e2eKeyStoreEnvironment(platform, env).THREA_E2E_KEY_STORE?.trim() || config.keyStore?.trim()
+  return {
+    ...(store ? { THREA_E2E_KEY_STORE: store } : {}),
+    THREA_E2E_KEY_SCOPE: setting("THREA_E2E_KEY_SCOPE", config.keyScope) ?? "host",
+    THREA_E2E_KEY_DIR: setting("THREA_E2E_KEY_DIR", config.keyDir) ?? join(homedir(), ".threa", "e2e-keys"),
+    THREA_BIK_PATH:
+      setting("THREA_BIK_PATH", config.bikPath) ?? join(homedir(), ".claude", "threa-channel", "bik.json"),
+  }
+}
+
+export function claudeSessionKeySettings(
+  config: ThreaChannelConfig,
+  identity: { instanceId: string; apiKey: string },
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): RuntimeKeySettings | undefined {
+  const pinned = claudeKeyEnvironment(config, platform, env)
+  const rawScope = pinned.THREA_E2E_KEY_SCOPE!.toLowerCase()
+  const rawStore = pinned.THREA_E2E_KEY_STORE?.toLowerCase()
+  const scope = E2E_KEY_SCOPES.find((known) => known === rawScope)
+  const store = E2E_KEY_STORE_KINDS.find((known) => known === rawStore)
+  if (!scope || store !== rawStore) return undefined
+  return {
+    scope,
+    store,
+    dir: pinned.THREA_E2E_KEY_DIR!,
+    legacyPath: pinned.THREA_BIK_PATH!,
+    instanceId: identity.instanceId,
+    identitySeed: identity.apiKey,
+  }
 }
 
 export function harnessdEntrypoint(): string {
@@ -1047,7 +1089,7 @@ export function claudeLaunchCommand(
     THREA_DEFAULT_LABEL: process.env.THREA_DEFAULT_LABEL || config.defaultLabel || "coding",
     THREA_HARNESSD_ENTRYPOINT: harnessdEntrypoint(),
     THREA_HARNESSD_BUN_BIN: harnessdBun(),
-    ...e2eKeyStoreEnvironment(),
+    ...claudeKeyEnvironment(config),
     THREA_COLD_START_IF_ARCHIVED: coldStartIfArchived,
     THREA_COLD_START_IF_MISSING: coldStartIfMissing,
     ...(expectedRootStreamId ? { THREA_EXPECTED_ROOT_STREAM_ID: expectedRootStreamId } : {}),

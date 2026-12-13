@@ -1,19 +1,27 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { AuthorTypes, CompanionModes, MemoryModes } from "@threahq/types"
+import {
+  AuthorTypes,
+  CompanionModes,
+  E2E_PLACEHOLDER_CONTENT_MARKDOWN,
+  MemoryModes,
+  type E2eKeyRoll,
+  type SealedTurnContext,
+} from "@threahq/types"
 import { CompanionHandler } from "../../src/features/agents/companion-outbox-handler"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
-import { E2eStreamsRepository } from "../../src/features/e2e-streams"
+import { postBotRuntimeNotice } from "../../src/features/bot-runtimes"
 import { EventService } from "../../src/features/messaging"
 import { BotRepository } from "../../src/features/public-api"
 import { StreamMemberRepository, StreamService } from "../../src/features/streams"
 import { createStreamHandlers } from "../../src/features/streams/handlers"
+import { UserE2eKeysService } from "../../src/features/user-e2e-keys"
 import { streamId, workspaceId } from "../../src/lib/id"
 import type { OutboxEvent } from "../../src/lib/outbox"
 import type { ThreaQueueManager } from "../../src/lib/queue"
 import { addTestMember, refusal, setupIsolatedTestDatabase, testContentJson } from "./setup"
-import { sessionStarterHarness } from "./session-starter-support"
+import { STARTER, STARTER_CAPABILITIES, sessionStarterHarness, type Scratchpad } from "./session-starter-support"
 
 class TestCompanionHandler extends CompanionHandler {
   process(event: OutboxEvent): Promise<void> {
@@ -46,13 +54,14 @@ describe("a scratchpad's bot agent", () => {
 
   type Handler = (req: Request, res: Response) => Promise<unknown>
 
-  async function call(
+  async function call<T = { stream: { id: string; companionMode: string; memoryMode: string } }>(
     handler: Handler,
     input: { workspace: string; userId: string; streamId?: string; body: unknown }
-  ): Promise<{ stream: { id: string; companionMode: string; memoryMode: string } }> {
+  ): Promise<T> {
     let payload: unknown
     const res = {} as Response
     res.status = (() => res) as Response["status"]
+    res.send = (() => res) as Response["send"]
     res.json = ((body: unknown) => {
       payload = body
       return res
@@ -66,7 +75,7 @@ describe("a scratchpad's bot agent", () => {
       } as unknown as Request,
       res
     )
-    return payload as Awaited<ReturnType<typeof call>>
+    return payload as T
   }
 
   async function seedBot(
@@ -410,7 +419,7 @@ describe("a scratchpad's bot agent", () => {
     expect(await activeActor(who.workspace, stream.id)).toBeNull()
   })
 
-  test("should refuse an agent on a stream that is not the caller's own open, unencrypted root scratchpad", async () => {
+  test("should refuse an agent on a stream that is not the caller's own open root scratchpad", async () => {
     const who = await seedOwner()
     const insert = async (type: string, extra: { parent?: string; archived?: boolean } = {}) => {
       const id = streamId()
@@ -426,13 +435,6 @@ describe("a scratchpad's bot agent", () => {
     const pad = await insert("scratchpad")
     const thread = await insert("thread", { parent: pad })
     const archived = await insert("scratchpad", { archived: true })
-    const encrypted = await insert("scratchpad")
-    await E2eStreamsRepository.markStreamE2e(pool, {
-      streamId: encrypted,
-      workspaceId: who.workspace,
-      ownerUserId: who.owner,
-      ownerUserKeyId: "e2ek_synthetic",
-    })
     const member = (await addTestMember(pool, who.workspace, `workos-${crypto.randomUUID()}`)).id
     await StreamMemberRepository.insert(pool, who.workspace, pad, member)
 
@@ -440,16 +442,428 @@ describe("a scratchpad's bot agent", () => {
       channel: await refusal(setAgent(who, channel, who.bot)),
       thread: await refusal(setAgent(who, thread, who.bot)),
       archived: await refusal(setAgent(who, archived, who.bot)),
-      encrypted: await refusal(setAgent(who, encrypted, who.bot)),
       notOwner: await refusal(setAgent(who, pad, who.bot, member)),
       notOwnerClearing: await refusal(setAgent(who, pad, null, member)),
     }).toEqual({
       channel: { status: 400, code: "AGENT_STREAM_NOT_SCRATCHPAD" },
       thread: { status: 400, code: "AGENT_STREAM_NOT_SCRATCHPAD" },
       archived: { status: 409, code: "SCRATCHPAD_ARCHIVED" },
-      encrypted: { status: 400, code: "SCRATCHPAD_AGENT_E2E_UNSUPPORTED" },
       notOwner: { status: 403, code: "FORBIDDEN" },
       notOwnerClearing: { status: 403, code: "FORBIDDEN" },
+    })
+  })
+
+  describe("on an encrypted scratchpad", () => {
+    const starterKey = { keyId: "rek_starter_host", publicKey: Buffer.alloc(32, 3).toString("base64") }
+    const sessionKey = { keyId: "rek_session_new", publicKey: Buffer.alloc(32, 5).toString("base64") }
+
+    type AgentAnswer = {
+      stream: { id: string; companionMode: string; agentBotId: string | null; e2eActors?: unknown[] }
+      keyRoll?: E2eKeyRoll | null
+    }
+
+    async function seedEncrypted() {
+      const who = await seedOwner()
+      const { key } = await new UserE2eKeysService(pool).setUserKey({
+        workspaceId: who.workspace,
+        userId: who.owner,
+        publicKey: Buffer.alloc(32, 7),
+        encryptedPrivateBundle: Buffer.from("synthetic-bundle"),
+        kdfSalt: Buffer.alloc(16, 1),
+        kdfParams: { algorithm: "argon2id", m: 65536, t: 3, p: 1, version: 19 },
+      })
+      const { stream } = await call(handlers.create, {
+        workspace: who.workspace,
+        userId: who.owner,
+        body: { type: "scratchpad", displayName: "Sealed plans", e2eEnabled: true, e2eOwnerKeyId: key.keyId },
+      })
+      const pad = { workspace: who.workspace, root: stream.id, owner: who.owner, bot: who.bot }
+      return { ...who, ownerKeyId: key.keyId, pad }
+    }
+
+    const pickAgent = (pad: Scratchpad, botId: string | null) =>
+      call<AgentAnswer>(handlers.setAgent, {
+        workspace: pad.workspace,
+        userId: pad.owner,
+        streamId: pad.root,
+        body: { botId },
+      })
+
+    async function sendSealed(pad: Scratchpad, keyGeneration: number) {
+      const { message } = await new EventService(pool).createMessageForPrincipalReturningConversation(
+        { kind: "user", userId: pad.owner },
+        {
+          workspaceId: pad.workspace,
+          streamId: pad.root,
+          authorId: pad.owner,
+          authorType: AuthorTypes.USER,
+          contentJson: testContentJson(E2E_PLACEHOLDER_CONTENT_MARKDOWN),
+          contentMarkdown: E2E_PLACEHOLDER_CONTENT_MARKDOWN,
+          ciphertext: Buffer.from("sealed-turn"),
+          envelope: { v: 2, keyGeneration, iv: "aXY=", aad: "YWFk" },
+          e2eVersion: 2,
+        }
+      )
+      const notices = await harness.service.reconcileInvocationSource({
+        workspaceId: pad.workspace,
+        sourceMessageId: message.id,
+      })
+      return { message, notices }
+    }
+
+    const outboxPayloads = async (eventType: string, root: string) =>
+      (
+        await pool.query<{ payload: unknown }>(
+          "SELECT payload FROM outbox WHERE event_type = $1 AND (payload->>'streamId' = $2 OR payload->>'rootStreamId' = $2) ORDER BY id",
+          [eventType, root]
+        )
+      ).rows.map((row) => row.payload)
+
+    const claimAs = (pad: Scratchpad, link: { instanceId: string; runtimeSessionId: string }) =>
+      harness.call(harness.handlers.claimBotInvocation, pad, {
+        body: {
+          runtimeKind: "t3code",
+          instanceId: link.instanceId,
+          runtimeSessionId: link.runtimeSessionId,
+          supportedCapabilities: ["active-scratchpad"],
+        },
+      }) as Promise<{ data: { id: string; sealedContext?: SealedTurnContext } | null }>
+
+    test("should make the bot an actor once and answer the invite's roll to the starter's key when the owner picks it", async () => {
+      const { pad } = await seedEncrypted()
+      await harness.postStarter(pad, STARTER, STARTER_CAPABILITIES, [starterKey])
+
+      const first = await pickAgent(pad, pad.bot)
+      const again = await pickAgent(pad, pad.bot)
+
+      const actor = expect.objectContaining({ kind: "bot", actorId: pad.bot })
+      expect({ first, again, grants: await outboxPayloads("bot:e2e_grant", pad.root) }).toEqual({
+        first: {
+          stream: expect.objectContaining({
+            id: pad.root,
+            agentBotId: pad.bot,
+            companionMode: CompanionModes.OFF,
+            e2eEnabled: true,
+            e2eActors: [actor],
+          }),
+          keyRoll: {
+            nextGeneration: 1,
+            recipients: [{ recipientKeyId: starterKey.keyId, recipientKind: "bot", publicKey: starterKey.publicKey }],
+          },
+        },
+        again: {
+          stream: expect.objectContaining({ id: pad.root, agentBotId: pad.bot, e2eActors: [actor] }),
+          keyRoll: null,
+        },
+        grants: [{ workspaceId: pad.workspace, botId: pad.bot, streamId: pad.root }],
+      })
+    })
+
+    test("should grant the bot and answer a roll once when the owner picks it twice at the same time", async () => {
+      const { pad } = await seedEncrypted()
+      await harness.postStarter(pad, STARTER, STARTER_CAPABILITIES, [starterKey])
+
+      const answers = await Promise.all([pickAgent(pad, pad.bot), pickAgent(pad, pad.bot)])
+
+      expect({
+        rolls: answers.map(({ keyRoll }) => keyRoll?.nextGeneration ?? null).sort(),
+        grants: await outboxPayloads("bot:e2e_grant", pad.root),
+      }).toEqual({
+        rolls: [1, null],
+        grants: [{ workspaceId: pad.workspace, botId: pad.bot, streamId: pad.root }],
+      })
+    })
+
+    test("should share one grant between the invite route and the agent pick, whichever comes first", async () => {
+      const { pad } = await seedEncrypted()
+      const invitedFirst = await seedBot(pad.workspace, pad.owner)
+      const invite = (actorId: string) =>
+        call<AgentAnswer>(handlers.inviteActor, {
+          workspace: pad.workspace,
+          userId: pad.owner,
+          streamId: pad.root,
+          body: { kind: "bot", actorId },
+        })
+
+      await invite(invitedFirst)
+      const pickedAfterInvite = await pickAgent(pad, invitedFirst)
+      await pickAgent(pad, pad.bot)
+      const inviteAfterPick = await refusal(invite(pad.bot))
+
+      expect({
+        pickedAfterInvite: pickedAfterInvite.keyRoll,
+        inviteAfterPick,
+        grants: (await outboxPayloads("bot:e2e_grant", pad.root)).map((grant) => (grant as { botId: string }).botId),
+      }).toEqual({
+        pickedAfterInvite: null,
+        inviteAfterPick: { status: 409, code: "ACTOR_ALREADY_INVITED" },
+        grants: [invitedFirst, pad.bot],
+      })
+    })
+
+    test("should keep every picked bot's grant when the owner switches or clears the agent", async () => {
+      const { pad } = await seedEncrypted()
+      const next = await seedBot(pad.workspace, pad.owner)
+      await pickAgent(pad, pad.bot)
+
+      const switched = await pickAgent(pad, next)
+      const cleared = await pickAgent(pad, null)
+
+      const actorIds = (
+        await pool.query<{ actor_id: string }>(
+          "SELECT actor_id FROM e2e_stream_actors WHERE stream_id = $1 AND kind = 'bot' ORDER BY actor_id",
+          [pad.root]
+        )
+      ).rows.map((row) => row.actor_id)
+      const e2eFields = { e2eEnabled: true, e2eActors: expect.arrayContaining([expect.anything()]) }
+      expect({ switched, cleared, actorIds }).toEqual({
+        switched: { stream: expect.objectContaining({ agentBotId: next, ...e2eFields }), keyRoll: null },
+        cleared: { stream: expect.objectContaining({ agentBotId: null, ...e2eFields }) },
+        actorIds: [pad.bot, next].sort(),
+      })
+    })
+
+    test("should hand the first sealed turn with its sealed context to the started session holding the wrapped key", async () => {
+      const { pad, ownerKeyId } = await seedEncrypted()
+      await harness.postStarter(pad, STARTER, STARTER_CAPABILITIES, [starterKey])
+      const { keyRoll } = await pickAgent(pad, pad.bot)
+      const botWrap = {
+        wrapEnc: Buffer.from("bot-enc").toString("base64"),
+        wrapCt: Buffer.from("bot-ct").toString("base64"),
+      }
+      await call(handlers.rollE2eKey, {
+        workspace: pad.workspace,
+        userId: pad.owner,
+        streamId: pad.root,
+        body: {
+          keyGeneration: keyRoll!.nextGeneration,
+          wraps: [
+            { recipientKeyId: ownerKeyId, recipientKind: "user", wrapEnc: "b3duZXI=", wrapCt: "b3duZXI=" },
+            ...keyRoll!.recipients.map(({ recipientKeyId, recipientKind }) => ({
+              recipientKeyId,
+              recipientKind,
+              ...botWrap,
+            })),
+          ],
+        },
+      })
+
+      const { message } = await sendSealed(pad, keyRoll!.nextGeneration)
+      const link = (await harness.activeRootLink(pad))!
+      const pending = await harness.invocations(pad)
+      await harness.postPresence(pad, {
+        instanceId: link.instanceId,
+        runtimeSessionId: link.runtimeSessionId,
+        e2eKeys: [starterKey],
+      })
+      const claimed = await claimAs(pad, link)
+
+      expect({ pending, claimed, nudges: await outboxPayloads("e2e:rewrap_needed", pad.root) }).toEqual({
+        pending: [
+          expect.objectContaining({
+            source_message_id: message.id,
+            status: "pending",
+            target_instance_id: link.instanceId,
+            target_runtime_session_id: link.runtimeSessionId,
+          }),
+        ],
+        claimed: {
+          data: expect.objectContaining({
+            sealedContext: expect.objectContaining({
+              wraps: [{ keyGeneration: 1, ...botWrap }],
+              reply: { keyGeneration: 1, senderId: pad.bot },
+            }),
+          }),
+        },
+        nudges: [],
+      })
+    })
+
+    test("should hold the turn back from a session whose key is not wrapped and ask the owner to re-wrap", async () => {
+      const { pad } = await seedEncrypted()
+      await harness.postStarter(pad)
+      const { keyRoll } = await pickAgent(pad, pad.bot)
+      await sendSealed(pad, 0)
+      const link = (await harness.activeRootLink(pad))!
+
+      await harness.postPresence(pad, {
+        instanceId: link.instanceId,
+        runtimeSessionId: link.runtimeSessionId,
+        e2eKeys: [sessionKey],
+      })
+
+      const claimed = await claimAs(pad, link)
+
+      expect({
+        keyRoll,
+        claimed,
+        turns: (await harness.invocations(pad)).map(({ status }) => status),
+        nudges: await outboxPayloads("e2e:rewrap_needed", pad.root),
+      }).toEqual({
+        keyRoll: null,
+        claimed: { data: null },
+        turns: ["pending"],
+        nudges: [{ workspaceId: pad.workspace, rootStreamId: pad.root, targetUserId: pad.owner }],
+      })
+    })
+
+    const reviveWrap = (pad: Scratchpad, keyGeneration: number, recipientKeyId: string) =>
+      call(handlers.reviveE2eActorKeyWraps, {
+        workspace: pad.workspace,
+        userId: pad.owner,
+        streamId: pad.root,
+        body: {
+          keyGeneration,
+          wraps: [{ recipientKeyId, recipientKind: "bot", wrapEnc: "Ym90LWVuYw==", wrapCt: "Ym90LWN0" }],
+        },
+      })
+
+    const availabilitySignals = async (botId: string) =>
+      (
+        await pool.query<{ payload: { invocationId: string; targetRuntimeSessionId: string | null } }>(
+          "SELECT payload FROM outbox WHERE event_type = 'bot_invocation:available' AND payload->>'botId' = $1 ORDER BY id",
+          [botId]
+        )
+      ).rows.map(({ payload }) => ({
+        invocationId: payload.invocationId,
+        targetRuntimeSessionId: payload.targetRuntimeSessionId,
+      }))
+
+    test("should signal the waiting turn once when the owner wraps the session's key, and then hand it over", async () => {
+      const { pad } = await seedEncrypted()
+      await harness.postStarter(pad)
+      await pickAgent(pad, pad.bot)
+      await sendSealed(pad, 0)
+      const link = (await harness.activeRootLink(pad))!
+      const signalsOnSend = await availabilitySignals(pad.bot)
+      await harness.postPresence(pad, {
+        instanceId: link.instanceId,
+        runtimeSessionId: link.runtimeSessionId,
+        e2eKeys: [sessionKey],
+      })
+      const heldBack = await claimAs(pad, link)
+
+      await reviveWrap(pad, 0, sessionKey.keyId)
+      await reviveWrap(pad, 0, sessionKey.keyId)
+      const claimed = await claimAs(pad, link)
+
+      const signal = { invocationId: signalsOnSend[0]?.invocationId, targetRuntimeSessionId: link.runtimeSessionId }
+      const signals = await availabilitySignals(pad.bot)
+      expect({ signalsOnSend, heldBack, signals, claimed: claimed.data?.id }).toEqual({
+        signalsOnSend: [signal],
+        heldBack: { data: null },
+        signals: [signal, signal],
+        claimed: signal.invocationId,
+      })
+    })
+
+    test("should signal nothing when the owner wraps the bot's key and no turn waits", async () => {
+      const { pad, ownerKeyId } = await seedEncrypted()
+      await harness.postStarter(pad, STARTER, STARTER_CAPABILITIES, [starterKey])
+      await pickAgent(pad, pad.bot)
+
+      await reviveWrap(pad, 0, starterKey.keyId)
+      await call(handlers.rollE2eKey, {
+        workspace: pad.workspace,
+        userId: pad.owner,
+        streamId: pad.root,
+        body: {
+          keyGeneration: 1,
+          wraps: [
+            { recipientKeyId: ownerKeyId, recipientKind: "user", wrapEnc: "b3duZXI=", wrapCt: "b3duZXI=" },
+            { recipientKeyId: starterKey.keyId, recipientKind: "bot", wrapEnc: "Ym90LWVuYw==", wrapCt: "Ym90LWN0" },
+          ],
+        },
+      })
+
+      expect(await availabilitySignals(pad.bot)).toEqual([])
+    })
+
+    test("should post no plaintext when the agent is unlinked or its start fails", async () => {
+      const { pad } = await seedEncrypted()
+      await pickAgent(pad, pad.bot)
+      const unlinked = await sendSealed(pad, 0)
+      for (const notice of unlinked.notices) {
+        await postBotRuntimeNotice(new EventService(pool), {
+          workspaceId: pad.workspace,
+          botId: notice.botId,
+          streamId: notice.streamId,
+          contentMarkdown: notice.contentMarkdown,
+          clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${unlinked.message.id}`,
+          notice: "missing_session_link",
+        })
+      }
+      await harness.postStarter(pad)
+      await sendSealed(pad, 0)
+      const link = (await harness.activeRootLink(pad))!
+
+      const failed = await harness.call(harness.handlers.failBotRuntimeSessionStart, pad, {
+        body: { instanceId: link.instanceId, runtimeSessionId: link.runtimeSessionId, message: "T3 Code is missing" },
+      })
+      const plain = await seedAgentScratchpadWithQueuedTurn()
+      await harness.call(harness.handlers.failBotRuntimeSessionStart, plain.pad, {
+        body: {
+          instanceId: plain.link.instanceId,
+          runtimeSessionId: plain.link.runtimeSessionId,
+          message: "T3 Code is missing",
+        },
+      })
+      const { rows } = await pool.query<{ author_type: string; has_ciphertext: boolean }>(
+        "SELECT author_type, ciphertext IS NOT NULL AS has_ciphertext FROM messages WHERE stream_id = $1 ORDER BY sequence",
+        [pad.root]
+      )
+
+      expect({
+        unlinkedNotices: unlinked.notices.length,
+        failed,
+        link: await harness.activeRootLink(pad),
+        messages: rows,
+        startFailedEvents: harness.emitted.filter(
+          ({ event, payload }) =>
+            event === "bot_runtime:session_start_failed" &&
+            [pad.root, plain.pad.root].includes((payload as { streamId: string }).streamId)
+        ),
+      }).toEqual({
+        unlinkedNotices: 1,
+        failed: { data: { linkId: link.id, rootStreamId: pad.root, activeStreamId: pad.root, status: "ended" } },
+        link: null,
+        messages: [
+          { author_type: "user", has_ciphertext: true },
+          { author_type: "user", has_ciphertext: true },
+        ],
+        startFailedEvents: [
+          {
+            room: `ws:${pad.workspace}:user:${pad.owner}`,
+            event: "bot_runtime:session_start_failed",
+            payload: {
+              workspaceId: pad.workspace,
+              streamId: pad.root,
+              botId: pad.bot,
+              message: "**Desk agent could not start a session for this scratchpad.**\n\nT3 Code is missing",
+            },
+          },
+        ],
+      })
+    })
+
+    test("should still refuse a bot agent when an encrypted scratchpad is created", async () => {
+      const { pad, ownerKeyId } = await seedEncrypted()
+
+      expect(
+        await refusal(
+          call(handlers.create, {
+            workspace: pad.workspace,
+            userId: pad.owner,
+            body: {
+              type: "scratchpad",
+              displayName: "Sealed with agent",
+              e2eEnabled: true,
+              e2eOwnerKeyId: ownerKeyId,
+              agentBotId: pad.bot,
+            },
+          })
+        )
+      ).toEqual({ status: 400, code: "SCRATCHPAD_AGENT_E2E_UNSUPPORTED" })
     })
   })
 })

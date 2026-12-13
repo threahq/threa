@@ -40,10 +40,13 @@ function mapRow(row: StreamE2eKeyWrapRow): StreamE2eKeyWrap {
 }
 
 export const StreamE2eKeyWrapsRepository = {
-  async insertMany(db: Querier, wraps: InsertKeyWrapParams[]): Promise<void> {
-    if (wraps.length === 0) return
+  async insertMany(
+    db: Querier,
+    wraps: InsertKeyWrapParams[]
+  ): Promise<{ recipientKeyId: string; recipientKind: E2eKeyWrapRecipientKind }[]> {
+    if (wraps.length === 0) return []
     const ids = wraps.map(() => streamE2eKeyWrapId())
-    await db.query(sql`
+    const result = await db.query<{ recipient_key_id: string; recipient_kind: E2eKeyWrapRecipientKind }>(sql`
       INSERT INTO stream_e2e_key_wraps (
         id, workspace_id, stream_id, key_generation,
         recipient_key_id, recipient_kind, wrap_enc, wrap_ct
@@ -63,7 +66,9 @@ export const StreamE2eKeyWrapsRepository = {
       ) AS t(id, workspace_id, stream_id, key_generation,
              recipient_key_id, recipient_kind, wrap_enc_b64, wrap_ct_b64)
       ON CONFLICT (workspace_id, stream_id, key_generation, recipient_key_id) DO NOTHING
+      RETURNING recipient_key_id, recipient_kind
     `)
+    return result.rows.map((row) => ({ recipientKeyId: row.recipient_key_id, recipientKind: row.recipient_kind }))
   },
 
   async listForStream(db: Querier, workspaceId: string, streamId: string): Promise<StreamE2eKeyWrap[]> {

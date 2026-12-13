@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
+import { runtimeKeyring } from "@threahq/bot-runtime-client"
 import type {
   BotInvocationAvailablePayload,
   ModelSuggestion,
@@ -19,6 +20,7 @@ import * as spawners from "./spawners"
 import {
   createHarnessStarter,
   createHarnessStarters,
+  defaultHarnessStarterDeps,
   routeInvocation,
   scratchRoot,
   startedSessionName,
@@ -101,6 +103,7 @@ function harness(listed: StartableSession[], catalogs: Partial<Record<RuntimeKin
     capture: (paneId) => `pane ${paneId}: Error: channel could not link`,
     killWindow: (windowId) => void killed.push(windowId),
     models: (runtime) => catalogs[runtime] ?? [],
+    sessionKeys: () => undefined,
     log: (message) => void logs.push(message),
     clock,
   }
@@ -209,6 +212,35 @@ describe("starters", () => {
       { supervisorHeld: true, sessionStarter: true, modelSuggestions: [{ value: "opus", label: "Opus" }] },
       { supervisorHeld: true, sessionStarter: true, modelSuggestions: piModels },
     ])
+  })
+
+  test("should post the key Claude Code sessions load as e2eKeys with each available heartbeat", async () => {
+    const keyConfig = { keyStore: "file", keyDir: join(root, "e2e-keys"), bikPath: join(root, "bik.json") }
+    const settings = (instanceId: string) =>
+      spawners.claudeSessionKeySettings(keyConfig, { instanceId, apiKey: TARGET.apiKey }, "linux", {})
+    const run = harness([])
+    const presence: Array<Record<string, unknown>> = []
+    const client = { ...run.client, updatePresence: async (body: Record<string, unknown>) => void presence.push(body) }
+    const starter = createHarnessStarter(CLAUDE, "agents", {
+      ...run.deps,
+      client: () => client,
+      sessionKeys: () => settings(starterInstanceId("claude-code-channel")),
+    })
+
+    await starter.start()
+    await starter.stop()
+    const [sessionKey] = await runtimeKeyring(settings(startable().instanceId)!).ensure()
+
+    expect(presence.map(({ status, e2eKeys }) => ({ status, e2eKeys }))).toEqual([
+      { status: "available", e2eKeys: [{ keyId: sessionKey!.keyId, publicKey: sessionKey!.publicKey }] },
+      { status: "offline", e2eKeys: undefined },
+    ])
+  })
+
+  test("should resolve no key for Pi's starter, since Pi resolves its own", () => {
+    const pi: StarterRuntime = { runtime: "pi", runtimeKind: "pi-local", target: TARGET }
+
+    expect(defaultHarnessStarterDeps().sessionKeys(pi)).toBeUndefined()
   })
 
   test("should offer only Claude Code, and say so once, when both runtimes share one key", () => {

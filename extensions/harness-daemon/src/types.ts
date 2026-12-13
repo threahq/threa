@@ -99,4 +99,8 @@ export interface ThreaChannelConfig {
   defaultLabel?: string
   instanceId?: string
   runtimeSessionId?: string
+  keyScope?: string
+  keyStore?: string
+  keyDir?: string
+  bikPath?: string
 }

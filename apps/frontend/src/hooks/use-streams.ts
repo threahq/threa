@@ -18,10 +18,13 @@ import type {
   WorkspaceBootstrap,
   NotificationLevel,
   CompanionMode,
+  SetScratchpadAgentResponse,
   ToolPrivacyPolicy,
 } from "@threahq/types"
 import type { CreateStreamInput, UpdateStreamInput } from "@/api"
-import { workspaceKeys } from "./use-workspaces"
+import { getE2eSessionState } from "@/stores/e2e-session-store"
+import { useCurrentWorkspaceUser, workspaceKeys } from "./use-workspaces"
+import { streamKeyOwner, wrapStreamKeyToNewBot, type StreamKeyOwner } from "@/lib/crypto/stream-key-roll"
 import { useOptionalSyncEngine, useSyncEngine } from "@/sync/sync-engine"
 import { mergeStreamByRevision, persistStreamByRevision } from "@/lib/title-merge"
 import type { CacheReadableStreamBootstrap, StreamBootstrapSelect } from "@/sync/bootstrap-contract"
@@ -259,13 +262,32 @@ export function useUpdateCompanionMode(workspaceId: string, streamId: string) {
   })
 }
 
+export async function showScratchpadAgentAnswer(
+  queryClient: QueryClient,
+  workspaceId: string,
+  answer: SetScratchpadAgentResponse,
+  owner: StreamKeyOwner | null
+): Promise<void> {
+  await showAgentAnswer(queryClient, workspaceId, answer.stream)
+  if ("keyRoll" in answer) {
+    await wrapStreamKeyToNewBot({ workspaceId, streamId: answer.stream.id, keyRoll: answer.keyRoll, owner })
+  }
+}
+
 export function useSetScratchpadAgent(workspaceId: string, streamId: string) {
   const streamService = useStreamService()
   const queryClient = useQueryClient()
+  const userId = useCurrentWorkspaceUser(workspaceId)?.id
 
   return useActionMutation({
     mutationFn: (botId: string | null) => streamService.setAgent(workspaceId, streamId, { botId }),
-    showResult: (updatedStream) => showAgentAnswer(queryClient, workspaceId, updatedStream),
+    showResult: (answer) =>
+      showScratchpadAgentAnswer(
+        queryClient,
+        workspaceId,
+        answer,
+        userId ? streamKeyOwner(getE2eSessionState(workspaceId, userId)) : null
+      ),
   })
 }
 

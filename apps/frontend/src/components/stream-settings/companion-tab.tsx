@@ -3,7 +3,6 @@ import {
   SETTING_CONTROL_CLASS,
   SettingLinkRow,
   SettingRow,
-  SettingValue,
   SettingsSection,
   settingIds,
 } from "@/components/settings/setting-primitives"
@@ -12,8 +11,8 @@ import { SettingsLink } from "@/components/workspace-settings/settings-link"
 import { SETTING_CHOICE_LABELS, settingDef } from "@/components/settings/settings-registry"
 import { useCanManageChannels } from "@/lib/use-can-manage-channels"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
-import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useDefaultAgentBot } from "@/hooks/use-active-bot-presence"
+import { isActorInvited } from "@/hooks/use-e2e-actors"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { streamFallbackLabel } from "@/lib/streams"
@@ -49,17 +48,22 @@ export function CompanionTab({
   canManageToolPolicy,
   rootStream,
 }: CompanionTabProps) {
-  const agent = { companionMode: stream.companionMode, agentBotId: stream.agentBotId ?? null }
-  const { handlePick, busy, bots, currentBot } = useLiveAgentControl(workspaceId, stream.id, agent, stream.createdBy)
-
   const isE2e = stream.e2eEnabled === true
+  const agent = { companionMode: stream.companionMode, agentBotId: stream.agentBotId ?? null }
+  const { handlePick, busy, personas, bots, currentBot } = useLiveAgentControl(
+    workspaceId,
+    stream.id,
+    agent,
+    stream.createdBy,
+    isE2e ? { enclaveMissing: stream.type === StreamTypes.SCRATCHPAD && !isActorInvited(stream, "enclave") } : null
+  )
+
   const canManageChannels = useCanManageChannels(workspaceId)
   const channelLocked = stream.type === StreamTypes.CHANNEL && !canManageChannels
   const briefRootType = stream.type === StreamTypes.THREAD ? (rootStream?.type ?? StreamTypes.CHANNEL) : stream.type
   const briefLocked = briefRootType === StreamTypes.CHANNEL && !canManageChannels
   const disabled = busy || channelLocked
 
-  const personas = useCompanionRoster(workspaceId)
   const { effectiveDefault, workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
   const defaultBot = useDefaultAgentBot(workspaceId)
   const noun = streamFallbackLabel(stream.type, "noun")
@@ -68,7 +72,7 @@ export function CompanionTab({
     isScratchpad || (stream.type === StreamTypes.THREAD && rootStream?.type === StreamTypes.SCRATCHPAD)
 
   const { selectedPersonaId, companionName } = resolveCompanionSelection(personas, stream.companionPersonaId)
-  const rosterReady = isE2e || personas.length > 0
+  const rosterReady = personas.length > 0
   const { botAnswers, repliesValue, agentValue, pickReplies, pickAgent } = agentControls(
     agent,
     selectedPersonaId,
@@ -103,37 +107,28 @@ export function CompanionTab({
           disabled={disabled}
         />
 
-        {isE2e ? (
-          <SettingRow
-            setting="stream-agent"
-            labelFor={false}
-            description="Ariadne replies from inside the encryption enclave, so messages stay end-to-end encrypted. Other agents can't run here."
-            control={<SettingValue>Ariadne</SettingValue>}
-          />
-        ) : (
-          <SettingRow
-            setting="stream-agent"
-            labelFor={false}
-            description={`${isScratchpad ? "Which agent replies here and in this scratchpad's threads." : "Which agent replies here."} Running sessions keep the agent they started with.`}
-            control={
-              <CompanionAgentSelect
-                workspaceId={workspaceId}
-                personas={personas}
-                bots={isScratchpad ? bots : undefined}
-                currentBot={currentBot}
-                value={agentValue}
-                onChange={pickAgent}
-                defaultBadges={{ workspaceDefaultId: workspaceDefault?.id, personalDefaultId: personalDefault?.id }}
-                disabled={disabled}
-                triggerClassName={SETTING_CONTROL_CLASS}
-                aria-labelledby={agentIds.label}
-                aria-describedby={agentIds.description}
-              />
-            }
-          >
-            {isScratchpad && <DefaultCompanionLine name={defaultBot?.bot.name ?? effectiveDefault?.name} />}
-          </SettingRow>
-        )}
+        <SettingRow
+          setting="stream-agent"
+          labelFor={false}
+          description={`${isScratchpad ? "Which agent replies here and in this scratchpad's threads." : "Which agent replies here."} Running sessions keep the agent they started with.`}
+          control={
+            <CompanionAgentSelect
+              workspaceId={workspaceId}
+              personas={personas}
+              bots={isScratchpad ? bots : undefined}
+              currentBot={currentBot}
+              value={agentValue}
+              onChange={pickAgent}
+              defaultBadges={{ workspaceDefaultId: workspaceDefault?.id, personalDefaultId: personalDefault?.id }}
+              disabled={disabled}
+              triggerClassName={SETTING_CONTROL_CLASS}
+              aria-labelledby={agentIds.label}
+              aria-describedby={agentIds.description}
+            />
+          }
+        >
+          {isScratchpad && <DefaultCompanionLine name={defaultBot?.bot.name ?? effectiveDefault?.name} />}
+        </SettingRow>
       </SettingsSection>
 
       {!botAnswers && (

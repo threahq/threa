@@ -167,6 +167,13 @@ picked model offers it, and saved in `session.json`. The session's first thread 
 model, and it becomes the last-used model. A pick T3 no longer offers is reported to the scratchpad as a failed start,
 and nothing is started.
 
+The starter presence also carries the E2E key a started session will hold, so the owner's browser can share an
+encrypted scratchpad's key with it when picking the agent, before the session exists. The waker and its sessions read
+one config, so it loads the same key, minting it if none exists yet. It publishes one only under key scope `host` or
+`identity`; under `instance` or `stream` each session holds its own key, and the session asks for the scratchpad key
+once it is up. It publishes none either when `keyDir` or `bikPath` is relative, since each session resolves it in its
+own directory. A key the waker cannot load is logged once and leaves the presence without one.
+
 ## Commands
 
 - `/reattach` follows existing work in the linked T3 thread without sending a new prompt. Background runs create

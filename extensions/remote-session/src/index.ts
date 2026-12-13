@@ -54,6 +54,7 @@ export {
   sanitizeId,
   deriveStableId,
   defaultDisplayName,
+  sessionKeySettings,
   type ConnectorIdentity,
   type LoadConfigInput,
   type LoadConfigResult,

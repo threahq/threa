@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import * as os from "node:os"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { sessionKeySettings } from "@threahq/remote-session"
 import {
   DEFAULT_T3_URL,
   loadT3Config,
@@ -139,6 +140,31 @@ describe("loadT3Config for a started session", () => {
     if ("error" in unpicked) throw new Error(unpicked.error)
 
     expect([picked.config.startedModel, "startedModel" in unpicked.config]).toEqual([model, false])
+  })
+
+  test("should give a started session the E2E key settings of the waker that starts it", () => {
+    const keyEnv = { THREA_E2E_KEY_SCOPE: "identity", THREA_E2E_KEY_STORE: "file", THREA_BIK_PATH: "/keys/bik.json" }
+    const { install, result: started } = startedSession({ ...keyEnv, THREA_T3CODE_SESSION: "t3s_started" })
+    const waker = loadT3Config({
+      env: { ...BASE_ENV, ...keyEnv },
+      cwd: install.workDir,
+      hostname: "box",
+      install,
+      file: { t3ProjectId: "project_file" },
+    })
+    if ("error" in started) throw new Error(started.error)
+    if ("error" in waker) throw new Error(waker.error)
+    const { instanceId: _session, ...sessionKeys } = sessionKeySettings(started.config, "t3code")
+    const { instanceId: _waker, ...wakerKeys } = sessionKeySettings(waker.config, "t3code")
+    const expected = {
+      scope: "identity",
+      store: "file",
+      dir: join(os.homedir(), ".threa", "e2e-keys"),
+      legacyPath: "/keys/bik.json",
+      identitySeed: BASE_ENV.THREA_API_KEY,
+    } as const
+
+    expect({ session: sessionKeys, waker: wakerKeys }).toEqual({ session: expected, waker: expected })
   })
 
   test("should refuse to start when the session has no record", () => {

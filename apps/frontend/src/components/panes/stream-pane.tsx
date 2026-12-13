@@ -611,7 +611,7 @@ export function StreamPane({
       </>
     )
   } else if (isMobile && canOpenSheet) {
-    const headerAgent = isScratchpad && !isEncryptedScratchpad ? activeBotPresence : null
+    const headerAgent = isScratchpad ? activeBotPresence : null
     const agentState = headerAgent ? `, ${agentConnectionLabel(headerAgent)}` : ""
     headerTitle = (
       <StreamTitlePreview name={streamName}>

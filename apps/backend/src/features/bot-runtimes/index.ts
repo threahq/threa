@@ -4,6 +4,7 @@ export {
   isSupervisorHeld,
   isSessionStarter,
   clearScratchpadAgentInTransaction,
+  signalTurnsAwaitingKeyGrant,
   assertUsableAgentBot,
   listSessionStarters,
   findSessionStarter,

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { SESSION_START_TIMEOUT_MS, type StartableSession } from "@threahq/harness-client"
+import { SESSION_START_TIMEOUT_MS, type SessionStarterOptions, type StartableSession } from "@threahq/harness-client"
 import { readSessionRecord, sessionDir, t3Install, writeSessionRecord } from "./config"
 import { Hibernation } from "./hibernation"
 import type { ProviderInfo } from "./t3-client"
@@ -70,7 +70,13 @@ describe("createT3Waker starting sessions", () => {
   const UNIT = "threa-t3code-session@brts_minted.service"
   const T0 = Date.parse("2026-12-12T10:00:00.000Z")
 
-  function setup(options: { refuseStart?: boolean; providers?: () => Promise<ProviderInfo[]> } = {}) {
+  function setup(
+    options: {
+      refuseStart?: boolean
+      providers?: () => Promise<ProviderInfo[]>
+      sessionKeys?: SessionStarterOptions["sessionKeys"]
+    } = {}
+  ) {
     const install = t3Install(mkdtempSync(join(tmpdir(), "t3wake-start-")))
     const logs: string[] = []
     let now = T0
@@ -100,6 +106,7 @@ describe("createT3Waker starting sessions", () => {
           if (options.refuseStart && args[0] === "start") throw new Error(`Unit ${args[1]} not found.`)
         },
         log: (message) => void logs.push(message),
+        ...(options.sessionKeys ? { sessionKeys: options.sessionKeys } : {}),
         clock: {
           now: () => now,
           every: (_ms, run) => {
@@ -142,6 +149,27 @@ describe("createT3Waker starting sessions", () => {
       capabilities: { supervisorHeld: true, sessionStarter: true },
     }
     expect(presence).toEqual([available, available])
+  })
+
+  test("should post the key its started sessions load as e2eKeys with its presence", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "t3wake-keys-")), "e2e-keys")
+    const { build, presence } = setup({
+      sessionKeys: {
+        scope: "host",
+        store: "file",
+        dir,
+        legacyPath: join(dir, "bik-t3code.json"),
+        instanceId: "t3-host",
+        identitySeed: "threa_bk_synthetic",
+      },
+    })
+    const { starter } = build()
+
+    await starter.start()
+    const stored = readdirSync(dir).map((file) => JSON.parse(readFileSync(join(dir, file), "utf8")))
+
+    expect(presence.map((body) => body.e2eKeys)).toEqual([stored.map(({ keyId, publicKey }) => ({ keyId, publicKey }))])
+    expect(stored).toHaveLength(1)
   })
 
   test("should write one record and start one unit for a startable session, and not again while it comes up", async () => {

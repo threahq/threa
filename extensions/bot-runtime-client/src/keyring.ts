@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { hostname } from "node:os"
 import { dirname, join } from "node:path"
+import { mintE2eKeyRecord } from "./sealed"
 
 export const E2E_KEY_SCOPES = ["host", "identity", "instance", "stream"] as const
 export type E2eKeyScope = (typeof E2E_KEY_SCOPES)[number]
@@ -446,6 +448,43 @@ export class E2eKeyring {
     this.log(`Threa sealed: end-to-end key ${minted.keyId} is in ${this.opts.store.describe} as ${account}`)
     return minted
   }
+}
+
+/** Everything that decides which key a runtime holds: two processes on one machine with equal settings load the same key. */
+export interface RuntimeKeySettings {
+  scope: E2eKeyScope
+  /** Unset lets a working keychain win, as {@link resolveKeyStore} decides. */
+  store?: E2eKeyStoreKind
+  /** Where the file store keeps its keys. */
+  dir: string
+  /** The pre-keyring single-key file this runtime adopts while its account is empty. */
+  legacyPath: string
+  instanceId: string
+  /** The bot's API key; hashed, never stored. */
+  identitySeed: string
+}
+
+/** @throws when no store can be resolved (see {@link resolveKeyStore}). */
+export function runtimeKeyring(settings: RuntimeKeySettings, log?: (message: string) => void): E2eKeyring {
+  const account = e2eKeyAccount({
+    scope: settings.scope,
+    hostname: hostname(),
+    instanceId: settings.instanceId,
+    identitySeed: settings.identitySeed,
+  })
+  const files = new FileKeyStore({ dir: settings.dir })
+  return new E2eKeyring({
+    store: resolveKeyStore({
+      requested: settings.store,
+      platform: process.platform,
+      dir: settings.dir,
+      hasExistingFileKey: account === null ? files.hasAny() : files.read(account) !== undefined,
+    }),
+    account,
+    mint: mintE2eKeyRecord,
+    legacy: () => readLegacyBikFile(settings.legacyPath),
+    log,
+  })
 }
 
 /** The pre-keyring BIK file, to adopt rather than replace: its `publicKeyId` addresses every existing wrap. */

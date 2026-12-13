@@ -167,6 +167,13 @@ export interface BotSessionStarterEventPayload {
   starter: BotSessionStarter | null
 }
 
+export interface BotSessionStartFailedEventPayload {
+  workspaceId: string
+  streamId: string
+  botId: string
+  message: string
+}
+
 export interface BotProfileStream {
   id: string
   type: StreamType
@@ -352,6 +359,8 @@ export interface E2eActorMutationResponse {
   stream: Stream
   keyRoll: E2eKeyRoll | null
 }
+
+export type SetScratchpadAgentResponse = { stream: Stream } | E2eActorMutationResponse
 
 export interface E2eKeyWrapInput {
   recipientKeyId: string

@@ -1,8 +1,19 @@
+import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useCachedStreamBootstrap } from "@/hooks/use-cached-stream-bootstrap"
 import { streamHydrationFallback } from "@/sync/bootstrap-contract"
 import { toast } from "sonner"
-import { StreamTypes, type CompanionMode, type ToolPrivacyPolicy } from "@threahq/types"
+import {
+  ARIADNE_PERSONA_SLUG,
+  CompanionModes,
+  StreamTypes,
+  type CompanionMode,
+  type ToolPrivacyPolicy,
+} from "@threahq/types"
 import { useSetScratchpadAgent, useUpdateCompanionMode, useUpdateToolPolicy } from "@/hooks/use-streams"
+import { inviteActorToStream, isActorInvited } from "@/hooks/use-e2e-actors"
+import { streamKeyOwner, warnInvitedUnwrapped } from "@/lib/crypto/stream-key-roll"
+import { getE2eSessionState } from "@/stores/e2e-session-store"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
@@ -13,13 +24,14 @@ import {
   type AgentPick,
   type ScratchpadAgent,
 } from "./agent-settings-panel"
-import { resolveCompanionSelection } from "./companion-agent-select"
+import { resolveCompanionSelection, type CompanionPersona } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
 
 interface LiveAgentControl {
   handlePick: (pick: AgentPick) => Promise<void>
   busy: boolean
   isOwner: boolean
+  personas: CompanionPersona[]
   bots: AgentBot[] | undefined
   currentBot: AgentBot | null
 }
@@ -28,11 +40,15 @@ export function useLiveAgentControl(
   workspaceId: string,
   streamId: string,
   agent: ScratchpadAgent,
-  createdBy: string | undefined
+  createdBy: string | undefined,
+  encryption: { enclaveMissing: boolean } | null
 ): LiveAgentControl {
   const { mutateAsync: updateCompanionMode, isPending: companionBusy } = useUpdateCompanionMode(workspaceId, streamId)
   const { mutateAsync: setAgent, isPending: agentBusy } = useSetScratchpadAgent(workspaceId, streamId)
+  const queryClient = useQueryClient()
+  const [inviting, setInviting] = useState(false)
   const currentUser = useCurrentWorkspaceUser(workspaceId)
+  const roster = useCompanionRoster(workspaceId)
   const eligibleBots = useEligibleAgentBots(workspaceId)
   const currentBot = useActiveBotPresence(workspaceId, streamId, agent.agentBotId)
   const recordLastPick = useRecordLastAgentPick()
@@ -40,10 +56,27 @@ export function useLiveAgentControl(
   const isOwner = !!createdBy && createdBy === currentUser?.id
   const botAnswers = agent.agentBotId !== null
 
+  const inviteEnclave = async () => {
+    const owner = currentUser ? streamKeyOwner(getE2eSessionState(workspaceId, currentUser.id)) : null
+    setInviting(true)
+    try {
+      const result = await inviteActorToStream({ workspaceId, streamId, kind: "enclave", queryClient, owner })
+      if (result === "invited-unwrapped") warnInvitedUnwrapped("enclave")
+    } finally {
+      setInviting(false)
+    }
+  }
+
   const handlePick = async (pick: AgentPick) => {
     try {
-      if (pick.kind === "bot") await setAgent(pick.botId)
-      else await updateCompanionMode(pick.companion)
+      if (pick.kind === "bot") {
+        await setAgent(pick.botId)
+      } else {
+        if (pick.companion.companionMode === CompanionModes.ON && isOwner && encryption?.enclaveMissing) {
+          await inviteEnclave()
+        }
+        await updateCompanionMode(pick.companion)
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to update agent")
       return
@@ -53,8 +86,9 @@ export function useLiveAgentControl(
 
   return {
     handlePick,
-    busy: companionBusy || agentBusy || (!isOwner && botAnswers),
+    busy: companionBusy || agentBusy || inviting || (!isOwner && botAnswers),
     isOwner,
+    personas: encryption ? roster.filter((persona) => persona.slug === ARIADNE_PERSONA_SLUG) : roster,
     bots: isOwner ? eligibleBots : undefined,
     currentBot,
   }
@@ -70,16 +104,16 @@ interface LiveAgentSettingsProps {
 
 export function LiveAgentSettings({ workspaceId, streamId, companionMode, agentBotId, e2e }: LiveAgentSettingsProps) {
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
-  const personas = useCompanionRoster(workspaceId)
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
   const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
   const agent = { companionMode, agentBotId }
-  const { handlePick, busy, isOwner, bots, currentBot } = useLiveAgentControl(
+  const { handlePick, busy, isOwner, personas, bots, currentBot } = useLiveAgentControl(
     workspaceId,
     streamId,
     agent,
-    bootstrap?.stream?.createdBy
+    bootstrap?.stream?.createdBy,
+    e2e ? { enclaveMissing: !isActorInvited(bootstrap?.stream, "enclave") } : null
   )
 
   const { selectedPersonaId } = resolveCompanionSelection(personas, bootstrap?.stream?.companionPersonaId)
@@ -107,18 +141,14 @@ export function LiveAgentSettings({ workspaceId, streamId, companionMode, agentB
           variant="panel"
         />
       }
-      personaPicker={
-        !e2e
-          ? {
-              workspaceId,
-              personas,
-              bots,
-              currentBot,
-              selectedPersonaId,
-              defaultBadges: { workspaceDefaultId: workspaceDefault?.id, personalDefaultId: personalDefault?.id },
-            }
-          : undefined
-      }
+      personaPicker={{
+        workspaceId,
+        personas,
+        bots,
+        currentBot,
+        selectedPersonaId,
+        defaultBadges: { workspaceDefaultId: workspaceDefault?.id, personalDefaultId: personalDefault?.id },
+      }}
       toolPolicy={
         isOwner
           ? {

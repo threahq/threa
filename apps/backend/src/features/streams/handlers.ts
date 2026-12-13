@@ -798,7 +798,7 @@ export function createStreamHandlers({
 
       await streamService.validateStreamAccess(streamId, workspaceId, userId)
 
-      const stream = await botRuntimeService.setScratchpadAgent({
+      const answer = await botRuntimeService.setScratchpadAgent({
         workspaceId,
         rootStreamId: streamId,
         userId,
@@ -806,7 +806,7 @@ export function createStreamHandlers({
         model: model ?? null,
       })
 
-      res.json({ stream })
+      res.json(answer)
     },
 
     async updateToolPolicy(req: Request, res: Response) {

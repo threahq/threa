@@ -1,4 +1,8 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { runtimeKeyring, type RuntimeKeySettings } from "@threahq/bot-runtime-client"
 import {
   createSessionStarter,
   SESSION_START_TIMEOUT_MS,
@@ -155,6 +159,116 @@ describe("createSessionStarter", () => {
         { ...STARTER_CAPABILITIES, modelSuggestions: [{ value: "provider::model-a" }] },
       ],
       logs: ["reading starter capabilities failed: catalog unreadable; posting without them"],
+    })
+  })
+
+  describe("with the key settings started sessions use", () => {
+    let dir: string
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "starter-keys-"))
+    })
+    afterEach(() => {
+      rmSync(dir, { recursive: true, force: true })
+    })
+
+    const settings = (overrides: Partial<RuntimeKeySettings> = {}): RuntimeKeySettings => ({
+      scope: "host",
+      store: "file",
+      dir: join(dir, "e2e-keys"),
+      legacyPath: join(dir, "bik-t3code.json"),
+      instanceId: "t3-host-starter",
+      identitySeed: "threa_bk_synthetic",
+      ...overrides,
+    })
+
+    const AVAILABLE = {
+      runtimeKind: "t3code",
+      instanceId: "t3-host-starter",
+      status: "available",
+      acceptingInvocations: false,
+      capabilities: STARTER_CAPABILITIES,
+    }
+
+    test.each(["host", "identity"] as const)(
+      "should post the key a started session loads as e2eKeys on each available heartbeat when the scope is %s",
+      async (scope) => {
+        const { starter, presence, ticks } = setup({ sessionKeys: settings({ scope }) })
+
+        await starter.start()
+        ticks[0]!.run()
+        await starter.check()
+        await starter.stop()
+        const [sessionKey] = await runtimeKeyring(settings({ scope, instanceId: SESSION.instanceId })).ensure()
+        const e2eKeys = [{ keyId: sessionKey!.keyId, publicKey: sessionKey!.publicKey }]
+
+        expect(presence).toEqual([
+          { ...AVAILABLE, e2eKeys },
+          { ...AVAILABLE, e2eKeys },
+          { ...AVAILABLE, status: "offline" },
+        ])
+      }
+    )
+
+    test("should publish the machine's pre-keyring key a started session would adopt", async () => {
+      const legacy = {
+        publicKeyId: "bik_legacy",
+        publicKey: "bGVnYWN5LXB1YmxpYw==",
+        privateKey: "bGVnYWN5LXByaXZhdGU=",
+      }
+      writeFileSync(join(dir, "bik-t3code.json"), JSON.stringify(legacy))
+      const { starter, presence } = setup({ sessionKeys: settings() })
+
+      await starter.start()
+
+      expect(presence).toEqual([
+        { ...AVAILABLE, e2eKeys: [{ keyId: "bik_legacy", publicKey: "bGVnYWN5LXB1YmxpYw==" }] },
+      ])
+    })
+
+    test.each(["instance", "stream"] as const)(
+      "should publish no key and mint none when sessions hold their own %s key",
+      async (scope) => {
+        const logs: string[] = []
+        const { starter, presence } = setup({ sessionKeys: settings({ scope }), log: (line) => void logs.push(line) })
+
+        await starter.start()
+
+        expect({ presence, minted: existsSync(join(dir, "e2e-keys")), logs }).toEqual({
+          presence: [AVAILABLE],
+          minted: false,
+          logs: [`sessions started here each hold their own key (keyScope ${scope}); publishing none`],
+        })
+      }
+    )
+
+    test("should publish no key when a key path is relative", async () => {
+      const logs: string[] = []
+      const { starter, presence } = setup({
+        sessionKeys: settings({ dir: "e2e-keys" }),
+        log: (line) => void logs.push(line),
+      })
+
+      await starter.start()
+
+      expect({ presence, logs }).toEqual({
+        presence: [AVAILABLE],
+        logs: ["a relative E2E key path resolves against each session's own working directory; publishing no key"],
+      })
+    })
+
+    test("should keep the heartbeat going without keys when the key cannot be loaded, logging once", async () => {
+      writeFileSync(join(dir, "e2e-keys"), "not a directory")
+      const logs: string[] = []
+      const { starter, presence, ticks } = setup({ sessionKeys: settings(), log: (line) => void logs.push(line) })
+
+      await starter.start()
+      ticks[0]!.run()
+      await starter.check()
+
+      expect({ presence, logs: logs.map((line) => line.split(":")[0]) }).toEqual({
+        presence: [AVAILABLE, AVAILABLE],
+        logs: ["loading the E2E key started sessions will hold failed"],
+      })
     })
   })
 

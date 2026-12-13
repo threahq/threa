@@ -7,6 +7,7 @@ import {
   ClaudeRuntimeSpawner,
   PiRuntimeSpawner,
   claudeLaunchCommand,
+  claudeSessionKeySettings,
   e2eKeyStoreEnvironment,
   linkPiRemoteSession,
   mcpConfigDir,
@@ -362,6 +363,82 @@ test("should default THREA_E2E_KEY_STORE to file when the platform is linux and 
   } finally {
     if (saved === undefined) delete process.env.THREA_E2E_KEY_STORE
     else process.env.THREA_E2E_KEY_STORE = saved
+  }
+})
+
+test("should resolve a Claude Code session's key settings as its channel does: launch store, environment, then config file", () => {
+  const config = { keyScope: "Identity", keyStore: "keychain", keyDir: "/cfg/keys", bikPath: "/cfg/bik.json" }
+  const identity = { instanceId: "hds-starter", apiKey: "threa_bk_synthetic" }
+  const resolved = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv, overrides = {}) =>
+    claudeSessionKeySettings({ ...config, ...overrides }, identity, platform, env)
+
+  expect({
+    linux: resolved("linux", { THREA_E2E_KEY_DIR: "/env/keys" }),
+    darwin: resolved("darwin", { THREA_BIK_PATH: "/env/bik.json", THREA_E2E_KEY_SCOPE: "host" }),
+    defaults: resolved(
+      "darwin",
+      {},
+      { keyScope: undefined, keyStore: undefined, keyDir: undefined, bikPath: undefined }
+    ),
+    refusedScope: resolved("linux", { THREA_E2E_KEY_SCOPE: "machine" }),
+    refusedStore: resolved("darwin", { THREA_E2E_KEY_STORE: "keyring" }),
+  }).toEqual({
+    linux: {
+      scope: "identity",
+      store: "file",
+      dir: "/env/keys",
+      legacyPath: "/cfg/bik.json",
+      instanceId: "hds-starter",
+      identitySeed: "threa_bk_synthetic",
+    },
+    darwin: {
+      scope: "host",
+      store: "keychain",
+      dir: "/cfg/keys",
+      legacyPath: "/env/bik.json",
+      instanceId: "hds-starter",
+      identitySeed: "threa_bk_synthetic",
+    },
+    defaults: {
+      scope: "host",
+      store: undefined,
+      dir: join(os.homedir(), ".threa", "e2e-keys"),
+      legacyPath: join(os.homedir(), ".claude", "threa-channel", "bik.json"),
+      instanceId: "hds-starter",
+      identitySeed: "threa_bk_synthetic",
+    },
+    refusedScope: undefined,
+    refusedStore: undefined,
+  })
+})
+
+test("should pin on a Claude Code launch the key settings its starter resolves, so the pane's environment cannot differ", () => {
+  const config = { keyScope: "identity", keyDir: "/cfg/keys" }
+  const identity = { instanceId: "cc-started", runtimeSessionId: "brss_synthetic" }
+  const names = ["THREA_BIK_PATH", "THREA_E2E_KEY_SCOPE", "THREA_E2E_KEY_DIR"] as const
+  const saved = names.map((name) => [name, process.env[name]] as const)
+  for (const name of names) delete process.env[name]
+  process.env.THREA_BIK_PATH = "/env/bik.json"
+  try {
+    const args = ["claude", "--dangerously-load-development-channels", "server:threa-channel"]
+    const launch = parseClaudeLaunch(claudeLaunchCommand(args, identity, config, "wait", "error", "stream_root"))
+    const pinned = Object.fromEntries(
+      (launch?.environment ?? [])
+        .filter(({ name }) => /KEY_SCOPE|KEY_DIR|BIK_PATH/.test(name))
+        .map(({ name, value }) => [name, value])
+    )
+    const settings = claudeSessionKeySettings(config, { instanceId: "starter", apiKey: "threa_bk_synthetic" })
+
+    expect(pinned).toEqual({
+      THREA_E2E_KEY_SCOPE: settings!.scope,
+      THREA_E2E_KEY_DIR: settings!.dir,
+      THREA_BIK_PATH: settings!.legacyPath,
+    })
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
   }
 })
 

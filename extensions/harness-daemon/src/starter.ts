@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import type { RuntimeKeySettings } from "@threahq/bot-runtime-client"
 import {
   createSessionStarter,
   isSafeSessionFileName,
@@ -18,7 +19,13 @@ import { resolveManagedAgentPane, type ManagedAgentPane } from "./discovery"
 import { inventoryPath, newAgentId, readInventory, upsertAgent } from "./inventory"
 import { runtimeDefinition } from "./runtimes"
 import { output } from "./shell"
-import { harnessdBun, harnessdEntrypoint, requireThreadSessionTarget } from "./spawners"
+import {
+  claudeSessionKeySettings,
+  harnessdBun,
+  harnessdEntrypoint,
+  readThreaChannelConfig,
+  requireThreadSessionTarget,
+} from "./spawners"
 import { sessionStarterClient, type ThreaTarget } from "./threa-http"
 import { capturePane } from "./tmux"
 import type { ManagedAgent, RuntimeKind, ThreaChannelConfig } from "./types"
@@ -112,8 +119,17 @@ export interface HarnessStarterDeps {
   capture: (paneId: string) => string
   killWindow: (windowId: string) => void
   models: (runtime: RuntimeKind) => ModelSuggestion[]
+  sessionKeys: (runtime: StarterRuntime) => RuntimeKeySettings | undefined
   log: (message: string) => void
   clock?: StarterClock
+}
+
+function startedSessionKeys(runtime: StarterRuntime): RuntimeKeySettings | undefined {
+  if (runtime.runtime !== "claude") return undefined
+  return claudeSessionKeySettings(readThreaChannelConfig(), {
+    instanceId: starterInstanceId(runtime.runtimeKind),
+    apiKey: runtime.target.apiKey,
+  })
 }
 
 export function defaultHarnessStarterDeps(): HarnessStarterDeps {
@@ -121,6 +137,7 @@ export function defaultHarnessStarterDeps(): HarnessStarterDeps {
     client: sessionStarterClient,
     launch: launchDetached,
     models: (runtime) => runtimeDefinition(runtime).models(),
+    sessionKeys: startedSessionKeys,
     resolvePane: (agent) => resolveManagedAgentPane(agent),
     capture: (paneId) => capturePane(paneId),
     killWindow: (windowId) => {
@@ -150,7 +167,9 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
     return resolved.status === "found" ? resolved.pane : undefined
   }
   const offeredModels = () => deps.models(runtime.runtime).filter((model) => model.value !== RUNTIME_OWN_CHOICE)
+  const sessionKeys = deps.sessionKeys(runtime)
   return createSessionStarter({
+    ...(sessionKeys ? { sessionKeys } : {}),
     client: deps.client(runtime.target),
     instanceId: starterInstanceId(runtime.runtimeKind),
     runtimeKind: runtime.runtimeKind,

@@ -10,7 +10,13 @@ export { StreamService, onboardingStreamUniquenessKey } from "./service"
 export { StreamReadService } from "./read-service"
 export { resolveInboxClearMode } from "./inbox-clear-mode"
 export { releaseInboxHold } from "./inbox-release"
-export type { CreateScratchpadParams, CreateChannelParams, CreateThreadParams, MoveDocParams } from "./service"
+export type {
+  ActorMutation,
+  CreateScratchpadParams,
+  CreateChannelParams,
+  CreateThreadParams,
+  MoveDocParams,
+} from "./service"
 
 export { normalizeStreamDescription } from "./description"
 export type { NormalizedStreamDescription } from "./description"

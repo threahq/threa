@@ -1717,6 +1717,24 @@ export const BotInvocationRepository = {
     return result.rows[0] ? mapInvocation(result.rows[0]) : null
   },
 
+  async listPendingInRootForKeyHolders(
+    db: Querier,
+    params: { workspaceId: string; rootStreamId: string; keyIds: string[] }
+  ): Promise<BotInvocation[]> {
+    const result = await db.query<BotInvocationRow>(sql`SELECT i.* FROM bot_invocations i
+      WHERE i.workspace_id = ${params.workspaceId}
+        AND i.actor_type = 'bot'
+        AND i.actor_id IN (
+          SELECT h.bot_id FROM runtime_e2e_key_holders h
+          WHERE h.workspace_id = ${params.workspaceId} AND h.key_id = ANY(${params.keyIds}::text[])
+        )
+        AND i.status = 'pending'
+        AND i.root_stream_id = ${params.rootStreamId}
+        AND i.trigger <> 'runtime-origin'
+      ORDER BY i.created_at ASC, i.id ASC`)
+    return result.rows.map(mapInvocation)
+  },
+
   async findLiveClaimedForBot(
     db: Querier,
     params: { workspaceId: string; botId: string; invocationId: string }

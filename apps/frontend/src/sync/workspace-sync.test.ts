@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest"
+import { toast } from "sonner"
 import { db, getActiveDb, ThreaDatabase } from "@/db"
 import { setActiveDb } from "@/db/database"
 import { bumpAccountGeneration } from "@/db/event-writes"
@@ -1781,6 +1782,31 @@ describe("registerWorkspaceSocketHandlers", () => {
       afterHeartbeat: [{ ...other, modelSuggestions: [] }, fresh],
       afterOffline: [{ ...other, modelSuggestions: [] }],
     })
+    cleanup()
+  })
+
+  it("should show the owner one failure toast with the bot's message when an encrypted session cannot start", async () => {
+    const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("bot_runtime:session_start_failed", {
+      workspaceId: "ws_1",
+      streamId: "stream_enc",
+      botId: "bot_desk",
+      message: "**Desk Box could not start a session for this scratchpad.**\n\nPi does not offer the model x.",
+    })
+    await emitAsync("bot_runtime:session_start_failed", {
+      workspaceId: "ws_other",
+      streamId: "stream_enc",
+      botId: "bot_desk",
+      message: "**Desk Box could not start a session for this scratchpad.**",
+    })
+
+    expect(error.mock.calls).toEqual([
+      ["Desk Box could not start a session for this scratchpad. Pi does not offer the model x."],
+    ])
     cleanup()
   })
 

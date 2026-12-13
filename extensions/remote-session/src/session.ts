@@ -1,15 +1,9 @@
 import { createHash } from "node:crypto"
-import { homedir, hostname } from "node:os"
-import { join } from "node:path"
 import {
   ArchiveGraceController,
   BotKeyring,
   E2eKeyring,
-  e2eKeyAccount,
-  mintE2eKeyRecord,
-  readLegacyBikFile,
-  resolveKeyStore,
-  FileKeyStore,
+  runtimeKeyring,
   WS_BACKSTOP_POLL_MS,
   BotRuntimeTransport,
   mintStreamKeyWraps,
@@ -46,7 +40,7 @@ import {
   type DownloadedAttachment,
   type InboundAttachments,
 } from "./attachments"
-import { sanitizeId, type RemoteSessionConfig } from "./identity"
+import { sessionKeySettings, type RemoteSessionConfig } from "./identity"
 import {
   ThreaApiError,
   ThreaClient,
@@ -707,27 +701,7 @@ export class RemoteSession {
 
   /** Lazy, so an operator who never enables encryption is not asked to pick a key store. */
   private buildKeyring(): E2eKeyring {
-    const dir = this.config.keyDir ?? join(homedir(), ".threa", "e2e-keys")
-    const account = e2eKeyAccount({
-      scope: this.config.keyScope,
-      hostname: hostname(),
-      instanceId: this.config.instanceId,
-      identitySeed: this.config.apiKey,
-    })
-    const files = new FileKeyStore({ dir })
-    const legacyPath = this.config.bikPath ?? join(homedir(), ".threa", `bik-${sanitizeId(this.runtime.kind)}.json`)
-    return new E2eKeyring({
-      store: resolveKeyStore({
-        requested: this.config.keyStore,
-        platform: process.platform,
-        dir,
-        hasExistingFileKey: account === null ? files.hasAny() : files.read(account) !== undefined,
-      }),
-      account,
-      mint: mintE2eKeyRecord,
-      legacy: () => readLegacyBikFile(legacyPath),
-      log: this.log,
-    })
+    return runtimeKeyring(sessionKeySettings(this.config, this.runtime.kind), this.log)
   }
 
   async start(): Promise<void> {

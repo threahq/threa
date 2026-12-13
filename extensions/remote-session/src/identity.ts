@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import {
   E2E_KEY_SCOPES,
   E2E_KEY_STORE_KINDS,
   type E2eKeyScope,
   type E2eKeyStoreKind,
+  type RuntimeKeySettings,
 } from "@threahq/bot-runtime-client"
 
 export const TRACE_MODES = ["headline", "commands"] as const
@@ -188,6 +191,18 @@ export interface LoadConfigInput {
 }
 
 export type LoadConfigResult = { config: RemoteSessionConfig } | { error: string }
+
+/** The key settings a session runs with; a supervisor that shares its config resolves the session's key with them. */
+export function sessionKeySettings(config: RemoteSessionConfig, runtimeKind: string): RuntimeKeySettings {
+  return {
+    scope: config.keyScope,
+    store: config.keyStore,
+    dir: config.keyDir ?? join(homedir(), ".threa", "e2e-keys"),
+    legacyPath: config.bikPath ?? join(homedir(), ".threa", `bik-${sanitizeId(runtimeKind)}.json`),
+    instanceId: config.instanceId,
+    identitySeed: config.apiKey,
+  }
+}
 
 /** File values are the base and environment variables win. Pure: reads neither disk nor `process.env`. */
 export function loadConfig(input: LoadConfigInput, identity: ConnectorIdentity): LoadConfigResult {

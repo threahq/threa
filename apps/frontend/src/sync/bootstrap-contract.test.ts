@@ -131,6 +131,9 @@ const BOUND_EVENT_HEALING = classifyBoundEvents({
   "draft:deleted": { reconnectRead: "The sync engine re-pulls the author's drafts on every connect." },
   "call:invitation_created": { transient: "A ring expires within seconds; a missed one is already over." },
   "call:invitation_settled": { transient: "A ring expires within seconds; a missed one is already over." },
+  "bot_runtime:session_start_failed": {
+    transient: "A failed start is only a toast; nothing is stored, and the next message tries again.",
+  },
   "invitation:sent": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
   "invitation:accepted": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },
   "invitation:revoked": { knownGap: "A collapsed catch-up doesn't refetch the invitation list." },

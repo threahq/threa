@@ -59,7 +59,7 @@ export function sessionStarterHarness(pool: Pool) {
     input: { body?: unknown; query?: Record<string, string> }
   ): Promise<unknown> {
     let payload: unknown
-    const res = {} as Response
+    const res = { locals: {} } as Response
     res.status = (() => res) as Response["status"]
     res.json = ((body: unknown) => {
       payload = body
@@ -86,6 +86,7 @@ export function sessionStarterHarness(pool: Pool) {
       runtimeSessionId?: string
       status?: string
       capabilities?: object
+      e2eKeys?: { keyId: string; publicKey: string }[]
     }
   ) {
     await call(handlers.upsertBotRuntimePresence, pad, {
@@ -93,8 +94,12 @@ export function sessionStarterHarness(pool: Pool) {
     })
   }
 
-  const postStarter = (pad: Scratchpad, instanceId = STARTER, capabilities: object = STARTER_CAPABILITIES) =>
-    postPresence(pad, { instanceId, capabilities })
+  const postStarter = (
+    pad: Scratchpad,
+    instanceId = STARTER,
+    capabilities: object = STARTER_CAPABILITIES,
+    e2eKeys?: { keyId: string; publicKey: string }[]
+  ) => postPresence(pad, { instanceId, capabilities, e2eKeys })
 
   async function sendMessage(pad: Scratchpad, text: string) {
     const { message } = await new EventService(pool).createMessageForPrincipalReturningConversation(

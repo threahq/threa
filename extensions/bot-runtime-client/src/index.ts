@@ -125,6 +125,7 @@ export {
   e2eUserKeyAccount,
   readLegacyBikFile,
   resolveKeyStore,
+  runtimeKeyring,
   type CommandRunner,
   type E2eKeyRecord,
   type E2eKeyScope,
@@ -133,6 +134,7 @@ export {
   type E2eKeyringOptions,
   type HeldE2eKey,
   type ResolveKeyStoreInput,
+  type RuntimeKeySettings,
 } from "./keyring"
 export { deriveKEK, unwrapPrivate, unlockUserKey, WrongPassphraseError, DEFAULT_KDF_PARAMS } from "./user-key"
 export type { KdfParams, UnlockUserKeyInput } from "./user-key"

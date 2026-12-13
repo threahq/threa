@@ -15,6 +15,7 @@ import type {
   NotificationLevel,
   CompanionMode,
   SetScratchpadAgentInput,
+  SetScratchpadAgentResponse,
   ToolPrivacyPolicy,
   StreamReadFrontier,
   MarkAsReadResponse,
@@ -101,9 +102,8 @@ export const streamsApi = {
     return res.stream
   },
 
-  async setAgent(workspaceId: string, streamId: string, data: SetScratchpadAgentInput): Promise<Stream> {
-    const res = await api.put<{ stream: Stream }>(`/api/workspaces/${workspaceId}/streams/${streamId}/agent`, data)
-    return res.stream
+  setAgent(workspaceId: string, streamId: string, data: SetScratchpadAgentInput): Promise<SetScratchpadAgentResponse> {
+    return api.put<SetScratchpadAgentResponse>(`/api/workspaces/${workspaceId}/streams/${streamId}/agent`, data)
   },
 
   async updateToolPolicy(

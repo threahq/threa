@@ -25,8 +25,8 @@ export function ScratchpadAgentPill({
   configuredCategories,
 }: ScratchpadAgentPillProps) {
   const isEncrypted = !!stream.e2eEnabled
-  const agentBot = useActiveBotPresence(workspaceId, streamId, isEncrypted ? null : stream.agentBotId)
-  const isOn = !isEncrypted && !agentBot && stream.companionMode === CompanionModes.ON
+  const agentBot = useActiveBotPresence(workspaceId, streamId, stream.agentBotId)
+  const isOn = stream.companionMode === CompanionModes.ON
 
   let leadingVisual: React.ReactNode
   let modeLabel: string
@@ -35,14 +35,7 @@ export function ScratchpadAgentPill({
   let interactiveAria: string
   let iconOnly = false
 
-  if (isEncrypted) {
-    leadingVisual = <Lock className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-    modeLabel = "Encrypted"
-    pillVariant = "border-border bg-secondary text-foreground"
-    hoverVariant = "hover:bg-accent"
-    interactiveAria = "End-to-end encrypted. Companion and tool settings."
-    iconOnly = true
-  } else if (agentBot) {
+  if (agentBot) {
     leadingVisual = (
       <>
         <AgentStatusDot connected={agentBot.connected} />
@@ -55,6 +48,13 @@ export function ScratchpadAgentPill({
     pillVariant = "border-border bg-secondary text-foreground"
     hoverVariant = "hover:bg-accent"
     interactiveAria = `${agentConnectionLabel(agentBot)}. Click to change the agent.`
+  } else if (isEncrypted) {
+    leadingVisual = <Lock className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+    modeLabel = "Encrypted"
+    pillVariant = "border-border bg-secondary text-foreground"
+    hoverVariant = "hover:bg-accent"
+    interactiveAria = "End-to-end encrypted. Companion and tool settings."
+    iconOnly = true
   } else if (isOn) {
     leadingVisual = <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
     modeLabel = "Companion"

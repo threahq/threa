@@ -129,17 +129,28 @@ describe("CompanionTab persona picker", () => {
     expect(screen.getByText(/Ariadne answers each new message/)).toBeInTheDocument()
   })
 
-  it("should offer the companion mode toggle but no agent picker or brief section when the scratchpad is encrypted", async () => {
-    renderTab({ e2eEnabled: true, companionMode: "on" })
+  it("should offer Ariadne and the owner's bots but no brief section when the scratchpad is encrypted", async () => {
+    vi.spyOn(workspacesHooks, "useCurrentWorkspaceUser").mockReturnValue({ id: "user_owner" } as unknown as ReturnType<
+      typeof workspacesHooks.useCurrentWorkspaceUser
+    >)
+    vi.spyOn(botPresenceHooks, "useEligibleAgentBots").mockReturnValue([
+      { bot: { id: "bot_mine", name: "Pi Box", avatarEmoji: null, avatarUrl: null }, connected: true },
+    ] as unknown as botPresenceHooks.AgentBot[])
+    renderTab({ e2eEnabled: true, companionMode: "on", createdBy: "user_owner" })
 
-    const group = screen.getByRole("radiogroup", { name: "Agent replies" })
-    await userEvent.click(within(group).getByRole("radio", { name: "Quiet" }))
+    await userEvent.click(screen.getByRole("combobox", { name: "Agent" }))
+    const offered = (await screen.findAllByRole("option")).map((option) => option.textContent)
+    await userEvent.click(screen.getByRole("option", { name: /^Pi Box\s*connected$/ }))
 
     expect({
-      modeUpdates: companionMutate.mock.calls,
-      agentPicker: screen.queryByRole("combobox", { name: "Agent" }),
+      offered,
+      agent: agentMutate.mock.calls,
       addBrief: screen.queryByRole("button", { name: "Add brief" }),
-    }).toEqual({ modeUpdates: [[{ companionMode: "off" }]], agentPicker: null, addBrief: null })
+    }).toEqual({
+      offered: [expect.stringContaining("Ariadne"), expect.stringMatching(/^Pi Box\s*connected$/)],
+      agent: [["bot_mine"]],
+      addBrief: null,
+    })
   })
 })
 

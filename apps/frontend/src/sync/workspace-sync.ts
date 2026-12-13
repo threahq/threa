@@ -73,6 +73,7 @@ import type {
   Bot,
   BotSessionStarter,
   BotSessionStarterEventPayload,
+  BotSessionStartFailedEventPayload,
   WorkspaceBootstrap,
   FeatureFlagLayers,
   StreamMember,
@@ -118,6 +119,8 @@ import type {
   CompanionMode,
   AttachmentAudioSummary,
 } from "@threahq/types"
+import { toast } from "sonner"
+import { stripMarkdownToInline } from "@/lib/markdown/strip"
 import { cachedPersonaFromListItem } from "@/lib/personas"
 import { persistSavedRows, removeSavedRow, savedKeys } from "@/hooks/use-saved"
 import { conversationKeys } from "@/hooks/use-conversations"
@@ -1954,6 +1957,11 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
+  const handleSessionStartFailed = (payload: BotSessionStartFailedEventPayload) => {
+    if (payload.workspaceId !== workspaceId) return
+    toast.error(stripMarkdownToInline(payload.message))
+  }
+
   const handleActorCopyUpserted = async (payload: { workspaceId: string; actorCopy: ActorCopy }) => {
     if (payload.workspaceId !== workspaceId) return
 
@@ -2455,6 +2463,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("bot:created", handleBotCreated)
   socket.on("bot:updated", handleBotUpdated)
   socket.on("bot_runtime:session_starter", handleSessionStarter)
+  socket.on("bot_runtime:session_start_failed", handleSessionStartFailed)
   socket.on("actor_copy:upserted", handleActorCopyUpserted)
   socket.on("agent_config:updated", handleAgentConfigUpdated)
   socket.on("activity:created", handleActivityCreated)
@@ -2538,6 +2547,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("bot:created", handleBotCreated)
     socket.off("bot:updated", handleBotUpdated)
     socket.off("bot_runtime:session_starter", handleSessionStarter)
+    socket.off("bot_runtime:session_start_failed", handleSessionStartFailed)
     socket.off("actor_copy:upserted", handleActorCopyUpserted)
     socket.off("agent_config:updated", handleAgentConfigUpdated)
     socket.off("activity:created", handleActivityCreated)

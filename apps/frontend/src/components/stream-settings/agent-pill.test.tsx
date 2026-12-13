@@ -4,7 +4,20 @@ import userEvent from "@testing-library/user-event"
 import { createElement, type ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { BotTraits, SUPERVISOR_HELD_PRESENCE_TTL_MS, type CommandArgumentSuggestion, type Stream } from "@threahq/types"
+import { toast } from "sonner"
+import { base64ToBytes, buildWrapAad, bytesToBase64, unwrapStreamKey } from "@threahq/crypto"
+import {
+  BotTraits,
+  SUPERVISOR_HELD_PRESENCE_TTL_MS,
+  type CommandArgumentSuggestion,
+  type E2eKeyRollInput,
+  type SetScratchpadAgentResponse,
+  type Stream,
+} from "@threahq/types"
+import { e2eActorsApi } from "@/api/e2e-actors"
+import { e2eKeyWrapsApi } from "@/api/e2e-key-wraps"
+import { generateUIK, type UserIdentityKey } from "@/lib/crypto/keys"
+import * as e2eSession from "@/stores/e2e-session-store"
 import { AuthContext } from "@/auth/context"
 import { ServicesProvider, type StreamService } from "@/contexts"
 import { PendingMessagesProvider } from "@/contexts/pending-messages-context"
@@ -149,8 +162,10 @@ async function setup(streamId: string, opts: Setup = {}) {
 
   const answer = (changes: Partial<Stream>) => async () => liveStream({ ...opts.stream, ...changes })
   const streams = {
-    setAgent: vi.fn(async (_ws: string, _id: string, { botId }: { botId: string | null }) =>
-      answer({ agentBotId: botId, companionMode: "off" })()
+    setAgent: vi.fn(
+      async (_ws: string, _id: string, { botId }: { botId: string | null }): Promise<SetScratchpadAgentResponse> => ({
+        stream: await answer({ agentBotId: botId, companionMode: "off" })(),
+      })
     ),
     updateCompanionMode: vi.fn(
       async (_ws: string, _id: string, input: { companionMode: "on" | "off"; companionPersonaId?: string | null }) =>
@@ -247,15 +262,6 @@ describe("ScratchpadAgentPill", () => {
       expect.stringContaining("Coach"),
       expect.stringMatching(PI_BOX_NOT_CONNECTED),
     ])
-  })
-
-  it("should offer no agent select, so no bots, on an encrypted scratchpad", async () => {
-    await setup(LIVE, { stream: { e2eEnabled: true } })
-
-    await userEvent.click(await pill(/end-to-end encrypted/i))
-
-    expect(await screen.findByRole("radio", { name: "On" })).toBeInTheDocument()
-    expect(screen.queryByRole("combobox", { name: "Agent" })).not.toBeInTheDocument()
   })
 
   it("should store a draft's bot pick, show it as On with the bot, and hide tool access", async () => {
@@ -652,6 +658,242 @@ describe("ScratchpadAgentPill", () => {
       ).toEqual(["Automatic", "Opus", "Sonnet"])
       await userEvent.click(within(listbox).getByRole("option", { name: "Automatic" }))
       await waitFor(async () => expect(await storedModel()).toBeUndefined())
+    })
+  })
+
+  describe("encrypted scratchpad", () => {
+    const ENCRYPTED: Partial<Stream> = { e2eEnabled: true, e2eActors: [] }
+    const OWNER_KEY_ID = "e2ek_owner"
+    const BOT_KEY_ID = "rek_bot"
+    let ownerKey: UserIdentityKey
+    let botKey: UserIdentityKey
+
+    beforeEach(async () => {
+      ownerKey = await generateUIK()
+      botKey = await generateUIK()
+    })
+
+    function keysAre(status: "unlocked" | "locked") {
+      const unlocked = status === "unlocked"
+      vi.spyOn(e2eSession, "getE2eSessionState").mockReturnValue({
+        status,
+        keyId: unlocked ? OWNER_KEY_ID : null,
+        publicKey: unlocked ? ownerKey.publicKey : null,
+        privateKey: unlocked ? ownerKey.privateKey : null,
+        deviceTrusted: true,
+        error: null,
+      })
+    }
+
+    async function setupEncrypted(keyRoll: "to-bot" | null) {
+      const view = await setup(LIVE, { stream: ENCRYPTED })
+      view.streams.setAgent.mockImplementationOnce(async (_ws, _id, { botId }) => ({
+        stream: liveStream({
+          ...ENCRYPTED,
+          agentBotId: botId,
+          companionMode: "off",
+          e2eActors: [{ kind: "bot", actorId: "bot_mine" }],
+        }),
+        keyRoll: keyRoll && {
+          nextGeneration: 1,
+          recipients: [
+            { recipientKeyId: BOT_KEY_ID, recipientKind: "bot", publicKey: bytesToBase64(botKey.publicKey) },
+          ],
+        },
+      }))
+      return view
+    }
+
+    async function pickPiBox() {
+      const listbox = await openAgentSelect(await pill(/end-to-end encrypted/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
+      await pill(/^pi box is/i)
+    }
+
+    function openRolledKey(input: E2eKeyRollInput, recipientKeyId: string, privateKey: CryptoKey) {
+      const wrap = input.wraps.find((w) => w.recipientKeyId === recipientKeyId)!
+      return unwrapStreamKey({
+        enc: base64ToBytes(wrap.wrapEnc),
+        ct: base64ToBytes(wrap.wrapCt),
+        recipientPrivateKey: privateKey,
+        aad: buildWrapAad({ streamId: LIVE, keyGeneration: input.keyGeneration, recipientKeyId }),
+      })
+    }
+
+    it("should offer Ariadne and my bots on an encrypted scratchpad", async () => {
+      await setup(LIVE, { stream: ENCRYPTED })
+
+      const listbox = await openAgentSelect(await pill(/end-to-end encrypted/i))
+
+      expect(
+        within(listbox)
+          .getAllByRole("option")
+          .map((option) => option.textContent)
+      ).toEqual([expect.stringContaining("Ariadne"), expect.stringMatching(PI_BOX_NOT_CONNECTED)])
+    })
+
+    it("should show the picked bot from the answer and wrap a new key generation the bot can open", async () => {
+      keysAre("unlocked")
+      const roll = vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue()
+      const { streams } = await setupEncrypted("to-bot")
+
+      await pickPiBox()
+
+      await waitFor(() => expect(roll).toHaveBeenCalledTimes(1))
+      const input = roll.mock.calls[0]![2]
+      expect({
+        setAgent: streams.setAgent.mock.calls,
+        actors: (await streamsTable().get([WS, LIVE]))?.e2eActors,
+        generation: input.keyGeneration,
+        recipients: input.wraps.map((w) => [w.recipientKeyId, w.recipientKind]),
+        botOpens: await openRolledKey(input, BOT_KEY_ID, botKey.privateKey),
+      }).toEqual({
+        setAgent: [[WS, LIVE, { botId: "bot_mine" }]],
+        actors: [{ kind: "bot", actorId: "bot_mine" }],
+        generation: 1,
+        recipients: [
+          [OWNER_KEY_ID, "user"],
+          [BOT_KEY_ID, "bot"],
+        ],
+        botOpens: await openRolledKey(input, OWNER_KEY_ID, ownerKey.privateKey),
+      })
+    })
+
+    it("should keep the bot and warn the way an invite does when my keys are locked", async () => {
+      keysAre("locked")
+      const roll = vi.spyOn(e2eKeyWrapsApi, "roll")
+      const warning = vi.spyOn(toast, "warning").mockReturnValue("w1")
+      await setupEncrypted("to-bot")
+
+      await pickPiBox()
+
+      await waitFor(() => expect(warning).toHaveBeenCalled())
+      expect({ warnings: warning.mock.calls, rolls: roll.mock.calls }).toEqual({
+        warnings: [["Agent invited — unlock this scratchpad's encryption to grant it access."]],
+        rolls: [],
+      })
+    })
+
+    it("should wrap nothing when the answer brings no key roll", async () => {
+      keysAre("unlocked")
+      const roll = vi.spyOn(e2eKeyWrapsApi, "roll")
+      const warning = vi.spyOn(toast, "warning")
+      await setupEncrypted(null)
+
+      await pickPiBox()
+
+      expect({ rolls: roll.mock.calls, warnings: warning.mock.calls }).toEqual({ rolls: [], warnings: [] })
+    })
+
+    it("should keep the bot shown and report the error when the key wrap fails", async () => {
+      keysAre("unlocked")
+      vi.spyOn(e2eKeyWrapsApi, "roll").mockRejectedValue(new Error("Key roll refused"))
+      const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+      await setupEncrypted("to-bot")
+
+      await pickPiBox()
+
+      await waitFor(() => expect(error.mock.calls).toEqual([["Key roll refused"]]))
+      expect((await streamsTable().get([WS, LIVE]))?.agentBotId).toBe("bot_mine")
+    })
+
+    it("should record the bot as the last pick and show its status dot as on a plain scratchpad", async () => {
+      keysAre("unlocked")
+      vi.spyOn(e2eKeyWrapsApi, "roll").mockResolvedValue()
+      const updatePreference = vi.fn().mockResolvedValue(undefined)
+      vi.spyOn(preferencesModule, "usePreferencesOptional").mockReturnValue({
+        preferences: null,
+        updatePreference,
+      } as unknown as ReturnType<typeof preferencesModule.usePreferencesOptional>)
+      const view = await setup(LIVE, {
+        stream: ENCRYPTED,
+        sessionStarters: [{ botId: "bot_mine", lastSeenAt: new Date().toISOString() }],
+      })
+      view.streams.setAgent.mockImplementationOnce(async (_ws, _id, { botId }) => ({
+        stream: liveStream({ ...ENCRYPTED, agentBotId: botId, companionMode: "off" }),
+        keyRoll: null,
+      }))
+
+      const listbox = await openAgentSelect(await pill(/end-to-end encrypted/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: /^Pi Box\s*connected$/ }))
+
+      expect(await pill(/^pi box is connected/i)).toBeInTheDocument()
+      expect(updatePreference.mock.calls.map(([key, value]) => [key, value])).toEqual([["lastAgentBotId", "bot_mine"]])
+    })
+
+    function mockEnclaveInvite(calls: string[]) {
+      return vi.spyOn(e2eActorsApi, "invite").mockImplementation(async (_ws, _id, kind) => {
+        calls.push(`invite:${kind}`)
+        return {
+          stream: liveStream({ ...ENCRYPTED, e2eActors: [{ kind: "enclave", actorId: "enclave" }] }),
+          keyRoll: null,
+        }
+      })
+    }
+
+    it("should invite Ariadne's enclave before turning the companion on when handing a bot-seeded scratchpad back to Ariadne", async () => {
+      const calls: string[] = []
+      mockEnclaveInvite(calls)
+      const { streams } = await setup(LIVE, { stream: { ...ENCRYPTED, agentBotId: "bot_mine", companionMode: "off" } })
+      streams.updateCompanionMode.mockImplementationOnce(async (_ws, _id, input) => {
+        calls.push("companion")
+        return liveStream({ ...ENCRYPTED, agentBotId: null, ...input })
+      })
+
+      const listbox = await openAgentSelect(await pill(/^pi box is/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: /ariadne/i }))
+
+      await pill(/end-to-end encrypted/i)
+      expect({
+        calls,
+        setAgent: streams.setAgent.mock.calls,
+        companion: streams.updateCompanionMode.mock.calls,
+      }).toEqual({
+        calls: ["invite:enclave", "companion"],
+        setAgent: [],
+        companion: [[WS, LIVE, { companionMode: "on", companionPersonaId: "persona_ariadne" }]],
+      })
+    })
+
+    it("should invite the enclave when switching an encrypted scratchpad from Quiet to On", async () => {
+      const calls: string[] = []
+      mockEnclaveInvite(calls)
+      const { streams } = await setup(LIVE, { stream: { ...ENCRYPTED, companionMode: "off" } })
+
+      await userEvent.click(await pill(/end-to-end encrypted/i))
+      await userEvent.click(await screen.findByRole("radio", { name: "On" }))
+
+      await waitFor(() => expect(streams.updateCompanionMode).toHaveBeenCalled())
+      expect({ calls, companion: streams.updateCompanionMode.mock.calls }).toEqual({
+        calls: ["invite:enclave"],
+        companion: [[WS, LIVE, { companionMode: "on" }]],
+      })
+    })
+
+    it("should not invite the enclave again when it is already in the scratchpad", async () => {
+      const calls: string[] = []
+      const invite = mockEnclaveInvite(calls)
+      const { streams } = await setup(LIVE, {
+        stream: { ...ENCRYPTED, e2eActors: [{ kind: "enclave", actorId: "enclave" }], companionMode: "off" },
+      })
+
+      await userEvent.click(await pill(/end-to-end encrypted/i))
+      await userEvent.click(await screen.findByRole("radio", { name: "On" }))
+
+      await waitFor(() => expect(streams.updateCompanionMode).toHaveBeenCalled())
+      expect(invite).not.toHaveBeenCalled()
+    })
+
+    it("should leave the companion off when inviting the enclave fails", async () => {
+      vi.spyOn(e2eActorsApi, "invite").mockRejectedValue(new Error("Enclave unavailable"))
+      const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+      const { streams } = await setup(LIVE, { stream: { ...ENCRYPTED, companionMode: "off" } })
+
+      await userEvent.click(await pill(/end-to-end encrypted/i))
+      await userEvent.click(await screen.findByRole("radio", { name: "On" }))
+
+      await waitFor(() => expect(error.mock.calls).toEqual([["Enclave unavailable"]]))
+      expect(streams.updateCompanionMode).not.toHaveBeenCalled()
     })
   })
 

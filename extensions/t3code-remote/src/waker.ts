@@ -4,10 +4,11 @@ import {
   BotSupervisorTransport,
   createSessionStarter,
   type SessionStarterClient,
+  type SessionStarterOptions,
   type StartableSession,
   type StarterClock,
 } from "@threahq/harness-client"
-import { ThreaClient } from "@threahq/remote-session"
+import { ThreaClient, sessionKeySettings } from "@threahq/remote-session"
 import {
   readSessionRecord,
   sessionDir,
@@ -94,6 +95,8 @@ export interface T3WakerDeps {
   providers: () => Promise<ProviderInfo[]>
   hibernationDir: string
   systemctl: Systemctl
+  /** The key settings of the sessions the template unit runs: the waker's own, since both read one config. */
+  sessionKeys?: SessionStarterOptions["sessionKeys"]
   log: (message: string) => void
   clock?: StarterClock
 }
@@ -135,6 +138,7 @@ export function createT3Waker(deps: T3WakerDeps) {
     runtimeKind: T3CODE_RUNTIME.kind,
     log,
     ...(deps.clock ? { clock: deps.clock } : {}),
+    ...(deps.sessionKeys ? { sessionKeys: deps.sessionKeys } : {}),
     capabilities: () => (models?.length ? { modelSuggestions: suggestionsFrom(models) } : {}),
     startedAt: (session) => {
       const record = readSessionRecord(install, session.runtimeSessionId)
@@ -195,6 +199,7 @@ export function createWakeService(config: T3RemoteConfig, deps: { log: (message:
     providers: async () => (await t3.call("orchestrator_capabilities", {})).providers,
     hibernationDir: dir,
     systemctl: systemctlUser,
+    sessionKeys: sessionKeySettings(config, T3CODE_RUNTIME.kind),
     log,
   })
   const transport = new BotSupervisorTransport({

@@ -195,6 +195,13 @@ export async function postBotRuntimeNotice(
   } catch (error) {
     const denial = error as { code?: string }
     if (denial.code === "STREAM_READ_ONLY" || denial.code === "STREAM_NOT_FOUND") return
+    if (denial.code === "E2E_STREAM_REQUIRES_CIPHERTEXT") {
+      logger.warn(
+        { workspaceId: params.workspaceId, streamId: params.streamId, botId: params.botId, notice: params.notice },
+        "Skipped a plaintext bot runtime notice in an encrypted stream"
+      )
+      return
+    }
     throw error
   }
 }

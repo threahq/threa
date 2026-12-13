@@ -8,10 +8,12 @@ import {
   LabelActorTypes,
   LabelableResourceTypes,
   CompanionModes,
+  E2eKeyWrapRecipientKinds,
   MemoryModes,
   ScratchpadAgentErrorCodes,
   StreamTypes,
   botHasCapability,
+  type E2eKeyWrapRecipientKind,
   type MemoryMode,
   AgentSessionStatuses,
 } from "@threahq/types"
@@ -63,6 +65,7 @@ import {
   StreamEventRepository,
   NO_AGENT,
   StreamRepository,
+  type ActorMutation,
   type CreateScratchpadParams,
   type Stream,
   type StreamAgent,
@@ -94,12 +97,15 @@ interface BotRuntimeServiceDeps {
     | "createScratchpadInTransaction"
     | "createOrFindScratchpadInTransaction"
     | "addBotToStreamOn"
+    | "inviteActorInTransaction"
     | "createThreadForPrincipalOn"
     | "archiveStreamOn"
     | "unarchiveStreamOn"
   >
   labelAssignmentService?: Pick<LabelAssignmentService, "assignByNameInTransaction" | "inheritInTransaction">
 }
+
+type ScratchpadAgentAnswer = { stream: Stream } | ActorMutation
 
 class ClaimCandidateFenceLost extends Error {}
 
@@ -194,6 +200,43 @@ async function terminalizeCancelledSessions(
       event: serializeBigInt(streamEvent),
     })
   }
+}
+
+async function emitAvailabilityHint(db: Querier, invocation: BotInvocation): Promise<void> {
+  const command =
+    invocation.trigger === BotInvocationTriggers.SESSION_CONTROL
+      ? parseRuntimeCommandInvocationMetadata(invocation.metadata)
+      : null
+  await OutboxRepository.insert(db, "bot_invocation:available", {
+    workspaceId: invocation.workspaceId,
+    botId: invocation.actorId,
+    invocationId: invocation.id,
+    requiredCapability: invocation.requiredCapability,
+    targetInstanceId: invocation.targetInstanceId,
+    targetRuntimeSessionId: invocation.targetRuntimeSessionId,
+    sessionControlCommand: command?.name ?? null,
+    createdAt: invocation.createdAt.toISOString(),
+  })
+}
+
+export async function signalTurnsAwaitingKeyGrant(
+  db: Querier,
+  params: {
+    workspaceId: string
+    rootStreamId: string
+    insertedWraps: { recipientKeyId: string; recipientKind: E2eKeyWrapRecipientKind }[]
+  }
+): Promise<void> {
+  const keyIds = params.insertedWraps
+    .filter((wrap) => wrap.recipientKind === E2eKeyWrapRecipientKinds.BOT)
+    .map((wrap) => wrap.recipientKeyId)
+  if (keyIds.length === 0) return
+  const pending = await BotInvocationRepository.listPendingInRootForKeyHolders(db, {
+    workspaceId: params.workspaceId,
+    rootStreamId: params.rootStreamId,
+    keyIds,
+  })
+  for (const invocation of pending) await emitAvailabilityHint(db, invocation)
 }
 
 async function emitCancellationHints(db: Querier, invocations: BotInvocation[]): Promise<void> {
@@ -565,6 +608,12 @@ export class BotRuntimeService {
   ): Promise<Stream> {
     const { streamService } = this
     if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
+    if (params.e2e) {
+      throw new HttpError("Choose an encrypted scratchpad's agent once it exists", {
+        status: 400,
+        code: ScratchpadAgentErrorCodes.E2E_UNSUPPORTED,
+      })
+    }
     const { agentBotId, agentModel, ...create } = params
     return withTransaction(this.pool, async (client) => {
       const { stream, created } = await streamService.createOrFindScratchpadInTransaction(client, {
@@ -590,7 +639,7 @@ export class BotRuntimeService {
     userId: string
     botId: string | null
     model: string | null
-  }): Promise<Stream> {
+  }): Promise<ScratchpadAgentAnswer> {
     const { botId } = params
     return withTransaction(this.pool, async (client) => {
       if (botId) return this.setScratchpadAgentInTransaction(client, { ...params, botId })
@@ -600,24 +649,21 @@ export class BotRuntimeService {
         root,
         actingUserId: params.userId,
       })
-      return { ...root, ...agentOf(null) }
+      const stream = await StreamRepository.findById(client, params.workspaceId, root.id)
+      if (!stream) throw new Error(`Scratchpad ${root.id} vanished while locked`)
+      return { stream: { ...stream, ...agentOf(null) } }
     })
   }
 
   private async setScratchpadAgentInTransaction(
     client: Querier,
     params: { workspaceId: string; rootStreamId: string; userId: string; botId: string; model: string | null }
-  ): Promise<Stream> {
+  ): Promise<ScratchpadAgentAnswer> {
     const { streamService } = this
     if (!streamService) throw new Error("BotRuntimeService missing scratchpad session dependencies")
     const { workspaceId, userId } = params
     const root = await lockOwnedAgentScratchpad(client, params)
-    if (await E2eStreamsRepository.isE2eStream(client, workspaceId, root.id)) {
-      throw new HttpError("An encrypted scratchpad cannot have a bot agent yet", {
-        status: 400,
-        code: ScratchpadAgentErrorCodes.E2E_UNSUPPORTED,
-      })
-    }
+    const encrypted = await E2eStreamsRepository.isE2eStream(client, workspaceId, root.id)
     const bot = await assertUsableAgentBot(client, { workspaceId, userId, botId: params.botId })
 
     await advisoryXactLock(client, "stream_active_actors", workspaceId, root.id)
@@ -645,7 +691,15 @@ export class BotRuntimeService {
     if (changed && !picked && actor.model === previous?.model) {
       await OutboxRepository.insert(client, "stream:updated", { workspaceId, streamId: updated.id, stream: updated })
     }
-    return { ...updated, ...agentOf(actor) }
+    if (!encrypted) return { stream: { ...updated, ...agentOf(actor) } }
+    const { stream, keyRoll } = await streamService.inviteActorInTransaction(client, {
+      workspaceId,
+      streamId: root.id,
+      userId,
+      kind: "bot",
+      actorId: bot.id,
+    })
+    return { stream: { ...stream, ...agentOf(actor) }, keyRoll }
   }
 
   async findActivePiRemoteSession(params: {
@@ -955,7 +1009,7 @@ export class BotRuntimeService {
       instanceId: link.instanceId,
     })
     for (const invocation of moved) {
-      if (invocation.status === "pending") await this.emitAvailabilityHint(db, invocation)
+      if (invocation.status === "pending") await emitAvailabilityHint(db, invocation)
     }
   }
 
@@ -1188,7 +1242,7 @@ export class BotRuntimeService {
     botId: string
     instanceId: string
     runtimeSessionId: string
-  }): Promise<{ link: BotRuntimeSessionLink; botName: string; rootEncrypted: boolean }> {
+  }): Promise<{ link: BotRuntimeSessionLink; botName: string; encryptedRootOwnerId: string | null }> {
     return withTransaction(this.pool, async (db) => {
       const bot = await BotRepository.findById(db, params.workspaceId, params.botId)
       if (!bot || bot.archivedAt) throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
@@ -1203,8 +1257,8 @@ export class BotRuntimeService {
       }
       const ended = await this.endRuntimeSessionInTransaction(db, params)
       if (!ended) throw notFound()
-      const rootEncrypted = await E2eStreamsRepository.isE2eStream(db, params.workspaceId, ended.rootStreamId)
-      return { link: ended, botName: bot.name, rootEncrypted }
+      const e2e = await E2eStreamsRepository.getByStreamId(db, params.workspaceId, ended.rootStreamId)
+      return { link: ended, botName: bot.name, encryptedRootOwnerId: e2e?.ownerUserId ?? null }
     })
   }
 
@@ -1350,7 +1404,7 @@ export class BotRuntimeService {
         targetRuntimeSessionId: target.link.runtimeSessionId,
         metadata: reactionMetadata([event]),
       })
-      await this.emitAvailabilityHint(db, invocation)
+      await emitAvailabilityHint(db, invocation)
     })
   }
 
@@ -1524,7 +1578,7 @@ export class BotRuntimeService {
       )
     if (!wasNewlyInserted) {
       if (routingDestinationChanged && invocation.status === "pending") {
-        await this.emitAvailabilityHint(db, invocation)
+        await emitAvailabilityHint(db, invocation)
         return
       }
       if (!didAdvanceSourceRevision || invocation.status !== "claimed") return
@@ -1553,24 +1607,7 @@ export class BotRuntimeService {
       }
       return
     }
-    await this.emitAvailabilityHint(db, invocation)
-  }
-
-  private async emitAvailabilityHint(db: Querier, invocation: BotInvocation): Promise<void> {
-    const command =
-      invocation.trigger === BotInvocationTriggers.SESSION_CONTROL
-        ? parseRuntimeCommandInvocationMetadata(invocation.metadata)
-        : null
-    await OutboxRepository.insert(db, "bot_invocation:available", {
-      workspaceId: invocation.workspaceId,
-      botId: invocation.actorId,
-      invocationId: invocation.id,
-      requiredCapability: invocation.requiredCapability,
-      targetInstanceId: invocation.targetInstanceId,
-      targetRuntimeSessionId: invocation.targetRuntimeSessionId,
-      sessionControlCommand: command?.name ?? null,
-      createdAt: invocation.createdAt.toISOString(),
-    })
+    await emitAvailabilityHint(db, invocation)
   }
 
   private async createReplyThreads(
@@ -1819,7 +1856,7 @@ export class BotRuntimeService {
     ) {
       throw new Error("Idempotent bot invocation identity mismatch")
     }
-    if (wasNewlyInserted) await this.emitAvailabilityHint(db, invocation)
+    if (wasNewlyInserted) await emitAvailabilityHint(db, invocation)
     return { invocation, wasNewlyInserted }
   }
 
