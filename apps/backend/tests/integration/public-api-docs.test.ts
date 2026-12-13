@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
-import { AuthorTypes, DocErrorCodes, StreamErrorCodes, StreamTypes, Visibilities, sentViaApiKey } from "@threahq/types"
+import {
+  AuthorTypes,
+  DocErrorCodes,
+  StreamErrorCodes,
+  StreamTypes,
+  Visibilities,
+  WORKSPACE_PERMISSION_SCOPES,
+  WORKSPACE_ROLE_SLUGS,
+  sentViaApiKey,
+} from "@threahq/types"
 import { BotChannelAccessRepository, BotChannelService } from "../../src/features/api-keys"
 import { DocAgentService, DocRepository, DocService } from "../../src/features/docs"
 import { EventService, MessageRepository } from "../../src/features/messaging"
@@ -58,7 +67,12 @@ function recorder() {
 }
 
 const userReq = (asUser: string, extra: Record<string, unknown>) =>
-  ({ workspaceId: ws, userApiKey: { id: "key_1" }, user: { id: asUser }, ...extra }) as unknown as Request
+  ({
+    workspaceId: ws,
+    userApiKey: { id: "key_1", scopes: new Set() },
+    user: { id: asUser },
+    ...extra,
+  }) as unknown as Request
 const botReq = (asBot: string, extra: Record<string, unknown>) =>
   ({ workspaceId: ws, botApiKey: { botId: asBot }, ...extra }) as unknown as Request
 
@@ -555,6 +569,28 @@ describe("public API doc moves", () => {
       status: 403,
       code: DocErrorCodes.MOVE_FORBIDDEN,
     })
+  })
+
+  test("should hold an admin's key to its scopes: without workspace:admin it cannot move another member's doc", async () => {
+    const from = await privateChannel([owner, outsider])
+    const to = await privateChannel([owner, outsider])
+    const created = await createDoc(asMember(owner, { body: { streamId: from } }))
+    const adminKey = (scopes: string[]) =>
+      userReq(outsider, {
+        user: { id: outsider, role: WORKSPACE_ROLE_SLUGS.ADMIN },
+        userApiKey: { id: "key_admin", scopes: new Set(scopes) },
+        params: { docId: created.data.id },
+        body: { toStreamId: to },
+      })
+
+    await expect(moveDoc(adminKey([WORKSPACE_PERMISSION_SCOPES.DOCS_WRITE]))).rejects.toMatchObject({
+      status: 403,
+      code: DocErrorCodes.MOVE_FORBIDDEN,
+    })
+    const moved = await moveDoc(
+      adminKey([WORKSPACE_PERMISSION_SCOPES.DOCS_WRITE, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    )
+    expect(moved.data.hostStreamId).toBe(to)
   })
 
   test("should refuse an end-to-end encrypted target, a public channel the key's user is not in, and an unreadable one", async () => {

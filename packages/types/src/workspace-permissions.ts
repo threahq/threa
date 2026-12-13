@@ -311,3 +311,10 @@ const PERMISSION_SLUG_SET = new Set<string>(Object.values(WORKSPACE_PERMISSION_S
 export function parseJwtPermissions(raw: readonly string[]): WorkspacePermissionSlug[] {
   return raw.filter((slug): slug is WorkspacePermissionSlug => PERMISSION_SLUG_SET.has(slug))
 }
+
+export function sessionPermissions(
+  claim: readonly string[] | null,
+  role: WorkspaceRoleSlug
+): WorkspacePermissionSlug[] {
+  return claim === null ? permissionsForRole(role) : parseJwtPermissions(claim)
+}

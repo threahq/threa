@@ -1,8 +1,9 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import type { Pool } from "pg"
 import { BotRepository, type Bot } from "../features/public-api"
-import { BotTypes, permissionsForRole, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
+import { BotTypes, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
+import { principalHasPermission } from "./workspace-permission"
 
 const unauthenticated = () => new HttpError("Not authenticated", { status: 401, code: "UNAUTHENTICATED" })
 const insufficient = () => new HttpError("Insufficient permissions", { status: 403, code: "FORBIDDEN" })
@@ -24,14 +25,7 @@ export function canManageBot(req: Request, bot: Bot): boolean {
     const actorId = resolveActorId(req) ?? req.botApiKey?.botId ?? null
     return actorId === bot.ownerUserId
   }
-  return (
-    req.authUser?.permissions?.includes(WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE) ??
-    (req.user != null &&
-      (permissionsForRole(req.user.role) as readonly string[]).includes(WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE)) ??
-    req.userApiKey?.scopes.has(WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE) ??
-    req.botApiKey?.scopes.has(WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE) ??
-    false
-  )
+  return principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE)
 }
 
 export function createRequireBotManagement(pool: Pool) {

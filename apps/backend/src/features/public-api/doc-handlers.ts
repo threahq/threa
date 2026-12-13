@@ -4,7 +4,7 @@ import { DocErrorCodes, StreamErrorCodes, StreamTypes, WORKSPACE_PERMISSION_SCOP
 import { HttpError, StreamNotFoundError } from "../../lib/errors"
 import { DocRepository } from "../docs"
 import { StreamRepository, type Stream, type StreamService } from "../streams"
-import { sessionHasPermission } from "../../middleware/workspace-permission"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import type {
   DocAgentAccessRefusal,
   DocAgentContext,
@@ -236,7 +236,7 @@ export function createDocPublicApiHandlers({
           toStreamId,
           visibility,
           principal: apiKeyPrincipal(req),
-          isWorkspaceAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+          isWorkspaceAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
         })
         .catch((error: unknown) => {
           throw error instanceof StreamNotFoundError ? notFound() : error

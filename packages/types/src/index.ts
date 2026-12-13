@@ -1327,6 +1327,7 @@ export {
   WORKSPACE_ASSIGNABLE_ROLES,
   permissionsForRole,
   parseJwtPermissions,
+  sessionPermissions,
   roleDisplayName,
   rolesGrant,
   type WorkspacePermission,
