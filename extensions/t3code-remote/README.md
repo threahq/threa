@@ -166,7 +166,9 @@ it logs that once; `threa-t3code-install --force` writes it.
 New threads in a started session launch on the model last used on this machine, kept in
 `~/.threa/t3code-remote/last-model.json` under the account's home, unless the session has picked its own. Every T3
 connector of the account updates that file when its model changes, including per-topic ones run with their own
-`HOME`. With no model anywhere, the first turn asks for `/model`: T3 offers no default for new threads.
+`HOME`. While that file holds no model, as on a machine set up before it was introduced, the model the account's main
+connector launches on stands in. With no model anywhere, the first turn asks for `/model`: T3 offers no default for
+new threads.
 
 The waker's starter presence carries T3 Code's model list, read through `orchestrator_capabilities` when the waker
 starts and every ten minutes after, and omitted while T3 cannot be read. A model picked for the scratchpad in Threa is

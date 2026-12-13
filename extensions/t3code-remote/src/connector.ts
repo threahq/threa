@@ -11,7 +11,7 @@ import {
   type ShutdownOptions,
 } from "@threahq/remote-session"
 import { T3Auth, type FetchLike } from "./auth"
-import { modelSelectionOf, readJsonFile, type T3RemoteConfig } from "./config"
+import { modelSelectionOf, readJsonFile, THREAD_STATE_FILE, type T3Install, type T3RemoteConfig } from "./config"
 import { DormantLink } from "./dormant-link"
 import { Hibernation, hibernationDir, systemctlUser, unitHibernation } from "./hibernation"
 import { T3CODE_RUNTIME, T3TurnRunner, type PendingSpawn, type ThreadStore } from "./run-bridge"
@@ -95,14 +95,25 @@ export function createFileThreadStore(path: string): ThreadStore {
   }
 }
 
-/** The account's last-used model; a damaged file is skipped, since every connector of the account shares it. */
-export function readLastUsedModel(path: string, log: (message: string) => void): ModelSelection | undefined {
-  try {
-    return modelSelectionOf(readJsonFile(path)?.model)
-  } catch (error) {
-    log(`ignoring the last-used model: ${error instanceof Error ? error.message : String(error)}`)
-    return undefined
+export type LastUsedModelPaths = Pick<T3Install, "lastModelPath" | "accountStatePath">
+
+/**
+ * The account's last-used model, else the one its main connector launches on, which is all an install from before the
+ * record has. A damaged file is skipped, since every connector of the account shares them.
+ */
+export function readLastUsedModel(
+  paths: LastUsedModelPaths,
+  log: (message: string) => void
+): ModelSelection | undefined {
+  for (const path of [paths.lastModelPath, paths.accountStatePath]) {
+    try {
+      const model = modelSelectionOf(readJsonFile(path)?.model)
+      if (model) return model
+    } catch (error) {
+      log(`ignoring the last-used model: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
+  return undefined
 }
 
 /**
@@ -111,17 +122,18 @@ export function readLastUsedModel(path: string, log: (message: string) => void):
  */
 export function withLastUsedModel(
   store: ThreadStore,
-  path: string,
+  paths: LastUsedModelPaths,
   startsFromIt: boolean,
   log: (message: string) => void,
   picked?: ModelSelection
 ): ThreadStore {
+  const path = paths.lastModelPath
   let current: ModelSelection | undefined
   return {
     load: () => {
       const state = store.load()
       const seed = startsFromIt && !state.model ? picked : undefined
-      const model = state.model ?? seed ?? (startsFromIt ? readLastUsedModel(path, log) : undefined)
+      const model = state.model ?? seed ?? (startsFromIt ? readLastUsedModel(paths, log) : undefined)
       current = seed ? undefined : model
       return model ? { ...state, model } : state
     },
@@ -198,8 +210,8 @@ export function createT3Connector(config: T3RemoteConfig, options: T3ConnectorOp
   let session: RemoteSession
   const threadStore = closableThreadStore(
     withLastUsedModel(
-      createFileThreadStore(join(config.install.workDir, "threads.json")),
-      config.install.lastModelPath,
+      createFileThreadStore(join(config.install.workDir, THREAD_STATE_FILE)),
+      config.install,
       config.startedSession === true,
       log,
       config.startedModel

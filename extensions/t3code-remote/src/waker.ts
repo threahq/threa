@@ -115,7 +115,7 @@ export function createT3Waker(deps: T3WakerDeps) {
     } catch (error) {
       throw new Error(`Could not read the T3 Code models to start on ${pick}: ${messageOf(error)}`)
     }
-    const picked = pickedModel(models, pick, readLastUsedModel(install.lastModelPath, log))
+    const picked = pickedModel(models, pick, readLastUsedModel(install, log))
     if (!("selection" in picked)) throw new Error(`T3 Code cannot start on the picked model: ${picked.message}`)
     return picked.selection
   }

@@ -203,10 +203,12 @@ describe("t3Install", () => {
         workDir: install.workDir,
         sessionsDir: install.sessionsDir,
         lastModelPath: install.lastModelPath,
+        accountStatePath: install.accountStatePath,
       }).toEqual({
         workDir: "/tmp/unit-home/.threa/t3code-remote/work",
         sessionsDir: "/home/account/.threa/t3code-remote/sessions",
         lastModelPath: "/home/account/.threa/t3code-remote/last-model.json",
+        accountStatePath: "/home/account/.threa/t3code-remote/work/threads.json",
       })
     } finally {
       userInfo.mockRestore()
