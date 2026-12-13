@@ -6,6 +6,7 @@ import { workspaceIntegrationId } from "../../lib/id"
 import type { GitHubAppConfig, LinearOAuthConfig } from "../../lib/env"
 import { withTransaction } from "../../db"
 import type { Querier } from "../../db"
+import type { ApprovalConsumer } from "../public-api"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
 import { resolveSessionPermissions } from "../workspace-authz"
@@ -292,29 +293,33 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  /** The provider of one of this workspace's integrations, or null when the id is not one of them. */
-  async findIntegrationProvider(
+  async findIntegrationSummary(
     workspaceId: string,
     integrationId: string
-  ): Promise<WorkspaceIntegrationProvider | null> {
+  ): Promise<{ provider: WorkspaceIntegrationProvider; accountName: string | null } | null> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
-    return record?.provider ?? null
+    if (!record) return null
+    return { provider: record.provider, accountName: this.parseMetadata(record.metadata).organizationName }
   }
 
-  /** `userId` is the workspace user starting the install; only that user's session can complete it. */
   getGithubConnectUrl(workspaceId: string, userId: string): string {
     this.requireGitHubEnabled()
     const state = createGithubInstallState(this.deps.github.integrationSecret, { workspaceId, userId })
     return `https://github.com/apps/${this.deps.github.appSlug}/installations/new?state=${encodeURIComponent(state)}`
   }
 
-  async disconnectGithubInstallation(workspaceId: string, integrationId: string): Promise<void> {
+  async disconnectGithubInstallation(
+    workspaceId: string,
+    integrationId: string,
+    consumeApproval?: ApprovalConsumer
+  ): Promise<void> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
     if (!record || record.provider !== WorkspaceIntegrationProviders.GITHUB) return
 
     const installationId = this.resolveInstallationId(workspaceId, record)
 
     await withTransaction(this.deps.pool, async (client) => {
+      await consumeApproval?.(client)
       const updated = await WorkspaceIntegrationRepository.update(
         client,
         workspaceId,
@@ -630,10 +635,6 @@ export class WorkspaceIntegrationService {
     return { workspaceId: claims.workspaceId }
   }
 
-  /**
-   * The callback's session must be the user the install state was minted for, and that user must still hold
-   * workspace:admin. A leaked or forwarded install URL cannot be completed by anyone else.
-   */
   private async authorizeInstallCallback(
     claims: InstallStateClaims,
     params: { workosUserId: string },
@@ -1044,7 +1045,6 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  /** `userId` is the workspace user starting the install; only that user's session can complete it. */
   getLinearConnectUrl(workspaceId: string, userId: string): string {
     this.requireLinearEnabled()
     const state = createLinearInstallState(this.deps.linear.integrationSecret, { workspaceId, userId })
@@ -1055,7 +1055,7 @@ export class WorkspaceIntegrationService {
     })
   }
 
-  async disconnectLinearIntegration(workspaceId: string): Promise<void> {
+  async disconnectLinearIntegration(workspaceId: string, consumeApproval?: ApprovalConsumer): Promise<void> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(
       this.deps.pool,
       workspaceId,
@@ -1063,24 +1063,27 @@ export class WorkspaceIntegrationService {
     )
     if (!record) return
 
+    await withTransaction(this.deps.pool, async (client) => {
+      await consumeApproval?.(client)
+      await WorkspaceIntegrationRepository.update(
+        client,
+        workspaceId,
+        WorkspaceIntegrationProviders.LINEAR,
+        record.installationId,
+        {
+          status: WorkspaceIntegrationStatuses.INACTIVE,
+          credentials: {},
+          metadata: {},
+        }
+      )
+    })
+
     try {
       const credentials = this.parseLinearCredentials(workspaceId, record.credentials)
       await revokeLinearToken({ accessToken: credentials.accessToken })
     } catch (error) {
-      log.warn({ err: error, workspaceId }, "Linear token revocation failed; continuing with local disconnect")
+      log.warn({ err: error, workspaceId }, "Linear token revocation failed after local disconnect")
     }
-
-    await WorkspaceIntegrationRepository.update(
-      this.deps.pool,
-      workspaceId,
-      WorkspaceIntegrationProviders.LINEAR,
-      record.installationId,
-      {
-        status: WorkspaceIntegrationStatuses.INACTIVE,
-        credentials: {},
-        metadata: {},
-      }
-    )
   }
 
   async handleLinearCallback(params: {

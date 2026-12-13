@@ -5,7 +5,8 @@ import { WORKSPACE_PERMISSION_SCOPES, WorkspaceIntegrationStatuses } from "@thre
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
 import { WorkspaceIntegrationService, createLinearInstallState } from "../../src/features/workspace-integrations"
 import { verifyLinearInstallState } from "../../src/features/workspace-integrations/crypto"
-import { createIntegrationPublicApiHandlers } from "../../src/features/public-api"
+import { createApprovalGate, createIntegrationPublicApiHandlers } from "../../src/features/public-api"
+import { DecisionService } from "../../src/features/decisions"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { workspaceId as makeWorkspaceId } from "../../src/lib/id"
 
@@ -61,7 +62,15 @@ describe("workspace integrations: user-bound install state and public API", () =
         integrationSecret: SECRET,
       },
     })
-    handlers = createIntegrationPublicApiHandlers({ workspaceIntegrationService: service })
+    handlers = createIntegrationPublicApiHandlers({
+      workspaceIntegrationService: service,
+      approvalGate: createApprovalGate({
+        decisionService: new DecisionService({
+          pool,
+          botChannelService: { isStreamActionableForBot: async () => false },
+        }),
+      }),
+    })
   })
 
   afterAll(async () => {
@@ -175,7 +184,11 @@ describe("workspace integrations: user-bound install state and public API", () =
 
     const deleted = await call(
       handlers.deleteIntegration,
-      keyReq(admin.id, { params: { integrationId } } as Partial<Request>)
+      keyReq(admin.id, {
+        params: { integrationId },
+        userApiKey: undefined,
+        sessionPermissions: new Set([WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN]),
+      } as Partial<Request>)
     )
     expect(deleted.status).toBe(204)
 

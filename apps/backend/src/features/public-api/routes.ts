@@ -18,6 +18,8 @@ import {
   PROCESSING_STATUSES,
   EXTRACTION_CONTENT_TYPES,
   THREA_CALLBACK_TOKEN_HEADER,
+  THREA_APPROVAL_HEADER,
+  AGENT_APPROVAL_STATUSES,
   DECISION_OPTION_TONES,
   DECISION_REQUEST_STATUSES,
   DELEGATION_STATUSES,
@@ -635,6 +637,23 @@ const completedDelegationSchema = delegationSchema.extend({
   resultThreadId: z.string().optional(),
 })
 
+const approvalSchema = z.object({
+  id: z.string(),
+  operationId: z.string(),
+  status: z.enum(AGENT_APPROVAL_STATUSES),
+  expiresAt: z
+    .string()
+    .datetime()
+    .nullable()
+    .describe("While pending, when the request lapses unanswered; once approved, when the token stops working"),
+  token: z
+    .string()
+    .optional()
+    .describe(
+      `Present exactly once: on the first read after approval. Send it as the \`${THREA_APPROVAL_HEADER}\` header when retrying the call`
+    ),
+})
+
 const decisionOptionResponseSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -956,6 +975,22 @@ const decisionIdParam = {
   description: "Decision request ID (prefixed ULID)",
 }
 
+const approvalIdParam = {
+  name: "approvalId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "The approvalId from an APPROVAL_REQUIRED error",
+}
+
+const approvalHeaderParam = {
+  name: THREA_APPROVAL_HEADER,
+  in: "header" as const,
+  required: false,
+  schema: { type: "string" as const },
+  description: "Approval token from getApproval, for retrying a call a human approved.",
+}
+
 const delegationIdParam = {
   name: "delegationId",
   in: "path" as const,
@@ -1019,6 +1054,7 @@ export type OperationId =
   | "createDecision"
   | "cancelDecision"
   | "getDecision"
+  | "getApproval"
   | "listStreams"
   | "getStream"
   | "updateStream"
@@ -1789,6 +1825,27 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     responseSchema: dataEnvelope(decisionSchema),
     canReturn404: true,
   },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/approvals/{approvalId}",
+    operationId: "getApproval",
+    summary: "Get an approval",
+    description:
+      "Poll a human approval that a gated call asked for. A gated operation called with a user key and no " +
+      `\`${THREA_APPROVAL_HEADER}\` header answers 403 APPROVAL_REQUIRED with \`details.approvalId\` and ` +
+      "`details.expiresAt`, and posts an Approve/Deny card to the key owner's system stream in Threa. Only that " +
+      "user, signed in to Threa in a browser, can answer it; no API call can. Poll here until `status` leaves " +
+      "`pending`. The first read after approval returns `token` once; later reads never show it again. Retry " +
+      `the same call, with the same path, query and body, sending the token as the \`${THREA_APPROVAL_HEADER}\` ` +
+      "header within 10 minutes of approval. The token works once, for this key and this exact request; any " +
+      "other use answers 403 APPROVAL_INVALID. `denied` and `expired` are final: call again to ask anew. Only " +
+      "the user key that asked can read an approval; 404 otherwise.",
+    tags: ["Approvals"],
+    scopes: [],
+    parameters: [workspaceIdParam, approvalIdParam],
+    responseSchema: dataEnvelope(approvalSchema),
+    canReturn404: true,
+  },
 
   {
     method: "get",
@@ -2370,10 +2427,12 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     description:
       "Disconnect one installation; for Linear this also revokes its token. The installation stays listed as " +
       "`inactive`, and disconnecting it again succeeds. 404 NOT_FOUND when the id is not an installation in " +
-      "this workspace.",
+      "this workspace. Needs human approval when called with a user key: the first call answers 403 " +
+      "APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
     tags: ["Integrations"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
-    parameters: [workspaceIdParam, integrationIdParam],
+    parameters: [workspaceIdParam, integrationIdParam, approvalHeaderParam],
     responseSchema: z.void(),
     successStatus: 204,
     canReturn404: true,

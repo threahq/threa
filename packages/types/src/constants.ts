@@ -899,6 +899,22 @@ export const DecisionRequestStatuses = {
   EXPIRED: "expired",
 } as const satisfies Record<string, DecisionRequestStatus>
 
+export const AGENT_APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "consumed"] as const
+export type AgentApprovalStatus = (typeof AGENT_APPROVAL_STATUSES)[number]
+
+export const AgentApprovalStatuses = {
+  PENDING: "pending",
+  APPROVED: "approved",
+  DENIED: "denied",
+  EXPIRED: "expired",
+  CONSUMED: "consumed",
+} as const satisfies Record<string, AgentApprovalStatus>
+
+export const AgentApprovalOptionIds = {
+  APPROVE: "approve",
+  DENY: "deny",
+} as const
+
 export const DECISION_OPTION_TONES = ["primary", "neutral", "destructive"] as const
 export type DecisionOptionTone = (typeof DECISION_OPTION_TONES)[number]
 
@@ -1244,6 +1260,8 @@ export const ENCLAVE_CALLBACK_TOKEN_HEADER = "X-Enclave-Callback-Token"
 export const THREA_CALLBACK_TOKEN_HEADER = "X-Threa-Callback-Token"
 
 export const THREA_VERSION_HEADER = "Threa-Version"
+
+export const THREA_APPROVAL_HEADER = "Threa-Approval"
 
 export const ACCOUNT_ASSERTION_HEADER = "X-Threa-Account"
 

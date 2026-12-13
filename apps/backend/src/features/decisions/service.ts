@@ -1,14 +1,21 @@
+import { randomBytes } from "crypto"
 import type { Pool } from "pg"
+import { hashApiKey } from "@threahq/backend-common"
 import type { Querier } from "../../db"
 import { withTransaction } from "../../db"
 import { HttpError, isUniqueViolation } from "../../lib/errors"
 import { decisionRequestId, eventId } from "../../lib/id"
 import { OutboxRepository } from "../../lib/outbox"
 import {
+  AgentApprovalOptionIds,
+  AgentApprovalStatuses,
   AuthorTypes,
   BotTypes,
   DecisionRequestStatuses,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
+  StreamTypes,
+  type AgentApprovalStatus,
+  type AuthorType,
   type DecisionOption,
   type DecisionOptionTone,
   type DecisionRequestedEventPayload,
@@ -20,7 +27,31 @@ import { BotInvocationRepository, BotRuntimeSessionLinkRepository } from "../bot
 import { E2eStreamsRepository } from "../e2e-streams"
 import { BotRepository } from "../public-api"
 import { checkStreamAccess, StreamEventRepository, StreamRepository } from "../streams"
+import { UserApiKeyRepository } from "../user-api-keys"
+import { AgentApprovalRepository, type AgentApprovalBinding } from "./agent-approval-repository"
+import { AGENT_APPROVAL_CAPABILITY_TTL_MS, AGENT_APPROVAL_REQUEST_TTL_MS } from "./config"
 import { DecisionRequestRepository, serializeDecisionRequest, type DecisionRequestRecord } from "./repository"
+
+const AGENT_APPROVAL_TOKEN_PREFIX = "threa_ap_"
+const AGENT_APPROVAL_TOKEN_BYTES = 32
+
+export interface RequestAgentApprovalParams extends AgentApprovalBinding {
+  userId: string
+  title: string
+  bodyMarkdown: string | null
+}
+
+export interface AgentApprovalView {
+  id: string
+  operationId: string
+  status: AgentApprovalStatus
+  expiresAt: Date | null
+  token?: string
+}
+
+export interface AgentApprovalCapability extends AgentApprovalBinding {
+  token: string
+}
 
 export interface BotStreamAccessChecker {
   isStreamActionableForBot(workspaceId: string, botId: string, streamId: string): Promise<boolean>
@@ -158,31 +189,146 @@ export class DecisionService {
         expiresAt: params.expiresAt ?? null,
       })
 
-      const payload: DecisionRequestedEventPayload = {
-        decisionId: decision.id,
-        decision: serializeDecisionRequest(decision),
-        triggerMessageId: invocation?.sourceMessageId ?? undefined,
-      }
-      const event = await StreamEventRepository.insert(client, {
-        id: eventId(),
-        workspaceId: decision.workspaceId,
-        streamId: decision.streamId,
-        eventType: "decision:requested",
-        payload,
+      await this.appendRequestedEvent(client, decision, {
         actorId: params.botId,
         actorType: AuthorTypes.BOT,
-      })
-      await OutboxRepository.insert(client, "stream:decision_requested", {
-        workspaceId: decision.workspaceId,
-        streamId: decision.streamId,
-        event,
+        triggerMessageId: invocation?.sourceMessageId ?? undefined,
       })
       return decision
     })
   }
 
+  private async appendRequestedEvent(
+    client: Querier,
+    decision: DecisionRequestRecord,
+    origin: { actorId: string; actorType: AuthorType; triggerMessageId?: string }
+  ): Promise<void> {
+    const payload: DecisionRequestedEventPayload = {
+      decisionId: decision.id,
+      decision: serializeDecisionRequest(decision),
+      triggerMessageId: origin.triggerMessageId,
+    }
+    const event = await StreamEventRepository.insert(client, {
+      id: eventId(),
+      workspaceId: decision.workspaceId,
+      streamId: decision.streamId,
+      eventType: "decision:requested",
+      payload,
+      actorId: origin.actorId,
+      actorType: origin.actorType,
+    })
+    await OutboxRepository.insert(client, "stream:decision_requested", {
+      workspaceId: decision.workspaceId,
+      streamId: decision.streamId,
+      event,
+    })
+  }
+
   async getById(params: { workspaceId: string; id: string }): Promise<DecisionRequestRecord | null> {
     return DecisionRequestRepository.findById(this.pool, params.workspaceId, params.id)
+  }
+
+  async requestAgentApproval(params: RequestAgentApprovalParams): Promise<DecisionRequestRecord> {
+    return withTransaction(this.pool, async (client) => {
+      await AgentApprovalRepository.lockBinding(client, params)
+      const openId = await AgentApprovalRepository.findOpenDecisionId(client, params)
+      const open = openId ? await DecisionRequestRepository.findById(client, params.workspaceId, openId) : null
+      if (open) return open
+
+      const stream = await StreamRepository.findByTypeAndOwner(
+        client,
+        params.workspaceId,
+        StreamTypes.SYSTEM,
+        params.userId
+      )
+      if (!stream) {
+        throw new HttpError("The key's owner has no system stream to ask in", {
+          status: 409,
+          code: "APPROVAL_STREAM_MISSING",
+        })
+      }
+
+      const decision = await DecisionRequestRepository.insert(client, {
+        id: decisionRequestId(),
+        workspaceId: params.workspaceId,
+        streamId: stream.id,
+        requesterBotId: null,
+        requesterRuntimeSessionId: null,
+        requesterInvocationId: null,
+        requesterUserApiKeyId: params.apiKeyId,
+        title: params.title,
+        bodyMarkdown: params.bodyMarkdown,
+        options: [
+          { id: AgentApprovalOptionIds.DENY, label: "Deny", tone: "destructive" },
+          { id: AgentApprovalOptionIds.APPROVE, label: "Approve", tone: "primary" },
+        ],
+        ciphertext: null,
+        envelope: null,
+        allowNote: false,
+        externalRef: null,
+        expiresAt: new Date(Date.now() + AGENT_APPROVAL_REQUEST_TTL_MS),
+      })
+      await AgentApprovalRepository.insert(client, {
+        decisionRequestId: decision.id,
+        workspaceId: params.workspaceId,
+        operationId: params.operationId,
+        requestSha256: params.requestSha256,
+      })
+      await this.appendRequestedEvent(client, decision, { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM })
+      return decision
+    })
+  }
+
+  async getAgentApproval(params: { workspaceId: string; id: string; apiKeyId: string }): Promise<AgentApprovalView> {
+    const decision = await DecisionRequestRepository.findById(this.pool, params.workspaceId, params.id)
+    const approval =
+      decision?.requesterUserApiKeyId === params.apiKeyId
+        ? await AgentApprovalRepository.findByDecisionId(this.pool, params.workspaceId, params.id)
+        : null
+    if (!decision || !approval) {
+      throw new HttpError("Approval not found", { status: 404, code: "NOT_FOUND" })
+    }
+    const view = { id: decision.id, operationId: approval.operationId }
+
+    if (decision.status === DecisionRequestStatuses.OPEN) {
+      return { ...view, status: AgentApprovalStatuses.PENDING, expiresAt: decision.expiresAt }
+    }
+    if (decision.status !== DecisionRequestStatuses.RESOLVED || !approval.capabilityExpiresAt) {
+      const denied = decision.resolution?.optionId === AgentApprovalOptionIds.DENY
+      return {
+        ...view,
+        status: denied ? AgentApprovalStatuses.DENIED : AgentApprovalStatuses.EXPIRED,
+        expiresAt: null,
+      }
+    }
+    if (approval.consumedAt) {
+      return { ...view, status: AgentApprovalStatuses.CONSUMED, expiresAt: approval.capabilityExpiresAt }
+    }
+    if (approval.capabilityExpiresAt.getTime() <= Date.now()) {
+      return { ...view, status: AgentApprovalStatuses.EXPIRED, expiresAt: approval.capabilityExpiresAt }
+    }
+    if (approval.capabilityIssued) {
+      return { ...view, status: AgentApprovalStatuses.APPROVED, expiresAt: approval.capabilityExpiresAt }
+    }
+
+    const token = AGENT_APPROVAL_TOKEN_PREFIX + randomBytes(AGENT_APPROVAL_TOKEN_BYTES).toString("base64url")
+    const issued = await AgentApprovalRepository.issueCapability(this.pool, {
+      workspaceId: params.workspaceId,
+      decisionRequestId: decision.id,
+      capabilityHash: hashApiKey(token),
+    })
+    if (!issued) {
+      return { ...view, status: AgentApprovalStatuses.EXPIRED, expiresAt: approval.capabilityExpiresAt }
+    }
+    return { ...view, status: AgentApprovalStatuses.APPROVED, expiresAt: issued.capabilityExpiresAt, token }
+  }
+
+  async isAgentApprovalUsable(capability: AgentApprovalCapability): Promise<boolean> {
+    return AgentApprovalRepository.isCapabilityUsable(this.pool, toCapabilityLookup(capability))
+  }
+
+  async consumeAgentApproval(client: Querier, capability: AgentApprovalCapability): Promise<boolean> {
+    return AgentApprovalRepository.consumeCapability(client, toCapabilityLookup(capability))
   }
 
   async resolve(params: ResolveDecisionParams): Promise<DecisionRequestRecord> {
@@ -195,7 +341,14 @@ export class DecisionService {
       const requester = decision.requesterBotId
         ? await BotRepository.findById(client, params.workspaceId, decision.requesterBotId)
         : null
-      if (!access || (requester?.type === BotTypes.PERSONAL && requester.ownerUserId !== params.userId)) {
+      const requesterKey = decision.requesterUserApiKeyId
+        ? await UserApiKeyRepository.findById(client, params.workspaceId, decision.requesterUserApiKeyId)
+        : null
+      if (
+        !access ||
+        (requester?.type === BotTypes.PERSONAL && requester.ownerUserId !== params.userId) ||
+        (decision.requesterUserApiKeyId && requesterKey?.userId !== params.userId)
+      ) {
         throw new HttpError("Decision not found", { status: 404, code: "DECISION_NOT_FOUND" })
       }
       if (!decision.options.some((option) => option.id === params.optionId)) {
@@ -251,6 +404,14 @@ export class DecisionService {
         })
       }
 
+      if (resolved.requesterUserApiKeyId && params.optionId === AgentApprovalOptionIds.APPROVE) {
+        await AgentApprovalRepository.grantCapability(client, {
+          workspaceId: params.workspaceId,
+          decisionRequestId: resolved.id,
+          ttlMs: AGENT_APPROVAL_CAPABILITY_TTL_MS,
+        })
+      }
+
       await this.appendResolvedEvent(client, resolved)
       await this.notifyRequester(client, resolved, "bot_decision:resolved")
       return resolved
@@ -291,8 +452,7 @@ export class DecisionService {
       streamId: decision.streamId,
       eventType: "decision:resolved",
       payload,
-      actorId: decision.resolution?.decidedBy ?? decision.requesterBotId ?? undefined,
-      actorType: decision.status === DecisionRequestStatuses.RESOLVED ? AuthorTypes.USER : AuthorTypes.BOT,
+      ...resolvedEventActor(decision),
     })
     await OutboxRepository.insert(client, "stream:decision_resolved", {
       workspaceId: decision.workspaceId,
@@ -321,6 +481,24 @@ export class DecisionService {
       decidedBy: decision.resolution?.decidedBy ?? null,
       version: decision.version,
     })
+  }
+}
+
+function resolvedEventActor(decision: DecisionRequestRecord): { actorId: string | undefined; actorType: AuthorType } {
+  if (decision.status === DecisionRequestStatuses.RESOLVED) {
+    return { actorId: decision.resolution?.decidedBy, actorType: AuthorTypes.USER }
+  }
+  if (decision.requesterBotId) return { actorId: decision.requesterBotId, actorType: AuthorTypes.BOT }
+  return { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM }
+}
+
+function toCapabilityLookup(capability: AgentApprovalCapability): AgentApprovalBinding & { capabilityHash: string } {
+  return {
+    workspaceId: capability.workspaceId,
+    apiKeyId: capability.apiKeyId,
+    operationId: capability.operationId,
+    requestSha256: capability.requestSha256,
+    capabilityHash: hashApiKey(capability.token),
   }
 }
 

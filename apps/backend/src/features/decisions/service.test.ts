@@ -21,6 +21,7 @@ function fakeDecision(overrides: Partial<DecisionRequestRecord> = {}): DecisionR
     requesterBotId: "bot_1",
     requesterRuntimeSessionId: "sess_1",
     requesterInvocationId: null,
+    requesterUserApiKeyId: null,
     title: "Deploy the migration?",
     bodyMarkdown: null,
     options: [

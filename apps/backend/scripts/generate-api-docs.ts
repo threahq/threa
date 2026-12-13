@@ -88,6 +88,11 @@ const TAG_DEFS: { name: string; description: string }[] = [
     description:
       "Ask the stream for a call the runtime cannot make on its own, withdraw the question, or read the answer a member gave.",
   },
+  {
+    name: "Approvals",
+    description:
+      "Wait for the key's owner to approve a dangerous call in Threa, then collect the one-time token that lets the call run.",
+  },
 ]
 
 function buildTags() {

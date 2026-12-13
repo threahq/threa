@@ -38,6 +38,7 @@ import {
   type AttachmentUpload,
 } from "../attachments"
 import { OutboxRepository } from "../../lib/outbox"
+import { stableStringify } from "../../lib/stable-stringify"
 import { truncateCodePoints } from "../../lib/truncate"
 import { AgentSessionRepository, StreamPersonaParticipantRepository } from "../agents"
 import { settleMessagesOnEngagement, MemoRepository } from "@threahq/memory"
@@ -254,19 +255,6 @@ function canonicalMoveLeasePayload(params: {
     targetMessageId: params.targetMessageId,
     messageIds: [...params.messageIds].sort(),
   }
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(stableStringify).join(",")}]`
-  }
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([left], [right]) =>
-      left.localeCompare(right)
-    )
-    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${stableStringify(entryValue)}`).join(",")}}`
-  }
-  return JSON.stringify(value)
 }
 
 function payloadsEqual(left: Record<string, unknown>, right: Record<string, unknown>): boolean {

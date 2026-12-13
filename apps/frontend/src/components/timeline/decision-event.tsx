@@ -102,7 +102,9 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const { status, resolution, version } = snapshot
   const open = status === "open"
 
-  const requesterLabel = (decision.requesterBotId ? getBot(decision.requesterBotId)?.name : null) ?? "A bot"
+  const fallbackRequesterLabel = decision.requesterUserApiKeyId ? "Your agent" : "A bot"
+  const requesterLabel =
+    (decision.requesterBotId ? getBot(decision.requesterBotId)?.name : null) ?? fallbackRequesterLabel
 
   const cardIsSealed = sealed.status !== "plaintext"
   const unreadable = cardIsSealed && sealed.status !== "decrypted" ? sealed.status : null

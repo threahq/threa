@@ -97,6 +97,7 @@ import {
   createDelegationCompletionService,
   createDocPublicApiHandlers,
   createIntegrationPublicApiHandlers,
+  createApprovalGate,
   createDecisionPublicApi,
   PUBLIC_API_ROUTES,
   type OperationId,
@@ -2463,7 +2464,10 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     streamService,
     getAccessibleStreamIds,
   })
-  const integrationPublicApi = createIntegrationPublicApiHandlers({ workspaceIntegrationService })
+  const integrationPublicApi = createIntegrationPublicApiHandlers({
+    workspaceIntegrationService,
+    approvalGate: createApprovalGate({ decisionService }),
+  })
   const delegationPublicApi = createDelegationPublicApiHandlers({
     pool,
     delegationService,
@@ -2533,6 +2537,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     createDecision: decisionPublicApi.createDecision,
     cancelDecision: decisionPublicApi.cancelDecision,
     getDecision: decisionPublicApi.getDecision,
+    getApproval: decisionPublicApi.getApproval,
     listStreams: publicApi.listStreams,
     getStream: publicApi.getStream,
     listDocs: docPublicApi.listDocs,

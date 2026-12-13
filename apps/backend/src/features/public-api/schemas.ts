@@ -115,6 +115,10 @@ export const integrationIdParamSchema = z.object({
   integrationId: z.string().min(1).max(64),
 })
 
+export const approvalIdParamSchema = z.object({
+  approvalId: z.string().min(1).max(64),
+})
+
 export const assignLabelByNameSchema = z.object({
   name: z.string().min(1).max(100),
   color: z.string().regex(LABEL_COLOR_PATTERN, "color must be a #RRGGBB hex string").optional(),

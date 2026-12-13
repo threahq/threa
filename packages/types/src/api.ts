@@ -684,6 +684,7 @@ export interface DecisionRequest {
   requesterBotId?: string
   requesterRuntimeSessionId?: string
   requesterInvocationId?: string
+  requesterUserApiKeyId?: string
   title: string
   bodyMarkdown?: string
   options: DecisionOption[]
