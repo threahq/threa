@@ -56,11 +56,16 @@ export function PersonalDefaultCompanionSection({ workspaceId }: { workspaceId: 
     ? botPickerValue(defaultBot.bot.id)
     : companionPickerValue(personas, preferences?.defaultCompanionPersonaId)
 
+  const defaultBotId = defaultBot?.bot.id ?? null
+  const isSettingsDefault = defaultBotId !== null && defaultBotId === preferences?.defaultAgentBotId
   const model = useAgentModelBinding(
     workspaceId,
-    defaultBot?.bot.id ?? null,
-    preferences?.defaultAgentModel ?? null,
-    (next) => void updatePreference("defaultAgentModel", next)
+    defaultBotId,
+    isSettingsDefault ? (preferences?.defaultAgentModel ?? null) : null,
+    (next) =>
+      void (isSettingsDefault
+        ? updatePreference("defaultAgentModel", next)
+        : updatePreferences({ defaultAgentBotId: defaultBotId, defaultAgentModel: next }))
   )
 
   const onChange = (next: string) => {

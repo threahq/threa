@@ -2,18 +2,14 @@ import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { AuthorTypes } from "@threahq/types"
 import { BotChannelService } from "../../src/features/api-keys"
-import {
-  BotRuntimeSessionLinkRepository,
-  SESSION_STARTER_CAPABILITY,
-  SUPERVISOR_HELD_CAPABILITY,
-} from "../../src/features/bot-runtimes"
+import { BotRuntimeSessionLinkRepository, SESSION_STARTER_CAPABILITIES } from "../../src/features/bot-runtimes"
 import { EventService } from "../../src/features/messaging"
 import { createPublicApiHandlers, type PublicApiDeps } from "../../src/features/public-api/handlers"
 import { StreamService } from "../../src/features/streams"
 import { botRuntimeServiceFor, testContentJson } from "./setup"
 
 export const STARTER = "starter-desk"
-export const STARTER_CAPABILITIES = { [SUPERVISOR_HELD_CAPABILITY]: true, [SESSION_STARTER_CAPABILITY]: true }
+export const STARTER_CAPABILITIES = SESSION_STARTER_CAPABILITIES
 
 export interface Scratchpad {
   workspace: string

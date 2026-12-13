@@ -990,6 +990,50 @@ export const BotRuntimeSessionLinkRepository = {
     return result.rows.map((row) => ({ link: mapSessionLink(row), rootDisplayName: row.root_display_name }))
   },
 
+  async hasConnectorLinkForRoot(
+    db: Querier,
+    params: { workspaceId: string; botId: string; rootStreamId: string }
+  ): Promise<boolean> {
+    const result = await db.query<{ exists: boolean }>(
+      sql`SELECT EXISTS (
+        SELECT 1 FROM bot_runtime_session_links
+        WHERE workspace_id = ${params.workspaceId}
+          AND bot_id = ${params.botId}
+          AND root_stream_id = ${params.rootStreamId}
+          AND active_stream_id = root_stream_id
+          AND metadata->>'starterInstanceId' IS NULL
+      ) AS exists`
+    )
+    return result.rows[0]?.exists ?? false
+  },
+
+  async retargetUnstartedStarter(
+    db: Querier,
+    params: {
+      workspaceId: string
+      linkId: string
+      fromStarterInstanceId: string
+      toStarterInstanceId: string
+      runtimeKind: BotRuntimeKind
+    }
+  ): Promise<BotRuntimeSessionLink | null> {
+    const result = await db.query<BotRuntimeSessionLinkRow>(
+      sql`UPDATE bot_runtime_session_links l
+        SET metadata = l.metadata || jsonb_build_object('starterInstanceId', ${params.toStarterInstanceId}::text),
+          runtime_kind = ${params.runtimeKind}, updated_at = NOW()
+        WHERE l.workspace_id = ${params.workspaceId}
+          AND l.id = ${params.linkId}
+          AND l.status = 'active'
+          AND l.metadata->>'starterInstanceId' = ${params.fromStarterInstanceId}
+          AND NOT EXISTS (
+            SELECT 1 FROM bot_runtime_instances r
+            WHERE r.workspace_id = l.workspace_id AND r.bot_id = l.bot_id AND r.instance_id = l.instance_id
+          )
+        RETURNING l.*`
+    )
+    return result.rows[0] ? mapSessionLink(result.rows[0]) : null
+  },
+
   async findActiveByBotInstance(
     db: Querier,
     params: { workspaceId: string; botId: string; instanceId: string }

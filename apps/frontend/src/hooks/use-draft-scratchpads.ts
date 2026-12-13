@@ -7,7 +7,7 @@ import {
 } from "@/stores/draft-store"
 import { purgeScopeDrafts } from "./use-draft-message"
 import { CompanionModes, type CompanionMode, type UserPreferences } from "@threahq/types"
-import { isEligibleAgentBot } from "./use-active-bot-presence"
+import { resolveNewScratchpadBot } from "./use-active-bot-presence"
 
 export function generateDraftId(): string {
   const timestamp = Date.now().toString(36)
@@ -31,17 +31,11 @@ type NewScratchpadBot = Required<Pick<DraftScratchpad, "agentBotId">> & Pick<Dra
 async function newScratchpadBot(database: ThreaDatabase, workspaceId: string): Promise<NewScratchpadBot | null> {
   const preferences = (await database.userPreferences.get(workspaceId)) as UserPreferences | undefined
   if (!preferences) return null
-  const { userId, defaultAgentBotId, defaultAgentModel, lastAgentBotId } = preferences
-  const candidates = [
-    { botId: defaultAgentBotId, agentModel: defaultAgentModel ?? undefined },
-    { botId: lastAgentBotId, agentModel: undefined },
-  ]
-  for (const { botId, agentModel } of candidates) {
-    const bot = botId ? await database.bots.get(botId) : undefined
-    if (bot && isEligibleAgentBot(bot, userId))
-      return { agentBotId: bot.id, ...(agentModel !== undefined && { agentModel }) }
-  }
-  return null
+  const botIds = [preferences.defaultAgentBotId, preferences.lastAgentBotId].filter((id): id is string => !!id)
+  const resolved = resolveNewScratchpadBot(preferences, await database.bots.bulkGet(botIds))
+  if (!resolved) return null
+  const { bot, agentModel } = resolved
+  return { agentBotId: bot.id, ...(agentModel !== undefined && { agentModel }) }
 }
 
 export async function newScratchpadAgent(

@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
-import { BotTraits, DEFAULT_USER_PREFERENCES, type PersonaListItem } from "@threahq/types"
+import { DEFAULT_USER_PREFERENCES, type PersonaListItem } from "@threahq/types"
 import { AuthContext } from "@/auth/context"
 import * as contextsModule from "@/contexts"
 import * as preferencesModule from "@/contexts/preferences-context"
@@ -15,13 +15,14 @@ import * as emojiHooks from "@/hooks/use-workspace-emoji"
 import {
   botsTable,
   clearWorkspaceActorTables,
+  makeAgentBot,
   seedWorkspaceUser,
   workspaceMetadataTable,
   type CachedBot,
 } from "@/test/workspace-rows"
 import { PersonalDefaultCompanionSection } from "./ai-settings"
 import { settingDef } from "./settings-registry"
-import { settingReset } from "./setting-defaults"
+import { isSettingChanged, settingReset } from "./setting-defaults"
 
 const WS = "ws_1"
 const ME = "member_1"
@@ -41,23 +42,7 @@ function persona(overrides: Partial<PersonaListItem> & Pick<PersonaListItem, "id
 }
 
 function bot(id: string, name: string, overrides: Partial<CachedBot> = {}): CachedBot {
-  return {
-    id,
-    workspaceId: WS,
-    type: "personal",
-    ownerUserId: ME,
-    traits: [BotTraits.ACTIVE_SCRATCHPAD],
-    slug: id,
-    name,
-    description: null,
-    avatarEmoji: null,
-    avatarUrl: null,
-    archivedAt: null,
-    createdAt: "2026-03-01T10:00:00Z",
-    updatedAt: "2026-03-01T10:00:00Z",
-    _cachedAt: 1,
-    ...overrides,
-  }
+  return makeAgentBot(WS, id, { ownerUserId: ME, name, ...overrides })
 }
 
 const ARIADNE = persona({ id: "persona_ariadne", slug: "ariadne", name: "Ariadne", kind: "builtin" })
@@ -69,10 +54,11 @@ const updatePreferences = vi.fn().mockResolvedValue(undefined)
 function mockPreferences(
   defaultCompanionPersonaId: string | null,
   defaultAgentBotId: string | null = null,
-  defaultAgentModel: string | null = null
+  defaultAgentModel: string | null = null,
+  lastAgentBotId: string | null = null
 ) {
   const value = {
-    preferences: { userId: ME, defaultCompanionPersonaId, defaultAgentBotId, defaultAgentModel },
+    preferences: { userId: ME, defaultCompanionPersonaId, defaultAgentBotId, defaultAgentModel, lastAgentBotId },
     updatePreference,
     updatePreferences,
   } as unknown as ReturnType<typeof contextsModule.usePreferences>
@@ -299,6 +285,50 @@ describe("PersonalDefaultCompanionSection", () => {
     renderSection()
 
     await waitFor(() => expect(row()).toHaveTextContent("Pi Box"))
+  })
+
+  it("should show the last-picked bot new scratchpads get when no default bot is set", async () => {
+    mockPreferences(null, null, null, "bot_mine")
+    renderSection()
+
+    await waitFor(() => expect(row()).toHaveTextContent("Pi Box"))
+  })
+
+  it("should count a last-picked bot as changed from the default", () => {
+    expect({
+      lastPick: isSettingChanged("default-companion", { ...DEFAULT_USER_PREFERENCES, lastAgentBotId: "bot_mine" }),
+      untouched: isSettingChanged("default-companion", DEFAULT_USER_PREFERENCES),
+    }).toEqual({ lastPick: true, untouched: false })
+  })
+
+  it("should make the last-picked bot the default along with the model picked for it", async () => {
+    await workspaceMetadataTable().put({
+      id: WS,
+      workspaceId: WS,
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionStarters: [
+        {
+          botId: "bot_mine",
+          runtimeKind: "claude-code-channel" as const,
+          lastSeenAt: new Date().toISOString(),
+          modelSuggestions: [{ value: "opus", label: "Opus" }],
+        },
+      ],
+      _cachedAt: 1,
+    })
+    mockPreferences(null, null, null, "bot_mine")
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.click(await screen.findByRole("combobox", { name: "Model" }))
+    await user.click(await screen.findByRole("option", { name: "Opus" }))
+
+    expect({ single: updatePreference.mock.calls, both: updatePreferences.mock.calls }).toEqual({
+      single: [],
+      both: [[{ defaultAgentBotId: "bot_mine", defaultAgentModel: "opus" }]],
+    })
   })
 
   it("should show the persona when the default bot is archived, as new scratchpads skip it", async () => {

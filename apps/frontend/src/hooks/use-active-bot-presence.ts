@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { BotRuntimeStatuses, BotTraits, type BotRuntimePresenceSummary } from "@threahq/types"
+import { BotRuntimeStatuses, BotTraits, type BotRuntimePresenceSummary, type UserPreferences } from "@threahq/types"
 import type { CachedBot } from "@/db/database"
 import type { CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
@@ -23,6 +23,38 @@ export function isEligibleAgentBot(bot: CachedBot, userId: string | null): boole
   )
 }
 
+type AgentPreferences = Pick<UserPreferences, "defaultAgentBotId" | "defaultAgentModel" | "lastAgentBotId"> & {
+  userId: string | null
+}
+
+export interface NewScratchpadBot {
+  bot: CachedBot
+  agentModel: string | undefined
+}
+
+export function resolveNewScratchpadBot(
+  preferences: AgentPreferences,
+  bots: readonly (CachedBot | undefined)[]
+): NewScratchpadBot | null {
+  const candidates = [
+    { botId: preferences.defaultAgentBotId, agentModel: preferences.defaultAgentModel ?? undefined },
+    { botId: preferences.lastAgentBotId, agentModel: undefined },
+  ]
+  for (const { botId, agentModel } of candidates) {
+    const bot = botId ? bots.find((candidate) => candidate?.id === botId) : undefined
+    if (bot && isEligibleAgentBot(bot, preferences.userId)) return { bot, agentModel }
+  }
+  return null
+}
+
+export function defaultModelForPickedBot(
+  preferences: Pick<UserPreferences, "defaultAgentBotId" | "defaultAgentModel"> | null | undefined,
+  botId: string | null
+): string | undefined {
+  if (!botId || botId !== preferences?.defaultAgentBotId) return undefined
+  return preferences.defaultAgentModel ?? undefined
+}
+
 function sessionConnected(presence: BotRuntimePresenceSummary): boolean {
   return presence.status === BotRuntimeStatuses.AVAILABLE || presence.status === BotRuntimeStatuses.BUSY
 }
@@ -43,11 +75,15 @@ export function useDefaultAgentBot(workspaceId: string): AgentBot | null {
   const bots = useWorkspaceBots(workspaceId)
   const startable = useStartableBotIds(workspaceId)
   const userId = preferences?.userId ?? null
-  const defaultAgentBotId = preferences?.defaultAgentBotId
+  const defaultAgentBotId = preferences?.defaultAgentBotId ?? null
+  const lastAgentBotId = preferences?.lastAgentBotId ?? null
   return useMemo(() => {
-    const bot = bots.find((candidate) => candidate.id === defaultAgentBotId)
-    return bot && isEligibleAgentBot(bot, userId) ? { bot, connected: startable.has(bot.id) } : null
-  }, [bots, defaultAgentBotId, userId, startable])
+    const resolved = resolveNewScratchpadBot(
+      { userId, defaultAgentBotId, defaultAgentModel: null, lastAgentBotId },
+      bots
+    )
+    return resolved ? { bot: resolved.bot, connected: startable.has(resolved.bot.id) } : null
+  }, [bots, defaultAgentBotId, lastAgentBotId, userId, startable])
 }
 
 const selectBotRuntimePresence = (cached: CacheReadableStreamBootstrap) => cached.botRuntimePresence
@@ -70,7 +106,7 @@ export function useActiveBotPresence(
     const bot = workspaceBots.find((candidate) => candidate.id === agentBotId)
     if (!bot) return null
     const presence = presenceByBot?.[agentBotId]
-    const connected = presence ? sessionConnected(presence) : startable.has(agentBotId)
+    const connected = (!!presence && sessionConnected(presence)) || startable.has(agentBotId)
     return { bot, connected }
   }, [agentBotId, workspaceBots, presenceByBot, startable])
 }

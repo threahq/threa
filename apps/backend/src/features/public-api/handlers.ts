@@ -84,7 +84,6 @@ import {
   sentViaApiKey,
   signUploadPartsSchema,
   type AuthorType,
-  type BotSessionStartFailedEventPayload,
   type JSONContent,
   type SealedTurnContext,
 } from "@threahq/types"
@@ -119,7 +118,7 @@ import { collectAttachmentReferenceIds, parseMarkdown } from "@threahq/prosemirr
 import { randomUUID } from "crypto"
 import { attachmentId as generateAttachmentId, eventId } from "../../lib/id"
 import { withTransaction } from "../../db"
-import { groupToRoom, OutboxRepository, userGroup } from "../../lib/outbox"
+import { OutboxRepository } from "../../lib/outbox"
 import { logger } from "../../lib/logger"
 import { setUntrustedContentHeaders } from "../../lib/untrusted-content"
 import {
@@ -1702,35 +1701,26 @@ export function createPublicApiHandlers({
       const {
         link: ended,
         botName,
-        encryptedRootOwnerId,
+        rootOwnerId,
       } = await botRuntimeService.endUnstartedSession({
         workspaceId,
         botId,
         instanceId: data.instanceId,
         runtimeSessionId: data.runtimeSessionId,
       })
-      const notice = `**${botName} could not start a session for this scratchpad.**\n\n${data.message}`
-      if (encryptedRootOwnerId) {
-        const payload: BotSessionStartFailedEventPayload = {
-          workspaceId,
-          streamId: ended.rootStreamId,
-          botId,
-          message: notice,
-        }
-        io.to(groupToRoom(workspaceId, userGroup(encryptedRootOwnerId))).emit(
-          "bot_runtime:session_start_failed",
-          payload
-        )
-      } else {
-        await postBotRuntimeNotice(eventService, {
+      await postBotRuntimeNotice(
+        { db: pool, eventService },
+        {
           workspaceId,
           botId,
           streamId: ended.rootStreamId,
-          contentMarkdown: notice,
+          recipientUserId: rootOwnerId,
+          contentMarkdown: `**${botName} could not start a session for this scratchpad.**\n\n${data.message}`,
           clientMessageId: `bot-runtime-start-failed:${ended.rootStreamId}:${data.runtimeSessionId}`,
           notice: "session_start_failed",
-        })
-      }
+          detail: data.message,
+        }
+      )
       res.json({
         data: {
           linkId: ended.id,

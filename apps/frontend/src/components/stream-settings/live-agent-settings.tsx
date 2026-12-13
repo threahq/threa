@@ -17,7 +17,13 @@ import { getE2eSessionState } from "@/stores/e2e-session-store"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
 import { useCurrentWorkspaceUser } from "@/hooks/use-workspaces"
-import { useActiveBotPresence, useEligibleAgentBots, type AgentBot } from "@/hooks/use-active-bot-presence"
+import { usePreferencesOptional } from "@/contexts/preferences-context"
+import {
+  defaultModelForPickedBot,
+  useActiveBotPresence,
+  useEligibleAgentBots,
+  type AgentBot,
+} from "@/hooks/use-active-bot-presence"
 import {
   AgentSettingsPanel,
   useRecordLastAgentPick,
@@ -52,6 +58,7 @@ export function useLiveAgentControl(
   const eligibleBots = useEligibleAgentBots(workspaceId)
   const currentBot = useActiveBotPresence(workspaceId, streamId, agent.agentBotId)
   const recordLastPick = useRecordLastAgentPick()
+  const preferences = usePreferencesOptional()?.preferences
 
   const isOwner = !!createdBy && createdBy === currentUser?.id
   const botAnswers = agent.agentBotId !== null
@@ -70,7 +77,7 @@ export function useLiveAgentControl(
   const handlePick = async (pick: AgentPick) => {
     try {
       if (pick.kind === "bot") {
-        await setAgent(pick.botId)
+        await setAgent({ botId: pick.botId, model: defaultModelForPickedBot(preferences, pick.botId) })
       } else {
         if (pick.companion.companionMode === CompanionModes.ON && isOwner && encryption?.enclaveMissing) {
           await inviteEnclave()

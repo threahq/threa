@@ -73,7 +73,7 @@ import type {
   Bot,
   BotSessionStarter,
   BotSessionStarterEventPayload,
-  BotSessionStartFailedEventPayload,
+  BotRuntimeNoticeEventPayload,
   WorkspaceBootstrap,
   FeatureFlagLayers,
   StreamMember,
@@ -120,7 +120,7 @@ import type {
   AttachmentAudioSummary,
 } from "@threahq/types"
 import { toast } from "sonner"
-import { stripMarkdownToInline } from "@/lib/markdown/strip"
+import { stripMarkdownToInline, truncateInline } from "@/lib/markdown/strip"
 import { cachedPersonaFromListItem } from "@/lib/personas"
 import { persistSavedRows, removeSavedRow, savedKeys } from "@/hooks/use-saved"
 import { conversationKeys } from "@/hooks/use-conversations"
@@ -778,6 +778,8 @@ function heartbeatChangesNothingStored(
     JSON.stringify(stored.modelSuggestions) === JSON.stringify(incoming.modelSuggestions)
   )
 }
+
+const NOTICE_DETAIL_MAX_CHARS = 280
 
 export function registerWorkspaceSocketHandlers(
   socket: SyncEventSource,
@@ -1957,9 +1959,20 @@ export function registerWorkspaceSocketHandlers(
     })
   }
 
-  const handleSessionStartFailed = (payload: BotSessionStartFailedEventPayload) => {
+  const handleBotRuntimeNotice = async (payload: BotRuntimeNoticeEventPayload) => {
     if (payload.workspaceId !== workspaceId) return
-    toast.error(stripMarkdownToInline(payload.message))
+    const name = (await db.bots.get(payload.botId))?.name ?? "Your agent"
+    const id = `bot-runtime-notice:${payload.streamId}:${payload.notice}`
+    if (payload.notice === "missing_session_link") {
+      toast.error(`${name} isn't connected here and missed your message. Send it again once it is.`, { id })
+      return
+    }
+    toast.error(`${name} couldn't start. Send your message again to retry.`, {
+      id,
+      description: payload.detail
+        ? truncateInline(stripMarkdownToInline(payload.detail), NOTICE_DETAIL_MAX_CHARS)
+        : undefined,
+    })
   }
 
   const handleActorCopyUpserted = async (payload: { workspaceId: string; actorCopy: ActorCopy }) => {
@@ -2463,7 +2476,7 @@ export function registerWorkspaceSocketHandlers(
   socket.on("bot:created", handleBotCreated)
   socket.on("bot:updated", handleBotUpdated)
   socket.on("bot_runtime:session_starter", handleSessionStarter)
-  socket.on("bot_runtime:session_start_failed", handleSessionStartFailed)
+  socket.on("bot_runtime:notice", handleBotRuntimeNotice)
   socket.on("actor_copy:upserted", handleActorCopyUpserted)
   socket.on("agent_config:updated", handleAgentConfigUpdated)
   socket.on("activity:created", handleActivityCreated)
@@ -2547,7 +2560,7 @@ export function registerWorkspaceSocketHandlers(
     socket.off("bot:created", handleBotCreated)
     socket.off("bot:updated", handleBotUpdated)
     socket.off("bot_runtime:session_starter", handleSessionStarter)
-    socket.off("bot_runtime:session_start_failed", handleSessionStartFailed)
+    socket.off("bot_runtime:notice", handleBotRuntimeNotice)
     socket.off("actor_copy:upserted", handleActorCopyUpserted)
     socket.off("agent_config:updated", handleAgentConfigUpdated)
     socket.off("activity:created", handleActivityCreated)

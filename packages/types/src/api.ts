@@ -167,11 +167,12 @@ export interface BotSessionStarterEventPayload {
   starter: BotSessionStarter | null
 }
 
-export interface BotSessionStartFailedEventPayload {
+export interface BotRuntimeNoticeEventPayload {
   workspaceId: string
   streamId: string
   botId: string
-  message: string
+  notice: "missing_session_link" | "session_start_failed"
+  detail: string | null
 }
 
 export interface BotProfileStream {

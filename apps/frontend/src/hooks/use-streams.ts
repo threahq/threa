@@ -18,6 +18,7 @@ import type {
   WorkspaceBootstrap,
   NotificationLevel,
   CompanionMode,
+  SetScratchpadAgentInput,
   SetScratchpadAgentResponse,
   ToolPrivacyPolicy,
 } from "@threahq/types"
@@ -280,7 +281,7 @@ export function useSetScratchpadAgent(workspaceId: string, streamId: string) {
   const userId = useCurrentWorkspaceUser(workspaceId)?.id
 
   return useActionMutation({
-    mutationFn: (botId: string | null) => streamService.setAgent(workspaceId, streamId, { botId }),
+    mutationFn: (input: SetScratchpadAgentInput) => streamService.setAgent(workspaceId, streamId, input),
     showResult: (answer) =>
       showScratchpadAgentAnswer(
         queryClient,

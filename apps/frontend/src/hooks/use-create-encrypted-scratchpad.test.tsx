@@ -4,16 +4,16 @@ import { createElement, type ReactNode } from "react"
 import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { bytesToBase64 } from "@threahq/crypto"
-import { BotTraits, type SetScratchpadAgentResponse, type Stream } from "@threahq/types"
+import { type SetScratchpadAgentResponse, type Stream } from "@threahq/types"
 import { e2eActorsApi } from "@/api/e2e-actors"
 import { e2eKeyWrapsApi } from "@/api/e2e-key-wraps"
 import { ServicesProvider, type StreamService } from "@/contexts"
-import { db, type CachedBot } from "@/db"
+import { db } from "@/db"
 import { generateUIK, type UserIdentityKey } from "@/lib/crypto/keys"
 import { clearStreamKeyCache } from "@/lib/crypto/stream-key-cache"
 import * as e2eSession from "@/stores/e2e-session-store"
 import { SyncEngineContext } from "@/sync/sync-engine"
-import { makeCachedStream } from "@/test/workspace-rows"
+import { makeAgentBot, makeCachedStream } from "@/test/workspace-rows"
 import { useCreateEncryptedScratchpad } from "./use-create-encrypted-scratchpad"
 
 const WS = "ws_1"
@@ -21,22 +21,7 @@ const ME = "member_1"
 const STREAM = "stream_enc"
 const OWNER_KEY_ID = "e2ek_owner"
 
-const PI_BOX: CachedBot = {
-  id: "bot_mine",
-  workspaceId: WS,
-  type: "personal",
-  ownerUserId: ME,
-  traits: [BotTraits.ACTIVE_SCRATCHPAD],
-  slug: "pi-box",
-  name: "Pi Box",
-  description: null,
-  avatarEmoji: null,
-  avatarUrl: null,
-  archivedAt: null,
-  createdAt: "2026-03-01T10:00:00Z",
-  updatedAt: "2026-03-01T10:00:00Z",
-  _cachedAt: 1,
-}
+const PI_BOX = makeAgentBot(WS, "bot_mine", { ownerUserId: ME, slug: "pi-box", name: "Pi Box" })
 
 function encryptedStream(overrides: Partial<Stream> = {}): Stream {
   return {

@@ -779,19 +779,24 @@ describe("a scratchpad's bot agent", () => {
       expect(await availabilitySignals(pad.bot)).toEqual([])
     })
 
-    test("should post no plaintext when the agent is unlinked or its start fails", async () => {
+    test("should send the owner notice events and post no plaintext when the agent is unlinked or its start fails", async () => {
       const { pad } = await seedEncrypted()
       await pickAgent(pad, pad.bot)
       const unlinked = await sendSealed(pad, 0)
       for (const notice of unlinked.notices) {
-        await postBotRuntimeNotice(new EventService(pool), {
-          workspaceId: pad.workspace,
-          botId: notice.botId,
-          streamId: notice.streamId,
-          contentMarkdown: notice.contentMarkdown,
-          clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${unlinked.message.id}`,
-          notice: "missing_session_link",
-        })
+        await postBotRuntimeNotice(
+          { db: pool, eventService: new EventService(pool) },
+          {
+            workspaceId: pad.workspace,
+            botId: notice.botId,
+            streamId: notice.streamId,
+            recipientUserId: notice.recipientUserId,
+            contentMarkdown: notice.contentMarkdown,
+            clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${unlinked.message.id}`,
+            notice: "missing_session_link",
+            detail: null,
+          }
+        )
       }
       await harness.postStarter(pad)
       await sendSealed(pad, 0)
@@ -812,17 +817,19 @@ describe("a scratchpad's bot agent", () => {
         "SELECT author_type, ciphertext IS NOT NULL AS has_ciphertext FROM messages WHERE stream_id = $1 ORDER BY sequence",
         [pad.root]
       )
+      const noticeEvents = await pool.query<{ payload: unknown }>(
+        `SELECT DISTINCT payload, payload->>'notice' AS notice FROM outbox
+         WHERE event_type = 'bot_runtime:notice' AND payload->>'streamId' = ANY($1) ORDER BY notice`,
+        [[pad.root, plain.pad.root]]
+      )
+      const owner = { workspaceId: pad.workspace, targetUserId: pad.owner, streamId: pad.root, botId: pad.bot }
 
       expect({
         unlinkedNotices: unlinked.notices.length,
         failed,
         link: await harness.activeRootLink(pad),
         messages: rows,
-        startFailedEvents: harness.emitted.filter(
-          ({ event, payload }) =>
-            event === "bot_runtime:session_start_failed" &&
-            [pad.root, plain.pad.root].includes((payload as { streamId: string }).streamId)
-        ),
+        noticeEvents: noticeEvents.rows.map((row) => row.payload),
       }).toEqual({
         unlinkedNotices: 1,
         failed: { data: { linkId: link.id, rootStreamId: pad.root, activeStreamId: pad.root, status: "ended" } },
@@ -831,17 +838,9 @@ describe("a scratchpad's bot agent", () => {
           { author_type: "user", has_ciphertext: true },
           { author_type: "user", has_ciphertext: true },
         ],
-        startFailedEvents: [
-          {
-            room: `ws:${pad.workspace}:user:${pad.owner}`,
-            event: "bot_runtime:session_start_failed",
-            payload: {
-              workspaceId: pad.workspace,
-              streamId: pad.root,
-              botId: pad.bot,
-              message: "**Desk agent could not start a session for this scratchpad.**\n\nT3 Code is missing",
-            },
-          },
+        noticeEvents: [
+          { ...owner, notice: "missing_session_link", detail: null },
+          { ...owner, notice: "session_start_failed", detail: "T3 Code is missing" },
         ],
       })
     })

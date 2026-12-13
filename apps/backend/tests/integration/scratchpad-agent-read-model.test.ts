@@ -20,11 +20,10 @@ import {
   TestClient,
 } from "../client"
 import { createTestServerPool } from "./setup"
+import { STARTER_CAPABILITIES } from "./session-starter-support"
 
 const runId = Math.random().toString(36).slice(2, 8)
 let personCount = 0
-
-const STARTER_CAPABILITIES = { supervisorHeld: true, sessionStarter: true }
 
 describe("a scratchpad agent's read model", () => {
   let pool: Pool

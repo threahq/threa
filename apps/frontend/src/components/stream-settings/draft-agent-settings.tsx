@@ -2,7 +2,8 @@ import { CompanionModes, type CompanionMode, type ToolPrivacyCategory, type Tool
 import { useDraftScratchpads } from "@/hooks/use-draft-scratchpads"
 import { useDefaultCompanionPersona } from "@/hooks/use-default-companion-persona"
 import { useCompanionRoster } from "@/hooks/use-companion-roster"
-import { useActiveBotPresence, useEligibleAgentBots } from "@/hooks/use-active-bot-presence"
+import { usePreferencesOptional } from "@/contexts/preferences-context"
+import { defaultModelForPickedBot, useActiveBotPresence, useEligibleAgentBots } from "@/hooks/use-active-bot-presence"
 import { AgentSettingsPanel, useRecordLastAgentPick, type AgentPick } from "./agent-settings-panel"
 import { COMPANION_DEFAULT_TAGS, companionPickerValue, companionPointerFromPickerValue } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
@@ -33,6 +34,7 @@ export function DraftAgentSettings({
   const currentBot = useActiveBotPresence(workspaceId, draftId, agentBotId)
   const { effectiveDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
   const recordLastPick = useRecordLastAgentPick()
+  const preferences = usePreferencesOptional()?.preferences
   const model = useAgentModelBinding(workspaceId, agentBotId, agentModel, (next) => {
     void updateScratchpad(draftId, { agentModel: next ?? undefined })
   })
@@ -45,7 +47,7 @@ export function DraftAgentSettings({
     if (pick.kind === "bot") {
       void updateScratchpad(draftId, {
         agentBotId: pick.botId ?? undefined,
-        agentModel: undefined,
+        agentModel: defaultModelForPickedBot(preferences, pick.botId),
         companionMode: CompanionModes.OFF,
       })
       return

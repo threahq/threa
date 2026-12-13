@@ -636,7 +636,7 @@ export type {
   BotRuntimePresenceSummary,
   BotSessionStarter,
   BotSessionStarterEventPayload,
-  BotSessionStartFailedEventPayload,
+  BotRuntimeNoticeEventPayload,
   BotProfile,
   BotProfileStream,
   StreamContextBagPayload,

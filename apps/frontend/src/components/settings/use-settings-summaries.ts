@@ -347,6 +347,7 @@ interface StreamSummaryRow {
   agentBotId?: string | null
   e2eEnabled?: boolean
   parentStreamId: string | null
+  rootStreamId: string | null
 }
 
 const pickSummaryRow = (row: StreamSummaryRow): StreamSummaryRow => ({
@@ -355,7 +356,32 @@ const pickSummaryRow = (row: StreamSummaryRow): StreamSummaryRow => ({
   agentBotId: row.agentBotId,
   e2eEnabled: row.e2eEnabled,
   parentStreamId: row.parentStreamId,
+  rootStreamId: row.rootStreamId,
 })
+
+const pickAgentBotId = (row: { agentBotId?: string | null }) => ({ agentBotId: row.agentBotId ?? null })
+
+export function useStreamAgentSummary(
+  workspaceId: string,
+  streamRow: StreamSummaryRow | undefined
+): SettingsSummaryInput["streamAgent"] {
+  const roster = useCompanionRoster(workspaceId)
+  const workspaceBots = useWorkspaceBots(workspaceId)
+  const rootAgentBotId = useStreamFromStore(
+    workspaceId,
+    streamRow?.rootStreamId ?? undefined,
+    pickAgentBotId
+  )?.agentBotId
+  const agentBotId = streamRow?.agentBotId ?? rootAgentBotId
+  const mode = agentBotId ? CompanionModes.ON : streamRow?.companionMode
+  if (!mode) return undefined
+  if (agentBotId) return { mode, name: workspaceBots.find((bot) => bot.id === agentBotId)?.name }
+  const personaName =
+    streamRow && (streamRow.e2eEnabled || roster.length > 0)
+      ? resolveCompanionSelection(roster, streamRow.companionPersonaId).companionName
+      : undefined
+  return { mode, name: personaName }
+}
 
 export function useSettingsSummaries(
   workspaceId: string,
@@ -381,15 +407,8 @@ export function useSettingsSummaries(
     type: streamType ?? StreamTypes.CHANNEL,
     parentStreamId: streamRow?.parentStreamId ?? null,
   }).level
-  const roster = useCompanionRoster(workspaceId)
+  const streamAgent = useStreamAgentSummary(workspaceId, streamRow)
   const workspaceBots = useWorkspaceBots(workspaceId)
-  const agentBot = streamRow?.agentBotId ? workspaceBots.find((bot) => bot.id === streamRow.agentBotId) : undefined
-  const streamAgentMode = streamRow?.agentBotId ? CompanionModes.ON : streamRow?.companionMode
-  const personaName =
-    streamRow && (streamRow.e2eEnabled || roster.length > 0)
-      ? resolveCompanionSelection(roster, streamRow.companionPersonaId).companionName
-      : undefined
-  const streamAgentName = streamRow?.agentBotId ? agentBot?.name : personaName
   const currentUser = useCurrentWorkspaceUser(workspaceId)
   const pushDevice = resolvePushDeviceState(usePushNotifications(workspaceId))
   const analyticsConfigured =
@@ -457,7 +476,7 @@ export function useSettingsSummaries(
     workspaceSubagentModels,
     stream: streamLevel && streamType ? { level: streamLevel, type: streamType, inheritedLevel } : undefined,
     streamName,
-    streamAgent: streamAgentMode ? { mode: streamAgentMode, name: streamAgentName } : undefined,
+    streamAgent,
     now: new Date(),
   })
   const stable = useRef(summaries)

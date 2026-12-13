@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest"
-import { DEFAULT_USER_PREFERENCES, DEFAULT_WORK_SCHEDULE, type UserPreferences } from "@threahq/types"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { renderHook } from "@testing-library/react"
+import { CompanionModes, DEFAULT_USER_PREFERENCES, DEFAULT_WORK_SCHEDULE, type UserPreferences } from "@threahq/types"
+import type { CompanionPersona } from "@/components/stream-settings/companion-agent-select"
 import { getCallPrefs } from "@/stores/call-prefs-store"
-import { summarizeSettings, type SettingsSummaryInput } from "./use-settings-summaries"
+import * as streamStore from "@/stores/stream-store"
+import * as workspaceStore from "@/stores/workspace-store"
+import * as companionRoster from "@/hooks/use-companion-roster"
+import { makeAgentBot } from "@/test/workspace-rows"
+import { summarizeSettings, useStreamAgentSummary, type SettingsSummaryInput } from "./use-settings-summaries"
 
 const NOW = new Date("2026-11-04T10:00:00Z")
 
@@ -95,5 +101,41 @@ describe("summarizeSettings", () => {
       general({ level: "default", type: "channel", inheritedLevel: "mentions" }),
       general({ level: "everything", type: "thread", inheritedLevel: "muted" }),
     ]).toEqual(["Notify: thread default · muted", "Notify: channel default · mentions only", "Notify: everything"])
+  })
+})
+
+describe("useStreamAgentSummary", () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const thread = {
+    companionMode: CompanionModes.ON,
+    companionPersonaId: null,
+    agentBotId: null,
+    parentStreamId: "stream_sp",
+    rootStreamId: "stream_sp",
+  }
+
+  function summaryWithRoot(root: { agentBotId: string | null } | undefined) {
+    vi.spyOn(workspaceStore, "useWorkspaceBots").mockReturnValue([makeAgentBot("ws_1", "bot_mine", { name: "Pi Box" })])
+    vi.spyOn(companionRoster, "useCompanionRoster").mockReturnValue([
+      { id: "persona_ariadne", name: "Ariadne" } as CompanionPersona,
+    ])
+    vi.spyOn(streamStore, "useStreamFromStore").mockImplementation(((
+      _workspaceId: string,
+      streamId: string | undefined,
+      pick: (row: never) => unknown
+    ) => (streamId === "stream_sp" && root ? pick(root as never) : undefined)) as never)
+    return renderHook(() => useStreamAgentSummary("ws_1", thread)).result.current
+  }
+
+  it("should name the scratchpad's bot for a thread of a scratchpad whose agent is a bot", () => {
+    expect(summaryWithRoot({ agentBotId: "bot_mine" })).toEqual({ mode: CompanionModes.ON, name: "Pi Box" })
+  })
+
+  it("should keep the thread's own companion when its root has no bot agent or is not loaded yet", () => {
+    expect([summaryWithRoot({ agentBotId: null }), summaryWithRoot(undefined)]).toEqual([
+      { mode: CompanionModes.ON, name: "Ariadne" },
+      { mode: CompanionModes.ON, name: "Ariadne" },
+    ])
   })
 })

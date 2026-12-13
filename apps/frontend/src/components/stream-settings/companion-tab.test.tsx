@@ -148,7 +148,7 @@ describe("CompanionTab persona picker", () => {
       addBrief: screen.queryByRole("button", { name: "Add brief" }),
     }).toEqual({
       offered: [expect.stringContaining("Ariadne"), expect.stringMatching(/^Pi Box\s*connected$/)],
-      agent: [["bot_mine"]],
+      agent: [[{ botId: "bot_mine" }]],
       addBrief: null,
     })
   })
@@ -206,7 +206,7 @@ describe("CompanionTab while a bot answers", () => {
 
     expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
       companion: [],
-      agent: [[null]],
+      agent: [[{ botId: null }]],
     })
   })
 
@@ -220,7 +220,7 @@ describe("CompanionTab while a bot answers", () => {
 
     expect({ companion: companionMutate.mock.calls, agent: agentMutate.mock.calls }).toEqual({
       companion: [],
-      agent: [["bot_mine"]],
+      agent: [[{ botId: "bot_mine" }]],
     })
   })
 
@@ -245,6 +245,41 @@ describe("CompanionTab while a bot answers", () => {
       expect.stringContaining("Ariadne"),
       expect.stringContaining("Coach"),
     ])
+  })
+
+  it("should show the scratchpad's bot, read-only, in one of its threads", () => {
+    asViewer("user_owner")
+    const presence = vi.spyOn(botPresenceHooks, "useActiveBotPresence").mockReturnValue(PI_BOX)
+    renderTab({ id: "stream_thread", type: "thread", rootStreamId: "stream_sp", companionMode: "on" }, {
+      id: "stream_sp",
+      type: "scratchpad",
+      companionMode: "off",
+      agentBotId: "bot_mine",
+      createdBy: "user_owner",
+    } as Stream)
+
+    expect({
+      presenceOf: presence.mock.lastCall,
+      modeOptions: screen
+        .getAllByRole("radio")
+        .map((option) => [option.getAttribute("aria-checked"), (option as HTMLButtonElement).disabled]),
+      agent: screen.getByRole("combobox", { name: "Agent" }).textContent,
+      agentPicker: (screen.getByRole("combobox", { name: "Agent" }) as HTMLButtonElement).disabled,
+      why: screen
+        .getByRole("combobox", { name: "Agent" })
+        .getAttribute("aria-describedby")
+        ?.split(" ")
+        .map((id) => document.getElementById(id)?.textContent?.trim()),
+    }).toEqual({
+      why: ["Set by this thread's scratchpad."],
+      presenceOf: ["ws_1", "stream_sp", "bot_mine"],
+      modeOptions: [
+        ["true", true],
+        ["false", true],
+      ],
+      agent: expect.stringMatching(/^Pi Box\s*connected$/),
+      agentPicker: true,
+    })
   })
 
   it("should name the default bot as the default for new scratchpads", () => {

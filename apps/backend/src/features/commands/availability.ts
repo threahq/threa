@@ -19,6 +19,7 @@ import { canHostAside, checkStreamAccess, projectStreamForUser, StreamRepository
 import { BotRepository } from "../public-api"
 import {
   isSupervisorHeld,
+  linkStarterIsFresh,
   BotRuntimeInstanceRepository,
   type BotRuntimeInstance,
   type BotRuntimeSessionLink,
@@ -238,8 +239,6 @@ async function resolveRuntimeCommandTarget(
   })
   if (!presence) return null
   if (resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking === "none") return null
-  if (presence.status !== BotRuntimeStatuses.AVAILABLE && presence.status !== BotRuntimeStatuses.BUSY) return null
-  if (supervisorHeldPresenceExpired(presence)) return null
 
   const runtimeSessionId =
     typeof presence.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null
@@ -247,6 +246,11 @@ async function resolveRuntimeCommandTarget(
 
   const advertisedCommandNames = resolveAdvertisedSessionControlCommandNames(presence)
   if (advertisedCommandNames.size === 0) return null
+
+  const live =
+    (presence.status === BotRuntimeStatuses.AVAILABLE || presence.status === BotRuntimeStatuses.BUSY) &&
+    !supervisorHeldPresenceExpired(presence)
+  if (!live && !(await linkStarterIsFresh(db, link))) return null
 
   return {
     botId: bot.id,

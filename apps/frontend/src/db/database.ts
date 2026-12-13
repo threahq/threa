@@ -117,7 +117,6 @@ export interface CachedStream {
   companionMode: "off" | "on"
   companionPersonaId: string | null
   agentBotId?: string | null
-  agentModel?: string | null
   memoryMode?: "auto" | "off"
   purpose?: StreamPurpose | null
   originWorkspaceId?: string | null

@@ -1262,7 +1262,7 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     operationId: "failBotRuntimeSessionStart",
     summary: "Report that a session could not be started",
     description:
-      "Ends a session Threa linked for a session starter that no runtime has started, cancels the turns waiting on it and posts `message` in the scratchpad. 404 for any other session; refused with 409 `RUNTIME_SESSION_STARTED` once a runtime has posted presence for the session.",
+      "Ends a session Threa linked for a session starter that no runtime has started, cancels the turns waiting on it and shows `message` to the scratchpad's owner. 404 for any other session; refused with 409 `RUNTIME_SESSION_STARTED` once a runtime has posted presence for the session.",
     tags: ["Bot runtimes"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE],
     parameters: [workspaceIdParam],

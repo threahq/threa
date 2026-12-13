@@ -15,6 +15,7 @@ import { useDefaultAgentBot } from "@/hooks/use-active-bot-presence"
 import { isActorInvited } from "@/hooks/use-e2e-actors"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
+import { useOptionalSettings } from "@/contexts/settings-context"
 import { streamFallbackLabel } from "@/lib/streams"
 import {
   CompanionModes,
@@ -49,12 +50,14 @@ export function CompanionTab({
   rootStream,
 }: CompanionTabProps) {
   const isE2e = stream.e2eEnabled === true
-  const agent = { companionMode: stream.companionMode, agentBotId: stream.agentBotId ?? null }
+  const rootBotStream = stream.type === StreamTypes.THREAD && rootStream?.agentBotId ? rootStream : null
+  const agentStream = rootBotStream ?? stream
+  const agent = { companionMode: agentStream.companionMode, agentBotId: agentStream.agentBotId ?? null }
   const { handlePick, busy, personas, bots, currentBot } = useLiveAgentControl(
     workspaceId,
-    stream.id,
+    agentStream.id,
     agent,
-    stream.createdBy,
+    agentStream.createdBy,
     isE2e ? { enclaveMissing: stream.type === StreamTypes.SCRATCHPAD && !isActorInvited(stream, "enclave") } : null
   )
 
@@ -62,7 +65,7 @@ export function CompanionTab({
   const channelLocked = stream.type === StreamTypes.CHANNEL && !canManageChannels
   const briefRootType = stream.type === StreamTypes.THREAD ? (rootStream?.type ?? StreamTypes.CHANNEL) : stream.type
   const briefLocked = briefRootType === StreamTypes.CHANNEL && !canManageChannels
-  const disabled = busy || channelLocked
+  const disabled = busy || channelLocked || rootBotStream !== null
 
   const { effectiveDefault, workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
   const defaultBot = useDefaultAgentBot(workspaceId)
@@ -110,7 +113,13 @@ export function CompanionTab({
         <SettingRow
           setting="stream-agent"
           labelFor={false}
-          description={`${isScratchpad ? "Which agent replies here and in this scratchpad's threads." : "Which agent replies here."} Running sessions keep the agent they started with.`}
+          description={
+            rootBotStream ? (
+              <RootAgentNote rootStreamId={rootBotStream.id} />
+            ) : (
+              `${isScratchpad ? "Which agent replies here and in this scratchpad's threads." : "Which agent replies here."} Running sessions keep the agent they started with.`
+            )
+          }
           control={
             <CompanionAgentSelect
               workspaceId={workspaceId}
@@ -187,6 +196,20 @@ function DefaultCompanionLine({ name }: { name: string | undefined }) {
       {name ? `Your default for new scratchpads: ${name}.` : "New scratchpads start with your default agent."}{" "}
       {href && <SettingsLink setting="default-companion">Change default</SettingsLink>}
     </p>
+  )
+}
+
+function RootAgentNote({ rootStreamId }: { rootStreamId: string }) {
+  const settings = useOptionalSettings()
+  return (
+    <>
+      Set by this thread&apos;s scratchpad.{" "}
+      {settings && (
+        <SettingsLink to={settings.getStreamSettingsUrl(rootStreamId, "companion", "stream-agent")}>
+          Change it there
+        </SettingsLink>
+      )}
+    </>
   )
 }
 

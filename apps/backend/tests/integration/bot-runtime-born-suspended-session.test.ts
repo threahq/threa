@@ -118,6 +118,45 @@ describe("a first message starts a born-suspended session", () => {
       `bot-runtime-start-failed:${pad.root}:${runtimeSessionId}`
     )
 
+  async function noticeEvents(pad: Scratchpad) {
+    const { rows } = await pool.query<{ payload: unknown }>(
+      `SELECT payload FROM outbox WHERE event_type = 'bot_runtime:notice' AND payload->>'streamId' = $1 ORDER BY id`,
+      [pad.root]
+    )
+    return rows.map((row) => row.payload)
+  }
+
+  const expireStarter = (pad: Scratchpad, instanceId: string) =>
+    pool.query(
+      "UPDATE bot_runtime_instances SET last_seen_at = NOW() - INTERVAL '10 minutes' WHERE bot_id = $1 AND instance_id = $2",
+      [pad.bot, instanceId]
+    )
+
+  const linkConnector = (pad: Scratchpad, botId = pad.bot) =>
+    service().createOrLinkPiRemoteSession({
+      workspaceId: pad.workspace,
+      botId,
+      runtimeKind: "t3code",
+      instanceId: "connector-instance",
+      runtimeSessionId: "connector-session",
+      rootStreamId: pad.root,
+      activeStreamId: pad.root,
+      linkedBy: pad.owner,
+    })
+
+  const runtimeCommandsFor = async (pad: Scratchpad) =>
+    (
+      await new CommandAvailabilityService({ pool, commandRegistry: new CommandRegistry() }).listStreamCommands({
+        workspaceId: pad.workspace,
+        userId: pad.owner,
+        streamId: pad.root,
+      })
+    )
+      .filter((command) => command.kind === "bot-runtime")
+      .map((command) => command.name)
+
+  const sessionCommands = { supportsSessionControlCommands: true, sessionControlCommands: ["status"] }
+
   const claim = (pad: Scratchpad, instanceId: string, runtimeSessionId: string) =>
     service().claimNextInvocation({
       workspaceId: pad.workspace,
@@ -412,11 +451,169 @@ describe("a first message starts a born-suspended session", () => {
     for (const pad of [noStarter, expired]) {
       const { notices } = await sendMessage(pad, "anyone there?")
       expect({ notices, link: await activeRootLink(pad), invocations: await invocations(pad) }).toEqual({
-        notices: [{ botId: pad.bot, streamId: pad.root, rootStreamId: pad.root, contentMarkdown: notice }],
+        notices: [
+          {
+            botId: pad.bot,
+            streamId: pad.root,
+            rootStreamId: pad.root,
+            recipientUserId: pad.owner,
+            contentMarkdown: notice,
+          },
+        ],
         link: null,
         invocations: [],
       })
     }
+  })
+
+  test("should post the not-linked notice and link nothing when a connector once linked the bot to the scratchpad", async () => {
+    const pad = await seedScratchpad()
+    const connector = await linkConnector(pad)
+    await BotRuntimeSessionLinkRepository.endActiveByRuntimeSession(pool, {
+      workspaceId: pad.workspace,
+      botId: pad.bot,
+      instanceId: connector.instanceId,
+      runtimeSessionId: connector.runtimeSessionId,
+    })
+    await postStarter(pad)
+
+    const { notices } = await sendMessage(pad, "are you back?")
+
+    expect({ notices: notices.map((notice) => notice.botId), link: await activeRootLink(pad) }).toEqual({
+      notices: [pad.bot],
+      link: null,
+    })
+  })
+
+  test("should link a new session after the starter's link ended even when a runtime attached a session to one of its threads", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    const first = await sendMessage(pad, "split this up")
+    const ended = (await activeRootLink(pad))!
+    await service().attachRuntimeSessionToThread({
+      workspaceId: pad.workspace,
+      botId: pad.bot,
+      ownerUserId: pad.owner,
+      runtimeKind: "t3code",
+      instanceId: "thread-instance",
+      runtimeSessionId: "thread-session",
+      rootStreamId: pad.root,
+      anchorId: first.message.id,
+      displayName: "Side task",
+      traits: ["active-scratchpad"],
+    })
+    await failStart(pad, ended, "The machine went away.")
+
+    const { notices } = await sendMessage(pad, "try again")
+
+    const relinked = await activeRootLink(pad)
+    expect({
+      notices,
+      metadata: relinked?.metadata,
+      newSession: relinked !== null && relinked.runtimeSessionId !== ended.runtimeSessionId,
+    }).toEqual({ notices: [], metadata: { starterInstanceId: STARTER }, newSession: true })
+  })
+
+  test("should move an unstarted session and its queued turns to the fresh starter when its own starter went stale", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad, "starter-a")
+    const first = await sendMessage(pad, "start on the desk")
+    const link = (await activeRootLink(pad))!
+    await expireStarter(pad, "starter-a")
+    await postStarter(pad, "starter-b")
+
+    const second = await sendMessage(pad, "the desk is asleep")
+
+    const entry = {
+      rootStreamId: pad.root,
+      instanceId: link.instanceId,
+      runtimeSessionId: link.runtimeSessionId,
+      runtimeKind: "t3code",
+      displayName: "Plan the week",
+      model: null,
+    }
+    const targeted = {
+      status: "pending",
+      cancellation_reason: null,
+      target_instance_id: link.instanceId,
+      target_runtime_session_id: link.runtimeSessionId,
+    }
+    expect({
+      staleStarter: await startable(pad, "starter-a"),
+      freshStarter: await startable(pad, "starter-b"),
+      invocations: await invocations(pad),
+    }).toEqual({
+      staleStarter: { data: [] },
+      freshStarter: { data: [entry] },
+      invocations: [
+        { source_message_id: first.message.id, ...targeted },
+        { source_message_id: second.message.id, ...targeted },
+      ],
+    })
+  })
+
+  test("should end the replaced bot's unstarted session when another bot's runtime links itself to the scratchpad", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    await sendMessage(pad, "start working")
+    const other = `bot_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`
+    await BotRepository.create(pool, {
+      id: other,
+      workspaceId: pad.workspace,
+      type: "personal",
+      ownerUserId: pad.owner,
+      traits: ["active-scratchpad"],
+      slug: `desk-${crypto.randomUUID().slice(0, 8)}`,
+      name: "Other desk agent",
+    })
+
+    await linkConnector(pad, other)
+
+    expect({
+      link: await activeRootLink(pad),
+      startable: await startable(pad),
+      turns: (await invocations(pad)).map((row) => row.status),
+    }).toEqual({ link: null, startable: { data: [] }, turns: ["cancelled"] })
+  })
+
+  test("should keep offering a stopped started session's commands only while its starter is fresh", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    await sendMessage(pad, "start working")
+    const link = (await activeRootLink(pad))!
+    const session = {
+      instanceId: link.instanceId,
+      runtimeSessionId: link.runtimeSessionId,
+      capabilities: sessionCommands,
+    }
+    await postPresence(pad, session)
+    const live = await runtimeCommandsFor(pad)
+    await postPresence(pad, { ...session, status: "offline" })
+    const stoppedWithStarter = await runtimeCommandsFor(pad)
+    await expireStarter(pad, STARTER)
+    const stoppedWithStaleStarter = await runtimeCommandsFor(pad)
+
+    expect({ live, stoppedWithStarter, stoppedWithStaleStarter }).toEqual({
+      live: ["status"],
+      stoppedWithStarter: ["status"],
+      stoppedWithStaleStarter: [],
+    })
+  })
+
+  test("should stop offering an offline connector session's commands even with a fresh starter", async () => {
+    const pad = await seedScratchpad()
+    const connector = await linkConnector(pad)
+    await postStarter(pad)
+    const session = {
+      instanceId: connector.instanceId,
+      runtimeSessionId: connector.runtimeSessionId,
+      capabilities: sessionCommands,
+    }
+    await postPresence(pad, session)
+    const live = await runtimeCommandsFor(pad)
+    await postPresence(pad, { ...session, status: "offline" })
+
+    expect({ live, offline: await runtimeCommandsFor(pad) }).toEqual({ live: ["status"], offline: [] })
   })
 
   test("should give a starter no runtime commands and no session, before or after it gets a link", async () => {
@@ -590,39 +787,62 @@ describe("a first message starts a born-suspended session", () => {
     })
   })
 
-  test("should end the link without a notice when the start fails in a scratchpad the notice cannot reach", async () => {
-    const encrypted = await seedScratchpad()
-    const revoked = await seedScratchpad()
-    const links = []
-    for (const pad of [encrypted, revoked]) {
-      await postStarter(pad)
-      await sendMessage(pad, "build the thing")
-      links.push((await activeRootLink(pad))!)
-    }
+  test("should end the link and send the owner a notice event instead of a message in an encrypted scratchpad", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    await sendMessage(pad, "build the thing")
+    const link = (await activeRootLink(pad))!
     await E2eStreamsRepository.markStreamE2e(pool, {
-      streamId: encrypted.root,
-      workspaceId: encrypted.workspace,
-      ownerUserId: encrypted.owner,
+      streamId: pad.root,
+      workspaceId: pad.workspace,
+      ownerUserId: pad.owner,
       ownerUserKeyId: "e2ek_synthetic",
     })
-    await BotChannelAccessRepository.revokeAccess(pool, revoked.workspace, revoked.bot, revoked.root)
 
-    for (const [index, pad] of [encrypted, revoked].entries()) {
-      const link = links[index]!
-      expect({
-        failed: await failStart(pad, link, "T3 Code is not installed on this machine."),
-        link: await activeRootLink(pad),
-        startable: await startable(pad),
-        notice: await startFailedNotice(pad, link.runtimeSessionId),
-        turns: (await invocations(pad)).map((row) => row.status),
-      }).toEqual({
-        failed: { data: { linkId: link.id, rootStreamId: pad.root, activeStreamId: pad.root, status: "ended" } },
-        link: null,
-        startable: { data: [] },
-        notice: null,
-        turns: ["cancelled"],
-      })
-    }
+    await failStart(pad, link, "T3 Code is not installed on this machine.")
+
+    expect({
+      link: await activeRootLink(pad),
+      message: await startFailedNotice(pad, link.runtimeSessionId),
+      events: await noticeEvents(pad),
+    }).toEqual({
+      link: null,
+      message: null,
+      events: [
+        {
+          workspaceId: pad.workspace,
+          targetUserId: pad.owner,
+          streamId: pad.root,
+          botId: pad.bot,
+          notice: "session_start_failed",
+          detail: "T3 Code is not installed on this machine.",
+        },
+      ],
+    })
+  })
+
+  test("should end the link without a notice when the start fails in a scratchpad the notice cannot reach", async () => {
+    const pad = await seedScratchpad()
+    await postStarter(pad)
+    await sendMessage(pad, "build the thing")
+    const link = (await activeRootLink(pad))!
+    await BotChannelAccessRepository.revokeAccess(pool, pad.workspace, pad.bot, pad.root)
+
+    expect({
+      failed: await failStart(pad, link, "T3 Code is not installed on this machine."),
+      link: await activeRootLink(pad),
+      startable: await startable(pad),
+      notice: await startFailedNotice(pad, link.runtimeSessionId),
+      events: await noticeEvents(pad),
+      turns: (await invocations(pad)).map((row) => row.status),
+    }).toEqual({
+      failed: { data: { linkId: link.id, rootStreamId: pad.root, activeStreamId: pad.root, status: "ended" } },
+      link: null,
+      startable: { data: [] },
+      notice: null,
+      events: [],
+      turns: ["cancelled"],
+    })
   })
 
   test("should refuse a start failure for a session no starter was asked to start", async () => {

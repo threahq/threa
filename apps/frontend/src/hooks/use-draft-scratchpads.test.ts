@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { BotTraits } from "@threahq/types"
 import { db, type CachedBot } from "@/db"
+import { makeAgentBot } from "@/test/workspace-rows"
 import { useDraftScratchpads } from "./use-draft-scratchpads"
 import { useShareTarget } from "./use-share-target"
 
@@ -9,23 +9,7 @@ const WS = "ws_1"
 const ME = "member_1"
 
 function bot(id: string, overrides: Partial<CachedBot> = {}): CachedBot {
-  return {
-    id,
-    workspaceId: WS,
-    type: "personal",
-    ownerUserId: ME,
-    traits: [BotTraits.ACTIVE_SCRATCHPAD],
-    slug: id,
-    name: id,
-    description: null,
-    avatarEmoji: null,
-    avatarUrl: null,
-    archivedAt: null,
-    createdAt: "2026-03-01T10:00:00Z",
-    updatedAt: "2026-03-01T10:00:00Z",
-    _cachedAt: 1,
-    ...overrides,
-  }
+  return makeAgentBot(WS, id, { ownerUserId: ME, ...overrides })
 }
 
 async function seedPreferences(

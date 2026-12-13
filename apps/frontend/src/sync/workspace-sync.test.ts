@@ -56,6 +56,7 @@ import {
 import type { Socket } from "socket.io-client"
 import { SW_MSG_CLEAR_NOTIFICATIONS } from "@/lib/sw-messages"
 import { FakeImage, stubImageDecoding } from "@/test/image"
+import { makeAgentBot } from "@/test/workspace-rows"
 
 function makeBootstrap(overrides: Partial<WorkspaceBootstrap> = {}): WorkspaceBootstrap {
   return {
@@ -1785,28 +1786,67 @@ describe("registerWorkspaceSocketHandlers", () => {
     cleanup()
   })
 
-  it("should show the owner one failure toast with the bot's message when an encrypted session cannot start", async () => {
+  it("should toast each encrypted-scratchpad notice in the bot's name and ignore other workspaces", async () => {
+    const error = vi.spyOn(toast, "error").mockReturnValue("e1")
+    await db.bots.put(makeAgentBot("ws_1", "bot_desk", { name: "Desk Box" }))
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const notice = { workspaceId: "ws_1", streamId: "stream_enc", botId: "bot_desk" }
+
+    await emitAsync("bot_runtime:notice", { ...notice, notice: "missing_session_link", detail: null })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      notice: "session_start_failed",
+      detail: "Pi does not offer the model x.",
+    })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      botId: "bot_gone",
+      notice: "session_start_failed",
+      detail: null,
+    })
+    await emitAsync("bot_runtime:notice", {
+      ...notice,
+      workspaceId: "ws_other",
+      notice: "missing_session_link",
+      detail: null,
+    })
+
+    const missed = "bot-runtime-notice:stream_enc:missing_session_link"
+    const failed = "bot-runtime-notice:stream_enc:session_start_failed"
+    expect(error.mock.calls).toEqual([
+      ["Desk Box isn't connected here and missed your message. Send it again once it is.", { id: missed }],
+      [
+        "Desk Box couldn't start. Send your message again to retry.",
+        { id: failed, description: "Pi does not offer the model x." },
+      ],
+      ["Your agent couldn't start. Send your message again to retry.", { id: failed, description: undefined }],
+    ])
+    cleanup()
+  })
+
+  it("should fold a machine's multi-line failure log into one short line when a session cannot start", async () => {
     const error = vi.spyOn(toast, "error").mockReturnValue("e1")
     const queryClient = new QueryClient()
     const { socket, emitAsync } = createTestSocket()
     const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const tail = Array.from({ length: 80 }, (_, i) => `line ${i}: pi exited`).join("\n")
 
-    await emitAsync("bot_runtime:session_start_failed", {
+    await emitAsync("bot_runtime:notice", {
       workspaceId: "ws_1",
       streamId: "stream_enc",
       botId: "bot_desk",
-      message: "**Desk Box could not start a session for this scratchpad.**\n\nPi does not offer the model x.",
-    })
-    await emitAsync("bot_runtime:session_start_failed", {
-      workspaceId: "ws_other",
-      streamId: "stream_enc",
-      botId: "bot_desk",
-      message: "**Desk Box could not start a session for this scratchpad.**",
+      notice: "session_start_failed",
+      detail: `pi exited with code 1\n\n\`\`\`\n${tail}\n\`\`\``,
     })
 
-    expect(error.mock.calls).toEqual([
-      ["Desk Box could not start a session for this scratchpad. Pi does not offer the model x."],
-    ])
+    const description = (error.mock.lastCall?.[1] as { description: string }).description
+    expect({
+      startsWithReason: description.startsWith("pi exited with code 1 line 0: pi exited line 1"),
+      singleLine: !description.includes("\n") && !description.includes("```"),
+      length: [...description].length,
+    }).toEqual({ startsWithReason: true, singleLine: true, length: 281 })
     cleanup()
   })
 

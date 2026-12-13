@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { base64ToBytes, buildWrapAad, bytesToBase64, unwrapStreamKey } from "@threahq/crypto"
 import {
-  BotTraits,
   SUPERVISOR_HELD_PRESENCE_TTL_MS,
   type CommandArgumentSuggestion,
   type E2eKeyRollInput,
@@ -34,6 +33,7 @@ import {
   clearStreams,
   clearWorkspaceActorTables,
   draftScratchpadsTable,
+  makeAgentBot,
   makeCachedStream,
   personasTable,
   seedWorkspaceUser,
@@ -50,23 +50,7 @@ const LIVE = "stream_sp"
 const DRAFT = "draft_sp"
 
 function bot(id: string, name: string, overrides: Partial<CachedBot> = {}): CachedBot {
-  return {
-    id,
-    workspaceId: WS,
-    type: "personal",
-    ownerUserId: ME,
-    traits: [BotTraits.ACTIVE_SCRATCHPAD],
-    slug: id,
-    name,
-    description: null,
-    avatarEmoji: null,
-    avatarUrl: null,
-    archivedAt: null,
-    createdAt: "2026-03-01T10:00:00Z",
-    updatedAt: "2026-03-01T10:00:00Z",
-    _cachedAt: 1,
-    ...overrides,
-  }
+  return makeAgentBot(WS, id, { ownerUserId: ME, name, ...overrides })
 }
 
 function persona(id: string, slug: string, name: string): CachedPersona {
@@ -275,6 +259,35 @@ describe("ScratchpadAgentPill", () => {
     expect(screen.getByRole("radio", { name: "On" })).toHaveAttribute("aria-checked", "true")
     expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent("Pi Box")
     expect(screen.queryByRole("switch", { name: /restrict tool access/i })).not.toBeInTheDocument()
+  })
+
+  describe("picking the Settings default bot", () => {
+    beforeEach(() => {
+      vi.spyOn(preferencesModule, "usePreferencesOptional").mockReturnValue({
+        preferences: { userId: ME, defaultAgentBotId: "bot_mine", defaultAgentModel: "opus", lastAgentBotId: null },
+        updatePreference: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ReturnType<typeof preferencesModule.usePreferencesOptional>)
+    })
+
+    it("should carry the Settings default model into a draft", async () => {
+      await setup(DRAFT)
+
+      const listbox = await openAgentSelect(await pill(/companion is on/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
+
+      await pill(/^pi box is/i)
+      expect(await draftScratchpadsTable().get(DRAFT)).toMatchObject({ agentBotId: "bot_mine", agentModel: "opus" })
+    })
+
+    it("should send the Settings default model with a live scratchpad's agent", async () => {
+      const { streams } = await setup(LIVE)
+
+      const listbox = await openAgentSelect(await pill(/companion is on/i))
+      await userEvent.click(within(listbox).getByRole("option", { name: PI_BOX_NOT_CONNECTED }))
+
+      await pill(/^pi box is/i)
+      expect(streams.setAgent.mock.calls).toEqual([[WS, LIVE, { botId: "bot_mine", model: "opus" }]])
+    })
   })
 
   it("should clear a draft's bot when a persona is picked", async () => {
@@ -897,11 +910,20 @@ describe("ScratchpadAgentPill", () => {
     })
   })
 
-  it("should let the linked session's presence win over a fresh starter", async () => {
+  it("should show a stopped session as connected while a fresh starter can start it again", async () => {
     await setup(LIVE, {
       stream: { agentBotId: "bot_mine", companionMode: "off" },
       botRuntimePresence: { bot_mine: { status: "offline" } },
       sessionStarters: [{ botId: "bot_mine", lastSeenAt: new Date().toISOString() }],
+    })
+
+    expect(await pill(/^pi box is connected/i)).toBeInTheDocument()
+  })
+
+  it("should show a stopped session as not connected when no starter can start it", async () => {
+    await setup(LIVE, {
+      stream: { agentBotId: "bot_mine", companionMode: "off" },
+      botRuntimePresence: { bot_mine: { status: "offline" } },
     })
 
     expect(await pill(/^pi box is not connected/i)).toBeInTheDocument()

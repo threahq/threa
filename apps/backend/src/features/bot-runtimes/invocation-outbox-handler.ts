@@ -1,5 +1,6 @@
 import type { Pool } from "pg"
-import { AuthorTypes } from "@threahq/types"
+import { AuthorTypes, type BotRuntimeNoticeEventPayload } from "@threahq/types"
+import type { Querier } from "../../db"
 import { parseMarkdown } from "@threahq/prosemirror"
 import { CursorLock, DebounceWithMaxWait, ensureListenerFromLatest, type ProcessResult } from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
@@ -155,31 +156,38 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
     if (await StreamRepository.isSharedCopy(this.pool, workspaceId, streamId)) return
     const notices = await this.service.reconcileInvocationSource({ workspaceId, sourceMessageId })
     for (const notice of notices) {
-      await postBotRuntimeNotice(this.eventService, {
-        workspaceId,
-        botId: notice.botId,
-        streamId: notice.streamId,
-        contentMarkdown: notice.contentMarkdown,
-        clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${sourceMessageId}`,
-        notice: "missing_session_link",
-      })
+      await postBotRuntimeNotice(
+        { db: this.pool, eventService: this.eventService },
+        {
+          workspaceId,
+          botId: notice.botId,
+          streamId: notice.streamId,
+          recipientUserId: notice.recipientUserId,
+          contentMarkdown: notice.contentMarkdown,
+          clientMessageId: `bot-runtime-unlinked:${notice.rootStreamId}:${sourceMessageId}`,
+          notice: "missing_session_link",
+          detail: null,
+        }
+      )
     }
   }
 }
 
 export async function postBotRuntimeNotice(
-  eventService: Pick<EventService, "createGeneratedMessage">,
+  deps: { db: Querier; eventService: Pick<EventService, "createGeneratedMessage"> },
   params: {
     workspaceId: string
     botId: string
     streamId: string
+    recipientUserId: string
     contentMarkdown: string
     clientMessageId: string
-    notice: "missing_session_link" | "session_start_failed"
+    notice: BotRuntimeNoticeEventPayload["notice"]
+    detail: string | null
   }
 ): Promise<void> {
   try {
-    await eventService.createGeneratedMessage(
+    await deps.eventService.createGeneratedMessage(
       { kind: "bot", botId: params.botId },
       {
         workspaceId: params.workspaceId,
@@ -195,13 +203,14 @@ export async function postBotRuntimeNotice(
   } catch (error) {
     const denial = error as { code?: string }
     if (denial.code === "STREAM_READ_ONLY" || denial.code === "STREAM_NOT_FOUND") return
-    if (denial.code === "E2E_STREAM_REQUIRES_CIPHERTEXT") {
-      logger.warn(
-        { workspaceId: params.workspaceId, streamId: params.streamId, botId: params.botId, notice: params.notice },
-        "Skipped a plaintext bot runtime notice in an encrypted stream"
-      )
-      return
-    }
-    throw error
+    if (denial.code !== "E2E_STREAM_REQUIRES_CIPHERTEXT") throw error
+    await OutboxRepository.insert(deps.db, "bot_runtime:notice", {
+      workspaceId: params.workspaceId,
+      targetUserId: params.recipientUserId,
+      streamId: params.streamId,
+      botId: params.botId,
+      notice: params.notice,
+      detail: params.detail,
+    })
   }
 }

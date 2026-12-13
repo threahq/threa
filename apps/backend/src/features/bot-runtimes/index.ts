@@ -8,7 +8,8 @@ export {
   assertUsableAgentBot,
   listSessionStarters,
   findSessionStarter,
-  SESSION_STARTER_CAPABILITY,
+  linkStarterIsFresh,
+  SESSION_STARTER_CAPABILITIES,
   SUPERVISOR_HELD_CAPABILITY,
 } from "./service"
 export {

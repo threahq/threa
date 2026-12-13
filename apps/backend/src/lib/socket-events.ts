@@ -27,6 +27,5 @@ export const EPHEMERAL_SOCKET_EVENTS = ephemeralSocketEvents([
   "doc:awareness",
   "bot_runtime:presence",
   "bot_runtime:session_starter",
-  "bot_runtime:session_start_failed",
   "pointer:invalidated",
 ])
