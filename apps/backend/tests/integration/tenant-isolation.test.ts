@@ -12,6 +12,7 @@ import {
   withWorkspaceScope,
   type DatabasePools,
 } from "@threahq/backend-common"
+import { MessageSearchRepository } from "@threahq/memory"
 import { AgentSessionRepository } from "../../src/features/agents"
 import { EventService } from "../../src/features/messaging"
 import { FeatureFlagService } from "../../src/features/feature-flags"
@@ -21,7 +22,7 @@ import { PushService, PushSubscriptionRepository, PushTelemetry, UserSessionRepo
 import { StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { messageId, personaId, sessionId, stepId, streamId, workspaceId } from "../../src/lib/id"
-import { addTestMember, setupIsolatedTestDatabase, testContentJson } from "./setup"
+import { addTestMember, setupIsolatedTestDatabase, testContentJson, withTransaction } from "./setup"
 
 describe("tenant isolation under row-level security", () => {
   let admin: Pool
@@ -235,6 +236,54 @@ describe("tenant isolation under row-level security", () => {
       afterSystem: [workspaceA],
       unscoped: "refused",
       reported: [],
+    })
+  })
+
+  test("message search finds through the full-text index under row-level security, and only in its own workspace", async () => {
+    for (const ws of [workspaceA, workspaceB]) {
+      await admin.query(
+        `INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json)
+         SELECT $1 || '_filler_' || g, $2, $3, 1000 + g, 'filler', 'user', 'filler chatter ' || g, '{}'::jsonb
+         FROM generate_series(1, 3000) g`,
+        [seeded[ws].messageId, ws, seeded[ws].streamId]
+      )
+    }
+    await admin.query("ANALYZE messages")
+
+    const search = await withWorkspaceScope(workspaceA, () =>
+      withTransaction(pools.main, async (client) => {
+        const results = await MessageSearchRepository.fullTextSearch(client, {
+          workspaceId: workspaceA,
+          query: "hello",
+          streamIds: [seeded[workspaceA].streamId, seeded[workspaceB].streamId],
+          filters: {},
+          limit: 10,
+        })
+        const scans = await client.query<{ n: number }>(
+          "SELECT pg_stat_get_xact_numscans('idx_messages_search'::regclass)::int AS n"
+        )
+        const direct = await client.query(
+          "SELECT messages_matching_search($1, plainto_tsquery('simple', 'hello')) AS id",
+          [workspaceB]
+        )
+        return { found: results.map((result) => result.id), indexScans: scans.rows[0]?.n ?? 0, direct: direct.rows }
+      })
+    )
+
+    const unbound = await withTransaction(admin, async (client) => {
+      await client.query("SET LOCAL ROLE threa_app")
+      const direct = await client.query(
+        "SELECT messages_matching_search($1, plainto_tsquery('simple', 'hello')) AS id",
+        [workspaceB]
+      )
+      return direct.rows
+    })
+
+    expect({ found: search.found, usedIndex: search.indexScans > 0, direct: search.direct, unbound }).toEqual({
+      found: [seeded[workspaceA].messageId],
+      usedIndex: true,
+      direct: [],
+      unbound: [],
     })
   })
 
