@@ -49,20 +49,13 @@ export async function ensureMonthlyPartitions(
     const to = `${isoDate(addMonths(monthStart, 1))} 00:00:00+00`
     await runDdlWithLockTimeout(
       pool,
-      `CREATE TABLE IF NOT EXISTS "${name}" PARTITION OF "${parent}" FOR VALUES FROM ('${from}') TO ('${to}')`,
-      `ALTER TABLE "${name}" ENABLE ROW LEVEL SECURITY`
+      `CREATE TABLE IF NOT EXISTS "${name}" PARTITION OF "${parent}" FOR VALUES FROM ('${from}') TO ('${to}')`
     )
   }
 }
 
-async function runDdlWithLockTimeout(pool: Pool, ...statements: string[]): Promise<void> {
-  await withTransaction(
-    pool,
-    async (client) => {
-      for (const ddl of statements) await client.query(ddl)
-    },
-    { lockTimeout: "5s" }
-  )
+async function runDdlWithLockTimeout(pool: Pool, ddl: string): Promise<void> {
+  await withTransaction(pool, (client) => client.query(ddl), { lockTimeout: "5s" })
 }
 
 export async function dropExpiredMonthlyPartitions(
