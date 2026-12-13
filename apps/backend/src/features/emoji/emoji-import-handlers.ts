@@ -2,7 +2,7 @@ import type { Request, Response } from "express"
 import { z } from "zod"
 import { CUSTOM_EMOJI_MAX_PER_WORKSPACE, EMOJI_IMPORT_MAX_ITEMS, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { validateRequest } from "@threahq/backend-common"
-import { sessionHasPermission } from "../../middleware/workspace-permission"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import type { EmojiImportService } from "./emoji-import-service"
 
 const createImportSchema = z.object({ url: z.string().min(1) })
@@ -43,7 +43,7 @@ export function createEmojiImportHandlers({ emojiImportService }: { emojiImportS
           workspaceId: req.workspaceId!,
           userId: req.user!.id,
           role: req.user!.role,
-          isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+          isAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
           importId,
           items,
           remove,

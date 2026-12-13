@@ -11,7 +11,7 @@ import {
 } from "@threahq/types"
 import { visibilitySchema } from "../../lib/schemas"
 import { validateRequest } from "@threahq/backend-common"
-import { sessionHasPermission } from "../../middleware/workspace-permission"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import type { StreamService } from "../streams"
 import type { DocService } from "./service"
 
@@ -127,7 +127,7 @@ export function createDocHandlers({ docService, streamService }: Dependencies) {
         toStreamId,
         visibility,
         principal: { kind: "user", userId: req.user!.id },
-        isWorkspaceAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+        isWorkspaceAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
       })
       res.json({ stream })
     },

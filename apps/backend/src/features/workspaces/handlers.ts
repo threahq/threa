@@ -31,11 +31,9 @@ import { HttpError } from "../../lib/errors"
 import { serveImmutableWebp } from "./serve-immutable-webp"
 import { setStatusSchema, setNotificationPauseSchema } from "../../lib/schemas"
 import {
-  parseJwtPermissions,
-  permissionsForRole,
+  sessionPermissions,
   WORKSPACE_PERMISSION_SCOPES,
   LabelActorTypes,
-  type WorkspacePermissionSlug,
   type StreamReadFrontier,
   updateWorkspaceSchema,
   workspaceNameSchema,
@@ -346,10 +344,7 @@ export function createWorkspaceHandlers({
 
       const commands = commandAvailabilityService.listWorkspaceCommands()
 
-      const userRole = req.user!.role
-      const rawPermissions = req.authUser!.permissions
-      const viewerPermissions: WorkspacePermissionSlug[] =
-        rawPermissions === null ? permissionsForRole(userRole) : parseJwtPermissions(rawPermissions)
+      const viewerPermissions = sessionPermissions(req.authUser!.permissions, req.user!.role)
 
       const invitations = viewerPermissions.includes(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
         ? await invitationService.listInvitations(workspaceId)

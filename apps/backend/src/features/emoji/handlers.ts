@@ -5,7 +5,7 @@ import { HttpError } from "../../lib/errors"
 import { logger } from "../../lib/logger"
 import { isMissingObjectError } from "../../lib/storage/s3-client"
 import { validateRequest } from "@threahq/backend-common"
-import { sessionHasPermission } from "../../middleware/workspace-permission"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import type { CustomEmojiService } from "./custom-emoji-service"
 import { getEmojiList } from "./emoji"
 
@@ -41,7 +41,7 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
       await customEmojiService.delete({
         workspaceId: req.workspaceId!,
         userId: req.user!.id,
-        isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+        isAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
         emojiId,
       })
       res.status(204).send()
@@ -52,7 +52,7 @@ export function createEmojiHandlers({ customEmojiService }: { customEmojiService
       const removedEmojiIds = await customEmojiService.deletePack({
         workspaceId: req.workspaceId!,
         userId: req.user!.id,
-        isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
+        isAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN),
         packUrl: url,
       })
       res.json({ removedEmojiIds })

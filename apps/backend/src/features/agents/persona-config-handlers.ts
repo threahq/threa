@@ -7,7 +7,7 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
 } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
-import { sessionHasPermission } from "../../middleware/workspace-permission"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import { validateRequest } from "@threahq/backend-common"
 import { getVisibleBuiltInAgentConfig } from "./built-in-agents"
 import type { PersonaCaller, PersonaConfigService } from "./persona-config-service"
@@ -38,7 +38,7 @@ const forkPersonaSchema = z.object({
 })
 
 function resolveCaller(req: Request): PersonaCaller {
-  return { userId: req.user!.id, isAdmin: sessionHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN) }
+  return { userId: req.user!.id, isAdmin: principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN) }
 }
 
 const putCustomSchema = z.object({

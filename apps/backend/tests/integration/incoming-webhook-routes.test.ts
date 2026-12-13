@@ -40,6 +40,7 @@ describe("bot webhook management routes", () => {
       params: { botId: bot, ...options.params },
       body: options.body ?? {},
       user,
+      authUser: { permissions: null },
     } as unknown as Request
 
     let status = 200

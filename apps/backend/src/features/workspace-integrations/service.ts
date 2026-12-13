@@ -10,7 +10,7 @@ import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
 import { getGithubErrorStatus } from "./github-errors"
 import {
-  permissionsForRole,
+  sessionPermissions,
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
@@ -621,8 +621,11 @@ export class WorkspaceIntegrationService {
     if (!access.user) {
       throw new HttpError("Not a member of this workspace", { status: 403, code: "FORBIDDEN" })
     }
-    const permissions = params.viewerPermissions ?? permissionsForRole(access.user.role)
-    if (!permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
+    if (
+      !sessionPermissions(params.viewerPermissions, access.user.role).includes(
+        WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN
+      )
+    ) {
       throw new HttpError("Only admins can connect GitHub", { status: 403, code: "FORBIDDEN" })
     }
 
