@@ -1,8 +1,9 @@
 import * as Y from "yjs"
 import { base64ToBytes, bytesToBase64 } from "@threahq/crypto"
-import { db, getActiveDb, sequenceToNum, type ThreaDatabase } from "@/db"
+import { db, getActiveDb, sequenceToNum, type PendingStreamCreation, type ThreaDatabase } from "@/db"
 import { runAccountOwnedWork, type AccountWorkFence } from "./account-fence"
-import type { CachedEvent, PendingOperation } from "@/db/database"
+import { promoteDraft, type DraftPromotionRequest, type DraftPromotionServices } from "./draft-promotion"
+import type { CachedEvent, PendingMessage, PendingOperation } from "@/db/database"
 import type { CommandFailedPayload, ScheduleMessageInput, ScheduledMessageView } from "@threahq/types"
 import { ApiError, commandsApi, isPermanentApiError } from "@/api"
 import { docsApi } from "@/api/docs"
@@ -94,6 +95,21 @@ export async function hasPendingReaction(workspaceId: string, messageId: string,
     })
     .count()
   return count > 0
+}
+
+export async function hasEarlierDraftCommand(
+  database: ThreaDatabase,
+  message: Pick<PendingMessage, "workspaceId" | "createdAt" | "streamId" | "draftId" | "promotedStreamId">
+): Promise<boolean> {
+  const streams = new Set<unknown>([message.streamId, message.draftId, message.promotedStreamId].filter(Boolean))
+  const commands = await database.pendingOperations.where("type").equals("dispatch_command").toArray()
+  return commands.some(
+    ({ workspaceId, createdAt, payload }) =>
+      workspaceId === message.workspaceId &&
+      typeof payload.draftId === "string" &&
+      createdAt < message.createdAt &&
+      [payload.draftId, payload.streamId, payload.promotedStreamId].some((id) => streams.has(id))
+  )
 }
 
 export async function enqueueReaction(
@@ -203,10 +219,13 @@ export async function processOperationQueue(
   scheduledService: ScheduledServiceLike | undefined,
   draftsService: DraftsServiceLike | undefined,
   isOnline: () => boolean,
-  kick: () => void
+  kick: () => void,
+  draftPromotion?: DraftPromotionServices
 ): Promise<number | null> {
   const database = getActiveDb()
   const processor = async (fence: AccountWorkFence) => {
+    const promoteDraftFor =
+      draftPromotion && ((request: DraftPromotionRequest) => promoteDraft(request, draftPromotion, database, fence))
     const now = Date.now()
     const skipped = new Set<string>()
     for (const blocked of await database.pendingOperations.filter((op) => op.blockedOnPrivacy === true).toArray()) {
@@ -228,7 +247,15 @@ export async function processOperationQueue(
         if (claimed === 0) continue
         const current = next.type === "doc_update" ? await database.pendingOperations.get(next.id) : next
         if (!current) continue
-        await executeOperation(current, messageService, reactionService, scheduledService, draftsService, database)
+        await executeOperation(
+          current,
+          messageService,
+          reactionService,
+          scheduledService,
+          draftsService,
+          database,
+          promoteDraftFor
+        )
         if (fence.isRetired()) return
         await database.pendingOperations.delete(next.id)
       } catch (error) {
@@ -284,7 +311,8 @@ async function executeOperation(
   reactionService: ReactionServiceLike,
   scheduledService: ScheduledServiceLike | undefined,
   draftsService: DraftsServiceLike | undefined,
-  database: ThreaDatabase
+  database: ThreaDatabase,
+  promoteDraftFor: ((request: DraftPromotionRequest) => Promise<string | null>) | undefined
 ): Promise<void> {
   const { workspaceId, type, payload } = op
 
@@ -336,8 +364,26 @@ async function executeOperation(
     case "dispatch_command": {
       const optimisticEventId = payload.optimisticEventId as string
       try {
+        let streamId = payload.streamId as string
+        if (payload.streamCreation) {
+          if (!promoteDraftFor) throw new Error("draft promotion is required to replay dispatch_command for a draft")
+          const { streamCreation, promotedStreamId, ...dispatch } = payload
+          const realStreamId = await promoteDraftFor({
+            workspaceId,
+            draftStreamId: streamId,
+            draftId: payload.draftId as string | undefined,
+            creation: streamCreation as PendingStreamCreation,
+            promotedStreamId: promotedStreamId as string | undefined,
+            optimisticEventId,
+            recordPromotion: (recorded) =>
+              database.pendingOperations.update(op.id, { payload: { ...payload, promotedStreamId: recorded } }),
+          })
+          if (realStreamId === null) break
+          await database.pendingOperations.update(op.id, { payload: { ...dispatch, streamId: realStreamId } })
+          streamId = realStreamId
+        }
         const result = await commandsApi.dispatch(workspaceId, {
-          streamId: payload.streamId as string,
+          streamId,
           command: payload.command as string,
           clientCommandId: optimisticEventId,
           ...(payload.conversationId ? { conversationId: payload.conversationId as string } : {}),

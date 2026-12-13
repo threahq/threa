@@ -528,6 +528,7 @@ export function createClaudeSessionControl(
 ): SessionControlActuator | undefined {
   if (!tmuxAvailable()) return undefined
   const refused = steerRefused && (() => steerRefused() || (carryOn()?.awaitingResume ?? false))
+  const setThroughThrea: { model?: string; thinkingLevel?: string } = {}
   return {
     get commands() {
       return runtimeSessionId
@@ -551,6 +552,12 @@ export function createClaudeSessionControl(
     },
     modelSuggestions: MODEL_SUGGESTIONS,
     thinkingLevels: [...THINKING_LEVELS],
+    get currentModel() {
+      return setThroughThrea.model
+    },
+    get currentThinkingLevel() {
+      return setThroughThrea.thinkingLevel
+    },
     get spawnRuntimes() {
       return installedSpawnRuntimes(spawnRuntimes())
     },
@@ -566,8 +573,8 @@ export function createClaudeSessionControl(
           : steerText(`[Steer from the Threa scratchpad — fold into the current work]\n${text}`, { refused }),
     }),
     isHeld: () => carryOn()?.awaitingResume ?? false,
-    runCommand: (name, args, context) =>
-      runClaudeCommand(
+    runCommand: async (name, args, context) => {
+      const outcome = await runClaudeCommand(
         name,
         args,
         runtimeSessionId,
@@ -584,8 +591,17 @@ export function createClaudeSessionControl(
         prepareHarnessSpawn,
         spawnRuntimes,
         prepareHarnessDone
-      ),
+      )
+      if (outcome.ok && name === "model") setThroughThrea.model = claudeModelValue(args)
+      if (outcome.ok && name === "thinking") setThroughThrea.thinkingLevel = args.trim().toLowerCase()
+      return outcome
+    },
   }
+}
+
+function claudeModelValue(alias: string): string {
+  const typed = alias.trim()
+  return MODEL_SUGGESTIONS.find((model) => model.value.toLowerCase() === typed.toLowerCase())?.value ?? typed
 }
 
 function log(message: string): void {

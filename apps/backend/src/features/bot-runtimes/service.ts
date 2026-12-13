@@ -59,7 +59,13 @@ import {
   type StreamActiveActor,
 } from "./repository"
 import { RuntimeE2eKeysRepository, type RuntimeE2eKeyRegistration } from "./runtime-e2e-key-repository"
-import { parseRuntimeCommandInvocationMetadata, supervisorHeldPresenceExpired, toSuggestions } from "../commands"
+import {
+  insertCommandFailedEvent,
+  listStarterCommandInfos,
+  parseRuntimeCommandInvocationMetadata,
+  supervisorHeldPresenceExpired,
+  toSuggestions,
+} from "../commands"
 import type { LabelAssignmentService } from "../labels"
 import {
   assertStreamWritable,
@@ -160,15 +166,22 @@ function starterInstanceIdOf(link: BotRuntimeSessionLink): string | null {
   return typeof link.metadata.starterInstanceId === "string" ? link.metadata.starterInstanceId : null
 }
 
-export async function linkStarterIsFresh(db: Querier, link: BotRuntimeSessionLink): Promise<boolean> {
+export async function findFreshLinkStarter(
+  db: Querier,
+  link: BotRuntimeSessionLink
+): Promise<BotRuntimeInstance | null> {
   const starterInstanceId = starterInstanceIdOf(link)
-  if (starterInstanceId === null) return false
+  if (starterInstanceId === null) return null
   const starter = await BotRuntimeInstanceRepository.findByInstance(db, {
     workspaceId: link.workspaceId,
     botId: link.botId,
     instanceId: starterInstanceId,
   })
-  return isFreshSessionStarter(starter)
+  return isFreshSessionStarter(starter) ? starter : null
+}
+
+export async function linkStarterIsFresh(db: Querier, link: BotRuntimeSessionLink): Promise<boolean> {
+  return (await findFreshLinkStarter(db, link)) !== null
 }
 
 async function isUnstartedStarterLink(db: Querier, link: BotRuntimeSessionLink): Promise<boolean> {
@@ -306,13 +319,34 @@ async function emitCancellationHints(db: Querier, invocations: BotInvocation[]):
   }
 }
 
+const SESSION_ENDED_COMMAND_FAILURE = "The session ended before the command ran."
+const SESSION_NOT_STARTED_COMMAND_FAILURE = "The session could not start."
+
 async function cancelSessionTurnsInTransaction(
   db: Querier,
-  params: { workspaceId: string; botId: string; runtimeSessionId: string; exceptInvocationId?: string }
+  params: {
+    workspaceId: string
+    botId: string
+    runtimeSessionId: string
+    exceptInvocationId?: string
+    commandFailure?: string
+  }
 ): Promise<BotInvocation[]> {
-  const cancelled = await BotInvocationRepository.cancelActiveByTargetRuntimeSession(db, params)
+  const { commandFailure = SESSION_ENDED_COMMAND_FAILURE, ...target } = params
+  const cancelled = await BotInvocationRepository.cancelActiveByTargetRuntimeSession(db, target)
   await terminalizeCancelledSessions(db, params.workspaceId, cancelled, "superseded")
   await emitCancellationHints(db, cancelled)
+  for (const invocation of cancelled) {
+    const command = parseRuntimeCommandInvocationMetadata(invocation.metadata)
+    if (!command) continue
+    await insertCommandFailedEvent(db, {
+      workspaceId: params.workspaceId,
+      streamId: invocation.responseStreamId,
+      userId: invocation.authorUserId,
+      commandId: command.id,
+      error: commandFailure,
+    })
+  }
   return cancelled
 }
 
@@ -392,7 +426,15 @@ function serializeSessionStarter(presence: BotRuntimeInstance): BotSessionStarte
     modelSuggestions: toSuggestions(presence.capabilities.modelSuggestions).filter(
       (suggestion) => agentModelSchema.safeParse(suggestion.value).success
     ),
+    commands: listStarterCommandInfos(presence),
+    startModel: capabilityToken(presence.capabilities.startModel),
+    startThinkingLevel: capabilityToken(presence.capabilities.startThinkingLevel),
   }
+}
+
+function capabilityToken(raw: unknown): string | null {
+  const parsed = agentModelSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
 }
 
 export async function listSessionStarters(
@@ -417,10 +459,15 @@ export async function findSessionStarter(
   return starter ? serializeSessionStarter(starter) : null
 }
 
+interface StartableAgent {
+  bot: PersonalBot
+  starter: BotRuntimeInstance
+}
+
 async function findStartableAgent(
   db: Querier,
   params: { workspaceId: string; rootStreamId: string; botId: string }
-): Promise<{ bot: PersonalBot; starter: BotRuntimeInstance } | null> {
+): Promise<StartableAgent | null> {
   const root = await StreamRepository.findById(db, params.workspaceId, params.rootStreamId)
   if (!root) return null
   const bot = checkAgentBot(await BotRepository.findById(db, params.workspaceId, params.botId), root.createdBy)
@@ -428,6 +475,65 @@ async function findStartableAgent(
   const starter = await findFreshSessionStarter(db, { workspaceId: params.workspaceId, botId: bot.id })
   if (!starter || resolveRuntimeKindConfig(starter.runtimeKind).sessionLinking !== "required") return null
   return { bot, starter }
+}
+
+export async function findStartableAgentForUnlinkedRoot(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string; botId: string }
+): Promise<StartableAgent | null> {
+  const agent = await findStartableAgent(db, params)
+  if (!agent) return null
+  const linkedByConnector = await BotRuntimeSessionLinkRepository.hasConnectorLinkForRoot(db, {
+    workspaceId: params.workspaceId,
+    botId: agent.bot.id,
+    rootStreamId: params.rootStreamId,
+  })
+  return linkedByConnector ? null : agent
+}
+
+type StarterLinkOutcome =
+  | { status: "linked"; link: BotRuntimeSessionLink }
+  | { status: "already-linked" }
+  | { status: "linked-by-connector" }
+  | { status: "agent-changed" }
+
+async function linkStarterSessionUnderLock(
+  db: Querier,
+  params: { workspaceId: string; rootStreamId: string; firstSeen: StartableAgent }
+): Promise<StarterLinkOutcome> {
+  const { workspaceId, rootStreamId, firstSeen } = params
+  await advisoryXactLock(db, "stream_active_actors", workspaceId, rootStreamId)
+  const actorUnderLock = await StreamActiveActorRepository.findByRootStream(db, workspaceId, rootStreamId)
+  if (actorUnderLock?.actorType !== "bot") return { status: "agent-changed" }
+  const agent =
+    actorUnderLock.actorId === firstSeen.bot.id
+      ? firstSeen
+      : await findStartableAgent(db, { workspaceId, rootStreamId, botId: actorUnderLock.actorId })
+  if (!agent) return { status: "agent-changed" }
+  const linkedByConnector = await BotRuntimeSessionLinkRepository.hasConnectorLinkForRoot(db, {
+    workspaceId,
+    botId: agent.bot.id,
+    rootStreamId,
+  })
+  if (linkedByConnector) return { status: "linked-by-connector" }
+  const link = await BotRuntimeSessionLinkRepository.upsertUnlessActive(db, {
+    id: botRuntimeSessionLinkId(),
+    workspaceId,
+    botId: agent.bot.id,
+    runtimeKind: agent.starter.runtimeKind,
+    instanceId: startedRuntimeInstanceId(),
+    runtimeSessionId: startedRuntimeSessionId(),
+    rootStreamId,
+    activeStreamId: rootStreamId,
+    linkedBy: agent.bot.ownerUserId,
+    metadata: starterLinkMetadata(agent.starter.instanceId, actorUnderLock.model),
+  })
+  if (!link) return { status: "already-linked" }
+  logger.info(
+    { workspaceId, botId: agent.bot.id, rootStreamId, linkId: link.id },
+    "Linked a session for the session starter to start"
+  )
+  return { status: "linked", link }
 }
 
 function agentOf(actor: StreamActiveActor | null): StreamAgent {
@@ -1268,6 +1374,7 @@ export class BotRuntimeService {
       instanceId: string
       runtimeSessionId: string
       exceptInvocationId?: string
+      commandFailure?: string
     }
   ): Promise<BotRuntimeSessionLink | null> {
     const ended = await BotRuntimeSessionLinkRepository.endActiveByRuntimeSession(db, {
@@ -1282,6 +1389,7 @@ export class BotRuntimeService {
       botId: params.botId,
       runtimeSessionId: params.runtimeSessionId,
       exceptInvocationId: params.exceptInvocationId,
+      commandFailure: params.commandFailure,
     })
     logger.info(
       {
@@ -1331,7 +1439,10 @@ export class BotRuntimeService {
           code: "RUNTIME_SESSION_STARTED",
         })
       }
-      const ended = await this.endRuntimeSessionInTransaction(db, params)
+      const ended = await this.endRuntimeSessionInTransaction(db, {
+        ...params,
+        commandFailure: SESSION_NOT_STARTED_COMMAND_FAILURE,
+      })
       if (!ended) throw notFound()
       const root = await StreamRepository.findById(db, params.workspaceId, ended.rootStreamId)
       if (!root) throw new Error(`Scratchpad ${ended.rootStreamId} vanished while its session link ended`)
@@ -1797,39 +1908,27 @@ export class BotRuntimeService {
     }
     const firstSeen = await findStartableAgent(db, { workspaceId, rootStreamId, botId: route.actorId })
     if (!firstSeen) return false
-    await advisoryXactLock(db, "stream_active_actors", workspaceId, rootStreamId)
-    const actorUnderLock = await StreamActiveActorRepository.findByRootStream(db, workspaceId, rootStreamId)
-    if (actorUnderLock?.actorType !== "bot") return true
-    const agent =
-      actorUnderLock.actorId === firstSeen.bot.id
-        ? firstSeen
-        : await findStartableAgent(db, { workspaceId, rootStreamId, botId: actorUnderLock.actorId })
-    if (!agent) return true
-    const linkedByConnector = await BotRuntimeSessionLinkRepository.hasConnectorLinkForRoot(db, {
+    const outcome = await linkStarterSessionUnderLock(db, { workspaceId, rootStreamId, firstSeen })
+    return outcome.status !== "linked-by-connector"
+  }
+
+  async linkStarterSessionForCommandInTransaction(
+    db: Querier,
+    params: { workspaceId: string; rootStreamId: string; botId: string }
+  ): Promise<BotRuntimeSessionLink | null> {
+    const { workspaceId, rootStreamId } = params
+    const firstSeen = await findStartableAgent(db, params)
+    if (!firstSeen) return null
+    const outcome = await linkStarterSessionUnderLock(db, { workspaceId, rootStreamId, firstSeen })
+    if (outcome.status === "linked") return outcome.link.botId === params.botId ? outcome.link : null
+    if (outcome.status !== "already-linked") return null
+    const link = await BotRuntimeSessionLinkRepository.findActiveByStream(db, {
       workspaceId,
-      botId: agent.bot.id,
-      rootStreamId,
-    })
-    if (linkedByConnector) return false
-    const link = await BotRuntimeSessionLinkRepository.upsertUnlessActive(db, {
-      id: botRuntimeSessionLinkId(),
-      workspaceId,
-      botId: agent.bot.id,
-      runtimeKind: agent.starter.runtimeKind,
-      instanceId: startedRuntimeInstanceId(),
-      runtimeSessionId: startedRuntimeSessionId(),
+      botId: params.botId,
       rootStreamId,
       activeStreamId: rootStreamId,
-      linkedBy: agent.bot.ownerUserId,
-      metadata: starterLinkMetadata(agent.starter.instanceId, actorUnderLock.model),
     })
-    if (link) {
-      logger.info(
-        { workspaceId, botId: agent.bot.id, rootStreamId, linkId: link.id },
-        "Linked a session for the session starter to start"
-      )
-    }
-    return true
+    return link && starterInstanceIdOf(link) !== null ? link : null
   }
 
   private async followFreshStarterInTransaction(
@@ -2640,6 +2739,8 @@ export function serializeBotRuntimePresence(presence: BotRuntimeInstance | null)
         acceptingInvocations: presence.acceptingInvocations,
         statusText: presence.statusText,
         lastSeenAt: presence.lastSeenAt.toISOString(),
+        currentModel: capabilityToken(presence.capabilities.currentModel),
+        currentThinkingLevel: capabilityToken(presence.capabilities.currentThinkingLevel),
       }
     : null
 }

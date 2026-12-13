@@ -4,6 +4,7 @@ import {
   BotSupervisorTransport,
   createSessionStarter,
   lastLogLines,
+  starterCommandCapabilities,
   type SessionStarterClient,
   type SessionStarterOptions,
   type StartableSession,
@@ -21,7 +22,7 @@ import {
 import { readLastUsedModel, t3ClientFor } from "./connector"
 import { Hibernation, hibernationDir, systemctlUser, type HibernationRecord, type Systemctl } from "./hibernation"
 import { T3CODE_RUNTIME } from "./run-bridge"
-import { pickedModel, suggestionsFrom } from "./session-control"
+import { pickedModel, pickerValuesOf, suggestionsFrom, thinkingLevels } from "./session-control"
 import type { ModelSelection, ProviderInfo } from "./t3-client"
 
 export interface WakerOptions {
@@ -137,7 +138,17 @@ export function createT3Waker(deps: T3WakerDeps) {
     log,
     ...(deps.clock ? { clock: deps.clock } : {}),
     ...(deps.sessionKeys ? { sessionKeys: deps.sessionKeys } : {}),
-    capabilities: () => (models?.length ? { modelSuggestions: suggestionsFrom(models) } : {}),
+    capabilities: () => {
+      if (!models?.length) return {}
+      const startModel = readLastUsedModel(install, log)
+      const start = pickerValuesOf(startModel)
+      return {
+        modelSuggestions: suggestionsFrom(models),
+        ...starterCommandCapabilities(startModel ? thinkingLevels(models, startModel) : []),
+        ...(start.model ? { startModel: start.model } : {}),
+        ...(start.thinkingLevel ? { startThinkingLevel: start.thinkingLevel } : {}),
+      }
+    },
     canStart: templateInstalled,
     startedAt: (session) => {
       const record = readSessionRecord(install, session.runtimeSessionId)

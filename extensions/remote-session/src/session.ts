@@ -135,6 +135,8 @@ export interface SessionControlActuator {
   commands: readonly string[]
   modelSuggestions?: readonly ModelSuggestionInfo[]
   thinkingLevels?: readonly string[]
+  currentModel?: string
+  currentThinkingLevel?: string
   spawnRuntimes?: readonly SpawnRuntimeInfo[]
   /** Where a `/spawn` naming no runtime lands, so the picker offers its models first. */
   spawnDefaultRuntime?: string
@@ -409,6 +411,8 @@ export function runtimeCapabilitiesFor(
           ...(actuator.thinkingLevels ? { thinkingLevels: [...actuator.thinkingLevels] } : {}),
           ...(actuator.spawnRuntimes ? { spawnRuntimes: [...actuator.spawnRuntimes] } : {}),
           ...(actuator.spawnDefaultRuntime ? { spawnDefaultRuntime: actuator.spawnDefaultRuntime } : {}),
+          ...(actuator.currentModel ? { currentModel: actuator.currentModel } : {}),
+          ...(actuator.currentThinkingLevel ? { currentThinkingLevel: actuator.currentThinkingLevel } : {}),
         }
       : {}),
   }
@@ -732,8 +736,15 @@ export class RemoteSession {
     if (this.stopped) return
     if (failures > 0) this.log(`session-control options loaded on attempt ${failures + 1}`)
     this.controlOptionsTimer = setTimeout(() => void this.loadSessionControlOptions(), CONTROL_OPTIONS_REFRESH_MS)
+    await this.refreshCapabilities()
+  }
+
+  async refreshCapabilities(): Promise<void> {
+    if (this.stopped || this.archive.detached) return
     const advertised = JSON.stringify(
-      runtimeCapabilitiesFor(this.config.runtimeSessionId, control, { reactions: this.reactionsEnabled })
+      runtimeCapabilitiesFor(this.config.runtimeSessionId, this.delegate.sessionControl, {
+        reactions: this.reactionsEnabled,
+      })
     )
     if (this.link && advertised !== this.publishedCapabilities) await this.syncPresence()
   }

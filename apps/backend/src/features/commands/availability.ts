@@ -19,10 +19,11 @@ import { canHostAside, checkStreamAccess, projectStreamForUser, StreamRepository
 import { BotRepository } from "../public-api"
 import {
   isSupervisorHeld,
+  findFreshLinkStarter,
+  findStartableAgentForUnlinkedRoot,
   linkStarterIsFresh,
   BotRuntimeInstanceRepository,
   type BotRuntimeInstance,
-  type BotRuntimeSessionLink,
   resolveLinkedRuntimeRouteTarget,
   resolveRuntimeKindConfig,
 } from "../bot-runtimes"
@@ -63,8 +64,7 @@ export interface RuntimeCommandTarget {
   rootStreamId: string
   activeStreamId: string
   responseStreamId: string
-  targetInstanceId: string
-  targetRuntimeSessionId: string
+  session: { instanceId: string; runtimeSessionId: string } | null
   supportsMentionable: boolean
   advertisedCommandNames: ReadonlySet<string>
   advertisedThinkingLevels: readonly string[]
@@ -73,10 +73,14 @@ export interface RuntimeCommandTarget {
   advertisedSpawnDefault: string | null
 }
 
-interface RuntimeTargetInternal extends RuntimeCommandTarget {
-  link: BotRuntimeSessionLink
-  presence: BotRuntimeInstance
-}
+type AdvertisedSessionCommands = Pick<
+  RuntimeCommandTarget,
+  | "advertisedCommandNames"
+  | "advertisedThinkingLevels"
+  | "advertisedModelSuggestions"
+  | "advertisedSpawnRuntimes"
+  | "advertisedSpawnDefault"
+>
 
 export class CommandAvailabilityService {
   constructor(private readonly deps: { pool: Pool; commandRegistry: CommandRegistry }) {}
@@ -172,14 +176,9 @@ export class CommandAvailabilityService {
       stream,
     })
     if (runtimeTarget) {
-      for (const info of listSessionControlCommandInfos()) {
-        if (!runtimeTarget.advertisedCommandNames.has(info.name.toLowerCase())) continue
+      for (const info of listAdvertisedSessionCommandInfos(runtimeTarget)) {
         if (!options?.includeReadOnlyWorkCommands && !writable && commandRequiresWritableAuthority(info.name)) continue
-        commands.push({
-          info: applyAdvertisedSuggestions(info, runtimeTarget),
-          executionKind: CommandKinds.BOT_RUNTIME,
-          runtime: runtimeTarget,
-        })
+        commands.push({ info, executionKind: CommandKinds.BOT_RUNTIME, runtime: runtimeTarget })
       }
     }
 
@@ -211,7 +210,7 @@ export function isClientActionAvailableInStream(
 async function resolveRuntimeCommandTarget(
   db: Querier,
   params: { workspaceId: string; userId: string; stream: Stream }
-): Promise<RuntimeTargetInternal | null> {
+): Promise<RuntimeCommandTarget | null> {
   const { workspaceId, stream } = params
   const rootStreamId = stream.rootStreamId ?? stream.id
   const rootStream =
@@ -225,53 +224,95 @@ async function resolveRuntimeCommandTarget(
     rootStreamId: rootStream.id,
     activeStreamId: stream.id,
   })
-  if (!routeTarget?.link) return null
+  if (!routeTarget) return null
 
   const bot = await BotRepository.findById(db, workspaceId, routeTarget.botId)
   if (!bot || bot.archivedAt) return null
   if (!botHasCapability(bot, BotInvocationCapabilities.ACTIVE_SCRATCHPAD)) return null
 
+  const target = (
+    runtimeKind: BotRuntimeKind,
+    session: RuntimeCommandTarget["session"],
+    advertised: AdvertisedSessionCommands
+  ): RuntimeCommandTarget | null =>
+    advertised.advertisedCommandNames.size === 0
+      ? null
+      : {
+          botId: bot.id,
+          runtimeKind,
+          rootStreamId: rootStream.id,
+          activeStreamId: stream.id,
+          responseStreamId: stream.id,
+          session,
+          supportsMentionable:
+            botHasCapability(bot, BotInvocationCapabilities.MENTIONABLE) &&
+            (bot.type === BotTypes.SHARED || bot.ownerUserId === params.userId),
+          ...advertised,
+        }
+
   const link = routeTarget.link
+  if (!link) {
+    if (params.userId !== rootStream.createdBy) return null
+    const agent = await findStartableAgentForUnlinkedRoot(db, {
+      workspaceId,
+      rootStreamId: rootStream.id,
+      botId: bot.id,
+    })
+    return agent ? target(agent.starter.runtimeKind, null, advertisedByStarter(agent.starter)) : null
+  }
+
+  const session = { instanceId: link.instanceId, runtimeSessionId: link.runtimeSessionId }
   const presence = await BotRuntimeInstanceRepository.findByInstance(db, {
     workspaceId,
     botId: bot.id,
     instanceId: link.instanceId,
   })
-  if (!presence) return null
+  const untilSessionAdvertises = async () => {
+    const starter = await findFreshLinkStarter(db, link)
+    if (!starter || resolveRuntimeKindConfig(starter.runtimeKind).sessionLinking === "none") return null
+    return target(starter.runtimeKind, session, advertisedByStarter(starter))
+  }
+  if (!presence) return untilSessionAdvertises()
   if (resolveRuntimeKindConfig(presence.runtimeKind).sessionLinking === "none") return null
 
   const runtimeSessionId =
     typeof presence.capabilities.runtimeSessionId === "string" ? presence.capabilities.runtimeSessionId : null
   if (runtimeSessionId !== link.runtimeSessionId) return null
 
-  const advertisedCommandNames = resolveAdvertisedSessionControlCommandNames(presence)
-  if (advertisedCommandNames.size === 0) return null
+  const advertised = advertisedBy(presence, resolveAdvertisedSessionControlCommandNames(presence))
+  if (advertised.advertisedCommandNames.size === 0) return untilSessionAdvertises()
 
   const live =
     (presence.status === BotRuntimeStatuses.AVAILABLE || presence.status === BotRuntimeStatuses.BUSY) &&
     !supervisorHeldPresenceExpired(presence)
   if (!live && !(await linkStarterIsFresh(db, link))) return null
 
+  return target(presence.runtimeKind, session, advertised)
+}
+
+function advertisedBy(presence: BotRuntimeInstance, commandNames: ReadonlySet<string>): AdvertisedSessionCommands {
   return {
-    botId: bot.id,
-    runtimeKind: presence.runtimeKind,
-    rootStreamId: rootStream.id,
-    activeStreamId: stream.id,
-    responseStreamId: stream.id,
-    targetInstanceId: link.instanceId,
-    targetRuntimeSessionId: link.runtimeSessionId,
-    supportsMentionable:
-      botHasCapability(bot, BotInvocationCapabilities.MENTIONABLE) &&
-      (bot.type === BotTypes.SHARED || bot.ownerUserId === params.userId),
-    advertisedCommandNames,
+    advertisedCommandNames: commandNames,
     advertisedThinkingLevels: toStrings(presence.capabilities.thinkingLevels),
     advertisedModelSuggestions: toSuggestions(presence.capabilities.modelSuggestions),
     advertisedSpawnRuntimes: resolveAdvertisedSpawnRuntimes(presence),
     advertisedSpawnDefault:
       typeof presence.capabilities.spawnDefaultRuntime === "string" ? presence.capabilities.spawnDefaultRuntime : null,
-    link,
-    presence,
   }
+}
+
+function advertisedByStarter(starter: BotRuntimeInstance): AdvertisedSessionCommands {
+  return advertisedBy(starter, knownSessionControlCommandNames(starter.capabilities.sessionControlCommands))
+}
+
+export function listStarterCommandInfos(starter: BotRuntimeInstance): CommandInfo[] {
+  return listAdvertisedSessionCommandInfos(advertisedByStarter(starter))
+}
+
+function listAdvertisedSessionCommandInfos(advertised: AdvertisedSessionCommands): CommandInfo[] {
+  return listSessionControlCommandInfos()
+    .filter((info) => advertised.advertisedCommandNames.has(info.name.toLowerCase()))
+    .map((info) => applyAdvertisedSuggestions(info, advertised))
 }
 
 function toStrings(raw: unknown): string[] {
@@ -315,7 +356,7 @@ function spawnOverrideArgs(candidate: Record<string, unknown>): CommandArgumentI
   return args
 }
 
-function applyAdvertisedSuggestions(info: CommandInfo, target: RuntimeCommandTarget): CommandInfo {
+function applyAdvertisedSuggestions(info: CommandInfo, target: AdvertisedSessionCommands): CommandInfo {
   if (info.name === "thinking" && target.advertisedThinkingLevels.length > 0) {
     return withArgSuggestions(
       info,
@@ -351,7 +392,10 @@ function withArgSuggestions(
 
 export function resolveAdvertisedSessionControlCommandNames(presence: BotRuntimeInstance): ReadonlySet<string> {
   if (presence.capabilities.supportsSessionControlCommands !== true) return new Set()
-  const advertised = presence.capabilities.sessionControlCommands
+  return knownSessionControlCommandNames(presence.capabilities.sessionControlCommands)
+}
+
+function knownSessionControlCommandNames(advertised: unknown): ReadonlySet<string> {
   if (!Array.isArray(advertised)) return new Set()
   const advertisedLower = new Set(
     advertised.filter((value): value is string => typeof value === "string").map((value) => value.toLowerCase())

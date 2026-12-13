@@ -317,6 +317,7 @@ export interface T3TurnRunnerOptions {
   traceMode: TraceMode
   sealedFullTrace: boolean
   threadStore?: ThreadStore
+  onModelNoted?: () => void
   log?: (message: string) => void
   sleep?: (ms: number) => Promise<void>
 }
@@ -417,6 +418,7 @@ export class T3TurnRunner {
     if (seen === key || (seen === undefined && this.state.model)) return
     if (this.state.model?.instanceId === instanceId && this.state.model.model === model) return
     this.saveState({ ...this.state, model: { instanceId, model } })
+    this.options.onModelNoted?.()
   }
 
   /** The turn answering `sourceMessageId` launches a fresh thread rather than forking the scratchpad's. */

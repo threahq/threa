@@ -80,6 +80,12 @@ function effortOf(selection: ModelSelection | undefined): string | undefined {
   return typeof value === "string" ? value : undefined
 }
 
+export function pickerValuesOf(selection: ModelSelection | undefined): { model?: string; thinkingLevel?: string } {
+  if (!selection) return {}
+  const thinkingLevel = effortOf(selection)
+  return { model: label(selection), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) }
+}
+
 function described(selection: ModelSelection): string {
   const effort = effortOf(selection)
   return `\`${label(selection)}\`${effort ? `, thinking ${effort}` : ""}`
@@ -410,7 +416,13 @@ export function createT3SessionControl(
       return suggestionsFrom(providers)
     },
     get thinkingLevels() {
-      return runner.model ? levelsOf(effortOptionOf(providers, runner.model)) : []
+      return runner.model ? thinkingLevels(providers, runner.model) : []
+    },
+    get currentModel() {
+      return pickerValuesOf(runner.model).model
+    },
+    get currentThinkingLevel() {
+      return pickerValuesOf(runner.model).thinkingLevel
     },
     interrupt: (streamId) => runner.interrupt(streamId),
     steer: (text, streamId, attachments, options) => runner.steer(text, streamId, attachments, options),

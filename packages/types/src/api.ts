@@ -152,6 +152,8 @@ export interface BotRuntimePresenceSummary {
   acceptingInvocations: boolean
   statusText: string | null
   lastSeenAt: string
+  currentModel: string | null
+  currentThinkingLevel: string | null
 }
 
 export interface BotSessionStarter {
@@ -159,6 +161,9 @@ export interface BotSessionStarter {
   runtimeKind: BotRuntimeKind
   lastSeenAt: string
   modelSuggestions: CommandArgumentSuggestion[]
+  commands: CommandInfo[]
+  startModel: string | null
+  startThinkingLevel: string | null
 }
 
 export interface BotSessionStarterEventPayload {

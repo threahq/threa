@@ -549,8 +549,9 @@ export interface CachedE2eDeviceKey {
   trustedAt: string
 }
 
-type SessionStarterWithoutRecursiveArgs = Omit<BotSessionStarter, "modelSuggestions"> & {
+type SessionStarterWithoutRecursiveArgs = Omit<BotSessionStarter, "modelSuggestions" | "commands"> & {
   modelSuggestions: Omit<CommandArgumentSuggestion, "args">[]
+  commands: CachedWorkspaceMetadata["commands"]
 }
 
 export interface CachedWorkspaceMetadata {

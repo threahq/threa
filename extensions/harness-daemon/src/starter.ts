@@ -8,6 +8,7 @@ import {
   createSessionStarter,
   isSafeSessionFileName,
   lastLogLines,
+  starterCommandCapabilities,
   type BotInvocationAvailablePayload,
   type ModelSuggestion,
   type SessionStarter,
@@ -167,7 +168,11 @@ export function createHarnessStarter(runtime: StarterRuntime, tmux: string, deps
     ...(deps.clock ? { clock: deps.clock } : {}),
     capabilities: () => {
       const models = offeredModels()
-      return models.length > 0 ? { modelSuggestions: models } : {}
+      if (models.length === 0) return {}
+      return {
+        modelSuggestions: models,
+        ...starterCommandCapabilities(runtimeDefinition(runtime.runtime).thinkingLevels),
+      }
     },
     startedAt: (session) => {
       const row = recordedSession(session)

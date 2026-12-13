@@ -4,6 +4,7 @@ import {
   AGENT_MODEL_MAX_LENGTH,
   BotTraits,
   WORKSPACE_PERMISSION_SCOPES,
+  type BotRuntimePresenceSummary,
   type BotSessionStarter,
   type Stream,
   type UserPreferences,
@@ -419,7 +420,48 @@ describe("a scratchpad agent's read model", () => {
     })
   })
 
-  test("should list a fresh starter to its owner only, with the model suggestions that can be picked, until it goes offline", async () => {
+  test("should read what a session runs now from its presence, and nothing for a value that is not one bounded token", async () => {
+    const { owner, workspaceId, bot } = await newOwner()
+    const key = await runtimeKey(owner, workspaceId, bot)
+    const session = {
+      runtimeKind: "t3code",
+      instanceId: `session-${runId}`,
+      runtimeSessionId: `rs-${runId}`,
+    }
+    const created = await botApiPost<{ data: { rootStreamId: string } }>(
+      owner,
+      workspaceId,
+      "/bot-runtime/sessions",
+      key,
+      { ...session, displayName: "Desk session" }
+    )
+    const root = created.data.data.rootStreamId
+    const presence = async (capabilities: object) => {
+      await botApiPost(owner, workspaceId, "/bot-runtime/presence", key, {
+        ...session,
+        status: "available",
+        acceptingInvocations: true,
+        capabilities,
+      })
+      const bootstrap = (await getBootstrap(owner, workspaceId, root)) as unknown as {
+        botRuntimePresence: Record<string, BotRuntimePresenceSummary | null>
+      }
+      const summary = bootstrap.botRuntimePresence[bot]
+      return { currentModel: summary?.currentModel, currentThinkingLevel: summary?.currentThinkingLevel }
+    }
+
+    expect({
+      known: await presence({ currentModel: "provider::model-a", currentThinkingLevel: "high" }),
+      unbounded: await presence({ currentModel: "x".repeat(AGENT_MODEL_MAX_LENGTH + 1), currentThinkingLevel: 3 }),
+      unknown: await presence({}),
+    }).toEqual({
+      known: { currentModel: "provider::model-a", currentThinkingLevel: "high" },
+      unbounded: { currentModel: null, currentThinkingLevel: null },
+      unknown: { currentModel: null, currentThinkingLevel: null },
+    })
+  })
+
+  test("should list a fresh starter to its owner only, with the model suggestions that can be picked and its commands, until it goes offline", async () => {
     const { owner, workspaceId, bot } = await newOwner()
     const member = await person("member")
     await joinWorkspace(member, workspaceId)
@@ -431,7 +473,13 @@ describe("a scratchpad agent's read model", () => {
 
     const before = await starters(owner)
     await postStarter(owner, workspaceId, key, {
-      capabilities: { ...STARTER_CAPABILITIES, modelSuggestions: [...modelSuggestions, { value: "two words" }] },
+      capabilities: {
+        ...STARTER_CAPABILITIES,
+        modelSuggestions: [...modelSuggestions, { value: "two words" }],
+        sessionControlCommands: ["model"],
+        startModel: "sonnet",
+        startThinkingLevel: "two words",
+      },
     })
     const online = await starters(owner)
     const memberView = await starters(member)
@@ -439,7 +487,25 @@ describe("a scratchpad agent's read model", () => {
 
     expect({ before, online, memberView, offline: await starters(owner) }).toEqual({
       before: [],
-      online: [{ botId: bot, runtimeKind: "t3code", lastSeenAt: expect.any(String), modelSuggestions }],
+      online: [
+        {
+          botId: bot,
+          runtimeKind: "t3code",
+          lastSeenAt: expect.any(String),
+          modelSuggestions,
+          commands: [
+            expect.objectContaining({
+              name: "model",
+              kind: "bot-runtime",
+              args: [
+                expect.objectContaining({ name: "model", suggestions: [...modelSuggestions, { value: "two words" }] }),
+              ],
+            }),
+          ],
+          startModel: "sonnet",
+          startThinkingLevel: null,
+        },
+      ],
       memberView: [],
       offline: [],
     })

@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { replaceEqualDeep, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
-import { db, getActiveDb, sequenceToNum, type CachedEvent, type CachedStream, type DraftScratchpad } from "@/db"
+import {
+  db,
+  getActiveDb,
+  sequenceToNum,
+  type CachedEvent,
+  type CachedStream,
+  type DraftScratchpad,
+  type PendingStreamCreation,
+} from "@/db"
 import { isOutcomeUnknown, isOwnerLost } from "@/db/sqlite-mirror/client"
 import { useStreamService, useMessageService, usePendingMessages } from "@/contexts"
 import { useUser } from "@/auth"
@@ -76,6 +84,20 @@ export function getDmDraftUserId(id: string): string | null {
   if (!isDmDraftId(id)) return null
   const userId = id.slice(DM_DRAFT_PREFIX.length)
   return userId.length > 0 ? userId : null
+}
+
+export function isScratchpadDraftId(id: string): boolean {
+  return isDraftId(id) && !isDmDraftId(id)
+}
+
+export async function draftScratchpadCreation(draftId: string): Promise<PendingStreamCreation> {
+  const draftData = await db.draftScratchpads.get(draftId)
+  return {
+    type: StreamTypes.SCRATCHPAD,
+    displayName: draftData?.displayName ?? undefined,
+    ...draftAgentCreation(draftData ?? { companionMode: CompanionModes.ON }),
+    allowedToolCategories: draftData?.allowedToolCategories,
+  }
 }
 
 function resolveRealDmDisplayName(
@@ -244,17 +266,10 @@ function useDraftStream(workspaceId: string, streamId: string, enabled: boolean)
       if (promotedStreamId) {
         await queueDraftMessage(input, { workspaceId, streamId: promotedStreamId })
       } else {
-        const draftData = await db.draftScratchpads.get(streamId)
-
         await queueDraftMessage(input, {
           workspaceId,
           streamId,
-          streamCreation: {
-            type: StreamTypes.SCRATCHPAD,
-            displayName: draftData?.displayName ?? undefined,
-            ...draftAgentCreation(draftData ?? { companionMode: CompanionModes.ON }),
-            allowedToolCategories: draftData?.allowedToolCategories,
-          },
+          streamCreation: await draftScratchpadCreation(streamId),
           draftId: streamId,
         })
       }
@@ -770,7 +785,7 @@ function useRealStream(workspaceId: string, streamId: string, enabled: boolean):
 export function useStreamOrDraft(workspaceId: string, streamId: string, enabled = true): UseStreamOrDraftReturn {
   const isDraft = isDraftId(streamId)
   const isDmDraft = isDmDraftId(streamId)
-  const isScratchpadDraft = isDraft && !isDmDraft
+  const isScratchpadDraft = isScratchpadDraftId(streamId)
 
   const draftResult = useDraftStream(workspaceId, streamId, enabled && isScratchpadDraft)
   const draftDmResult = useDraftDmStream(workspaceId, streamId, enabled && isDmDraft)

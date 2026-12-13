@@ -1758,8 +1758,22 @@ describe("registerWorkspaceSocketHandlers", () => {
 
   it("should replace a bot's session starter on a heartbeat and drop it when it goes offline", async () => {
     const queryClient = new QueryClient()
-    const stale = { botId: "bot_desk", runtimeKind: "t3code" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
-    const other = { botId: "bot_pi", runtimeKind: "pi-local" as const, lastSeenAt: "2026-12-01T08:00:00.000Z" }
+    const stale = {
+      botId: "bot_desk",
+      runtimeKind: "t3code" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      commands: [],
+      startModel: null,
+      startThinkingLevel: null,
+    }
+    const other = {
+      botId: "bot_pi",
+      runtimeKind: "pi-local" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      commands: [],
+      startModel: null,
+      startThinkingLevel: null,
+    }
     queryClient.setQueryData(
       workspaceKeys.bootstrap("ws_1"),
       makeBootstrap({
@@ -1856,6 +1870,9 @@ describe("registerWorkspaceSocketHandlers", () => {
       runtimeKind: "t3code" as const,
       lastSeenAt: "2026-12-01T08:00:00.000Z",
       modelSuggestions: [],
+      commands: [],
+      startModel: null,
+      startThinkingLevel: null,
     }
     await db.workspaceMetadata.put({
       id: "ws_1",
@@ -1884,6 +1901,79 @@ describe("registerWorkspaceSocketHandlers", () => {
     expect({ afterNextHeartbeat, afterHalfTheWindow: await storedLastSeen() }).toEqual({
       afterNextHeartbeat: "2026-12-01T08:00:00.000Z",
       afterHalfTheWindow: "2026-12-01T08:03:00.000Z",
+    })
+    await db.workspaceMetadata.clear()
+    cleanup()
+  })
+
+  it("should store a heartbeat whose session commands changed, however soon it comes", async () => {
+    const stored = {
+      botId: "bot_desk",
+      runtimeKind: "t3code" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      modelSuggestions: [],
+      commands: [],
+      startModel: null,
+      startThinkingLevel: null,
+    }
+    await db.workspaceMetadata.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionStarters: [stored],
+      _cachedAt: 1,
+    })
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+    const thinking = { name: "thinking", description: "Set the thinking level", kind: "bot-runtime" as const }
+
+    await emitAsync("bot_runtime:session_starter", {
+      workspaceId: "ws_1",
+      botId: "bot_desk",
+      starter: { ...stored, lastSeenAt: "2026-12-01T08:00:10.000Z", commands: [thinking] },
+    })
+
+    expect((await db.workspaceMetadata.get("ws_1"))?.sessionStarters?.[0]?.commands).toEqual([thinking])
+    await db.workspaceMetadata.clear()
+    cleanup()
+  })
+
+  it("should store a heartbeat whose start model or thinking level changed, however soon it comes", async () => {
+    const stored = {
+      botId: "bot_desk",
+      runtimeKind: "t3code" as const,
+      lastSeenAt: "2026-12-01T08:00:00.000Z",
+      modelSuggestions: [],
+      commands: [],
+      startModel: "model-a",
+      startThinkingLevel: null,
+    }
+    await db.workspaceMetadata.put({
+      id: "ws_1",
+      workspaceId: "ws_1",
+      emojis: [],
+      emojiWeights: {},
+      commands: [],
+      sessionStarters: [stored],
+      _cachedAt: 1,
+    })
+    const queryClient = new QueryClient()
+    const { socket, emitAsync } = createTestSocket()
+    const cleanup = registerWorkspaceSocketHandlers(socket, "ws_1", queryClient, handlerRefs)
+
+    await emitAsync("bot_runtime:session_starter", {
+      workspaceId: "ws_1",
+      botId: "bot_desk",
+      starter: { ...stored, lastSeenAt: "2026-12-01T08:00:10.000Z", startModel: "model-b", startThinkingLevel: "high" },
+    })
+
+    const starter = (await db.workspaceMetadata.get("ws_1"))?.sessionStarters?.[0]
+    expect({ startModel: starter?.startModel, startThinkingLevel: starter?.startThinkingLevel }).toEqual({
+      startModel: "model-b",
+      startThinkingLevel: "high",
     })
     await db.workspaceMetadata.clear()
     cleanup()

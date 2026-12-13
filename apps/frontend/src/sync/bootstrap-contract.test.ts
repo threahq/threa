@@ -454,7 +454,17 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
   ],
   archivedStreams: [RETIRED],
   activeCalls: [{ callId: "call_1", streamId: DM.id, rootStreamId: DM.id, mode: "audio_only", participantCount: 2 }],
-  sessionStarters: [{ botId: "bot_desk", runtimeKind: "t3code", lastSeenAt: T0, modelSuggestions: [] }],
+  sessionStarters: [
+    {
+      botId: "bot_desk",
+      runtimeKind: "t3code",
+      lastSeenAt: T0,
+      modelSuggestions: [],
+      commands: [],
+      startModel: "model-a",
+      startThinkingLevel: "high",
+    },
+  ],
 }
 
 const ROADMAP_MEMBERSHIP: StreamMember = {
@@ -483,6 +493,8 @@ const STREAM_FIXTURE: Required<StreamBootstrap> = {
       acceptingInvocations: true,
       statusText: null,
       lastSeenAt: T0,
+      currentModel: "model-a",
+      currentThinkingLevel: "high",
     },
   },
   commands: [{ name: "stop", description: "Stop the runtime", kind: "bot-runtime", scope: "stream" }],

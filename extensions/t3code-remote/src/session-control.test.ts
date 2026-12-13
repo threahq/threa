@@ -159,6 +159,33 @@ describe("T3 session control", () => {
     expect({ configured: t3.callsOf("t3_thread_configure"), saved }).toEqual({ configured: [], saved: [] })
   })
 
+  test("a fresh session's first delivery /model launches its first thread on that model", async () => {
+    const { t3, runner, control } = setup()
+
+    const result = await control.runCommand("model", "opus", CONTEXT)
+    t3.script("run_1", [{ status: "completed" }])
+    await runner.deliverTurn(turn())
+
+    expect({ result, launched: t3.callsOf("t3_thread_launch").map((call) => call.modelSelection) }).toEqual({
+      result: { ok: true, summary: "Set the model to claudeAgent::claude-opus-5-5" },
+      launched: [{ instanceId: "claudeAgent", model: "claude-opus-5-5" }],
+    })
+  })
+
+  test("a fresh session's first delivery /thinking launches its first thread at that level", async () => {
+    const codex = { instanceId: "codex", model: "gpt-5.5" }
+    const { t3, runner, control } = setup({ threads: {}, model: codex })
+
+    const result = await control.runCommand("thinking", "high", CONTEXT)
+    t3.script("run_1", [{ status: "completed" }])
+    await runner.deliverTurn(turn())
+
+    expect({ result, launched: t3.callsOf("t3_thread_launch").map((call) => call.modelSelection) }).toEqual({
+      result: { ok: true, summary: "Set thinking to high" },
+      launched: [{ ...codex, options: [{ id: "reasoningEffort", value: "high" }] }],
+    })
+  })
+
   test("/thinking sets the level on the scratchpad's thread and the next launch", async () => {
     const codex = { instanceId: "codex", model: "gpt-5.5" }
     const { t3, saved, control } = setup({ threads: { stream_root: "thread_a" }, model: codex })
@@ -285,6 +312,24 @@ describe("T3 session control", () => {
       model: expected,
       levels: ["low", "medium", "high", "max"],
     })
+  })
+
+  test("what the session runs now is a model suggestion value and an offered thinking level", async () => {
+    const { control } = setup()
+    const before = { model: control.currentModel, level: control.currentThinkingLevel }
+
+    await control.runCommand("model", "gpt-5.5", CONTEXT)
+    const afterModel = { model: control.currentModel, level: control.currentThinkingLevel }
+    await control.runCommand("thinking", "HIGH", CONTEXT)
+    const afterThinking = { model: control.currentModel, level: control.currentThinkingLevel }
+
+    expect({ before, afterModel, afterThinking }).toEqual({
+      before: { model: undefined, level: undefined },
+      afterModel: { model: "codex::gpt-5.5", level: undefined },
+      afterThinking: { model: "codex::gpt-5.5", level: "high" },
+    })
+    expect(control.modelSuggestions?.map((suggestion) => suggestion.value)).toContain(afterThinking.model)
+    expect(control.thinkingLevels).toContain(afterThinking.level)
   })
 
   test("/compact queues T3's own compaction on the scratchpad's thread", async () => {

@@ -209,8 +209,20 @@ describe("starters", () => {
     await createHarnessStarter({ runtime: "pi", runtimeKind: "pi-local", target: TARGET }, "agents", deps).start()
 
     expect(presence.map((body) => body.capabilities)).toEqual([
-      { supervisorHeld: true, sessionStarter: true, modelSuggestions: [{ value: "opus", label: "Opus" }] },
-      { supervisorHeld: true, sessionStarter: true, modelSuggestions: piModels },
+      {
+        supervisorHeld: true,
+        sessionStarter: true,
+        modelSuggestions: [{ value: "opus", label: "Opus" }],
+        sessionControlCommands: ["model", "thinking"],
+        thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        supervisorHeld: true,
+        sessionStarter: true,
+        modelSuggestions: piModels,
+        sessionControlCommands: ["model", "thinking"],
+        thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"],
+      },
     ])
   })
 

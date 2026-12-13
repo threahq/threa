@@ -147,6 +147,8 @@ describe("BotProfileModal", () => {
           acceptingInvocations: true,
           statusText: null,
           lastSeenAt: "2026-09-17T06:00:00.000Z",
+          currentModel: null,
+          currentThinkingLevel: null,
         },
       })
     )

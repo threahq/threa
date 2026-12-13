@@ -342,6 +342,7 @@ describe("createT3Waker starting sessions", () => {
             { value: "provider::model-a", label: "Model A", description: "Provider" },
             { value: "provider::model-a-long", label: "model-a-long", description: "Provider" },
           ],
+          sessionControlCommands: ["model"],
           supervisorHeld: true,
           sessionStarter: true,
         },
@@ -349,6 +350,42 @@ describe("createT3Waker starting sessions", () => {
       ],
       logs: ["reading the T3 Code models failed: connect ECONNREFUSED; advertising none"],
     })
+  })
+
+  test("should advertise what a new session starts on, /thinking with its model's levels, and only /model for one without levels", async () => {
+    const { build, install, presence } = setup({ providers: async () => PROVIDERS })
+    const { starter, refreshModels } = build()
+    mkdirSync(dirname(install.lastModelPath), { recursive: true })
+    await refreshModels()
+
+    writeFileSync(
+      install.lastModelPath,
+      JSON.stringify({
+        model: { instanceId: "provider", model: "model-a", options: [{ id: "reasoningEffort", value: "high" }] },
+      })
+    )
+    await starter.start()
+    writeFileSync(install.lastModelPath, JSON.stringify({ model: { instanceId: "provider", model: "model-a-long" } }))
+    await starter.start()
+
+    const base = {
+      supervisorHeld: true,
+      sessionStarter: true,
+      modelSuggestions: [
+        { value: "provider::model-a", label: "Model A", description: "Provider" },
+        { value: "provider::model-a-long", label: "model-a-long", description: "Provider" },
+      ],
+    }
+    expect(presence.map((body) => body.capabilities)).toEqual([
+      {
+        ...base,
+        sessionControlCommands: ["model", "thinking"],
+        thinkingLevels: ["low", "high"],
+        startModel: "provider::model-a",
+        startThinkingLevel: "high",
+      },
+      { ...base, sessionControlCommands: ["model"], startModel: "provider::model-a-long" },
+    ])
   })
 
   test("should record a picked model resolved as /model does, at the last-used thinking level, before starting the unit", async () => {

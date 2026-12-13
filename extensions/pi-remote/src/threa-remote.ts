@@ -349,6 +349,7 @@ let sessionLifecycleGeneration = 0
 let sessionTearingDown = false
 let archive: ArchiveGraceController | undefined
 let rearmPoll: ((delayMs: number) => void) | undefined
+let readThinkingLevel: (() => string) | undefined
 let archiveGraceMs: number | undefined
 let archiveKillWindow: typeof killOwnWindow = killOwnWindow
 let transport: BotRuntimeTransport | undefined
@@ -867,6 +868,7 @@ function buildRuntimeCapabilities(
   spawnRuntimes: () => SpawnRuntimeOption[] = defaultSpawnRuntimes
 ): Record<string, unknown> {
   const runtimes = installedSpawnRuntimes(spawnRuntimes())
+  const thinkingLevel = readThinkingLevel ? normalizeThinkingLevel(readThinkingLevel()) : null
   return {
     supportsActiveScratchpad: true,
     supportsPersistentSessions: true,
@@ -891,6 +893,7 @@ function buildRuntimeCapabilities(
     spawnDefaultRuntime: SPAWN_DEFAULT_RUNTIME,
     preferredModels: [...(config?.preferredModels ?? [])],
     ...(ctx?.model && { currentModel: `${ctx.model.provider}/${ctx.model.id}` }),
+    ...(thinkingLevel && { currentThinkingLevel: thinkingLevel }),
     ...(ctx && { modelSuggestions: buildModelSuggestions(ctx) }),
   }
 }
@@ -4800,6 +4803,7 @@ async function resetRuntimeForTesting(): Promise<void> {
   activeControlInvocation = undefined
   claimIfIdleRerunRequested = false
   config = undefined
+  readThinkingLevel = undefined
   pollInFlightRunId = undefined
   pending = undefined
   steeredInvocations = []
@@ -4950,6 +4954,9 @@ export const __testing = {
   setTransportForTesting: (value: unknown) => {
     transport = value as BotRuntimeTransport | undefined
   },
+  setThinkingLevelReaderForTesting: (reader: (() => string) | undefined) => {
+    readThinkingLevel = reader
+  },
   defaultStorageDirectoryForTesting: (entrypoint?: string) =>
     isTestEntrypoint(entrypoint)
       ? join(tmpdir(), `threa-pi-remote-tests-${process.pid}`)
@@ -5044,6 +5051,7 @@ const REACT_TOOL_PARAMETERS = {
 } as never
 
 export default function (pi: ExtensionAPI): void {
+  readThinkingLevel = () => pi.getThinkingLevel()
   pi.registerTool({
     name: "threa_react",
     label: "Threa react",

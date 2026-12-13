@@ -21,6 +21,7 @@ import {
   type CachedStreamBootstrap,
 } from "./stream-sync"
 import { processOperationQueue } from "./operation-queue"
+import type { DraftPromotionServices } from "./draft-promotion"
 import { applyDraftsBootstrap, type DraftsServiceLike } from "./draft-sync"
 import { waitForInitialReveal } from "./reveal-gate"
 import { SyncLogCursor } from "./sync-log-cursor"
@@ -89,6 +90,7 @@ interface SyncEngineDeps {
       streamId: string,
       params?: { after?: string; signal?: AbortSignal }
     ) => Promise<import("@threahq/types").StreamBootstrap>
+    create: DraftPromotionServices["streamService"]["create"]
   }
   messageService?: {
     update: (workspaceId: string, messageId: string, data: any) => Promise<any>
@@ -589,13 +591,16 @@ export class SyncEngine {
       clearTimeout(this.operationQueueRetryTimer)
       this.operationQueueRetryTimer = null
     }
+    const { streamService, queryClient } = this.deps
+    const create = streamService.create.bind(streamService)
     void processOperationQueue(
       this.deps.messageService,
       this.deps.reactionService ?? { add: async () => {}, remove: async () => {} },
       this.deps.scheduledService,
       this.deps.draftsService,
       () => this.socket !== null && !this.isDestroyed,
-      () => this.kickOperationQueue()
+      () => this.kickOperationQueue(),
+      { streamService: { create }, syncEngine: this, queryClient }
     ).then((retryAt) => {
       if (retryAt === null || this.isDestroyed || !this.socket) return
       if (this.operationQueueRetryTimer) clearTimeout(this.operationQueueRetryTimer)
