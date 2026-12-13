@@ -88,7 +88,6 @@ export function createWorkspaceIntegrationHandlers({
         state: query.state,
         installationId: query.installation_id,
         workosUserId,
-        viewerPermissions: req.authUser?.permissions ?? null,
       })
 
       res.redirect(buildProviderCallbackRedirectUrl(req, workspaceId, allowedFrontendOrigins))
@@ -123,7 +122,6 @@ export function createWorkspaceIntegrationHandlers({
         state: query.state,
         code: query.code,
         workosUserId,
-        viewerPermissions: req.authUser?.permissions ?? null,
       })
 
       res.redirect(buildProviderCallbackRedirectUrl(req, workspaceId, allowedFrontendOrigins))

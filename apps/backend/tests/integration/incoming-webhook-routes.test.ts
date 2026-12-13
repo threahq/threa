@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
-import { StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities, permissionsForRole } from "@threahq/types"
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository, type User } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
@@ -40,7 +40,7 @@ describe("bot webhook management routes", () => {
       params: { botId: bot, ...options.params },
       body: options.body ?? {},
       user,
-      authUser: { permissions: null },
+      sessionPermissions: new Set(permissionsForRole(user.role)),
     } as unknown as Request
 
     let status = 200

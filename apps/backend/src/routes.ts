@@ -2434,6 +2434,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     sandboxSessionTokenService,
     workspaceAuthzService,
     pool,
+    browserSession: [auth, workspaceUser],
   })
   const getAccessibleStreamIds = createAccessibleStreamIdsResolver({ pool, botChannelService })
   const publicApi = createPublicApiHandlers({
@@ -2482,6 +2483,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     rateLimits.publicApiBotKey,
     audit.boundary,
     publicAuth,
+    rateLimits.publicApiSession,
   ] as const
 
   const publicHandlers: Record<OperationId, RequestHandler | RequestHandler[]> = {

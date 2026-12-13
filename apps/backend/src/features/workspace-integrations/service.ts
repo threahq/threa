@@ -8,9 +8,9 @@ import { withTransaction } from "../../db"
 import type { Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
+import { resolveSessionPermissions } from "../workspace-authz"
 import { getGithubErrorStatus } from "./github-errors"
 import {
-  sessionPermissions,
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
@@ -615,7 +615,6 @@ export class WorkspaceIntegrationService {
     state: string
     installationId: string
     workosUserId: string
-    viewerPermissions: string[] | null
   }): Promise<{ workspaceId: string }> {
     this.requireGitHubEnabled()
 
@@ -637,7 +636,7 @@ export class WorkspaceIntegrationService {
    */
   private async authorizeInstallCallback(
     claims: InstallStateClaims,
-    params: { workosUserId: string; viewerPermissions: string[] | null },
+    params: { workosUserId: string },
     providerLabel: string
   ): Promise<string> {
     const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, claims.workspaceId, params.workosUserId)
@@ -653,11 +652,11 @@ export class WorkspaceIntegrationService {
         code: "INSTALL_STATE_USER_MISMATCH",
       })
     }
-    if (
-      !sessionPermissions(params.viewerPermissions, access.user.role).includes(
-        WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN
-      )
-    ) {
+    const permissions = await resolveSessionPermissions(this.deps.pool, claims.workspaceId, {
+      workosUserId: params.workosUserId,
+      role: access.user.role,
+    })
+    if (!permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
       throw new HttpError(`Only admins can connect ${providerLabel}`, { status: 403, code: "FORBIDDEN" })
     }
     return access.user.id
@@ -1088,7 +1087,6 @@ export class WorkspaceIntegrationService {
     state: string
     code: string
     workosUserId: string
-    viewerPermissions: string[] | null
   }): Promise<{ workspaceId: string }> {
     this.requireLinearEnabled()
 

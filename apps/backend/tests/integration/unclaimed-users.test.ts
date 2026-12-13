@@ -77,7 +77,9 @@ describe("unclaimed users", () => {
       } as never,
       botApiKeyService: { validateKey: async () => null } as never,
       sandboxSessionTokenService: { validate: async () => null } as never,
-      workspaceAuthzService: { resolveActivePermissions: async () => ["messages:read"] } as never,
+      workspaceAuthzService: {
+        resolveMembershipPermissions: async () => ({ status: "active", permissions: ["messages:read"] }),
+      } as never,
       pool,
     })
     const req = {

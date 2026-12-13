@@ -92,7 +92,7 @@ describe("workspace integrations: user-bound install state and public API", () =
   })
 
   const callback = (state: string, workosUserId: string) =>
-    service.handleLinearCallback({ state, code: "code_x", workosUserId, viewerPermissions: null })
+    service.handleLinearCallback({ state, code: "code_x", workosUserId })
 
   test("callback should refuse a state minted for another user", async () => {
     const state = createLinearInstallState(SECRET, { workspaceId: ws, userId: otherAdmin.id })

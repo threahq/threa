@@ -2,11 +2,14 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import { createWorkspaceUserMiddleware } from "./workspace"
 import { UserRepository } from "../features/workspaces"
+import { WorkspaceUserPermissionsRepository } from "../features/workspace-authz"
 
 const mockFindAccess = spyOn(UserRepository, "findWorkspaceUserAccess")
+const mockMirror = spyOn(WorkspaceUserPermissionsRepository, "getByWorkspaceAndUser").mockResolvedValue(null)
 
 afterEach(() => {
   mockFindAccess.mockReset()
+  mockMirror.mockClear()
 })
 
 const POOL = {} as never
@@ -96,7 +99,7 @@ describe("createWorkspaceUserMiddleware", () => {
   })
 
   test("attaches the existing user and calls next", async () => {
-    const user = { id: "usr_1", workspaceId: "ws_1" }
+    const user = { id: "usr_1", workspaceId: "ws_1", workosUserId: "workos_user_1", role: "member" }
     mockFindAccess.mockResolvedValueOnce({ workspaceExists: true, user: user as never })
     const mw = createWorkspaceUserMiddleware({
       pool: POOL,
@@ -139,7 +142,7 @@ describe("createWorkspaceUserMiddleware", () => {
   })
 
   test("self-heals and calls next when the control plane confirms membership", async () => {
-    const healed = { id: "usr_healed", workspaceId: "ws_1" }
+    const healed = { id: "usr_healed", workspaceId: "ws_1", workosUserId: "workos_user_1", role: "member" }
     mockFindAccess.mockResolvedValueOnce({ workspaceExists: true, user: null })
     const mw = createWorkspaceUserMiddleware({
       pool: POOL,

@@ -59,11 +59,14 @@ describe("createPublicApiAuthMiddleware", () => {
     } = {}
   ) {
     const { ownerPermissions, workspaceAuthzService, ...rest } = overrides
+    const permissions = ownerPermissions === undefined ? ["messages:read", "members:write", "workspace:admin"] : null
     const defaultAuthz =
       workspaceAuthzService ??
       ({
-        resolveActivePermissions: async () =>
-          ownerPermissions === undefined ? ["messages:read", "members:write", "workspace:admin"] : ownerPermissions,
+        resolveMembershipPermissions: async () =>
+          ownerPermissions === null
+            ? { status: "missing" }
+            : { status: "active", permissions: ownerPermissions ?? permissions },
       } as any)
     return createPublicApiAuthMiddleware({
       userApiKeyService: { validateKey: async () => null } as any,
@@ -71,6 +74,7 @@ describe("createPublicApiAuthMiddleware", () => {
       sandboxSessionTokenService: { validate: async () => null } as any,
       workspaceAuthzService: defaultAuthz,
       pool: createPoolStub(),
+      browserSession: [],
       ...rest,
     })
   }
@@ -250,10 +254,14 @@ describe("sandbox tokens", () => {
       sandboxSessionTokenService: {
         validate: async (token: string) => (token === "threa_sk_live" ? session : null),
       } as any,
-      workspaceAuthzService: { resolveActivePermissions: async () => permissions } as any,
+      workspaceAuthzService: {
+        resolveMembershipPermissions: async () =>
+          permissions === null ? { status: "inactive" } : { status: "active", permissions },
+      } as any,
       pool: {
         query: async () => ({ rows: userRows, rowCount: userRows.length }),
       } as any,
+      browserSession: [],
     })
   }
 

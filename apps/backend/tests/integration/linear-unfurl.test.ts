@@ -144,7 +144,6 @@ describe("Linear URL unfurl — integration", () => {
         state,
         code: "auth_code_e2e",
         workosUserId: adminUserWorkosId,
-        viewerPermissions: null,
       })
 
       const integration = await service.getLinearIntegration(wsId)

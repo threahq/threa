@@ -144,7 +144,7 @@ import { resolvePublicMessageSlots } from "./message-slots"
 import { serializeTraceStep, synthesizeReplyOnlyBotTrace } from "./trace-steps"
 import { createBotRuntimeWriteOps } from "./runtime-write-ops"
 import { listMyBotsSchema } from "./schemas"
-import { apiKeyPrincipal } from "./principal"
+import { actingUser, apiKeyPrincipal } from "./principal"
 import type {
   WireStream,
   WireMessage,
@@ -330,8 +330,8 @@ export async function createMessageAsKey(
   const workspaceId = req.workspaceId!
   const { streamId, body, ...rest } = params
 
-  if (req.userApiKey) {
-    const user = req.user!
+  const user = actingUser(req)
+  if (user) {
     const { message, conversationId } = await eventService.createMessageForPrincipalReturningConversation(
       { kind: "user", userId: user.id },
       {
@@ -341,7 +341,7 @@ export async function createMessageAsKey(
         authorType: AuthorTypes.USER,
         ...body,
         ...rest,
-        sentVia: sentViaApiKey(req.userApiKey.id),
+        sentVia: req.userApiKey ? sentViaApiKey(req.userApiKey.id) : undefined,
       }
     )
     return { message, data: serializeMessage(message, { authorDisplayName: user.name }), conversationId }
@@ -463,7 +463,8 @@ function serializeLabelAssignment(assignment: LabelAssignment): WireLabelAssignm
 }
 
 async function resolveLabelActor(req: Request, pool: Pool): Promise<LabelActor> {
-  if (req.userApiKey) return { type: LabelActorTypes.USER, id: req.user!.id }
+  const user = actingUser(req)
+  if (user) return { type: LabelActorTypes.USER, id: user.id }
   if (req.botApiKey) {
     const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
     if (!bot || bot.archivedAt) throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
@@ -786,8 +787,9 @@ export function createAccessibleStreamIdsResolver({
     if (req.sandboxSession) {
       return sandboxReadableStreamIds(pool, req.sandboxSession)
     }
-    if (req.userApiKey) {
-      return resolveUserAccessibleStreamIds(pool, req.workspaceId!, req.user!.id, {
+    const user = actingUser(req)
+    if (user) {
+      return resolveUserAccessibleStreamIds(pool, req.workspaceId!, user.id, {
         archiveStatus: ["active", "archived"],
       })
     }
@@ -833,8 +835,9 @@ export function createPublicApiHandlers({
   }
 
   function memoAudienceForRequest(req: Request, accessibleStreamIds: string[]): MemoAudience {
-    return req.userApiKey
-      ? { kind: "users", userIds: [req.user!.id] }
+    const user = actingUser(req)
+    return user
+      ? { kind: "users", userIds: [user.id] }
       : { kind: "streams", streamIds: accessibleStreamIds, browses: !req.sandboxSession }
   }
 
@@ -862,8 +865,9 @@ export function createPublicApiHandlers({
       }
       return
     }
-    if (req.userApiKey) {
-      const stream = await streamService.tryAccess(streamId, req.workspaceId!, req.user!.id)
+    const user = actingUser(req)
+    if (user) {
+      const stream = await streamService.tryAccess(streamId, req.workspaceId!, user.id)
       if (!stream) {
         throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
       }
@@ -1145,8 +1149,9 @@ export function createPublicApiHandlers({
 
   async function resolveMessageMutation(messageId: string, req: Request) {
     const message = await eventService.getMessageById(req.workspaceId!, messageId)
-    if (req.userApiKey) {
-      return { message, actorId: req.user!.id, actorType: AuthorTypes.USER as AuthorType, displayName: req.user!.name }
+    const user = actingUser(req)
+    if (user) {
+      return { message, actorId: user.id, actorType: AuthorTypes.USER as AuthorType, displayName: user.name }
     }
     if (req.botApiKey) {
       const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
@@ -1189,7 +1194,8 @@ export function createPublicApiHandlers({
   }
 
   function largeUploader(req: Request): string {
-    if (req.userApiKey) return req.user!.id
+    const user = actingUser(req)
+    if (user) return user.id
     if (req.botApiKey) return req.botApiKey.botId
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
@@ -1302,7 +1308,7 @@ export function createPublicApiHandlers({
 
     async uploadAttachment(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const uploadedBy = req.sandboxSession?.personaId ?? (req.userApiKey ? req.user!.id : req.botApiKey?.botId)
+      const uploadedBy = req.sandboxSession?.personaId ?? actingUser(req)?.id ?? req.botApiKey?.botId
       if (!uploadedBy) throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
 
       const file = req.file
@@ -2885,7 +2891,7 @@ export function createPublicApiHandlers({
         workspaceId,
         permissions: {
           accessibleStreamIds,
-          userId: req.userApiKey ? req.user!.id : undefined,
+          userId: actingUser(req)?.id,
           audiences: [memoAudienceForRequest(req, accessibleStreamIds)],
         },
         query: normalized.query,
@@ -2914,7 +2920,7 @@ export function createPublicApiHandlers({
       const workspaceId = req.workspaceId!
       const { query } = validateRequest(recallMemosSchema, req.body)
       const accessibleStreamIds = await getAccessibleStreamIds(req)
-      const userId = req.userApiKey ? req.user!.id : undefined
+      const userId = actingUser(req)?.id
 
       const recalled = await preparedRecall.recall({
         workspaceId,
@@ -2941,7 +2947,7 @@ export function createPublicApiHandlers({
 
       const memo = await memoExplorerService.getById(workspaceId, memoId, {
         accessibleStreamIds,
-        userId: req.userApiKey ? req.user!.id : undefined,
+        userId: actingUser(req)?.id,
         audiences: [memoAudienceForRequest(req, accessibleStreamIds)],
       })
       if (!memo) {
@@ -3102,8 +3108,9 @@ export function createPublicApiHandlers({
 
       let actorId: string
       let actorType: AuthorType
-      if (req.userApiKey) {
-        actorId = req.user!.id
+      const user = actingUser(req)
+      if (user) {
+        actorId = user.id
         actorType = AuthorTypes.USER
       } else if (req.botApiKey) {
         const bot = await BotRepository.findById(pool, workspaceId, req.botApiKey.botId)
@@ -3273,8 +3280,9 @@ export function createPublicApiHandlers({
       const cursor = decoded ? { lastActivityAt: decoded.sortKey.toISOString(), id: decoded.id } : undefined
 
       let rows: Conversation[]
-      if (req.userApiKey) {
-        rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, workspaceId, req.user!.id, {
+      const user = actingUser(req)
+      if (user) {
+        rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, workspaceId, user.id, {
           status,
           scopeStreamIds: scopeRootIds,
           limit: limit + 1,
@@ -3596,7 +3604,8 @@ export function createPublicApiHandlers({
     },
 
     async listMyMostUsedEmojis(req: Request, res: Response) {
-      if (!req.userApiKey || !req.user) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("Most-used emoji are a person's own; a bot key has none", {
           status: 403,
           code: "USER_KEY_REQUIRED",
@@ -3605,7 +3614,7 @@ export function createPublicApiHandlers({
       const { type, query, limit } = validateRequest(listMyMostUsedEmojisSchema, req.query)
 
       const [weights, entries] = await Promise.all([
-        EmojiUsageRepository.getWeights(pool, req.workspaceId!, req.user.id),
+        EmojiUsageRepository.getWeights(pool, req.workspaceId!, user.id),
         findEmoji(req.workspaceId!, type, query),
       ])
       const weightOf = (entry: EmojiEntry) => entry.aliases.reduce((sum, alias) => sum + (weights[alias] ?? 0), 0)
@@ -3626,8 +3635,8 @@ export function createPublicApiHandlers({
         supported: [...API_VERSIONS],
       }
 
-      if (req.userApiKey) {
-        const user = req.user!
+      const user = actingUser(req)
+      if (user) {
         res.json({
           data: {
             kind: "user",
@@ -3665,12 +3674,13 @@ export function createPublicApiHandlers({
       if (req.botApiKey) {
         throw new HttpError("Bot keys cannot list personal bots", { status: 403, code: "FORBIDDEN" })
       }
-      if (!req.userApiKey) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
       }
 
       const workspaceId = req.workspaceId!
-      const userId = req.user!.id
+      const userId = user.id
 
       const query = validateRequest(listMyBotsSchema, req.query)
       const traits = query.traits ? [query.traits] : []
@@ -3683,10 +3693,11 @@ export function createPublicApiHandlers({
       if (req.botApiKey) {
         throw new HttpError("Bot keys have no user encryption key", { status: 403, code: "FORBIDDEN" })
       }
-      if (!req.userApiKey) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
       }
-      const key = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, req.user!.id)
+      const key = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, user.id)
       if (!key) {
         throw new HttpError("E2E key not set up", { status: 404, code: "E2E_KEY_NOT_FOUND" })
       }

@@ -3,7 +3,6 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_ROLE_DEFINITIONS,
   WORKSPACE_ROLE_SLUGS,
-  parseJwtPermissions,
   rolesGrant,
 } from "./workspace-permissions"
 
@@ -96,20 +95,5 @@ describe("rolesGrant", () => {
     expect(rolesGrant(["unknown:role", WORKSPACE_ROLE_SLUGS.ADMIN], WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)).toBe(
       true
     )
-  })
-})
-
-describe("parseJwtPermissions", () => {
-  test("drops unknown slugs without throwing (forward-compat with WorkOS rollout drift)", () => {
-    const input = [
-      WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
-      "future:permission",
-      WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
-      "",
-    ]
-    expect(parseJwtPermissions(input)).toEqual([
-      WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
-      WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
-    ])
   })
 })

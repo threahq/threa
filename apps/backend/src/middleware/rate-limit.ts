@@ -4,6 +4,7 @@ import { createRateLimit, getClientIp, type RateLimitRejection } from "@threahq/
 import { BOT_KEY_PREFIX } from "@threahq/types"
 import { isInboundWebhookUrl, isSlackWebhookUrl } from "../features/incoming-webhooks"
 import { isRoutablePushReceiptPath } from "../features/push"
+import { isWebClientSessionRequest } from "./public-api-auth"
 
 export interface RateLimiterSet {
   globalBaseline: RequestHandler
@@ -22,6 +23,7 @@ export interface RateLimiterSet {
   publicApiWorkspace: RequestHandler
   publicApiKey: RequestHandler
   publicApiBotKey: RequestHandler
+  publicApiSession: RequestHandler
   incomingWebhookIp: RequestHandler
   incomingWebhookHook: RequestHandler
 }
@@ -160,6 +162,7 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       windowMs: 60_000,
       max: 600,
       key: (req) => req.params.workspaceId || getClientIp(req, "unknown"),
+      skip: isWebClientSessionRequest,
     }),
 
     publicApiKey: createRateLimit({
@@ -167,7 +170,16 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       windowMs: 60_000,
       max: 60,
       key: publicApiKeyScopeKey,
-      skip: isBotKey,
+      skip: (req) => isBotKey(req) || isWebClientSessionRequest(req),
+    }),
+
+    // Runs after public API auth: a web-client session is only known by its user once the cookie is resolved.
+    publicApiSession: createRateLimit({
+      name: "public-api-session",
+      windowMs: 60_000,
+      max: 60,
+      key: (req) => `session:${req.user!.id}`,
+      skip: (req) => !req.sessionPermissions,
     }),
 
     publicApiBotKey: createRateLimit({

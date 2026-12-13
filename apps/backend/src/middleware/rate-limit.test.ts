@@ -97,6 +97,19 @@ describe("createRateLimiters public API key limiters", () => {
   })
 })
 
+describe("createRateLimiters public API workspace limiter", () => {
+  test("should leave a browser session's v1 calls out of the workspace budget that keys share", () => {
+    const { publicApiWorkspace } = createRateLimiters({ globalMax: 300, authMax: 30 })
+    const params = { workspaceId: "ws_busy" } as Request["params"]
+    const keyReq = createReq({ params, headers: { authorization: "Bearer threa_bk_busy" } as Request["headers"] })
+    const sessionReq = createReq({ params, headers: { "x-threa-client": "web" } as Request["headers"] })
+    for (let i = 0; i < 600; i++) run(publicApiWorkspace, keyReq, createRes())
+
+    expectLimitResult(publicApiWorkspace, keyReq, { nextCalled: false, statusCode: 429, limit: "600" })
+    expectLimitResult(publicApiWorkspace, sessionReq, { nextCalled: true, statusCode: 200, limit: undefined })
+  })
+})
+
 describe("createRateLimiters upload", () => {
   test("should give each bearer token on one IP its own upload budget", () => {
     const { upload } = createRateLimiters({ globalMax: 300, authMax: 30 })

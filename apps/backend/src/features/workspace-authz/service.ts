@@ -6,7 +6,7 @@ import {
   type WorkspaceRoleSlug,
 } from "@threahq/types"
 import { logger, serializeBigInt, type WorkosMembershipStatus } from "@threahq/backend-common"
-import { withTransaction } from "../../db"
+import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
 import { WorkspaceUserPermissionsRepository } from "./repository"
@@ -98,9 +98,42 @@ export class WorkspaceAuthzService {
     }
   }
 
-  async resolveActivePermissions(workspaceId: string, workosUserId: string): Promise<WorkspacePermissionSlug[] | null> {
-    const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(this.pool, workspaceId, workosUserId)
-    if (!mirror || mirror.status !== "active") return null
-    return expandRoleSlugs(mirror.roleSlugs)
+  async resolveMembershipPermissions(workspaceId: string, workosUserId: string): Promise<MembershipPermissions> {
+    return resolveMembershipPermissions(this.pool, workspaceId, workosUserId)
+  }
+}
+
+export type MembershipPermissions =
+  | { status: "active"; permissions: WorkspacePermissionSlug[] }
+  | { status: "inactive" }
+  | { status: "pending" }
+  | { status: "missing" }
+
+export async function resolveMembershipPermissions(
+  db: Querier,
+  workspaceId: string,
+  workosUserId: string
+): Promise<MembershipPermissions> {
+  const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(db, workspaceId, workosUserId)
+  if (!mirror) return { status: "missing" }
+  if (mirror.status === "pending") return { status: "pending" }
+  if (mirror.status !== "active") return { status: "inactive" }
+  return { status: "active", permissions: expandRoleSlugs(mirror.roleSlugs) }
+}
+
+export async function resolveSessionPermissions(
+  db: Querier,
+  workspaceId: string,
+  user: { workosUserId: string; role: WorkspaceRoleSlug }
+): Promise<WorkspacePermissionSlug[]> {
+  const membership = await resolveMembershipPermissions(db, workspaceId, user.workosUserId)
+  switch (membership.status) {
+    case "active":
+      return membership.permissions
+    case "inactive":
+      return []
+    case "pending":
+    case "missing":
+      return permissionsForRole(user.role)
   }
 }

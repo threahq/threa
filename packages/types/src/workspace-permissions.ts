@@ -313,16 +313,3 @@ export function rolesGrant(roleSlugs: readonly string[], permission: WorkspacePe
   }
   return false
 }
-
-const PERMISSION_SLUG_SET = new Set<string>(Object.values(WORKSPACE_PERMISSION_SCOPES))
-
-export function parseJwtPermissions(raw: readonly string[]): WorkspacePermissionSlug[] {
-  return raw.filter((slug): slug is WorkspacePermissionSlug => PERMISSION_SLUG_SET.has(slug))
-}
-
-export function sessionPermissions(
-  claim: readonly string[] | null,
-  role: WorkspaceRoleSlug
-): WorkspacePermissionSlug[] {
-  return claim === null ? permissionsForRole(role) : parseJwtPermissions(claim)
-}

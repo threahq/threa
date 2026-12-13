@@ -1247,6 +1247,13 @@ export const THREA_VERSION_HEADER = "Threa-Version"
 
 export const ACCOUNT_ASSERTION_HEADER = "X-Threa-Account"
 
+/**
+ * Sent with `THREA_WEB_CLIENT` by the web app to call the public API with its session cookie. A custom header forces
+ * a CORS preflight, so only allowed origins can make a cookie-authenticated public API call.
+ */
+export const THREA_CLIENT_HEADER = "X-Threa-Client"
+export const THREA_WEB_CLIENT = "web"
+
 export const ACCOUNT_ASSERTION_SOCKET_FIELD = "assertedAccount"
 
 export const AuthErrorCodes = {

@@ -19,6 +19,7 @@ import {
   reportDelegationStatusSchema,
   requestDelegationAccessSchema,
 } from "./schemas"
+import { actingUser } from "./principal"
 
 interface DelegationPublicApiDeps {
   pool: Pool
@@ -53,12 +54,13 @@ export function createDelegationPublicApiHandlers({
   botAccessRequestService,
 }: DelegationPublicApiDeps) {
   type KeyIdentity =
-    | { kind: "user"; userId: string; userName: string; apiKeyId: string }
+    | { kind: "user"; userId: string; userName: string; apiKeyId: string | null }
     | { kind: "bot"; botId: string }
 
   function resolveKeyIdentity(req: Request): KeyIdentity {
-    if (req.userApiKey && req.user) {
-      return { kind: "user", userId: req.user.id, userName: req.user.name, apiKeyId: req.userApiKey.id }
+    const user = actingUser(req)
+    if (user) {
+      return { kind: "user", userId: user.id, userName: user.name, apiKeyId: req.userApiKey?.id ?? null }
     }
     if (req.botApiKey) {
       return { kind: "bot", botId: req.botApiKey.botId }
@@ -231,7 +233,7 @@ export function createDelegationPublicApiHandlers({
           author = {
             authorId: identity.userId,
             authorType: AuthorTypes.USER,
-            sentVia: sentViaApiKey(identity.apiKeyId),
+            sentVia: identity.apiKeyId ? sentViaApiKey(identity.apiKeyId) : undefined,
           }
         } else {
           const bot = await delegationCompletionService.findLiveBot(workspaceId, identity.botId)

@@ -30,8 +30,8 @@ import {
 import { HttpError } from "../../lib/errors"
 import { serveImmutableWebp } from "./serve-immutable-webp"
 import { setStatusSchema, setNotificationPauseSchema } from "../../lib/schemas"
+import { principalHasPermission } from "../../middleware/workspace-permission"
 import {
-  sessionPermissions,
   WORKSPACE_PERMISSION_SCOPES,
   LabelActorTypes,
   type StreamReadFrontier,
@@ -344,9 +344,9 @@ export function createWorkspaceHandlers({
 
       const commands = commandAvailabilityService.listWorkspaceCommands()
 
-      const viewerPermissions = sessionPermissions(req.authUser!.permissions, req.user!.role)
+      const viewerPermissions = [...req.sessionPermissions!]
 
-      const invitations = viewerPermissions.includes(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
+      const invitations = principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
         ? await invitationService.listInvitations(workspaceId)
         : undefined
 

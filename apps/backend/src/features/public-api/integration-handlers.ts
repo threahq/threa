@@ -4,6 +4,7 @@ import { validateRequest } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { integrationIdParamSchema, integrationProviderParamSchema } from "./schemas"
+import { actingUser } from "./principal"
 
 interface Dependencies {
   workspaceIntegrationService: WorkspaceIntegrationService
@@ -61,14 +62,15 @@ export function createIntegrationPublicApiHandlers({ workspaceIntegrationService
     async createIntegrationInstallUrl(req: Request, res: Response) {
       const { provider } = validateRequest(integrationProviderParamSchema, req.params)
       // The install state binds the user who must finish consent in a browser; a bot has no such user.
-      if (!req.userApiKey) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("Only a user API key can start an integration install", {
           status: 403,
           code: "USER_KEY_REQUIRED",
         })
       }
       const workspaceId = req.workspaceId!
-      const userId = req.user!.id
+      const userId = user.id
       const installUrl =
         provider === WorkspaceIntegrationProviders.GITHUB
           ? service.getGithubConnectUrl(workspaceId, userId)
