@@ -88,6 +88,8 @@ describe("pinned model", () => {
         residencyPinned: false,
         isSingleRegion: () => false,
         canRunModel: () => true,
+        tierOf: () => "standard",
+        entitlements: { premiumModels: false, lockedModels: false },
       })
     ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
 
@@ -100,6 +102,8 @@ describe("pinned model", () => {
         residencyPinned: false,
         isSingleRegion: () => false,
         canRunModel: () => true,
+        tierOf: () => "standard",
+        entitlements: { premiumModels: false, lockedModels: false },
       })
     ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
   })

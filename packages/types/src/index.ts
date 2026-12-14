@@ -1127,16 +1127,13 @@ export {
   MAX_PENDING_FOLLOW_UPS_MIN,
   MAX_PENDING_FOLLOW_UPS_MAX,
   DEFAULT_SUBAGENT_MODELS,
-  SUBAGENT_MODEL_CATALOG,
-  SUBAGENT_MODEL_TIERS,
-  type SubagentModelCatalogEntry,
-  type SubagentModelTier,
   type UpdateWorkspaceSettingsInput,
   type WorkspaceSettingKey,
 } from "./workspace-settings"
 
+export { MODEL_TIERS, MODEL_ACCESS, type ModelTier, type ModelAccess, type ModelCatalogEntry } from "./models"
+
 export {
-  type PersonaModelOption,
   PERSONA_SYSTEM_PROMPT_MAX_CHARS,
   PERSONA_SLOT_MAX_CHARS,
   PERSONA_NAME_MAX_CHARS,

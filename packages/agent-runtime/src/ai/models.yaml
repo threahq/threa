@@ -1,41 +1,86 @@
 models:
+  openrouter:anthropic/claude-fable-5.2:
+    name: Claude Fable 5.2
+    tier: locked
+    inputModalities: [text, image]
+    outputModalities: [text]
+
   openrouter:anthropic/claude-opus-5.5:
     name: Claude Opus 5.5
+    tier: premium
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-opus-5:
     name: Claude Opus 5
+    tier: premium
+    supersededBy: openrouter:anthropic/claude-opus-5.5
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-sonnet-5.5:
     name: Claude Sonnet 5.5
+    recommended: 2
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-sonnet-5:
     name: Claude Sonnet 5
+    supersededBy: openrouter:anthropic/claude-sonnet-5.5
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-sonnet-4.6:
     name: Claude Sonnet 4.6
+    supersededBy: openrouter:anthropic/claude-sonnet-5.5
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-haiku-5.5:
     name: Claude Haiku 5.5
+    recommended: 1
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:anthropic/claude-haiku-4.5:
     name: Claude Haiku 4.5
+    supersededBy: openrouter:anthropic/claude-haiku-5.5
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:google/gemini-4-argon:
+    name: Gemini 4 Argon
+    tier: locked
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:google/gemini-4-carbon:
+    name: Gemini 4 Carbon
+    tier: premium
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:google/gemini-4-neon:
+    name: Gemini 4 Neon
+    recommended: 7
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:google/gemini-4-hydrogen:
+    name: Gemini 4 Hydrogen
+    recommended: 6
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:google/gemini-3.8-flash:
+    name: Gemini 3.8 Flash
+    recommended: 5
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:google/gemini-3.6-flash:
     name: Gemini 3.6 Flash
+    supersededBy: openrouter:google/gemini-3.8-flash
     inputModalities: [text, image]
     outputModalities: [text]
 
@@ -46,31 +91,49 @@ models:
 
   openrouter:google/gemini-3.1-flash-lite:
     name: Gemini 3.1 Flash Lite
-    inputModalities: [text, image]
-    outputModalities: [text]
-
-  openrouter:google/gemini-2.5-flash:
-    name: Gemini 2.5 Flash
+    supersededBy: openrouter:google/gemini-3.5-flash-lite
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:google/gemini-2.5-flash-lite:
     name: Gemini 2.5 Flash Lite
+    supersededBy: openrouter:google/gemini-3.5-flash-lite
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:openai/gpt-6.3-astra:
+    name: GPT-6.3 Astra
+    tier: locked
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:openai/gpt-6.2-sol:
+    name: GPT-6.2 Sol
+    inputModalities: [text, image]
+    outputModalities: [text]
+
+  openrouter:openai/gpt-6.1-terra:
+    name: GPT-6.1 Terra
+    recommended: 4
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:openai/gpt-5.6-sol:
     name: GPT-5.6 Sol
+    tier: premium
+    supersededBy: openrouter:openai/gpt-6.2-sol
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:openai/gpt-5.6-terra:
     name: GPT-5.6 Terra
+    supersededBy: openrouter:openai/gpt-6.1-terra
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:openai/gpt-6-luna:
     name: GPT-6 Luna
+    recommended: 3
     inputModalities: [text, image]
     outputModalities: [text]
 
@@ -81,16 +144,19 @@ models:
 
   openrouter:openai/gpt-5.6-luna:
     name: GPT-5.6 Luna
+    supersededBy: openrouter:openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:openai/gpt-5.4-mini:
     name: GPT-5.4 Mini
+    supersededBy: openrouter:openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
 
   openrouter:openai/gpt-5.4-nano:
     name: GPT-5.4 Nano
+    supersededBy: openrouter:openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
 

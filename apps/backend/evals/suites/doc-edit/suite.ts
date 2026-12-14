@@ -380,6 +380,7 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
     const personaAgent = new PersonaAgent({
       configResolver: ctx.configResolver,
       aiResidency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }),
+      loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: true }),
       decisionsAvailability: new DecisionsAvailability(),
       pool: ctx.pool,
       ai: ctx.ai,

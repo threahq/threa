@@ -11,6 +11,7 @@ import type {
 import { personasApi } from "@/api"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { PersonaEditorForm } from "./persona-editor-form"
+import { createMockModel } from "@/test/fixtures"
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -51,8 +52,8 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
     draft: null,
     attachments: [],
     availableModels: [
-      { id: "openrouter:anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", singleRegion: false },
-      { id: "openrouter:anthropic/claude-opus-4.8", label: "Claude Opus 4.8", singleRegion: false },
+      createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+      createMockModel("openrouter:anthropic/claude-opus-4.8", "Claude Opus 4.8"),
     ],
     ...overrides,
   }
@@ -190,5 +191,53 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 900))
     expect(putDraft).not.toHaveBeenCalled()
+  })
+
+  it("groups the model picker and keeps premium models disabled until an admin allows them", async () => {
+    const user = userEvent.setup()
+    renderForm(
+      config({
+        availableModels: [
+          createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", { recommendedRank: 1 }),
+          createMockModel("openrouter:anthropic/claude-opus-5.5", "Claude Opus 5.5", {
+            tier: "premium",
+            access: "premium_disabled",
+            price: { inputPerMTok: 4, outputPerMTok: 20 },
+          }),
+        ],
+      })
+    )
+
+    await user.click(screen.getByRole("combobox", { name: "Model" }))
+    const premium = await screen.findByRole("group", { name: /Premium/ })
+    expect(premium).toHaveTextContent("An admin can allow these")
+    const opus = within(premium).getByRole("option", { name: "Claude Opus 5.5" })
+    expect(opus).toHaveAttribute("aria-disabled", "true")
+    expect(opus).toHaveAccessibleDescription("$4 · $20")
+    expect(within(screen.getByRole("group", { name: /Recommended/ })).getByRole("option")).toHaveAccessibleName(
+      "Claude Sonnet 4.6"
+    )
+  })
+
+  it("switches an older model to its successor, leaving the save to the editor", async () => {
+    const put = vi.spyOn(personasApi, "putOverride")
+    const user = userEvent.setup()
+    renderForm(
+      config({
+        availableModels: [
+          createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", {
+            supersededBy: "openrouter:anthropic/claude-sonnet-5.5",
+          }),
+          createMockModel("openrouter:anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
+        ],
+      })
+    )
+
+    expect(screen.getByText("Claude Sonnet 5.5 replaces this model.")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Switch" }))
+
+    expect(within(screen.getByRole("combobox", { name: "Model" })).getByText("Claude Sonnet 5.5")).toBeInTheDocument()
+    expect(screen.queryByText(/replaces this model/)).not.toBeInTheDocument()
+    expect(put).not.toHaveBeenCalled()
   })
 })

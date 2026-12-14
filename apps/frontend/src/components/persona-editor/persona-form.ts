@@ -4,18 +4,19 @@ import {
   type BrevityPreset,
   type PersonaConfigPatch,
   type PersonaCustomConfig,
-  type PersonaModelOption,
+  type ModelCatalogEntry,
   type PersonaResolvedConfig,
   type TonePreset,
 } from "@threahq/types"
+import { unlistedModelEntry } from "@/components/model-picker/model-groups"
 
 export function buildModelOptions(
-  available: PersonaModelOption[],
+  available: readonly ModelCatalogEntry[],
   extras: (string | null | undefined)[]
-): PersonaModelOption[] {
+): ModelCatalogEntry[] {
   const options = [...available]
   for (const id of extras) {
-    if (id && !options.some((option) => option.id === id)) options.unshift({ id, label: id, singleRegion: false })
+    if (id && !options.some((option) => option.id === id)) options.unshift(unlistedModelEntry(id))
   }
   return options
 }

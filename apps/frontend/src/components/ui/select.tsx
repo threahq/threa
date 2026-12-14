@@ -102,32 +102,45 @@ const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item> & {
     description?: React.ReactNode
+    trailing?: React.ReactNode
   }
->(({ className, children, description, ...props }, ref) => (
-  <SelectPrimitive.Item
-    ref={ref}
-    className={cn(
-      "menu-option relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-      className
-    )}
-    {...props}
-  >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
-      </SelectPrimitive.ItemIndicator>
-    </span>
-
-    {description ? (
-      <span className="grid gap-0.5">
-        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-        <span className="text-xs text-muted-foreground">{description}</span>
+>(({ className, children, description, trailing, ...props }, ref) => {
+  const id = React.useId()
+  const describedBy = [description && `${id}-description`, trailing && `${id}-trailing`].filter(Boolean).join(" ")
+  return (
+    <SelectPrimitive.Item
+      ref={ref}
+      aria-describedby={describedBy || undefined}
+      className={cn(
+        "menu-option relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        className
+      )}
+      {...props}
+    >
+      <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+        <SelectPrimitive.ItemIndicator>
+          <Check className="h-4 w-4" />
+        </SelectPrimitive.ItemIndicator>
       </span>
-    ) : (
-      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-    )}
-  </SelectPrimitive.Item>
-))
+
+      {description ? (
+        <span className="grid min-w-0 gap-0.5">
+          <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+          <span id={`${id}-description`} className="text-xs text-muted-foreground">
+            {description}
+          </span>
+        </span>
+      ) : (
+        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      )}
+      {trailing && (
+        <span id={`${id}-trailing`} className="ml-auto shrink-0 pl-4">
+          {trailing}
+        </span>
+      )}
+    </SelectPrimitive.Item>
+  )
+})
 SelectItem.displayName = SelectPrimitive.Item.displayName
 
 const SelectSeparator = React.forwardRef<

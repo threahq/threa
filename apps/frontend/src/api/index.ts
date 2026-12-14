@@ -56,6 +56,7 @@ export { draftsApi } from "./drafts"
 export { agentFollowUpsApi } from "./agent-follow-ups"
 export { delegationsApi } from "./delegations"
 export { subagentsApi } from "./subagents"
+export { modelsApi } from "./models"
 export { onboardingApi } from "./onboarding"
 
 export { botAccessApi } from "./bot-access"

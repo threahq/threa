@@ -94,6 +94,29 @@ describe("TraceStep", () => {
     ).toBeInTheDocument()
   })
 
+  it("labels a premium fallback and says premium models are off", () => {
+    render(
+      <MemoryRouter>
+        <TraceStep
+          step={createStep({
+            stepType: "model_escalated",
+            content: JSON.stringify({
+              fromModel: "openrouter:anthropic/claude-opus-5.5",
+              toModel: "openrouter:anthropic/claude-haiku-5.5",
+              cause: "premium_disabled",
+              personaId: "persona_ariadne",
+            }),
+          })}
+          workspaceId="ws_1"
+          streamId="stream_1"
+        />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByText("Fallback Model")).toBeInTheDocument()
+    expect(screen.getByText(/Premium models are turned off in this workspace/)).toBeInTheDocument()
+  })
+
   it("surfaces the attached context-bag pill and referenced messages on the initial context step", async () => {
     const user = userEvent.setup()
 

@@ -15,6 +15,7 @@ export interface CheckboxListItem<T extends string> {
   value: T
   label: ReactNode
   description?: ReactNode
+  trailing?: ReactNode
   disabled?: boolean
   reason?: ReactNode
   describedBy?: string
@@ -67,7 +68,12 @@ export function SettingCheckboxList<T extends string>({
                 disabled={itemDisabled}
                 aria-labelledby={`${id}-label`}
                 aria-describedby={
-                  [item.description && `${id}-description`, item.reason && `${id}-reason`, item.describedBy]
+                  [
+                    item.description && `${id}-description`,
+                    item.trailing && `${id}-trailing`,
+                    item.reason && `${id}-reason`,
+                    item.describedBy,
+                  ]
                     .filter(Boolean)
                     .join(" ") || undefined
                 }
@@ -87,6 +93,14 @@ export function SettingCheckboxList<T extends string>({
                 )}
                 {item.reason && <DisabledReason id={`${id}-reason`}>{item.reason}</DisabledReason>}
               </span>
+              {item.trailing && (
+                <span
+                  id={`${id}-trailing`}
+                  className={cn("ml-auto shrink-0 pt-0.5 leading-snug", itemDisabled && "opacity-60")}
+                >
+                  {item.trailing}
+                </span>
+              )}
             </label>
           </li>
         )

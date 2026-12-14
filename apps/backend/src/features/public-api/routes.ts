@@ -29,6 +29,8 @@ import {
   WORKSPACE_INTEGRATION_STATUSES,
   WORKSPACE_INVITABLE_ROLES,
   INVITATION_STATUSES,
+  MODEL_ACCESS,
+  MODEL_TIERS,
   signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
@@ -383,6 +385,26 @@ const personalBotSchema = z.object({
   type: z.literal("personal"),
   ownerUserId: z.string(),
   readsAsOwner: z.boolean(),
+})
+
+const modelCatalogEntrySchema = z.object({
+  id: z.string().describe("Model id, as personas and `subagentModels` name it"),
+  label: z.string(),
+  lab: z.string().describe("The lab that makes the model, e.g. `anthropic`"),
+  tier: z.enum(MODEL_TIERS),
+  recommendedRank: z.number().int().nullable().describe("1-based position among recommended models, or null"),
+  supersededBy: z.string().nullable().describe("Id of the newer model that replaces this one, or null"),
+  singleRegion: z.boolean().describe("The model runs in one region only"),
+  price: z
+    .object({ inputPerMTok: z.number(), outputPerMTok: z.number() })
+    .nullable()
+    .describe("USD per million tokens, or null when the price is unknown"),
+  access: z
+    .enum(MODEL_ACCESS)
+    .describe(
+      "`available`, `premium_disabled` (a workspace admin has not turned on premium models) or `plan_locked` " +
+        "(the workspace's plan does not include the model)"
+    ),
 })
 
 const apiVersionInfoSchema = z.object({
@@ -1253,6 +1275,7 @@ export type OperationId =
   | "getMe"
   | "listMyBots"
   | "getMyE2eKey"
+  | "listModels"
 
 export interface PublicApiRoute {
   method: "get" | "post" | "put" | "patch" | "delete"
@@ -3138,6 +3161,21 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     parameters: [workspaceIdParam],
     responseSchema: dataEnvelope(myE2eKeySchema),
     canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/models",
+    operationId: "listModels",
+    summary: "List models",
+    description:
+      "The chat models this workspace can see, in registry order, each with its tier, recommendation rank, " +
+      "successor, price and whether the workspace can use it. Models the workspace can never run (its residency " +
+      "rules or this deployment's providers exclude them) are left out; premium and plan-locked models are " +
+      "listed with the `access` that says why they cannot be used yet.",
+    tags: ["Models"],
+    scopes: [],
+    parameters: [workspaceIdParam],
+    responseSchema: dataArrayEnvelope(modelCatalogEntrySchema),
   },
 ]
 

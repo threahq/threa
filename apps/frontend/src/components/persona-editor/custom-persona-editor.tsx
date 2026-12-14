@@ -57,7 +57,7 @@ import {
   useUploadPersonaAvatar,
 } from "@/hooks/use-personas"
 import { AttachExistingDialog } from "./attach-existing-dialog"
-import { ModelSelectItem } from "./model-select-item"
+import { ModelSelectGroups, OlderModelHint } from "@/components/model-picker/model-select-groups"
 import { buildModelOptions, toCustomConfig, CUSTOM_EDITABLE_FIELDS } from "./persona-form"
 import type { SyncState } from "./persona-form"
 import { usePersonaDraftEditor } from "./use-persona-draft-editor"
@@ -575,11 +575,14 @@ export function CustomPersonaEditor({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {modelOptions.map((option) => (
-              <ModelSelectItem key={option.id} option={option} />
-            ))}
+            <ModelSelectGroups models={modelOptions} catalog={config.availableModels} />
           </SelectContent>
         </Select>
+        <OlderModelHint
+          modelId={values.model}
+          catalog={config.availableModels}
+          onSwitch={(successor) => setField("model", successor)}
+        />
       </div>
 
       <div className="space-y-1.5">
@@ -597,11 +600,14 @@ export function CustomPersonaEditor({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ESCALATION_NONE}>None (no escalation)</SelectItem>
-            {escalationOptions.map((option) => (
-              <ModelSelectItem key={option.id} option={option} />
-            ))}
+            <ModelSelectGroups models={escalationOptions} catalog={config.availableModels} />
           </SelectContent>
         </Select>
+        <OlderModelHint
+          modelId={values.escalationModel}
+          catalog={escalationOptions}
+          onSwitch={(successor) => setField("escalationModel", successor)}
+        />
       </div>
 
       <div className="flex flex-wrap gap-6">

@@ -378,6 +378,7 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
     const personaAgent = new PersonaAgent({
       configResolver: ctx.configResolver,
       aiResidency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }),
+      loadModelEntitlements: async () => ({ premiumModels: true, lockedModels: true }),
       decisionsAvailability: new DecisionsAvailability(),
       pool: ctx.pool,
       ai: ctx.ai,

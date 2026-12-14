@@ -177,6 +177,7 @@ export {
   type UsageWithCost,
 } from "./ai/ai"
 export { AISpendDeniedError } from "./ai/errors"
+export { OpenRouterPriceCatalog, modelPrice } from "./ai/openrouter-price-catalog"
 export { DecisionsAvailability } from "./ai/decisions-availability"
 export type { AIResidencyPolicy } from "./ai/residency-policy"
 export { createStaticConfigResolver } from "./ai/component-config"

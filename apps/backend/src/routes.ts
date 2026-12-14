@@ -2390,6 +2390,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     getMe: publicApi.getMe,
     listMyBots: publicApi.listMyBots,
     getMyE2eKey: publicApi.getMyE2eKey,
+    listModels: persona.listModels,
   }
 
   assertHandlerParity(Object.keys(publicHandlers))

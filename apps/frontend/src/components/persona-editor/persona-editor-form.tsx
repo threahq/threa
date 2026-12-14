@@ -13,7 +13,7 @@ import { PersonaAvatar } from "@/components/persona-avatar"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
 import { personaKeys, useUpdatePersonaOverride } from "@/hooks/use-personas"
-import { ModelSelectItem } from "./model-select-item"
+import { ModelSelectGroups, OlderModelHint } from "@/components/model-picker/model-select-groups"
 import { BUILTIN_EDITABLE_FIELDS, buildModelOptions, isFieldOverridden } from "./persona-form"
 import type { SyncState } from "./persona-form"
 import { usePersonaDraftEditor } from "./use-persona-draft-editor"
@@ -152,11 +152,14 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {modelOptions.map((option) => (
-              <ModelSelectItem key={option.id} option={option} />
-            ))}
+            <ModelSelectGroups models={modelOptions} catalog={config.availableModels} />
           </SelectContent>
         </Select>
+        <OlderModelHint
+          modelId={values.model}
+          catalog={config.availableModels}
+          onSwitch={(successor) => setField("model", successor)}
+        />
       </FieldRow>
 
       <FieldRow
@@ -176,11 +179,14 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ESCALATION_NONE}>None (no escalation)</SelectItem>
-            {escalationOptions.map((option) => (
-              <ModelSelectItem key={option.id} option={option} />
-            ))}
+            <ModelSelectGroups models={escalationOptions} catalog={config.availableModels} />
           </SelectContent>
         </Select>
+        <OlderModelHint
+          modelId={values.escalationModel}
+          catalog={escalationOptions}
+          onSwitch={(successor) => setField("escalationModel", successor)}
+        />
       </FieldRow>
 
       <FieldRow

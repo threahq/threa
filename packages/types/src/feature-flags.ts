@@ -28,6 +28,7 @@ const FEATURE_FLAGS = {
   callsP2p: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "off" }),
   searchQueryLog: defineFlag({ values: ["off", "on"], scopes: ["workspace", "user"], default: "off" }),
   streamConnections: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "off" }),
+  lockedModels: defineFlag({ values: ["off", "on"], scopes: ["workspace"], default: "off" }),
 } as const satisfies FeatureFlagRegistry
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS
@@ -57,6 +58,7 @@ export const FEATURE_FLAG_COPY: { [K in FeatureFlagKey]: { label: string; descri
     description: "Keeps your searches and what you opened, to improve search.",
   },
   streamConnections: { label: "Threa Connect", description: "Share channels with other workspaces." },
+  lockedModels: { label: "Locked models", description: "Unlocks the models reserved for higher plans." },
 }
 
 export const FEATURE_FLAG_VALUE_LABELS: Record<FeatureFlagValue, string> = {

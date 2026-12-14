@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { createModelRegistry, type ModelRegistry } from "@threahq/agent-runtime"
 import { DEFAULT_SUBAGENT_MODELS } from "@threahq/types"
-import { loadModelOffer } from "../../src/features/agents"
+import { loadModelOffer, modelEntitlementsLoader } from "../../src/features/agents"
 import { createStartSubagentTool } from "../../src/features/agents/tools"
+import { FeatureFlagService } from "../../src/features/feature-flags"
 import { StreamEventRepository } from "../../src/features/streams"
 import { SubagentService, startSubagent, resolveSubagentModels } from "../../src/features/subagents"
 import { UserPreferencesService } from "../../src/features/user-preferences"
@@ -11,7 +12,8 @@ import { WorkspaceSettingsService } from "../../src/features/workspace-settings"
 import { setupIsolatedTestDatabase } from "./setup"
 import { createParams, createSubagentTestContext, type SubagentTestContext } from "./subagent-support"
 
-const OFF_POLICY_MODEL = "openrouter:anthropic/claude-opus-5"
+const OFF_POLICY_MODEL = "openrouter:google/gemini-3.8-flash"
+const PREMIUM_MODEL = "openrouter:anthropic/claude-opus-5.5"
 const SINGLE_REGION_MODEL = "subq:subq-savant-1.4"
 const EXEC_OPTS = { toolCallId: "call_1" }
 
@@ -42,7 +44,15 @@ let residencyPinned = false
 
 function loadOffer() {
   return loadModelOffer(
-    { modelRegistry, aiResidency: { isPinned: async () => residencyPinned }, canRunModel: () => true },
+    {
+      modelRegistry,
+      aiResidency: { isPinned: async () => residencyPinned },
+      canRunModel: () => true,
+      loadModelEntitlements: modelEntitlementsLoader({
+        workspaceSettingsService,
+        featureFlagService: new FeatureFlagService(pool),
+      }),
+    },
     ctx.workspaceId
   )
 }
@@ -150,6 +160,32 @@ describe("workspace override", () => {
     } finally {
       residencyPinned = false
       await workspaceSettingsService.updateSettings(ctx.workspaceId, { subagentModels: DEFAULT_SUBAGENT_MODELS })
+    }
+  })
+
+  test("a premium model the workspace ticked is delegable only once an admin turns premium models on", async () => {
+    await workspaceSettingsService.updateSettings(ctx.workspaceId, {
+      subagentModels: [DEFAULT_SUBAGENT_MODELS[0], PREMIUM_MODEL],
+    })
+
+    try {
+      const off = await ctx.createChannel({ slug: "allowlist-premium-off" })
+      const refused = await (await toolForStream(off.id)).config.execute({ ...input, model: PREMIUM_MODEL }, EXEC_OPTS)
+
+      await workspaceSettingsService.updateSettings(ctx.workspaceId, { premiumModels: true })
+      const on = await ctx.createChannel({ slug: "allowlist-premium-on" })
+      const delegated = await (await toolForStream(on.id)).config.execute({ ...input, model: PREMIUM_MODEL }, EXEC_OPTS)
+
+      expect({ refused: parse(refused.output), delegated: parse(delegated.output) }).toMatchObject({
+        refused: { ok: false, allowedModels: [DEFAULT_SUBAGENT_MODELS[0]] },
+        delegated: { ok: true, model: PREMIUM_MODEL },
+      })
+      expect(await activeRunCount(off.id)).toBe(0)
+    } finally {
+      await workspaceSettingsService.updateSettings(ctx.workspaceId, {
+        subagentModels: DEFAULT_SUBAGENT_MODELS,
+        premiumModels: false,
+      })
     }
   })
 })

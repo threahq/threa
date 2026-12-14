@@ -11,6 +11,7 @@ import * as editorModule from "@/components/editor"
 import * as actorsModule from "@/hooks/use-actors"
 import { personaKeys, usePersonaConfig } from "@/hooks/use-personas"
 import { PersonaEditorForm } from "./persona-editor-form"
+import { createMockModel } from "@/test/fixtures"
 
 const WS = "ws_1"
 const PERSONA = "persona_system_ariadne"
@@ -107,8 +108,8 @@ function config(): PersonaConfigResponse {
     draft: null,
     attachments: [],
     availableModels: [
-      { id: "openrouter:anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", singleRegion: false },
-      { id: "openrouter:anthropic/claude-opus-4.8", label: "Claude Opus 4.8", singleRegion: false },
+      createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+      createMockModel("openrouter:anthropic/claude-opus-4.8", "Claude Opus 4.8"),
     ],
   }
 }
