@@ -129,9 +129,10 @@ export function UnsentMessageEditForm({
         return
       }
       setIsSaving(true)
+      const clearSubmitted = stagedEdit.beginSave()
       try {
         await saveEditedMessage(messageId, directive?.content ?? edited, { enqueue: directive !== null })
-        stagedEdit.clear()
+        clearSubmitted()
         onDone()
       } finally {
         setIsSaving(false)

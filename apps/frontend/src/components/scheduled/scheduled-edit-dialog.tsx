@@ -80,12 +80,15 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     [idbStreams, scheduled?.streamId]
   )
   const streamContext = useMentionStreamContext(workspaceId, destinationStream)
+  const scheduledAt = scheduled ? new Date(scheduled.scheduledFor) : null
   const isUnchanged = () =>
-    serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim()
+    serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim() &&
+    (!scheduledAt || (sendDate === toDateInputValue(scheduledAt) && sendTime === toTimeInputValue(scheduledAt)))
+  const sealed = destinationStream ? destinationStream.e2eEnabled === true : true
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: `scheduled:${scheduled?.id ?? ""}`,
-    sealed: destinationStream ? destinationStream.e2eEnabled === true : true,
+    sealed,
     isUnchanged,
     close: () => handleClose(),
   })
@@ -253,6 +256,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         return
       }
       clearPrivacyBlock()
+      const clearSubmitted = stagedEdit.beginSave()
       try {
         const { contentJson: materialized, attachmentIds } = collectEditorContent()
         const saved = await updateMutation.mutateAsync({
@@ -268,7 +272,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         if (sendNow && saved.status !== "sent") {
           await sendNowMutation.mutateAsync(scheduled.id)
         }
-        stagedEdit.clear()
+        clearSubmitted()
         handleClose()
       } catch (err: unknown) {
         if (isPrivacyConfirmationError(err)) {
@@ -279,7 +283,11 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         const isStaleVersion =
           err && typeof err === "object" && "code" in err && err.code === "SCHEDULED_MESSAGE_STALE_VERSION"
         if (isStaleVersion) {
-          toast.error("This message was edited elsewhere. Your changes are kept, open it again to review them.")
+          toast.error(
+            sealed
+              ? "This message was edited elsewhere."
+              : "This message was edited elsewhere. Your text is kept, open it again to review it."
+          )
           handleClose()
           return
         }
@@ -301,6 +309,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       clearPrivacyBlock,
       blockOnPrivacy,
       stagedEdit,
+      sealed,
     ]
   )
   const save = useStableCallback((options?: ComposerSubmitOptions) => {

@@ -96,10 +96,6 @@ export function MessageEditForm({
     setContentJson(initialContent)
   }
   const restoredNotice = restored ? <RestoredEditNotice onDiscard={discardRestored} /> : null
-  const savedEdit = useStableCallback(() => {
-    stagedEdit.clear()
-    onSave()
-  })
   const [isSaving, setIsSaving] = useState(false)
   const [docEditorOpen, setDocEditorOpen] = useState(false)
   const { sendWarning, audienceByStreamId, awaitSendWarning, sentReferenceKeys } = useReferenceAudience({
@@ -167,6 +163,11 @@ export function MessageEditForm({
     async (json: JSONContent, confirmedPrivacyWarning?: boolean): Promise<void> => {
       clearPrivacyBlock()
       setIsSaving(true)
+      const clearSubmitted = stagedEdit.beginSave()
+      const savedEdit = () => {
+        clearSubmitted()
+        onSave()
+      }
       try {
         await messageService.update(workspaceId, messageId, {
           contentJson: json,
@@ -194,7 +195,7 @@ export function MessageEditForm({
         setIsSaving(false)
       }
     },
-    [workspaceId, messageId, savedEdit, queryClient, messageService, clearPrivacyBlock, blockOnPrivacy]
+    [workspaceId, messageId, stagedEdit, onSave, queryClient, messageService, clearPrivacyBlock, blockOnPrivacy]
   )
 
   const save = useStableCallback((options?: ComposerSubmitOptions) => {

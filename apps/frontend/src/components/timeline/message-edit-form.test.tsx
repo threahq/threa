@@ -495,6 +495,32 @@ describe("MessageEditForm keeps an unsaved edit", () => {
     expect(shownText()).toContain("Hello world")
   })
 
+  it("should keep text typed while the save was in flight once the save lands", async () => {
+    let land = () => {}
+    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
+      update: vi.fn(() => new Promise<void>((resolve) => (land = resolve))),
+    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
+    const onSave = vi.fn()
+    const { unmount } = renderForm({ onSave })
+    typeEdit()
+    fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter" })
+    fireEvent.change(screen.getByTestId("rich-editor"), {
+      target: {
+        value: JSON.stringify({
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Edited again" }] }],
+        }),
+      },
+    })
+    land()
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    unmount()
+
+    renderForm()
+
+    expect(shownText()).toContain("Edited again")
+  })
+
   it("should not keep an edit to an encrypted stream on the device", () => {
     streamIsEncrypted(true)
     const { unmount } = renderForm()

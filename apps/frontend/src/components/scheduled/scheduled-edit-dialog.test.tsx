@@ -302,14 +302,15 @@ describe("ScheduledEditDialog keeps an unsaved edit", () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
       { id: "stream-1", e2eEnabled: false },
     ] as never)
+    const onClose = vi.fn()
     const view = render(
       <ScheduledEditDialog
         workspaceId="workspace-1"
         scheduled={{ ...scheduledMessage(), id: "sched_server_test" }}
-        onClose={vi.fn()}
+        onClose={onClose}
       />
     )
-    return { ...view, update }
+    return { ...view, update, onClose }
   }
 
   async function savedContent(update: ReturnType<typeof vi.fn>) {
@@ -323,6 +324,10 @@ describe("ScheduledEditDialog keeps an unsaved edit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     expect(await screen.findByText("Discard your changes?")).toBeInTheDocument()
+    expect(first.onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }))
+    await waitFor(() => expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument())
+    expect(first.onClose).not.toHaveBeenCalled()
     first.unmount()
 
     const reopened = openDialog()
