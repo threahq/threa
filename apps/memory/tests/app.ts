@@ -1,22 +1,15 @@
 import { randomBytes } from "node:crypto"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import {
-  createDatabasePool,
-  hashApiKey,
-  integrationKeyId,
-  splitKeyPrefix,
-  sql,
-  userId as mintUserId,
-} from "@threahq/backend-common"
+import { hashApiKey, integrationKeyId, splitKeyPrefix, sql, userId as mintUserId } from "@threahq/backend-common"
 import type { IngestBatchResponse, IngestOffContainersResponse, IngestOp } from "@threahq/types"
-import { INTEGRATION_KEY_PREFIX } from "../src/auth/key-service"
+import { INTEGRATION_KEY_PREFIX, KeyService } from "../src/auth/key-service"
 import { IntegrationKeyRepository } from "../src/auth/keys-repository"
 import { composeMemory, type ComposedMemory } from "../src/compose"
 import type { ConnectConfig } from "../src/config"
+import { createMemoryDatabasePools } from "../src/db/pools"
 import { createStubAIParts, type MemoryAIParts } from "../src/main-deps"
-import type { TestDatabase } from "@threahq/backend-common/test-database"
-import { createTestDatabase } from "./database"
+import { createTestDatabase, type MemoryTestDatabase } from "./database"
 
 export const SYNTHETIC_TEAM_ID = "T0SYNTH00"
 
@@ -43,8 +36,9 @@ export interface SeedUserParams {
 }
 
 export interface MemoryTestApp {
-  db: TestDatabase
+  db: MemoryTestDatabase
   memory: ComposedMemory
+  keys: KeyService
   baseUrl: string
   createWorkspace: () => Promise<{ workspaceId: string; integrationKey: string }>
   integrationKeyFor: (workspaceId: string, source: string) => Promise<string>
@@ -74,10 +68,11 @@ export async function startMemoryTestApp(
   } = {}
 ): Promise<MemoryTestApp> {
   const db = await createTestDatabase(label, options.databaseUrl)
-  const listenPool = createDatabasePool(db.connectionString, { max: 2, idleTimeoutMillis: 60000 })
+  const pools = createMemoryDatabasePools(db.connectionString, { mainMax: 10, enforceRls: true })
   const memory = composeMemory({
-    pool: db.pool,
-    listenPool,
+    pool: pools.main,
+    listenPool: pools.listen,
+    migrationPool: db.pool,
     ai: options.ai ?? createStubAIParts(),
     now: options.now,
     connect: options.connect,
@@ -91,7 +86,7 @@ export async function startMemoryTestApp(
       await new Promise<void>((resolve) => listening.close(() => resolve()))
     }
     await memory.stop()
-    await listenPool.end()
+    await Promise.all(Object.values(pools).map((pool) => pool.end()))
     await db.cleanup()
   }
   try {
@@ -105,12 +100,14 @@ export async function startMemoryTestApp(
   }
   const { port } = server.address() as AddressInfo
   const baseUrl = `http://127.0.0.1:${port}`
+  const keys = new KeyService({ pool: db.pool })
 
   return {
     db,
     memory,
+    keys,
     baseUrl,
-    createWorkspace: () => memory.keys.createWorkspace({ source: "slack" }),
+    createWorkspace: () => keys.createWorkspace({ source: "slack" }),
     integrationKeyFor: async (workspaceId, source) => {
       const value = INTEGRATION_KEY_PREFIX + randomBytes(32).toString("base64url")
       await IntegrationKeyRepository.insert(db.pool, {
@@ -143,7 +140,7 @@ export async function startMemoryTestApp(
       return userId
     },
     personalKeyFor: async (workspaceId, userId) =>
-      (await memory.keys.createPersonalKey({ workspaceId, user: userId, createdVia: "setup" })).personalKey,
+      (await keys.createPersonalKey({ workspaceId, user: userId, createdVia: "setup" })).personalKey,
     ingest: async (integrationKey, ops) => {
       const response = await fetch(`${baseUrl}/api/ingest/v1/batch`, {
         method: "POST",

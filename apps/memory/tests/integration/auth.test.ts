@@ -61,7 +61,7 @@ describe("memory service auth", () => {
 
   test("5. rotation revokes the old integration key (401) and the new one works", async () => {
     const workspace = await app.createWorkspace()
-    const { integrationKey: rotated } = await app.memory.keys.rotateIntegrationKey({
+    const { integrationKey: rotated } = await app.keys.rotateIntegrationKey({
       workspaceId: workspace.workspaceId,
       source: "slack",
     })

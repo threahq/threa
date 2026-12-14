@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
-import { HttpError } from "@threahq/backend-common"
+import { HttpError, withSystemScope, withWorkspaceScope } from "@threahq/backend-common"
 import { INTEGRATION_KEY_PREFIX, type KeyService, type Principal } from "./key-service"
 
 declare global {
@@ -20,9 +20,9 @@ export function createRequirePrincipal(keys: KeyService) {
         throw new HttpError("Missing bearer token", { status: 401, code: "UNAUTHORIZED" })
       }
       const value = header.slice(BEARER.length).trim()
-      const principal = value.startsWith(INTEGRATION_KEY_PREFIX)
-        ? await keys.validateIntegrationKey(value)
-        : await keys.validatePersonalKey(value)
+      const principal = await withSystemScope(() =>
+        value.startsWith(INTEGRATION_KEY_PREFIX) ? keys.validateIntegrationKey(value) : keys.validatePersonalKey(value)
+      )
       if (!principal) throw new HttpError("Invalid key", { status: 401, code: "UNAUTHORIZED" })
       if (principal.kind !== kind) {
         throw new HttpError("Wrong key kind for this route", { status: 403, code: "FORBIDDEN" })
@@ -32,7 +32,7 @@ export function createRequirePrincipal(keys: KeyService) {
         throw new HttpError("Key belongs to another workspace", { status: 403, code: "FORBIDDEN" })
       }
       req.principal = principal
-      next()
+      withWorkspaceScope(principal.workspaceId, next)
     }
   }
 }

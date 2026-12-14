@@ -536,7 +536,7 @@ describe("memory connect device grant", () => {
       const minting = (
         grant
           ? pollOnTime(http, grant.device_code).then((issued) => issued.body)
-          : http.app.memory.keys
+          : http.app.keys
               .createPersonalKey({ workspaceId: http.workspaceId, user: userId, createdVia: "setup" })
               .catch((error: { status: number; code: string }) => ({ status: error.status, code: error.code }))
       ).finally(() => {
