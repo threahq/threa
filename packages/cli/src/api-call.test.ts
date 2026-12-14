@@ -111,9 +111,9 @@ function approvalRequired(): Response {
   })
 }
 
-function approval(status: string, token?: string): Response {
+function approval(status: string, extra: { token?: string; note?: string | null } = {}): Response {
   return jsonResponse(200, {
-    data: { id: "dec_1", operationId: "createInvitations", status, expiresAt: null, ...(token ? { token } : {}) },
+    data: { id: "dec_1", operationId: "createInvitations", status, expiresAt: null, note: null, ...extra },
   })
 }
 
@@ -133,7 +133,7 @@ test("should poll getApproval until approved, then retry the same call with the 
   fetchSpy
     .mockResolvedValueOnce(approvalRequired())
     .mockResolvedValueOnce(approval("pending"))
-    .mockResolvedValueOnce(approval("approved", "tok_1"))
+    .mockResolvedValueOnce(approval("approved", { token: "tok_1", note: "only the contractors" }))
     .mockResolvedValueOnce(jsonResponse(201, { data: { sent: [], skipped: [] } }))
   const delays: number[] = []
   const client = new ThreaApiClient({
@@ -162,7 +162,7 @@ test("should poll getApproval until approved, then retry the same call with the 
     retryApproval: retry!.headers["Threa-Approval"],
     version: retry!.headers["Threa-Version"],
   }).toEqual({
-    result: { data: { sent: [], skipped: [] } },
+    result: { result: { data: { sent: [], skipped: [] } }, approval: { id: "dec_1", note: "only the contractors" } },
     delays: [2_000, 3_000],
     paths: [
       "POST /api/v1/workspaces/ws_1/invitations",
@@ -178,8 +178,22 @@ test("should poll getApproval until approved, then retry the same call with the 
   })
 })
 
-test("should stop waiting with APPROVAL_DENIED when the human denies", async () => {
-  fetchSpy.mockResolvedValueOnce(approvalRequired()).mockResolvedValueOnce(approval("denied"))
+test("should return the result with no approval when the call needs none", async () => {
+  fetchSpy.mockResolvedValueOnce(jsonResponse(201, { data: { sent: [], skipped: [] } }))
+  const client = new ThreaApiClient({ baseUrl: "https://app.threa.io", workspaceId: "ws_1", apiKey: "k" })
+  const index = loadApiIndex()
+
+  const result = await callOperationAwaitingApproval(client, index, requireOperation(index, "createInvitations"), {
+    body: { emails: ["a@example.com"], role: "member" },
+  })
+
+  expect(result).toEqual({ result: { data: { sent: [], skipped: [] } }, approval: null })
+})
+
+test("should stop waiting with APPROVAL_DENIED carrying the human's note when they deny", async () => {
+  fetchSpy
+    .mockResolvedValueOnce(approvalRequired())
+    .mockResolvedValueOnce(approval("denied", { note: "ask Mia first" }))
   const client = new ThreaApiClient({
     baseUrl: "https://app.threa.io",
     workspaceId: "ws_1",
@@ -192,9 +206,15 @@ test("should stop waiting with APPROVAL_DENIED when the human denies", async () 
     body: { emails: ["a@example.com"], role: "admin" },
   }).catch((e) => e)) as ToolInputError
 
-  expect({ code: error.code, message: error.message, calls: fetchSpy.mock.calls.length }).toEqual({
+  expect({
+    code: error.code,
+    message: error.message,
+    details: error.details,
+    calls: fetchSpy.mock.calls.length,
+  }).toEqual({
     code: "APPROVAL_DENIED",
-    message: "approval dec_1 is denied",
+    message: "approval dec_1 is denied: ask Mia first",
+    details: { approvalId: "dec_1", note: "ask Mia first" },
     calls: 2,
   })
 })
