@@ -6,6 +6,8 @@ import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { attachmentsApi } from "@/api/attachments"
 import { bumpAccountGeneration } from "@/db/event-writes"
+import { setStorageAccount } from "@/lib/account-storage"
+import { stageDraftContent } from "@/lib/drafts/draft-staging"
 import { ShareAccountChangedError, useShareTarget } from "./use-share-target"
 
 const scope = "stream:stream_1"
@@ -68,6 +70,31 @@ describe("saveShareContent into a stream that already has a draft", () => {
       otherWorkspace: draftB,
       otherPointer: { scope, workspaceId: "ws_b", draftId: "draft_b" },
     })
+  })
+  it("should keep text typed after the last save in the stashed draft", async () => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+    const draftA = draft("draft_a", "ws_a", [attachmentA])
+    await db.drafts.put(draftA)
+    await db.composerLoaded.put({ scope, workspaceId: "ws_a", draftId: "draft_a" })
+    await seedDraftCacheFromIdb("ws_a")
+    const typed: JSONContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "typed after the save" }] }],
+    }
+    stageDraftContent("ws_a", scope, typed)
+    const { result } = renderHook(() => useShareTarget())
+
+    await result.current.saveShareContent("ws_a", "stream_1", {
+      title: null,
+      text: "shared text",
+      url: null,
+      files: [],
+    })
+
+    expect(await db.drafts.get("draft_a")).toEqual(
+      expect.objectContaining({ contentJson: typed, attachments: [attachmentA], stashedAt: expect.any(Number) })
+    )
   })
 })
 

@@ -29,7 +29,7 @@ import {
   type UpsertDraftResponse,
 } from "@threahq/types"
 import { EMPTY_DOC, isEmptyContent } from "@/lib/prosemirror-utils"
-import { clearStagedDraft, listStagedDrafts, type StagedDraft } from "@/lib/drafts/draft-staging"
+import { clearStagedDraft, listStagedDrafts, readStagedDraft, type StagedDraft } from "@/lib/drafts/draft-staging"
 import { getAccountAssertionGeneration } from "@/api/account-assertion"
 import { isResolvedDraftEcho, markDraftMigrated } from "./draft-resolution-guard"
 import { newOperationStamp } from "./operation-stamp"
@@ -486,6 +486,13 @@ export async function reconcileStagedDrafts(workspaceId: string): Promise<void> 
     }
     clearStagedDraft(workspaceId, entry.scope)
   }
+}
+
+export async function recoverStagedDraft(workspaceId: string, scope: string): Promise<void> {
+  const entry = readStagedDraft(workspaceId, scope)
+  if (!entry) return
+  await applyStagedDraft(workspaceId, entry)
+  clearStagedDraft(workspaceId, scope)
 }
 
 async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promise<void> {
