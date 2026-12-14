@@ -1,10 +1,11 @@
 import type { ReactElement } from "react"
+import { vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import type { WorkspaceBootstrap, WorkspacePermissionSlug, WorkspaceSettings } from "@threahq/types"
 import { render } from "@/test"
 import { SettingsProvider } from "@/contexts"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import * as workspacesModule from "@/hooks/use-workspaces"
 
 export const TEST_WORKSPACE_ID = "ws_1"
 
@@ -28,8 +29,8 @@ export function renderWorkspaceSettings(
   }
 ) {
   if (permissions !== null) {
-    queryClient.setQueryData(workspaceKeys.bootstrap(TEST_WORKSPACE_ID), {
-      viewerPermissions: permissions,
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(permissions)
+    queryClient.setQueryData(workspacesModule.workspaceKeys.bootstrap(TEST_WORKSPACE_ID), {
       workspaceSettings: settings as WorkspaceSettings,
     } as unknown as WorkspaceBootstrap)
   }

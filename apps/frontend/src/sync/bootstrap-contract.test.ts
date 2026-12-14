@@ -686,6 +686,7 @@ const WORKSPACE_READERS: Record<WorkspaceStoredField, Reader> = {
   configuredToolCategories: fromMetadata("configuredToolCategories"),
   featureFlags: fromMetadata("featureFlags"),
   sessionStarters: fromMetadata("sessionStarters"),
+  viewerPermissions: fromMetadata("viewerPermissions"),
   userPreferences: async (database) => ({
     stored: omitRow(await database.userPreferences.get(WS), ["id", "_cachedAt"]),
     expected: WORKSPACE_FIXTURE.userPreferences,

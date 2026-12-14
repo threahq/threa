@@ -32,6 +32,7 @@ import type {
   ToolPrivacyCategory,
   ToolPrivacyPolicy,
   Visibility,
+  WorkspacePermissionSlug,
   WorkspaceRoleSlug,
   MembershipEnded,
 } from "@threahq/types"
@@ -581,6 +582,7 @@ export interface CachedWorkspaceMetadata {
   onboardingStreamId?: string | null
   otherWorkspaces?: ConnectedWorkspace[]
   sessionStarters?: SessionStarterWithoutRecursiveArgs[]
+  viewerPermissions?: WorkspacePermissionSlug[]
   commands: Array<{
     name: string
     description: string

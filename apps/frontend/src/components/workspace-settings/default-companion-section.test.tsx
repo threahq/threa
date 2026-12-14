@@ -7,7 +7,6 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
   type PersonaListItem,
   type WorkspaceBootstrap,
-  type WorkspaceSettings,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { workspaceKeys } from "@/hooks/use-workspaces"
@@ -35,19 +34,16 @@ function persona(overrides: Partial<PersonaListItem> & Pick<PersonaListItem, "id
 const ARIADNE = persona({ id: "persona_ariadne", slug: "ariadne", name: "Ariadne", kind: "builtin" })
 const COACH = persona({ id: "persona_coach", slug: "coach", name: "Coach", avatarEmoji: "🏋️" })
 
-function seedBootstrap(
+function renderSection(
   queryClient: QueryClient,
-  viewerPermissions: WorkspacePermissionSlug[],
+  permissions: WorkspacePermissionSlug[],
   defaultCompanionPersonaId: string | null
 ) {
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
-    workspaceSettings: { defaultCompanionPersonaId } as WorkspaceSettings,
-  } as unknown as WorkspaceBootstrap)
-}
-
-function renderSection(queryClient: QueryClient) {
-  return renderWorkspaceSettings(<DefaultCompanionSection workspaceId="ws_1" />, { permissions: null, queryClient })
+  return renderWorkspaceSettings(<DefaultCompanionSection workspaceId="ws_1" />, {
+    permissions,
+    settings: { defaultCompanionPersonaId },
+    queryClient,
+  })
 }
 
 describe("DefaultCompanionSection", () => {
@@ -63,12 +59,11 @@ describe("DefaultCompanionSection", () => {
 
   it("rolls the optimistic cache patch back and toasts on a rejected save", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], null)
     vi.spyOn(workspaceSettingsApi, "update").mockRejectedValue(new Error("Persona not available"))
     const toastError = vi.spyOn(toast, "error").mockReturnValue("" as ReturnType<typeof toast.error>)
     const user = userEvent.setup()
 
-    renderSection(queryClient)
+    renderSection(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], null)
     await user.click(screen.getByRole("combobox", { name: settingDef("workspace-default-companion").label }))
     await user.click(await screen.findByRole("option", { name: /Coach/i }))
 

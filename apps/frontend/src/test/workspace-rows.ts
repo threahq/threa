@@ -1,4 +1,4 @@
-import { BotTraits } from "@threahq/types"
+import { BotTraits, type WorkspacePermissionSlug } from "@threahq/types"
 import { db, type CachedBot, type CachedStream, type CachedStreamMembership, type CachedWorkspaceUser } from "@/db"
 
 export type { CachedBot, CachedPersona } from "@/db"
@@ -37,6 +37,23 @@ export function personasTable(): typeof db.personas {
 
 export function workspaceMetadataTable(): typeof db.workspaceMetadata {
   return db.workspaceMetadata
+}
+
+export async function storeViewerPermissions(
+  workspaceId: string,
+  viewerPermissions: WorkspacePermissionSlug[]
+): Promise<void> {
+  const existing = await db.workspaceMetadata.get(workspaceId)
+  await db.workspaceMetadata.put({
+    id: workspaceId,
+    workspaceId,
+    emojis: [],
+    emojiWeights: {},
+    commands: [],
+    _cachedAt: 1,
+    ...existing,
+    viewerPermissions,
+  })
 }
 
 export function draftScratchpadsTable(): typeof db.draftScratchpads {

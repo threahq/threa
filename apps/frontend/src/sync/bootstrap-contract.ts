@@ -125,7 +125,10 @@ export const WORKSPACE_BOOTSTRAP_CONTRACT = {
     idb: "workspaceMetadata.emojiWeights",
     knownGap: "Other devices' reactions reach the ranking only on the next bootstrap.",
   },
-  viewerPermissions: { knownGap: "Not stored, and a role change doesn't update it until the next bootstrap." },
+  viewerPermissions: {
+    idb: "workspaceMetadata.viewerPermissions",
+    knownGap: "A role change doesn't update it until the next bootstrap.",
+  },
   workspaceSettings: { knownGap: "Query cache only; offline it falls back to defaults." },
   boardViews: { knownGap: "Query cache only; the lens picker can't load offline." },
   viewerIsPlatformAdmin: { knownGap: "Query cache only; the backoffice link is hidden offline." },

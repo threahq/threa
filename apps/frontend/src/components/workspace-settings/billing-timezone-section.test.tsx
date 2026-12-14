@@ -9,16 +9,17 @@ import {
   type WorkspacePermissionSlug,
 } from "@threahq/types"
 import { workspaceKeys } from "@/hooks/use-workspaces"
+import { storeViewerPermissions } from "@/test/workspace-rows"
 import { workspaceSettingsApi } from "@/api"
 import { BillingTimezoneSection } from "./billing-timezone-section"
 
-function seedBootstrap(
+async function seedBootstrap(
   queryClient: QueryClient,
   viewerPermissions: WorkspacePermissionSlug[],
   billingTimezone: string
 ) {
+  await storeViewerPermissions("ws_1", viewerPermissions)
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
     workspaceSettings: { billingTimezone } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
 }
@@ -32,7 +33,7 @@ function renderSection(queryClient: QueryClient) {
 }
 
 async function pickZone(user: ReturnType<typeof userEvent.setup>, zone: RegExp) {
-  await user.click(screen.getByRole("combobox"))
+  await user.click(await screen.findByRole("combobox"))
   await user.click(screen.getByPlaceholderText("Search time zones"))
   await user.paste(zone.source.replace(/\\/g, ""))
   const matches = await screen.findAllByText(zone)
@@ -46,7 +47,7 @@ describe("BillingTimezoneSection", () => {
 
   it("reflects an admin's pick immediately, before the save resolves", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
+    await seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
     vi.spyOn(workspaceSettingsApi, "update").mockReturnValue(new Promise(() => {}))
     const user = userEvent.setup()
 
@@ -58,7 +59,7 @@ describe("BillingTimezoneSection", () => {
 
   it("rolls back to the stored zone when the save fails", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
+    await seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], "UTC")
     const update = vi.spyOn(workspaceSettingsApi, "update").mockRejectedValue(new Error("nope"))
     const user = userEvent.setup()
 

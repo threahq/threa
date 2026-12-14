@@ -2881,6 +2881,7 @@ async function applyWorkspaceBootstrapOnce(
     onboardingStreamId: bootstrap.onboardingStreamId ?? null,
     otherWorkspaces: bootstrap.otherWorkspaces,
     sessionStarters: bootstrap.sessionStarters,
+    viewerPermissions: bootstrap.viewerPermissions,
     _cachedAt: now,
   }
 
@@ -3209,6 +3210,7 @@ async function applyWorkspaceBootstrapOnce(
         configuredToolCategories: bootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
+        viewerPermissions: metadataRow.viewerPermissions,
         _cachedAt: now,
       },
     },
@@ -3347,6 +3349,7 @@ export async function applyReconnectBootstrapBatch(
     onboardingStreamId: finalBootstrap.onboardingStreamId ?? null,
     otherWorkspaces: finalBootstrap.otherWorkspaces,
     sessionStarters: finalBootstrap.sessionStarters,
+    viewerPermissions: finalBootstrap.viewerPermissions,
     _cachedAt: now,
   }
 
@@ -3674,6 +3677,7 @@ export async function applyReconnectBootstrapBatch(
         configuredToolCategories: finalBootstrap.configuredToolCategories,
         onboardingStreamId: metadataRow.onboardingStreamId,
         otherWorkspaces: metadataRow.otherWorkspaces,
+        viewerPermissions: metadataRow.viewerPermissions,
         _cachedAt: now,
       },
     },

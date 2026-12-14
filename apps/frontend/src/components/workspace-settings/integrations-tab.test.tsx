@@ -3,22 +3,11 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
-import {
-  WORKSPACE_PERMISSION_SCOPES,
-  type GitHubWorkspaceIntegration,
-  type WorkspaceBootstrap,
-  type WorkspacePermissionSlug,
-} from "@threahq/types"
+import { WORKSPACE_PERMISSION_SCOPES, type GitHubWorkspaceIntegration } from "@threahq/types"
 import { ApiError } from "@/api/client"
-import { workspaceKeys } from "@/hooks/use-workspaces"
+import { storeViewerPermissions } from "@/test/workspace-rows"
 import { integrationsApi } from "@/api/integrations"
 import { IntegrationsTab } from "./integrations-tab"
-
-function seedBootstrap(queryClient: QueryClient, viewerPermissions: WorkspacePermissionSlug[]) {
-  queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
-    viewerPermissions,
-  } as unknown as WorkspaceBootstrap)
-}
 
 function githubInstall(overrides: Partial<GitHubWorkspaceIntegration>): GitHubWorkspaceIntegration {
   return {
@@ -58,7 +47,7 @@ describe("IntegrationsTab GitHub installations", () => {
 
   it("disconnects the row whose button was clicked, by its own id", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
       configured: true,
       integrations: [
@@ -81,7 +70,7 @@ describe("IntegrationsTab GitHub installations", () => {
 
   it("renders a failed disconnect inside the row that was acted on", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
       configured: true,
       integrations: [
@@ -106,7 +95,7 @@ describe("IntegrationsTab GitHub installations", () => {
 
   it("refetches after a gone installation, but leaves the row alone on a transient sync failure", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     const getGithub = vi
       .spyOn(integrationsApi, "getGithub")
       .mockResolvedValue({ configured: true, integrations: [githubInstall({ id: "wsint_1", accountLogin: "acme" })] })
@@ -140,7 +129,7 @@ describe("IntegrationsTab GitHub installations", () => {
 
   it("shows a synced installation from the sync answer, leaving the other rows as they were", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({
       configured: true,
       integrations: [
@@ -175,7 +164,7 @@ describe("IntegrationsTab connect", () => {
 
   it("navigates to the install URL the server minted for the provider whose Connect was clicked", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
     vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: true, integration: null })
     const getInstallUrl = vi
@@ -194,7 +183,7 @@ describe("IntegrationsTab connect", () => {
 
   it("shows why connecting could not start in the provider's row", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: true, integrations: [] })
     vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: true, integration: null })
     vi.spyOn(integrationsApi, "getInstallUrl").mockRejectedValue(
@@ -218,7 +207,7 @@ describe("IntegrationsTab permissions", () => {
 
   it("keeps each provider's purpose and an inactive Connect, with the reason, when this installation can't connect it", async () => {
     const queryClient = new QueryClient()
-    seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
     vi.spyOn(integrationsApi, "getGithub").mockResolvedValue({ configured: false, integrations: [] })
     vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
     const user = userEvent.setup()
