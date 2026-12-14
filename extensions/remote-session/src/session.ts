@@ -93,6 +93,7 @@ export interface ModelSuggestionInfo {
   value: string
   label?: string
   description?: string
+  provider?: string
 }
 
 /** A runtime this session can hand a `/spawn` off to; `description` is the resolved binary path. */

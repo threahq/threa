@@ -467,7 +467,7 @@ describe("a scratchpad agent's read model", () => {
     const member = await person("member")
     await joinWorkspace(member, workspaceId)
     const key = await runtimeKey(owner, workspaceId, bot)
-    const modelSuggestions = [{ value: "sonnet", label: "Sonnet" }]
+    const modelSuggestions = [{ value: "sonnet", label: "Sonnet", description: "Balanced", provider: "Claude" }]
     const starters = async (client: TestClient) =>
       ((await getWorkspaceBootstrap(client, workspaceId)) as unknown as { sessionStarters: BotSessionStarter[] })
         .sessionStarters

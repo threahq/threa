@@ -61,9 +61,9 @@ describe("piModelSuggestions", () => {
       "opencode-go": { models: [{ id: "kimi-k3", name: "Kimi K3", input: ["text", "image"] }] },
     })
     expect(piModelSuggestions(path)).toEqual([
-      { value: "openai-codex/gpt-5.6-sol", label: "GPT-5.6 Sol" },
-      { value: "openai-codex/gpt-5.3-codex-spark", label: "GPT-5.3 Codex Spark" },
-      { value: "opencode-go/kimi-k3", label: "Kimi K3" },
+      { value: "openai-codex/gpt-5.6-sol", provider: "openai-codex", label: "GPT-5.6 Sol" },
+      { value: "openai-codex/gpt-5.3-codex-spark", provider: "openai-codex", label: "GPT-5.3 Codex Spark" },
+      { value: "opencode-go/kimi-k3", provider: "opencode-go", label: "Kimi K3" },
     ])
   })
 
@@ -80,6 +80,6 @@ describe("piModelSuggestions", () => {
       },
       "no-models": {},
     })
-    expect(piModelSuggestions(path)).toEqual([{ value: "openai-codex/unnamed" }])
+    expect(piModelSuggestions(path)).toEqual([{ value: "openai-codex/unnamed", provider: "openai-codex" }])
   })
 })

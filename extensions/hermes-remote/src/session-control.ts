@@ -37,11 +37,10 @@ export function matchModel(choices: readonly ModelChoice[], arg: string): ModelC
 
 export function suggestionsFrom(options: ModelOptions): ModelSuggestionInfo[] {
   const names = new Map(options.providers.map((provider) => [provider.slug, provider.name ?? provider.slug]))
-  return choicesOf(options).map((choice) => ({
-    value: label(choice),
-    label: choice.model,
-    description: names.get(choice.provider) ?? choice.provider,
-  }))
+  return choicesOf(options).map((choice) => {
+    const provider = names.get(choice.provider) ?? choice.provider
+    return { value: label(choice), label: choice.model, description: provider, provider }
+  })
 }
 
 export function createHermesSessionControl(

@@ -41,11 +41,16 @@ function sharesLabel(model: CommandArgumentSuggestion, offered: CommandArgumentS
 }
 
 function modelDetail(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): string | undefined {
-  return model.description ?? (sharesLabel(model, offered) ? model.value : undefined)
+  return model.description ?? model.provider ?? (sharesLabel(model, offered) ? model.value : undefined)
 }
 
 export function modelName(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): string {
-  return sharesLabel(model, offered) ? `${labelOf(model)} · ${model.description ?? model.value}` : labelOf(model)
+  const provider = model.provider ?? (sharesLabel(model, offered) ? (model.description ?? model.value) : undefined)
+  return provider ? `${labelOf(model)} · ${provider}` : labelOf(model)
+}
+
+function shownSuggestion({ label, value }: CommandArgumentSuggestion): string {
+  return label ?? value.charAt(0).toUpperCase() + value.slice(1)
 }
 
 interface SessionCommandSelectProps extends SessionCommandPicker {
@@ -93,7 +98,7 @@ export function ModelSearchSelect({ suggestions, value, onPick, triggerClassName
 export function SuggestionItems({ suggestions }: { suggestions: CommandArgumentSuggestion[] }) {
   return suggestions.map((suggestion) => (
     <SelectItem key={suggestion.value} value={suggestion.value}>
-      {labelOf(suggestion)}
+      {shownSuggestion(suggestion)}
     </SelectItem>
   ))
 }
@@ -110,7 +115,7 @@ export function SessionCommandSelect({
   return (
     <Select value={selected} onValueChange={onPick} disabled={disabled}>
       <SelectTrigger className={triggerClassName} aria-labelledby={labelledBy}>
-        <SelectValue placeholder={value ?? UNSET_LABEL} />
+        <SelectValue placeholder={value === null ? UNSET_LABEL : shownSuggestion({ value })} />
       </SelectTrigger>
       <SelectContent>
         <SuggestionItems suggestions={suggestions} />

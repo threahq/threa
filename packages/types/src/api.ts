@@ -947,6 +947,7 @@ export interface CommandArgumentSuggestion {
   value: string
   label?: string
   description?: string
+  provider?: string
   args?: CommandArgumentInfo[]
 }
 

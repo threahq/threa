@@ -818,12 +818,12 @@ async function reactToMessage(params: ReactToolParams): Promise<string> {
   return `${params.remove ? "Removed" : "Added"} ${params.emoji} on ${params.messageId}.`
 }
 
-function buildModelSuggestions(ctx: ExtensionContext): Array<{ value: string; label: string }> {
+function buildModelSuggestions(ctx: ExtensionContext): Array<{ value: string; label: string; provider: string }> {
   const preferred = new Set((config?.preferredModels ?? []).map((value) => value.toLowerCase()))
   const ordered = ctx.modelRegistry
     .getAvailable()
     .filter((model) => model.input.includes("text"))
-    .map((model) => ({ value: `${model.provider}/${model.id}`, label: model.name }))
+    .map((model) => ({ value: `${model.provider}/${model.id}`, label: model.name, provider: model.provider }))
   ordered.sort((a, b) => {
     const aPref = preferred.has(a.value.toLowerCase())
     const bPref = preferred.has(b.value.toLowerCase())

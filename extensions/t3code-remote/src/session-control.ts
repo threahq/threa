@@ -146,13 +146,15 @@ export function pickedModel(
 }
 
 export function suggestionsFrom(providers: readonly ProviderInfo[]): ModelSuggestionInfo[] {
-  return providers.flatMap((provider) =>
-    provider.models.map((model) => ({
+  return providers.flatMap((provider) => {
+    const name = provider.displayName ?? provider.providerInstanceId
+    return provider.models.map((model) => ({
       value: label({ instanceId: provider.providerInstanceId, model: model.id }),
       label: model.label ?? model.id,
-      description: provider.displayName ?? provider.providerInstanceId,
+      description: name,
+      provider: name,
     }))
-  )
+  })
 }
 
 export function createT3SessionControl(
