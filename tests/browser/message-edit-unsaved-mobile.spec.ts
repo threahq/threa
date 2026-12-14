@@ -88,12 +88,16 @@ test.describe("Editing a message on a phone", () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 
     const drawer = page.locator("[data-vaul-drawer]").filter({ has: editor })
-    const before = (await drawer.boundingBox())!
+    const bottomGap = async () => {
+      const box = (await drawer.boundingBox())!
+      return Math.abs(PHONE.height - (box.y + box.height))
+    }
+    await expect.poll(bottomGap).toBeLessThan(2)
     await dragDown(page, drawer, 400)
     await page.waitForTimeout(600)
 
     await expect(drawer).toBeVisible()
-    expect(Math.abs((await drawer.boundingBox())!.y - before.y)).toBeLessThan(2)
+    expect(await bottomGap()).toBeLessThan(2)
     await expect(page.getByText("Discard your changes?")).toHaveCount(0)
 
     await page.getByRole("button", { name: "Cancel edit" }).tap()
