@@ -221,7 +221,10 @@ describe("multi-use invitation lifecycle", () => {
     ])
     expect(parent?.status).toBe("revoked")
     if (acceptResult.status === "fulfilled") {
-      expect(acceptResult.value).toBe(fixture.workspaceId)
+      expect(acceptResult.value).toEqual({
+        workspaceId: fixture.workspaceId,
+        needsWorkosMembership: false,
+      })
       expect(parent?.useCount).toBe(1)
       expect(acceptedChild?.status).toBe("accepted")
     } else {
