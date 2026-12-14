@@ -25,7 +25,6 @@ export interface ApprovalOptionCopy {
   tone: DecisionOptionTone
 }
 
-// The outcome reads "Approved", not the action's past tense: the action runs only when the agent retries with the token.
 export function approvalOptionCopy(presentation: ApprovalPresentation, optionId: string): ApprovalOptionCopy {
   if (optionId === AgentApprovalOptionIds.APPROVE) {
     return { label: presentation.approveLabel, outcomeLabel: "Approved", tone: presentation.approveTone }
@@ -47,7 +46,6 @@ export function scopeLabel(slug: WorkspacePermissionSlug): string {
   return SCOPE_NAMES.get(slug) ?? slug
 }
 
-// Null for a kind this client doesn't know, which a cached older client gets from a newer server: the card then renders its plain title and body.
 export function approvalPresentation(subject: AgentApprovalSubject): ApprovalPresentation | null {
   switch (subject.kind) {
     case "removeMember":

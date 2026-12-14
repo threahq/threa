@@ -38,7 +38,6 @@ const AGENT_APPROVAL_TOKEN_BYTES = 32
 
 export interface RequestAgentApprovalParams extends AgentApprovalBinding {
   userId: string
-  // Called only when no identical request is already pending, so a duplicate never pays for building the card.
   buildCard: () => Promise<{ title: string; approval: AgentApprovalCard }>
 }
 
