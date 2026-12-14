@@ -2,9 +2,10 @@ import { forwardRef, type ReactNode } from "react"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ShareErrorCodes, type ScheduledMessageView } from "@threahq/types"
 import { toast } from "sonner"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/api/client"
 import { spyOnExport } from "@/test/spy"
+import { setStorageAccount } from "@/lib/account-storage"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as useAttachmentsModule from "@/hooks/use-attachments"
@@ -285,5 +286,56 @@ describe("ScheduledEditDialog concurrent update", () => {
       expectedVersion: 1,
       contentJson: TYPED_DOC,
     })
+  })
+})
+
+describe("ScheduledEditDialog keeps an unsaved edit", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  function openDialog(update = vi.fn().mockResolvedValue({ ...scheduledMessage(), status: "pending" })) {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
+    mockDialogDeps({ update })
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
+      { id: "stream-1", e2eEnabled: false },
+    ] as never)
+    const view = render(
+      <ScheduledEditDialog
+        workspaceId="workspace-1"
+        scheduled={{ ...scheduledMessage(), id: "sched_server_test" }}
+        onClose={vi.fn()}
+      />
+    )
+    return { ...view, update }
+  }
+
+  async function savedContent(update: ReturnType<typeof vi.fn>) {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    return update.mock.calls[0][0].input.contentJson
+  }
+
+  it("should restore an edit closed without saving and ask before Escape drops it", async () => {
+    const first = openDialog()
+    fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    expect(await screen.findByText("Discard your changes?")).toBeInTheDocument()
+    first.unmount()
+
+    const reopened = openDialog()
+    expect(await savedContent(reopened.update)).toEqual(TYPED_DOC)
+  })
+
+  it("should forget the edit once it is saved", async () => {
+    const first = openDialog()
+    fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
+    await savedContent(first.update)
+    first.unmount()
+
+    const reopened = openDialog()
+    expect(await savedContent(reopened.update)).toEqual(scheduledMessage().contentJson)
   })
 })

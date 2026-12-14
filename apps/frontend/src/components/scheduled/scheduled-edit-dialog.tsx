@@ -41,6 +41,9 @@ import type { ComposerSubmitOptions } from "@/components/composer"
 import type { SendVerb } from "@/lib/reference-audience"
 import { referenceAudienceTargetFor, useReferenceAudience } from "@/hooks/use-reference-audience"
 import { useStableCallback } from "@/hooks/use-stable-callback"
+import { useStagedEdit } from "@/hooks/use-staged-edit"
+import { serializeToMarkdown } from "@threahq/prosemirror"
+import { DiscardEditDialog } from "@/components/timeline/discard-edit-dialog"
 
 interface ScheduledEditDialogProps {
   workspaceId: string
@@ -75,6 +78,21 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     [idbStreams, scheduled?.streamId]
   )
   const streamContext = useMentionStreamContext(workspaceId, destinationStream)
+  const stagedEdit = useStagedEdit({
+    workspaceId,
+    editKey: `scheduled:${scheduled?.id ?? ""}`,
+    sealed: destinationStream ? destinationStream.e2eEnabled === true : true,
+    isUnchanged: () =>
+      serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim(),
+    close: () => handleClose(),
+  })
+  const changeContent = useCallback(
+    (content: JSONContent) => {
+      setContentJson(content)
+      if (scheduled) stagedEdit.stage(content)
+    },
+    [scheduled, stagedEdit]
+  )
   const { sendWarning, audienceByStreamId, awaitSendWarning, sentReferenceKeys } = useReferenceAudience({
     workspaceId,
     target: scheduled ? referenceAudienceTargetFor(scheduled.streamId, destinationStream) : null,
@@ -125,7 +143,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     }
 
     const at = new Date(scheduled.scheduledFor)
-    setContentJson(ensureTrailingParagraph(scheduled.contentJson || EMPTY_DOC))
+    setContentJson(ensureTrailingParagraph(stagedEdit.read() ?? (scheduled.contentJson || EMPTY_DOC)))
     setSendDate(toDateInputValue(at))
     setSendTime(toTimeInputValue(at))
     setError(null)
@@ -142,7 +160,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         })
         .catch(() => {})
     }
-  }, [scheduled, attachmentsHook, lockMutation])
+  }, [scheduled, attachmentsHook, lockMutation, stagedEdit])
 
   const handleClose = useCallback(() => {
     if (scheduled && !isLocalScheduledId(scheduled.id) && scheduled.status === "pending") {
@@ -237,6 +255,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         if (sendNow && saved.status !== "sent") {
           await sendNowMutation.mutateAsync(scheduled.id)
         }
+        stagedEdit.clear()
         handleClose()
       } catch (err: unknown) {
         if (isPrivacyConfirmationError(err)) {
@@ -247,7 +266,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
         const isStaleVersion =
           err && typeof err === "object" && "code" in err && err.code === "SCHEDULED_MESSAGE_STALE_VERSION"
         if (isStaleVersion) {
-          toast.error("This message was edited elsewhere — refreshing…")
+          toast.error("This message was edited elsewhere. Your changes are kept, open it again to review them.")
           handleClose()
           return
         }
@@ -268,6 +287,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       contentJson,
       clearPrivacyBlock,
       blockOnPrivacy,
+      stagedEdit,
     ]
   )
   const save = useStableCallback((options?: ComposerSubmitOptions) => {
@@ -296,8 +316,9 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       const message = err instanceof Error ? err.message : "Could not delete"
       toast.error(message)
     }
+    stagedEdit.clear()
     handleClose()
-  }, [scheduled, cancelMutation, handleClose])
+  }, [scheduled, cancelMutation, handleClose, stagedEdit])
 
   const isSaving = updateMutation.isPending
 
@@ -323,7 +344,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     <RichEditor
       ref={setRichEditorHandle}
       value={contentJson}
-      onChange={setContentJson}
+      onChange={changeContent}
       onSubmit={handleSave}
       onFocus={dismissQuestion}
       audienceByStreamId={audienceByStreamId}
@@ -404,7 +425,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       <Drawer
         open={open}
         onOpenChange={(next) => {
-          if (!next) handleClose()
+          if (!next) stagedEdit.closeKeepingEdit()
         }}
       >
         <DrawerContent
@@ -475,51 +496,54 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <DialogContent
-        className="sm:max-w-lg"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        onEscapeKeyDown={handleEscapeKeyDown}
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
+    <>
+      <DiscardEditDialog {...stagedEdit.discardDialog} />
+      <Dialog open={open} onOpenChange={(o) => !o && stagedEdit.requestClose()}>
+        <DialogContent
+          className="sm:max-w-lg"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onEscapeKeyDown={handleEscapeKeyDown}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </DialogHeader>
 
-        <div className="flex flex-col gap-4">
-          <DateTimeField
-            date={sendDate}
-            time={sendTime}
-            onDateChange={setSendDate}
-            onTimeChange={setSendTime}
-            disabled={isSaving}
-            density="compact"
-          />
+          <div className="flex flex-col gap-4">
+            <DateTimeField
+              date={sendDate}
+              time={sendTime}
+              onDateChange={setSendDate}
+              onTimeChange={setSendTime}
+              disabled={isSaving}
+              density="compact"
+            />
 
-          <div
-            data-inline-edit
-            className="rounded-modal border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
-          >
-            {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
-            {fileInput}
-            <div className="border-t border-border/50 px-3 py-2">
-              <AskOverlay askRow={askRow}>
-                <EditorActionBar
-                  editorHandle={editorRef.current}
-                  disabled={isSaving}
-                  formatOpen={formatOpen}
-                  onFormatOpenChange={setFormatOpen}
-                  showAttach
-                  onAttachClick={openFiles}
-                  showExpand={false}
-                  trailingContent={trailingActions}
-                />
-              </AskOverlay>
+            <div
+              data-inline-edit
+              className="rounded-modal border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"
+            >
+              {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
+              {fileInput}
+              <div className="border-t border-border/50 px-3 py-2">
+                <AskOverlay askRow={askRow}>
+                  <EditorActionBar
+                    editorHandle={editorRef.current}
+                    disabled={isSaving}
+                    formatOpen={formatOpen}
+                    onFormatOpenChange={setFormatOpen}
+                    showAttach
+                    onAttachClick={openFiles}
+                    showExpand={false}
+                    trailingContent={trailingActions}
+                  />
+                </AskOverlay>
+              </div>
             </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
