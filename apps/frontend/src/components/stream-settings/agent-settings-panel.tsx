@@ -15,7 +15,7 @@ import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { useSettingHref } from "@/hooks/use-setting-href"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
 import { ToolPolicyControl } from "./tool-policy-picker"
-import { AGENT_MODEL_LABEL, AGENT_THINKING_LABEL, SessionCommandSelect } from "./agent-model-select"
+import { AGENT_MODEL_LABEL, AGENT_THINKING_LABEL, ModelSearchSelect, SessionCommandSelect } from "./agent-model-select"
 import type { SessionCommandPicker, SessionCommandPickers } from "./use-session-command-pickers"
 import {
   CompanionAgentSelect,
@@ -182,7 +182,12 @@ export function AgentSettingsPanel({
       )}
 
       {sessionCommands?.model && (
-        <SessionCommandRow label={AGENT_MODEL_LABEL} picker={sessionCommands.model} disabled={busy} />
+        <SessionCommandRow
+          label={AGENT_MODEL_LABEL}
+          picker={sessionCommands.model}
+          disabled={busy}
+          select={ModelSearchSelect}
+        />
       )}
       {sessionCommands?.thinking && (
         <SessionCommandRow label={AGENT_THINKING_LABEL} picker={sessionCommands.thinking} disabled={busy} />
@@ -209,10 +214,12 @@ function SessionCommandRow({
   label,
   picker,
   disabled,
+  select: SelectControl = SessionCommandSelect,
 }: {
   label: string
   picker: SessionCommandPicker
   disabled?: boolean
+  select?: typeof SessionCommandSelect
 }) {
   const labelId = useId()
   return (
@@ -220,7 +227,7 @@ function SessionCommandRow({
       <Label id={labelId} className="text-sm font-medium">
         {label}
       </Label>
-      <SessionCommandSelect {...picker} disabled={disabled} triggerClassName="w-full" aria-labelledby={labelId} />
+      <SelectControl {...picker} disabled={disabled} triggerClassName="w-full" aria-labelledby={labelId} />
     </div>
   )
 }

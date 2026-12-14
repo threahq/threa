@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { MessageSquare } from "lucide-react"
-import { CompanionModes, type CommandArgumentSuggestion } from "@threahq/types"
+import { CompanionModes } from "@threahq/types"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { Select, SelectContent, SelectTrigger } from "@/components/ui/select"
 import { settingDef } from "@/components/settings/settings-registry"
@@ -8,6 +8,7 @@ import { agentControls } from "@/components/stream-settings/agent-settings-panel
 import {
   AGENT_MODEL_LABEL,
   AGENT_THINKING_LABEL,
+  ModelSearchSelect,
   SuggestionItems,
 } from "@/components/stream-settings/agent-model-select"
 import { CompanionAgentOptions } from "@/components/stream-settings/companion-agent-select"
@@ -64,7 +65,23 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
             </EmptyTitle>
             {(model || thinking) && (
               <EmptyDescription className="flex flex-wrap items-baseline justify-center gap-x-1.5">
-                {model && <SuggestionPicker label={AGENT_MODEL_LABEL} unset="automatic model" picker={model} />}
+                {model && (
+                  <ModelSearchSelect
+                    {...model}
+                    contentClassName="min-w-56"
+                    trigger={
+                      <button
+                        type="button"
+                        role="combobox"
+                        aria-haspopup="listbox"
+                        aria-label={AGENT_MODEL_LABEL}
+                        className={INLINE_TRIGGER}
+                      >
+                        {shownValue(model, "automatic model")}
+                      </button>
+                    }
+                  />
+                )}
                 {model && thinking && <span>on</span>}
                 {thinking && (
                   <SuggestionPicker label={AGENT_THINKING_LABEL} unset="automatic thinking" picker={thinking} />
@@ -78,17 +95,20 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
   )
 }
 
-function offered(suggestions: CommandArgumentSuggestion[], value: string | null) {
+function offered({ suggestions, value }: SessionCommandPicker) {
   return suggestions.find((suggestion) => suggestion.value === value)
 }
 
+function shownValue(picker: SessionCommandPicker, unset: string): string {
+  return offered(picker)?.label ?? picker.value ?? unset
+}
+
 function SuggestionPicker({ label, unset, picker }: { label: string; unset: string; picker: SessionCommandPicker }) {
-  const selected = offered(picker.suggestions, picker.value)
   return (
     <InlinePicker
       label={label}
-      value={selected?.value ?? ""}
-      shown={selected?.label ?? picker.value ?? unset}
+      value={offered(picker)?.value ?? ""}
+      shown={shownValue(picker, unset)}
       onPick={picker.onPick}
     >
       <SelectContent>
@@ -99,7 +119,7 @@ function SuggestionPicker({ label, unset, picker }: { label: string; unset: stri
 }
 
 const INLINE_TRIGGER =
-  "relative inline-flex h-auto w-auto rounded-sm border-0 bg-transparent p-0 text-[length:inherit] underline decoration-muted-foreground/60 underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:decoration-current focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-offset-2 [&>svg]:hidden"
+  "relative inline-flex h-auto w-auto rounded-sm border-0 bg-transparent p-0 text-[length:inherit] underline decoration-muted-foreground/60 underline-offset-4 outline-none ring-ring ring-offset-background after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:decoration-current focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-offset-2 [&>svg]:hidden"
 
 function InlinePicker({
   label,

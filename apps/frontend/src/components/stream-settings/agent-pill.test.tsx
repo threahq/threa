@@ -660,6 +660,22 @@ describe("ScratchpadAgentPill", () => {
       })
     })
 
+    it("should open the model list from the keyboard, narrow it to what is typed and store the pick", async () => {
+      await setup(DRAFT, { draft: BOT_ANSWERS, sessionStarters: advertising() })
+
+      const { model } = await openCard()
+      model.focus()
+      await userEvent.keyboard("{ArrowDown}")
+      await userEvent.type(await screen.findByPlaceholderText("Search models"), "opu")
+      const narrowed = within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+      await userEvent.keyboard("{Enter}")
+
+      await waitFor(async () => expect(await storedModel()).toBe("opus"))
+      expect({ narrowed, shown: model.textContent }).toEqual({ narrowed: ["Opus"], shown: "Opus" })
+    })
+
     it("should show the draft's own model and no thinking level when it differs from the start model", async () => {
       await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
 

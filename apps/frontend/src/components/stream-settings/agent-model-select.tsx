@@ -1,6 +1,9 @@
-import { useId } from "react"
+import { useId, type ReactElement } from "react"
+import { Check } from "lucide-react"
 import type { CommandArgumentSuggestion } from "@threahq/types"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 import { SETTING_CONTROL_CLASS, SettingRow, settingIds } from "@/components/settings/setting-primitives"
 import { useBotModelSuggestions } from "@/hooks/use-session-starters"
 import type { SessionCommandPicker } from "./use-session-command-pickers"
@@ -31,50 +34,50 @@ export function useAgentModelBinding(
   return { suggestions, value, onChange }
 }
 
-interface AgentModelSelectProps extends AgentModelBinding {
+const labelOf = (suggestion: CommandArgumentSuggestion): string => suggestion.label ?? suggestion.value
+
+interface SessionCommandSelectProps extends SessionCommandPicker {
   disabled?: boolean
   triggerClassName?: string
   "aria-labelledby": string
 }
 
-export function AgentModelSelect({
-  suggestions,
-  value,
-  onChange,
-  disabled,
-  triggerClassName,
-  "aria-labelledby": labelledBy,
-}: AgentModelSelectProps) {
-  const unoffered = value !== null && !suggestions.some((suggestion) => suggestion.value === value) ? value : null
+interface ModelSearchSelectProps extends Omit<SessionCommandSelectProps, "aria-labelledby"> {
+  "aria-labelledby"?: string
+  contentClassName?: string
+  trigger?: ReactElement
+}
+
+export function ModelSearchSelect({ suggestions, value, onPick, triggerClassName, ...props }: ModelSearchSelectProps) {
   return (
-    <Select
-      value={value ?? UNSET_VALUE}
-      onValueChange={(next) => onChange(next === UNSET_VALUE ? null : next)}
-      disabled={disabled}
-    >
-      <SelectTrigger className={triggerClassName} aria-labelledby={labelledBy}>
-        <SelectValue>{unoffered ?? undefined}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={UNSET_VALUE}>{UNSET_LABEL}</SelectItem>
-        <SuggestionItems suggestions={suggestions} />
-      </SelectContent>
-    </Select>
+    <SearchableSelect
+      className={triggerClassName}
+      items={suggestions}
+      value={suggestions.find((suggestion) => suggestion.value === value) ?? null}
+      onChange={(suggestion) => onPick(suggestion.value)}
+      getKey={(suggestion) => suggestion.value}
+      getKeywords={(suggestion) => [labelOf(suggestion)]}
+      placeholder={value ?? UNSET_LABEL}
+      searchPlaceholder="Search models"
+      emptyMessage="No model found."
+      renderSelected={labelOf}
+      renderItem={(suggestion, isSelected) => (
+        <>
+          <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} aria-hidden />
+          <span className="truncate">{labelOf(suggestion)}</span>
+        </>
+      )}
+      {...props}
+    />
   )
 }
 
 export function SuggestionItems({ suggestions }: { suggestions: CommandArgumentSuggestion[] }) {
   return suggestions.map((suggestion) => (
     <SelectItem key={suggestion.value} value={suggestion.value}>
-      {suggestion.label ?? suggestion.value}
+      {labelOf(suggestion)}
     </SelectItem>
   ))
-}
-
-interface SessionCommandSelectProps extends SessionCommandPicker {
-  disabled?: boolean
-  triggerClassName?: string
-  "aria-labelledby": string
 }
 
 export function SessionCommandSelect({
@@ -98,7 +101,12 @@ export function SessionCommandSelect({
   )
 }
 
-export function AgentModelSettingRow({ disabled, ...binding }: AgentModelBinding & { disabled?: boolean }) {
+export function AgentModelSettingRow({
+  suggestions,
+  value,
+  onChange,
+  disabled,
+}: AgentModelBinding & { disabled?: boolean }) {
   const anchor = useId()
   return (
     <SettingRow
@@ -106,8 +114,10 @@ export function AgentModelSettingRow({ disabled, ...binding }: AgentModelBinding
       anchor={anchor}
       labelFor={false}
       control={
-        <AgentModelSelect
-          {...binding}
+        <ModelSearchSelect
+          suggestions={[AUTOMATIC_MODEL, ...suggestions]}
+          value={value ?? UNSET_VALUE}
+          onPick={(picked) => onChange(picked === UNSET_VALUE ? null : picked)}
           disabled={disabled}
           triggerClassName={SETTING_CONTROL_CLASS}
           aria-labelledby={settingIds(anchor).label}

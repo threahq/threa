@@ -256,6 +256,8 @@ async function watchCard(page: Page): Promise<void> {
   })
 }
 
+const CARD_CLOSED = "<absent> | <absent>"
+
 async function cardSamples(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     (window as unknown as { __cardSamples: string[] }).__cardSamples.map((sample) => sample.replace(/ @\d+ms$/, ""))
@@ -331,6 +333,9 @@ test.describe("Scratchpad session commands before the first message", () => {
       expect(await startable(page, machine)).toEqual([])
       await proof(page, "4-card-model-stored.jpg")
       await page.keyboard.press("Escape")
+      await expect
+        .poll(async () => (await cardSamples(page)).at(-1), "the sampler sees the card closed before it reopens")
+        .toBe(CARD_CLOSED)
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
       await expect(emptyScreenPicker(page, "Thinking")).toHaveText("automatic thinking")
       await agentPill(page).click()
@@ -345,7 +350,7 @@ test.describe("Scratchpad session commands before the first message", () => {
       await expect(commandRow(page, "model")).toHaveCount(0)
       expect
         .soft(await cardSamples(page), "card rows never flicker or regress while picking")
-        .toEqual(["Sonnet | low", "Opus | Automatic", "Opus | high"])
+        .toEqual(["Sonnet | low", "Opus | Automatic", CARD_CLOSED, "Opus | Automatic", "Opus | high"])
       await page.keyboard.press("Escape")
       await expect(modelRow(page)).toHaveCount(0)
       await proof(page, "4b-timeline-waiting.jpg")
@@ -504,6 +509,9 @@ test.describe("Scratchpad session commands before the first message", () => {
       await emptyScreenPicker(page, "Model").click()
       await expect(page.getByRole("option", { name: "Opus" })).toBeVisible()
       await proof(page, "8c-empty-screen-model-list.jpg")
+      await page.keyboard.type("opu")
+      await expect(page.getByRole("option")).toHaveText(["Opus"])
+      await proof(page, "8c2-empty-screen-model-filtered.jpg")
       await page.getByRole("option", { name: "Opus" }).click()
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
       await expect(emptyScreenPicker(page, "Thinking")).toHaveText("automatic thinking")
@@ -533,7 +541,10 @@ test.describe("Scratchpad session commands before the first message", () => {
       await pickInSelect(page, emptyScreenPicker(page, "Agent"), new RegExp(BOT_NAME), true)
       await expect(emptyScreenPicker(page, "Agent")).toHaveText(BOT_NAME)
       await proof(page, "9-mobile-empty-screen-bot.jpg")
-      await pickInSelect(page, emptyScreenPicker(page, "Model"), "Opus", true)
+      await emptyScreenPicker(page, "Model").tap()
+      await expect(page.getByRole("option", { name: "Opus" })).toBeInViewport({ ratio: 1 })
+      await proof(page, "9a-mobile-model-drawer.jpg")
+      await page.getByRole("option", { name: "Opus" }).tap()
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")
       await expect(page).toHaveURL(/\/s\/draft_/)
       await proof(page, "9b-mobile-empty-screen-model-picked.jpg")
@@ -587,7 +598,10 @@ test.describe("Scratchpad session commands before the first message", () => {
       await expect(thinkingRow(page)).toHaveText("low")
       await proof(page, "7-mobile-card.jpg")
 
-      await pickInSelect(page, modelRow(page), "Opus", true)
+      await modelRow(page).tap()
+      await expect(page.getByRole("option", { name: "Opus" })).toBeInViewport({ ratio: 1 })
+      await proof(page, "7a-mobile-card-model-drawer.jpg")
+      await page.getByRole("option", { name: "Opus" }).tap()
       await expect(modelRow(page)).toHaveText("Opus")
       await expect(page).toHaveURL(/\/s\/draft_/)
       await pickInSelect(page, thinkingRow(page), "high", true)
