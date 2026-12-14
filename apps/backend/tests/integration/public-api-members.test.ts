@@ -29,10 +29,6 @@ interface ApprovalRequiredError {
   details: { approvalId: string }
 }
 
-/**
- * Membership changes run in the control plane, which the test server does not have, so these call the v1 handlers
- * directly against a stubbed control-plane client. Seeding, approving and polling go through the running server.
- */
 describe("public API member management", () => {
   let pool: Pool
   let controlPlane: {
@@ -411,7 +407,7 @@ describe("public API member management", () => {
           role: WORKSPACE_ROLE_SLUGS.MEMBER,
         }),
       ],
-      withoutScope: 404,
+      withoutScope: 403,
     })
     expect(JSON.stringify(withScope.data)).not.toContain("tokenHash")
   })

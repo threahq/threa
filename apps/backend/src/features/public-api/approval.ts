@@ -24,7 +24,7 @@ export function markdownLiteral(value: string): string {
   return value.replace(/\s+/g, " ").replace(MARKDOWN_SPECIALS, "\\$&")
 }
 
-function requestSha256(req: Request): string {
+export function requestSha256(req: Request): string {
   const shape = { params: req.params ?? {}, query: req.query ?? {}, body: req.body ?? {} }
   return createHash("sha256").update(stableStringify(shape)).digest("hex")
 }

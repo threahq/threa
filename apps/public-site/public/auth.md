@@ -59,6 +59,16 @@ for a missing scope, the same as a resource that isn't there.
 A rate-limited request returns `429` with code `RATE_LIMITED` and a
 `Retry-After` header: wait that many seconds before retrying.
 
+To retry a write safely after a timeout, send an `Idempotency-Key: <uuid>`
+header on every POST, PATCH, PUT or DELETE, and the same value when you retry.
+For 24 hours a repeat of the same request returns the first response again,
+with `Idempotent-Replayed: true`, instead of running twice. The same key on a
+different request returns `422` `IDEMPOTENCY_KEY_REUSED`; while the first
+request is still running it returns `409` `IDEMPOTENCY_KEY_IN_PROGRESS`, so
+retry. Server errors, `429` and approval prompts are not kept, so the same key
+runs the request again, including the approved retry with `Threa-Approval`.
+Keys are per credential, and multipart uploads ignore the header.
+
 The API is versioned by date. Each key is pinned to a version when minted, so
 requests need no version header; `Threa-Version: <date>` overrides the pin for
 one request.

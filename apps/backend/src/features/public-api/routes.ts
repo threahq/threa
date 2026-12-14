@@ -1274,6 +1274,10 @@ export interface PublicApiRoute {
   canReturn409?: boolean
 }
 
+export function acceptsIdempotencyKey(route: Pick<PublicApiRoute, "method" | "requestIn">): boolean {
+  return route.method !== "get" && route.requestIn !== "multipart"
+}
+
 export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
   {
     method: "post",

@@ -3,7 +3,7 @@ import { z } from "zod"
 import { resolve, dirname } from "path"
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "fs"
 import * as prettier from "prettier"
-import { PUBLIC_API_ROUTES, errorSchema } from "../src/features/public-api/routes"
+import { PUBLIC_API_ROUTES, acceptsIdempotencyKey, errorSchema } from "../src/features/public-api/routes"
 import {
   API_VERSIONS,
   CURRENT_API_VERSION,
@@ -13,6 +13,8 @@ import {
 import type { ApiVersion, OpenApiSpec } from "../src/features/public-api/versions"
 import {
   ADMIN_API_KEY_MAX_EXPIRY_DAYS,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
   THREA_VERSION_HEADER,
   WORKSPACE_PERMISSIONS,
   isApiKeyAdminScope,
@@ -139,6 +141,7 @@ function buildSpec() {
     operation.security = [{ apiKey: route.scopes }]
 
     const parameters: unknown[] = [{ $ref: "#/components/parameters/ThreaVersion" }]
+    if (acceptsIdempotencyKey(route)) parameters.push({ $ref: "#/components/parameters/IdempotencyKey" })
 
     if (route.parameters) {
       for (const p of route.parameters) {
@@ -313,6 +316,26 @@ function buildSpec() {
             "value must be an exact member of the enum; an unknown or malformed value returns",
             "400 with code INVALID_API_VERSION and the known versions in the error. Every",
             "response that resolved a version echoes it in a Threa-Version response header.",
+          ].join(" "),
+        },
+        IdempotencyKey: {
+          name: IDEMPOTENCY_KEY_HEADER,
+          in: "header",
+          required: false,
+          schema: { type: "string", minLength: 1, maxLength: 255 },
+          description: [
+            "Makes a retried write safe: send a fresh random value (a UUID) with each new request, and the same value",
+            "when you retry it. 1 to 255 printable ASCII characters; anything else returns 400",
+            "`INVALID_IDEMPOTENCY_KEY`. For 24 hours, a request with the same key and the same method, path, query and body",
+            `returns the first response again, marked with an \`${IDEMPOTENT_REPLAYED_HEADER}: true\` header, instead`,
+            "of running twice. The same key with a different request returns 422 `IDEMPOTENCY_KEY_REUSED`; the same key",
+            "while the first request is still running returns 409 `IDEMPOTENCY_KEY_IN_PROGRESS`, which you retry. Keys",
+            "are scoped to the calling key or session, so different callers never collide. 5xx, 429 and 403",
+            "`APPROVAL_REQUIRED` or `APPROVAL_INVALID` responses are not kept: retrying with the same key runs the",
+            "request again, which is how an approved call is retried with its `Threa-Approval` token. A kept response",
+            "that carried a one-time secret (a new key's token, a webhook secret) is returned again on replay, and is",
+            "stored encrypted with your credential and this key, so only the same caller sending the same key can",
+            "read it back.",
           ].join(" "),
         },
       },

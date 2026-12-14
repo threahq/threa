@@ -43,6 +43,7 @@ export {
   type DocActivityRollupJobData,
   DocMentionSettleJobSchema,
   type DocMentionSettleJobData,
+  type PublicApiIdempotencySweepJobData,
 } from "./job-queue"
 
 export type ThreaQueueManager = QueueManager<JobDataMap>

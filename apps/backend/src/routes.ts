@@ -101,6 +101,7 @@ import {
   createUserApiKeyPublicApiHandlers,
   createApprovalGate,
   createDecisionPublicApi,
+  type IdempotencyService,
   PUBLIC_API_ROUTES,
   type OperationId,
   toExpressPath,
@@ -134,6 +135,7 @@ import {
   requireSandboxOperation,
 } from "./middleware/public-api-auth"
 import { createApiVersionGate } from "./middleware/api-version"
+import { createIdempotencyMiddleware } from "./middleware/idempotency"
 import { WORKSPACE_PERMISSION_SCOPES, isPushRequestPath } from "@threahq/types"
 import type { WorkspaceService } from "./features/workspaces"
 import type { StreamService } from "./features/streams"
@@ -223,6 +225,7 @@ interface Dependencies {
   docService: DocService
   docAgentService: DocAgentService
   decisionService: DecisionService
+  idempotencyService: IdempotencyService
   subagentService: SubagentService
   draftsService: DraftsService
   onboardingService: OnboardingService
@@ -313,6 +316,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     docService,
     docAgentService,
     decisionService,
+    idempotencyService,
     subagentService,
     draftsService,
     onboardingService,
@@ -2410,6 +2414,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       createApiVersionGate(route.operationId),
       requireSandboxOperation(route.operationId),
       ...scopeGuard,
+      ...createIdempotencyMiddleware(idempotencyService, route),
       ...(Array.isArray(handler) ? handler : [handler])
     )
   }

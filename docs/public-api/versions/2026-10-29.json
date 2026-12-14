@@ -17,6 +17,7 @@
         "security": [{ "apiKey": ["messages:search"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -300,6 +301,7 @@
         "security": [{ "apiKey": ["memos:read"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -499,6 +501,7 @@
         "security": [{ "apiKey": ["memos:read"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -908,6 +911,7 @@
         "security": [{ "apiKey": ["attachments:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -1023,6 +1027,7 @@
         "security": [{ "apiKey": ["attachments:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -1180,6 +1185,7 @@
         "security": [{ "apiKey": ["attachments:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -1284,6 +1290,7 @@
         "security": [{ "apiKey": ["attachments:read"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -1639,6 +1646,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -1824,6 +1832,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2027,6 +2036,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2239,6 +2249,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2337,6 +2348,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2429,6 +2441,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2609,6 +2622,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2719,6 +2733,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -2811,6 +2826,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -3142,6 +3158,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -3433,6 +3450,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -3655,6 +3673,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -3766,6 +3785,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -3889,6 +3909,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -4016,6 +4037,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -4171,6 +4193,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -4327,6 +4350,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -4479,6 +4503,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -4643,6 +4668,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5085,6 +5111,7 @@
         "security": [{ "apiKey": ["bot-invocations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5364,6 +5391,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5504,6 +5532,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5598,6 +5627,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5678,6 +5708,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5785,6 +5816,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -5905,6 +5937,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -6013,6 +6046,7 @@
         "security": [{ "apiKey": ["delegations:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -6099,6 +6133,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -6284,6 +6319,7 @@
         "security": [{ "apiKey": ["bot-runtime:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -6739,6 +6775,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7005,6 +7042,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7128,6 +7166,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7237,6 +7276,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7433,6 +7473,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7500,6 +7541,7 @@
         "security": [{ "apiKey": ["streams:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7609,6 +7651,7 @@
         "security": [{ "apiKey": ["streams:write", "members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -7999,6 +8042,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -8959,6 +9003,7 @@
         "security": [{ "apiKey": ["messages:read"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -9302,6 +9347,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -9623,6 +9669,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -9676,6 +9723,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -9734,6 +9782,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -10179,6 +10228,7 @@
         "security": [{ "apiKey": ["docs:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -10351,6 +10401,7 @@
         "security": [{ "apiKey": ["docs:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -10482,6 +10533,7 @@
         "security": [{ "apiKey": ["docs:read", "messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -10696,6 +10748,7 @@
         "security": [{ "apiKey": ["docs:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11093,6 +11146,7 @@
         "security": [{ "apiKey": ["labels:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11203,6 +11257,7 @@
         "security": [{ "apiKey": ["labels:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11343,6 +11398,7 @@
         "security": [{ "apiKey": ["labels:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11407,6 +11463,7 @@
         "security": [{ "apiKey": ["labels:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11522,6 +11579,7 @@
         "security": [{ "apiKey": ["labels:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11679,6 +11737,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11840,6 +11899,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -11975,6 +12035,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -12124,6 +12185,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -12177,6 +12239,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -12288,6 +12351,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -12383,6 +12447,7 @@
         "security": [{ "apiKey": ["members:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -12934,6 +12999,7 @@
         "security": [{ "apiKey": ["workspace:admin"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13006,6 +13072,7 @@
         "security": [{ "apiKey": ["workspace:admin"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13162,6 +13229,7 @@
         "security": [{ "apiKey": ["workspace:admin"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13319,6 +13387,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13501,6 +13570,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13679,6 +13749,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13732,6 +13803,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -13923,6 +13995,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -14120,6 +14193,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -14280,6 +14354,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -14556,6 +14631,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -14757,6 +14833,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -14932,6 +15009,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15075,6 +15153,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15133,6 +15212,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15278,6 +15358,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15408,6 +15489,7 @@
         "security": [{ "apiKey": ["messages:write"] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15515,6 +15597,7 @@
         "security": [{ "apiKey": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/ThreaVersion" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
           {
             "name": "workspaceId",
             "in": "path",
@@ -15986,6 +16069,13 @@
           ]
         },
         "description": "Selects the dated API version for this request. Each API key is pinned to a version when it is minted, and that pin applies when the header is absent. Send this header to override the pin per request (a valid header always wins). The value must be an exact member of the enum; an unknown or malformed value returns 400 with code INVALID_API_VERSION and the known versions in the error. Every response that resolved a version echoes it in a Threa-Version response header."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "description": "Makes a retried write safe: send a fresh random value (a UUID) with each new request, and the same value when you retry it. 1 to 255 printable ASCII characters; anything else returns 400 `INVALID_IDEMPOTENCY_KEY`. For 24 hours, a request with the same key and the same method, path, query and body returns the first response again, marked with an `Idempotent-Replayed: true` header, instead of running twice. The same key with a different request returns 422 `IDEMPOTENCY_KEY_REUSED`; the same key while the first request is still running returns 409 `IDEMPOTENCY_KEY_IN_PROGRESS`, which you retry. Keys are scoped to the calling key or session, so different callers never collide. 5xx, 429 and 403 `APPROVAL_REQUIRED` or `APPROVAL_INVALID` responses are not kept: retrying with the same key runs the request again, which is how an approved call is retried with its `Threa-Approval` token. A kept response that carried a one-time secret (a new key's token, a webhook secret) is returned again on replay, and is stored encrypted with your credential and this key, so only the same caller sending the same key can read it back."
       }
     },
     "securitySchemes": {

@@ -49,6 +49,7 @@ export const JobQueues = {
   STREAM_CONNECTION_PROFILES: "stream_connection.profiles",
   DOC_ACTIVITY_ROLLUP: "doc.activity-rollup",
   DOC_MENTION_SETTLE: "doc.mention-settle",
+  PUBLIC_API_IDEMPOTENCY_SWEEP: "public_api.idempotency-sweep",
 } as const
 
 export type JobQueueName = (typeof JobQueues)[keyof typeof JobQueues]
@@ -84,6 +85,10 @@ export interface AgentReflectiveCaptureJobData {
 }
 
 export interface AttachmentUploadSweepJobData {
+  workspaceId: string
+}
+
+export interface PublicApiIdempotencySweepJobData {
   workspaceId: string
 }
 
@@ -349,4 +354,5 @@ export interface JobDataMap extends MemoryJobDataMap {
   [JobQueues.STREAM_CONNECTION_PROFILES]: StreamConnectionProfilesJobData
   [JobQueues.DOC_ACTIVITY_ROLLUP]: DocActivityRollupJobData
   [JobQueues.DOC_MENTION_SETTLE]: DocMentionSettleJobData
+  [JobQueues.PUBLIC_API_IDEMPOTENCY_SWEEP]: PublicApiIdempotencySweepJobData
 }
