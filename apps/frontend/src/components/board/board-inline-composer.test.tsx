@@ -74,7 +74,7 @@ const EditorStub = (props: MessageComposerProps) => {
 const EMPTY_DOC: JSONContent = { type: "doc", content: [] }
 
 function draftComposerStub() {
-  return {
+  const stub = {
     content: EMPTY_DOC,
     isLoaded: true,
     setContent: vi.fn(),
@@ -94,6 +94,10 @@ function draftComposerStub() {
     hasFailed: false,
     flushDraft: vi.fn().mockResolvedValue(undefined),
   }
+  stub.setContent.mockImplementation((doc: JSONContent) => {
+    stub.content = doc
+  })
+  return stub
 }
 
 function stashComposerStub() {
@@ -501,6 +505,37 @@ describe("InlineComposerForm send window", () => {
     expect({ lastContent: composerStub.setContent.mock.calls.at(-1), closed: onClose.mock.calls.length }).toEqual({
       lastContent: [typedDoc],
       closed: 0,
+    })
+  })
+
+  it("should resolve a successful post against what was sent, so text typed meanwhile stays a draft", async () => {
+    render(<Anchored>{form({ onSubmit: vi.fn().mockResolvedValue(undefined) })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() =>
+      expect(composerStub.resolveDraft).toHaveBeenCalledWith({ content: typedDoc, attachmentIds: [] })
+    )
+  })
+
+  it("should restore a failed post ahead of what was typed while it was in flight", async () => {
+    vi.spyOn(toast, "error").mockReturnValue("t1")
+    const typedMeanwhile: JSONContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "typed meanwhile" }] }],
+    }
+    const onSubmit = vi.fn(async () => {
+      composerStub.content = typedMeanwhile
+      throw new Error("offline")
+    })
+    render(<Anchored>{form({ onSubmit })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(composerStub.setIsSending).toHaveBeenLastCalledWith(false))
+    expect(composerStub.content).toEqual({
+      type: "doc",
+      content: [...typedDoc.content!, ...typedMeanwhile.content!],
     })
   })
 })

@@ -93,6 +93,12 @@ export interface UseDraftComposerOptions {
   sendingAttachmentIds?: ReadonlySet<string>
 }
 
+/** Puts content that failed to send back ahead of what was typed while it was in flight. */
+export function restoreUnsentAheadOfTyped(unsent: JSONContent[], typed: JSONContent): JSONContent {
+  const parts = hasDocContent(typed) ? [...unsent, typed] : unsent
+  return { type: "doc", content: parts.flatMap((doc) => doc.content ?? []) }
+}
+
 export function hasDocContent(doc: JSONContent | undefined): boolean {
   if (!doc?.content) return false
   return doc.content.some((node) => {

@@ -23,7 +23,13 @@ import { useHoldFeedRow } from "@/components/board/feed-row-hold"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { appendQuoteReplyNode, type QuoteReplyData } from "@/components/timeline/quote-reply-context"
-import { useDraftComposer, useScheduleMessage, useStashComposer, useStashedDraftOrigins } from "@/hooks"
+import {
+  restoreUnsentAheadOfTyped,
+  useDraftComposer,
+  useScheduleMessage,
+  useStashComposer,
+  useStashedDraftOrigins,
+} from "@/hooks"
 import { relocateLoadedDraft } from "@/hooks/use-draft-message"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { usePreferences } from "@/contexts"
@@ -307,10 +313,13 @@ export function InlineComposerForm({
       composer.setContent(EMPTY_DOC)
       try {
         await dispatchCommand(sendPlan, null)
-        await composer.resolveDraft()
+        await composer.resolveDraft({
+          content: normalizedContent,
+          attachmentIds: pendingAttachments.map((attachment) => attachment.id),
+        })
         finishSend()
       } catch {
-        composer.setContent(normalizedContent)
+        composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
         toast.error("Failed to queue command. Please try again.")
       } finally {
         composer.setIsSending(false)
@@ -332,11 +341,11 @@ export function InlineComposerForm({
         attachments: attachments.length > 0 ? attachments : undefined,
         ...(enqueuePlan && { enqueue: true as const }),
       })
-      await composer.resolveDraft()
+      await composer.resolveDraft({ content: normalizedContent, attachmentIds })
       composer.clearAttachments()
       finishSend()
     } catch {
-      composer.setContent(normalizedContent)
+      composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
       toast.error("Couldn't post. Please try again.")
     } finally {
       composer.setIsSending(false)
@@ -370,11 +379,11 @@ export function InlineComposerForm({
         scheduledFor: when.toISOString(),
         conversation: { intent: "existing", conversationId: scheduleTarget.conversationId },
       })
-      await composer.resolveDraft()
+      await composer.resolveDraft({ content: normalizedContent, attachmentIds })
       composer.clearAttachments()
       finishSend()
     } catch {
-      composer.setContent(normalizedContent)
+      composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
       toast.error("Couldn't schedule. Please try again.")
     } finally {
       composer.setIsSending(false)

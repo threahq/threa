@@ -70,7 +70,12 @@ export { useStreamSocket } from "./use-stream-socket"
 
 export { useMessageQueue } from "./use-message-queue"
 
-export { useDraftComposer, hasDocContent, useMountedComposerCount } from "./use-draft-composer"
+export {
+  useDraftComposer,
+  hasDocContent,
+  restoreUnsentAheadOfTyped,
+  useMountedComposerCount,
+} from "./use-draft-composer"
 
 export { useScrollBehavior } from "./use-scroll-behavior"
 
