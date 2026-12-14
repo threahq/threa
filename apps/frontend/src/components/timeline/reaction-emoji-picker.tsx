@@ -40,6 +40,8 @@ const MOBILE_HEADER_HEIGHT = 28
 const MobileVirtuosoPadding = () => <div className="h-1" />
 const DesktopVirtuosoPadding = () => <div className="h-2" />
 const MAX_MOBILE_COLUMNS = 8
+const INACTIVE_EMOJI_TAB_GREYED = "grayscale opacity-60"
+const INACTIVE_WORKSPACE_ICON_KEEPS_COLOUR = "opacity-80"
 
 const SECTION_LABELS: Record<PickerSectionKey, string> = {
   recent: "Recently used",
@@ -173,8 +175,7 @@ function CategoryBar({
                 "flex transition",
                 !active &&
                   "group-hover:grayscale-0 group-hover:opacity-100 group-focus-visible:grayscale-0 group-focus-visible:opacity-100",
-                // The workspace icon keeps its colour: the Threa-logo fallback is a thin outline that greyscale washes out.
-                !active && (key === "custom" ? "opacity-80" : "grayscale opacity-60")
+                !active && (key === "custom" ? INACTIVE_WORKSPACE_ICON_KEEPS_COLOUR : INACTIVE_EMOJI_TAB_GREYED)
               )}
             >
               {key === "custom" ? (
