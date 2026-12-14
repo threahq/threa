@@ -1,10 +1,8 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
-import type { Pool } from "pg"
 import { HttpError, findMissingScope } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
 import { BOT_KEY_PREFIX, THREA_CLIENT_HEADER, THREA_WEB_CLIENT } from "@threahq/types"
 import { principalScopes } from "./workspace-permission"
-import { UserRepository, isClaimedUser } from "../features/workspaces"
 import type { WorkspaceAuthzService } from "../features/workspace-authz"
 import type { UserApiKeyService, ValidatedUserApiKey } from "../features/user-api-keys"
 import type { BotApiKeyService, ValidatedBotApiKey, OperationId } from "../features/public-api"
@@ -25,9 +23,12 @@ interface PublicApiAuthDeps {
   botApiKeyService: BotApiKeyService
   sandboxSessionTokenService: SandboxSessionTokenService
   workspaceAuthzService: WorkspaceAuthzService
-  pool: Pool
   /** The cookie routes' session auth then workspace-user resolution, run in order for a web-client call. */
   browserSession: readonly RequestHandler[]
+}
+
+function ownerInactive(): HttpError {
+  return new HttpError("API key owner is no longer an active workspace member", { status: 401, code: "OWNER_INACTIVE" })
 }
 
 export function isWebClientSessionRequest(req: Request): boolean {
@@ -54,7 +55,6 @@ export function createPublicApiAuthMiddleware({
   botApiKeyService,
   sandboxSessionTokenService,
   workspaceAuthzService,
-  pool,
   browserSession,
 }: PublicApiAuthDeps) {
   return async function publicApiAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -91,20 +91,13 @@ export function createPublicApiAuthMiddleware({
         return
       }
 
-      const user = await UserRepository.findById(pool, workspaceId, validated.userId)
-      if (!user || !isClaimedUser(user)) {
+      const owner = await workspaceAuthzService.resolveUserMembership(workspaceId, validated.userId)
+      if (owner.status === "unclaimed") {
         next(new HttpError("API key does not have access to this workspace", { status: 403, code: "FORBIDDEN" }))
         return
       }
-
-      const owner = await workspaceAuthzService.resolveMembershipPermissions(workspaceId, user.workosUserId)
       if (owner.status !== "active") {
-        next(
-          new HttpError("API key owner is no longer an active workspace member", {
-            status: 401,
-            code: "OWNER_INACTIVE",
-          })
-        )
+        next(ownerInactive())
         return
       }
       const ownerPermissionSet = new Set<string>(owner.permissions)
@@ -116,7 +109,7 @@ export function createPublicApiAuthMiddleware({
       }
 
       req.userApiKey = { ...validated, scopes: effectiveScopes }
-      req.user = user
+      req.user = owner.user
       req.workspaceId = workspaceId
       next()
       return
@@ -152,18 +145,9 @@ export function createPublicApiAuthMiddleware({
         return
       }
 
-      const invoker = await UserRepository.findById(pool, workspaceId, session.invokingUserId)
-      const invokerMembership =
-        invoker && isClaimedUser(invoker)
-          ? await workspaceAuthzService.resolveMembershipPermissions(workspaceId, invoker.workosUserId)
-          : null
-      if (invokerMembership?.status !== "active") {
-        next(
-          new HttpError("API key owner is no longer an active workspace member", {
-            status: 401,
-            code: "OWNER_INACTIVE",
-          })
-        )
+      const invokerMembership = await workspaceAuthzService.resolveUserMembership(workspaceId, session.invokingUserId)
+      if (invokerMembership.status !== "active") {
+        next(ownerInactive())
         return
       }
 

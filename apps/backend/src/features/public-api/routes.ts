@@ -98,7 +98,12 @@ import {
   createInvitationLinkSchema,
   updateInvitationLinkSchema,
   changeMemberRoleSchema,
+  createBotSchema,
+  updateBotSchema,
+  createBotWebhookSchema,
+  updateBotWebhookSchema,
 } from "./schemas"
+import { createApiKeySchema, updateApiKeySchema } from "./api-key-schemas"
 
 const streamSchema = z.object({
   id: z.string(),
@@ -997,6 +1002,83 @@ const invitationSchema = z.object({
   useCount: z.number(),
 })
 
+const keyIdParam = {
+  name: "keyId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "API key ID (prefixed ULID)",
+}
+
+const botIdParam = {
+  name: "botId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Bot ID (prefixed ULID)",
+}
+
+const hookIdParam = {
+  name: "hookId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Incoming webhook ID (prefixed ULID)",
+}
+
+const apiKeyFields = {
+  id: z.string(),
+  name: z.string(),
+  keyPrefix: z.string().describe("The key's first characters, to recognize it by; the full key is never shown again"),
+  scopes: z.array(z.string()),
+  apiVersion: z.string().nullable().describe("Pinned API version; null tracks the current version"),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+  createdAt: z.string(),
+}
+
+const userApiKeySchema = z.object({
+  ...apiKeyFields,
+  createdByKeyId: z
+    .string()
+    .nullable()
+    .describe(
+      "The API key that created this key, or null when it was created in Threa. Revoking that key revokes this one."
+    ),
+})
+
+const botApiKeySchema = z.object({ ...apiKeyFields, botId: z.string() })
+
+const sharedBotSchema = z.object({
+  ...botCommonFields,
+  type: z.literal("shared"),
+  ownerUserId: z.null(),
+  readsAsOwner: z.literal(false),
+})
+
+const botSchema = z.union([personalBotSchema, sharedBotSchema])
+
+const botStreamGrantSchema = z.object({
+  streamId: z.string(),
+  grantedBy: z.string().describe("Who granted the access: a workspace user ID"),
+  grantedAt: z.string(),
+})
+
+const incomingWebhookSchema = z.object({
+  id: z.string(),
+  botId: z.string(),
+  streamId: z.string().describe("The stream the webhook posts into, as the bot"),
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+})
+
+const BOT_MANAGEMENT_RULE =
+  "A shared bot needs bots:manage; a personal bot can only be managed by its owner, with bots:create:personal. " +
+  "404 NOT_FOUND when the bot does not exist; 403 FORBIDDEN when the caller cannot manage it."
+
 const callbackTokenHeaderParam = {
   name: THREA_CALLBACK_TOKEN_HEADER,
   in: "header" as const,
@@ -1133,6 +1215,25 @@ export type OperationId =
   | "createIntegrationInstallUrl"
   | "syncIntegration"
   | "deleteIntegration"
+  | "listUserApiKeys"
+  | "createUserApiKey"
+  | "updateUserApiKey"
+  | "revokeUserApiKey"
+  | "createBot"
+  | "updateBot"
+  | "archiveBot"
+  | "restoreBot"
+  | "listBotKeys"
+  | "createBotKey"
+  | "updateBotKey"
+  | "revokeBotKey"
+  | "listBotStreamGrants"
+  | "grantBotStreamAccess"
+  | "revokeBotStreamAccess"
+  | "listBotWebhooks"
+  | "createBotWebhook"
+  | "updateBotWebhook"
+  | "revokeBotWebhook"
   | "listDocs"
   | "getDoc"
   | "createDoc"
@@ -2612,6 +2713,295 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     tags: ["Integrations"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
     parameters: [workspaceIdParam, integrationIdParam, approvalHeaderParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys",
+    operationId: "listUserApiKeys",
+    summary: "List my API keys",
+    description:
+      "Every personal API key of the key's user in this workspace, revoked ones included. Never returns key values. " +
+      "Only a user key can call this (403 USER_KEY_REQUIRED).",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam],
+    responseSchema: dataArrayEnvelope(userApiKeySchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys",
+    operationId: "createUserApiKey",
+    summary: "Create an API key",
+    description:
+      "Create a personal API key for the key's user. `value` is returned only here; store it, it is never shown " +
+      "again. A key created with an API key may hold only scopes the calling key holds (403 SCOPE_NOT_HELD), must " +
+      "expire (400 EXPIRY_REQUIRED), and must expire no later than the calling key (400 EXPIRY_AFTER_CALLING_KEY). " +
+      "Revoking the calling key later revokes this one too. A key with an admin scope must expire within 90 days, " +
+      "and creating one with a user key needs human approval: the first call answers 403 APPROVAL_REQUIRED with " +
+      "`details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, approvalHeaderParam],
+    requestSchema: createApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ key: userApiKeySchema, value: z.string() })),
+    successStatus: 201,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys/{keyId}",
+    operationId: "updateUserApiKey",
+    summary: "Update an API key",
+    description:
+      "Change a personal key's scopes, its API version pin, or both. With a user key, the new scopes must be held " +
+      "by the calling key (403 SCOPE_NOT_HELD) and the updated key must expire no later than the calling key " +
+      "(400 EXPIRY_AFTER_CALLING_KEY); granting an admin scope needs human approval, as for createUserApiKey. " +
+      "A user key can only update itself and the keys it created, directly or further down. 404 NOT_FOUND when " +
+      "the key is not an active key of this user, or is out of the calling key's reach.",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, keyIdParam, approvalHeaderParam],
+    requestSchema: updateApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(userApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys/{keyId}/revoke",
+    operationId: "revokeUserApiKey",
+    summary: "Revoke an API key",
+    description:
+      "Revoke a personal key, and with it every key it created, and every key those created, at once. A user key " +
+      "can only revoke itself and the keys it created, directly or further down. 404 NOT_FOUND when the key is " +
+      "not this user's or is out of the calling key's reach; 400 ALREADY_REVOKED when it already is.",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, keyIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots",
+    operationId: "createBot",
+    summary: "Create a bot",
+    description:
+      "Create a shared bot (needs bots:create:shared) or a personal bot owned by the key's user (needs " +
+      "bots:create:personal); 403 FORBIDDEN otherwise. 409 DUPLICATE_SLUG when another bot has the slug.",
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam],
+    requestSchema: createBotSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botSchema),
+    successStatus: 201,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}",
+    operationId: "updateBot",
+    summary: "Update a bot",
+    description: `Change a bot's name, slug, description, avatar emoji, traits or readsAsOwner. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: updateBotSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/archive",
+    operationId: "archiveBot",
+    summary: "Archive a bot",
+    description:
+      `Archive a bot and revoke all its keys and stream access. ${BOT_MANAGEMENT_RULE} Needs human approval when ` +
+      "called with a user key: the first call answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll " +
+      `getApproval for the token, then retry with it in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, approvalHeaderParam],
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/restore",
+    operationId: "restoreBot",
+    summary: "Restore an archived bot",
+    description: `Restore an archived bot; its old keys stay revoked. 409 DUPLICATE_SLUG when another bot took its slug. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys",
+    operationId: "listBotKeys",
+    summary: "List a bot's API keys",
+    description: `Every API key of the bot, revoked ones included. Never returns key values. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(botApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys",
+    operationId: "createBotKey",
+    summary: "Create a bot API key",
+    description:
+      "Create an API key the bot acts with. `value` is returned only here. A bot key never holds admin scopes. " +
+      "Created with a user key, it may hold only scopes the calling key holds (403 SCOPE_NOT_HELD) and must expire " +
+      "(400 EXPIRY_REQUIRED) no later than the calling key (400 EXPIRY_AFTER_CALLING_KEY). 409 BOT_ARCHIVED for an " +
+      `archived bot. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: createApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ key: botApiKeySchema, value: z.string() })),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys/{keyId}",
+    operationId: "updateBotKey",
+    summary: "Update a bot API key",
+    description:
+      "Change a bot key's scopes, its API version pin, or both. With a user key, the new scopes must be held by the " +
+      "calling key (403 SCOPE_NOT_HELD) and the bot key must expire no later than the calling key (400 " +
+      `EXPIRY_AFTER_CALLING_KEY). ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, keyIdParam],
+    requestSchema: updateApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys/{keyId}/revoke",
+    operationId: "revokeBotKey",
+    summary: "Revoke a bot API key",
+    description: `400 ALREADY_REVOKED when the key already is. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, keyIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams",
+    operationId: "listBotStreamGrants",
+    summary: "List the streams a bot can access",
+    description: `The streams the bot was granted access to. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(botStreamGrantSchema),
+    canReturn404: true,
+  },
+  {
+    method: "put",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams/{streamId}",
+    operationId: "grantBotStreamAccess",
+    summary: "Grant a bot access to a stream",
+    description:
+      "Give the bot access to a stream; for a thread, access goes to its root stream. A personal bot only gets " +
+      `streams its owner is a member of (403 FORBIDDEN). ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, streamIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams/{streamId}",
+    operationId: "revokeBotStreamAccess",
+    summary: "Remove a bot's access to a stream",
+    description: BOT_MANAGEMENT_RULE,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, streamIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks",
+    operationId: "listBotWebhooks",
+    summary: "List a bot's incoming webhooks",
+    description: `Every incoming webhook of the bot, revoked ones included. Never returns secrets. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(incomingWebhookSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks",
+    operationId: "createBotWebhook",
+    summary: "Create an incoming webhook",
+    description:
+      "A URL that posts into one stream as the bot. `secret` is returned only here. The stream must be one the " +
+      `caller can access (404 NOT_FOUND otherwise). 409 BOT_ARCHIVED for an archived bot. Needs messages:write, ` +
+      `since the webhook posts messages. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: createBotWebhookSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ webhook: incomingWebhookSchema, secret: z.string() })),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks/{hookId}",
+    operationId: "updateBotWebhook",
+    summary: "Update an incoming webhook",
+    description: `Rename a webhook or point it at another stream the caller can access. Needs messages:write, since the webhook posts messages. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE],
+    parameters: [workspaceIdParam, botIdParam, hookIdParam],
+    requestSchema: updateBotWebhookSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(incomingWebhookSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks/{hookId}/revoke",
+    operationId: "revokeBotWebhook",
+    summary: "Revoke an incoming webhook",
+    description: `400 ALREADY_REVOKED when the webhook already is. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, hookIdParam],
     responseSchema: z.void(),
     successStatus: 204,
     canReturn404: true,

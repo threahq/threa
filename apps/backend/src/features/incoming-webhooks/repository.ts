@@ -14,6 +14,11 @@ export interface IncomingWebhookRow {
   revokedAt: Date | null
 }
 
+export interface LiveIncomingWebhook extends IncomingWebhookRow {
+  createdByKeyId: string | null
+  botOwnerUserId: string | null
+}
+
 const SELECT_FIELDS = `
   id, workspace_id, bot_id, stream_id, name, secret_hash,
   created_by, created_at, last_used_at, revoked_at
@@ -45,13 +50,14 @@ export const IncomingWebhookRepository = {
       name: string
       secretHash: string
       createdBy: string
+      createdByKeyId: string | null
     }
   ): Promise<IncomingWebhookRow> {
     const result = await db.query<Record<string, unknown>>(sql`
-      INSERT INTO incoming_webhooks (id, workspace_id, bot_id, stream_id, name, secret_hash, created_by)
+      INSERT INTO incoming_webhooks (id, workspace_id, bot_id, stream_id, name, secret_hash, created_by, created_by_key_id)
       VALUES (
         ${params.id}, ${params.workspaceId}, ${params.botId}, ${params.streamId},
-        ${params.name}, ${params.secretHash}, ${params.createdBy}
+        ${params.name}, ${params.secretHash}, ${params.createdBy}, ${params.createdByKeyId}
       )
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)
@@ -77,19 +83,25 @@ export const IncomingWebhookRepository = {
     return Number(result.rows[0].count)
   },
 
-  async findLive(db: Querier, workspaceId: string, id: string): Promise<IncomingWebhookRow | null> {
+  async findLive(db: Querier, workspaceId: string, id: string): Promise<LiveIncomingWebhook | null> {
     const result = await db.query<Record<string, unknown>>(sql`
-      SELECT ${sql.raw(SELECT_FIELDS)}
+      SELECT ${sql.raw(SELECT_FIELDS)}, created_by_key_id, bot_owner_user_id
       FROM incoming_webhooks
+      JOIN LATERAL (
+        SELECT bots.owner_user_id AS bot_owner_user_id FROM bots
+        WHERE bots.id = incoming_webhooks.bot_id
+          AND bots.workspace_id = incoming_webhooks.workspace_id
+          AND bots.archived_at IS NULL
+      ) bot ON TRUE
       WHERE id = ${id} AND workspace_id = ${workspaceId} AND revoked_at IS NULL
-        AND EXISTS (
-          SELECT 1 FROM bots
-          WHERE bots.id = incoming_webhooks.bot_id
-            AND bots.workspace_id = incoming_webhooks.workspace_id
-            AND bots.archived_at IS NULL
-        )
     `)
-    return result.rows[0] ? mapRow(result.rows[0]) : null
+    const row = result.rows[0]
+    if (!row) return null
+    return {
+      ...mapRow(row),
+      createdByKeyId: row.created_by_key_id as string | null,
+      botOwnerUserId: row.bot_owner_user_id as string | null,
+    }
   },
 
   async revokeOwned(

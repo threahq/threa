@@ -2,7 +2,6 @@ import { WORKSPACE_PERMISSION_SCOPES, type WorkspacePermissionSlug } from "./wor
 
 type ScopeList = readonly [WorkspacePermissionSlug, ...WorkspacePermissionSlug[]]
 
-/** Scopes a bot key can hold. Bot keys are shared automations, so they never carry admin scopes. */
 export const BOT_API_KEY_ELIGIBLE_SCOPES: ScopeList = [
   WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH,
   WORKSPACE_PERMISSION_SCOPES.STREAMS_READ,
@@ -26,10 +25,6 @@ export const BOT_API_KEY_ELIGIBLE_SCOPES: ScopeList = [
   WORKSPACE_PERMISSION_SCOPES.DELEGATIONS_WRITE,
 ]
 
-/**
- * Admin scopes only a user key can hold. A user key's scopes are intersected with its owner's live
- * permissions, so these grant nothing on a non-admin's key. workspace:owner is never key-eligible.
- */
 export const API_KEY_ADMIN_SCOPES: ScopeList = [
   WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
   WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE,
@@ -37,8 +32,11 @@ export const API_KEY_ADMIN_SCOPES: ScopeList = [
   WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN,
 ]
 
-/** Scopes a user key can hold: every bot-eligible scope plus the admin scopes. A superset of the bot list. */
-export const USER_API_KEY_ELIGIBLE_SCOPES: ScopeList = [...BOT_API_KEY_ELIGIBLE_SCOPES, ...API_KEY_ADMIN_SCOPES]
+export const USER_API_KEY_ELIGIBLE_SCOPES: ScopeList = [
+  ...BOT_API_KEY_ELIGIBLE_SCOPES,
+  WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL,
+  ...API_KEY_ADMIN_SCOPES,
+]
 
 export type ApiKeyKind = "user" | "bot"
 
@@ -61,19 +59,16 @@ export function isApiKeyAdminScope(scope: WorkspacePermissionSlug): boolean {
   return ADMIN_SCOPE_SET.has(scope)
 }
 
-/** An API key holding any admin scope must expire, and no later than this many days out. */
 export const ADMIN_API_KEY_MAX_EXPIRY_DAYS = 90
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export type AdminApiKeyExpiryViolation = "ADMIN_KEY_EXPIRY_REQUIRED" | "ADMIN_KEY_EXPIRY_TOO_LONG"
 
-/** Latest expiry an admin-scoped key may have when checked at `now`. */
 export function adminApiKeyMaxExpiry(now: Date): Date {
   return new Date(now.getTime() + ADMIN_API_KEY_MAX_EXPIRY_DAYS * DAY_MS)
 }
 
-/** Returns why `scopes` + `expiresAt` breaks the admin-key expiry rule, or null when it holds. */
 export function adminApiKeyExpiryViolation(
   scopes: Iterable<WorkspacePermissionSlug>,
   expiresAt: Date | null,

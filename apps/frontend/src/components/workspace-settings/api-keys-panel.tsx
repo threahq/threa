@@ -66,6 +66,7 @@ type ApiKey = Pick<
 
 interface ApiKeysSource {
   kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
   queryKey: QueryKey
   secretPrefix: string
   list: () => Promise<ApiKey[]>
@@ -222,6 +223,7 @@ export function ApiKeysPanel({
 
       <ApiKeyCreateDialog
         kind={source.kind}
+        grantableAdminScopes={source.grantableAdminScopes}
         form={createForm.form}
         nameLabel={nameLabel}
         namePlaceholder={namePlaceholder}
@@ -229,6 +231,7 @@ export function ApiKeysPanel({
 
       <ApiKeyScopesDialog
         kind={source.kind}
+        grantableAdminScopes={source.grantableAdminScopes}
         target={scopesTarget}
         onClose={() => setScopesTarget(null)}
         save={source.updateScopes}
@@ -291,12 +294,14 @@ export function RevokedList({
 
 function ApiKeyScopesDialog({
   kind,
+  grantableAdminScopes,
   target,
   onClose,
   save,
   onSaved,
 }: {
   kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
   target: ApiKey | null
   onClose: () => void
   save: (keyId: string, scopes: WorkspacePermissionSlug[]) => Promise<unknown>
@@ -314,6 +319,7 @@ function ApiKeyScopesDialog({
           <ApiKeyScopesForm
             key={target.id}
             kind={kind}
+            grantableAdminScopes={grantableAdminScopes}
             target={target}
             onClose={onClose}
             save={save}
@@ -327,12 +333,14 @@ function ApiKeyScopesDialog({
 
 function ApiKeyScopesForm({
   kind,
+  grantableAdminScopes,
   target,
   onClose,
   save,
   onSaved,
 }: {
   kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
   target: ApiKey
   onClose: () => void
   save: (keyId: string, scopes: WorkspacePermissionSlug[]) => Promise<unknown>
@@ -360,7 +368,13 @@ function ApiKeyScopesForm({
         <ResponsiveDialogDescription>{target.name}</ResponsiveDialogDescription>
       </ResponsiveDialogHeader>
       <ApiKeyDialogBody>
-        <ApiKeyPermissionPicker kind={kind} scopes={scopes} onChange={setScopes} disabled={mutation.isPending} />
+        <ApiKeyPermissionPicker
+          kind={kind}
+          grantableAdminScopes={grantableAdminScopes}
+          scopes={scopes}
+          onChange={setScopes}
+          disabled={mutation.isPending}
+        />
         {expiryViolation && (
           <SettingFieldError>
             Admin permissions need a key that expires within {ADMIN_API_KEY_MAX_EXPIRY_DAYS} days. Create a new key for

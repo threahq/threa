@@ -8,7 +8,7 @@ import {
 import { logger, serializeBigInt, type WorkosMembershipStatus } from "@threahq/backend-common"
 import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
-import { UserRepository } from "../workspaces"
+import { UserRepository, isClaimedUser, type ClaimedUser } from "../workspaces"
 import { WorkspaceUserPermissionsRepository } from "./repository"
 
 export interface ApplyMembershipChangeInput {
@@ -98,10 +98,19 @@ export class WorkspaceAuthzService {
     }
   }
 
-  async resolveMembershipPermissions(workspaceId: string, workosUserId: string): Promise<MembershipPermissions> {
-    return resolveMembershipPermissions(this.pool, workspaceId, workosUserId)
+  async resolveUserMembership(workspaceId: string, userId: string): Promise<UserMembership> {
+    const user = await UserRepository.findById(this.pool, workspaceId, userId)
+    if (!user || !isClaimedUser(user)) return { status: "unclaimed" }
+    const membership = await resolveMembershipPermissions(this.pool, workspaceId, user.workosUserId)
+    if (membership.status !== "active") return { status: "inactive" }
+    return { status: "active", user, permissions: membership.permissions }
   }
 }
+
+export type UserMembership =
+  | { status: "active"; user: ClaimedUser; permissions: WorkspacePermissionSlug[] }
+  | { status: "unclaimed" }
+  | { status: "inactive" }
 
 export type MembershipPermissions =
   | { status: "active"; permissions: WorkspacePermissionSlug[] }

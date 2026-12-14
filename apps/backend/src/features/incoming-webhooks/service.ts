@@ -10,7 +10,8 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { normalizeMessage, toEmoji } from "../emoji"
 import type { EventService } from "../messaging"
 import { checkStreamAccess } from "../streams"
-import { IncomingWebhookRepository, type IncomingWebhookRow } from "./repository"
+import type { UserApiKeyService } from "../user-api-keys"
+import { IncomingWebhookRepository, type IncomingWebhookRow, type LiveIncomingWebhook } from "./repository"
 
 const SECRET_BYTE_LENGTH = 32
 export const MAX_WEBHOOK_MARKDOWN_LENGTH = 50_000
@@ -42,11 +43,18 @@ export class IncomingWebhookService {
   private pool: Pool
   private streamService: BotStreamJoiner
   private eventService: EventService
+  private mintingKeys: Pick<UserApiKeyService, "isMintingKeyLive">
 
-  constructor(deps: { pool: Pool; streamService: BotStreamJoiner; eventService: EventService }) {
+  constructor(deps: {
+    pool: Pool
+    streamService: BotStreamJoiner
+    eventService: EventService
+    userApiKeyService: Pick<UserApiKeyService, "isMintingKeyLive">
+  }) {
     this.pool = deps.pool
     this.streamService = deps.streamService
     this.eventService = deps.eventService
+    this.mintingKeys = deps.userApiKeyService
   }
 
   async create(params: {
@@ -55,6 +63,7 @@ export class IncomingWebhookService {
     streamId: string
     name: string
     createdBy: string
+    createdByKeyId: string | null
     personalOwnerId?: string
   }): Promise<{ row: IncomingWebhookRow; secret: string }> {
     const secret = randomBytes(SECRET_BYTE_LENGTH).toString("base64url")
@@ -85,6 +94,7 @@ export class IncomingWebhookService {
         name: params.name,
         secretHash,
         createdBy: params.createdBy,
+        createdByKeyId: params.createdByKeyId,
       })
     })
 
@@ -173,10 +183,13 @@ export class IncomingWebhookService {
     }
   }
 
-  async authenticate(workspaceId: string, id: string, secret: string): Promise<{ hook: IncomingWebhookRow } | null> {
+  async authenticate(workspaceId: string, id: string, secret: string): Promise<{ hook: LiveIncomingWebhook } | null> {
     const hook = await IncomingWebhookRepository.findLive(this.pool, workspaceId, id)
     if (!hook) return null
     if (!secretsMatch(hook.secretHash, secret)) return null
+    if (hook.createdByKeyId !== null && !(await this.mintingKeys.isMintingKeyLive(workspaceId, hook.createdByKeyId))) {
+      return null
+    }
     return { hook }
   }
 

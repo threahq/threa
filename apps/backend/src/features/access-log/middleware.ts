@@ -25,7 +25,12 @@ interface Identity {
 
 function resolveIdentity(req: Request): Identity | null {
   if (req.incomingWebhook) {
-    return { actorType: "bot", actorId: req.incomingWebhook.botId, authRef: req.incomingWebhook.id }
+    return {
+      actorType: "bot",
+      actorId: req.incomingWebhook.botId,
+      authRef: req.incomingWebhook.id,
+      onBehalfOfUserId: req.incomingWebhook.botOwnerUserId ?? undefined,
+    }
   }
   if (req.botApiKey) {
     return {

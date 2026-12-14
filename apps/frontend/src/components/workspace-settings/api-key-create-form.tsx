@@ -159,12 +159,19 @@ interface ApiKeyCreateFormState {
 
 interface ApiKeyCreateDialogProps {
   kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
   form: ApiKeyCreateFormState | null
   nameLabel: string
   namePlaceholder: string
 }
 
-export function ApiKeyCreateDialog({ kind, form, nameLabel, namePlaceholder }: ApiKeyCreateDialogProps) {
+export function ApiKeyCreateDialog({
+  kind,
+  grantableAdminScopes,
+  form,
+  nameLabel,
+  namePlaceholder,
+}: ApiKeyCreateDialogProps) {
   return (
     <ResponsiveDialog
       open={form !== null}
@@ -173,7 +180,15 @@ export function ApiKeyCreateDialog({ kind, form, nameLabel, namePlaceholder }: A
       historyEntry={false}
     >
       <ResponsiveDialogContent desktopClassName={API_KEY_DIALOG_DESKTOP_CLASS} drawerClassName="max-h-[92dvh]">
-        {form && <ApiKeyCreateFields {...form} kind={kind} nameLabel={nameLabel} namePlaceholder={namePlaceholder} />}
+        {form && (
+          <ApiKeyCreateFields
+            {...form}
+            kind={kind}
+            grantableAdminScopes={grantableAdminScopes}
+            nameLabel={nameLabel}
+            namePlaceholder={namePlaceholder}
+          />
+        )}
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )
@@ -181,6 +196,7 @@ export function ApiKeyCreateDialog({ kind, form, nameLabel, namePlaceholder }: A
 
 function ApiKeyCreateFields({
   kind,
+  grantableAdminScopes,
   draft,
   onDraftChange,
   nameLabel,
@@ -189,7 +205,12 @@ function ApiKeyCreateFields({
   error,
   onCancel,
   onCreate,
-}: ApiKeyCreateFormState & { kind: ApiKeyKind; nameLabel: string; namePlaceholder: string }) {
+}: ApiKeyCreateFormState & {
+  kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
+  nameLabel: string
+  namePlaceholder: string
+}) {
   const nameId = useId()
   const droppedNoteId = useId()
   const expiryId = useId()
@@ -220,6 +241,7 @@ function ApiKeyCreateFields({
       <ApiKeyDialogBody>
         <ApiKeyPermissionPicker
           kind={kind}
+          grantableAdminScopes={grantableAdminScopes}
           scopes={draft.scopes}
           onChange={(scopes) => onDraftChange({ ...draft, scopes })}
           disabled={isPending}

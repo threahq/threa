@@ -1,28 +1,14 @@
-import { z } from "zod"
 import type { Request, Response } from "express"
 import { HttpError, validateRequest } from "@threahq/backend-common"
 import { BotTypes, type CreateIncomingWebhookResponse, type IncomingWebhook } from "@threahq/types"
-import { resolveWorkspaceUserActorId } from "../public-api"
+import {
+  botWebhookParamsSchema,
+  createBotWebhookSchema,
+  resolveWorkspaceUserActorId,
+  updateBotWebhookSchema,
+} from "../public-api"
 import type { IncomingWebhookRow } from "./repository"
 import type { IncomingWebhookService } from "./service"
-
-const createWebhookSchema = z.object({
-  name: z.string().trim().min(1, "name is required").max(100),
-  streamId: z.string().min(1, "streamId is required"),
-})
-
-const updateWebhookSchema = z
-  .object({
-    name: z.string().trim().min(1, "name is required").max(100).optional(),
-    streamId: z.string().min(1).optional(),
-  })
-  .refine((data) => data.name !== undefined || data.streamId !== undefined, {
-    message: "name or streamId is required",
-  })
-
-const hookParamsSchema = z.object({
-  hookId: z.string().min(1),
-})
 
 function serializeWebhook(row: IncomingWebhookRow): IncomingWebhook {
   return {
@@ -36,6 +22,13 @@ function serializeWebhook(row: IncomingWebhookRow): IncomingWebhook {
   }
 }
 
+function requireActorId(req: Request): string {
+  const actorId = resolveWorkspaceUserActorId(req)
+  if (!actorId) {
+    throw new HttpError("Only a user API key can manage webhooks", { status: 403, code: "USER_KEY_REQUIRED" })
+  }
+  return actorId
+}
 export function createIncomingWebhookHandlers({
   incomingWebhookService,
 }: {
@@ -43,7 +36,7 @@ export function createIncomingWebhookHandlers({
 }) {
   return {
     async list(req: Request, res: Response) {
-      const rows = await incomingWebhookService.listByBot(req.workspaceId!, req.params.botId)
+      const rows = await incomingWebhookService.listByBot(req.workspaceId!, req.bot!.id)
       res.json({ data: rows.map(serializeWebhook) })
     },
 
@@ -52,36 +45,29 @@ export function createIncomingWebhookHandlers({
         throw new HttpError("Bot is archived", { status: 409, code: "BOT_ARCHIVED" })
       }
 
-      const createdBy = resolveWorkspaceUserActorId(req)
-      if (!createdBy) {
-        throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHENTICATED" })
-      }
-
-      const data = validateRequest(createWebhookSchema, req.body)
+      const createdBy = requireActorId(req)
+      const data = validateRequest(createBotWebhookSchema, req.body)
       const { row, secret } = await incomingWebhookService.create({
         workspaceId: req.workspaceId!,
-        botId: req.params.botId,
+        botId: req.bot!.id,
         streamId: data.streamId,
         name: data.name,
         createdBy,
+        createdByKeyId: req.userApiKey?.id ?? null,
         ...(req.bot!.type === BotTypes.PERSONAL && { personalOwnerId: createdBy }),
       })
 
       const payload: CreateIncomingWebhookResponse = { webhook: serializeWebhook(row), secret }
-      res.status(201).json(payload)
+      res.status(201).json({ data: payload })
     },
 
     async update(req: Request, res: Response) {
-      const actorId = resolveWorkspaceUserActorId(req)
-      if (!actorId) {
-        throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHENTICATED" })
-      }
-
-      const { hookId } = validateRequest(hookParamsSchema, req.params)
-      const data = validateRequest(updateWebhookSchema, req.body)
+      const actorId = requireActorId(req)
+      const { hookId } = validateRequest(botWebhookParamsSchema, req.params)
+      const data = validateRequest(updateBotWebhookSchema, req.body)
       const row = await incomingWebhookService.update({
         workspaceId: req.workspaceId!,
-        botId: req.params.botId,
+        botId: req.bot!.id,
         id: hookId,
         actorId,
         ...(req.bot!.type === BotTypes.PERSONAL && { personalOwnerId: actorId }),
@@ -89,12 +75,12 @@ export function createIncomingWebhookHandlers({
         ...(data.streamId !== undefined && { streamId: data.streamId }),
       })
 
-      res.json({ webhook: serializeWebhook(row) })
+      res.json({ data: serializeWebhook(row) })
     },
 
     async revoke(req: Request, res: Response) {
-      const { hookId } = validateRequest(hookParamsSchema, req.params)
-      await incomingWebhookService.revoke(req.workspaceId!, req.params.botId, hookId)
+      const { hookId } = validateRequest(botWebhookParamsSchema, req.params)
+      await incomingWebhookService.revoke(req.workspaceId!, req.bot!.id, hookId)
       res.status(204).send()
     },
   }

@@ -16,7 +16,6 @@ export const queryInRepositoryAllowlist = {
   "apps/backend/src/features/public-api/handlers.ts": 1,
   "apps/backend/src/features/streams/effective-read-state.ts": 1,
   "apps/backend/src/features/streams/notification-resolver.ts": 3,
-  "apps/backend/src/features/user-api-keys/service.ts": 1,
   "apps/backend/src/features/workspaces/people.ts": 1,
   "apps/bridge/src/mirror/channels.ts": 3,
   "apps/bridge/src/mirror/installation.ts": 4,

@@ -1,4 +1,5 @@
 import { api, postAvatarUpload, postMultipartFile } from "./client"
+import { v1 } from "./v1"
 import { BOOTSTRAP_ACCOUNT_PARAM, BOOTSTRAP_FRESH_PARAM } from "@/lib/sw-bootstrap-prefetch"
 import type {
   Workspace,
@@ -180,12 +181,11 @@ export const workspacesApi = {
   },
 
   async listUserApiKeys(workspaceId: string): Promise<UserApiKey[]> {
-    const res = await api.get<{ keys: UserApiKey[] }>(`/api/workspaces/${workspaceId}/user-api-keys`)
-    return res.keys
+    return v1.get<UserApiKey[]>(workspaceId, "/me/api-keys")
   },
 
   async createUserApiKey(workspaceId: string, params: CreateApiKeyInput): Promise<CreateUserApiKeyResponse> {
-    return api.post<CreateUserApiKeyResponse>(`/api/workspaces/${workspaceId}/user-api-keys`, params)
+    return v1.post<CreateUserApiKeyResponse>(workspaceId, "/me/api-keys", params)
   },
 
   async updateUserApiKeyScopes(
@@ -193,20 +193,14 @@ export const workspacesApi = {
     keyId: string,
     scopes: WorkspacePermissionSlug[]
   ): Promise<UserApiKey> {
-    const res = await api.patch<{ key: UserApiKey }>(`/api/workspaces/${workspaceId}/user-api-keys/${keyId}`, {
-      scopes,
-    })
-    return res.key
+    return v1.patch<UserApiKey>(workspaceId, `/me/api-keys/${keyId}`, { scopes })
   },
 
   async updateUserApiKeyVersion(workspaceId: string, keyId: string, apiVersion: string | null): Promise<UserApiKey> {
-    const res = await api.patch<{ key: UserApiKey }>(`/api/workspaces/${workspaceId}/user-api-keys/${keyId}`, {
-      apiVersion,
-    })
-    return res.key
+    return v1.patch<UserApiKey>(workspaceId, `/me/api-keys/${keyId}`, { apiVersion })
   },
 
   async revokeUserApiKey(workspaceId: string, keyId: string): Promise<void> {
-    await api.post(`/api/workspaces/${workspaceId}/user-api-keys/${keyId}/revoke`)
+    await v1.post(workspaceId, `/me/api-keys/${keyId}/revoke`)
   },
 }

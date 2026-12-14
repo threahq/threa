@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { API_VERSIONS, CURRENT_API_VERSION, type UserApiKey } from "@threahq/types"
+import { API_KEY_ADMIN_SCOPES, API_VERSIONS, CURRENT_API_VERSION, type UserApiKey } from "@threahq/types"
 import { workspacesApi } from "@/api/workspaces"
 import * as useFormattedDateModule from "@/hooks/use-formatted-date"
+import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { UserApiKeysSection } from "./user-api-keys-section"
 
@@ -41,6 +42,7 @@ function renderSection(queryClient = new QueryClient()) {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+  vi.spyOn(useWorkspacesModule, "useViewerPermissions").mockReturnValue([...API_KEY_ADMIN_SCOPES])
   vi.spyOn(useFormattedDateModule, "useFormattedDate").mockReturnValue({
     formatDate: (date: Date) => date.toISOString().slice(0, 10),
     formatTime: (date: Date) => date.toISOString(),
@@ -125,6 +127,30 @@ describe("UserApiKeysSection — create and duplicate", () => {
     )
   })
 
+  it("grants managing personal bots from its own write-only row", async () => {
+    vi.spyOn(workspacesApi, "listUserApiKeys").mockResolvedValue([])
+    const create = vi
+      .spyOn(workspacesApi, "createUserApiKey")
+      .mockResolvedValue({ key: makeKey({ id: "uak_2", name: "desk" }), value: "threa_uk_new" })
+    const user = userEvent.setup()
+
+    renderSection()
+
+    await user.click(await screen.findByRole("button", { name: "New key" }))
+    await user.type(screen.getByLabelText("Name"), "desk")
+    const options = within(screen.getByRole("radiogroup", { name: "Personal bots" }))
+      .getAllByRole("radio")
+      .map((radio) => radio.textContent)
+    await user.click(levelRadio("Personal bots", "Write"))
+    await user.click(screen.getByRole("button", { name: "Create key" }))
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect({ options, scopes: create.mock.calls[0][1].scopes }).toEqual({
+      options: ["None", "Write"],
+      scopes: ["bots:create:personal"],
+    })
+  })
+
   it("mints a new key from an existing key's name, scopes, and pin, dropping scopes keys can no longer hold", async () => {
     vi.spyOn(workspacesApi, "listUserApiKeys").mockResolvedValue([
       makeKey({ scopes: ["messages:write", "streams:read", "workspace:owner"], apiVersion: OLDER_API_VERSION }),
@@ -195,6 +221,22 @@ describe("UserApiKeysSection — create and duplicate", () => {
       admin: true,
       hasExpiry: "string",
     })
+  })
+
+  it("offers only the admin permissions the viewer holds", async () => {
+    vi.spyOn(useWorkspacesModule, "useViewerPermissions").mockReturnValue(["messages:read", "members:write"])
+    vi.spyOn(workspacesApi, "listUserApiKeys").mockResolvedValue([])
+    const user = userEvent.setup()
+
+    renderSection()
+
+    await user.click(await screen.findByRole("button", { name: "New key" }))
+
+    expect({
+      members: screen.queryByRole("checkbox", { name: /Manage members/ }) !== null,
+      workspaceAdmin: screen.queryByRole("checkbox", { name: /Administer workspace/ }) !== null,
+      manageBots: screen.queryByRole("checkbox", { name: /Manage bots/ }) !== null,
+    }).toEqual({ members: true, workspaceAdmin: false, manageBots: false })
   })
 
   it("locks the dialog until an in-flight create settles", async () => {

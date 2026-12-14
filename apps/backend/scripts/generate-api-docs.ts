@@ -52,6 +52,14 @@ function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
 
 const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Identity", description: "Confirm who a key belongs to and list the bots you own." },
+  {
+    name: "API keys",
+    description: "List, create, rescope, and revoke your personal API keys, including keys an agent mints for itself",
+  },
+  {
+    name: "Bots",
+    description: "Create, edit, archive, and restore bots, and manage their keys, stream access, and incoming webhooks",
+  },
   { name: "Streams", description: "List and inspect accessible streams" },
   { name: "Messages", description: "Read, send, update, and delete messages" },
   {

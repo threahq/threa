@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import { createHash } from "crypto"
 import type { Pool } from "pg"
-import { UserApiKeyService } from "./service"
+import type { WorkspacePermissionSlug } from "@threahq/types"
+import { UserApiKeyService, type ApproveAdminKey } from "./service"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 
 afterEach(() => mock.restore())
@@ -20,6 +21,7 @@ function keyRow(overrides: Partial<UserApiKeyRow>): UserApiKeyRow {
     expiresAt: null,
     revokedAt: null,
     createdAt: new Date("2026-10-01T00:00:00Z"),
+    createdByKeyId: null,
     ...overrides,
   }
 }
@@ -28,16 +30,20 @@ const fakePool = {
   connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release: () => {} }),
 } as unknown as Pool
 
+const ownerInactive = { resolveUserMembership: async () => ({ status: "inactive" as const }) }
+
 const daysOut = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000)
 
 function createAdminKey(expiresAt: Date | null) {
-  return new UserApiKeyService(fakePool).createKey({
+  return new UserApiKeyService(fakePool, ownerInactive).createKey({
     workspaceId: "ws_1",
     userId: "usr_1",
     name: "admin agent",
     scopes: ["messages:read", "workspace:admin"],
     expiresAt,
     apiVersion: null,
+    callingKey: null,
+    sessionPermissions: null,
   })
 }
 
@@ -63,14 +69,16 @@ describe("UserApiKeyService admin key expiry", () => {
 
   test("should reject adding an admin scope to a key that never expires", async () => {
     spyOn(UserApiKeyRepository, "findById").mockResolvedValue(keyRow({ id: "uak_1", userId: "usr_1" }))
-    const update = spyOn(UserApiKeyRepository, "updateScopesOwned")
+    const update = spyOn(UserApiKeyRepository, "updateOwned")
 
     await expect(
-      new UserApiKeyService(fakePool).updateScopes({
+      new UserApiKeyService(fakePool, ownerInactive).updateKey({
         workspaceId: "ws_1",
         userId: "usr_1",
         keyId: "uak_1",
         scopes: ["members:write"],
+        callingKey: null,
+        sessionPermissions: null,
       })
     ).rejects.toMatchObject({ status: 400, code: "ADMIN_KEY_EXPIRY_REQUIRED" })
     expect(update).not.toHaveBeenCalled()
@@ -78,15 +86,82 @@ describe("UserApiKeyService admin key expiry", () => {
 
   test("should reject workspace:owner on a user key", async () => {
     await expect(
-      new UserApiKeyService(fakePool).createKey({
+      new UserApiKeyService(fakePool, ownerInactive).createKey({
         workspaceId: "ws_1",
         userId: "usr_1",
         name: "owner",
         scopes: ["workspace:owner"],
         expiresAt: daysOut(30),
         apiVersion: null,
+        callingKey: null,
+        sessionPermissions: null,
       })
     ).rejects.toMatchObject({ status: 400, code: "INVALID_SCOPE" })
+  })
+})
+
+describe("UserApiKeyService admin scope grants", () => {
+  const adminKeyRow = keyRow({
+    id: "uak_1",
+    workspaceId: "ws_1",
+    userId: "usr_1",
+    scopes: ["messages:read", "members:write"],
+    expiresAt: daysOut(30),
+  })
+  const callingKey = {
+    id: "uak_parent",
+    scopes: new Set(["messages:read", "messages:write", "members:write", "bots:manage"]),
+    expiresAt: daysOut(60),
+  }
+
+  function rescopeByKey(scopes: WorkspacePermissionSlug[], approve: ApproveAdminKey) {
+    spyOn(UserApiKeyRepository, "isSelfOrDescendant").mockResolvedValue(true)
+    spyOn(UserApiKeyRepository, "findById").mockResolvedValue(adminKeyRow)
+    spyOn(UserApiKeyRepository, "updateOwned").mockImplementation(async (_db, params) =>
+      keyRow({ ...adminKeyRow, scopes: params.scopes })
+    )
+    return new UserApiKeyService(fakePool, ownerInactive).updateKey(
+      { workspaceId: "ws_1", userId: "usr_1", keyId: "uak_1", scopes, callingKey, sessionPermissions: null },
+      approve
+    )
+  }
+
+  test("should not ask for approval when a key keeps or drops the admin scopes a key already has", async () => {
+    const approve = mock(async () => undefined)
+
+    await rescopeByKey(["messages:read", "messages:write", "members:write"], approve)
+    await rescopeByKey(["messages:read"], approve)
+
+    expect(approve).not.toHaveBeenCalled()
+  })
+
+  test("should ask for approval naming only the admin scopes a key adds, and the key it adds them to", async () => {
+    const approve = mock(async (_added: readonly WorkspacePermissionSlug[], _keyName: string) => undefined)
+
+    await rescopeByKey(["messages:read", "members:write", "bots:manage"], approve)
+
+    expect(approve.mock.calls).toEqual([[["bots:manage"], adminKeyRow.name]])
+  })
+
+  test("should refuse a session granting an admin scope its user does not hold", async () => {
+    const insert = spyOn(UserApiKeyRepository, "insert")
+    const create = (sessionPermissions: Set<string>) =>
+      new UserApiKeyService(fakePool, ownerInactive).createKey({
+        workspaceId: "ws_1",
+        userId: "usr_1",
+        name: "agent",
+        scopes: ["messages:read", "workspace:admin"],
+        expiresAt: daysOut(30),
+        apiVersion: null,
+        callingKey: null,
+        sessionPermissions,
+      })
+
+    await expect(create(new Set(["messages:read", "bots:manage"]))).rejects.toMatchObject({
+      status: 403,
+      code: "SCOPE_NOT_HELD",
+    })
+    expect(insert).not.toHaveBeenCalled()
   })
 })
 
@@ -103,7 +178,7 @@ describe("UserApiKeyService.validateKey", () => {
     const touch = spyOn(UserApiKeyRepository, "touchLastUsed").mockResolvedValue(undefined)
     const pool = {} as Pool
 
-    const validated = await new UserApiKeyService(pool).validateKey(value)
+    const validated = await new UserApiKeyService(pool, ownerInactive).validateKey(value)
 
     expect({ id: validated?.id, workspaceId: validated?.workspaceId, userId: validated?.userId }).toEqual({
       id: "uak_matched",

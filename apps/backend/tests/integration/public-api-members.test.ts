@@ -8,7 +8,7 @@ import {
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_ROLE_SLUGS,
 } from "@threahq/types"
-import { TestClient, createWorkspace, getUserId, joinWorkspace, loginAs } from "../client"
+import { TestClient, createUserKey, createWorkspace, getUserId, joinWorkspace, loginAs } from "../client"
 import { createTestServerPool } from "./setup"
 import { createApprovalGate, createMemberPublicApiHandlers } from "../../src/features/public-api"
 import { markdownLiteral } from "../../src/features/public-api/approval"
@@ -84,15 +84,11 @@ describe("public API member management", () => {
     const bob = await loginAs(bobClient, `members-bob-${seedCount}-${runId}@test.com`, `Bob ${seedCount}`)
     await joinWorkspace(bobClient, workspace.id, "member")
 
-    const created = await ownerClient.post<{ key: { id: string }; value: string }>(
-      `/api/workspaces/${workspace.id}/user-api-keys`,
-      {
-        name: "laptop",
-        scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      }
-    )
-    if (created.status !== 201) throw new Error(`Create user key failed (${created.status})`)
+    const key = await createUserKey(ownerClient, workspace.id, {
+      name: "laptop",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    })
 
     const ownerUser = (await UserRepository.findById(
       pool,
@@ -105,7 +101,7 @@ describe("public API member management", () => {
       workspaceId: workspace.id,
       workspaceName: workspace.name,
       bob: { id: await getUserId(ownerClient, workspace.id, bob.id), workosUserId: bob.id, name: `Bob ${seedCount}` },
-      key: { id: created.data.key.id, value: created.data.value },
+      key,
     }
   }
 
@@ -385,10 +381,10 @@ describe("public API member management", () => {
       { emails: [`members-invitee-${seedCount}-${runId}@test.com`] },
       WEB
     )
-    const readOnly = await seeded.ownerClient.post<{ value: string }>(
-      `/api/workspaces/${seeded.workspaceId}/user-api-keys`,
-      { name: "reader", scopes: [WORKSPACE_PERMISSION_SCOPES.USERS_READ] }
-    )
+    const readOnly = await createUserKey(seeded.ownerClient, seeded.workspaceId, {
+      name: "reader",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.USERS_READ],
+    })
     const list = (key: string) =>
       new TestClient().request<{ data: Array<{ id: string; status: string; role: string }> }>(
         "GET",
@@ -398,7 +394,7 @@ describe("public API member management", () => {
       )
 
     const withScope = await list(seeded.key.value)
-    const withoutScope = await list(readOnly.data.value)
+    const withoutScope = await list(readOnly.value)
 
     expect({
       sent: sent.status,

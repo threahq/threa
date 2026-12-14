@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { getTestDatabaseTarget } from "../test-database"
-import { TestClient, createBot, createChannel, createWorkspace, getBaseUrl, loginAs } from "../client"
+import { TestClient, createBot, createChannel, createWorkspace, getBaseUrl, loginAs, webApi } from "../client"
 import { archiveStream } from "../client"
 
 interface MessageDbRow {
@@ -42,13 +42,17 @@ describe("incoming webhook inbound delivery", () => {
   let hook: Hook
 
   async function createHook(streamId: string, name: string, botId: string): Promise<Hook> {
-    const { status, data } = await client.post<{ webhook: { id: string }; secret: string }>(
-      `/api/workspaces/${workspaceId}/bots/${botId}/webhooks`,
+    const { status, data: body } = await webApi<{ data: { webhook: { id: string }; secret: string } }>(
+      client,
+      "POST",
+      workspaceId,
+      `/bots/${botId}/webhooks`,
       { name, streamId }
     )
-    if (status !== 201) throw new Error(`Create webhook failed: ${JSON.stringify(data)}`)
-    const base = `${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/${data.webhook.id}/${data.secret}`
-    return { id: data.webhook.id, secret: data.secret, nativeUrl: base, slackUrl: `${base}/slack`, streamId, botId }
+    if (status !== 201) throw new Error(`Create webhook failed: ${JSON.stringify(body)}`)
+    const { webhook, secret } = body.data
+    const base = `${getBaseUrl()}/api/v1/workspaces/${workspaceId}/hooks/${webhook.id}/${secret}`
+    return { id: webhook.id, secret, nativeUrl: base, slackUrl: `${base}/slack`, streamId, botId }
   }
 
   async function post(url: string, body: string, headers: Record<string, string> = {}) {

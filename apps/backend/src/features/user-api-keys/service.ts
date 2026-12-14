@@ -1,14 +1,20 @@
 import { randomBytes } from "crypto"
 import type { Pool } from "pg"
 import { hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
-import { withSystemScope, withTransaction, withWorkspaceScope, sql } from "../../db"
+import { withSystemScope, withTransaction, withWorkspaceScope } from "../../db"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
 import type { WorkspacePermissionSlug } from "@threahq/types"
-import { ADMIN_API_KEY_MAX_EXPIRY_DAYS, adminApiKeyExpiryViolation, isApiKeyEligibleScope } from "@threahq/types"
-import type { ApiVersion } from "../public-api"
+import {
+  ADMIN_API_KEY_MAX_EXPIRY_DAYS,
+  adminApiKeyExpiryViolation,
+  isApiKeyAdminScope,
+  isApiKeyEligibleScope,
+} from "@threahq/types"
+import type { ApiVersion, ApprovalConsumer } from "../public-api"
+import type { WorkspaceAuthzService } from "../workspace-authz"
 
 const KEY_PREFIX = "threa_uk_"
 const KEY_BYTE_LENGTH = 32
@@ -51,40 +57,140 @@ export interface ValidatedUserApiKey {
   name: string
   scopes: Set<string>
   apiVersion: ApiVersion | null
+  expiresAt: Date | null
+}
+
+export interface CallingKey {
+  id: string
+  scopes: ReadonlySet<string>
+  expiresAt: Date | null
+}
+
+export type ApproveAdminKey = (
+  addedAdminScopes: readonly WorkspacePermissionSlug[],
+  keyName: string
+) => Promise<ApprovalConsumer | undefined>
+
+function addedAdminScopes(
+  scopes: readonly WorkspacePermissionSlug[],
+  existingScopes: readonly string[] = []
+): WorkspacePermissionSlug[] {
+  return scopes.filter((scope) => isApiKeyAdminScope(scope) && !existingScopes.includes(scope))
+}
+
+function assertAdminScopesHeldBySession(
+  sessionPermissions: ReadonlySet<string>,
+  scopes: readonly WorkspacePermissionSlug[]
+): void {
+  const missing = scopes.find((scope) => isApiKeyAdminScope(scope) && !sessionPermissions.has(scope))
+  if (missing) {
+    throw new HttpError(`You cannot grant ${missing}, which you do not hold`, {
+      status: 403,
+      code: "SCOPE_NOT_HELD",
+    })
+  }
+}
+
+function assertGrantableBy(callingKey: CallingKey, scopes: readonly string[]): void {
+  const missing = scopes.find((scope) => !callingKey.scopes.has(scope))
+  if (missing) {
+    throw new HttpError(`This API key cannot grant ${missing}, which it does not hold`, {
+      status: 403,
+      code: "SCOPE_NOT_HELD",
+    })
+  }
+}
+
+function assertExpiresWithin(callingKey: CallingKey, expiresAt: Date | null): void {
+  if (callingKey.expiresAt === null) return
+  if (expiresAt === null || expiresAt.getTime() > callingKey.expiresAt.getTime()) {
+    throw new HttpError(`A key managed by this API key must expire by ${callingKey.expiresAt.toISOString()}`, {
+      status: 400,
+      code: "EXPIRY_AFTER_CALLING_KEY",
+    })
+  }
+}
+
+export function assertRescopableBy(callingKey: CallingKey, scopes: readonly string[], expiresAt: Date | null): void {
+  assertGrantableBy(callingKey, scopes)
+  assertExpiresWithin(callingKey, expiresAt)
+}
+
+export function assertMintableBy(callingKey: CallingKey, scopes: readonly string[], expiresAt: Date | null): void {
+  assertGrantableBy(callingKey, scopes)
+  if (expiresAt === null) {
+    throw new HttpError("A key created with an API key must have an expiry date", {
+      status: 400,
+      code: "EXPIRY_REQUIRED",
+    })
+  }
+  assertExpiresWithin(callingKey, expiresAt)
+}
+
+async function adminKeyApproval(
+  callingKey: CallingKey | null,
+  newAdminScopes: readonly WorkspacePermissionSlug[],
+  keyName: string,
+  approve: ApproveAdminKey | undefined
+): Promise<ApprovalConsumer | undefined> {
+  if (!callingKey || newAdminScopes.length === 0) return undefined
+  if (!approve) throw new Error("An API key granting admin scopes needs a human approval")
+  return approve(newAdminScopes, keyName)
 }
 
 export class UserApiKeyService {
   private pool: Pool
+  private workspaceAuthzService: Pick<WorkspaceAuthzService, "resolveUserMembership">
 
-  constructor(pool: Pool) {
+  constructor(pool: Pool, workspaceAuthzService: Pick<WorkspaceAuthzService, "resolveUserMembership">) {
     this.pool = pool
+    this.workspaceAuthzService = workspaceAuthzService
   }
 
-  async createKey(params: {
-    workspaceId: string
-    userId: string
-    name: string
-    scopes: WorkspacePermissionSlug[]
-    expiresAt: Date | null
-    apiVersion: ApiVersion | null
-  }): Promise<{ row: UserApiKeyRow; value: string }> {
+  isMintingKeyLive(workspaceId: string, keyId: string): Promise<boolean> {
+    return withWorkspaceScope(workspaceId, async () => {
+      const key = await UserApiKeyRepository.findLiveById(this.pool, workspaceId, keyId)
+      if (!key) return false
+      const owner = await this.workspaceAuthzService.resolveUserMembership(workspaceId, key.userId)
+      return owner.status === "active"
+    })
+  }
+
+  async createKey(
+    params: {
+      workspaceId: string
+      userId: string
+      name: string
+      scopes: WorkspacePermissionSlug[]
+      expiresAt: Date | null
+      apiVersion: ApiVersion | null
+      callingKey: CallingKey | null
+      sessionPermissions: ReadonlySet<string> | null
+    },
+    approveAdminKey?: ApproveAdminKey
+  ): Promise<{ row: UserApiKeyRow; value: string }> {
     validateScopes(params.scopes)
     validateAdminExpiry(params.scopes, params.expiresAt)
+    if (params.callingKey) assertMintableBy(params.callingKey, params.scopes, params.expiresAt)
+    if (params.sessionPermissions) assertAdminScopesHeldBySession(params.sessionPermissions, params.scopes)
+    const consumeApproval = await adminKeyApproval(
+      params.callingKey,
+      addedAdminScopes(params.scopes),
+      params.name,
+      approveAdminKey
+    )
 
     const value = generateKeyValue()
     const keyHash = hashApiKey(value)
     const keyPrefix = splitKeyPrefix(value, KEY_PREFIX)
 
     const row = await withTransaction(this.pool, async (client) => {
-      const { rows: lockedRows } = await client.query<{ id: string }>(sql`
-        SELECT id
-        FROM user_api_keys
-        WHERE workspace_id = ${params.workspaceId}
-          AND user_id = ${params.userId}
-          AND revoked_at IS NULL
-        FOR UPDATE
-      `)
-      if (lockedRows.length >= MAX_ACTIVE_KEYS_PER_USER) {
+      await consumeApproval?.(client)
+      const unrevokedIds = await UserApiKeyRepository.lockUnrevokedByUser(client, params.workspaceId, params.userId)
+      if (params.callingKey && !unrevokedIds.includes(params.callingKey.id)) {
+        throw new HttpError("The API key making this request was revoked", { status: 401, code: "UNAUTHORIZED" })
+      }
+      if (unrevokedIds.length >= MAX_ACTIVE_KEYS_PER_USER) {
         throw new HttpError(`Maximum of ${MAX_ACTIVE_KEYS_PER_USER} active API keys per user`, {
           status: 400,
           code: "KEY_LIMIT_REACHED",
@@ -101,6 +207,7 @@ export class UserApiKeyService {
         scopes: params.scopes,
         apiVersion: params.apiVersion,
         expiresAt: params.expiresAt,
+        createdByKeyId: params.callingKey?.id ?? null,
       })
     })
 
@@ -111,58 +218,75 @@ export class UserApiKeyService {
     return UserApiKeyRepository.listByUser(this.pool, workspaceId, userId)
   }
 
-  async updateScopes(params: {
-    workspaceId: string
-    userId: string
-    keyId: string
-    scopes: WorkspacePermissionSlug[]
-  }): Promise<UserApiKeyRow> {
-    validateScopes(params.scopes)
-    // Expiry is fixed at creation, so checking the stored value before the update cannot race.
+  async updateKey(
+    params: {
+      workspaceId: string
+      userId: string
+      keyId: string
+      scopes?: WorkspacePermissionSlug[]
+      apiVersion?: ApiVersion | null
+      callingKey: CallingKey | null
+      sessionPermissions: ReadonlySet<string> | null
+    },
+    approveAdminKey?: ApproveAdminKey
+  ): Promise<UserApiKeyRow> {
+    if (params.scopes) validateScopes(params.scopes)
+    await this.assertReachableBy(params.workspaceId, params.userId, params.callingKey, params.keyId)
     const existing = await UserApiKeyRepository.findById(this.pool, params.workspaceId, params.keyId)
     if (!existing || existing.userId !== params.userId || existing.revokedAt !== null) {
       throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
     }
-    validateAdminExpiry(params.scopes, existing.expiresAt)
-    const row = await UserApiKeyRepository.updateScopesOwned(
-      this.pool,
-      params.workspaceId,
-      params.userId,
-      params.keyId,
-      params.scopes
-    )
-    if (!row) {
-      throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
+    let consumeApproval: ApprovalConsumer | undefined
+    if (params.scopes) {
+      validateAdminExpiry(params.scopes, existing.expiresAt)
+      if (params.callingKey) assertRescopableBy(params.callingKey, params.scopes, existing.expiresAt)
+      if (params.sessionPermissions) assertAdminScopesHeldBySession(params.sessionPermissions, params.scopes)
+      consumeApproval = await adminKeyApproval(
+        params.callingKey,
+        addedAdminScopes(params.scopes, existing.scopes),
+        existing.name,
+        approveAdminKey
+      )
     }
-    return row
+    return withTransaction(this.pool, async (client) => {
+      await consumeApproval?.(client)
+      const row = await UserApiKeyRepository.updateOwned(client, {
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        id: params.keyId,
+        scopes: params.scopes,
+        apiVersion: params.apiVersion,
+      })
+      if (!row) {
+        throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
+      }
+      return row
+    })
   }
 
-  async updateApiVersion(params: {
-    workspaceId: string
-    userId: string
-    keyId: string
-    apiVersion: ApiVersion | null
-  }): Promise<UserApiKeyRow> {
-    const row = await UserApiKeyRepository.updateApiVersionOwned(
-      this.pool,
-      params.workspaceId,
-      params.userId,
-      params.keyId,
-      params.apiVersion
-    )
-    if (!row) {
-      throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
-    }
-    return row
-  }
-
-  async revokeKey(workspaceId: string, userId: string, keyId: string): Promise<void> {
-    const result = await UserApiKeyRepository.revokeOwned(this.pool, workspaceId, userId, keyId)
+  async revokeKey(workspaceId: string, userId: string, keyId: string, callingKey: CallingKey | null): Promise<void> {
+    await this.assertReachableBy(workspaceId, userId, callingKey, keyId)
+    const result = await withTransaction(this.pool, async (client) => {
+      await UserApiKeyRepository.lockUnrevokedByUser(client, workspaceId, userId)
+      return UserApiKeyRepository.revokeOwnedWithDescendants(client, workspaceId, userId, keyId)
+    })
     if (result === "not_found") {
       throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
     }
     if (result === "already_revoked") {
       throw new HttpError("API key already revoked", { status: 400, code: "ALREADY_REVOKED" })
+    }
+  }
+
+  private async assertReachableBy(
+    workspaceId: string,
+    userId: string,
+    callingKey: CallingKey | null,
+    keyId: string
+  ): Promise<void> {
+    if (!callingKey) return
+    if (!(await UserApiKeyRepository.isSelfOrDescendant(this.pool, workspaceId, userId, callingKey.id, keyId))) {
+      throw new HttpError("API key not found", { status: 404, code: "NOT_FOUND" })
     }
   }
 
@@ -188,6 +312,7 @@ export class UserApiKeyService {
       name: match.name,
       scopes: new Set(match.scopes),
       apiVersion: match.apiVersion as ApiVersion | null,
+      expiresAt: match.expiresAt,
     }
   }
 }

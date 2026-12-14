@@ -98,6 +98,7 @@ import {
   createDocPublicApiHandlers,
   createIntegrationPublicApiHandlers,
   createMemberPublicApiHandlers,
+  createUserApiKeyPublicApiHandlers,
   createApprovalGate,
   createDecisionPublicApi,
   PUBLIC_API_ROUTES,
@@ -106,7 +107,7 @@ import {
   assertHandlerParity,
 } from "./features/public-api"
 import { BotRuntimeService, type BotRuntimeWriteOps } from "./features/bot-runtimes"
-import { createUserApiKeyHandlers, type UserApiKeyService } from "./features/user-api-keys"
+import type { UserApiKeyService } from "./features/user-api-keys"
 import type { SandboxSessionTokenService } from "./features/sandboxes"
 import { createVoiceTranscriptionHandlers, type VoiceTranscriptionService } from "./features/voice-transcription"
 import { createCallHandlers, type CallService } from "./features/calls"
@@ -2002,32 +2003,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     workspaceIntegration.linearCallback
   )
 
-  const userApiKeys = createUserApiKeyHandlers({ userApiKeyService })
-  app.get(
-    "/api/workspaces/:workspaceId/user-api-keys",
-    ...authed,
-    audit("user_api_keys.list", "read"),
-    userApiKeys.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/user-api-keys",
-    ...authed,
-    audit("user_api_keys.create", "write"),
-    userApiKeys.create
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/user-api-keys/:keyId",
-    ...authed,
-    audit("user_api_keys.update", "write"),
-    userApiKeys.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/user-api-keys/:keyId/revoke",
-    ...authed,
-    audit("user_api_keys.revoke", "write"),
-    userApiKeys.revoke
-  )
-
   const voice = createVoiceTranscriptionHandlers({ voiceTranscriptionService })
   app.post(
     "/api/workspaces/:workspaceId/voice/sessions",
@@ -2156,65 +2131,23 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     calls.closeTracks
   )
 
-  const botHandlers = createBotHandlers({ botApiKeyService, avatarService, streamService, botRuntimeService, pool })
+  const approvalGate = createApprovalGate({ decisionService })
+  const botHandlers = createBotHandlers({
+    botApiKeyService,
+    avatarService,
+    streamService,
+    botRuntimeService,
+    approvalGate,
+    pool,
+  })
   const requireBotManagement = createRequireBotManagement(pool)
   app.get("/api/workspaces/:workspaceId/bots", ...authed, audit("bots.list", "read"), botHandlers.list)
-  app.post("/api/workspaces/:workspaceId/bots", ...authed, audit("bots.create", "write"), botHandlers.create)
   app.get("/api/workspaces/:workspaceId/bots/:botId", ...authed, audit("bots.get", "read"), botHandlers.get)
   app.get(
     "/api/workspaces/:workspaceId/bots/:botId/profile",
     ...authed,
     audit("bots.profile", "read"),
     botHandlers.profile
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId",
-    ...authed,
-    audit("bots.update", "write"),
-    requireBotManagement(),
-    botHandlers.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/archive",
-    ...authed,
-    audit("bots.archive", "write"),
-    requireBotManagement(),
-    botHandlers.archive
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/restore",
-    ...authed,
-    audit("bots.restore", "write"),
-    requireBotManagement(),
-    botHandlers.restore
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/keys",
-    ...authed,
-    audit("bots.list_keys", "read"),
-    requireBotManagement(),
-    botHandlers.listKeys
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/keys",
-    ...authed,
-    audit("bots.create_key", "write"),
-    requireBotManagement(),
-    botHandlers.createKey
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId/keys/:keyId",
-    ...authed,
-    audit("bots.update_key", "write"),
-    requireBotManagement(),
-    botHandlers.updateKey
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/keys/:keyId/revoke",
-    ...authed,
-    audit("bots.revoke_key", "write"),
-    requireBotManagement(),
-    botHandlers.revokeKey
   )
   app.post(
     "/api/workspaces/:workspaceId/bots/:botId/avatar",
@@ -2236,56 +2169,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit.none("unauthenticated avatar serve; S3 keys carry unguessable ULIDs"),
     botHandlers.serveAvatarFile
   )
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/streams",
-    ...authed,
-    audit("bots.list_stream_grants", "read"),
-    requireBotManagement(),
-    botHandlers.listStreamGrants
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant",
-    ...authed,
-    audit("bots.grant_stream_access", "write"),
-    requireBotManagement(),
-    botHandlers.grantStreamAccess
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant",
-    ...authed,
-    audit("bots.revoke_stream_access", "write"),
-    requireBotManagement(),
-    botHandlers.revokeStreamAccess
-  )
   const incomingWebhookHandlers = createIncomingWebhookHandlers({ incomingWebhookService })
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks",
-    ...authed,
-    audit("bots.list_webhooks", "read"),
-    requireBotManagement(),
-    incomingWebhookHandlers.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks",
-    ...authed,
-    audit("bots.create_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.create
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId",
-    ...authed,
-    audit("bots.update_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId/revoke",
-    ...authed,
-    audit("bots.revoke_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.revoke
-  )
   const inboundWebhookHandlers = createInboundWebhookHandlers({ incomingWebhookService })
   const INBOUND_WEBHOOK_BODY_LIMIT = "256kb"
   app.post(
@@ -2323,7 +2207,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botApiKeyService,
     sandboxSessionTokenService,
     workspaceAuthzService,
-    pool,
     browserSession: [auth, workspaceUser],
   })
   const getAccessibleStreamIds = createAccessibleStreamIdsResolver({ pool, botChannelService })
@@ -2353,8 +2236,9 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     streamService,
     getAccessibleStreamIds,
   })
-  const approvalGate = createApprovalGate({ decisionService })
   const integrationPublicApi = createIntegrationPublicApiHandlers({ workspaceIntegrationService, approvalGate })
+  const userApiKeyPublicApi = createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalGate })
+  const manageBot = requireBotManagement()
   const memberPublicApi = createMemberPublicApiHandlers({
     workspaceService,
     invitationService,
@@ -2477,6 +2361,25 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     createIntegrationInstallUrl: integrationPublicApi.createIntegrationInstallUrl,
     syncIntegration: integrationPublicApi.syncIntegration,
     deleteIntegration: integrationPublicApi.deleteIntegration,
+    listUserApiKeys: userApiKeyPublicApi.listUserApiKeys,
+    createUserApiKey: userApiKeyPublicApi.createUserApiKey,
+    updateUserApiKey: userApiKeyPublicApi.updateUserApiKey,
+    revokeUserApiKey: userApiKeyPublicApi.revokeUserApiKey,
+    createBot: botHandlers.create,
+    updateBot: [manageBot, botHandlers.update],
+    archiveBot: [manageBot, botHandlers.archive],
+    restoreBot: [manageBot, botHandlers.restore],
+    listBotKeys: [manageBot, botHandlers.listKeys],
+    createBotKey: [manageBot, botHandlers.createKey],
+    updateBotKey: [manageBot, botHandlers.updateKey],
+    revokeBotKey: [manageBot, botHandlers.revokeKey],
+    listBotStreamGrants: [manageBot, botHandlers.listStreamGrants],
+    grantBotStreamAccess: [manageBot, botHandlers.grantStreamAccess],
+    revokeBotStreamAccess: [manageBot, botHandlers.revokeStreamAccess],
+    listBotWebhooks: [manageBot, incomingWebhookHandlers.list],
+    createBotWebhook: [manageBot, incomingWebhookHandlers.create],
+    updateBotWebhook: [manageBot, incomingWebhookHandlers.update],
+    revokeBotWebhook: [manageBot, incomingWebhookHandlers.revoke],
     getMe: publicApi.getMe,
     listMyBots: publicApi.listMyBots,
     getMyE2eKey: publicApi.getMyE2eKey,

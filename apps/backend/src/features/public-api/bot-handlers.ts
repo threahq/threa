@@ -1,4 +1,3 @@
-import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool } from "pg"
 import { BotRepository } from "./bot-repository"
@@ -18,43 +17,16 @@ import { OutboxRepository } from "../../lib/outbox"
 import { HttpError } from "@threahq/backend-common"
 import { isUniqueViolation } from "../../lib/errors"
 import { createApiKeySchema, updateApiKeySchema } from "./api-key-schemas"
+import { botKeyParamsSchema, botStreamParamsSchema, createBotSchema, updateBotSchema } from "./schemas"
+import { markdownLiteral, type ApprovalGate } from "./approval"
 import type { ApiVersion } from "./versions"
 import {
-  BOT_TRAITS,
-  BOT_TYPES,
   BotTypes,
   WORKSPACE_PERMISSION_SCOPES,
   type BotApiKey,
   type BotProfile,
-  type BotTrait,
   type WorkspacePermissionSlug,
 } from "@threahq/types"
-
-const ALL_BOT_TRAITS = BOT_TRAITS as readonly BotTrait[]
-
-const createBotSchema = z
-  .object({
-    type: z.enum(BOT_TYPES).optional().default("shared"),
-    name: z.string().min(1).max(100),
-    slug: z.string().min(1).max(50),
-    description: z.string().max(500).nullable().optional(),
-    avatarEmoji: z.string().nullable().optional(),
-    traits: z.array(z.enum(ALL_BOT_TRAITS)).optional(),
-    readsAsOwner: z.boolean().optional(),
-  })
-  .refine((data) => !data.readsAsOwner || data.type === BotTypes.PERSONAL, {
-    message: "readsAsOwner requires a personal bot",
-    path: ["readsAsOwner"],
-  })
-
-const updateBotSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
-  slug: z.string().min(1).max(50).optional(),
-  description: z.string().max(500).nullable().optional(),
-  avatarEmoji: z.string().nullable().optional(),
-  traits: z.array(z.enum(ALL_BOT_TRAITS)).optional(),
-  readsAsOwner: z.boolean().optional(),
-})
 
 function serializeBotKey(row: BotApiKeyRow): BotApiKey {
   return {
@@ -76,6 +48,7 @@ interface BotHandlerDeps {
   avatarService: AvatarService
   streamService: StreamService
   botRuntimeService: BotRuntimeService
+  approvalGate: ApprovalGate
   pool: Pool
 }
 
@@ -83,8 +56,12 @@ export function resolveWorkspaceUserActorId(req: Request): string | null {
   return req.user?.id ?? req.userApiKey?.userId ?? null
 }
 
-function resolveGrantActorId(req: Request): string | null {
-  return resolveWorkspaceUserActorId(req) ?? req.botApiKey?.botId ?? null
+function requireWorkspaceUserActorId(req: Request): string {
+  const actorId = resolveWorkspaceUserActorId(req)
+  if (!actorId) {
+    throw new HttpError("Only a user API key can manage bots", { status: 403, code: "USER_KEY_REQUIRED" })
+  }
+  return actorId
 }
 
 export function createBotHandlers({
@@ -92,6 +69,7 @@ export function createBotHandlers({
   avatarService,
   streamService,
   botRuntimeService,
+  approvalGate,
   pool,
 }: BotHandlerDeps) {
   return {
@@ -122,11 +100,7 @@ export function createBotHandlers({
         })
       }
 
-      const actorId = resolveWorkspaceUserActorId(req)
-      if (type === BotTypes.PERSONAL && !actorId) {
-        throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHORIZED" })
-      }
-      const ownerUserId = type === BotTypes.PERSONAL ? actorId : null
+      const ownerUserId = type === BotTypes.PERSONAL ? requireWorkspaceUserActorId(req) : null
 
       const slug = generateSlug(slugInput)
       if (!slug) {
@@ -172,7 +146,7 @@ export function createBotHandlers({
 
     async update(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
+      const id = req.bot!.id
 
       const data = validateRequest(updateBotSchema, req.body)
 
@@ -267,9 +241,15 @@ export function createBotHandlers({
 
     async archive(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
+      const id = req.bot!.id
+      const consumeApproval = await approvalGate.requireApproval(
+        req,
+        "archiveBot",
+        `archive the bot "${markdownLiteral(req.bot!.name)}", revoking its keys and channel access`
+      )
 
       const bot = await withTransaction(pool, async (client) => {
+        await consumeApproval?.(client)
         const archived = await BotRepository.archive(client, id, workspaceId)
         if (!archived) {
           throw new HttpError("Bot not found or already archived", { status: 404, code: "NOT_FOUND" })
@@ -291,7 +271,7 @@ export function createBotHandlers({
 
     async restore(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
+      const id = req.bot!.id
 
       let bot
       try {
@@ -322,15 +302,13 @@ export function createBotHandlers({
     },
 
     async listKeys(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
-      const keys = await botApiKeyService.listKeys(workspaceId, id)
+      const keys = await botApiKeyService.listKeys(req.workspaceId!, req.bot!.id)
       res.json({ data: keys.map(serializeBotKey) })
     },
 
     async createKey(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
+      const id = req.bot!.id
 
       if (req.bot!.archivedAt) {
         throw new HttpError("Bot is archived", { status: 409, code: "BOT_ARCHIVED" })
@@ -345,14 +323,16 @@ export function createBotHandlers({
         scopes: data.scopes as WorkspacePermissionSlug[],
         expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
         apiVersion: data.apiVersion,
+        callingKey: req.userApiKey ?? null,
       })
 
-      res.status(201).json({ key: serializeBotKey(row), value })
+      res.status(201).json({ data: { key: serializeBotKey(row), value } })
     },
 
     async updateKey(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const { botId: id, keyId } = req.params
+      const id = req.bot!.id
+      const { keyId } = validateRequest(botKeyParamsSchema, req.params)
       const data = validateRequest(updateApiKeySchema, req.body)
       let row: BotApiKeyRow | undefined
       if (data.scopes !== undefined) {
@@ -361,6 +341,7 @@ export function createBotHandlers({
           botId: id,
           keyId,
           scopes: data.scopes as WorkspacePermissionSlug[],
+          callingKey: req.userApiKey ?? null,
         })
       }
       if (data.apiVersion !== undefined) {
@@ -375,9 +356,8 @@ export function createBotHandlers({
     },
 
     async revokeKey(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { botId: id, keyId } = req.params
-      await botApiKeyService.revokeKey(workspaceId, id, keyId)
+      const { keyId } = validateRequest(botKeyParamsSchema, req.params)
+      await botApiKeyService.revokeKey(req.workspaceId!, req.bot!.id, keyId)
       res.status(204).send()
     },
 
@@ -477,34 +457,21 @@ export function createBotHandlers({
     },
 
     async listStreamGrants(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { botId: id } = req.params
-      const grants = await BotChannelAccessRepository.listGrants(pool, workspaceId, id)
+      const grants = await BotChannelAccessRepository.listGrants(pool, req.workspaceId!, req.bot!.id)
       res.json({ data: grants })
     },
 
     async grantStreamAccess(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { botId: id, streamId } = req.params
-
-      const personalOwnerId = req.bot!.type === BotTypes.PERSONAL ? resolveWorkspaceUserActorId(req) : undefined
-      if (req.bot!.type === BotTypes.PERSONAL && !personalOwnerId) {
-        throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHORIZED" })
-      }
-      const grantActorId = resolveGrantActorId(req)
-      if (!grantActorId) {
-        throw new HttpError("Not authenticated", { status: 401, code: "UNAUTHORIZED" })
-      }
-      await streamService.addBotToStream(streamId, id, workspaceId, grantActorId, personalOwnerId ?? undefined)
-
+      const { streamId } = validateRequest(botStreamParamsSchema, req.params)
+      const actorId = requireWorkspaceUserActorId(req)
+      const personalOwnerId = req.bot!.type === BotTypes.PERSONAL ? actorId : undefined
+      await streamService.addBotToStream(streamId, req.bot!.id, req.workspaceId!, actorId, personalOwnerId)
       res.status(204).send()
     },
 
     async revokeStreamAccess(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { botId: id, streamId } = req.params
-
-      await streamService.removeBotFromStream(streamId, id, workspaceId)
+      const { streamId } = validateRequest(botStreamParamsSchema, req.params)
+      await streamService.removeBotFromStream(streamId, req.bot!.id, req.workspaceId!)
       res.status(204).send()
     },
 

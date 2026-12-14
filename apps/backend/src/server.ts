@@ -847,7 +847,8 @@ export async function startServer(): Promise<ServerInstance> {
   const labelMessageService = new LabelMessageService({ pool, botChannelService })
   const decisionService = new DecisionService({ pool, botChannelService })
 
-  const userApiKeyService = new UserApiKeyServiceImpl(pool)
+  const workspaceAuthzService = new WorkspaceAuthzService({ pool })
+  const userApiKeyService = new UserApiKeyServiceImpl(pool, workspaceAuthzService)
   const sandboxSessionTokenService = new SandboxSessionTokenService({ pool })
 
   const voiceTranscriptionService = new VoiceTranscriptionService({
@@ -882,8 +883,8 @@ export async function startServer(): Promise<ServerInstance> {
   })
   const callSweeper = createCallSweeper(callService, { intervalMs: config.calls.sweepIntervalMs })
 
-  const botApiKeyService = new BotApiKeyService(pool)
-  const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService })
+  const botApiKeyService = new BotApiKeyService(pool, userApiKeyService)
+  const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService, userApiKeyService })
 
   const enclaveRuntimesService = new EnclaveRuntimesService(pool)
 
@@ -892,8 +893,6 @@ export async function startServer(): Promise<ServerInstance> {
   const enclaveClaimNudge = config.enclaveInternalApiKey ? new EnclaveClaimNudge({ listenPool: pools.listen }) : null
 
   const botRuntimeService = new BotRuntimeService({ pool, streamService, labelAssignmentService })
-
-  const workspaceAuthzService = new WorkspaceAuthzService({ pool })
 
   const workspaceIntegrationService = new WorkspaceIntegrationService({
     pool,

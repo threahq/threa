@@ -66,7 +66,10 @@ describe("BotKeysSection — duplicate", () => {
       description: "Not copied, no longer available for keys: Manage bots",
     }) as HTMLInputElement
     expect(nameInput.value).toBe("production (copy)")
-    expect(screen.queryByRole("heading", { name: "Admin" })).toBeNull()
+    expect({
+      admin: screen.queryByRole("heading", { name: "Admin" }),
+      personalBots: screen.queryByRole("radiogroup", { name: "Personal bots" }),
+    }).toEqual({ admin: null, personalBots: null })
 
     await user.click(screen.getByRole("button", { name: "Create key" }))
 

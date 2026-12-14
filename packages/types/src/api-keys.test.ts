@@ -18,6 +18,8 @@ describe("api key eligible scopes", () => {
       expect(isApiKeyEligibleScope("bot", scope)).toBe(false)
     }
     expect(isApiKeyEligibleScope("user", WORKSPACE_PERMISSION_SCOPES.WORKSPACE_OWNER)).toBe(false)
+    expect(isApiKeyEligibleScope("user", WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL)).toBe(true)
+    expect(isApiKeyEligibleScope("bot", WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL)).toBe(false)
     expect(USER_API_KEY_ELIGIBLE_SCOPES).toEqual(expect.arrayContaining([...BOT_API_KEY_ELIGIBLE_SCOPES]))
   })
 })

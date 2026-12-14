@@ -1,6 +1,8 @@
 import { io, type Socket } from "socket.io-client"
 import { INTERNAL_API_KEY_HEADER } from "@threahq/backend-common"
 import {
+  THREA_CLIENT_HEADER,
+  THREA_WEB_CLIENT,
   WORKSPACE_ROLE_SLUGS,
   type ActorCopy,
   type CommandInfo,
@@ -12,6 +14,8 @@ import {
   type WorkspacePermissionSlug,
   type WorkspaceTier,
 } from "@threahq/types"
+
+const WEB_CLIENT = { [THREA_CLIENT_HEADER]: THREA_WEB_CLIENT }
 
 export function getBaseUrl(): string {
   return process.env.TEST_BASE_URL || "http://localhost:3001"
@@ -864,7 +868,12 @@ export async function createBot(
     readsAsOwner?: boolean
   }
 ): Promise<BotSummary> {
-  const { status, data } = await client.post<{ data: BotSummary }>(`/api/workspaces/${workspaceId}/bots`, body)
+  const { status, data } = await client.request<{ data: BotSummary }>(
+    "POST",
+    `/api/v1/workspaces/${workspaceId}/bots`,
+    body,
+    WEB_CLIENT
+  )
   if (status !== 201) {
     throw new Error(`Create bot failed: ${JSON.stringify(data)}`)
   }
@@ -878,14 +887,51 @@ export async function createBotKey(
   scopes: string[],
   name = "runtime-test"
 ): Promise<string> {
-  const { status, data } = await client.post<{ value: string }>(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, {
-    name,
-    scopes,
-  })
+  const { status, data } = await client.request<{ data: { value: string } }>(
+    "POST",
+    `/api/v1/workspaces/${workspaceId}/bots/${botId}/keys`,
+    { name, scopes },
+    WEB_CLIENT
+  )
   if (status !== 201) {
     throw new Error(`Create bot key failed: ${JSON.stringify(data)}`)
   }
-  return data.value
+  return data.data.value
+}
+
+export async function createUserKey(
+  client: TestClient,
+  workspaceId: string,
+  body: { name: string; scopes: string[]; expiresAt?: string | null; apiVersion?: string }
+): Promise<{ id: string; value: string }> {
+  const { status, data } = await webApi<{ data: { key: { id: string }; value: string } }>(
+    client,
+    "POST",
+    workspaceId,
+    "/me/api-keys",
+    body
+  )
+  if (status !== 201) {
+    throw new Error(`Create user key failed (${status}): ${JSON.stringify(data)}`)
+  }
+  return { id: data.data.key.id, value: data.data.value }
+}
+
+export async function grantBotStream(client: TestClient, workspaceId: string, botId: string, streamId: string) {
+  const { status, data } = await webApi(client, "PUT", workspaceId, `/bots/${botId}/streams/${streamId}`)
+  if (status !== 204) {
+    throw new Error(`Grant bot stream failed (${status}): ${JSON.stringify(data)}`)
+  }
+}
+
+export function webApi<T = unknown>(
+  client: TestClient,
+  method: string,
+  workspaceId: string,
+  path: string,
+  body?: unknown
+) {
+  return client.request<T>(method, `/api/v1/workspaces/${workspaceId}${path}`, body, WEB_CLIENT)
 }
 
 export function botApiPost<T = unknown>(

@@ -12,6 +12,7 @@ import {
   Send,
   ShieldCheck,
   Tag,
+  UserCog,
   Users,
   Zap,
   type LucideIcon,
@@ -94,11 +95,34 @@ export const API_KEY_SCOPE_GROUPS: readonly ScopeAreaGroup[] = [
         write: [S.BOT_INVOCATIONS_WRITE],
       },
       { id: "audit", label: "Audit log", icon: ScrollText, read: [S.AUDIT_READ], write: [] },
+      { id: "personal-bots", label: "Personal bots", icon: UserCog, read: [], write: [S.BOTS_CREATE_PERSONAL] },
     ],
   },
 ]
 
 const ALL_AREAS = API_KEY_SCOPE_GROUPS.flatMap((group) => group.areas)
+
+const ELIGIBLE_BY_KIND: Record<ApiKeyKind, ReadonlySet<string>> = {
+  user: new Set(apiKeyEligibleScopes("user")),
+  bot: new Set(apiKeyEligibleScopes("bot")),
+}
+
+function areaSlugs(area: ScopeArea): readonly WorkspacePermissionSlug[] {
+  return [...area.read, ...area.write]
+}
+
+function scopeGroupsFor(kind: ApiKeyKind): readonly ScopeAreaGroup[] {
+  const eligible = ELIGIBLE_BY_KIND[kind]
+  return API_KEY_SCOPE_GROUPS.map((group) => ({
+    ...group,
+    areas: group.areas.filter((area) => areaSlugs(area).every((slug) => eligible.has(slug))),
+  }))
+}
+
+export const API_KEY_SCOPE_GROUPS_BY_KIND: Record<ApiKeyKind, readonly ScopeAreaGroup[]> = {
+  user: scopeGroupsFor("user"),
+  bot: scopeGroupsFor("bot"),
+}
 
 export const CONNECTED_BOT_SCOPES: readonly WorkspacePermissionSlug[] = [
   S.BOT_RUNTIME_READ,
@@ -122,12 +146,10 @@ interface ScopePreset {
 export const API_KEY_SCOPE_PRESETS: readonly ScopePreset[] = [
   { id: "read-only", label: "Read only", icon: Eye, scopes: ALL_AREAS.flatMap((area) => area.read) },
   { id: "connected-bot", label: "Connected bot", icon: Plug, scopes: CONNECTED_BOT_SCOPES },
-  // Full access stops at the area scopes: admin scopes are always picked one by one.
   { id: "full", label: "Full access", icon: ShieldCheck, scopes: BOT_API_KEY_ELIGIBLE_SCOPES },
 ]
 
-// The areas and presets cover the scopes every key kind can hold. A user key's admin scopes sit outside them.
-const AREA_SCOPES: ReadonlySet<string> = new Set(BOT_API_KEY_ELIGIBLE_SCOPES)
+const AREA_SCOPES: ReadonlySet<string> = new Set(ALL_AREAS.flatMap(areaSlugs))
 
 export function isAreaScope(scope: string): boolean {
   return AREA_SCOPES.has(scope)
@@ -137,11 +159,6 @@ function countIn(set: ReadonlySet<string>, scopes: Iterable<string>): number {
   let count = 0
   for (const scope of scopes) if (set.has(scope)) count++
   return count
-}
-
-const ELIGIBLE_BY_KIND: Record<ApiKeyKind, ReadonlySet<string>> = {
-  user: new Set(apiKeyEligibleScopes("user")),
-  bot: new Set(apiKeyEligibleScopes("bot")),
 }
 
 export function eligibleCount(kind: ApiKeyKind, scopes: Iterable<string>): number {
@@ -159,7 +176,9 @@ export function areaLevel(area: ScopeArea, scopes: ReadonlySet<string>): AreaLev
 }
 
 function clampLevel(area: ScopeArea, level: ScopeLevel): ScopeLevel {
-  return level === "write" && area.write.length === 0 ? "read" : level
+  if (level === "write" && area.write.length === 0) return "read"
+  if (level === "read" && area.read.length === 0) return "none"
+  return level
 }
 
 export function withAreaLevel<T extends string>(scopes: ReadonlySet<T>, area: ScopeArea, level: ScopeLevel): Set<T> {

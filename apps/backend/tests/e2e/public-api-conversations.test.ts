@@ -1,6 +1,16 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test"
 import type { Pool } from "pg"
-import { TestClient, loginAs, createWorkspace, createChannel, createThread, createBot, createBotKey } from "../client"
+import {
+  TestClient,
+  loginAs,
+  createWorkspace,
+  createChannel,
+  createThread,
+  createBot,
+  createBotKey,
+  createUserKey,
+  grantBotStream,
+} from "../client"
 import { createTestServerPool } from "../integration/setup"
 
 const testRunId = Math.random().toString(36).substring(7)
@@ -99,20 +109,13 @@ async function setupTestWorkspace(): Promise<TestContext> {
   const botReadWriteKey = await createBotKey(client, workspace.id, botRes.id, ["messages:read", "messages:write"], "rw")
   const streamsReadOnlyKey = await createBotKey(client, workspace.id, botRes.id, ["streams:read"], "streams-only")
   for (const streamId of [publicChannel.id, secondPublicChannel.id]) {
-    const grant = await client.post(`/api/workspaces/${workspace.id}/bots/${botRes.id}/streams/${streamId}/grant`, {})
-    if (grant.status !== 204) {
-      throw new Error(`Grant bot stream access failed (${grant.status}): ${JSON.stringify(grant.data)}`)
-    }
+    await grantBotStream(client, workspace.id, botRes.id, streamId)
   }
 
-  const userKeyRes = await client.post<{ key: { id: string }; value: string }>(
-    `/api/workspaces/${workspace.id}/user-api-keys`,
-    { name: `conv-user-${testRunId}`, scopes: ["messages:read", "messages:write"] }
-  )
-  if (userKeyRes.status !== 201) {
-    throw new Error(`Create user key failed (${userKeyRes.status}): ${JSON.stringify(userKeyRes.data)}`)
-  }
-  const userKey = (userKeyRes.data as { value: string }).value
+  const { value: userKey } = await createUserKey(client, workspace.id, {
+    name: `conv-user-${testRunId}`,
+    scopes: ["messages:read", "messages:write"],
+  })
 
   const partial = { workspaceId: workspace.id, botReadWriteKey }
 

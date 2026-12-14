@@ -9,8 +9,10 @@ import {
   createBot,
   createBotKey,
   createChannel,
+  createUserKey,
   createWorkspace,
   getBaseUrl,
+  grantBotStream,
   joinWorkspace,
   loginAs,
   sendMessage,
@@ -187,14 +189,11 @@ describe("memo audience over HTTP", () => {
       )
     }
     const mintKey = async (client: TestClient) => {
-      const response = await client.post<{ value: string }>(`/api/workspaces/${workspaceId}/user-api-keys`, {
+      const key = await createUserKey(client, workspaceId, {
         name: `memo-audience-${testRunId}`,
         scopes: ["memos:read"],
       })
-      if (response.status !== 201) {
-        throw new Error(`Create user key failed (${response.status}): ${JSON.stringify(response.data)}`)
-      }
-      return response.data.value
+      return key.value
     }
     userKeys = { member: await mintKey(clients.member), guest: await mintKey(clients.guest) }
 
@@ -203,7 +202,7 @@ describe("memo audience over HTTP", () => {
       name: `Memo Audience Bot ${testRunId}`,
       slug: `memoaud-bot-${testRunId}`,
     })
-    await owner.client.post(`/api/workspaces/${workspaceId}/bots/${bot.id}/streams/${open.id}/grant`, {})
+    await grantBotStream(owner.client, workspaceId, bot.id, open.id)
     botKey = await createBotKey(owner.client, workspaceId, bot.id, ["memos:read"])
   })
 

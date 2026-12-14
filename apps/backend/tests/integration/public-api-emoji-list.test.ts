@@ -9,6 +9,7 @@ import {
   createBot,
   createBotKey,
   createScratchpad,
+  createUserKey,
   createWorkspace,
   joinWorkspace,
   loginAs,
@@ -45,13 +46,9 @@ function emojiImage(): Promise<Buffer> {
     .toBuffer()
 }
 
-async function createUserKey(client: TestClient, workspaceId: string, scopes: string[]): Promise<string> {
-  const { status, data } = await client.post<{ value: string }>(`/api/workspaces/${workspaceId}/user-api-keys`, {
-    name: `emoji-${scopes.join("-")}`,
-    scopes,
-  })
-  if (status !== 201) throw new Error(`Create user key failed (${status}): ${JSON.stringify(data)}`)
-  return data.value
+async function createEmojiUserKey(client: TestClient, workspaceId: string, scopes: string[]): Promise<string> {
+  const key = await createUserKey(client, workspaceId, { name: `emoji-${scopes.join("-")}`, scopes })
+  return key.value
 }
 
 describe("public API emoji listing", () => {
@@ -92,7 +89,7 @@ describe("public API emoji listing", () => {
     alpha = await seedWorkspace("alpha", [`alpha_one_${runId}`, `alpha_two_${runId}`])
     await seedWorkspace("beta", [`beta_one_${runId}`])
 
-    alphaUserKey = await createUserKey(alpha.client, alpha.workspaceId, ["messages:read"])
+    alphaUserKey = await createEmojiUserKey(alpha.client, alpha.workspaceId, ["messages:read"])
     const bot = await createBot(alpha.client, alpha.workspaceId, {
       type: "personal",
       name: `Emoji Bot ${runId}`,
@@ -169,7 +166,7 @@ describe("public API emoji listing", () => {
          VALUES ($1, $2, '{member}', 'active', now()) ON CONFLICT DO NOTHING`,
         [alpha.workspaceId, memberUser.id]
       )
-      memberKey = await createUserKey(member, alpha.workspaceId, ["messages:read"])
+      memberKey = await createEmojiUserKey(member, alpha.workspaceId, ["messages:read"])
       const memberPad = await createScratchpad(member, alpha.workspaceId, "off")
       await sendMessage(member, alpha.workspaceId, memberPad.id, "🚀🚀🚀🚀 :thumbsup:")
 

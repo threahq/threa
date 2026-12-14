@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { SegmentedControl, SettingBadge, type ChoiceOption } from "@/components/settings/setting-primitives"
 import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import {
-  API_KEY_SCOPE_GROUPS,
+  API_KEY_SCOPE_GROUPS_BY_KIND,
   API_KEY_SCOPE_PRESETS,
   areaLevel,
   grantedAreas,
@@ -34,6 +34,12 @@ const LEVEL_OPTIONS: readonly ChoiceOption<ScopeLevel>[] = [
   { value: "write", label: "Write" },
 ]
 const READ_ONLY_OPTIONS = LEVEL_OPTIONS.slice(0, 2)
+const WRITE_ONLY_OPTIONS = [LEVEL_OPTIONS[0]!, LEVEL_OPTIONS[2]!]
+
+function areaOptions(area: ScopeArea): readonly ChoiceOption<ScopeLevel>[] {
+  if (area.read.length === 0) return WRITE_ONLY_OPTIONS
+  return area.write.length ? LEVEL_OPTIONS : READ_ONLY_OPTIONS
+}
 const LEVEL_LABELS: Record<Exclude<AreaLevel, "none">, string> = { read: "Read", write: "Write", partial: "Some" }
 
 const LEVEL_COLUMNS = "grid w-48 shrink-0 grid-cols-3 sm:w-60"
@@ -48,22 +54,34 @@ interface PickerProps {
 
 export function ApiKeyPermissionPicker({
   kind,
+  grantableAdminScopes,
   scopes,
   onChange,
   disabled = false,
-}: PickerProps & { kind: ApiKeyKind }) {
+}: PickerProps & { kind: ApiKeyKind; grantableAdminScopes: readonly WorkspacePermissionSlug[] }) {
+  const adminScopes =
+    kind === "user"
+      ? API_KEY_ADMIN_SCOPES.filter((slug) => grantableAdminScopes.includes(slug) || scopes.has(slug))
+      : []
   return (
     <div className="space-y-5">
       <PresetChips scopes={scopes} onChange={onChange} disabled={disabled} />
-      {API_KEY_SCOPE_GROUPS.map((group) => (
+      {API_KEY_SCOPE_GROUPS_BY_KIND[kind].map((group) => (
         <GroupSection key={group.id} group={group} scopes={scopes} onChange={onChange} disabled={disabled} />
       ))}
-      {kind === "user" && <AdminSection scopes={scopes} onChange={onChange} disabled={disabled} />}
+      {adminScopes.length > 0 && (
+        <AdminSection adminScopes={adminScopes} scopes={scopes} onChange={onChange} disabled={disabled} />
+      )}
     </div>
   )
 }
 
-function AdminSection({ scopes, onChange, disabled }: PickerProps) {
+function AdminSection({
+  adminScopes,
+  scopes,
+  onChange,
+  disabled,
+}: PickerProps & { adminScopes: readonly WorkspacePermissionSlug[] }) {
   const headingId = useId()
   return (
     <section aria-labelledby={headingId}>
@@ -77,7 +95,7 @@ function AdminSection({ scopes, onChange, disabled }: PickerProps) {
         bleed="inset"
         disabled={disabled}
         selected={scopes}
-        items={API_KEY_ADMIN_SCOPES.map((slug) => ({
+        items={adminScopes.map((slug) => ({
           value: slug,
           label: PERMISSIONS.get(slug)?.name ?? slug,
           description: PERMISSIONS.get(slug)?.description,
@@ -198,11 +216,11 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
         </button>
         <SegmentedControl
           aria-labelledby={labelId}
-          options={area.write.length ? LEVEL_OPTIONS : READ_ONLY_OPTIONS}
+          options={areaOptions(area)}
           value={level === "partial" ? "" : level}
           onValueChange={(next) => onChange(withAreaLevel(scopes, area, next as ScopeLevel))}
           disabled={disabled}
-          className={LEVEL_COLUMNS}
+          className={cn(LEVEL_COLUMNS, area.read.length === 0 && "[&>:last-child]:col-start-3")}
         />
       </div>
       {open && (

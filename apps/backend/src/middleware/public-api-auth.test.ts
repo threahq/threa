@@ -4,11 +4,7 @@ import { createPublicApiAuthMiddleware, requireApiKeyScope, requireSandboxOperat
 import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { CURRENT_API_VERSION } from "../features/public-api"
 
-function createPoolStub() {
-  return {
-    query: async () => ({ rows: [], rowCount: 0 }),
-  } as any
-}
+const ownerUser = { id: "user_1", workspaceId: "ws_1", workosUserId: "wos_1", name: "Test User" }
 
 function createReq(overrides: Partial<Request> = {}): Request {
   return {
@@ -53,27 +49,19 @@ describe("createPublicApiAuthMiddleware", () => {
       userApiKeyService?: any
       botApiKeyService?: any
       sandboxSessionTokenService?: any
-      workspaceAuthzService?: any
-      pool?: any
       ownerPermissions?: string[] | null
     } = {}
   ) {
-    const { ownerPermissions, workspaceAuthzService, ...rest } = overrides
-    const permissions = ownerPermissions === undefined ? ["messages:read", "members:write", "workspace:admin"] : null
-    const defaultAuthz =
-      workspaceAuthzService ??
-      ({
-        resolveMembershipPermissions: async () =>
-          ownerPermissions === null
-            ? { status: "missing" }
-            : { status: "active", permissions: ownerPermissions ?? permissions },
-      } as any)
+    const { ownerPermissions, ...rest } = overrides
+    const permissions = ownerPermissions ?? ["messages:read", "members:write", "workspace:admin"]
     return createPublicApiAuthMiddleware({
       userApiKeyService: { validateKey: async () => null } as any,
       botApiKeyService: { validateKey: async () => null } as any,
       sandboxSessionTokenService: { validate: async () => null } as any,
-      workspaceAuthzService: defaultAuthz,
-      pool: createPoolStub(),
+      workspaceAuthzService: {
+        resolveUserMembership: async () =>
+          ownerPermissions === null ? { status: "inactive" } : { status: "active", user: ownerUser, permissions },
+      } as any,
       browserSession: [],
       ...rest,
     })
@@ -88,27 +76,6 @@ describe("createPublicApiAuthMiddleware", () => {
     expect(error!.status).toBe(401)
   })
 
-  function userRow(role = "admin") {
-    return {
-      id: "user_1",
-      workspace_id: "ws_1",
-      name: "Test User",
-      email: "test@example.com",
-      role,
-      slug: "test",
-      workos_user_id: "wos_1",
-      description: null,
-      avatar_url: null,
-      timezone: null,
-      locale: null,
-      pronouns: null,
-      phone: null,
-      github_username: null,
-      setup_completed: true,
-      joined_at: new Date(),
-    }
-  }
-
   test("should authenticate valid user-scoped key", async () => {
     const middleware = createMiddleware({
       userApiKeyService: {
@@ -117,7 +84,6 @@ describe("createPublicApiAuthMiddleware", () => {
             ? { id: "uak_1", workspaceId: "ws_1", userId: "user_1", name: "My Key", scopes: new Set(["messages:read"]) }
             : null,
       },
-      pool: { query: async () => ({ rows: [userRow("admin")], rowCount: 1 }) } as any,
     })
 
     const req = createReq({
@@ -145,7 +111,6 @@ describe("createPublicApiAuthMiddleware", () => {
           scopes: new Set(["messages:read", "members:write"]),
         }),
       },
-      pool: { query: async () => ({ rows: [userRow("member")], rowCount: 1 }) } as any,
       ownerPermissions: ["messages:read"],
     })
 
@@ -160,7 +125,7 @@ describe("createPublicApiAuthMiddleware", () => {
     expect(req.userApiKey!.scopes.has("members:write")).toBe(false)
   })
 
-  test("rejects user-key with 401 OWNER_INACTIVE when mirror row missing", async () => {
+  test("rejects user-key with 401 OWNER_INACTIVE when the owner is not an active member", async () => {
     const middleware = createMiddleware({
       userApiKeyService: {
         validateKey: async () => ({
@@ -171,7 +136,6 @@ describe("createPublicApiAuthMiddleware", () => {
           scopes: new Set(["messages:read"]),
         }),
       },
-      pool: { query: async () => ({ rows: [userRow("member")], rowCount: 1 }) } as any,
       ownerPermissions: null,
     })
 
@@ -214,7 +178,14 @@ describe("createPublicApiAuthMiddleware", () => {
       botApiKeyService: {
         validateKey: async (token: string) =>
           token === "threa_bk_testkey123"
-            ? { id: "bak_1", workspaceId: "ws_1", botId: "bot_1", name: "Bot Key", scopes: new Set(["messages:write"]) }
+            ? {
+                id: "bak_1",
+                workspaceId: "ws_1",
+                botId: "bot_1",
+                createdByKeyId: null,
+                name: "Bot Key",
+                scopes: new Set(["messages:write"]),
+              }
             : null,
       },
     })
@@ -245,9 +216,7 @@ describe("sandbox tokens", () => {
     expiresAt: new Date(Date.now() + 60_000),
   }
 
-  const invokerRow = { id: "user_1", workspace_id: "ws_1", workos_user_id: "wos_1", role: "member" }
-
-  function sandboxMiddleware(permissions: string[] | null, userRows: unknown[] = [invokerRow]) {
+  function sandboxMiddleware(membership: string[] | "inactive" | "unclaimed") {
     return createPublicApiAuthMiddleware({
       userApiKeyService: { validateKey: async () => null } as any,
       botApiKeyService: { validateKey: async () => null } as any,
@@ -255,11 +224,10 @@ describe("sandbox tokens", () => {
         validate: async (token: string) => (token === "threa_sk_live" ? session : null),
       } as any,
       workspaceAuthzService: {
-        resolveMembershipPermissions: async () =>
-          permissions === null ? { status: "inactive" } : { status: "active", permissions },
-      } as any,
-      pool: {
-        query: async () => ({ rows: userRows, rowCount: userRows.length }),
+        resolveUserMembership: async () =>
+          typeof membership === "string"
+            ? { status: membership }
+            : { status: "active", user: ownerUser, permissions: membership },
       } as any,
       browserSession: [],
     })
@@ -281,22 +249,17 @@ describe("sandbox tokens", () => {
     })
   })
 
-  test("should reject an unknown token, another workspace, an inactive invoker, a removed one, and an unclaimed one", async () => {
+  test("should reject an unknown token, another workspace, an inactive invoker, and an unclaimed one", async () => {
     const results = await Promise.all([
       runMiddleware(sandboxMiddleware(["messages:read"]), sandboxReq("threa_sk_revoked")),
       runMiddleware(sandboxMiddleware(["messages:read"]), sandboxReq("threa_sk_live", "ws_2")),
-      runMiddleware(sandboxMiddleware(null), sandboxReq("threa_sk_live")),
-      runMiddleware(sandboxMiddleware(["messages:read"], []), sandboxReq("threa_sk_live")),
-      runMiddleware(
-        sandboxMiddleware(["messages:read"], [{ ...invokerRow, workos_user_id: null }]),
-        sandboxReq("threa_sk_live")
-      ),
+      runMiddleware(sandboxMiddleware("inactive"), sandboxReq("threa_sk_live")),
+      runMiddleware(sandboxMiddleware("unclaimed"), sandboxReq("threa_sk_live")),
     ])
 
     expect(results.map((r) => ({ status: r.error?.status, code: r.error?.code }))).toEqual([
       { status: 401, code: "UNAUTHORIZED" },
       { status: 403, code: "FORBIDDEN" },
-      { status: 401, code: "OWNER_INACTIVE" },
       { status: 401, code: "OWNER_INACTIVE" },
       { status: 401, code: "OWNER_INACTIVE" },
     ])
@@ -351,6 +314,7 @@ describe("requireApiKeyScope", () => {
       name: "Test",
       scopes: new Set(["messages:search"]),
       apiVersion: CURRENT_API_VERSION,
+      expiresAt: null,
     }
 
     let nextCalled = false
@@ -375,6 +339,7 @@ describe("requireApiKeyScope", () => {
       name: "Test",
       scopes: new Set(["streams:read"]),
       apiVersion: CURRENT_API_VERSION,
+      expiresAt: null,
     }
 
     let error: any = null

@@ -7,7 +7,16 @@ import { uploadFileInParts } from "../../../../extensions/bot-runtime-client/src
 import { SandboxSessionTokenService, StreamSandboxRepository } from "../../src/features/sandboxes"
 import { PUBLIC_API_ROUTES, type OperationId } from "../../src/features/public-api/routes"
 import { personaId, sessionId } from "../../src/lib/id"
-import { TestClient, createChannel, createWorkspace, loginAs } from "../client"
+import {
+  TestClient,
+  createBot,
+  createBotKey as createRuntimeKey,
+  createChannel,
+  createUserKey,
+  createWorkspace,
+  grantBotStream,
+  loginAs,
+} from "../client"
 import { createTestServerPool } from "../integration/setup"
 
 const testRunId = Math.random().toString(36).slice(2)
@@ -54,24 +63,15 @@ async function setupWorkspace(pool: Pool, name: string) {
   const channel = await createChannel(client, workspace.id, `${name}-large-${testRunId}`, "public")
 
   const createBotKey = async (slug: string) => {
-    const bot = await client.post<{ data: { id: string } }>(`/api/workspaces/${workspace.id}/bots`, {
+    const bot = await createBot(client, workspace.id, {
       type: "shared",
       name: `${slug} ${testRunId}`,
       slug: `${slug}-${testRunId}`,
     })
-    const botId = bot.data.data.id
-    await client.post(`/api/workspaces/${workspace.id}/bots/${botId}/streams/${channel.id}/grant`, {})
-    const key = await client.post<{ value: string }>(`/api/workspaces/${workspace.id}/bots/${botId}/keys`, {
-      name: `${slug}-key`,
-      scopes: SCOPES,
-    })
-    return key.data.value
+    await grantBotStream(client, workspace.id, bot.id, channel.id)
+    return createRuntimeKey(client, workspace.id, bot.id, SCOPES, `${slug}-key`)
   }
-  const userKey = await client.post<{ value: string }>(`/api/workspaces/${workspace.id}/user-api-keys`, {
-    name: `${name}-user-key`,
-    scopes: SCOPES,
-  })
-  expect(userKey.status).toBe(201)
+  const userKey = await createUserKey(client, workspace.id, { name: `${name}-user-key`, scopes: SCOPES })
 
   return {
     workspace: {
@@ -79,7 +79,7 @@ async function setupWorkspace(pool: Pool, name: string) {
       channelId: channel.id,
       botKey: await createBotKey(`${name}-bot`),
       otherBotKey: await createBotKey(`${name}-other`),
-      userKey: userKey.data.value,
+      userKey: userKey.value,
     } satisfies Workspace,
     workosUserId: user.id,
     client,

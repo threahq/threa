@@ -8,7 +8,7 @@ import {
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
 } from "@threahq/types"
-import { TestClient, createWorkspace, getUserId, listEvents, listStreams, loginAs } from "../client"
+import { TestClient, createUserKey, createWorkspace, getUserId, listEvents, listStreams, loginAs } from "../client"
 import { createTestServerPool } from "./setup"
 import { DecisionService } from "../../src/features/decisions"
 import { WorkspaceIntegrationRepository } from "../../src/features/workspace-integrations"
@@ -68,13 +68,12 @@ describe("agent approvals for dangerous public API calls", () => {
   }
 
   async function createAdminKey(client: TestClient, workspaceId: string, name: string): Promise<string> {
-    const { status, data } = await client.post<{ value: string }>(`/api/workspaces/${workspaceId}/user-api-keys`, {
+    const key = await createUserKey(client, workspaceId, {
       name,
       scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     })
-    if (status !== 201) throw new Error(`Create user key failed (${status}): ${JSON.stringify(data)}`)
-    return data.value
+    return key.value
   }
 
   function deleteIntegration(

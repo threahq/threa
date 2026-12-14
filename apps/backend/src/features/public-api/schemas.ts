@@ -17,6 +17,8 @@ import {
   BOT_RUNTIME_KINDS,
   BOT_RUNTIME_STATUSES,
   BOT_TRAITS,
+  BOT_TYPES,
+  BotTypes,
   CONVERSATION_STATUSES,
   STREAM_TYPES,
   MEMORY_MODES,
@@ -163,6 +165,64 @@ export const updateInvitationLinkSchema = z
 export const changeMemberRoleSchema = z.object({
   role: z.enum(WORKSPACE_ASSIGNABLE_ROLES),
 })
+
+export const keyIdParamSchema = z.object({
+  keyId: z.string().min(1).max(64),
+})
+
+export const botIdParamSchema = z.object({
+  botId: z.string().min(1).max(64),
+})
+
+export const botKeyParamsSchema = botIdParamSchema.extend({
+  keyId: z.string().min(1).max(64),
+})
+
+export const botStreamParamsSchema = botIdParamSchema.extend({
+  streamId: z.string().min(1).max(64),
+})
+
+export const botWebhookParamsSchema = botIdParamSchema.extend({
+  hookId: z.string().min(1).max(64),
+})
+
+export const createBotSchema = z
+  .object({
+    type: z.enum(BOT_TYPES).optional().default(BotTypes.SHARED),
+    name: z.string().min(1).max(100),
+    slug: z.string().min(1).max(50),
+    description: z.string().max(500).nullable().optional(),
+    avatarEmoji: z.string().nullable().optional(),
+    traits: z.array(z.enum(BOT_TRAITS)).optional(),
+    readsAsOwner: z.boolean().optional(),
+  })
+  .refine((data) => !data.readsAsOwner || data.type === BotTypes.PERSONAL, {
+    message: "readsAsOwner requires a personal bot",
+    path: ["readsAsOwner"],
+  })
+
+export const updateBotSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  slug: z.string().min(1).max(50).optional(),
+  description: z.string().max(500).nullable().optional(),
+  avatarEmoji: z.string().nullable().optional(),
+  traits: z.array(z.enum(BOT_TRAITS)).optional(),
+  readsAsOwner: z.boolean().optional(),
+})
+
+export const createBotWebhookSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(100),
+  streamId: z.string().min(1, "streamId is required"),
+})
+
+export const updateBotWebhookSchema = z
+  .object({
+    name: z.string().trim().min(1, "name is required").max(100).optional(),
+    streamId: z.string().min(1).optional(),
+  })
+  .refine((data) => data.name !== undefined || data.streamId !== undefined, {
+    message: "name or streamId is required",
+  })
 
 export const approvalIdParamSchema = z.object({
   approvalId: z.string().min(1).max(64),
