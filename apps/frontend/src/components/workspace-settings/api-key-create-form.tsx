@@ -15,11 +15,16 @@ import { SETTING_CONTROL_HEIGHT, ScrollEdgeShadows, SettingFieldError } from "@/
 import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { useScrollEdges } from "@/hooks/use-scroll-edges"
 import {
-  API_KEY_ELIGIBLE_SCOPES,
+  ADMIN_API_KEY_MAX_EXPIRY_DAYS,
   API_KEY_NAME_MAX_LENGTH,
   CURRENT_API_VERSION,
   WORKSPACE_PERMISSIONS,
+  adminApiKeyExpiryViolation,
+  adminApiKeyMaxExpiry,
+  apiKeyEligibleScopes,
+  isApiKeyAdminScope,
   isApiKeyEligibleScope,
+  type ApiKeyKind,
   type CreateApiKeyInput,
   type UserApiKey,
   type WorkspacePermissionSlug,
@@ -39,17 +44,38 @@ interface ApiKeyDraft {
   scopes: ReadonlySet<WorkspacePermissionSlug>
   apiVersion?: string | null
   droppedScopes: readonly WorkspacePermissionSlug[]
+  expiresOn?: string
 }
 
 export const NEW_API_KEY_DRAFT: ApiKeyDraft = { name: "", scopes: new Set(), droppedScopes: [] }
 
-export function draftFromKey(key: Pick<UserApiKey, "name" | "scopes" | "apiVersion">): ApiKeyDraft {
+export function draftFromKey(kind: ApiKeyKind, key: Pick<UserApiKey, "name" | "scopes" | "apiVersion">): ApiKeyDraft {
   return {
     name: key.name.slice(0, API_KEY_NAME_MAX_LENGTH - COPY_SUFFIX.length) + COPY_SUFFIX,
-    scopes: new Set(key.scopes.filter(isApiKeyEligibleScope)),
+    scopes: new Set(key.scopes.filter((scope) => isApiKeyEligibleScope(kind, scope))),
     apiVersion: key.apiVersion,
-    droppedScopes: key.scopes.filter((scope) => !isApiKeyEligibleScope(scope)),
+    droppedScopes: key.scopes.filter((scope) => !isApiKeyEligibleScope(kind, scope)),
   }
+}
+
+function toLocalDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function fromLocalDate(value: string): Date | null {
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function holdsAdminScope(scopes: Iterable<WorkspacePermissionSlug>): boolean {
+  return [...scopes].some(isApiKeyAdminScope)
+}
+
+function adminExpiryFromDraft(draft: ApiKeyDraft, now: Date): Date | null {
+  const expiresAt = draft.expiresOn ? fromLocalDate(draft.expiresOn) : null
+  if (!expiresAt || expiresAt.getTime() <= now.getTime()) return null
+  return adminApiKeyExpiryViolation(draft.scopes, expiresAt, now) ? null : expiresAt
 }
 
 export const API_KEY_DIALOG_DESKTOP_CLASS = "max-w-xl sm:flex sm:flex-col sm:gap-0 sm:overflow-hidden sm:p-0"
@@ -69,18 +95,21 @@ export function ApiKeyDialogBody({ children }: { children: ReactNode }) {
   )
 }
 
-export function PermissionCount({ scopes }: { scopes: ReadonlySet<string> }) {
+export function PermissionCount({ kind, scopes }: { kind: ApiKeyKind; scopes: ReadonlySet<string> }) {
   return (
     <p aria-live="polite" className="text-sm text-muted-foreground max-sm:text-center sm:mr-auto">
-      {eligibleCount(scopes)} of {API_KEY_ELIGIBLE_SCOPES.length} permissions
+      {eligibleCount(kind, scopes)} of {apiKeyEligibleScopes(kind).length} permissions
     </p>
   )
 }
 
-function createInputFromDraft(draft: ApiKeyDraft): CreateApiKeyInput | null {
+function createInputFromDraft(draft: ApiKeyDraft, now: Date): CreateApiKeyInput | null {
   const name = draft.name.trim()
   if (!name || draft.scopes.size === 0) return null
-  return { name, scopes: [...draft.scopes], apiVersion: draft.apiVersion }
+  const input: CreateApiKeyInput = { name, scopes: [...draft.scopes], apiVersion: draft.apiVersion }
+  if (!holdsAdminScope(draft.scopes)) return input
+  const expiresAt = adminExpiryFromDraft(draft, now)
+  return expiresAt ? { ...input, expiresAt: expiresAt.toISOString() } : null
 }
 
 export function useApiKeyCreateForm<TCreated extends { key: { name: string }; value: string }>({
@@ -129,12 +158,20 @@ interface ApiKeyCreateFormState {
 }
 
 interface ApiKeyCreateDialogProps {
+  kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
   form: ApiKeyCreateFormState | null
   nameLabel: string
   namePlaceholder: string
 }
 
-export function ApiKeyCreateDialog({ form, nameLabel, namePlaceholder }: ApiKeyCreateDialogProps) {
+export function ApiKeyCreateDialog({
+  kind,
+  grantableAdminScopes,
+  form,
+  nameLabel,
+  namePlaceholder,
+}: ApiKeyCreateDialogProps) {
   return (
     <ResponsiveDialog
       open={form !== null}
@@ -143,13 +180,23 @@ export function ApiKeyCreateDialog({ form, nameLabel, namePlaceholder }: ApiKeyC
       historyEntry={false}
     >
       <ResponsiveDialogContent desktopClassName={API_KEY_DIALOG_DESKTOP_CLASS} drawerClassName="max-h-[92dvh]">
-        {form && <ApiKeyCreateFields {...form} nameLabel={nameLabel} namePlaceholder={namePlaceholder} />}
+        {form && (
+          <ApiKeyCreateFields
+            {...form}
+            kind={kind}
+            grantableAdminScopes={grantableAdminScopes}
+            nameLabel={nameLabel}
+            namePlaceholder={namePlaceholder}
+          />
+        )}
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )
 }
 
 function ApiKeyCreateFields({
+  kind,
+  grantableAdminScopes,
   draft,
   onDraftChange,
   nameLabel,
@@ -158,11 +205,20 @@ function ApiKeyCreateFields({
   error,
   onCancel,
   onCreate,
-}: ApiKeyCreateFormState & { nameLabel: string; namePlaceholder: string }) {
+}: ApiKeyCreateFormState & {
+  kind: ApiKeyKind
+  grantableAdminScopes: readonly WorkspacePermissionSlug[]
+  nameLabel: string
+  namePlaceholder: string
+}) {
   const nameId = useId()
   const droppedNoteId = useId()
+  const expiryId = useId()
+  const expiryNoteId = useId()
   const hasDroppedScopes = draft.droppedScopes.length > 0
-  const input = createInputFromDraft(draft)
+  const now = new Date()
+  const input = createInputFromDraft(draft, now)
+  const needsExpiry = holdsAdminScope(draft.scopes)
 
   return (
     <>
@@ -184,10 +240,32 @@ function ApiKeyCreateFields({
 
       <ApiKeyDialogBody>
         <ApiKeyPermissionPicker
+          kind={kind}
+          grantableAdminScopes={grantableAdminScopes}
           scopes={draft.scopes}
           onChange={(scopes) => onDraftChange({ ...draft, scopes })}
           disabled={isPending}
         />
+        {needsExpiry && (
+          <div className="space-y-2">
+            <Label htmlFor={expiryId}>Expires</Label>
+            <Input
+              id={expiryId}
+              type="date"
+              required
+              min={toLocalDate(new Date(now.getTime() + 24 * 60 * 60 * 1000))}
+              max={toLocalDate(adminApiKeyMaxExpiry(now))}
+              value={draft.expiresOn ?? ""}
+              onChange={(e) => onDraftChange({ ...draft, expiresOn: e.target.value })}
+              disabled={isPending}
+              aria-describedby={expiryNoteId}
+              className={SETTING_CONTROL_HEIGHT}
+            />
+            <p id={expiryNoteId} className={SETTING_MUTED_NOTE_TEXT}>
+              Keys with admin permissions expire within {ADMIN_API_KEY_MAX_EXPIRY_DAYS} days.
+            </p>
+          </div>
+        )}
         {hasDroppedScopes && (
           <p id={droppedNoteId} className={SETTING_MUTED_NOTE_TEXT}>
             Not copied, no longer available for keys:{" "}
@@ -205,7 +283,7 @@ function ApiKeyCreateFields({
       </ApiKeyDialogBody>
 
       <ResponsiveDialogFooter className={API_KEY_DIALOG_FOOTER_CLASS}>
-        <PermissionCount scopes={draft.scopes} />
+        <PermissionCount kind={kind} scopes={draft.scopes} />
         <Button variant="outline" onClick={onCancel} disabled={isPending}>
           Cancel
         </Button>

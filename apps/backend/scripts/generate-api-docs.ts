@@ -3,7 +3,7 @@ import { z } from "zod"
 import { resolve, dirname } from "path"
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "fs"
 import * as prettier from "prettier"
-import { PUBLIC_API_ROUTES, errorSchema } from "../src/features/public-api/routes"
+import { PUBLIC_API_ROUTES, acceptsIdempotencyKey, errorSchema } from "../src/features/public-api/routes"
 import {
   API_VERSIONS,
   CURRENT_API_VERSION,
@@ -11,7 +11,15 @@ import {
   VERSION_CHANGES,
 } from "../src/features/public-api/versions"
 import type { ApiVersion, OpenApiSpec } from "../src/features/public-api/versions"
-import { API_KEY_ELIGIBLE_PICKER_SCOPES, THREA_VERSION_HEADER } from "@threahq/types"
+import {
+  ADMIN_API_KEY_MAX_EXPIRY_DAYS,
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENT_REPLAYED_HEADER,
+  THREA_VERSION_HEADER,
+  WORKSPACE_PERMISSIONS,
+  isApiKeyAdminScope,
+  isApiKeyEligibleScope,
+} from "@threahq/types"
 
 const REPO_ROOT = resolve(import.meta.dirname!, "../../..")
 const OUTPUT_PATH = resolve(REPO_ROOT, "docs/public-api/openapi.json")
@@ -46,6 +54,14 @@ function zodToJsonSchema(schema: z.ZodType): Record<string, unknown> {
 
 const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Identity", description: "Confirm who a key belongs to and list the bots you own." },
+  {
+    name: "API keys",
+    description: "List, create, rescope, and revoke your personal API keys, including keys an agent mints for itself",
+  },
+  {
+    name: "Bots",
+    description: "Create, edit, archive, and restore bots, and manage their keys, stream access, and incoming webhooks",
+  },
   { name: "Streams", description: "List and inspect accessible streams" },
   { name: "Messages", description: "Read, send, update, and delete messages" },
   {
@@ -56,8 +72,17 @@ const TAG_DEFS: { name: string; description: string }[] = [
   { name: "Memos", description: "Search preserved workspace knowledge and inspect memo provenance" },
   { name: "Attachments", description: "Search attachments, inspect extracted content, and fetch download URLs" },
   { name: "Users", description: "List workspace users" },
+  {
+    name: "Members",
+    description: "Invite people by email or link, manage invitations, change members' roles, and remove members",
+  },
   { name: "Emoji", description: "List the native and custom emoji a workspace offers" },
+  { name: "Audit", description: "Read the workspace access log: what users, keys, and agents did" },
   { name: "Labels", description: "List, create, edit, archive, join, and apply workspace labels" },
+  {
+    name: "Integrations",
+    description: "See, connect, sync, and disconnect the workspace's GitHub and Linear integrations",
+  },
   { name: "Docs", description: "List, read, create, edit, comment on, and move the docs hosted by a stream" },
   {
     name: "Bot runtimes",
@@ -76,6 +101,11 @@ const TAG_DEFS: { name: string; description: string }[] = [
     name: "Decisions",
     description:
       "Ask the stream for a call the runtime cannot make on its own, withdraw the question, or read the answer a member gave.",
+  },
+  {
+    name: "Approvals",
+    description:
+      "Wait for the key's owner to approve a dangerous call in Threa, then collect the one-time token that lets the call run.",
   },
 ]
 
@@ -111,6 +141,7 @@ function buildSpec() {
     operation.security = [{ apiKey: route.scopes }]
 
     const parameters: unknown[] = [{ $ref: "#/components/parameters/ThreaVersion" }]
+    if (acceptsIdempotencyKey(route)) parameters.push({ $ref: "#/components/parameters/IdempotencyKey" })
 
     if (route.parameters) {
       for (const p of route.parameters) {
@@ -246,7 +277,12 @@ function buildSpec() {
         "",
         "API keys are granted specific scopes that control access:",
         "",
-        ...API_KEY_ELIGIBLE_PICKER_SCOPES.map((p) => `- \`${p.slug}\`: ${p.description}`),
+        ...WORKSPACE_PERMISSIONS.filter((p) => isApiKeyEligibleScope("user", p.slug)).map(
+          (p) => `- \`${p.slug}\`: ${p.description}${isApiKeyAdminScope(p.slug) ? " (personal access keys only)" : ""}`
+        ),
+        "",
+        "Admin scopes are only grantable to personal access keys, grant nothing unless the key's user holds",
+        `that power, and require the key to expire within ${ADMIN_API_KEY_MAX_EXPIRY_DAYS} days.`,
         "",
         "## Rate Limits",
         "",
@@ -280,6 +316,26 @@ function buildSpec() {
             "value must be an exact member of the enum; an unknown or malformed value returns",
             "400 with code INVALID_API_VERSION and the known versions in the error. Every",
             "response that resolved a version echoes it in a Threa-Version response header.",
+          ].join(" "),
+        },
+        IdempotencyKey: {
+          name: IDEMPOTENCY_KEY_HEADER,
+          in: "header",
+          required: false,
+          schema: { type: "string", minLength: 1, maxLength: 255 },
+          description: [
+            "Makes a retried write safe: send a fresh random value (a UUID) with each new request, and the same value",
+            "when you retry it. 1 to 255 printable ASCII characters; anything else returns 400",
+            "`INVALID_IDEMPOTENCY_KEY`. For 24 hours, a request with the same key and the same method, path, query and body",
+            `returns the first response again, marked with an \`${IDEMPOTENT_REPLAYED_HEADER}: true\` header, instead`,
+            "of running twice. The same key with a different request returns 422 `IDEMPOTENCY_KEY_REUSED`; the same key",
+            "while the first request is still running returns 409 `IDEMPOTENCY_KEY_IN_PROGRESS`, which you retry. Keys",
+            "are scoped to the calling key or session, so different callers never collide. 5xx, 429 and 403",
+            "`APPROVAL_REQUIRED` or `APPROVAL_INVALID` responses are not kept: retrying with the same key runs the",
+            "request again, which is how an approved call is retried with its `Threa-Approval` token. A kept response",
+            "that carried a one-time secret (a new key's token, a webhook secret) is returned again on replay, and is",
+            "stored encrypted with your credential and this key, so only the same caller sending the same key can",
+            "read it back.",
           ].join(" "),
         },
       },

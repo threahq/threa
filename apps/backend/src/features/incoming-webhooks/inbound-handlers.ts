@@ -2,13 +2,13 @@ import { z } from "zod"
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from "express"
 import { HttpError, slackPayloadToMarkdown, validateRequest } from "@threahq/backend-common"
 import { logger } from "../../lib/logger"
-import type { IncomingWebhookRow } from "./repository"
+import type { LiveIncomingWebhook } from "./repository"
 import { MAX_WEBHOOK_MARKDOWN_LENGTH, type IncomingWebhookService } from "./service"
 
 declare global {
   namespace Express {
     interface Request {
-      incomingWebhook?: IncomingWebhookRow
+      incomingWebhook?: LiveIncomingWebhook
     }
   }
 }

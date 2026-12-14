@@ -1,6 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
 import type { Pool } from "pg"
-import { BotRepository, type Bot } from "../features/public-api"
+import { BotRepository, resolveWorkspaceUserActorId, type Bot } from "../features/public-api"
 import { BotTypes, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { HttpError } from "@threahq/backend-common"
 import { principalHasPermission } from "./workspace-permission"
@@ -16,14 +16,12 @@ declare global {
   }
 }
 
-function resolveActorId(req: Request): string | null {
-  return req.user?.id ?? req.authUser?.id ?? req.userApiKey?.userId ?? null
-}
-
 export function canManageBot(req: Request, bot: Bot): boolean {
   if (bot.type === BotTypes.PERSONAL) {
-    const actorId = resolveActorId(req) ?? req.botApiKey?.botId ?? null
-    return actorId === bot.ownerUserId
+    return (
+      resolveWorkspaceUserActorId(req) === bot.ownerUserId &&
+      principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL)
+    )
   }
   return principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE)
 }

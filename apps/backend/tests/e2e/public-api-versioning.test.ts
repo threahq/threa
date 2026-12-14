@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
-import { TestClient, createChannel, createWorkspace, loginAs } from "../client"
+import {
+  TestClient,
+  createBot,
+  createBotKey,
+  createChannel,
+  createUserKey,
+  createWorkspace,
+  loginAs,
+  webApi,
+} from "../client"
 import { createTestServerPool } from "../integration/setup"
 import { CURRENT_API_VERSION } from "../../src/features/public-api/versions"
 
@@ -17,14 +26,6 @@ interface Ctx {
   userKeyId: string
 }
 
-async function createBotKey(client: TestClient, workspaceId: string, botId: string, name: string, scopes: string[]) {
-  const res = await client.post<{ value: string; id?: string }>(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, {
-    name,
-    scopes,
-  })
-  return (res.data as { value: string }).value
-}
-
 let pool: Pool
 
 async function setup(): Promise<Ctx> {
@@ -38,19 +39,17 @@ async function setup(): Promise<Ctx> {
     [workspace.id, workosUser.id]
   )
 
-  const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const { id: botId } = await createBot(client, workspace.id, {
     type: "shared",
     name: `Ver Bot ${testRunId}`,
     slug: `ver-bot-${testRunId}`,
   })
-  const botId = (botRes.data as { data: { id: string } }).data.id
-  const botKey = await createBotKey(client, workspace.id, botId, "ver", ["messages:read"])
+  const botKey = await createBotKey(client, workspace.id, botId, ["messages:read"], "ver")
 
-  const userKeyRes = await client.post<{ key: { id: string }; value: string }>(
-    `/api/workspaces/${workspace.id}/user-api-keys`,
-    { name: `ver-user-${testRunId}`, scopes: ["messages:search"] }
-  )
-  const userKeyBody = userKeyRes.data as { key: { id: string }; value: string }
+  const userKey = await createUserKey(client, workspace.id, {
+    name: `ver-user-${testRunId}`,
+    scopes: ["messages:search"],
+  })
 
   const { rows } = await pool.query<{ id: string }>(
     `SELECT id FROM bot_api_keys WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 1`,
@@ -63,8 +62,8 @@ async function setup(): Promise<Ctx> {
     botId,
     botKey,
     botKeyId: rows[0].id,
-    userKey: userKeyBody.value,
-    userKeyId: userKeyBody.key.id,
+    userKey: userKey.value,
+    userKeyId: userKey.id,
   }
 }
 
@@ -114,11 +113,14 @@ describe("Public API header versioning", () => {
   })
 
   test("detaching the pin (apiVersion: null) makes the key track current and /me reports pinned: null", async () => {
-    const patch = await ctx.client.patch<{ key: { apiVersion: string | null } }>(
-      `/api/workspaces/${ctx.workspaceId}/user-api-keys/${ctx.userKeyId}`,
+    const patch = await webApi<{ data: { apiVersion: string | null } }>(
+      ctx.client,
+      "PATCH",
+      ctx.workspaceId,
+      `/me/api-keys/${ctx.userKeyId}`,
       { apiVersion: null }
     )
-    expect((patch.data as { key: { apiVersion: string | null } }).key.apiVersion).toBeNull()
+    expect(patch.data.data.apiVersion).toBeNull()
 
     const info = await fetchMeApiVersion(ctx.workspaceId, ctx.userKey)
     expect(info.pinned).toBeNull()
@@ -131,8 +133,33 @@ describe("Public API header versioning", () => {
     expect(rows[0].api_version).toBeNull()
   })
 
+  test("a missing scope is 404 to a pin before 2026-12-14 and 403 INSUFFICIENT_SCOPE naming the scopes from it", async () => {
+    const callAt = async (version: string) => {
+      const res = await fetch(`${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/streams`, {
+        headers: { Authorization: `Bearer ${ctx.userKey}`, "Threa-Version": version },
+      })
+      const body = (await res.json()) as { code?: string; details?: unknown }
+      return {
+        status: res.status,
+        code: body.code,
+        details: body.details,
+        wwwAuthenticate: res.headers.get("WWW-Authenticate"),
+      }
+    }
+
+    expect({ older: await callAt("2026-12-06"), current: await callAt("2026-12-14") }).toEqual({
+      older: { status: 404, code: "NOT_FOUND", details: undefined, wwwAuthenticate: null },
+      current: {
+        status: 403,
+        code: "INSUFFICIENT_SCOPE",
+        details: { requiredScopes: ["streams:read"] },
+        wwwAuthenticate: 'Bearer error="insufficient_scope", scope="streams:read"',
+      },
+    })
+  })
+
   test("pinning to an unsupported version is rejected", async () => {
-    const res = await ctx.client.patch(`/api/workspaces/${ctx.workspaceId}/user-api-keys/${ctx.userKeyId}`, {
+    const res = await webApi(ctx.client, "PATCH", ctx.workspaceId, `/me/api-keys/${ctx.userKeyId}`, {
       apiVersion: "2099-01-01",
     })
     expect(res.status).toBe(400)
@@ -140,11 +167,10 @@ describe("Public API header versioning", () => {
 
   test("a stream created as guest_public reads as public to an older pin on every stream operation and as guest_public at the current version", async () => {
     const channel = await createChannel(ctx.client, ctx.workspaceId, `ver-open-${testRunId}`, "guest_public")
-    const keyRes = await ctx.client.post<{ value: string }>(`/api/workspaces/${ctx.workspaceId}/user-api-keys`, {
+    const { value: key } = await createUserKey(ctx.client, ctx.workspaceId, {
       name: `ver-streams-${testRunId}`,
       scopes: ["streams:read", "streams:write"],
     })
-    const key = (keyRes.data as { value: string }).value
     const streamUrl = `${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/streams`
     const call = async (version: string, method: string, path: string) => {
       const res = await fetch(`${streamUrl}${path}`, {

@@ -67,7 +67,7 @@ function makeDeps(
 function makeReqRes() {
   const req = {
     user: { id: "usr_1", workosUserId: "wos_1", role: "member" },
-    authUser: { permissions: [] },
+    sessionPermissions: new Set(),
     workspaceId: "ws_1",
   } as unknown as Request
 
@@ -236,7 +236,7 @@ describe("workspace bootstrap handler", () => {
     expect(snapshotReadsWhenHeadResolved).toBe(0)
   })
 
-  it("should emit empty viewerPermissions and no invitations when the JWT permission claim is an empty array", async () => {
+  it("should emit the session's resolved permissions, not the role's, and no invitations without members:write", async () => {
     spyOn(SyncLogRepository, "getHeadAndRetainedFrom").mockResolvedValue({ head: 0n, retainedFrom: 0n } as never)
     spyOn(BotRepository, "listVisibleTo").mockResolvedValue([] as never)
     spyOn(ActorCopyRepository, "listByWorkspace").mockResolvedValue([])
@@ -248,7 +248,6 @@ describe("workspace bootstrap handler", () => {
     const handlers = createWorkspaceHandlers(makeDeps([]))
     const { req, res, getJson } = makeReqRes()
     ;(req as any).user.role = "owner"
-    ;(req as any).authUser.permissions = []
 
     await handlers.bootstrap(req, res)
 

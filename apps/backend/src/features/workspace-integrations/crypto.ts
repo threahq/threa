@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "crypto"
+import { createHmac, randomBytes, timingSafeEqual } from "crypto"
 import { openJson, sealJson, type SealContext, type SealedJson } from "@threahq/backend-common"
 import type { WorkspaceIntegrationProvider } from "@threahq/types"
 
@@ -25,8 +25,14 @@ function signStatePayload(secret: string, domain: string, payload: string): stri
   return createHmac("sha256", secret).update(`${domain}:${payload}`).digest("hex")
 }
 
-function createInstallState(secret: string, domain: string, workspaceId: string, nowMs: number): string {
-  const payload = `${workspaceId}.${nowMs}`
+export interface InstallStateClaims {
+  workspaceId: string
+  userId: string
+}
+
+function createInstallState(secret: string, domain: string, claims: InstallStateClaims, nowMs: number): string {
+  const nonce = randomBytes(16).toString("hex")
+  const payload = `${claims.workspaceId}.${claims.userId}.${nonce}.${nowMs}`
   return `${payload}.${signStatePayload(secret, domain, payload)}`
 }
 
@@ -36,13 +42,14 @@ function verifyInstallState(
   providerLabel: string,
   state: string,
   nowMs: number
-): { workspaceId: string } {
-  const [workspaceId, issuedAtRaw, signature] = state.split(".")
-  if (!workspaceId || !issuedAtRaw || !signature) {
+): InstallStateClaims {
+  const parts = state.split(".")
+  const [workspaceId, userId, nonce, issuedAtRaw, signature] = parts
+  if (parts.length !== 5 || !workspaceId || !userId || !nonce || !issuedAtRaw || !signature) {
     throw new Error(`Malformed ${providerLabel} install state`)
   }
 
-  const payload = `${workspaceId}.${issuedAtRaw}`
+  const payload = `${workspaceId}.${userId}.${nonce}.${issuedAtRaw}`
   const expectedSignature = signStatePayload(secret, domain, payload)
   const expectedBuffer = Buffer.from(expectedSignature, "utf8")
   const providedBuffer = Buffer.from(signature, "utf8")
@@ -59,24 +66,24 @@ function verifyInstallState(
     throw new Error(`${providerLabel} install state has expired`)
   }
 
-  return { workspaceId }
+  return { workspaceId, userId }
 }
 
 const GITHUB_STATE_DOMAIN = "github-install-state"
 const LINEAR_STATE_DOMAIN = "linear-install-state"
 
-export function createGithubInstallState(secret: string, workspaceId: string, nowMs = Date.now()): string {
-  return createInstallState(secret, GITHUB_STATE_DOMAIN, workspaceId, nowMs)
+export function createGithubInstallState(secret: string, claims: InstallStateClaims, nowMs = Date.now()): string {
+  return createInstallState(secret, GITHUB_STATE_DOMAIN, claims, nowMs)
 }
 
-export function verifyGithubInstallState(secret: string, state: string, nowMs = Date.now()): { workspaceId: string } {
+export function verifyGithubInstallState(secret: string, state: string, nowMs = Date.now()): InstallStateClaims {
   return verifyInstallState(secret, GITHUB_STATE_DOMAIN, "GitHub", state, nowMs)
 }
 
-export function createLinearInstallState(secret: string, workspaceId: string, nowMs = Date.now()): string {
-  return createInstallState(secret, LINEAR_STATE_DOMAIN, workspaceId, nowMs)
+export function createLinearInstallState(secret: string, claims: InstallStateClaims, nowMs = Date.now()): string {
+  return createInstallState(secret, LINEAR_STATE_DOMAIN, claims, nowMs)
 }
 
-export function verifyLinearInstallState(secret: string, state: string, nowMs = Date.now()): { workspaceId: string } {
+export function verifyLinearInstallState(secret: string, state: string, nowMs = Date.now()): InstallStateClaims {
   return verifyInstallState(secret, LINEAR_STATE_DOMAIN, "Linear", state, nowMs)
 }

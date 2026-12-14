@@ -3,7 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { ExternalLink, MoreHorizontal, RefreshCw, Plus } from "lucide-react"
 import { ApiError } from "@/api/client"
-import { integrationKeys, integrationsApi } from "@/api/integrations"
+import {
+  integrationKeys,
+  integrationsApi,
+  type GitHubIntegrationResponse,
+  type IntegrationProvider,
+} from "@/api/integrations"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
@@ -25,6 +30,7 @@ import {
 import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { settingDef, type SettingId } from "@/components/settings/settings-registry"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
+import { useConnectIntegration } from "./use-connect-integration"
 
 interface IntegrationsTabProps {
   workspaceId: string
@@ -50,8 +56,10 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
 
   const [actionError, setActionError] = useState<{ integrationId: string; message: string } | null>(null)
 
+  const connectMutation = useConnectIntegration(workspaceId)
+
   const disconnectMutation = useActionMutation({
-    mutationFn: (integrationId: string) => integrationsApi.disconnectGithub(workspaceId, integrationId),
+    mutationFn: (integrationId: string) => integrationsApi.disconnect(workspaceId, integrationId),
     resultShownBy: "refetch: onSuccess invalidates the GitHub integration",
     onMutate: () => setActionError(null),
     onSuccess: () => {
@@ -68,8 +76,12 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   const syncMutation = useActionMutation({
     mutationFn: (integrationId: string) => integrationsApi.syncGithub(workspaceId, integrationId),
     onMutate: () => setActionError(null),
-    showResult: (data) => {
-      queryClient.setQueryData(integrationKeys.provider(workspaceId, "github"), data)
+    showResult: (synced) => {
+      queryClient.setQueryData<GitHubIntegrationResponse>(integrationKeys.provider(workspaceId, "github"), (prev) =>
+        prev
+          ? { ...prev, integrations: prev.integrations.map((each) => (each.id === synced.id ? synced : each)) }
+          : prev
+      )
     },
     onError: (error, integrationId) => {
       setActionError({
@@ -83,7 +95,7 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   })
 
   const disconnectLinearMutation = useActionMutation({
-    mutationFn: () => integrationsApi.disconnectLinear(workspaceId),
+    mutationFn: (integrationId: string) => integrationsApi.disconnect(workspaceId, integrationId),
     resultShownBy: "refetch: onSuccess invalidates the Linear integration",
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: integrationKeys.provider(workspaceId, "linear") })
@@ -124,7 +136,17 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   const linearOff = !linearConfigured && !linearQuery.error
   const linearIntegration = linearQuery.data?.integration ?? null
   const linearIsActive = linearIntegration?.status === "active"
-  const connectGithubHref = `/api/workspaces/${workspaceId}/integrations/github/connect`
+  const connecting = (provider: IntegrationProvider) =>
+    connectMutation.isPending && connectMutation.variables === provider
+  const connectError = (provider: IntegrationProvider) =>
+    connectMutation.error &&
+    connectMutation.variables === provider && (
+      <SettingFieldError>
+        {connectMutation.error instanceof Error ? connectMutation.error.message : "Failed to start connecting."}
+      </SettingFieldError>
+    )
+  const githubConnectError = connectError("github")
+  const linearConnectError = connectError("linear")
   const githubLoadError = query.error && (
     <SettingFieldError>
       {query.error instanceof Error ? query.error.message : "Failed to load integration status."}
@@ -163,22 +185,26 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         inactive={githubOff ? NOT_SET_UP_ON_SERVER.github.reason : undefined}
         control={
           configured ? (
-            <Button size="sm" variant="outline" className={SETTING_CONTROL_HEIGHT} asChild>
-              <a href={connectGithubHref}>
-                {installations.length > 0 ? (
-                  <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                ) : (
-                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                )}
-                {installations.length > 0 ? "Add organization or account" : "Connect GitHub"}
-              </a>
+            <Button
+              size="sm"
+              variant="outline"
+              className={SETTING_CONTROL_HEIGHT}
+              onClick={() => connectMutation.mutate("github")}
+              disabled={connecting("github")}
+            >
+              {installations.length > 0 ? (
+                <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+              )}
+              {installations.length > 0 ? "Add organization or account" : "Connect GitHub"}
             </Button>
           ) : (
             githubOff && <UnavailableConnect setting="github-integration">Connect GitHub</UnavailableConnect>
           )
         }
       >
-        {(installations.length > 0 || githubLoadError) && (
+        {(installations.length > 0 || githubLoadError || githubConnectError) && (
           <div className="space-y-2">
             {installations.length > 0 && (
               <ul aria-label="GitHub accounts" className={SETTING_ITEM_DIVIDERS}>
@@ -247,11 +273,15 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                           </Button>
                         )}
                         {installation.status === "error" && (
-                          <Button variant="outline" size="sm" className={SETTING_CONTROL_HEIGHT} asChild>
-                            <a href={connectGithubHref}>
-                              <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                              Reconnect
-                            </a>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className={SETTING_CONTROL_HEIGHT}
+                            onClick={() => connectMutation.mutate("github")}
+                            disabled={connecting("github")}
+                          >
+                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                            Reconnect
                           </Button>
                         )}
                         <DropdownMenu>
@@ -288,6 +318,7 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                 })}
               </ul>
             )}
+            {githubConnectError}
             {githubLoadError}
           </div>
         )}
@@ -300,18 +331,22 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
         control={
           linearConfigured ? (
             <SettingActions>
-              <Button size="sm" variant="outline" className={SETTING_CONTROL_HEIGHT} asChild>
-                <a href={`/api/workspaces/${workspaceId}/integrations/linear/connect`}>
-                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                  {linearIsActive ? "Reconnect" : "Connect Linear"}
-                </a>
+              <Button
+                size="sm"
+                variant="outline"
+                className={SETTING_CONTROL_HEIGHT}
+                onClick={() => connectMutation.mutate("linear")}
+                disabled={connecting("linear")}
+              >
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                {linearIsActive ? "Reconnect" : "Connect Linear"}
               </Button>
               {linearIsActive && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className={SETTING_CONTROL_HEIGHT}
-                  onClick={() => disconnectLinearMutation.mutate()}
+                  onClick={() => disconnectLinearMutation.mutate(linearIntegration.id)}
                   disabled={disconnectLinearMutation.isPending}
                 >
                   {disconnectLinearMutation.isPending ? "Disconnecting…" : "Disconnect"}
@@ -323,8 +358,9 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
           )
         }
       >
-        {(disconnectLinearMutation.error || linearLoadError) && (
+        {(disconnectLinearMutation.error || linearLoadError || linearConnectError) && (
           <div className="space-y-2">
+            {linearConnectError}
             {disconnectLinearMutation.error && (
               <SettingFieldError>
                 {disconnectLinearMutation.error instanceof Error

@@ -41,7 +41,7 @@ for (const viewport of [
     expect(presets).toBe(1)
 
     const aligned = {
-      levelControls: 14,
+      levelControls: 16,
       lefts: [expect.any(Number)],
       rights: [expect.any(Number)],
       chevrons: [expect.any(Number)],
@@ -59,10 +59,10 @@ for (const viewport of [
     await expect(messages.getByRole("radio", { name: "Read" })).toBeFocused()
     await page.keyboard.up("ArrowRight")
     await expect(messages.getByRole("radio", { name: "Read" })).toHaveAttribute("aria-checked", "true")
-    await expect(dialog.getByText("1 of 19 permissions")).toBeVisible()
+    await expect(dialog.getByText("1 of 25 permissions")).toBeVisible()
 
     await dialog.getByRole("radio", { name: "Full access" }).click()
-    await expect(dialog.getByText("19 of 19 permissions")).toBeVisible()
+    await expect(dialog.getByText("20 of 25 permissions")).toBeVisible()
     await dialog.getByRole("radiogroup", { name: "Invocations" }).scrollIntoViewIfNeeded()
     await expect(dialog.getByRole("radiogroup", { name: "Invocations" })).toBeInViewport()
     await expect(dialog.getByLabel("Name")).toBeInViewport()

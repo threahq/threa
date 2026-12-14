@@ -75,7 +75,8 @@ export async function setUpSharedWorkspace(page: Page): Promise<SharedWorkspace>
 
   const emailB = `acct-b-${testId}@example.com`
   await expectApiOk(
-    await page.request.post(`/api/workspaces/${workspaceId}/invitations`, {
+    await page.request.post(`/api/v1/workspaces/${workspaceId}/invitations`, {
+      headers: { "X-Threa-Client": "web" },
       data: { emails: [emailB], role: "member" },
     }),
     "Invite account B"

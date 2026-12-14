@@ -1,5 +1,5 @@
 export { WorkspaceUserPermissionsRepository } from "./repository"
 
-export { WorkspaceAuthzService } from "./service"
+export { WorkspaceAuthzService, resolveSessionPermissions } from "./service"
 
 export { createWorkspaceAuthzHandlers } from "./handlers"

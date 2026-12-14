@@ -29,7 +29,10 @@ app and copies it once; Threa cannot show it again.
 
 Each key carries a set of scopes chosen at creation and editable afterwards
 (`messages:read`, `messages:write`, `memos:read`, `delegations:write`, and so
-on). Workspace-admin powers are not grantable to a key. The full scope table is
+on). A user key can also carry the admin scopes `members:write`, `bots:manage`,
+`bots:create:shared`, and `workspace:admin`, which grant nothing unless its
+user holds that power; bot keys cannot, and no key can carry `workspace:owner`.
+A key with an admin scope must expire within 90 days. The full scope table is
 at <https://threa.io/developers/authentication.md>.
 
 ## Using the credential
@@ -45,8 +48,26 @@ Authorization: Bearer threa_uk_…
 The key is bound to one workspace, so `{workspaceId}` in the path must match
 it. `GET /me` requires no scope and returns the principal behind the key
 (`user` or `bot`) — the cheapest way to confirm a key is live and pointed at
-the right workspace. A request with no key returns `401`; a key missing the
-endpoint's scope returns `403`.
+the right workspace. A request with no key returns `401`. From API version
+`2026-12-14`, a key missing the endpoint's scope returns `403` with code
+`INSUFFICIENT_SCOPE`, the scopes the endpoint needs in
+`details.requiredScopes`, and a
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` header; ask
+the key's owner to add those scopes. Versions before `2026-12-14` return `404`
+for a missing scope, the same as a resource that isn't there.
+
+A rate-limited request returns `429` with code `RATE_LIMITED` and a
+`Retry-After` header: wait that many seconds before retrying.
+
+To retry a write safely after a timeout, send an `Idempotency-Key: <uuid>`
+header on every POST, PATCH, PUT or DELETE, and the same value when you retry.
+For 24 hours a repeat of the same request returns the first response again,
+with `Idempotent-Replayed: true`, instead of running twice. The same key on a
+different request returns `422` `IDEMPOTENCY_KEY_REUSED`; while the first
+request is still running it returns `409` `IDEMPOTENCY_KEY_IN_PROGRESS`, so
+retry. Server errors, `429` and approval prompts are not kept, so the same key
+runs the request again, including the approved retry with `Threa-Approval`.
+Keys are per credential, and multipart uploads ignore the header.
 
 The API is versioned by date. Each key is pinned to a version when minted, so
 requests need no version header; `Threa-Version: <date>` overrides the pin for

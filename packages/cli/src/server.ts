@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { ThreaApiClient } from "./api-client"
+import { registerApiTools } from "./tools/api"
 import type { ThreaConfig } from "./config"
 import { RefResolver } from "./resolver"
 import { sealedStreams } from "./sealed"
@@ -22,8 +23,9 @@ const INSTRUCTIONS =
   "config — no tool takes a workspaceId. Authentication is a single API key. Tool results are JSON text in " +
   "the API's envelope: single resources under `data`, lists as { data, hasMore, cursor? } (feed `cursor` back " +
   "as the paging arg to continue); " +
-  "failures come back as isError results carrying { code, message, hint? }. A 404 can mean the resource " +
-  "does not exist or that the key lacks the required scope. Identifier args accept a raw id or a " +
+  "failures come back as isError results carrying { code, message, hint?, details? }. A key missing a scope " +
+  "gets 403 INSUFFICIENT_SCOPE with details.requiredScopes: ask your human to add them (keys pinned to an API " +
+  "version before 2026-12-14 get 404 instead). Identifier args accept a raw id or a " +
   "sigil-prefixed slug: a stream arg takes a stream_ id or `#channel-slug` (your DM with a user by `@user-slug` " +
   "is not resolvable — the public API hides a DM's counterpart, so pass the DM's stream_ id), and user args " +
   "take a usr_/bot_ id or `@user-slug` (bots and personas are not queryable by slug). An unresolved ref fails " +
@@ -53,7 +55,10 @@ const INSTRUCTIONS =
   "stored token; pass claim_token to override or to recover on another machine. request_delegation_access " +
   "is bot-key only. End-to-end-encrypted streams: read_stream and send_message open and seal bodies with the " +
   "key this machine holds, so they read and write like any other stream; when no key is held here they say " +
-  "so rather than returning the placeholder the server stores."
+  "so rather than returning the placeholder the server stores. Anything else in the public API, admin " +
+  "operations included: api_search finds the operation, api_call runs it. A gated call fails with " +
+  "APPROVAL_REQUIRED and an approvalId; ask your human to approve the card in Threa, poll getApproval through " +
+  "api_call, then repeat the identical call with approval_token."
 
 export interface ThreaMcpServerDeps {
   tokenStore?: TokenStore
@@ -89,6 +94,7 @@ export function createThreaMcpServer(config: ThreaConfig, deps: ThreaMcpServerDe
   registerMemoTools(server, client)
   registerAttachmentTools(server, client)
   registerDelegationTools(server, client, tokenStore, config.workspaceId)
+  registerApiTools(server, client)
 
   return server
 }

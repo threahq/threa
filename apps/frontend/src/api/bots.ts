@@ -1,4 +1,5 @@
 import { api, postAvatarUpload } from "./client"
+import { v1 } from "./v1"
 import type {
   Bot,
   BotApiKey,
@@ -57,32 +58,27 @@ export const botsApi = {
   },
 
   async create(workspaceId: string, data: CreateBotInput): Promise<Bot> {
-    const res = await api.post<{ data: Bot }>(`/api/workspaces/${workspaceId}/bots`, data)
-    return res.data
+    return v1.post<Bot>(workspaceId, "/bots", data)
   },
 
   async update(workspaceId: string, botId: string, data: UpdateBotInput): Promise<Bot> {
-    const res = await api.patch<{ data: Bot }>(`/api/workspaces/${workspaceId}/bots/${botId}`, data)
-    return res.data
+    return v1.patch<Bot>(workspaceId, `/bots/${botId}`, data)
   },
 
   async archive(workspaceId: string, botId: string): Promise<Bot> {
-    const res = await api.post<{ data: Bot }>(`/api/workspaces/${workspaceId}/bots/${botId}/archive`)
-    return res.data
+    return v1.post<Bot>(workspaceId, `/bots/${botId}/archive`)
   },
 
   async restore(workspaceId: string, botId: string): Promise<Bot> {
-    const res = await api.post<{ data: Bot }>(`/api/workspaces/${workspaceId}/bots/${botId}/restore`)
-    return res.data
+    return v1.post<Bot>(workspaceId, `/bots/${botId}/restore`)
   },
 
   async listKeys(workspaceId: string, botId: string): Promise<BotApiKey[]> {
-    const res = await api.get<{ data: BotApiKey[] }>(`/api/workspaces/${workspaceId}/bots/${botId}/keys`)
-    return res.data
+    return v1.get<BotApiKey[]>(workspaceId, `/bots/${botId}/keys`)
   },
 
   async createKey(workspaceId: string, botId: string, data: CreateApiKeyInput): Promise<CreateBotApiKeyResponse> {
-    return api.post<CreateBotApiKeyResponse>(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, data)
+    return v1.post<CreateBotApiKeyResponse>(workspaceId, `/bots/${botId}/keys`, data)
   },
 
   async updateKeyScopes(
@@ -91,10 +87,7 @@ export const botsApi = {
     keyId: string,
     scopes: WorkspacePermissionSlug[]
   ): Promise<BotApiKey> {
-    const res = await api.patch<{ data: BotApiKey }>(`/api/workspaces/${workspaceId}/bots/${botId}/keys/${keyId}`, {
-      scopes,
-    })
-    return res.data
+    return v1.patch<BotApiKey>(workspaceId, `/bots/${botId}/keys/${keyId}`, { scopes })
   },
 
   async updateKeyVersion(
@@ -103,19 +96,15 @@ export const botsApi = {
     keyId: string,
     apiVersion: string | null
   ): Promise<BotApiKey> {
-    const res = await api.patch<{ data: BotApiKey }>(`/api/workspaces/${workspaceId}/bots/${botId}/keys/${keyId}`, {
-      apiVersion,
-    })
-    return res.data
+    return v1.patch<BotApiKey>(workspaceId, `/bots/${botId}/keys/${keyId}`, { apiVersion })
   },
 
   async revokeKey(workspaceId: string, botId: string, keyId: string): Promise<void> {
-    await api.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys/${keyId}/revoke`)
+    await v1.post(workspaceId, `/bots/${botId}/keys/${keyId}/revoke`)
   },
 
   async listWebhooks(workspaceId: string, botId: string): Promise<IncomingWebhook[]> {
-    const res = await api.get<{ data: IncomingWebhook[] }>(`/api/workspaces/${workspaceId}/bots/${botId}/webhooks`)
-    return res.data
+    return v1.get<IncomingWebhook[]>(workspaceId, `/bots/${botId}/webhooks`)
   },
 
   async createWebhook(
@@ -123,7 +112,7 @@ export const botsApi = {
     botId: string,
     data: CreateIncomingWebhookInput
   ): Promise<CreateIncomingWebhookResponse> {
-    return api.post<CreateIncomingWebhookResponse>(`/api/workspaces/${workspaceId}/bots/${botId}/webhooks`, data)
+    return v1.post<CreateIncomingWebhookResponse>(workspaceId, `/bots/${botId}/webhooks`, data)
   },
 
   async updateWebhook(
@@ -132,15 +121,11 @@ export const botsApi = {
     hookId: string,
     data: UpdateIncomingWebhookInput
   ): Promise<IncomingWebhook> {
-    const res = await api.patch<{ webhook: IncomingWebhook }>(
-      `/api/workspaces/${workspaceId}/bots/${botId}/webhooks/${hookId}`,
-      data
-    )
-    return res.webhook
+    return v1.patch<IncomingWebhook>(workspaceId, `/bots/${botId}/webhooks/${hookId}`, data)
   },
 
   async revokeWebhook(workspaceId: string, botId: string, hookId: string): Promise<void> {
-    await api.post(`/api/workspaces/${workspaceId}/bots/${botId}/webhooks/${hookId}/revoke`)
+    await v1.post(workspaceId, `/bots/${botId}/webhooks/${hookId}/revoke`)
   },
 
   async uploadAvatar(workspaceId: string, botId: string, file: File): Promise<Bot> {
@@ -157,18 +142,18 @@ export const botsApi = {
     workspaceId: string,
     botId: string
   ): Promise<Array<{ streamId: string; grantedBy: string; grantedAt: string }>> {
-    const res = await api.get<{ data: Array<{ streamId: string; grantedBy: string; grantedAt: string }> }>(
-      `/api/workspaces/${workspaceId}/bots/${botId}/streams`
+    return v1.get<Array<{ streamId: string; grantedBy: string; grantedAt: string }>>(
+      workspaceId,
+      `/bots/${botId}/streams`
     )
-    return res.data
   },
 
   async grantStreamAccess(workspaceId: string, botId: string, streamId: string): Promise<void> {
-    await api.post(`/api/workspaces/${workspaceId}/bots/${botId}/streams/${streamId}/grant`)
+    await v1.put(workspaceId, `/bots/${botId}/streams/${streamId}`)
   },
 
   async revokeStreamAccess(workspaceId: string, botId: string, streamId: string): Promise<void> {
-    await api.delete(`/api/workspaces/${workspaceId}/bots/${botId}/streams/${streamId}/grant`)
+    await v1.delete(workspaceId, `/bots/${botId}/streams/${streamId}`)
   },
 
   async listStreamBots(workspaceId: string, streamId: string): Promise<string[]> {

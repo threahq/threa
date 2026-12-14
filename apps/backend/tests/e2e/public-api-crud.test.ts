@@ -1,5 +1,14 @@
 import { describe, test, expect, beforeAll } from "bun:test"
-import { TestClient, loginAs, createWorkspace, createChannel, sendMessage } from "../client"
+import {
+  TestClient,
+  loginAs,
+  createBot,
+  createBotKey as createRuntimeKey,
+  createWorkspace,
+  createChannel,
+  grantBotStream,
+  sendMessage,
+} from "../client"
 
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-crud-${testRunId}@test.com`
@@ -58,15 +67,14 @@ function apiDelete(path: string, apiKey: string) {
   })
 }
 
-async function createBotKey(
+function createBotKey(
   client: TestClient,
   workspaceId: string,
   botId: string,
   name: string,
   scopes: string[]
 ): Promise<string> {
-  const res = await client.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, { name, scopes })
-  return (res.data as { value: string }).value
+  return createRuntimeKey(client, workspaceId, botId, scopes, name)
 }
 
 async function setupTestWorkspace(): Promise<TestContext> {
@@ -85,12 +93,11 @@ async function setupTestWorkspace(): Promise<TestContext> {
   }>(`/api/workspaces/${workspace.id}/bootstrap`)
   const wsUser = bootstrapData.data.users[0]
 
-  const bot1Res = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const { id: bot1Id } = await createBot(client, workspace.id, {
     type: "shared",
     name: BOT_NAME,
     slug: `crud-bot-${testRunId}`,
   })
-  const bot1Id = (bot1Res.data as { data: { id: string } }).data.id
 
   const allScopesKey = await createBotKey(client, workspace.id, bot1Id, "all-scopes", [
     "streams:read",
@@ -103,26 +110,24 @@ async function setupTestWorkspace(): Promise<TestContext> {
   const messagesWriteKey = await createBotKey(client, workspace.id, bot1Id, "messages-write", ["messages:write"])
   const usersReadKey = await createBotKey(client, workspace.id, bot1Id, "users-read", ["users:read"])
   const noScopeKey = await createBotKey(client, workspace.id, bot1Id, "search-only", ["messages:search"])
-  await client.post(`/api/workspaces/${workspace.id}/bots/${bot1Id}/streams/${publicChannel.id}/grant`, {})
+  await grantBotStream(client, workspace.id, bot1Id, publicChannel.id)
 
-  const bot2Res = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const { id: bot2Id } = await createBot(client, workspace.id, {
     type: "shared",
     name: SECOND_BOT_NAME,
     slug: `second-bot-${testRunId}`,
   })
-  const bot2Id = (bot2Res.data as { data: { id: string } }).data.id
   const secondBotWriteKey = await createBotKey(client, workspace.id, bot2Id, "write", [
     "messages:write",
     "messages:read",
   ])
-  await client.post(`/api/workspaces/${workspace.id}/bots/${bot2Id}/streams/${publicChannel.id}/grant`, {})
+  await grantBotStream(client, workspace.id, bot2Id, publicChannel.id)
 
-  const ungrantedBotRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const { id: ungrantedBotId } = await createBot(client, workspace.id, {
     type: "shared",
     name: `Ungranted Bot ${testRunId}`,
     slug: `ungranted-bot-${testRunId}`,
   })
-  const ungrantedBotId = (ungrantedBotRes.data as { data: { id: string } }).data.id
   const ungrantedBotWriteKey = await createBotKey(client, workspace.id, ungrantedBotId, "write", ["messages:write"])
 
   return {
@@ -412,16 +417,15 @@ describe("Public API v1 — CRUD Endpoints", () => {
   })
 
   describe("Comment on a doc section", () => {
-    test("should 404 a key without docs:read and post with docs:read and messages:write", async () => {
+    test("should 403 a key without docs:read and post with docs:read and messages:write", async () => {
       const client = new TestClient()
       await loginAs(client, testEmail("setup"), `CrudUser ${testRunId}`)
-      const botRes = await client.post(`/api/workspaces/${ctx.workspaceId}/bots`, {
+      const { id: docBotId } = await createBot(client, ctx.workspaceId, {
         type: "shared",
         name: `Doc Bot ${testRunId}`,
         slug: `doc-bot-${testRunId}`,
       })
-      const docBotId = (botRes.data as { data: { id: string } }).data.id
-      await client.post(`/api/workspaces/${ctx.workspaceId}/bots/${docBotId}/streams/${ctx.publicChannelId}/grant`, {})
+      await grantBotStream(client, ctx.workspaceId, docBotId, ctx.publicChannelId)
       const docsWriteKey = await createBotKey(client, ctx.workspaceId, docBotId, "docs-write", ["docs:write"])
       const writeOnlyKey = await createBotKey(client, ctx.workspaceId, docBotId, "write-only", ["messages:write"])
       const commentKey = await createBotKey(client, ctx.workspaceId, docBotId, "comment", [
@@ -442,7 +446,7 @@ describe("Public API v1 — CRUD Endpoints", () => {
 
       expect({ created: created.status, missingDocsRead: missingDocsRead.status, both: both.status }).toEqual({
         created: 201,
-        missingDocsRead: 404,
+        missingDocsRead: 403,
         both: 201,
       })
     })

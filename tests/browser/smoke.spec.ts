@@ -197,7 +197,8 @@ test.describe("Smoke", () => {
     const inviteeEmail = `smoke-invitee-${testId}@example.com`
     const inviteeName = `Invitee ${testId}`
     await expectApiOk(
-      await page.request.post(`/api/workspaces/${workspaceId}/invitations`, {
+      await page.request.post(`/api/v1/workspaces/${workspaceId}/invitations`, {
+        headers: { "X-Threa-Client": "web" },
         data: { emails: [inviteeEmail], role: "member" },
       }),
       "Send invitation"

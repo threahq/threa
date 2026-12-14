@@ -1,12 +1,11 @@
-import type { NextFunction, Request, Response } from "express"
-import type { Pool } from "pg"
+import type { NextFunction, Request, RequestHandler, Response } from "express"
 import { HttpError, findMissingScope } from "@threahq/backend-common"
 import type { WorkspacePermissionSlug } from "@threahq/types"
-import { BOT_KEY_PREFIX } from "@threahq/types"
-import { UserRepository, isClaimedUser } from "../features/workspaces"
+import { BOT_KEY_PREFIX, THREA_CLIENT_HEADER, THREA_WEB_CLIENT } from "@threahq/types"
+import { principalScopes } from "./workspace-permission"
 import type { WorkspaceAuthzService } from "../features/workspace-authz"
 import type { UserApiKeyService, ValidatedUserApiKey } from "../features/user-api-keys"
-import type { BotApiKeyService, ValidatedBotApiKey, OperationId } from "../features/public-api"
+import { apiVersions, type BotApiKeyService, type ValidatedBotApiKey, type OperationId } from "../features/public-api"
 import { SANDBOX_TOKEN_PREFIX, type SandboxSession, type SandboxSessionTokenService } from "../features/sandboxes"
 
 declare global {
@@ -24,7 +23,29 @@ interface PublicApiAuthDeps {
   botApiKeyService: BotApiKeyService
   sandboxSessionTokenService: SandboxSessionTokenService
   workspaceAuthzService: WorkspaceAuthzService
-  pool: Pool
+  browserSession: readonly RequestHandler[]
+}
+
+function ownerInactive(): HttpError {
+  return new HttpError("API key owner is no longer an active workspace member", { status: 401, code: "OWNER_INACTIVE" })
+}
+
+export function isWebClientSessionRequest(req: Request): boolean {
+  return req.headers.authorization === undefined && req.headers[THREA_CLIENT_HEADER.toLowerCase()] === THREA_WEB_CLIENT
+}
+
+function runStepPassedOn(step: RequestHandler, req: Request, res: Response): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const next = (err?: unknown) => {
+      settled = true
+      if (err) reject(err)
+      else resolve(true)
+    }
+    Promise.resolve(step(req, res, next)).then(() => {
+      if (!settled) resolve(false)
+    }, reject)
+  })
 }
 
 export function createPublicApiAuthMiddleware({
@@ -32,9 +53,17 @@ export function createPublicApiAuthMiddleware({
   botApiKeyService,
   sandboxSessionTokenService,
   workspaceAuthzService,
-  pool,
+  browserSession,
 }: PublicApiAuthDeps) {
-  return async function publicApiAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  return async function publicApiAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+    if (isWebClientSessionRequest(req)) {
+      for (const step of browserSession) {
+        if (!(await runStepPassedOn(step, req, res))) return
+      }
+      next()
+      return
+    }
+
     const authHeader = req.headers.authorization
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       next(new HttpError("Missing or invalid Authorization header", { status: 401, code: "UNAUTHORIZED" }))
@@ -60,23 +89,16 @@ export function createPublicApiAuthMiddleware({
         return
       }
 
-      const user = await UserRepository.findById(pool, workspaceId, validated.userId)
-      if (!user || !isClaimedUser(user)) {
+      const owner = await workspaceAuthzService.resolveUserMembership(workspaceId, validated.userId)
+      if (owner.status === "unclaimed") {
         next(new HttpError("API key does not have access to this workspace", { status: 403, code: "FORBIDDEN" }))
         return
       }
-
-      const ownerPermissions = await workspaceAuthzService.resolveActivePermissions(workspaceId, user.workosUserId)
-      if (ownerPermissions === null) {
-        next(
-          new HttpError("API key owner is no longer an active workspace member", {
-            status: 401,
-            code: "OWNER_INACTIVE",
-          })
-        )
+      if (owner.status !== "active") {
+        next(ownerInactive())
         return
       }
-      const ownerPermissionSet = new Set<string>(ownerPermissions)
+      const ownerPermissionSet = new Set<string>(owner.permissions)
       const effectiveScopes = new Set<string>()
       for (const scope of validated.scopes) {
         if (ownerPermissionSet.has(scope)) {
@@ -85,7 +107,7 @@ export function createPublicApiAuthMiddleware({
       }
 
       req.userApiKey = { ...validated, scopes: effectiveScopes }
-      req.user = user
+      req.user = owner.user
       req.workspaceId = workspaceId
       next()
       return
@@ -121,22 +143,13 @@ export function createPublicApiAuthMiddleware({
         return
       }
 
-      const invoker = await UserRepository.findById(pool, workspaceId, session.invokingUserId)
-      const invokerPermissions =
-        invoker && isClaimedUser(invoker)
-          ? await workspaceAuthzService.resolveActivePermissions(workspaceId, invoker.workosUserId)
-          : null
-      if (invokerPermissions === null) {
-        next(
-          new HttpError("API key owner is no longer an active workspace member", {
-            status: 401,
-            code: "OWNER_INACTIVE",
-          })
-        )
+      const invokerMembership = await workspaceAuthzService.resolveUserMembership(workspaceId, session.invokingUserId)
+      if (invokerMembership.status !== "active") {
+        next(ownerInactive())
         return
       }
 
-      req.sandboxSession = { ...session, scopes: new Set(invokerPermissions) }
+      req.sandboxSession = { ...session, scopes: new Set(invokerMembership.permissions) }
       req.workspaceId = workspaceId
       next()
       return
@@ -168,8 +181,8 @@ export function requireSandboxOperation(operationId: OperationId) {
 }
 
 export function requireApiKeyScope(...scopes: WorkspacePermissionSlug[]) {
-  return function requireScope(req: Request, _res: Response, next: NextFunction): void {
-    const granted = req.userApiKey?.scopes ?? req.botApiKey?.scopes ?? req.sandboxSession?.scopes
+  return function requireScope(req: Request, res: Response, next: NextFunction): void {
+    const granted = principalScopes(req)
     if (!granted) {
       next(new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" }))
       return
@@ -177,7 +190,18 @@ export function requireApiKeyScope(...scopes: WorkspacePermissionSlug[]) {
 
     const missing = findMissingScope(granted, scopes)
     if (missing) {
-      next(new HttpError(`Missing required permission: ${missing}`, { status: 404, code: "NOT_FOUND" }))
+      if (!apiVersions.explainsInsufficientScope(req.apiVersion ?? apiVersions.CURRENT_API_VERSION)) {
+        next(new HttpError(`Missing required permission: ${missing}`, { status: 404, code: "NOT_FOUND" }))
+        return
+      }
+      res.setHeader("WWW-Authenticate", `Bearer error="insufficient_scope", scope="${scopes.join(" ")}"`)
+      next(
+        new HttpError(`Missing required permission: ${missing}`, {
+          status: 403,
+          code: "INSUFFICIENT_SCOPE",
+          details: { requiredScopes: scopes },
+        })
+      )
       return
     }
     next()

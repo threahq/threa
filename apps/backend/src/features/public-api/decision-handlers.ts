@@ -1,7 +1,7 @@
 import type { Request, Response } from "express"
 import { HttpError, validateRequest } from "@threahq/backend-common"
 import { serializeDecisionRequest, type DecisionRequestRecord, type DecisionService } from "../decisions"
-import { createDecisionSchema } from "./schemas"
+import { approvalIdParamSchema, createDecisionSchema } from "./schemas"
 
 interface DecisionPublicApiDeps {
   decisionService: DecisionService
@@ -59,6 +59,31 @@ export function createDecisionPublicApi({ decisionService }: DecisionPublicApiDe
     async getDecision(req: Request, res: Response) {
       const botId = requireBotId(req)
       res.json({ data: serializeDecisionRequest(await loadOwnDecision(req, botId)) })
+    },
+
+    async getApproval(req: Request, res: Response) {
+      const { approvalId } = validateRequest(approvalIdParamSchema, req.params)
+      const apiKeyId = req.userApiKey?.id
+      if (!apiKeyId) {
+        throw new HttpError("Approvals belong to the user API key that asked for them", {
+          status: 403,
+          code: "USER_KEY_REQUIRED",
+        })
+      }
+      const approval = await decisionService.getAgentApproval({
+        workspaceId: req.workspaceId!,
+        id: approvalId,
+        apiKeyId,
+      })
+      res.json({
+        data: {
+          id: approval.id,
+          operationId: approval.operationId,
+          status: approval.status,
+          expiresAt: approval.expiresAt?.toISOString() ?? null,
+          ...(approval.token === undefined ? {} : { token: approval.token }),
+        },
+      })
     },
   }
 }

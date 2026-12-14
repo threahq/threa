@@ -1,4 +1,5 @@
 import { api } from "./client"
+import { v1 } from "./v1"
 import type {
   WorkspaceInvitation,
   SendInvitationsInput,
@@ -36,16 +37,15 @@ export const invitationKeys = {
 
 export const invitationsApi = {
   async list(workspaceId: string): Promise<WorkspaceInvitation[]> {
-    const res = await api.get<{ invitations: WorkspaceInvitation[] }>(`/api/workspaces/${workspaceId}/invitations`)
-    return res.invitations
+    return v1.get<WorkspaceInvitation[]>(workspaceId, "/invitations")
   },
 
   async send(workspaceId: string, data: SendInvitationsInput): Promise<SendInvitationsResponse> {
-    return api.post<SendInvitationsResponse>(`/api/workspaces/${workspaceId}/invitations`, data)
+    return v1.post<SendInvitationsResponse>(workspaceId, "/invitations", data)
   },
 
   async createLink(workspaceId: string, data: CreateInvitationLinkInput): Promise<CreateInvitationLinkResponse> {
-    return api.post<CreateInvitationLinkResponse>(`/api/workspaces/${workspaceId}/invitations/links`, data)
+    return v1.post<CreateInvitationLinkResponse>(workspaceId, "/invitations/links", data)
   },
 
   async updateLink(
@@ -53,18 +53,16 @@ export const invitationsApi = {
     invitationId: string,
     data: UpdateInvitationLinkInput
   ): Promise<UpdateInvitationLinkResponse> {
-    return api.patch<UpdateInvitationLinkResponse>(`/api/workspaces/${workspaceId}/invitations/${invitationId}`, data)
+    const invitation = await v1.patch<WorkspaceInvitation>(workspaceId, `/invitations/${invitationId}`, data)
+    return { invitation }
   },
 
   async revoke(workspaceId: string, invitationId: string): Promise<void> {
-    await api.post(`/api/workspaces/${workspaceId}/invitations/${invitationId}/revoke`)
+    await v1.post(workspaceId, `/invitations/${invitationId}/revoke`)
   },
 
   async resend(workspaceId: string, invitationId: string): Promise<WorkspaceInvitation> {
-    const res = await api.post<{ invitation: WorkspaceInvitation }>(
-      `/api/workspaces/${workspaceId}/invitations/${invitationId}/resend`
-    )
-    return res.invitation
+    return v1.post<WorkspaceInvitation>(workspaceId, `/invitations/${invitationId}/resend`)
   },
 
   async lookupLink(token: string): Promise<InvitationLinkLookupResponse> {

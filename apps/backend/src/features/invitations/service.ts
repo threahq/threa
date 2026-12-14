@@ -1,6 +1,7 @@
 import { Pool } from "pg"
 import { randomBytes, createHash } from "node:crypto"
 import { withTransaction, type Querier } from "../../db"
+import type { ApprovalConsumer } from "../public-api"
 import { InvitationRepository, type Invitation } from "./repository"
 import { UserRepository, type WorkspaceService } from "../workspaces"
 import { OutboxRepository } from "../../lib/outbox"
@@ -101,7 +102,7 @@ export class InvitationService {
     private workspaceService: WorkspaceService
   ) {}
 
-  async sendInvitations(params: SendInvitationsParams): Promise<SendResult> {
+  async sendInvitations(params: SendInvitationsParams, consumeApproval?: ApprovalConsumer): Promise<SendResult> {
     const { workspaceId, invitedBy, role } = params
     const emails = params.emails.map((email) => email.toLowerCase().trim())
     const skipped: SendResult["skipped"] = []
@@ -127,6 +128,7 @@ export class InvitationService {
     if (emailsToSend.length === 0) return { sent: [], skipped }
 
     const sent = await withTransaction(this.pool, async (client) => {
+      await consumeApproval?.(client)
       const invitations: Invitation[] = []
       for (const email of emailsToSend) {
         const id = invitationId()

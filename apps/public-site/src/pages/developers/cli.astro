@@ -113,6 +113,8 @@ threa delegations request-access dlg_...
 threa e2e unlock
 threa e2e status
 threa e2e lock
+threa api --list invitations
+threa api getApproval --path approvalId=...
 threa mcp serve`}
   />
   <p>
@@ -123,6 +125,19 @@ threa mcp serve`}
     <code>--new-conversation</code> and continue one with
     <code>--conversation conv_...</code>, which is how an external agent keeps
     a thread of work going across runs.
+  </p>
+  <p>
+    <code>threa api</code> reaches the rest of the public API, admin operations
+    included. <code>threa api --list &lt;words&gt;</code> finds an operation in
+    the spec bundled with the CLI, and
+    <code>threa api &lt;operationId&gt;</code> calls it, taking path and query
+    parameters as <code>--path k=v</code> and <code>--query k=v</code> and the
+    JSON body as <code>--data</code>. Writes carry an
+    <code>Idempotency-Key</code>, so the client's own retries never run twice.
+    An operation that needs a human's approval answers
+    <code>APPROVAL_REQUIRED</code> and posts an Approve/Deny card to the key's
+    owner; with <code>--wait-approval</code> the CLI waits for the answer and
+    retries the call with the one-time token.
   </p>
 
   <h2 id="e2e">Sealed streams</h2>
@@ -194,7 +209,7 @@ threa e2e lock                           # forget this machine's copy`}
 
   <h2 id="mcp">The MCP server</h2>
   <p>
-    <code>threa mcp serve</code> exposes the same operations as 24 typed MCP
+    <code>threa mcp serve</code> exposes the same operations as 36 typed MCP
     tools over stdio, for hosts that speak MCP rather than a shell. Register it
     with Claude Code:
   </p>
@@ -217,7 +232,12 @@ threa e2e lock                           # forget this machine's copy`}
     and environment. The tool names mirror the CLI surface:
     <code>search</code>, <code>read_stream</code>, <code>send_message</code>,
     <code>get_delegation</code>, <code>claim_delegation</code>,
-    <code>release_delegation</code>, and so on.
+    <code>release_delegation</code>, and so on. <code>api_search</code> and
+    <code>api_call</code> stand in for <code>threa api</code>. Since a tool
+    should not block for minutes, <code>api_call</code> returns
+    <code>APPROVAL_REQUIRED</code> with its <code>approvalId</code>; poll
+    <code>getApproval</code> through <code>api_call</code> and repeat the call
+    with <code>approval_token</code>.
   </p>
 
   <h2 id="agents">Using it from agents</h2>

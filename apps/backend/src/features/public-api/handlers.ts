@@ -2,7 +2,9 @@ import { z } from "zod"
 import type { Request, Response } from "express"
 import type { Pool, PoolClient } from "pg"
 import type { Server } from "socket.io"
-import { setAuditSubjects } from "../access-log"
+import { AccessLogService, setAuditSubjects } from "../access-log"
+import { principalHasPermission } from "../../middleware/workspace-permission"
+import { decodeKeysetCursor, encodeKeysetCursor } from "../../lib/keyset-cursor"
 import { resolveUserAccessibleStreamIds, SearchRepository } from "../search"
 import { type BotChannelService } from "../api-keys"
 import { MessageRepository, type CreateMessageParams, type EventService, type Message } from "../messaging"
@@ -24,7 +26,8 @@ import {
   type DisplayNameContext,
   type StreamService,
 } from "../streams"
-import { PeoplePurposes, UserRepository } from "../workspaces"
+import { PeoplePurposes, UserRepository, type ClaimedUser } from "../workspaces"
+import { StreamNotFoundError } from "../../lib/errors"
 import {
   ConversationRepository,
   normalizeMemoSearchMode,
@@ -78,11 +81,13 @@ import {
   BotInvocationTriggers,
   MemoryModes,
   StreamTypes,
+  streamCapabilities,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
   THREA_CALLBACK_TOKEN_HEADER,
   sentViaApiKey,
   signUploadPartsSchema,
+  WORKSPACE_PERMISSION_SCOPES,
   type AuthorType,
   type JSONContent,
   type SealedTurnContext,
@@ -141,7 +146,7 @@ import { resolvePublicMessageSlots } from "./message-slots"
 import { serializeTraceStep, synthesizeReplyOnlyBotTrace } from "./trace-steps"
 import { createBotRuntimeWriteOps } from "./runtime-write-ops"
 import { listMyBotsSchema } from "./schemas"
-import { apiKeyPrincipal } from "./principal"
+import { actingUser, apiKeyPrincipal, requireActingUser } from "./principal"
 import type {
   WireStream,
   WireMessage,
@@ -173,6 +178,9 @@ import {
   updateMessageSchema,
   messageReactionParamsSchema,
   updateStreamSchema,
+  createStreamSchema,
+  addStreamMemberSchema,
+  userIdParamSchema,
   listMembersSchema,
   listUsersSchema,
   listEmojisSchema,
@@ -205,6 +213,7 @@ import {
   assignLabelByNameSchema,
   unassignLabelByNameSchema,
   labelIdParamSchema,
+  listAuditEventsSchema,
 } from "./schemas"
 
 const E2E_PLACEHOLDER_CONTENT_JSON: JSONContent = {
@@ -233,6 +242,10 @@ function serializeStream(stream: Stream, archived: boolean, context?: DisplayNam
     ...(stream.archivedAt != null && { archivedAt: stream.archivedAt.toISOString() }),
     ...(archived && { archived: true as const }),
   }
+}
+
+function requireStreamMembershipUser(req: Request): ClaimedUser {
+  return requireActingUser(req, "create streams or change their members")
 }
 
 function isFanoutEnvelope(envelope: unknown): boolean {
@@ -326,8 +339,8 @@ export async function createMessageAsKey(
   const workspaceId = req.workspaceId!
   const { streamId, body, ...rest } = params
 
-  if (req.userApiKey) {
-    const user = req.user!
+  const user = actingUser(req)
+  if (user) {
     const { message, conversationId } = await eventService.createMessageForPrincipalReturningConversation(
       { kind: "user", userId: user.id },
       {
@@ -337,7 +350,7 @@ export async function createMessageAsKey(
         authorType: AuthorTypes.USER,
         ...body,
         ...rest,
-        sentVia: sentViaApiKey(req.userApiKey.id),
+        sentVia: req.userApiKey ? sentViaApiKey(req.userApiKey.id) : undefined,
       }
     )
     return { message, data: serializeMessage(message, { authorDisplayName: user.name }), conversationId }
@@ -459,7 +472,8 @@ function serializeLabelAssignment(assignment: LabelAssignment): WireLabelAssignm
 }
 
 async function resolveLabelActor(req: Request, pool: Pool): Promise<LabelActor> {
-  if (req.userApiKey) return { type: LabelActorTypes.USER, id: req.user!.id }
+  const user = actingUser(req)
+  if (user) return { type: LabelActorTypes.USER, id: user.id }
   if (req.botApiKey) {
     const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
     if (!bot || bot.archivedAt) throw new HttpError("Bot not found or archived", { status: 404, code: "NOT_FOUND" })
@@ -766,6 +780,7 @@ export interface PublicApiDeps {
   conversationService?: ConversationService
   labelService: LabelService
   labelAssignmentService: LabelAssignmentService
+  accessLogService?: AccessLogService
   pool: Pool
   io: Server
 }
@@ -781,8 +796,9 @@ export function createAccessibleStreamIdsResolver({
     if (req.sandboxSession) {
       return sandboxReadableStreamIds(pool, req.sandboxSession)
     }
-    if (req.userApiKey) {
-      return resolveUserAccessibleStreamIds(pool, req.workspaceId!, req.user!.id, {
+    const user = actingUser(req)
+    if (user) {
+      return resolveUserAccessibleStreamIds(pool, req.workspaceId!, user.id, {
         archiveStatus: ["active", "archived"],
       })
     }
@@ -807,9 +823,11 @@ export function createPublicApiHandlers({
   conversationService: providedConversationService,
   labelService,
   labelAssignmentService,
+  accessLogService: providedAccessLogService,
   pool,
   io,
 }: PublicApiDeps) {
+  const accessLogService = providedAccessLogService ?? new AccessLogService({ pool })
   const botRuntimeWriteOps =
     providedWriteOps ?? createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
   const conversationService = providedConversationService ?? new ConversationService(pool)
@@ -826,8 +844,9 @@ export function createPublicApiHandlers({
   }
 
   function memoAudienceForRequest(req: Request, accessibleStreamIds: string[]): MemoAudience {
-    return req.userApiKey
-      ? { kind: "users", userIds: [req.user!.id] }
+    const user = actingUser(req)
+    return user
+      ? { kind: "users", userIds: [user.id] }
       : { kind: "streams", streamIds: accessibleStreamIds, browses: !req.sandboxSession }
   }
 
@@ -855,8 +874,9 @@ export function createPublicApiHandlers({
       }
       return
     }
-    if (req.userApiKey) {
-      const stream = await streamService.tryAccess(streamId, req.workspaceId!, req.user!.id)
+    const user = actingUser(req)
+    if (user) {
+      const stream = await streamService.tryAccess(streamId, req.workspaceId!, user.id)
       if (!stream) {
         throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
       }
@@ -1138,8 +1158,9 @@ export function createPublicApiHandlers({
 
   async function resolveMessageMutation(messageId: string, req: Request) {
     const message = await eventService.getMessageById(req.workspaceId!, messageId)
-    if (req.userApiKey) {
-      return { message, actorId: req.user!.id, actorType: AuthorTypes.USER as AuthorType, displayName: req.user!.name }
+    const user = actingUser(req)
+    if (user) {
+      return { message, actorId: user.id, actorType: AuthorTypes.USER as AuthorType, displayName: user.name }
     }
     if (req.botApiKey) {
       const bot = await BotRepository.findById(pool, req.workspaceId!, req.botApiKey.botId)
@@ -1182,7 +1203,8 @@ export function createPublicApiHandlers({
   }
 
   function largeUploader(req: Request): string {
-    if (req.userApiKey) return req.user!.id
+    const user = actingUser(req)
+    if (user) return user.id
     if (req.botApiKey) return req.botApiKey.botId
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
   }
@@ -1295,7 +1317,7 @@ export function createPublicApiHandlers({
 
     async uploadAttachment(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
-      const uploadedBy = req.sandboxSession?.personaId ?? (req.userApiKey ? req.user!.id : req.botApiKey?.botId)
+      const uploadedBy = req.sandboxSession?.personaId ?? actingUser(req)?.id ?? req.botApiKey?.botId
       if (!uploadedBy) throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
 
       const file = req.file
@@ -2878,7 +2900,7 @@ export function createPublicApiHandlers({
         workspaceId,
         permissions: {
           accessibleStreamIds,
-          userId: req.userApiKey ? req.user!.id : undefined,
+          userId: actingUser(req)?.id,
           audiences: [memoAudienceForRequest(req, accessibleStreamIds)],
         },
         query: normalized.query,
@@ -2907,7 +2929,7 @@ export function createPublicApiHandlers({
       const workspaceId = req.workspaceId!
       const { query } = validateRequest(recallMemosSchema, req.body)
       const accessibleStreamIds = await getAccessibleStreamIds(req)
-      const userId = req.userApiKey ? req.user!.id : undefined
+      const userId = actingUser(req)?.id
 
       const recalled = await preparedRecall.recall({
         workspaceId,
@@ -2934,7 +2956,7 @@ export function createPublicApiHandlers({
 
       const memo = await memoExplorerService.getById(workspaceId, memoId, {
         accessibleStreamIds,
-        userId: req.userApiKey ? req.user!.id : undefined,
+        userId: actingUser(req)?.id,
         audiences: [memoAudienceForRequest(req, accessibleStreamIds)],
       })
       if (!memo) {
@@ -3095,8 +3117,9 @@ export function createPublicApiHandlers({
 
       let actorId: string
       let actorType: AuthorType
-      if (req.userApiKey) {
-        actorId = req.user!.id
+      const user = actingUser(req)
+      if (user) {
+        actorId = user.id
         actorType = AuthorTypes.USER
       } else if (req.botApiKey) {
         const bot = await BotRepository.findById(pool, workspaceId, req.botApiKey.botId)
@@ -3123,6 +3146,58 @@ export function createPublicApiHandlers({
 
     archiveStream: setStreamArchived(true),
     unarchiveStream: setStreamArchived(false),
+
+    async createStream(req: Request, res: Response) {
+      const body = validateRequest(createStreamSchema, req.body)
+      const user = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const stream =
+        body.type === "dm"
+          ? await streamService.findOrCreateDm({ workspaceId, userOneId: user.id, userTwoId: body.userId })
+          : await streamService.create({
+              workspaceId,
+              type: StreamTypes.CHANNEL,
+              slug: body.slug,
+              description: body.description,
+              visibility: body.visibility,
+              memberIds: body.memberIds,
+              createdBy: user.id,
+            })
+      res.status(201).json({ data: serializeStream(stream, false) })
+    },
+
+    async joinStream(req: Request, res: Response) {
+      const user = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      if (!(await streamService.tryAccess(streamId, workspaceId, user.id))) throw new StreamNotFoundError()
+      await streamService.joinPublicChannel(streamId, workspaceId, user.id)
+      const stream = await streamService.validateStreamAccess(streamId, workspaceId, user.id)
+      res.json({ data: serializeStream(stream, await isEffectivelyArchived(stream), await displayNameContext(stream)) })
+    },
+
+    async addStreamMember(req: Request, res: Response) {
+      const { userId } = validateRequest(addStreamMemberSchema, req.body)
+      const actor = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      const stream = await streamService.validateStreamAccess(streamId, workspaceId, actor.id)
+      if (!streamCapabilities(stream).addMembers) {
+        throw new HttpError("Cannot add members to this stream type", { status: 400, code: "ADD_MEMBER_NOT_ALLOWED" })
+      }
+      await streamService.addMember(streamId, userId, workspaceId, actor.id)
+      res.status(204).end()
+    },
+
+    async removeStreamMember(req: Request, res: Response) {
+      const { userId } = validateRequest(userIdParamSchema, req.params)
+      const actor = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      await streamService.validateStreamAccess(streamId, workspaceId, actor.id)
+      await streamService.removeMember(streamId, userId, workspaceId, actor.id)
+      res.status(204).end()
+    },
 
     async listStreamE2eKeyWraps(req: Request, res: Response) {
       const streamId = req.params.streamId
@@ -3266,8 +3341,9 @@ export function createPublicApiHandlers({
       const cursor = decoded ? { lastActivityAt: decoded.sortKey.toISOString(), id: decoded.id } : undefined
 
       let rows: Conversation[]
-      if (req.userApiKey) {
-        rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, workspaceId, req.user!.id, {
+      const user = actingUser(req)
+      if (user) {
+        rows = await ConversationBoardRepository.findByWorkspaceForViewer(pool, workspaceId, user.id, {
           status,
           scopeStreamIds: scopeRootIds,
           limit: limit + 1,
@@ -3589,7 +3665,8 @@ export function createPublicApiHandlers({
     },
 
     async listMyMostUsedEmojis(req: Request, res: Response) {
-      if (!req.userApiKey || !req.user) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("Most-used emoji are a person's own; a bot key has none", {
           status: 403,
           code: "USER_KEY_REQUIRED",
@@ -3598,7 +3675,7 @@ export function createPublicApiHandlers({
       const { type, query, limit } = validateRequest(listMyMostUsedEmojisSchema, req.query)
 
       const [weights, entries] = await Promise.all([
-        EmojiUsageRepository.getWeights(pool, req.workspaceId!, req.user.id),
+        EmojiUsageRepository.getWeights(pool, req.workspaceId!, user.id),
         findEmoji(req.workspaceId!, type, query),
       ])
       const weightOf = (entry: EmojiEntry) => entry.aliases.reduce((sum, alias) => sum + (weights[alias] ?? 0), 0)
@@ -3619,8 +3696,8 @@ export function createPublicApiHandlers({
         supported: [...API_VERSIONS],
       }
 
-      if (req.userApiKey) {
-        const user = req.user!
+      const user = actingUser(req)
+      if (user) {
         res.json({
           data: {
             kind: "user",
@@ -3658,12 +3735,13 @@ export function createPublicApiHandlers({
       if (req.botApiKey) {
         throw new HttpError("Bot keys cannot list personal bots", { status: 403, code: "FORBIDDEN" })
       }
-      if (!req.userApiKey) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
       }
 
       const workspaceId = req.workspaceId!
-      const userId = req.user!.id
+      const userId = user.id
 
       const query = validateRequest(listMyBotsSchema, req.query)
       const traits = query.traits ? [query.traits] : []
@@ -3676,10 +3754,11 @@ export function createPublicApiHandlers({
       if (req.botApiKey) {
         throw new HttpError("Bot keys have no user encryption key", { status: 403, code: "FORBIDDEN" })
       }
-      if (!req.userApiKey) {
+      const user = actingUser(req)
+      if (!user) {
         throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
       }
-      const key = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, req.user!.id)
+      const key = await UserE2eKeysRepository.getActiveByUser(pool, req.workspaceId!, user.id)
       if (!key) {
         throw new HttpError("E2E key not set up", { status: 404, code: "E2E_KEY_NOT_FOUND" })
       }
@@ -3692,6 +3771,52 @@ export function createPublicApiHandlers({
           kdfParams: key.kdfParams,
           createdAt: key.createdAt.toISOString(),
         },
+      })
+    },
+
+    async listAuditEvents(req: Request, res: Response) {
+      const { actorId, onBehalfOfUserId, operation, from, to, after, limit } = validateRequest(
+        listAuditEventsSchema,
+        req.query
+      )
+      const principal = apiKeyPrincipal(req)
+      const callerId = principal.kind === "user" ? principal.userId : principal.botId
+      const isAdmin = principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
+      const rows = await accessLogService.listWorkspacePage({
+        workspaceId: req.workspaceId!,
+        visibleToId: isAdmin ? undefined : callerId,
+        actorId,
+        onBehalfOfUserId,
+        operation,
+        from: from ? new Date(from) : undefined,
+        to: to ? new Date(to) : undefined,
+        cursor: decodeKeysetCursor(after),
+        limit: limit + 1,
+      })
+
+      const hasMore = rows.length > limit
+      const page = hasMore ? rows.slice(0, limit) : rows
+      const last = page[page.length - 1]
+      res.json({
+        data: page.map((row) => {
+          const ownRow = row.actorId === callerId
+          return {
+            id: row.id,
+            occurredAt: row.occurredAt.toISOString(),
+            actor: { type: row.actorType, id: row.actorId },
+            onBehalfOfUserId: row.onBehalfOfUserId,
+            authRef: row.authRef,
+            operation: row.operation,
+            accessKind: row.accessKind,
+            outcome: row.outcome,
+            subjects: row.subjects,
+            detail: row.detail,
+            ip: ownRow ? row.ip : null,
+            userAgent: ownRow ? row.userAgent : null,
+          }
+        }),
+        hasMore,
+        cursor: last ? encodeKeysetCursor({ at: last.cursorKey, id: last.id }) : null,
       })
     },
 

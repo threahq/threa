@@ -2,13 +2,15 @@ import { beforeAll, describe, expect, test } from "bun:test"
 import type { NextFunction, Request, Response } from "express"
 import type { Pool } from "pg"
 import { HttpError } from "@threahq/backend-common"
-import { StreamTypes, Visibilities } from "@threahq/types"
+import { StreamTypes, Visibilities, permissionsForRole } from "@threahq/types"
 import { addTestMember, setupTestDatabase, withTransaction } from "./setup"
 import { WorkspaceRepository, type User } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, StreamService } from "../../src/features/streams"
 import { EventService } from "../../src/features/messaging"
 import { BotRepository } from "../../src/features/public-api"
 import { createIncomingWebhookHandlers, IncomingWebhookService } from "../../src/features/incoming-webhooks"
+import { UserApiKeyService } from "../../src/features/user-api-keys"
+import { WorkspaceAuthzService } from "../../src/features/workspace-authz"
 import { createRequireBotManagement } from "../../src/middleware/bot-management"
 import { botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -40,7 +42,7 @@ describe("bot webhook management routes", () => {
       params: { botId: bot, ...options.params },
       body: options.body ?? {},
       user,
-      authUser: { permissions: null },
+      sessionPermissions: new Set(permissionsForRole(user.role)),
     } as unknown as Request
 
     let status = 200
@@ -85,6 +87,7 @@ describe("bot webhook management routes", () => {
         pool,
         streamService: new StreamService(pool),
         eventService: new EventService(pool),
+        userApiKeyService: new UserApiKeyService(pool, new WorkspaceAuthzService({ pool })),
       }),
     })
     requireBotManagement = createRequireBotManagement(pool)()
@@ -130,7 +133,7 @@ describe("bot webhook management routes", () => {
     const created = await call(handlers.create, admin, { body: { name: "  Alerts  ", streamId: channel } })
     expect(created.status).toBe(201)
 
-    const payload = created.body as { webhook: Record<string, unknown>; secret: string }
+    const payload = (created.body as { data: { webhook: Record<string, unknown>; secret: string } }).data
     expect(Object.keys(payload).sort()).toEqual(["secret", "webhook"])
     expect(Object.keys(payload.webhook).sort()).toEqual([
       "botId",

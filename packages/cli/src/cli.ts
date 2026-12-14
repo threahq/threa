@@ -1,5 +1,6 @@
 import { text } from "node:stream/consumers"
 import { skillCommand } from "./commands/skill"
+import { apiCommand } from "./commands/api"
 import { ThreaApiClient } from "./api-client"
 import { TokenStore } from "./token-store"
 import { attachmentsNoun } from "./commands/attachments"
@@ -33,7 +34,7 @@ import { RefResolver } from "./resolver"
 import { sealedStreams } from "./sealed"
 import type { KeyStoreChoice } from "./e2e-keys"
 
-const FLAT_COMMANDS: CommandSpec[] = [whoamiCommand, searchCommand, skillCommand, mcpCommand]
+const FLAT_COMMANDS: CommandSpec[] = [whoamiCommand, searchCommand, apiCommand, skillCommand, mcpCommand]
 
 const NOUNS: NounSpec[] = [
   messagesNoun,
@@ -56,6 +57,7 @@ const TOP_ENTRIES: Array<{ name: string; summary: string; verbs?: string }> = [
   { name: whoamiCommand.name, summary: whoamiCommand.summary },
   ...NOUNS.map((n) => ({ name: n.name, summary: n.summary, verbs: n.verbs.map((v) => v.name).join(", ") })),
   { name: searchCommand.name, summary: searchCommand.summary },
+  { name: apiCommand.name, summary: apiCommand.summary },
   { name: skillCommand.name, summary: skillCommand.summary },
   { name: mcpCommand.name, summary: mcpCommand.summary },
 ]

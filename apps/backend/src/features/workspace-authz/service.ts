@@ -6,9 +6,9 @@ import {
   type WorkspaceRoleSlug,
 } from "@threahq/types"
 import { logger, serializeBigInt, type WorkosMembershipStatus } from "@threahq/backend-common"
-import { withTransaction } from "../../db"
+import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
-import { UserRepository } from "../workspaces"
+import { UserRepository, isClaimedUser, type ClaimedUser } from "../workspaces"
 import { WorkspaceUserPermissionsRepository } from "./repository"
 
 export interface ApplyMembershipChangeInput {
@@ -98,9 +98,51 @@ export class WorkspaceAuthzService {
     }
   }
 
-  async resolveActivePermissions(workspaceId: string, workosUserId: string): Promise<WorkspacePermissionSlug[] | null> {
-    const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(this.pool, workspaceId, workosUserId)
-    if (!mirror || mirror.status !== "active") return null
-    return expandRoleSlugs(mirror.roleSlugs)
+  async resolveUserMembership(workspaceId: string, userId: string): Promise<UserMembership> {
+    const user = await UserRepository.findById(this.pool, workspaceId, userId)
+    if (!user || !isClaimedUser(user)) return { status: "unclaimed" }
+    const membership = await resolveMembershipPermissions(this.pool, workspaceId, user.workosUserId)
+    if (membership.status !== "active") return { status: "inactive" }
+    return { status: "active", user, permissions: membership.permissions }
+  }
+}
+
+export type UserMembership =
+  | { status: "active"; user: ClaimedUser; permissions: WorkspacePermissionSlug[] }
+  | { status: "unclaimed" }
+  | { status: "inactive" }
+
+export type MembershipPermissions =
+  | { status: "active"; permissions: WorkspacePermissionSlug[] }
+  | { status: "inactive" }
+  | { status: "pending" }
+  | { status: "missing" }
+
+export async function resolveMembershipPermissions(
+  db: Querier,
+  workspaceId: string,
+  workosUserId: string
+): Promise<MembershipPermissions> {
+  const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(db, workspaceId, workosUserId)
+  if (!mirror) return { status: "missing" }
+  if (mirror.status === "pending") return { status: "pending" }
+  if (mirror.status !== "active") return { status: "inactive" }
+  return { status: "active", permissions: expandRoleSlugs(mirror.roleSlugs) }
+}
+
+export async function resolveSessionPermissions(
+  db: Querier,
+  workspaceId: string,
+  user: { workosUserId: string; role: WorkspaceRoleSlug }
+): Promise<WorkspacePermissionSlug[]> {
+  const membership = await resolveMembershipPermissions(db, workspaceId, user.workosUserId)
+  switch (membership.status) {
+    case "active":
+      return membership.permissions
+    case "inactive":
+      return []
+    case "pending":
+    case "missing":
+      return permissionsForRole(user.role)
   }
 }

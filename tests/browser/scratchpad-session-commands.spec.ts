@@ -50,16 +50,19 @@ async function setup(
   await waitForWorkspaceProvisioned(page, workspaceId)
   await setAllSidebarPreset(page, workspaceId)
 
-  const botRes = await page.request.post(`/api/workspaces/${workspaceId}/bots`, {
+  const webClient = { "X-Threa-Client": "web" }
+  const botRes = await page.request.post(`/api/v1/workspaces/${workspaceId}/bots`, {
+    headers: webClient,
     data: { type: "personal", name: BOT_NAME, slug: `desk-${testId}`, traits: ["active-scratchpad"] },
   })
   await expectApiOk(botRes, "Create personal bot")
   const botId = ((await botRes.json()) as { data: { id: string } }).data.id
-  const keyRes = await page.request.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, {
+  const keyRes = await page.request.post(`/api/v1/workspaces/${workspaceId}/bots/${botId}/keys`, {
+    headers: webClient,
     data: { name: `desk-key-${testId}`, scopes: ["bot-runtime:write", "bot-invocations:write"] },
   })
   await expectApiOk(keyRes, "Create bot key")
-  const key = ((await keyRes.json()) as { value: string }).value
+  const key = ((await keyRes.json()) as { data: { value: string } }).data.value
   const machine = { workspaceId, botId, key }
   await postStarter(page, machine)
   return { context, page, machine }

@@ -1,0 +1,296 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import type { Pool } from "pg"
+import {
+  THREA_APPROVAL_HEADER,
+  THREA_CLIENT_HEADER,
+  THREA_WEB_CLIENT,
+  WORKSPACE_PERMISSION_SCOPES,
+  WorkspaceIntegrationProviders,
+  WorkspaceIntegrationStatuses,
+} from "@threahq/types"
+import { TestClient, createUserKey, createWorkspace, getUserId, listEvents, listStreams, loginAs } from "../client"
+import { createTestServerPool } from "./setup"
+import { DecisionService } from "../../src/features/decisions"
+import { WorkspaceIntegrationRepository } from "../../src/features/workspace-integrations"
+import { workspaceIntegrationId } from "../../src/lib/id"
+
+const runId = Math.random().toString(36).slice(2, 8)
+let seedCount = 0
+
+interface ApprovalRequired {
+  code: string
+  details: { approvalId: string; expiresAt: string }
+}
+
+interface ApprovalView {
+  data: { id: string; operationId: string; status: string; expiresAt: string | null; token?: string }
+}
+
+describe("agent approvals for dangerous public API calls", () => {
+  let pool: Pool
+
+  beforeAll(() => {
+    pool = createTestServerPool()
+  })
+
+  afterAll(async () => {
+    await pool.end()
+  })
+
+  async function seed() {
+    seedCount += 1
+    const client = new TestClient()
+    const user = await loginAs(client, `approver-${seedCount}-${runId}@test.com`, `Approver ${seedCount}`)
+    const workspace = await createWorkspace(client, `Approvals ${seedCount} ${runId}`)
+    await pool.query(
+      `INSERT INTO workspace_user_permissions (workspace_id, workos_user_id, role_slugs, status, last_event_at)
+       VALUES ($1, $2, '{owner}', 'active', now()) ON CONFLICT DO NOTHING`,
+      [workspace.id, user.id]
+    )
+    const userId = await getUserId(client, workspace.id, user.id)
+    const integration = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId: workspace.id,
+      provider: WorkspaceIntegrationProviders.LINEAR,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: { organizationName: "Acme" },
+      installedBy: userId,
+      installationId: `org_${seedCount}_${runId}`,
+    })
+    return {
+      client,
+      userId,
+      workspaceId: workspace.id,
+      integrationId: integration.id,
+      laptopKey: await createAdminKey(client, workspace.id, "laptop"),
+    }
+  }
+
+  async function createAdminKey(client: TestClient, workspaceId: string, name: string): Promise<string> {
+    const key = await createUserKey(client, workspaceId, {
+      name,
+      scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    return key.value
+  }
+
+  function deleteIntegration(
+    workspaceId: string,
+    integrationId: string,
+    key: string,
+    opts: { token?: string; body?: unknown } = {}
+  ) {
+    return new TestClient().request<ApprovalRequired>(
+      "DELETE",
+      `/api/v1/workspaces/${workspaceId}/integrations/installations/${integrationId}`,
+      opts.body,
+      { Authorization: `Bearer ${key}`, ...(opts.token ? { [THREA_APPROVAL_HEADER]: opts.token } : {}) }
+    )
+  }
+
+  function getApproval(workspaceId: string, approvalId: string, key: string) {
+    return new TestClient().request<ApprovalView>(
+      "GET",
+      `/api/v1/workspaces/${workspaceId}/approvals/${approvalId}`,
+      undefined,
+      { Authorization: `Bearer ${key}` }
+    )
+  }
+
+  async function requestApproval(workspaceId: string, integrationId: string, key: string): Promise<string> {
+    const asked = await deleteIntegration(workspaceId, integrationId, key)
+    expect(asked).toMatchObject({ status: 403, data: { code: "APPROVAL_REQUIRED" } })
+    return asked.data.details.approvalId
+  }
+
+  async function answer(client: TestClient, workspaceId: string, approvalId: string, optionId: "approve" | "deny") {
+    return client.post(`/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`, { optionId, version: 1 })
+  }
+
+  async function approvedToken(seeded: Awaited<ReturnType<typeof seed>>): Promise<string> {
+    const approvalId = await requestApproval(seeded.workspaceId, seeded.integrationId, seeded.laptopKey)
+    expect((await answer(seeded.client, seeded.workspaceId, approvalId, "approve")).status).toBe(200)
+    const polled = await getApproval(seeded.workspaceId, approvalId, seeded.laptopKey)
+    return polled.data.data.token!
+  }
+
+  async function integrationStatus(workspaceId: string, integrationId: string): Promise<string | undefined> {
+    return (await WorkspaceIntegrationRepository.findByWorkspaceAndId(pool, workspaceId, integrationId))?.status
+  }
+
+  test("a key's gated call waits for a human, then runs once with the approval token", async () => {
+    const seeded = await seed()
+    const { client, workspaceId, integrationId, laptopKey } = seeded
+
+    const asked = await deleteIntegration(workspaceId, integrationId, laptopKey)
+    const approvalId = asked.data.details.approvalId
+    expect({
+      status: asked.status,
+      code: asked.data.code,
+      approvalId,
+      expiresAt: asked.data.details.expiresAt,
+    }).toEqual({
+      status: 403,
+      code: "APPROVAL_REQUIRED",
+      approvalId: expect.stringMatching(/^dreq_/),
+      expiresAt: expect.any(String),
+    })
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.ACTIVE)
+
+    const askedAgain = await deleteIntegration(workspaceId, integrationId, laptopKey)
+    expect(askedAgain.data.details.approvalId).toBe(approvalId)
+
+    const [systemStream] = await listStreams(client, workspaceId, ["system"])
+    const cards = await listEvents(client, workspaceId, systemStream!.id, ["decision:requested"])
+    expect(cards.map((event) => event.payload)).toEqual([
+      expect.objectContaining({
+        decisionId: approvalId,
+        decision: expect.objectContaining({
+          title: 'Your agent (key "laptop") wants to disconnect the Linear integration for "Acme"',
+          status: "open",
+          options: [
+            { id: "deny", label: "Deny", tone: "destructive" },
+            { id: "approve", label: "Approve", tone: "primary" },
+          ],
+        }),
+      }),
+    ])
+
+    const pending = await getApproval(workspaceId, approvalId, laptopKey)
+    expect(pending.data.data).toMatchObject({ status: "pending", operationId: "deleteIntegration" })
+    expect(pending.data.data.token).toBeUndefined()
+
+    expect((await answer(client, workspaceId, approvalId, "approve")).status).toBe(200)
+
+    const approved = await getApproval(workspaceId, approvalId, laptopKey)
+    const token = approved.data.data.token!
+    expect({ status: approved.data.data.status, token }).toEqual({
+      status: "approved",
+      token: expect.stringMatching(/^threa_ap_/),
+    })
+
+    const polledAgain = await getApproval(workspaceId, approvalId, laptopKey)
+    expect(polledAgain.data.data.status).toBe("approved")
+    expect(polledAgain.data.data.token).toBeUndefined()
+
+    const retried = await deleteIntegration(workspaceId, integrationId, laptopKey, { token })
+    expect(retried.status).toBe(204)
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.INACTIVE)
+    expect((await getApproval(workspaceId, approvalId, laptopKey)).data.data.status).toBe("consumed")
+
+    const replayed = await deleteIntegration(workspaceId, integrationId, laptopKey, { token })
+    expect(replayed).toMatchObject({ status: 403, data: { code: "APPROVAL_INVALID" } })
+  })
+
+  test("a token is refused for a different request, operation or key, and after it expires", async () => {
+    const seeded = await seed()
+    const { client, userId, workspaceId, integrationId, laptopKey } = seeded
+    const token = await approvedToken(seeded)
+
+    const otherIntegration = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId,
+      provider: WorkspaceIntegrationProviders.GITHUB,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: {},
+      installedBy: userId,
+      installationId: `gh_${seedCount}_${runId}`,
+    })
+    const otherKey = await createAdminKey(client, workspaceId, "desktop")
+
+    const binding = await pool.query<{ approval_id: string; api_key_id: string; request_sha256: string }>(
+      `SELECT a.decision_request_id AS approval_id, d.requester_user_api_key_id AS api_key_id, a.request_sha256
+       FROM agent_approvals a JOIN decision_requests d ON d.id = a.decision_request_id
+       WHERE a.workspace_id = $1`,
+      [workspaceId]
+    )
+    const decisions = new DecisionService({ pool, botChannelService: { isStreamActionableForBot: async () => false } })
+    const sameBinding = {
+      workspaceId,
+      apiKeyId: binding.rows[0]!.api_key_id,
+      requestSha256: binding.rows[0]!.request_sha256,
+      token,
+    }
+    const usability = {
+      sameOperation: await decisions.isAgentApprovalUsable({ ...sameBinding, operationId: "deleteIntegration" }),
+      otherOperation: await decisions.isAgentApprovalUsable({ ...sameBinding, operationId: "archiveStream" }),
+    }
+    expect(usability).toEqual({ sameOperation: true, otherOperation: false })
+
+    expect({
+      otherBody: (await deleteIntegration(workspaceId, integrationId, laptopKey, { token, body: { force: true } })).data
+        .code,
+      otherTarget: (await deleteIntegration(workspaceId, otherIntegration.id, laptopKey, { token })).data.code,
+      otherKey: (await deleteIntegration(workspaceId, integrationId, otherKey, { token })).data.code,
+    }).toEqual({
+      otherBody: "APPROVAL_INVALID",
+      otherTarget: "APPROVAL_INVALID",
+      otherKey: "APPROVAL_INVALID",
+    })
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.ACTIVE)
+
+    await pool.query(
+      `UPDATE agent_approvals SET capability_expires_at = NOW() - INTERVAL '1 second' WHERE workspace_id = $1`,
+      [workspaceId]
+    )
+    const expired = await deleteIntegration(workspaceId, integrationId, laptopKey, { token })
+    expect(expired).toMatchObject({ status: 403, data: { code: "APPROVAL_INVALID" } })
+    const polled = await getApproval(workspaceId, binding.rows[0]!.approval_id, laptopKey)
+    expect(polled.data.data.status).toBe("expired")
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.ACTIVE)
+  })
+
+  test("a denied approval never yields a token", async () => {
+    const { client, workspaceId, integrationId, laptopKey } = await seed()
+    const approvalId = await requestApproval(workspaceId, integrationId, laptopKey)
+
+    expect((await answer(client, workspaceId, approvalId, "deny")).status).toBe(200)
+
+    const denied = await getApproval(workspaceId, approvalId, laptopKey)
+    expect(denied.data.data).toEqual({
+      id: approvalId,
+      operationId: "deleteIntegration",
+      status: "denied",
+      expiresAt: null,
+    })
+    const guessed = await deleteIntegration(workspaceId, integrationId, laptopKey, { token: "threa_ap_guess" })
+    expect(guessed).toMatchObject({ status: 403, data: { code: "APPROVAL_INVALID" } })
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.ACTIVE)
+
+    const askedAnew = await deleteIntegration(workspaceId, integrationId, laptopKey)
+    expect(askedAnew.data.details.approvalId).not.toBe(approvalId)
+  })
+
+  test("the key cannot answer its own approval, and another key cannot read it", async () => {
+    const { client, workspaceId, integrationId, laptopKey } = await seed()
+    const approvalId = await requestApproval(workspaceId, integrationId, laptopKey)
+    const otherKey = await createAdminKey(client, workspaceId, "desktop")
+
+    const keyResolve = await new TestClient().request(
+      "POST",
+      `/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`,
+      { optionId: "approve", version: 1 },
+      { Authorization: `Bearer ${laptopKey}` }
+    )
+    expect([401, 403]).toContain(keyResolve.status)
+    expect((await getApproval(workspaceId, approvalId, otherKey)).status).toBe(404)
+    expect((await getApproval(workspaceId, approvalId, laptopKey)).data.data.status).toBe("pending")
+  })
+
+  test("a browser session calling the gated operation is not asked for approval", async () => {
+    const { client, workspaceId, integrationId } = await seed()
+
+    const deleted = await client.request(
+      "DELETE",
+      `/api/v1/workspaces/${workspaceId}/integrations/installations/${integrationId}`,
+      undefined,
+      { [THREA_CLIENT_HEADER]: THREA_WEB_CLIENT }
+    )
+
+    expect(deleted.status).toBe(204)
+    expect(await integrationStatus(workspaceId, integrationId)).toBe(WorkspaceIntegrationStatuses.INACTIVE)
+  })
+})

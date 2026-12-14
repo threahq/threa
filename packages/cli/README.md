@@ -52,14 +52,14 @@ The CLI prints concise human-readable text by default, piped or not. `-o json` (
 Exit codes:
 
 - `0` success
-- `1` API or tool error (the stderr object carries the API `code` and, on a 404, a hint that the code may mean the key lacks the scope)
+- `1` API or tool error (the stderr object carries the API `code`, a `hint` when there is a next step, and the API's `details`, such as `requiredScopes` on 403 `INSUFFICIENT_SCOPE`)
 - `2` usage error (unknown command or flag, missing argument); the command's usage line goes to stderr
 
 Run `threa --help` for the command list and `threa <command> --help` for a command's flags. The help output is complete enough to operate a command from it alone.
 
 ## Command catalog
 
-Commands are grouped by noun, with a verb subcommand under each noun (the `gh`/`railway` pattern). Every noun requires a subcommand; `threa <noun>` alone (and `threa <noun> --help`) lists that noun's verbs. There are no aliases. `whoami`, `search`, `skill`, and `mcp` are top-level.
+Commands are grouped by noun, with a verb subcommand under each noun (the `gh`/`railway` pattern). Every noun requires a subcommand; `threa <noun>` alone (and `threa <noun> --help`) lists that noun's verbs. There are no aliases. `whoami`, `search`, `api`, `skill`, and `mcp` are top-level.
 
 ```bash
 threa whoami                                        # authenticated principal, api version, binding
@@ -122,9 +122,16 @@ threa e2e lock                                      # forget the key here
 threa streams read stream_abc                       # a sealed stream opens with that key
 threa messages send stream_abc "ship it"            # sealed here; the plaintext never leaves
 
+# any public API operation, admin ones included
+threa api --list invitations                        # find operations (no key or network); --json adds params and body schemas
+threa api getApproval --path approvalId=dec_123     # path params with --path, query with --query k=v
+threa api createInvitations --data '{"emails":["a@example.com"],"role":"admin"}' --wait-approval
+
 # mcp head
 threa mcp serve
 ```
+
+`threa api <operationId>` calls any operation in the public API from the OpenAPI spec bundled with the CLI, pins that spec's API version, and prints the JSON response. `--data` takes the JSON body inline, as `@file`, or `-` for stdin. Every write carries an `Idempotency-Key`, reused when the client retries a 429; pass `--idempotency-key` to reuse one across invocations. An operation that needs a human's approval fails for a user key with 403 `APPROVAL_REQUIRED` and `details.approvalId`, and Threa posts an Approve/Deny card to the key's owner. `--wait-approval` polls `getApproval` until they answer, then retries the identical call with the one-time token. Without it, poll `threa api getApproval --path approvalId=<id>` yourself and rerun the identical command with `--approval <token>`. Uploads and downloads go through `threa attachments`.
 
 Any stream argument (`streams read`, `messages send`, `labels add`, `labels remove`, `docs list`, `docs create`, `docs move --to`, `search --stream`, `conversations list --stream`, `messages find-by-metadata --stream`) accepts a `stream_…` id or a `#channel-slug`. An `@user-slug` is not resolvable as a stream (a DM hides its counterpart on the wire); pass the DM's `stream_…` id. A ref that matches nothing or is ambiguous fails before any API call with code `UNRESOLVED_REF`.
 
@@ -180,7 +187,7 @@ Claude Code maps every worktree of a repo to the same project entry, so a persis
 }
 ```
 
-The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `list_users`, `list_emoji`, `search`, `list_conversations`, `read_conversation`, `find_messages_by_metadata`, `send_message`, `update_message`, `delete_message`, `list_labels`, `apply_label`, `remove_label`, `list_docs`, `read_doc`, `create_doc`, `edit_doc`, `check_doc_task`, `comment_on_doc`, `move_doc`, `get_memo`, `get_attachment`, `get_attachment_download_url`, `list_delegations`, `get_delegation`, `claim_delegation`, `release_delegation`, `update_delegation`, `finish_delegation`, `request_delegation_access`. Tool results are JSON in the API envelope. Failures return `isError` with `{ code, message, hint? }`.
+The MCP tools mirror the commands: `whoami`, `list_streams`, `read_stream`, `list_users`, `list_emoji`, `search`, `list_conversations`, `read_conversation`, `find_messages_by_metadata`, `send_message`, `update_message`, `delete_message`, `list_labels`, `apply_label`, `remove_label`, `list_docs`, `read_doc`, `create_doc`, `edit_doc`, `check_doc_task`, `comment_on_doc`, `move_doc`, `get_memo`, `get_attachment`, `get_attachment_download_url`, `list_delegations`, `get_delegation`, `claim_delegation`, `release_delegation`, `update_delegation`, `finish_delegation`, `request_delegation_access`. `api_search` and `api_call` reach every other public API operation the way `threa api` does; `api_call` returns `APPROVAL_REQUIRED` with the `approvalId` instead of waiting, and takes the token as `approval_token` on the retry. Tool results are JSON in the API envelope. Failures return `isError` with `{ code, message, hint?, details? }`.
 
 ## The memory command
 
@@ -294,7 +301,7 @@ Mint an API key in the Threa app. The key prefix decides the identity you act as
 - **`threa_uk_` personal access key.** Acts as you, carrying your identity and your access, so it can never do more than you can. Messages it sends are attributed to you and flagged as sent via the API.
 - **`threa_bk_` bot key.** Acts as the bot, with the bot's own identity and access. A personal bot is one you own (your local agent); a workspace bot is a shared, admin-created identity such as a CI poster. Only a bot key can call `request-access` / `request_delegation_access`.
 
-The scopes on the key decide which areas work. A key without a scope does not get a 403 on those routes; it gets a **404 NOT_FOUND**, because Threa hides existence from keys that cannot see a resource. So a 404 can mean the resource does not exist or that the key lacks the required scope.
+The scopes on the key decide which areas work. A key without a scope gets **403 INSUFFICIENT_SCOPE**, with the scopes the operation needs in `details.requiredScopes`. Keys pinned to an API version before 2026-12-14 get **404 NOT_FOUND** instead, so for them a 404 can mean the resource does not exist or that the key lacks the required scope. `threa api` pins the bundled spec's version, so it always gets the 403.
 
 ### Scopes by area
 
@@ -319,4 +326,4 @@ The scopes on the key decide which areas work. A key without a scope does not ge
 
 ## Rate limits
 
-The API allows 60 requests per minute per key and 600 per minute per workspace, over 60-second windows. On a 429 the client retries with exponential backoff (2s, 4s, 8s; three retries) before surfacing a rate-limit error. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed server-side. Every other failure surfaces immediately. Pace bulk reads accordingly.
+The API allows 60 requests per minute per key and 600 per minute per workspace, over 60-second windows. On a 429 the client retries up to three times, waiting the server's `Retry-After` (or 2s, 4s, 8s when it sends none), and surfaces the rate-limit error at once when `Retry-After` asks for more than a minute. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed server-side. Every other failure surfaces immediately. Pace bulk reads accordingly.

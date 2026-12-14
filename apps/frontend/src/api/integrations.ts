@@ -1,4 +1,4 @@
-import { api } from "./client"
+import { v1 } from "./v1"
 import type { GitHubWorkspaceIntegration, LinearWorkspaceIntegration } from "@threahq/types"
 
 export interface GitHubIntegrationResponse {
@@ -11,31 +11,34 @@ export interface LinearIntegrationResponse {
   integration: LinearWorkspaceIntegration | null
 }
 
+export type IntegrationProvider = "github" | "linear"
+
 export const integrationKeys = {
-  provider: (workspaceId: string, provider: "github" | "linear") =>
+  provider: (workspaceId: string, provider: IntegrationProvider) =>
     ["workspace-integrations", workspaceId, provider] as const,
 }
 
 export const integrationsApi = {
   async getGithub(workspaceId: string): Promise<GitHubIntegrationResponse> {
-    return api.get<GitHubIntegrationResponse>(`/api/workspaces/${workspaceId}/integrations/github`)
-  },
-
-  async disconnectGithub(workspaceId: string, integrationId: string): Promise<void> {
-    await api.delete(`/api/workspaces/${workspaceId}/integrations/github/${integrationId}`)
-  },
-
-  async syncGithub(workspaceId: string, integrationId: string): Promise<GitHubIntegrationResponse> {
-    return api.post<GitHubIntegrationResponse>(
-      `/api/workspaces/${workspaceId}/integrations/github/${integrationId}/sync`
-    )
+    const { configured, integrations } = await v1.get<GitHubIntegrationResponse>(workspaceId, "/integrations/github")
+    return { configured, integrations }
   },
 
   async getLinear(workspaceId: string): Promise<LinearIntegrationResponse> {
-    return api.get<LinearIntegrationResponse>(`/api/workspaces/${workspaceId}/integrations/linear`)
+    const { configured, integration } = await v1.get<LinearIntegrationResponse>(workspaceId, "/integrations/linear")
+    return { configured, integration }
   },
 
-  async disconnectLinear(workspaceId: string): Promise<void> {
-    await api.delete(`/api/workspaces/${workspaceId}/integrations/linear`)
+  async getInstallUrl(workspaceId: string, provider: IntegrationProvider): Promise<string> {
+    const { installUrl } = await v1.post<{ installUrl: string }>(workspaceId, `/integrations/${provider}/install-url`)
+    return installUrl
+  },
+
+  async syncGithub(workspaceId: string, integrationId: string): Promise<GitHubWorkspaceIntegration> {
+    return v1.post<GitHubWorkspaceIntegration>(workspaceId, `/integrations/installations/${integrationId}/sync`)
+  },
+
+  async disconnect(workspaceId: string, integrationId: string): Promise<void> {
+    await v1.delete(workspaceId, `/integrations/installations/${integrationId}`)
   },
 }

@@ -202,6 +202,29 @@ describe("DecisionEvent", () => {
     expect(screen.getByText("Cancelled")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Force-push" })).not.toBeInTheDocument()
   })
+
+  it("renders an agent approval card asked by a user key and resolves it", async () => {
+    const approval = decision({
+      requesterBotId: undefined,
+      requesterUserApiKeyId: "uak_1",
+      title: 'Your agent (key "laptop") wants to disconnect the Linear integration',
+      bodyMarkdown: undefined,
+      options: [
+        { id: "deny", label: "Deny", tone: "destructive" },
+        { id: "approve", label: "Approve", tone: "primary" },
+      ],
+    })
+    const resolve = vi.spyOn(decisionsApi, "resolve").mockResolvedValue({
+      decision: { ...approval, status: "resolved", version: 4 },
+    })
+
+    renderCard({ request: approval })
+    expect(screen.getByText("Your agent")).toBeInTheDocument()
+    expect(screen.getByText(/wants to disconnect the Linear integration/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }))
+
+    expect(resolve).toHaveBeenCalledWith("ws_1", "dec_1", { optionId: "approve", version: 3 })
+  })
 })
 
 describe("DecisionEvent (sealed card)", () => {

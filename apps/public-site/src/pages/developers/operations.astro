@@ -40,8 +40,8 @@ import CodeBlock from "../../components/CodeBlock.astro"
     <tbody>
       <tr><td><code>400</code></td><td>Request failed schema validation. Check <code>details</code>.</td></tr>
       <tr><td><code>401</code></td><td>Missing, malformed, revoked, or expired key. Also if the key owner is no longer active.</td></tr>
-      <tr><td><code>403</code></td><td>Authenticated, but not allowed to touch this resource.</td></tr>
-      <tr><td><code>404</code></td><td>Resource not found, or your key lacks the scope to see it exists.</td></tr>
+      <tr><td><code>403</code></td><td>Authenticated, but not allowed to touch this resource. Code <code>INSUFFICIENT_SCOPE</code> means your key lacks a scope; <code>details.requiredScopes</code> names it (from version <code>2026-12-14</code>).</td></tr>
+      <tr><td><code>404</code></td><td>Resource not found. Before version <code>2026-12-14</code>, also a key missing the operation's scope.</td></tr>
       <tr><td><code>204</code></td><td>Success with no body (e.g. a delete).</td></tr>
       <tr><td><code>429</code></td><td>Rate limited. See below.</td></tr>
     </tbody>
@@ -128,23 +128,25 @@ import CodeBlock from "../../components/CodeBlock.astro"
     tighter still.
   </p>
   <p>
-    Whichever you hit first returns <code>429</code>. The body reports the limit and
-    window, and every response carries the standard <code>RateLimit-*</code> headers
-    so you can back off before you're cut off:
+    Whichever you hit first returns <code>429</code> with code
+    <code>RATE_LIMITED</code> and a <code>Retry-After</code> header in seconds. The
+    body reports the limit and window, and every response carries the standard
+    <code>RateLimit-*</code> headers so you can back off before you're cut off:
   </p>
   <CodeBlock
     lang="text"
     label="429 + headers"
     code={`HTTP/1.1 429 Too Many Requests
+Retry-After: 23
 RateLimit-Limit: 60
 RateLimit-Remaining: 0
 RateLimit-Reset: 23
 
-{ "error": "Rate limit exceeded", "limit": 60, "windowMs": 60000 }`}
+{ "error": "Rate limit exceeded", "code": "RATE_LIMITED", "limit": 60, "windowMs": 60000 }`}
   />
   <p>
-    Watch <code>RateLimit-Remaining</code> and pause until
-    <code>RateLimit-Reset</code> seconds have passed. To go faster, spread work
+    Watch <code>RateLimit-Remaining</code>, and after a <code>429</code> wait
+    <code>Retry-After</code> seconds before retrying. To go faster, spread work
     across keys and hosts rather than pushing one key past 60/min.
   </p>
 

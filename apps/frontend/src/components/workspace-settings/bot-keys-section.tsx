@@ -13,6 +13,8 @@ export function BotKeysSection({ workspaceId, botId, isArchived }: BotKeysSectio
   return (
     <ApiKeysPanel
       source={{
+        kind: "bot",
+        grantableAdminScopes: [],
         queryKey: ["bot-keys", workspaceId, botId],
         secretPrefix: BOT_KEY_PREFIX,
         list: () => botsApi.listKeys(workspaceId, botId),

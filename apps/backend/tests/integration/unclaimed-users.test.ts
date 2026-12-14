@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express"
 import { Pool } from "pg"
 import { setupTestDatabase, addTestMember } from "./setup"
 import { PeoplePurposes, WorkspaceRepository, UserRepository } from "../../src/features/workspaces"
+import { WorkspaceAuthzService } from "../../src/features/workspace-authz"
 import { createPublicApiAuthMiddleware } from "../../src/middleware/public-api-auth"
 import type { HttpError } from "../../src/lib/errors"
 import { userId, workspaceId } from "../../src/lib/id"
@@ -77,8 +78,8 @@ describe("unclaimed users", () => {
       } as never,
       botApiKeyService: { validateKey: async () => null } as never,
       sandboxSessionTokenService: { validate: async () => null } as never,
-      workspaceAuthzService: { resolveActivePermissions: async () => ["messages:read"] } as never,
-      pool,
+      workspaceAuthzService: new WorkspaceAuthzService({ pool }),
+      browserSession: [],
     })
     const req = {
       headers: { authorization: "Bearer threa_uk_test" },

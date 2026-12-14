@@ -8,10 +8,6 @@ const githubCallbackSchema = z.object({
   state: z.string().min(1, "state is required"),
 })
 
-const githubInstallationParamsSchema = z.object({
-  integrationId: z.string().min(1, "integrationId is required"),
-})
-
 const linearCallbackSchema = z.object({
   code: z.string().min(1, "code is required"),
   state: z.string().min(1, "state is required"),
@@ -47,39 +43,6 @@ export function createWorkspaceIntegrationHandlers({
   allowedFrontendOrigins,
 }: Dependencies) {
   return {
-    async getGithub(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const integrations = await workspaceIntegrationService.listGithubInstallations(workspaceId)
-      res.json({
-        configured: workspaceIntegrationService.isGitHubEnabled(),
-        integrations,
-      })
-    },
-
-    async connectGithub(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const connectUrl = workspaceIntegrationService.getGithubConnectUrl(workspaceId)
-      res.redirect(connectUrl)
-    },
-
-    async disconnectGithub(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { integrationId } = validateRequest(githubInstallationParamsSchema, req.params)
-      await workspaceIntegrationService.disconnectGithubInstallation(workspaceId, integrationId)
-      res.status(204).send()
-    },
-
-    async syncGithub(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const { integrationId } = validateRequest(githubInstallationParamsSchema, req.params)
-      await workspaceIntegrationService.syncGithubRepositories(workspaceId, integrationId)
-      const integrations = await workspaceIntegrationService.listGithubInstallations(workspaceId)
-      res.json({
-        configured: workspaceIntegrationService.isGitHubEnabled(),
-        integrations,
-      })
-    },
-
     async githubCallback(req: Request, res: Response) {
       const query = validateRequest(githubCallbackSchema, req.query)
 
@@ -88,31 +51,9 @@ export function createWorkspaceIntegrationHandlers({
         state: query.state,
         installationId: query.installation_id,
         workosUserId,
-        viewerPermissions: req.authUser?.permissions ?? null,
       })
 
       res.redirect(buildProviderCallbackRedirectUrl(req, workspaceId, allowedFrontendOrigins))
-    },
-
-    async getLinear(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const integration = await workspaceIntegrationService.getLinearIntegration(workspaceId)
-      res.json({
-        configured: workspaceIntegrationService.isLinearEnabled(),
-        integration,
-      })
-    },
-
-    async connectLinear(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      const connectUrl = workspaceIntegrationService.getLinearConnectUrl(workspaceId)
-      res.redirect(connectUrl)
-    },
-
-    async disconnectLinear(req: Request, res: Response) {
-      const workspaceId = req.workspaceId!
-      await workspaceIntegrationService.disconnectLinearIntegration(workspaceId)
-      res.status(204).send()
     },
 
     async linearCallback(req: Request, res: Response) {

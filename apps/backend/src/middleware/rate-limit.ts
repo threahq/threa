@@ -4,6 +4,7 @@ import { createRateLimit, getClientIp, type RateLimitRejection } from "@threahq/
 import { BOT_KEY_PREFIX } from "@threahq/types"
 import { isInboundWebhookUrl, isSlackWebhookUrl } from "../features/incoming-webhooks"
 import { isRoutablePushReceiptPath } from "../features/push"
+import { isWebClientSessionRequest } from "./public-api-auth"
 
 export interface RateLimiterSet {
   globalBaseline: RequestHandler
@@ -22,17 +23,28 @@ export interface RateLimiterSet {
   publicApiWorkspace: RequestHandler
   publicApiKey: RequestHandler
   publicApiBotKey: RequestHandler
+  publicApiSession: RequestHandler
   incomingWebhookIp: RequestHandler
   incomingWebhookHook: RequestHandler
 }
 
 function respondToWebhookLimit(req: Request, res: Response, rejection: RateLimitRejection): void {
-  res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
   if (isSlackWebhookUrl(req.originalUrl)) {
+    res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
     res.status(429).type("text/plain").send("rate_limited")
     return
   }
-  res.status(429).json({ error: "Rate limit exceeded", limit: rejection.limit, windowMs: rejection.windowMs })
+  respondToPublicApiLimit(req, res, rejection)
+}
+
+function respondToPublicApiLimit(_req: Request, res: Response, rejection: RateLimitRejection): void {
+  res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
+  res.status(429).json({
+    error: "Rate limit exceeded",
+    code: "RATE_LIMITED",
+    limit: rejection.limit,
+    windowMs: rejection.windowMs,
+  })
 }
 
 export interface RateLimiterConfig {
@@ -160,6 +172,8 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       windowMs: 60_000,
       max: 600,
       key: (req) => req.params.workspaceId || getClientIp(req, "unknown"),
+      skip: isWebClientSessionRequest,
+      respond: respondToPublicApiLimit,
     }),
 
     publicApiKey: createRateLimit({
@@ -167,7 +181,17 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       windowMs: 60_000,
       max: 60,
       key: publicApiKeyScopeKey,
-      skip: isBotKey,
+      skip: (req) => isBotKey(req) || isWebClientSessionRequest(req),
+      respond: respondToPublicApiLimit,
+    }),
+
+    publicApiSession: createRateLimit({
+      name: "public-api-session",
+      windowMs: 60_000,
+      max: 60,
+      key: (req) => `session:${req.user!.id}`,
+      skip: (req) => !req.sessionPermissions,
+      respond: respondToPublicApiLimit,
     }),
 
     publicApiBotKey: createRateLimit({
@@ -176,6 +200,7 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       max: 300,
       key: publicApiKeyScopeKey,
       skip: (req) => !isBotKey(req),
+      respond: respondToPublicApiLimit,
     }),
 
     incomingWebhookIp: createRateLimit({

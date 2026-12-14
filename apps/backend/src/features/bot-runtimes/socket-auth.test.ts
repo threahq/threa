@@ -20,6 +20,8 @@ function makeKey(overrides: Partial<ValidatedBotApiKey> = {}): ValidatedBotApiKe
     id: "key_1",
     workspaceId: "ws_1",
     botId: "bot_alice",
+    botOwnerUserId: null,
+    createdByKeyId: null,
     name: "default",
     scopes: new Set([WORKSPACE_PERMISSION_SCOPES.BOT_RUNTIME_WRITE]),
     apiVersion: CURRENT_API_VERSION,

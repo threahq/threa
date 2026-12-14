@@ -54,7 +54,12 @@ import {
   registerCallGateway,
   type RealtimeMediaApi,
 } from "./features/calls"
-import { BotApiKeyService, createBotRuntimeWriteOps } from "./features/public-api"
+import {
+  BotApiKeyService,
+  IdempotencyService,
+  createBotRuntimeWriteOps,
+  createIdempotencySweepWorker,
+} from "./features/public-api"
 import { IncomingWebhookService } from "./features/incoming-webhooks"
 import {
   EnclaveRuntimesService,
@@ -846,8 +851,10 @@ export async function startServer(): Promise<ServerInstance> {
   const labelAssignmentService = new LabelAssignmentService({ pool, labelService, botChannelService })
   const labelMessageService = new LabelMessageService({ pool, botChannelService })
   const decisionService = new DecisionService({ pool, botChannelService })
+  const idempotencyService = new IdempotencyService({ pool })
 
-  const userApiKeyService = new UserApiKeyServiceImpl(pool)
+  const workspaceAuthzService = new WorkspaceAuthzService({ pool })
+  const userApiKeyService = new UserApiKeyServiceImpl(pool, workspaceAuthzService)
   const sandboxSessionTokenService = new SandboxSessionTokenService({ pool })
 
   const voiceTranscriptionService = new VoiceTranscriptionService({
@@ -882,8 +889,8 @@ export async function startServer(): Promise<ServerInstance> {
   })
   const callSweeper = createCallSweeper(callService, { intervalMs: config.calls.sweepIntervalMs })
 
-  const botApiKeyService = new BotApiKeyService(pool)
-  const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService })
+  const botApiKeyService = new BotApiKeyService(pool, userApiKeyService)
+  const incomingWebhookService = new IncomingWebhookService({ pool, streamService, eventService, userApiKeyService })
 
   const enclaveRuntimesService = new EnclaveRuntimesService(pool)
 
@@ -892,8 +899,6 @@ export async function startServer(): Promise<ServerInstance> {
   const enclaveClaimNudge = config.enclaveInternalApiKey ? new EnclaveClaimNudge({ listenPool: pools.listen }) : null
 
   const botRuntimeService = new BotRuntimeService({ pool, streamService, labelAssignmentService })
-
-  const workspaceAuthzService = new WorkspaceAuthzService({ pool })
 
   const workspaceIntegrationService = new WorkspaceIntegrationService({
     pool,
@@ -990,6 +995,7 @@ export async function startServer(): Promise<ServerInstance> {
     docService,
     docAgentService,
     decisionService,
+    idempotencyService,
     subagentService,
     draftsService,
     onboardingService,
@@ -1465,6 +1471,12 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
+  jobQueue.registerHandler(
+    JobQueues.PUBLIC_API_IDEMPOTENCY_SWEEP,
+    createIdempotencySweepWorker({ idempotencyService }),
+    { tier: QueueTiers.LIGHT, fairness: QueueFairness.NONE }
+  )
+
   if (bridgeClient && streamConnectionPullService && streamConnectionProfileService) {
     jobQueue.registerHandler(
       JobQueues.STREAM_CONNECTION_SWEEP,
@@ -1774,6 +1786,12 @@ export async function startServer(): Promise<ServerInstance> {
     }
     await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
     await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+    await jobQueue.schedule(
+      JobQueues.PUBLIC_API_IDEMPOTENCY_SWEEP,
+      3600,
+      { workspaceId: SYSTEM_JOB_WORKSPACE_ID },
+      null
+    )
     if (bridgeClient) {
       await jobQueue.schedule(
         JobQueues.STREAM_CONNECTION_SWEEP,

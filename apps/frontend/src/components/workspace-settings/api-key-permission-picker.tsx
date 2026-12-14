@@ -1,15 +1,21 @@
 import { useId, useState } from "react"
 import { ChevronRight } from "lucide-react"
-import { WORKSPACE_PERMISSIONS, isApiKeyEligibleScope, type WorkspacePermissionSlug } from "@threahq/types"
+import {
+  API_KEY_ADMIN_SCOPES,
+  WORKSPACE_PERMISSIONS,
+  type ApiKeyKind,
+  type WorkspacePermissionSlug,
+} from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { SegmentedControl, SettingBadge, type ChoiceOption } from "@/components/settings/setting-primitives"
 import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import {
-  API_KEY_SCOPE_GROUPS,
+  API_KEY_SCOPE_GROUPS_BY_KIND,
   API_KEY_SCOPE_PRESETS,
   areaLevel,
   grantedAreas,
   groupLevel,
+  isAreaScope,
   matchingPreset,
   withAreaLevel,
   withGroupLevel,
@@ -28,6 +34,12 @@ const LEVEL_OPTIONS: readonly ChoiceOption<ScopeLevel>[] = [
   { value: "write", label: "Write" },
 ]
 const READ_ONLY_OPTIONS = LEVEL_OPTIONS.slice(0, 2)
+const WRITE_ONLY_OPTIONS = [LEVEL_OPTIONS[0]!, LEVEL_OPTIONS[2]!]
+
+function areaOptions(area: ScopeArea): readonly ChoiceOption<ScopeLevel>[] {
+  if (area.read.length === 0) return WRITE_ONLY_OPTIONS
+  return area.write.length ? LEVEL_OPTIONS : READ_ONLY_OPTIONS
+}
 const LEVEL_LABELS: Record<Exclude<AreaLevel, "none">, string> = { read: "Read", write: "Write", partial: "Some" }
 
 const LEVEL_COLUMNS = "grid w-48 shrink-0 grid-cols-3 sm:w-60"
@@ -40,14 +52,62 @@ interface PickerProps {
   disabled?: boolean
 }
 
-export function ApiKeyPermissionPicker({ scopes, onChange, disabled = false }: PickerProps) {
+export function ApiKeyPermissionPicker({
+  kind,
+  grantableAdminScopes,
+  scopes,
+  onChange,
+  disabled = false,
+}: PickerProps & { kind: ApiKeyKind; grantableAdminScopes: readonly WorkspacePermissionSlug[] }) {
+  const adminScopes =
+    kind === "user"
+      ? API_KEY_ADMIN_SCOPES.filter((slug) => grantableAdminScopes.includes(slug) || scopes.has(slug))
+      : []
   return (
     <div className="space-y-5">
       <PresetChips scopes={scopes} onChange={onChange} disabled={disabled} />
-      {API_KEY_SCOPE_GROUPS.map((group) => (
+      {API_KEY_SCOPE_GROUPS_BY_KIND[kind].map((group) => (
         <GroupSection key={group.id} group={group} scopes={scopes} onChange={onChange} disabled={disabled} />
       ))}
+      {adminScopes.length > 0 && (
+        <AdminSection adminScopes={adminScopes} scopes={scopes} onChange={onChange} disabled={disabled} />
+      )}
     </div>
+  )
+}
+
+function AdminSection({
+  adminScopes,
+  scopes,
+  onChange,
+  disabled,
+}: PickerProps & { adminScopes: readonly WorkspacePermissionSlug[] }) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="flex min-h-9 items-center border-b border-border/50 pb-1">
+        <h3 id={headingId} className="flex-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Admin
+        </h3>
+      </div>
+      <SettingCheckboxList
+        aria-labelledby={headingId}
+        bleed="inset"
+        disabled={disabled}
+        selected={scopes}
+        items={adminScopes.map((slug) => ({
+          value: slug,
+          label: PERMISSIONS.get(slug)?.name ?? slug,
+          description: PERMISSIONS.get(slug)?.description,
+        }))}
+        onCheckedChange={(slug, checked) => {
+          const next = new Set(scopes)
+          if (checked) next.add(slug)
+          else next.delete(slug)
+          onChange(next)
+        }}
+      />
+    </section>
   )
 }
 
@@ -60,7 +120,7 @@ function PresetChips({ scopes, onChange, disabled }: PickerProps) {
       value={preset?.id ?? ""}
       onValueChange={(id) => {
         const next = API_KEY_SCOPE_PRESETS.find((p) => p.id === id)
-        if (next) onChange(new Set([...[...scopes].filter((slug) => !isApiKeyEligibleScope(slug)), ...next.scopes]))
+        if (next) onChange(new Set([...[...scopes].filter((slug) => !isAreaScope(slug)), ...next.scopes]))
       }}
       disabled={disabled}
       orientation="horizontal"
@@ -156,11 +216,11 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
         </button>
         <SegmentedControl
           aria-labelledby={labelId}
-          options={area.write.length ? LEVEL_OPTIONS : READ_ONLY_OPTIONS}
+          options={areaOptions(area)}
           value={level === "partial" ? "" : level}
           onValueChange={(next) => onChange(withAreaLevel(scopes, area, next as ScopeLevel))}
           disabled={disabled}
-          className={LEVEL_COLUMNS}
+          className={cn(LEVEL_COLUMNS, area.read.length === 0 && "[&>:last-child]:col-start-3")}
         />
       </div>
       {open && (
@@ -197,7 +257,7 @@ export function ApiKeyScopeSummary({
 }) {
   const held = new Set(scopes)
   const preset = matchingPreset(held)
-  const others = scopes.filter((scope) => !isApiKeyEligibleScope(scope))
+  const others = scopes.filter((scope) => !isAreaScope(scope))
   return (
     <div className="flex flex-wrap gap-1.5">
       {preset ? (

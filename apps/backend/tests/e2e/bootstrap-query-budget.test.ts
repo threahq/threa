@@ -18,7 +18,7 @@ const testEmail = (name: string) => `${name}-query-budget-${testRunId}@test.com`
 
 setDefaultTimeout(120_000)
 
-const WORKSPACE_BOOTSTRAP_QUERY_CEILING = 37
+const WORKSPACE_BOOTSTRAP_QUERY_CEILING = 38
 const STREAM_BOOTSTRAP_QUERY_CEILING = 28
 
 async function warmQueryCount(client: TestClient, path: string): Promise<number> {

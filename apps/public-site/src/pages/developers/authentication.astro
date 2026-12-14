@@ -107,7 +107,7 @@ const scopes = [
   </p>
 
   <h2 id="scopes">Scopes</h2>
-  <p>These are the scopes a key can carry. Workspace-admin powers (managing members, creating shared bots, owning the workspace) are deliberately not grantable to API keys.</p>
+  <p>These are the scopes any key can carry. A personal access key can also carry the admin scopes <code>members:write</code>, <code>bots:manage</code>, <code>bots:create:shared</code>, and <code>workspace:admin</code>, which grant nothing unless you hold that power yourself; bot keys never can, and no key can own the workspace. A key with an admin scope must expire within 90 days.</p>
   <div class="docs-table-wrap">
   <table class="docs-table">
     <thead><tr><th>Scope</th><th>Grants</th></tr></thead>
@@ -128,9 +128,13 @@ const scopes = [
 
   <h2 id="what-a-missing-scope-looks-like">What a missing scope looks like</h2>
   <p>
-    A valid key missing the required scope returns <code>404</code>, the same
-    response as a resource that isn't there, so the API never confirms something
-    exists to a caller that can't access it. A missing or invalid key returns
+    From API version <code>2026-12-14</code>, a valid key missing the required
+    scope returns <code>403</code> with code <code>INSUFFICIENT_SCOPE</code>. The
+    scopes the operation needs are in <code>details.requiredScopes</code> and in a
+    <code>WWW-Authenticate: Bearer error="insufficient_scope", scope="..."</code>
+    header, so a client can ask the key's owner for exactly those scopes. Versions
+    before <code>2026-12-14</code> return <code>404</code>, the same response as a
+    resource that isn't there. A missing or invalid key returns
     <code>401</code>. See <a class="link" href="/developers/operations">Operations</a>
     for the full error shape.
   </p>

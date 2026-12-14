@@ -13,6 +13,7 @@ export const WORKSPACE_PERMISSION_SCOPES = {
   LABELS_WRITE: "labels:write",
   DOCS_READ: "docs:read",
   DOCS_WRITE: "docs:write",
+  AUDIT_READ: "audit:read",
   BOTS_CREATE_PERSONAL: "bots:create:personal",
   BOTS_CREATE_SHARED: "bots:create:shared",
   BOTS_MANAGE: "bots:manage",
@@ -92,6 +93,12 @@ export const WORKSPACE_PERMISSIONS: readonly WorkspacePermission[] = Object.free
     slug: WORKSPACE_PERMISSION_SCOPES.LABELS_READ,
     name: "Read labels",
     description: "Grants access to list workspace labels and their assignments on accessible resources.",
+  },
+  {
+    slug: WORKSPACE_PERMISSION_SCOPES.AUDIT_READ,
+    name: "Read audit log",
+    description:
+      "Grants access to the workspace access log: your own activity and your keys' and agents' activity, or every row for workspace admins.",
   },
   {
     slug: WORKSPACE_PERMISSION_SCOPES.LABELS_WRITE,
@@ -210,6 +217,7 @@ const READ_AND_SELF_SERVE: readonly WorkspacePermissionSlug[] = Object.freeze([
   WORKSPACE_PERMISSION_SCOPES.LABELS_WRITE,
   WORKSPACE_PERMISSION_SCOPES.DOCS_READ,
   WORKSPACE_PERMISSION_SCOPES.DOCS_WRITE,
+  WORKSPACE_PERMISSION_SCOPES.AUDIT_READ,
   WORKSPACE_PERMISSION_SCOPES.BOTS_CREATE_PERSONAL,
   WORKSPACE_PERMISSION_SCOPES.DELEGATIONS_READ,
   WORKSPACE_PERMISSION_SCOPES.DELEGATIONS_WRITE,
@@ -304,17 +312,4 @@ export function rolesGrant(roleSlugs: readonly string[], permission: WorkspacePe
     if (def?.permissions.includes(permission)) return true
   }
   return false
-}
-
-const PERMISSION_SLUG_SET = new Set<string>(Object.values(WORKSPACE_PERMISSION_SCOPES))
-
-export function parseJwtPermissions(raw: readonly string[]): WorkspacePermissionSlug[] {
-  return raw.filter((slug): slug is WorkspacePermissionSlug => PERMISSION_SLUG_SET.has(slug))
-}
-
-export function sessionPermissions(
-  claim: readonly string[] | null,
-  role: WorkspaceRoleSlug
-): WorkspacePermissionSlug[] {
-  return claim === null ? permissionsForRole(role) : parseJwtPermissions(claim)
 }

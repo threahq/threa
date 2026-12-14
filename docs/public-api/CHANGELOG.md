@@ -2,6 +2,10 @@
 
 Generated from the version-change modules. Do not edit by hand.
 
+## 2026-12-14
+
+A key missing a scope an operation needs gets `403` with code `INSUFFICIENT_SCOPE`, `details.requiredScopes` listing the scopes the operation needs, and a `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` header, so a caller can tell a wrong id from a key that cannot do this and ask for the right scope. Pins before this version keep getting `404 NOT_FOUND` for a missing scope.
+
 ## 2026-12-06
 
 Memos gain the `action_item` knowledge type: work a named person still owes. A memo's `knowledgeType` can now be `action_item`, and memos carry `ownerUserId`, the user who owes the work, and `dueAt`, both null unless an action item names them. `searchMemos` accepts `action_item` as a `knowledgeType` filter and an `ownerUserId` filter. Pins before this version see `context` instead of `action_item`, get neither field, and have an `ownerUserId` filter ignored like any field the request does not know.

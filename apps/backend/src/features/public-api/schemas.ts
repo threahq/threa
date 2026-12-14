@@ -17,6 +17,8 @@ import {
   BOT_RUNTIME_KINDS,
   BOT_RUNTIME_STATUSES,
   BOT_TRAITS,
+  BOT_TYPES,
+  BotTypes,
   CONVERSATION_STATUSES,
   STREAM_TYPES,
   MEMORY_MODES,
@@ -26,6 +28,11 @@ import {
   LABELABLE_RESOURCE_TYPES,
   STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH,
   EMOJI_TYPES,
+  WORKSPACE_INTEGRATION_PROVIDERS,
+  WORKSPACE_ASSIGNABLE_ROLES,
+  WORKSPACE_INVITABLE_ROLES,
+  WORKSPACE_ROLE_SLUGS,
+  SLUG_PATTERN,
 } from "@threahq/types"
 import { messageMetadataSchema, messageMetadataFilterSchema, sealedBodySchema } from "../messaging"
 import {
@@ -104,6 +111,122 @@ export const docIdParamSchema = z.object({
 
 export const labelIdParamSchema = z.object({
   labelId: z.string().min(1).max(64),
+})
+
+export const integrationProviderParamSchema = z.object({
+  provider: z.enum(WORKSPACE_INTEGRATION_PROVIDERS),
+})
+
+export const integrationIdParamSchema = z.object({
+  integrationId: z.string().min(1).max(64),
+})
+
+export const invitationIdParamSchema = z.object({
+  invitationId: z.string().min(1).max(64),
+})
+
+export const userIdParamSchema = z.object({
+  userId: z.string().min(1).max(64),
+})
+
+export const createInvitationsSchema = z.object({
+  emails: z
+    .array(z.string().email("Invalid email address"))
+    .min(1, "At least one email is required")
+    .max(20, "Maximum 20 emails per request"),
+  role: z.enum(WORKSPACE_INVITABLE_ROLES).optional().default(WORKSPACE_ROLE_SLUGS.MEMBER),
+})
+
+const invitationMaxUsesSchema = z.number().int().positive().max(2_147_483_647).nullable().optional()
+
+const isFutureOrUnset = (value: string | null | undefined) =>
+  value === undefined || value === null || new Date(value).getTime() > Date.now()
+
+export const createInvitationLinkSchema = z
+  .object({
+    role: z.literal(WORKSPACE_ROLE_SLUGS.MEMBER),
+    note: z.string().trim().max(200).optional(),
+    maxUses: invitationMaxUsesSchema,
+    expiresAt: z.string().datetime().nullable().optional(),
+  })
+  .strict()
+  .refine((value) => isFutureOrUnset(value.expiresAt), { message: "expiresAt must be in the future" })
+
+export const updateInvitationLinkSchema = z
+  .object({
+    maxUses: invitationMaxUsesSchema,
+    expiresAt: z.string().datetime().nullable().optional(),
+  })
+  .strict()
+  .refine((value) => value.maxUses !== undefined || value.expiresAt !== undefined, {
+    message: "Set maxUses, expiresAt or both",
+  })
+  .refine((value) => isFutureOrUnset(value.expiresAt), { message: "expiresAt must be in the future" })
+
+export const changeMemberRoleSchema = z.object({
+  role: z.enum(WORKSPACE_ASSIGNABLE_ROLES),
+})
+
+export const keyIdParamSchema = z.object({
+  keyId: z.string().min(1).max(64),
+})
+
+export const botIdParamSchema = z.object({
+  botId: z.string().min(1).max(64),
+})
+
+export const botKeyParamsSchema = botIdParamSchema.extend({
+  keyId: z.string().min(1).max(64),
+})
+
+export const botStreamParamsSchema = botIdParamSchema.extend({
+  streamId: z.string().min(1).max(64),
+})
+
+export const botWebhookParamsSchema = botIdParamSchema.extend({
+  hookId: z.string().min(1).max(64),
+})
+
+export const createBotSchema = z
+  .object({
+    type: z.enum(BOT_TYPES).optional().default(BotTypes.SHARED),
+    name: z.string().min(1).max(100),
+    slug: z.string().min(1).max(50),
+    description: z.string().max(500).nullable().optional(),
+    avatarEmoji: z.string().nullable().optional(),
+    traits: z.array(z.enum(BOT_TRAITS)).optional(),
+    readsAsOwner: z.boolean().optional(),
+  })
+  .refine((data) => !data.readsAsOwner || data.type === BotTypes.PERSONAL, {
+    message: "readsAsOwner requires a personal bot",
+    path: ["readsAsOwner"],
+  })
+
+export const updateBotSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  slug: z.string().min(1).max(50).optional(),
+  description: z.string().max(500).nullable().optional(),
+  avatarEmoji: z.string().nullable().optional(),
+  traits: z.array(z.enum(BOT_TRAITS)).optional(),
+  readsAsOwner: z.boolean().optional(),
+})
+
+export const createBotWebhookSchema = z.object({
+  name: z.string().trim().min(1, "name is required").max(100),
+  streamId: z.string().min(1, "streamId is required"),
+})
+
+export const updateBotWebhookSchema = z
+  .object({
+    name: z.string().trim().min(1, "name is required").max(100).optional(),
+    streamId: z.string().min(1).optional(),
+  })
+  .refine((data) => data.name !== undefined || data.streamId !== undefined, {
+    message: "name or streamId is required",
+  })
+
+export const approvalIdParamSchema = z.object({
+  approvalId: z.string().min(1).max(64),
 })
 
 export const assignLabelByNameSchema = z.object({
@@ -434,6 +557,26 @@ export const updateStreamSchema = z.object({
   description: z.string().max(STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH),
 })
 
+export const createStreamSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("channel"),
+    slug: z.string().regex(SLUG_PATTERN, {
+      message: "Slug must start with a letter and contain only lowercase letters, numbers, hyphens, or underscores",
+    }),
+    visibility: visibilitySchema.optional(),
+    description: z.string().max(STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH).optional(),
+    memberIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+  }),
+  z.object({
+    type: z.literal("dm"),
+    userId: z.string().min(1).max(64),
+  }),
+])
+
+export const addStreamMemberSchema = z.object({
+  userId: z.string().min(1).max(64),
+})
+
 export const findMessagesByMetadataSchema = z.object({
   metadata: messageMetadataFilterSchema,
   streamId: z.string().min(1).optional(),
@@ -556,6 +699,16 @@ export const listDocsQuerySchema = z.object({
   streamId: docHostStreamId.optional(),
   query: z.string().trim().min(1).max(200).optional(),
   includeArchived: z.enum(["true", "false"]).optional(),
+  after: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+})
+
+export const listAuditEventsSchema = z.object({
+  actorId: z.string().min(1).optional(),
+  onBehalfOfUserId: z.string().min(1).optional(),
+  operation: z.string().min(1).optional(),
+  from: z.string().datetime({ offset: true }).optional(),
+  to: z.string().datetime({ offset: true }).optional(),
   after: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 })

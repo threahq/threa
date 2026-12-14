@@ -19,6 +19,7 @@ import {
   joinWorkspace,
   loginAs,
   TestClient,
+  webApi,
 } from "../client"
 import { createTestServerPool } from "./setup"
 import { STARTER_CAPABILITIES } from "./session-starter-support"
@@ -516,7 +517,7 @@ describe("a scratchpad agent's read model", () => {
     const stranger = await person("stranger")
     await joinWorkspace(stranger, workspaceId)
     const archived = await agentBot(owner, workspaceId)
-    await owner.post(`/api/workspaces/${workspaceId}/bots/${archived}/archive`)
+    await webApi(owner, "POST", workspaceId, `/bots/${archived}/archive`)
     const shared = await createBot(owner, workspaceId, {
       type: "shared",
       name: `Shared ${runId}`,

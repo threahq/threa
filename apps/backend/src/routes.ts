@@ -22,7 +22,7 @@ import {
   createWorkspaceHandlers,
   createWorkspaceTierSyncHandlers,
 } from "./features/workspaces"
-import { createWorkspaceMemberManagementHandlers } from "./features/workspace-members"
+import { WorkspaceMemberService } from "./features/workspace-members"
 import type { ControlPlaneClient } from "./lib/control-plane-client"
 import {
   createStreamHandlers,
@@ -96,14 +96,19 @@ import {
   createDelegationPublicApiHandlers,
   createDelegationCompletionService,
   createDocPublicApiHandlers,
+  createIntegrationPublicApiHandlers,
+  createMemberPublicApiHandlers,
+  createUserApiKeyPublicApiHandlers,
+  createApprovalGate,
   createDecisionPublicApi,
+  type IdempotencyService,
   PUBLIC_API_ROUTES,
   type OperationId,
   toExpressPath,
   assertHandlerParity,
 } from "./features/public-api"
 import { BotRuntimeService, type BotRuntimeWriteOps } from "./features/bot-runtimes"
-import { createUserApiKeyHandlers, type UserApiKeyService } from "./features/user-api-keys"
+import type { UserApiKeyService } from "./features/user-api-keys"
 import type { SandboxSessionTokenService } from "./features/sandboxes"
 import { createVoiceTranscriptionHandlers, type VoiceTranscriptionService } from "./features/voice-transcription"
 import { createCallHandlers, type CallService } from "./features/calls"
@@ -130,6 +135,7 @@ import {
   requireSandboxOperation,
 } from "./middleware/public-api-auth"
 import { createApiVersionGate } from "./middleware/api-version"
+import { createIdempotencyMiddleware } from "./middleware/idempotency"
 import { WORKSPACE_PERMISSION_SCOPES, isPushRequestPath } from "@threahq/types"
 import type { WorkspaceService } from "./features/workspaces"
 import type { StreamService } from "./features/streams"
@@ -219,6 +225,7 @@ interface Dependencies {
   docService: DocService
   docAgentService: DocAgentService
   decisionService: DecisionService
+  idempotencyService: IdempotencyService
   subagentService: SubagentService
   draftsService: DraftsService
   onboardingService: OnboardingService
@@ -309,6 +316,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     docService,
     docAgentService,
     decisionService,
+    idempotencyService,
     subagentService,
     draftsService,
     onboardingService,
@@ -1555,67 +1563,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     command.listForStream
   )
 
-  const requireMembersWrite = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
-
-  const memberManagement = createWorkspaceMemberManagementHandlers({ pool, controlPlaneClient })
-  app.post(
-    "/api/workspaces/:workspaceId/users/:userId/role",
-    ...authed,
-    audit("members.change_role", "write"),
-    requireMembersWrite,
-    memberManagement.changeRole
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/users/:userId",
-    ...authed,
-    audit("members.remove", "write"),
-    requireMembersWrite,
-    memberManagement.removeMember
-  )
-
-  app.get(
-    "/api/workspaces/:workspaceId/invitations",
-    ...authed,
-    audit("invitations.list", "read"),
-    requireMembersWrite,
-    invitation.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations",
-    ...authed,
-    audit("invitations.send", "write"),
-    requireMembersWrite,
-    invitation.send
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/links",
-    ...authed,
-    audit("invitations.create_link", "write"),
-    requireMembersWrite,
-    invitation.createLink
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/invitations/:invitationId",
-    ...authed,
-    audit("invitations.update", "write"),
-    requireMembersWrite,
-    invitation.updateLink
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/:invitationId/revoke",
-    ...authed,
-    audit("invitations.revoke", "write"),
-    requireMembersWrite,
-    invitation.revoke
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/invitations/:invitationId/resend",
-    ...authed,
-    audit("invitations.resend", "write"),
-    requireMembersWrite,
-    invitation.resend
-  )
-
   app.get(
     "/api/workspaces/:workspaceId/slug-available",
     ...authed,
@@ -2046,57 +1993,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   )
 
   app.get(
-    "/api/workspaces/:workspaceId/integrations/github",
-    ...authed,
-    audit("integrations.get_github", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.getGithub
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/github/connect",
-    ...authed,
-    audit("integrations.connect_github", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.connectGithub
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/integrations/github/:integrationId",
-    ...authed,
-    audit("integrations.disconnect_github", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.disconnectGithub
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/integrations/github/:integrationId/sync",
-    ...authed,
-    audit("integrations.sync_github", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.syncGithub
-  )
-
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/linear",
-    ...authed,
-    audit("integrations.get_linear", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.getLinear
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/integrations/linear/connect",
-    ...authed,
-    audit("integrations.connect_linear", "read"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.connectLinear
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/integrations/linear",
-    ...authed,
-    audit("integrations.disconnect_linear", "write"),
-    requireWorkspaceAdmin,
-    workspaceIntegration.disconnectLinear
-  )
-
-  app.get(
     "/api/integrations/github/callback",
     systemScope,
     auth,
@@ -2109,32 +2005,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     auth,
     audit("integrations.linear_callback", "read"),
     workspaceIntegration.linearCallback
-  )
-
-  const userApiKeys = createUserApiKeyHandlers({ userApiKeyService })
-  app.get(
-    "/api/workspaces/:workspaceId/user-api-keys",
-    ...authed,
-    audit("user_api_keys.list", "read"),
-    userApiKeys.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/user-api-keys",
-    ...authed,
-    audit("user_api_keys.create", "write"),
-    userApiKeys.create
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/user-api-keys/:keyId",
-    ...authed,
-    audit("user_api_keys.update", "write"),
-    userApiKeys.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/user-api-keys/:keyId/revoke",
-    ...authed,
-    audit("user_api_keys.revoke", "write"),
-    userApiKeys.revoke
   )
 
   const voice = createVoiceTranscriptionHandlers({ voiceTranscriptionService })
@@ -2265,65 +2135,23 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     calls.closeTracks
   )
 
-  const botHandlers = createBotHandlers({ botApiKeyService, avatarService, streamService, botRuntimeService, pool })
+  const approvalGate = createApprovalGate({ decisionService })
+  const botHandlers = createBotHandlers({
+    botApiKeyService,
+    avatarService,
+    streamService,
+    botRuntimeService,
+    approvalGate,
+    pool,
+  })
   const requireBotManagement = createRequireBotManagement(pool)
   app.get("/api/workspaces/:workspaceId/bots", ...authed, audit("bots.list", "read"), botHandlers.list)
-  app.post("/api/workspaces/:workspaceId/bots", ...authed, audit("bots.create", "write"), botHandlers.create)
   app.get("/api/workspaces/:workspaceId/bots/:botId", ...authed, audit("bots.get", "read"), botHandlers.get)
   app.get(
     "/api/workspaces/:workspaceId/bots/:botId/profile",
     ...authed,
     audit("bots.profile", "read"),
     botHandlers.profile
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId",
-    ...authed,
-    audit("bots.update", "write"),
-    requireBotManagement(),
-    botHandlers.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/archive",
-    ...authed,
-    audit("bots.archive", "write"),
-    requireBotManagement(),
-    botHandlers.archive
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/restore",
-    ...authed,
-    audit("bots.restore", "write"),
-    requireBotManagement(),
-    botHandlers.restore
-  )
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/keys",
-    ...authed,
-    audit("bots.list_keys", "read"),
-    requireBotManagement(),
-    botHandlers.listKeys
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/keys",
-    ...authed,
-    audit("bots.create_key", "write"),
-    requireBotManagement(),
-    botHandlers.createKey
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId/keys/:keyId",
-    ...authed,
-    audit("bots.update_key", "write"),
-    requireBotManagement(),
-    botHandlers.updateKey
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/keys/:keyId/revoke",
-    ...authed,
-    audit("bots.revoke_key", "write"),
-    requireBotManagement(),
-    botHandlers.revokeKey
   )
   app.post(
     "/api/workspaces/:workspaceId/bots/:botId/avatar",
@@ -2345,56 +2173,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     audit.none("unauthenticated avatar serve; S3 keys carry unguessable ULIDs"),
     botHandlers.serveAvatarFile
   )
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/streams",
-    ...authed,
-    audit("bots.list_stream_grants", "read"),
-    requireBotManagement(),
-    botHandlers.listStreamGrants
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant",
-    ...authed,
-    audit("bots.grant_stream_access", "write"),
-    requireBotManagement(),
-    botHandlers.grantStreamAccess
-  )
-  app.delete(
-    "/api/workspaces/:workspaceId/bots/:botId/streams/:streamId/grant",
-    ...authed,
-    audit("bots.revoke_stream_access", "write"),
-    requireBotManagement(),
-    botHandlers.revokeStreamAccess
-  )
   const incomingWebhookHandlers = createIncomingWebhookHandlers({ incomingWebhookService })
-  app.get(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks",
-    ...authed,
-    audit("bots.list_webhooks", "read"),
-    requireBotManagement(),
-    incomingWebhookHandlers.list
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks",
-    ...authed,
-    audit("bots.create_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.create
-  )
-  app.patch(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId",
-    ...authed,
-    audit("bots.update_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.update
-  )
-  app.post(
-    "/api/workspaces/:workspaceId/bots/:botId/webhooks/:hookId/revoke",
-    ...authed,
-    audit("bots.revoke_webhook", "write"),
-    requireBotManagement(),
-    incomingWebhookHandlers.revoke
-  )
   const inboundWebhookHandlers = createInboundWebhookHandlers({ incomingWebhookService })
   const INBOUND_WEBHOOK_BODY_LIMIT = "256kb"
   app.post(
@@ -2432,7 +2211,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     botApiKeyService,
     sandboxSessionTokenService,
     workspaceAuthzService,
-    pool,
+    browserSession: [auth, workspaceUser],
   })
   const getAccessibleStreamIds = createAccessibleStreamIdsResolver({ pool, botChannelService })
   const publicApi = createPublicApiHandlers({
@@ -2449,6 +2228,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     conversationService,
     labelService,
     labelAssignmentService,
+    accessLogService,
     pool,
     io: deps.io,
   })
@@ -2459,6 +2239,15 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     eventService,
     streamService,
     getAccessibleStreamIds,
+  })
+  const integrationPublicApi = createIntegrationPublicApiHandlers({ workspaceIntegrationService, approvalGate })
+  const userApiKeyPublicApi = createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalGate })
+  const manageBot = requireBotManagement()
+  const memberPublicApi = createMemberPublicApiHandlers({
+    workspaceService,
+    invitationService,
+    workspaceMemberService: new WorkspaceMemberService({ pool, controlPlaneClient }),
+    approvalGate,
   })
   const delegationPublicApi = createDelegationPublicApiHandlers({
     pool,
@@ -2479,6 +2268,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     rateLimits.publicApiBotKey,
     audit.boundary,
     publicAuth,
+    rateLimits.publicApiSession,
   ] as const
 
   const publicHandlers: Record<OperationId, RequestHandler | RequestHandler[]> = {
@@ -2528,6 +2318,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     createDecision: decisionPublicApi.createDecision,
     cancelDecision: decisionPublicApi.cancelDecision,
     getDecision: decisionPublicApi.getDecision,
+    getApproval: decisionPublicApi.getApproval,
     listStreams: publicApi.listStreams,
     getStream: publicApi.getStream,
     listDocs: docPublicApi.listDocs,
@@ -2539,6 +2330,10 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     updateStream: publicApi.updateStream,
     archiveStream: publicApi.archiveStream,
     unarchiveStream: publicApi.unarchiveStream,
+    createStream: publicApi.createStream,
+    joinStream: publicApi.joinStream,
+    addStreamMember: publicApi.addStreamMember,
+    removeStreamMember: publicApi.removeStreamMember,
     listStreamE2eKeyWraps: publicApi.listStreamE2eKeyWraps,
     listMembers: publicApi.listMembers,
     listMessages: publicApi.listMessages,
@@ -2554,12 +2349,45 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     listUsers: publicApi.listUsers,
     listEmojis: publicApi.listEmojis,
     listMyMostUsedEmojis: publicApi.listMyMostUsedEmojis,
+    listAuditEvents: publicApi.listAuditEvents,
     listLabels: publicApi.listLabels,
     createLabel: publicApi.createLabel,
     assignLabel: publicApi.assignLabel,
     unassignLabel: publicApi.unassignLabel,
     updateLabel: publicApi.updateLabel,
     deleteLabel: publicApi.deleteLabel,
+    listInvitations: memberPublicApi.listInvitations,
+    createInvitations: memberPublicApi.createInvitations,
+    createInvitationLink: memberPublicApi.createInvitationLink,
+    updateInvitationLink: memberPublicApi.updateInvitationLink,
+    revokeInvitation: memberPublicApi.revokeInvitation,
+    resendInvitation: memberPublicApi.resendInvitation,
+    changeMemberRole: memberPublicApi.changeMemberRole,
+    removeMember: memberPublicApi.removeMember,
+    listIntegrations: integrationPublicApi.listIntegrations,
+    getIntegration: integrationPublicApi.getIntegration,
+    createIntegrationInstallUrl: integrationPublicApi.createIntegrationInstallUrl,
+    syncIntegration: integrationPublicApi.syncIntegration,
+    deleteIntegration: integrationPublicApi.deleteIntegration,
+    listUserApiKeys: userApiKeyPublicApi.listUserApiKeys,
+    createUserApiKey: userApiKeyPublicApi.createUserApiKey,
+    updateUserApiKey: userApiKeyPublicApi.updateUserApiKey,
+    revokeUserApiKey: userApiKeyPublicApi.revokeUserApiKey,
+    createBot: botHandlers.create,
+    updateBot: [manageBot, botHandlers.update],
+    archiveBot: [manageBot, botHandlers.archive],
+    restoreBot: [manageBot, botHandlers.restore],
+    listBotKeys: [manageBot, botHandlers.listKeys],
+    createBotKey: [manageBot, botHandlers.createKey],
+    updateBotKey: [manageBot, botHandlers.updateKey],
+    revokeBotKey: [manageBot, botHandlers.revokeKey],
+    listBotStreamGrants: [manageBot, botHandlers.listStreamGrants],
+    grantBotStreamAccess: [manageBot, botHandlers.grantStreamAccess],
+    revokeBotStreamAccess: [manageBot, botHandlers.revokeStreamAccess],
+    listBotWebhooks: [manageBot, incomingWebhookHandlers.list],
+    createBotWebhook: [manageBot, incomingWebhookHandlers.create],
+    updateBotWebhook: [manageBot, incomingWebhookHandlers.update],
+    revokeBotWebhook: [manageBot, incomingWebhookHandlers.revoke],
     getMe: publicApi.getMe,
     listMyBots: publicApi.listMyBots,
     getMyE2eKey: publicApi.getMyE2eKey,
@@ -2586,6 +2414,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       createApiVersionGate(route.operationId),
       requireSandboxOperation(route.operationId),
       ...scopeGuard,
+      ...createIdempotencyMiddleware(idempotencyService, route),
       ...(Array.isArray(handler) ? handler : [handler])
     )
   }

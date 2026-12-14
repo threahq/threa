@@ -7,6 +7,7 @@ import {
   addStreamMember,
   createChannel,
   createScratchpad,
+  createUserKey,
   createWorkspace,
   getBaseUrl,
   getStream,
@@ -205,14 +206,11 @@ describe("guest people surfaces", () => {
     }
 
     const mintKey = async (client: TestClient) => {
-      const response = await client.post<{ value: string }>(`/api/workspaces/${workspaceId}/user-api-keys`, {
+      const key = await createUserKey(client, workspaceId, {
         name: `guest-people-${testRunId}`,
         scopes: ["users:read"],
       })
-      if (response.status !== 201) {
-        throw new Error(`Create user key failed (${response.status}): ${JSON.stringify(response.data)}`)
-      }
-      return response.data.value
+      return key.value
     }
     userKeys = { guest: await mintKey(guestClient), coMember: await mintKey(coMemberClient) }
   })

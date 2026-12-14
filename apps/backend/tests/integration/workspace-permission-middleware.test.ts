@@ -30,32 +30,25 @@ async function runMiddleware(
 describe("requireWorkspacePermission", () => {
   const requireWorkspacePermission = createRequireWorkspacePermission()
 
-  test("session path: JWT permission grants access without DB lookup", async () => {
+  test("session path: the resolved session permissions grant access", async () => {
     const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
     const req = {
-      authUser: { permissions: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE, WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ] },
+      sessionPermissions: new Set([
+        WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
+        WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
+      ]),
     } as unknown as Request
 
     const result = await runMiddleware(middleware, req)
     expect(result.allowed).toBe(true)
   })
 
-  test("session path: missing permission returns 403", async () => {
+  test("session path: neither the WorkOS claim nor the role grants what the session permissions lack", async () => {
     const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
     const req = {
-      authUser: { permissions: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ] },
-    } as unknown as Request
-
-    const result = await runMiddleware(middleware, req)
-    expect(result.allowed).toBe(false)
-    expect(result.error?.status).toBe(403)
-  })
-
-  test("session path: explicit empty claim denies without falling back to role", async () => {
-    const middleware = requireWorkspacePermission(WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
-    const req = {
-      authUser: { permissions: [] },
+      authUser: { permissions: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE] },
       user: { role: "owner" },
+      sessionPermissions: new Set([WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ]),
     } as unknown as Request
 
     const result = await runMiddleware(middleware, req)

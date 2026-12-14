@@ -10,6 +10,8 @@ import { EventService } from "../../src/features/messaging"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRepository } from "../../src/features/public-api"
 import { IncomingWebhookService } from "../../src/features/incoming-webhooks"
+import { UserApiKeyService } from "../../src/features/user-api-keys"
+import { WorkspaceAuthzService } from "../../src/features/workspace-authz"
 import { botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 async function capture(fn: () => Promise<unknown>): Promise<{ status: number; code: string }> {
@@ -39,6 +41,7 @@ describe("IncomingWebhookService", () => {
       pool,
       streamService: new StreamService(pool),
       eventService: new EventService(pool),
+      userApiKeyService: new UserApiKeyService(pool, new WorkspaceAuthzService({ pool })),
     })
 
     await withTransaction(pool, async (client) => {

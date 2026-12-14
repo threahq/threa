@@ -1,4 +1,3 @@
-export { UserApiKeyService } from "./service"
-export type { ValidatedUserApiKey } from "./service"
-export { UserApiKeyRepository } from "./repository"
-export { createUserApiKeyHandlers } from "./handlers"
+export { UserApiKeyService, assertMintableBy, assertRescopableBy } from "./service"
+export type { ValidatedUserApiKey, CallingKey, ApproveAdminKey } from "./service"
+export { UserApiKeyRepository, type UserApiKeyRow } from "./repository"

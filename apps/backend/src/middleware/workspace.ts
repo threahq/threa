@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express"
 import type { Pool } from "pg"
 import { displayNameFromWorkos, logger } from "@threahq/backend-common"
-import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
+import { WORKSPACE_ROLE_SLUGS, type WorkspacePermissionSlug } from "@threahq/types"
 import {
   UserRepository,
   isClaimedUser,
@@ -9,6 +9,7 @@ import {
   type User,
   type WorkspaceService,
 } from "../features/workspaces"
+import { resolveSessionPermissions } from "../features/workspace-authz"
 import type { ControlPlaneClient } from "../lib/control-plane-client"
 import { safeErrorCode } from "../lib/errors"
 
@@ -17,6 +18,7 @@ declare global {
     interface Request {
       workspaceId?: string
       user?: ClaimedUser
+      sessionPermissions?: ReadonlySet<WorkspacePermissionSlug>
     }
   }
 }
@@ -62,6 +64,7 @@ export function createWorkspaceUserMiddleware({ pool, workspaceService, controlP
 
     req.workspaceId = workspaceId
     req.user = user
+    req.sessionPermissions = new Set(await resolveSessionPermissions(pool, workspaceId, user))
     next()
   }
 }

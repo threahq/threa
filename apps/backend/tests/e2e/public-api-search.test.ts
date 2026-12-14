@@ -1,5 +1,15 @@
 import { describe, test, expect, beforeAll } from "bun:test"
-import { TestClient, loginAs, createWorkspace, createChannel, createThread, sendMessage } from "../client"
+import {
+  TestClient,
+  loginAs,
+  createBot,
+  createBotKey,
+  createWorkspace,
+  createChannel,
+  createThread,
+  grantBotStream,
+  sendMessage,
+} from "../client"
 
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-pubapi-${testRunId}@test.com`
@@ -24,18 +34,19 @@ async function setupTestWorkspace(): Promise<TestContext> {
   await sendMessage(client, workspace.id, publicChannel.id, `Public message about ${keyword}`)
   await sendMessage(client, workspace.id, privateChannel.id, `Private message about ${keyword}`)
 
-  const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const bot = await createBot(client, workspace.id, {
     type: "shared",
     name: `Search Bot ${testRunId}`,
     slug: `search-bot-${testRunId}`,
   })
-  const bot = (botRes.data as { data: { id: string } }).data
 
-  const keyRes = await client.post(`/api/workspaces/${workspace.id}/bots/${bot.id}/keys`, {
-    name: "search-key",
-    scopes: ["messages:search", "streams:read", "messages:read", "messages:write"],
-  })
-  const botApiKey = (keyRes.data as { value: string }).value
+  const botApiKey = await createBotKey(
+    client,
+    workspace.id,
+    bot.id,
+    ["messages:search", "streams:read", "messages:read", "messages:write"],
+    "search-key"
+  )
 
   return {
     workspaceId: workspace.id,
@@ -120,23 +131,14 @@ describe("Public API v1 — Message Search", () => {
       const workspace = await createWorkspace(client, `PubAPI Threads WS ${testRunId}`)
       const privateChannel = await createChannel(client, workspace.id, `priv-threads-${testRunId}`, "private")
 
-      const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+      const bot = await createBot(client, workspace.id, {
         type: "shared",
         name: `Thread Bot ${testRunId}`,
         slug: `thread-bot-${testRunId}`,
       })
-      const bot = (botRes.data as { data: { id: string } }).data
-      const keyRes = await client.post(`/api/workspaces/${workspace.id}/bots/${bot.id}/keys`, {
-        name: "thread-key",
-        scopes: ["messages:search"],
-      })
-      const botApiKey = (keyRes.data as { value: string }).value
+      const botApiKey = await createBotKey(client, workspace.id, bot.id, ["messages:search"], "thread-key")
 
-      const grantRes = await client.post(
-        `/api/workspaces/${workspace.id}/bots/${bot.id}/streams/${privateChannel.id}/grant`,
-        {}
-      )
-      expect([200, 201, 204]).toContain(grantRes.status)
+      await grantBotStream(client, workspace.id, bot.id, privateChannel.id)
 
       const keyword = `cockatrice${testRunId}`
       const rootMessage = await sendMessage(client, workspace.id, privateChannel.id, `Root ${keyword}`)

@@ -18,11 +18,17 @@ import {
   PROCESSING_STATUSES,
   EXTRACTION_CONTENT_TYPES,
   THREA_CALLBACK_TOKEN_HEADER,
+  THREA_APPROVAL_HEADER,
+  AGENT_APPROVAL_STATUSES,
   DECISION_OPTION_TONES,
   DECISION_REQUEST_STATUSES,
   DELEGATION_STATUSES,
   E2E_KEY_WRAP_RECIPIENT_KINDS,
   EMOJI_TYPES,
+  WORKSPACE_INTEGRATION_PROVIDERS,
+  WORKSPACE_INTEGRATION_STATUSES,
+  WORKSPACE_INVITABLE_ROLES,
+  INVITATION_STATUSES,
   signUploadPartsSchema,
 } from "@threahq/types"
 import type { WorkspacePermissionSlug } from "@threahq/types"
@@ -43,6 +49,8 @@ import {
   sendMessageSchema,
   updateMessageSchema,
   updateStreamSchema,
+  createStreamSchema,
+  addStreamMemberSchema,
   listMembersSchema,
   listUsersSchema,
   listEmojisSchema,
@@ -87,7 +95,17 @@ import {
   editDocSchema,
   commentOnDocSectionSchema,
   moveDocSchema,
+  listAuditEventsSchema,
+  createInvitationsSchema,
+  createInvitationLinkSchema,
+  updateInvitationLinkSchema,
+  changeMemberRoleSchema,
+  createBotSchema,
+  updateBotSchema,
+  createBotWebhookSchema,
+  updateBotWebhookSchema,
 } from "./schemas"
+import { createApiKeySchema, updateApiKeySchema } from "./api-key-schemas"
 
 const streamSchema = z.object({
   id: z.string(),
@@ -632,6 +650,23 @@ const completedDelegationSchema = delegationSchema.extend({
   resultThreadId: z.string().optional(),
 })
 
+const approvalSchema = z.object({
+  id: z.string(),
+  operationId: z.string(),
+  status: z.enum(AGENT_APPROVAL_STATUSES),
+  expiresAt: z
+    .string()
+    .datetime()
+    .nullable()
+    .describe("While pending, when the request lapses unanswered; once approved, when the token stops working"),
+  token: z
+    .string()
+    .optional()
+    .describe(
+      `Present exactly once: on the first read after approval. Send it as the \`${THREA_APPROVAL_HEADER}\` header when retrying the call`
+    ),
+})
+
 const decisionOptionResponseSchema = z.object({
   id: z.string(),
   label: z.string(),
@@ -725,6 +760,24 @@ function paginated(itemSchema: z.ZodType) {
     cursor: z.string().nullable(),
   })
 }
+
+const auditEventSchema = z.object({
+  id: z.string(),
+  occurredAt: z.string().describe("ISO 8601"),
+  actor: z.object({ type: z.string(), id: z.string() }),
+  onBehalfOfUserId: z.string().nullable().describe("The user a key or agent acted for"),
+  authRef: z.string().nullable().describe("The API key id; null for browser sessions"),
+  operation: z.string(),
+  accessKind: z.string(),
+  outcome: z.string(),
+  subjects: z
+    .array(z.object({ type: z.string(), id: z.string().optional() }).catchall(z.unknown()))
+    .nullable()
+    .describe("What the operation touched; refs may carry sequence or count ranges"),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  ip: z.string().nullable().describe("Only on rows where the caller is the actor"),
+  userAgent: z.string().nullable().describe("Only on rows where the caller is the actor"),
+})
 
 const docSchema = z.object({
   id: z.string(),
@@ -837,6 +890,197 @@ const labelIdParam = {
   description: "Label ID (prefixed ULID)",
 }
 
+const integrationProviderParam = {
+  name: "provider",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Integration provider: `github` or `linear`",
+}
+
+const integrationIdParam = {
+  name: "integrationId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Integration ID (an installation `id` from listIntegrations)",
+}
+
+const integrationBaseSchema = {
+  id: z.string(),
+  workspaceId: z.string(),
+  status: z.enum(WORKSPACE_INTEGRATION_STATUSES),
+  installedBy: z.string().describe("Workspace user who connected the integration"),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}
+
+const githubIntegrationSchema = z.object({
+  ...integrationBaseSchema,
+  provider: z.literal("github"),
+  accountLogin: z.string().nullable(),
+  installationId: z.string().nullable(),
+  accountType: z.enum(["Organization", "User"]).nullable(),
+  repositorySelection: z.enum(["all", "selected"]).nullable(),
+  configurationUrl: z.string().nullable().describe("Where a human manages the installation on GitHub"),
+  permissions: z.record(z.string(), z.string()),
+  repositories: z.array(z.object({ fullName: z.string(), private: z.boolean() })),
+  rateLimit: z.object({ remaining: z.number().nullable(), resetAt: z.string().nullable() }),
+})
+
+const linearIntegrationSchema = z.object({
+  ...integrationBaseSchema,
+  provider: z.literal("linear"),
+  organizationId: z.string().nullable(),
+  organizationName: z.string().nullable(),
+  organizationUrlKey: z.string().nullable(),
+  authorizedUser: z.object({ id: z.string(), name: z.string(), email: z.string().nullable() }).nullable(),
+  scope: z.string().nullable(),
+  rateLimit: z.object({
+    requestsRemaining: z.number().nullable(),
+    requestsResetAt: z.string().nullable(),
+    complexityRemaining: z.number().nullable(),
+    complexityResetAt: z.string().nullable(),
+  }),
+})
+
+const githubIntegrationStatusSchema = z.object({
+  provider: z.literal("github"),
+  configured: z.boolean().describe("Whether this Threa deployment has the GitHub app set up"),
+  integrations: z.array(githubIntegrationSchema).describe("Every installation, one per GitHub account"),
+})
+
+const linearIntegrationStatusSchema = z.object({
+  provider: z.literal("linear"),
+  configured: z.boolean().describe("Whether this Threa deployment has the Linear OAuth app set up"),
+  integration: linearIntegrationSchema.nullable(),
+})
+
+const integrationStatusSchema = z.discriminatedUnion("provider", [
+  githubIntegrationStatusSchema,
+  linearIntegrationStatusSchema,
+])
+
+const integrationSchema = z.discriminatedUnion("provider", [githubIntegrationSchema, linearIntegrationSchema])
+
+const integrationListSchema = z.object({
+  providers: z
+    .array(z.object({ provider: z.enum(WORKSPACE_INTEGRATION_PROVIDERS), configured: z.boolean() }))
+    .describe("Whether this Threa deployment has an app set up for each provider; unconfigured ones cannot connect"),
+  installations: z
+    .array(integrationSchema)
+    .describe("Every installation in the workspace, any status. Act on one by its `id`."),
+})
+
+const invitationIdParam = {
+  name: "invitationId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Invitation ID (prefixed ULID)",
+}
+
+const userIdParam = {
+  name: "userId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Workspace user ID (prefixed ULID), as listUsers returns it",
+}
+
+const invitationSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  kind: z.enum(["email", "link"]).describe("`email` invites one address; `link` is a shareable multi-use link"),
+  email: z.string().nullable().describe("The invited address; null for a link"),
+  role: z.enum(WORKSPACE_INVITABLE_ROLES),
+  invitedBy: z.string().describe("Workspace user who created the invitation"),
+  status: z.enum(INVITATION_STATUSES),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string().nullable(),
+  acceptedAt: z.string().nullable(),
+  maxUses: z.number().nullable().describe("Link only: how many people may join through it; null is unlimited"),
+  useCount: z.number(),
+})
+
+const keyIdParam = {
+  name: "keyId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "API key ID (prefixed ULID)",
+}
+
+const botIdParam = {
+  name: "botId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Bot ID (prefixed ULID)",
+}
+
+const hookIdParam = {
+  name: "hookId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "Incoming webhook ID (prefixed ULID)",
+}
+
+const apiKeyFields = {
+  id: z.string(),
+  name: z.string(),
+  keyPrefix: z.string().describe("The key's first characters, to recognize it by; the full key is never shown again"),
+  scopes: z.array(z.string()),
+  apiVersion: z.string().nullable().describe("Pinned API version; null tracks the current version"),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+  createdAt: z.string(),
+}
+
+const userApiKeySchema = z.object({
+  ...apiKeyFields,
+  createdByKeyId: z
+    .string()
+    .nullable()
+    .describe(
+      "The API key that created this key, or null when it was created in Threa. Revoking that key revokes this one."
+    ),
+})
+
+const botApiKeySchema = z.object({ ...apiKeyFields, botId: z.string() })
+
+const sharedBotSchema = z.object({
+  ...botCommonFields,
+  type: z.literal("shared"),
+  ownerUserId: z.null(),
+  readsAsOwner: z.literal(false),
+})
+
+const botSchema = z.union([personalBotSchema, sharedBotSchema])
+
+const botStreamGrantSchema = z.object({
+  streamId: z.string(),
+  grantedBy: z.string().describe("Who granted the access: a workspace user ID"),
+  grantedAt: z.string(),
+})
+
+const incomingWebhookSchema = z.object({
+  id: z.string(),
+  botId: z.string(),
+  streamId: z.string().describe("The stream the webhook posts into, as the bot"),
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+})
+
+const BOT_MANAGEMENT_RULE =
+  "A shared bot needs bots:manage; a personal bot can only be managed by its owner, with bots:create:personal. " +
+  "404 NOT_FOUND when the bot does not exist; 403 FORBIDDEN when the caller cannot manage it."
+
 const callbackTokenHeaderParam = {
   name: THREA_CALLBACK_TOKEN_HEADER,
   in: "header" as const,
@@ -851,6 +1095,22 @@ const decisionIdParam = {
   required: true,
   schema: { type: "string" as const },
   description: "Decision request ID (prefixed ULID)",
+}
+
+const approvalIdParam = {
+  name: "approvalId",
+  in: "path" as const,
+  required: true,
+  schema: { type: "string" as const },
+  description: "The approvalId from an APPROVAL_REQUIRED error",
+}
+
+const approvalHeaderParam = {
+  name: THREA_APPROVAL_HEADER,
+  in: "header" as const,
+  required: false,
+  schema: { type: "string" as const },
+  description: "Approval token from getApproval, for retrying a call a human approved.",
 }
 
 const delegationIdParam = {
@@ -916,11 +1176,16 @@ export type OperationId =
   | "createDecision"
   | "cancelDecision"
   | "getDecision"
+  | "getApproval"
   | "listStreams"
   | "getStream"
   | "updateStream"
   | "archiveStream"
   | "unarchiveStream"
+  | "createStream"
+  | "joinStream"
+  | "addStreamMember"
+  | "removeStreamMember"
   | "listStreamE2eKeyWraps"
   | "listMembers"
   | "listMessages"
@@ -936,12 +1201,45 @@ export type OperationId =
   | "listUsers"
   | "listEmojis"
   | "listMyMostUsedEmojis"
+  | "listAuditEvents"
   | "listLabels"
   | "createLabel"
   | "assignLabel"
   | "unassignLabel"
   | "updateLabel"
   | "deleteLabel"
+  | "listInvitations"
+  | "createInvitations"
+  | "createInvitationLink"
+  | "updateInvitationLink"
+  | "revokeInvitation"
+  | "resendInvitation"
+  | "changeMemberRole"
+  | "removeMember"
+  | "listIntegrations"
+  | "getIntegration"
+  | "createIntegrationInstallUrl"
+  | "syncIntegration"
+  | "deleteIntegration"
+  | "listUserApiKeys"
+  | "createUserApiKey"
+  | "updateUserApiKey"
+  | "revokeUserApiKey"
+  | "createBot"
+  | "updateBot"
+  | "archiveBot"
+  | "restoreBot"
+  | "listBotKeys"
+  | "createBotKey"
+  | "updateBotKey"
+  | "revokeBotKey"
+  | "listBotStreamGrants"
+  | "grantBotStreamAccess"
+  | "revokeBotStreamAccess"
+  | "listBotWebhooks"
+  | "createBotWebhook"
+  | "updateBotWebhook"
+  | "revokeBotWebhook"
   | "listDocs"
   | "getDoc"
   | "createDoc"
@@ -974,6 +1272,10 @@ export interface PublicApiRoute {
   successStatus?: number
   canReturn404?: boolean
   canReturn409?: boolean
+}
+
+export function acceptsIdempotencyKey(route: Pick<PublicApiRoute, "method" | "requestIn">): boolean {
+  return route.method !== "get" && route.requestIn !== "multipart"
 }
 
 export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
@@ -1680,6 +1982,27 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     responseSchema: dataEnvelope(decisionSchema),
     canReturn404: true,
   },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/approvals/{approvalId}",
+    operationId: "getApproval",
+    summary: "Get an approval",
+    description:
+      "Poll a human approval that a gated call asked for. A gated operation called with a user key and no " +
+      `\`${THREA_APPROVAL_HEADER}\` header answers 403 APPROVAL_REQUIRED with \`details.approvalId\` and ` +
+      "`details.expiresAt`, and posts an Approve/Deny card to the key owner's system stream in Threa. Only that " +
+      "user, signed in to Threa in a browser, can answer it; no API call can. Poll here until `status` leaves " +
+      "`pending`. The first read after approval returns `token` once; later reads never show it again. Retry " +
+      `the same call, with the same path, query and body, sending the token as the \`${THREA_APPROVAL_HEADER}\` ` +
+      "header within 10 minutes of approval. The token works once, for this key and this exact request; any " +
+      "other use answers 403 APPROVAL_INVALID. `denied` and `expired` are final: call again to ask anew. Only " +
+      "the user key that asked can read an approval; 404 otherwise.",
+    tags: ["Approvals"],
+    scopes: [],
+    parameters: [workspaceIdParam, approvalIdParam],
+    responseSchema: dataEnvelope(approvalSchema),
+    canReturn404: true,
+  },
 
   {
     method: "get",
@@ -1757,6 +2080,76 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestSchema: listMembersSchema,
     requestIn: "query",
     responseSchema: paginated(memberSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams",
+    operationId: "createStream",
+    summary: "Create a channel or a DM",
+    description:
+      "`type: channel` creates a channel with the caller as its first member; `memberIds` outside the workspace are " +
+      "dropped. Guests cannot create channels (403 CHANNEL_MANAGEMENT_FORBIDDEN) and the slug must be free (409). " +
+      "`type: dm` opens the caller's direct message with `userId`, returning the existing one if it is already " +
+      "open; 404 MEMBER_NOT_FOUND when that user is not in the workspace. Only a user key can call this " +
+      "(403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: createStreamSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(streamSchema),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/join",
+    operationId: "joinStream",
+    summary: "Join a channel",
+    description:
+      "Join a channel or doc the caller can read without being a member, such as a public channel. 404 when the " +
+      "caller cannot see the stream, 403 NOT_PUBLIC_CHANNEL when it is visible but not joinable. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam],
+    responseSchema: dataEnvelope(streamSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/members",
+    operationId: "addStreamMember",
+    summary: "Add a stream member",
+    description:
+      "Add a workspace user to a stream the caller can access; adding to a thread also adds them to its root. " +
+      "Adding an existing member is a no-op. 400 for DMs and stream types that take no members. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam],
+    requestSchema: addStreamMemberSchema,
+    requestIn: "body",
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/members/{userId}",
+    operationId: "removeStreamMember",
+    summary: "Remove a stream member",
+    description:
+      "Remove a member, yourself included, from a stream the caller can access, and from every thread beneath it. " +
+      "400 for DMs and when they are the only member. Needs `members:write`, as in the web app. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam, userIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
   },
   {
     method: "get",
@@ -2092,6 +2485,22 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
   },
   {
     method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/audit",
+    operationId: "listAuditEvents",
+    summary: "List audit events",
+    description:
+      "The workspace access log, newest first, with cursor pagination. A key whose principal holds `workspace:admin` " +
+      "sees every row; any other key sees only rows where its user (or bot) is the actor or the user acted for. " +
+      "`ip` and `userAgent` are present only on rows where the caller is the actor. `from` is inclusive, `to` exclusive.",
+    tags: ["Audit"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.AUDIT_READ],
+    parameters: [workspaceIdParam],
+    requestSchema: listAuditEventsSchema,
+    requestIn: "query",
+    responseSchema: paginated(auditEventSchema),
+  },
+  {
+    method: "get",
     path: "/api/v1/workspaces/{workspaceId}/labels",
     operationId: "listLabels",
     summary: "List labels",
@@ -2174,6 +2583,505 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     tags: ["Labels"],
     scopes: [WORKSPACE_PERMISSION_SCOPES.LABELS_WRITE],
     parameters: [workspaceIdParam, labelIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/invitations",
+    operationId: "listInvitations",
+    summary: "List invitations",
+    description: "Every email invitation and invitation link in the workspace, any status. Never returns link tokens.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam],
+    responseSchema: dataArrayEnvelope(invitationSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations",
+    operationId: "createInvitations",
+    summary: "Invite people by email",
+    description:
+      "Email an invitation to each address, as the key's user. Addresses that already belong to a member or have a " +
+      "pending invitation are skipped and listed in `skipped` with the reason. Only a user key can invite (403 " +
+      "USER_KEY_REQUIRED). Inviting as admin needs human approval when called with a user key: the first call " +
+      "answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it " +
+      `in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, approvalHeaderParam],
+    requestSchema: createInvitationsSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(
+      z.object({
+        sent: z.array(invitationSchema),
+        skipped: z.array(z.object({ email: z.string(), reason: z.enum(["already_user", "pending_invitation"]) })),
+      })
+    ),
+    successStatus: 201,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/links",
+    operationId: "createInvitationLink",
+    summary: "Create an invitation link",
+    description:
+      "A shareable link that lets people join as members. `token` is returned only here; the join URL is " +
+      "`/join/{token}` on the Threa web app. Only a user key can create one (403 USER_KEY_REQUIRED).",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: createInvitationLinkSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ invitation: invitationSchema, token: z.string() })),
+    successStatus: 201,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}",
+    operationId: "updateInvitationLink",
+    summary: "Update an invitation link",
+    description:
+      "Change a link's use limit or expiry. 409 INVITATION_NOT_EDITABLE when the invitation is not a pending link.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    requestSchema: updateInvitationLinkSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(invitationSchema),
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/revoke",
+    operationId: "revokeInvitation",
+    summary: "Revoke an invitation",
+    description: "Revoke a pending invitation or link. 404 NOT_FOUND when it is not pending in this workspace.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend",
+    operationId: "resendInvitation",
+    summary: "Resend an email invitation",
+    description:
+      "Send a pending email invitation again with a fresh expiry. 404 NOT_FOUND when it is not a pending invitation " +
+      "in this workspace.",
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, invitationIdParam],
+    responseSchema: dataEnvelope(invitationSchema),
+    canReturn404: true,
+  },
+  {
+    method: "put",
+    path: "/api/v1/workspaces/{workspaceId}/users/{userId}/role",
+    operationId: "changeMemberRole",
+    summary: "Change a member's role",
+    description:
+      "Set a member's workspace role. Only owners grant, change or remove the owner role (403 OWNER_ACTION); an " +
+      "owner cannot demote themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). " +
+      "409 USER_UNCLAIMED when the user has not claimed their account. Making someone an admin or owner needs human approval when called with a user key: the first call " +
+      "answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it " +
+      `in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, userIdParam, approvalHeaderParam],
+    requestSchema: changeMemberRoleSchema,
+    requestIn: "body",
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/users/{userId}",
+    operationId: "removeMember",
+    summary: "Remove a member",
+    description:
+      "Remove a member from the workspace. Only owners remove an owner (403 OWNER_ACTION); nobody removes " +
+      "themselves (422 SELF_DEMOTE) and a workspace keeps at least one owner (422 LAST_OWNER). 409 USER_UNCLAIMED " +
+      "when the user has not claimed their account. Needs human approval when called with a user key: the first call answers " +
+      "403 APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Members"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, userIdParam, approvalHeaderParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/integrations",
+    operationId: "listIntegrations",
+    summary: "List integrations",
+    description:
+      "Every GitHub and Linear installation in the workspace as one list, each with its `id`, `provider` and " +
+      "`status`; sync or disconnect one by that `id`. `providers` says whether this Threa deployment has an app " +
+      "set up for each provider; nothing can be connected to an unconfigured one. Never returns tokens.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam],
+    responseSchema: dataEnvelope(integrationListSchema),
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/{provider}",
+    operationId: "getIntegration",
+    summary: "Get an integration",
+    description:
+      "Connection status of one provider. GitHub lists every installation (one per GitHub account); Linear has " +
+      "at most one connection. Never returns tokens.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationProviderParam],
+    responseSchema: dataEnvelope(integrationStatusSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/{provider}/install-url",
+    operationId: "createIntegrationInstallUrl",
+    summary: "Create an integration install URL",
+    description:
+      "A URL to the provider's consent screen. The provider needs a human: hand the URL to the key's user, who " +
+      "opens it in a browser where they are signed in to Threa. The URL is bound to that user and expires after " +
+      "10 minutes; the callback refuses anyone else, and refuses the user once they no longer hold " +
+      "`workspace:admin`. Only a user key can create one (403 USER_KEY_REQUIRED). 503 when the deployment has " +
+      "no app set up for the provider.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationProviderParam],
+    responseSchema: dataEnvelope(z.object({ installUrl: z.string() })),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/installations/{integrationId}/sync",
+    operationId: "syncIntegration",
+    summary: "Sync an integration",
+    description:
+      "Refresh a GitHub installation's repository list from GitHub and return the installation. Linear " +
+      "installations have nothing to sync: 400 INTEGRATION_SYNC_UNSUPPORTED. 404 NOT_FOUND when the id is not " +
+      "an installation in this workspace. 409 when the installation is gone on GitHub or was disconnected mid-sync.",
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationIdParam],
+    responseSchema: dataEnvelope(githubIntegrationSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/integrations/installations/{integrationId}",
+    operationId: "deleteIntegration",
+    summary: "Disconnect an integration",
+    description:
+      "Disconnect one installation; for Linear this also revokes its token. The installation stays listed as " +
+      "`inactive`, and disconnecting it again succeeds. 404 NOT_FOUND when the id is not an installation in " +
+      "this workspace. Needs human approval when called with a user key: the first call answers 403 " +
+      "APPROVAL_REQUIRED with `details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Integrations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN],
+    parameters: [workspaceIdParam, integrationIdParam, approvalHeaderParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys",
+    operationId: "listUserApiKeys",
+    summary: "List my API keys",
+    description:
+      "Every personal API key of the key's user in this workspace, revoked ones included. Never returns key values. " +
+      "Only a user key can call this (403 USER_KEY_REQUIRED).",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam],
+    responseSchema: dataArrayEnvelope(userApiKeySchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys",
+    operationId: "createUserApiKey",
+    summary: "Create an API key",
+    description:
+      "Create a personal API key for the key's user. `value` is returned only here; store it, it is never shown " +
+      "again. A key created with an API key may hold only scopes the calling key holds (403 SCOPE_NOT_HELD), must " +
+      "expire (400 EXPIRY_REQUIRED), and must expire no later than the calling key (400 EXPIRY_AFTER_CALLING_KEY). " +
+      "Revoking the calling key later revokes this one too. A key with an admin scope must expire within 90 days, " +
+      "and creating one with a user key needs human approval: the first call answers 403 APPROVAL_REQUIRED with " +
+      "`details.approvalId`; poll getApproval for the token, then retry with it in the " +
+      `\`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, approvalHeaderParam],
+    requestSchema: createApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ key: userApiKeySchema, value: z.string() })),
+    successStatus: 201,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys/{keyId}",
+    operationId: "updateUserApiKey",
+    summary: "Update an API key",
+    description:
+      "Change a personal key's scopes, its API version pin, or both. With a user key, the new scopes must be held " +
+      "by the calling key (403 SCOPE_NOT_HELD) and the updated key must expire no later than the calling key " +
+      "(400 EXPIRY_AFTER_CALLING_KEY); granting an admin scope needs human approval, as for createUserApiKey. " +
+      "A user key can only update itself and the keys it created, directly or further down. 404 NOT_FOUND when " +
+      "the key is not an active key of this user, or is out of the calling key's reach.",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, keyIdParam, approvalHeaderParam],
+    requestSchema: updateApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(userApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/me/api-keys/{keyId}/revoke",
+    operationId: "revokeUserApiKey",
+    summary: "Revoke an API key",
+    description:
+      "Revoke a personal key, and with it every key it created, and every key those created, at once. A user key " +
+      "can only revoke itself and the keys it created, directly or further down. 404 NOT_FOUND when the key is " +
+      "not this user's or is out of the calling key's reach; 400 ALREADY_REVOKED when it already is.",
+    tags: ["API keys"],
+    scopes: [],
+    parameters: [workspaceIdParam, keyIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots",
+    operationId: "createBot",
+    summary: "Create a bot",
+    description:
+      "Create a shared bot (needs bots:create:shared) or a personal bot owned by the key's user (needs " +
+      "bots:create:personal); 403 FORBIDDEN otherwise. 409 DUPLICATE_SLUG when another bot has the slug.",
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam],
+    requestSchema: createBotSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botSchema),
+    successStatus: 201,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}",
+    operationId: "updateBot",
+    summary: "Update a bot",
+    description: `Change a bot's name, slug, description, avatar emoji, traits or readsAsOwner. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: updateBotSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/archive",
+    operationId: "archiveBot",
+    summary: "Archive a bot",
+    description:
+      `Archive a bot and revoke all its keys and stream access. ${BOT_MANAGEMENT_RULE} Needs human approval when ` +
+      "called with a user key: the first call answers 403 APPROVAL_REQUIRED with `details.approvalId`; poll " +
+      `getApproval for the token, then retry with it in the \`${THREA_APPROVAL_HEADER}\` header.`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, approvalHeaderParam],
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/restore",
+    operationId: "restoreBot",
+    summary: "Restore an archived bot",
+    description: `Restore an archived bot; its old keys stay revoked. 409 DUPLICATE_SLUG when another bot took its slug. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataEnvelope(botSchema),
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys",
+    operationId: "listBotKeys",
+    summary: "List a bot's API keys",
+    description: `Every API key of the bot, revoked ones included. Never returns key values. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(botApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys",
+    operationId: "createBotKey",
+    summary: "Create a bot API key",
+    description:
+      "Create an API key the bot acts with. `value` is returned only here. A bot key never holds admin scopes. " +
+      "Created with a user key, it may hold only scopes the calling key holds (403 SCOPE_NOT_HELD) and must expire " +
+      "(400 EXPIRY_REQUIRED) no later than the calling key (400 EXPIRY_AFTER_CALLING_KEY). 409 BOT_ARCHIVED for an " +
+      `archived bot. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: createApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ key: botApiKeySchema, value: z.string() })),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys/{keyId}",
+    operationId: "updateBotKey",
+    summary: "Update a bot API key",
+    description:
+      "Change a bot key's scopes, its API version pin, or both. With a user key, the new scopes must be held by the " +
+      "calling key (403 SCOPE_NOT_HELD) and the bot key must expire no later than the calling key (400 " +
+      `EXPIRY_AFTER_CALLING_KEY). ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, keyIdParam],
+    requestSchema: updateApiKeySchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(botApiKeySchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/keys/{keyId}/revoke",
+    operationId: "revokeBotKey",
+    summary: "Revoke a bot API key",
+    description: `400 ALREADY_REVOKED when the key already is. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, keyIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams",
+    operationId: "listBotStreamGrants",
+    summary: "List the streams a bot can access",
+    description: `The streams the bot was granted access to. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(botStreamGrantSchema),
+    canReturn404: true,
+  },
+  {
+    method: "put",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams/{streamId}",
+    operationId: "grantBotStreamAccess",
+    summary: "Grant a bot access to a stream",
+    description:
+      "Give the bot access to a stream; for a thread, access goes to its root stream. A personal bot only gets " +
+      `streams its owner is a member of (403 FORBIDDEN). ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, streamIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/streams/{streamId}",
+    operationId: "revokeBotStreamAccess",
+    summary: "Remove a bot's access to a stream",
+    description: BOT_MANAGEMENT_RULE,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, streamIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks",
+    operationId: "listBotWebhooks",
+    summary: "List a bot's incoming webhooks",
+    description: `Every incoming webhook of the bot, revoked ones included. Never returns secrets. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam],
+    responseSchema: dataArrayEnvelope(incomingWebhookSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks",
+    operationId: "createBotWebhook",
+    summary: "Create an incoming webhook",
+    description:
+      "A URL that posts into one stream as the bot. `secret` is returned only here. The stream must be one the " +
+      `caller can access (404 NOT_FOUND otherwise). 409 BOT_ARCHIVED for an archived bot. Needs messages:write, ` +
+      `since the webhook posts messages. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE],
+    parameters: [workspaceIdParam, botIdParam],
+    requestSchema: createBotWebhookSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(z.object({ webhook: incomingWebhookSchema, secret: z.string() })),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "patch",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks/{hookId}",
+    operationId: "updateBotWebhook",
+    summary: "Update an incoming webhook",
+    description: `Rename a webhook or point it at another stream the caller can access. Needs messages:write, since the webhook posts messages. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_WRITE],
+    parameters: [workspaceIdParam, botIdParam, hookIdParam],
+    requestSchema: updateBotWebhookSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(incomingWebhookSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/bots/{botId}/webhooks/{hookId}/revoke",
+    operationId: "revokeBotWebhook",
+    summary: "Revoke an incoming webhook",
+    description: `400 ALREADY_REVOKED when the webhook already is. ${BOT_MANAGEMENT_RULE}`,
+    tags: ["Bots"],
+    scopes: [],
+    parameters: [workspaceIdParam, botIdParam, hookIdParam],
     responseSchema: z.void(),
     successStatus: 204,
     canReturn404: true,

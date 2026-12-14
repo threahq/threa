@@ -52,13 +52,17 @@ export const BotApiKeyRepository = {
       scopes: string[]
       apiVersion: ApiVersion | null
       expiresAt: Date | null
+      createdByKeyId: string | null
     }
   ): Promise<BotApiKeyRow> {
     const result = await db.query<Record<string, unknown>>(sql`
-      INSERT INTO bot_api_keys (id, workspace_id, bot_id, name, key_hash, key_prefix, scopes, api_version, expires_at)
+      INSERT INTO bot_api_keys (
+        id, workspace_id, bot_id, name, key_hash, key_prefix, scopes, api_version, expires_at, created_by_key_id
+      )
       VALUES (
         ${params.id}, ${params.workspaceId}, ${params.botId}, ${params.name},
-        ${params.keyHash}, ${params.keyPrefix}, ${params.scopes}, ${params.apiVersion}, ${params.expiresAt}
+        ${params.keyHash}, ${params.keyPrefix}, ${params.scopes}, ${params.apiVersion}, ${params.expiresAt},
+        ${params.createdByKeyId}
       )
       RETURNING ${sql.raw(SELECT_FIELDS)}
     `)
@@ -75,16 +79,27 @@ export const BotApiKeyRepository = {
     return result.rows.map(mapRow)
   },
 
-  async findActiveByPrefix(db: Querier, prefix: string): Promise<BotApiKeyRow[]> {
+  async findActiveByPrefix(
+    db: Querier,
+    prefix: string
+  ): Promise<Array<BotApiKeyRow & { botOwnerUserId: string | null; createdByKeyId: string | null }>> {
     const result = await db.query<Record<string, unknown>>(sql`
       -- threa:cross-workspace bot_api_keys -- the API key prefix discovers the workspace; key rows are never copied
-      SELECT ${sql.raw(SELECT_FIELDS)}
+      SELECT ${sql.raw(SELECT_FIELDS)}, created_by_key_id,
+        (
+          SELECT bots.owner_user_id FROM bots
+          WHERE bots.id = bot_api_keys.bot_id AND bots.workspace_id = bot_api_keys.workspace_id
+        ) AS bot_owner_user_id
       FROM bot_api_keys
       WHERE key_prefix = ${prefix}
         AND revoked_at IS NULL
         AND (expires_at IS NULL OR expires_at > NOW())
     `)
-    return result.rows.map(mapRow)
+    return result.rows.map((row) => ({
+      ...mapRow(row),
+      botOwnerUserId: row.bot_owner_user_id as string | null,
+      createdByKeyId: row.created_by_key_id as string | null,
+    }))
   },
 
   async updateScopesOwned(

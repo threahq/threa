@@ -17,7 +17,9 @@ test.describe("Bot Customization", () => {
     const botName = `Test Bot ${testId}`
     const botSlug = `test-bot-${testId}`
 
-    const createBotRes = await page.request.post(`/api/workspaces/${workspaceId}/bots`, {
+    const webClient = { "X-Threa-Client": "web" }
+    const createBotRes = await page.request.post(`/api/v1/workspaces/${workspaceId}/bots`, {
+      headers: webClient,
       data: { name: botName, slug: botSlug, description: "An E2E test bot" },
     })
     expect(createBotRes.ok()).toBe(true)
@@ -28,12 +30,13 @@ test.describe("Bot Customization", () => {
     const settingsDialog = page.getByRole("dialog")
     await expect(settingsDialog.getByText(botName)).toBeVisible({ timeout: 10000 })
 
-    const createKeyRes = await page.request.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, {
+    const createKeyRes = await page.request.post(`/api/v1/workspaces/${workspaceId}/bots/${botId}/keys`, {
+      headers: webClient,
       data: { name: `e2e-key-${testId}`, scopes: ["messages:write", "streams:read"] },
     })
     expect(createKeyRes.ok()).toBe(true)
-    const keyBody = (await createKeyRes.json()) as { value: string }
-    const keyValue = keyBody.value
+    const keyBody = (await createKeyRes.json()) as { data: { value: string } }
+    const keyValue = keyBody.data.value
     expect(keyValue).toMatch(/^threa_bk_/)
 
     const streamsRes = await page.request.get(`/api/v1/workspaces/${workspaceId}/streams`, {
@@ -45,7 +48,9 @@ test.describe("Bot Customization", () => {
     expect(channel).toBeTruthy()
     const streamId = channel!.id
 
-    const grantRes = await page.request.post(`/api/workspaces/${workspaceId}/bots/${botId}/streams/${streamId}/grant`)
+    const grantRes = await page.request.put(`/api/v1/workspaces/${workspaceId}/bots/${botId}/streams/${streamId}`, {
+      headers: webClient,
+    })
     expect(grantRes.ok()).toBe(true)
 
     const messageContent = `Bot message from E2E test ${testId}`

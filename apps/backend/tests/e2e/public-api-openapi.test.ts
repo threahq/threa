@@ -2,7 +2,16 @@ import { MemoRepository } from "@threahq/memory"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { Pool } from "pg"
 import { AttachmentSafetyStatuses, ExtractionContentTypes, KnowledgeTypes, MemoTypes } from "@threahq/types"
-import { TestClient, loginAs, createWorkspace, createChannel, sendMessage } from "../client"
+import {
+  TestClient,
+  loginAs,
+  createBot,
+  createBotKey,
+  createWorkspace,
+  createChannel,
+  grantBotStream,
+  sendMessage,
+} from "../client"
 import { PUBLIC_API_ROUTES, messageSchema, searchResultSchema } from "../../src/features/public-api/routes"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 import { attachmentId, extractionId, memoId } from "../../src/lib/id"
@@ -83,20 +92,18 @@ async function setupTestWorkspace(pool: Pool): Promise<TestContext> {
     data: { users: Array<{ id: string }> }
   }>(`/api/workspaces/${workspace.id}/bootstrap`)
 
-  const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+  const { id: botId } = await createBot(client, workspace.id, {
     type: "shared",
     name: `OpenAPI Bot ${testRunId}`,
     slug: `oa-bot-${testRunId}`,
   })
-  const botId = (botRes.data as { data: { id: string } }).data.id
-  const grantRes = await client.post(`/api/workspaces/${workspace.id}/bots/${botId}/streams/${channel.id}/grant`, {})
-  if (grantRes.status !== 204) {
-    throw new Error(`Grant bot stream access failed (${grantRes.status}): ${JSON.stringify(grantRes.data)}`)
-  }
+  await grantBotStream(client, workspace.id, botId, channel.id)
 
-  const allKeyRes = await client.post(`/api/workspaces/${workspace.id}/bots/${botId}/keys`, {
-    name: "all-scopes",
-    scopes: [
+  const allScopesKey = await createBotKey(
+    client,
+    workspace.id,
+    botId,
+    [
       "streams:read",
       "messages:read",
       "messages:write",
@@ -105,14 +112,10 @@ async function setupTestWorkspace(pool: Pool): Promise<TestContext> {
       "memos:read",
       "attachments:read",
     ],
-  })
-  const allScopesKey = (allKeyRes.data as { value: string }).value
+    "all-scopes"
+  )
 
-  const readKeyRes = await client.post(`/api/workspaces/${workspace.id}/bots/${botId}/keys`, {
-    name: "read-only",
-    scopes: ["streams:read"],
-  })
-  const readOnlyKey = (readKeyRes.data as { value: string }).value
+  const readOnlyKey = await createBotKey(client, workspace.id, botId, ["streams:read"], "read-only")
 
   return {
     workspaceId: workspace.id,

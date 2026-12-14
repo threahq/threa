@@ -10,7 +10,15 @@ import {
 } from "@threahq/types"
 import { AttachmentExtractionRepository, AttachmentRepository } from "../../src/features/attachments"
 import { attachmentId, extractionId, memoId } from "../../src/lib/id"
-import { TestClient, createChannel, createWorkspace, loginAs, sendMessage } from "../client"
+import {
+  TestClient,
+  createBot,
+  createBotKey as createRuntimeKey,
+  createChannel,
+  createWorkspace,
+  loginAs,
+  sendMessage,
+} from "../client"
 import { createTestServerPool } from "../integration/setup"
 
 const testRunId = Math.random().toString(36).slice(2)
@@ -48,15 +56,14 @@ function apiPost(path: string, body: unknown, apiKey: string) {
   })
 }
 
-async function createBotKey(
+function createBotKey(
   client: TestClient,
   workspaceId: string,
   botId: string,
   name: string,
   scopes: string[]
 ): Promise<string> {
-  const res = await client.post(`/api/workspaces/${workspaceId}/bots/${botId}/keys`, { name, scopes })
-  return (res.data as { value: string }).value
+  return createRuntimeKey(client, workspaceId, botId, scopes, name)
 }
 
 describe("Public API v1 — Knowledge Retrieval", () => {
@@ -206,12 +213,11 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       fullText: `Blocked attachment full text ${testRunId}`,
     })
 
-    const botRes = await client.post(`/api/workspaces/${workspace.id}/bots`, {
+    const { id: botId } = await createBot(client, workspace.id, {
       type: "shared",
       name: `Knowledge Bot ${testRunId}`,
       slug: `knowledge-bot-${testRunId}`,
     })
-    const botId = (botRes.data as { data: { id: string } }).data.id
 
     const memoKey = await createBotKey(client, workspace.id, botId, "memo-read", ["memos:read"])
     const attachmentKey = await createBotKey(client, workspace.id, botId, "attachment-read", ["attachments:read"])
@@ -268,7 +274,7 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       { query: "public" },
       ctx.noScopeKey
     )
-    expect(denied.status).toBe(404)
+    expect(denied.status).toBe(403)
   })
 
   test("searches accessible attachments and hides private attachment results", async () => {
@@ -312,6 +318,6 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       { query: "public" },
       ctx.noScopeKey
     )
-    expect(forbiddenRes.status).toBe(404)
+    expect(forbiddenRes.status).toBe(403)
   })
 })

@@ -8,6 +8,7 @@ import { WorkspaceRepository, type User } from "../../src/features/workspaces"
 import { StreamMemberRepository, StreamRepository, type StreamService } from "../../src/features/streams"
 import { BotChannelAccessRepository } from "../../src/features/api-keys"
 import { BotRepository, createBotHandlers, type BotApiKeyService } from "../../src/features/public-api"
+import type { ApprovalGate } from "../../src/features/public-api/approval"
 import { BotRuntimeService } from "../../src/features/bot-runtimes"
 import type { AvatarService } from "../../src/features/workspaces"
 import { botChannelAccessId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
@@ -51,6 +52,7 @@ describe("GET bots/:botId/profile", () => {
       avatarService: {} as AvatarService,
       streamService: {} as StreamService,
       botRuntimeService: new BotRuntimeService({ pool }),
+      approvalGate: {} as ApprovalGate,
     })
 
     await withTransaction(pool, async (client) => {

@@ -1,6 +1,15 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test"
 import { BotTraits, E2E_PLACEHOLDER_CONTENT_MARKDOWN, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
-import { botApiGet, createBot, createBotKey, createWorkspace, getBaseUrl, loginAs, TestClient } from "../client"
+import {
+  botApiGet,
+  createBot,
+  createBotKey,
+  createUserKey,
+  createWorkspace,
+  getBaseUrl,
+  loginAs,
+  TestClient,
+} from "../client"
 import {
   base64ToBytes,
   buildMessageAad,
@@ -429,12 +438,10 @@ describe("public API my encryption key", () => {
       await pool.end()
     }
 
-    const userKeyRes = await client.post<{ value: string }>(`/api/workspaces/${workspace.id}/user-api-keys`, {
+    const { value: userKey } = await createUserKey(client, workspace.id, {
       name: runId,
       scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
     })
-    expect(userKeyRes.status).toBe(201)
-    const userKey = userKeyRes.data.value
 
     const missing = await botApiGet<{ code?: string }>(client, workspace.id, "/me/e2e-key", userKey)
     expect(missing.status).toBe(404)

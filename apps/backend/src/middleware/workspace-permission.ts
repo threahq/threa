@@ -1,17 +1,15 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express"
-import { sessionPermissions, type WorkspacePermissionSlug } from "@threahq/types"
+import type { WorkspacePermissionSlug } from "@threahq/types"
 import { HttpError } from "../lib/errors"
 
 const insufficient = () => new HttpError("Insufficient permissions", { status: 403, code: "FORBIDDEN" })
 
+export function principalScopes(req: Request): ReadonlySet<string> | undefined {
+  return req.sessionPermissions ?? req.userApiKey?.scopes ?? req.botApiKey?.scopes ?? req.sandboxSession?.scopes
+}
+
 export function principalHasPermission(req: Request, slug: WorkspacePermissionSlug): boolean {
-  if (req.authUser) {
-    const { permissions } = req.authUser
-    if (req.user) return sessionPermissions(permissions, req.user.role).includes(slug)
-    return permissions?.includes(slug) ?? false
-  }
-  const scopes = req.userApiKey?.scopes ?? req.botApiKey?.scopes ?? req.sandboxSession?.scopes
-  return scopes?.has(slug) ?? false
+  return principalScopes(req)?.has(slug) ?? false
 }
 
 export function createRequireWorkspacePermission() {

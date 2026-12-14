@@ -21,6 +21,7 @@ describe("Linear URL unfurl — integration", () => {
   let service: WorkspaceIntegrationService
   let wsId: string
   let adminUserWorkosId: string
+  let adminUserId: string
 
   beforeAll(async () => {
     pool = await setupTestDatabase()
@@ -58,7 +59,7 @@ describe("Linear URL unfurl — integration", () => {
         slug: `it-${wsId.slice(-8)}`,
         createdBy: adminUserWorkosId,
       })
-      await addTestMember(client, wsId, adminUserWorkosId, "admin")
+      adminUserId = (await addTestMember(client, wsId, adminUserWorkosId, "admin")).id
     })
   })
 
@@ -138,8 +139,12 @@ describe("Linear URL unfurl — integration", () => {
     })
 
     try {
-      const state = createLinearInstallState(INTEGRATION_SECRET, wsId)
-      await service.handleLinearCallback({ state, code: "auth_code_e2e", workosUserId: adminUserWorkosId })
+      const state = createLinearInstallState(INTEGRATION_SECRET, { workspaceId: wsId, userId: adminUserId })
+      await service.handleLinearCallback({
+        state,
+        code: "auth_code_e2e",
+        workosUserId: adminUserWorkosId,
+      })
 
       const integration = await service.getLinearIntegration(wsId)
       expect(integration).toMatchObject({

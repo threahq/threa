@@ -6,11 +6,12 @@ import { workspaceIntegrationId } from "../../lib/id"
 import type { GitHubAppConfig, LinearOAuthConfig } from "../../lib/env"
 import { withTransaction } from "../../db"
 import type { Querier } from "../../db"
+import type { ApprovalConsumer } from "../public-api"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
+import { resolveSessionPermissions } from "../workspace-authz"
 import { getGithubErrorStatus } from "./github-errors"
 import {
-  sessionPermissions,
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
@@ -20,6 +21,7 @@ import {
   type LinearRateLimit,
   type LinearWorkspaceIntegration,
   type ToolPrivacyCategory,
+  type WorkspaceIntegrationProvider,
 } from "@threahq/types"
 import {
   decryptJson,
@@ -28,6 +30,7 @@ import {
   createLinearInstallState,
   verifyGithubInstallState,
   verifyLinearInstallState,
+  type InstallStateClaims,
 } from "./crypto"
 import {
   WorkspaceIntegrationRepository,
@@ -290,19 +293,33 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  getGithubConnectUrl(workspaceId: string): string {
+  async findIntegrationSummary(
+    workspaceId: string,
+    integrationId: string
+  ): Promise<{ provider: WorkspaceIntegrationProvider; accountName: string | null } | null> {
+    const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
+    if (!record) return null
+    return { provider: record.provider, accountName: this.parseMetadata(record.metadata).organizationName }
+  }
+
+  getGithubConnectUrl(workspaceId: string, userId: string): string {
     this.requireGitHubEnabled()
-    const state = createGithubInstallState(this.deps.github.integrationSecret, workspaceId)
+    const state = createGithubInstallState(this.deps.github.integrationSecret, { workspaceId, userId })
     return `https://github.com/apps/${this.deps.github.appSlug}/installations/new?state=${encodeURIComponent(state)}`
   }
 
-  async disconnectGithubInstallation(workspaceId: string, integrationId: string): Promise<void> {
+  async disconnectGithubInstallation(
+    workspaceId: string,
+    integrationId: string,
+    consumeApproval?: ApprovalConsumer
+  ): Promise<void> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
     if (!record || record.provider !== WorkspaceIntegrationProviders.GITHUB) return
 
     const installationId = this.resolveInstallationId(workspaceId, record)
 
     await withTransaction(this.deps.pool, async (client) => {
+      await consumeApproval?.(client)
       const updated = await WorkspaceIntegrationRepository.update(
         client,
         workspaceId,
@@ -603,34 +620,47 @@ export class WorkspaceIntegrationService {
     state: string
     installationId: string
     workosUserId: string
-    viewerPermissions: string[] | null
   }): Promise<{ workspaceId: string }> {
     this.requireGitHubEnabled()
 
-    let workspaceId: string
+    let claims: InstallStateClaims
     try {
-      workspaceId = verifyGithubInstallState(this.deps.github.integrationSecret, params.state).workspaceId
+      claims = verifyGithubInstallState(this.deps.github.integrationSecret, params.state)
     } catch (error) {
       throw new HttpError((error as Error).message, { status: 400, code: "INVALID_GITHUB_INSTALL_STATE" })
     }
 
-    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, workspaceId, params.workosUserId)
+    const userId = await this.authorizeInstallCallback(claims, params, "GitHub")
+    await this.completeGithubInstallation(claims.workspaceId, userId, params.installationId)
+    return { workspaceId: claims.workspaceId }
+  }
+
+  private async authorizeInstallCallback(
+    claims: InstallStateClaims,
+    params: { workosUserId: string },
+    providerLabel: string
+  ): Promise<string> {
+    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, claims.workspaceId, params.workosUserId)
     if (!access.workspaceExists) {
       throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
     }
     if (!access.user) {
       throw new HttpError("Not a member of this workspace", { status: 403, code: "FORBIDDEN" })
     }
-    if (
-      !sessionPermissions(params.viewerPermissions, access.user.role).includes(
-        WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN
-      )
-    ) {
-      throw new HttpError("Only admins can connect GitHub", { status: 403, code: "FORBIDDEN" })
+    if (access.user.id !== claims.userId) {
+      throw new HttpError(`This ${providerLabel} install was started by another user`, {
+        status: 403,
+        code: "INSTALL_STATE_USER_MISMATCH",
+      })
     }
-
-    await this.completeGithubInstallation(workspaceId, access.user.id, params.installationId)
-    return { workspaceId }
+    const permissions = await resolveSessionPermissions(this.deps.pool, claims.workspaceId, {
+      workosUserId: params.workosUserId,
+      role: access.user.role,
+    })
+    if (!permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
+      throw new HttpError(`Only admins can connect ${providerLabel}`, { status: 403, code: "FORBIDDEN" })
+    }
+    return access.user.id
   }
 
   async getGithubClient(
@@ -1015,9 +1045,9 @@ export class WorkspaceIntegrationService {
     }
   }
 
-  getLinearConnectUrl(workspaceId: string): string {
+  getLinearConnectUrl(workspaceId: string, userId: string): string {
     this.requireLinearEnabled()
-    const state = createLinearInstallState(this.deps.linear.integrationSecret, workspaceId)
+    const state = createLinearInstallState(this.deps.linear.integrationSecret, { workspaceId, userId })
     return buildLinearAuthorizationUrl({
       clientId: this.deps.linear.clientId,
       redirectUri: this.deps.linear.redirectUri,
@@ -1025,7 +1055,7 @@ export class WorkspaceIntegrationService {
     })
   }
 
-  async disconnectLinearIntegration(workspaceId: string): Promise<void> {
+  async disconnectLinearIntegration(workspaceId: string, consumeApproval?: ApprovalConsumer): Promise<void> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndProvider(
       this.deps.pool,
       workspaceId,
@@ -1033,24 +1063,27 @@ export class WorkspaceIntegrationService {
     )
     if (!record) return
 
+    await withTransaction(this.deps.pool, async (client) => {
+      await consumeApproval?.(client)
+      await WorkspaceIntegrationRepository.update(
+        client,
+        workspaceId,
+        WorkspaceIntegrationProviders.LINEAR,
+        record.installationId,
+        {
+          status: WorkspaceIntegrationStatuses.INACTIVE,
+          credentials: {},
+          metadata: {},
+        }
+      )
+    })
+
     try {
       const credentials = this.parseLinearCredentials(workspaceId, record.credentials)
       await revokeLinearToken({ accessToken: credentials.accessToken })
     } catch (error) {
-      log.warn({ err: error, workspaceId }, "Linear token revocation failed; continuing with local disconnect")
+      log.warn({ err: error, workspaceId }, "Linear token revocation failed after local disconnect")
     }
-
-    await WorkspaceIntegrationRepository.update(
-      this.deps.pool,
-      workspaceId,
-      WorkspaceIntegrationProviders.LINEAR,
-      record.installationId,
-      {
-        status: WorkspaceIntegrationStatuses.INACTIVE,
-        credentials: {},
-        metadata: {},
-      }
-    )
   }
 
   async handleLinearCallback(params: {
@@ -1060,26 +1093,16 @@ export class WorkspaceIntegrationService {
   }): Promise<{ workspaceId: string }> {
     this.requireLinearEnabled()
 
-    let workspaceId: string
+    let claims: InstallStateClaims
     try {
-      workspaceId = verifyLinearInstallState(this.deps.linear.integrationSecret, params.state).workspaceId
+      claims = verifyLinearInstallState(this.deps.linear.integrationSecret, params.state)
     } catch (error) {
       throw new HttpError((error as Error).message, { status: 400, code: "INVALID_LINEAR_INSTALL_STATE" })
     }
 
-    const access = await UserRepository.findWorkspaceUserAccess(this.deps.pool, workspaceId, params.workosUserId)
-    if (!access.workspaceExists) {
-      throw new HttpError("Workspace not found", { status: 404, code: "WORKSPACE_NOT_FOUND" })
-    }
-    if (!access.user) {
-      throw new HttpError("Not a member of this workspace", { status: 403, code: "FORBIDDEN" })
-    }
-    if (access.user.role !== "admin" && access.user.role !== "owner") {
-      throw new HttpError("Only admins can connect Linear", { status: 403, code: "FORBIDDEN" })
-    }
-
-    await this.completeLinearInstallation(workspaceId, access.user.id, params.code)
-    return { workspaceId }
+    const userId = await this.authorizeInstallCallback(claims, params, "Linear")
+    await this.completeLinearInstallation(claims.workspaceId, userId, params.code)
+    return { workspaceId: claims.workspaceId }
   }
 
   async getLinearClient(workspaceId: string): Promise<LinearClient | null> {

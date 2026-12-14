@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test"
-import type {
-  CreateInvitationLinkResponse,
-  SendInvitationsResponse,
-  UpdateInvitationLinkResponse,
-  WorkspaceInvitation,
+import {
+  THREA_CLIENT_HEADER,
+  THREA_WEB_CLIENT,
+  type CreateInvitationLinkResponse,
+  type SendInvitationsResponse,
+  type WorkspaceInvitation,
 } from "@threahq/types"
 import { createWorkspace, getWorkspaceBootstrap, loginAs, TestClient } from "../client"
 
 const runId = crypto.randomUUID().slice(0, 8)
+
+const WEB = { [THREA_CLIENT_HEADER]: THREA_WEB_CLIENT }
+
+function web<T>(client: TestClient, method: string, path: string, body?: unknown) {
+  return client.request<T>(method, `/api/v1${path}`, body, WEB)
+}
 
 describe("multi-use invitation API", () => {
   test("should create, claim, accept, inspect, edit, and revoke one link", async () => {
@@ -15,12 +22,14 @@ describe("multi-use invitation API", () => {
     await loginAs(admin, `invite-admin-${runId}@test.com`, "Invite Admin")
     const workspace = await createWorkspace(admin, `Invite API ${runId}`)
 
-    const created = await admin.post<CreateInvitationLinkResponse>(
-      `/api/workspaces/${workspace.id}/invitations/links`,
+    const created = await web<{ data: CreateInvitationLinkResponse }>(
+      admin,
+      "POST",
+      `/workspaces/${workspace.id}/invitations/links`,
       { role: "member", maxUses: null, expiresAt: null }
     )
     expect(created.status).toBe(201)
-    expect(created.data.invitation).toMatchObject({
+    expect(created.data.data.invitation).toMatchObject({
       workspaceId: workspace.id,
       kind: "link",
       email: null,
@@ -28,34 +37,41 @@ describe("multi-use invitation API", () => {
       useCount: 0,
       expiresAt: null,
     })
+    const link = created.data.data
 
     const pastExpiry = new Date(Date.now() - 1000).toISOString()
     expect(
-      (await admin.post(`/api/workspaces/${workspace.id}/invitations/links`, { role: "member", expiresAt: pastExpiry }))
-        .status
+      (
+        await web(admin, "POST", `/workspaces/${workspace.id}/invitations/links`, {
+          role: "member",
+          expiresAt: pastExpiry,
+        })
+      ).status
     ).toBe(400)
     expect(
       (
-        await admin.patch(`/api/workspaces/${workspace.id}/invitations/${created.data.invitation.id}`, {
+        await web(admin, "PATCH", `/workspaces/${workspace.id}/invitations/${link.invitation.id}`, {
           expiresAt: pastExpiry,
         })
       ).status
     ).toBe(400)
 
-    const updated = await admin.patch<UpdateInvitationLinkResponse>(
-      `/api/workspaces/${workspace.id}/invitations/${created.data.invitation.id}`,
+    const updated = await web<{ data: WorkspaceInvitation }>(
+      admin,
+      "PATCH",
+      `/workspaces/${workspace.id}/invitations/${link.invitation.id}`,
       { maxUses: 2, expiresAt: null }
     )
     expect(updated).toMatchObject({
       status: 200,
-      data: { invitation: { id: created.data.invitation.id, maxUses: 2, useCount: 0, expiresAt: null } },
+      data: { data: { id: link.invitation.id, maxUses: 2, useCount: 0, expiresAt: null } },
     })
 
     const email = `invite-joiner-${runId}@test.com`
     const claimed = await admin.internalRequest<{ ok: true; invitationId: string }>(
       "POST",
       "/internal/invitations/claim-link",
-      { token: created.data.token, email }
+      { token: link.token, email }
     )
     expect(claimed).toMatchObject({ status: 200, data: { ok: true } })
     expect(claimed.data.invitationId).toMatch(/^inv_/)
@@ -67,20 +83,18 @@ describe("multi-use invitation API", () => {
     )
     expect(accepted).toEqual(expect.objectContaining({ status: 200, data: { workspaceId: workspace.id } }))
 
-    const listed = await admin.get<{ invitations: WorkspaceInvitation[] }>(
-      `/api/workspaces/${workspace.id}/invitations`
-    )
+    const listed = await web<{ data: WorkspaceInvitation[] }>(admin, "GET", `/workspaces/${workspace.id}/invitations`)
     expect(listed.status).toBe(200)
-    expect(listed.data.invitations.find((invitation) => invitation.id === created.data.invitation.id)).toMatchObject({
+    expect(listed.data.data.find((invitation) => invitation.id === link.invitation.id)).toMatchObject({
       maxUses: 2,
       useCount: 1,
       expiresAt: null,
     })
 
-    const revoked = await admin.post(`/api/workspaces/${workspace.id}/invitations/${created.data.invitation.id}/revoke`)
-    expect(revoked).toMatchObject({ status: 200, data: { success: true } })
+    const revoked = await web(admin, "POST", `/workspaces/${workspace.id}/invitations/${link.invitation.id}/revoke`)
+    expect(revoked.status).toBe(204)
 
-    const editRevoked = await admin.patch(`/api/workspaces/${workspace.id}/invitations/${created.data.invitation.id}`, {
+    const editRevoked = await web(admin, "PATCH", `/workspaces/${workspace.id}/invitations/${link.invitation.id}`, {
       maxUses: 3,
     })
     expect(editRevoked).toMatchObject({ status: 409, data: { code: "INVITATION_NOT_EDITABLE" } })
@@ -92,11 +106,16 @@ describe("multi-use invitation API", () => {
     const workspace = await createWorkspace(admin, `Invite guest ${runId}`)
     const email = `invite-guest-${runId}@test.com`
 
-    const sent = await admin.post<SendInvitationsResponse>(`/api/workspaces/${workspace.id}/invitations`, {
-      emails: [email],
-      role: "guest",
-    })
-    const invitation = sent.data.sent[0]
+    const sent = await web<{ data: SendInvitationsResponse }>(
+      admin,
+      "POST",
+      `/workspaces/${workspace.id}/invitations`,
+      {
+        emails: [email],
+        role: "guest",
+      }
+    )
+    const invitation = sent.data.data.sent[0]
     const accepted = await admin.internalRequest<{ workspaceId: string }>(
       "POST",
       `/internal/invitations/${invitation.id}/accept`,

@@ -26,21 +26,25 @@ test.describe("Invitation Flow", () => {
 
     await waitForWorkspaceProvisioned(page, workspaceId)
 
-    const inviteRes = await page.request.post(`/api/workspaces/${workspaceId}/invitations`, {
+    const webClient = { "X-Threa-Client": "web" }
+    const inviteRes = await page.request.post(`/api/v1/workspaces/${workspaceId}/invitations`, {
+      headers: webClient,
       data: { emails: [userBEmail], role: "member" },
     })
     await expectApiOk(inviteRes, "Send invitation")
-    const inviteBody = (await inviteRes.json()) as { sent: unknown[]; skipped: unknown[] }
-    expect(inviteBody.sent).toHaveLength(1)
-    expect(inviteBody.skipped).toHaveLength(0)
+    const inviteBody = (await inviteRes.json()) as { data: { sent: unknown[]; skipped: unknown[] } }
+    expect(inviteBody.data.sent).toHaveLength(1)
+    expect(inviteBody.data.skipped).toHaveLength(0)
 
     await expect
       .poll(
         async () => {
-          const listRes = await page.request.get(`/api/workspaces/${workspaceId}/invitations`)
+          const listRes = await page.request.get(`/api/v1/workspaces/${workspaceId}/invitations`, {
+            headers: webClient,
+          })
           if (!listRes.ok()) return false
-          const body = (await listRes.json()) as { invitations: Array<{ status: string }> }
-          return body.invitations.some((inv) => inv.status === "pending")
+          const body = (await listRes.json()) as { data: Array<{ status: string }> }
+          return body.data.some((inv) => inv.status === "pending")
         },
         { message: "Invitation not found in pending state", timeout: 5000 }
       )
