@@ -40,9 +40,12 @@ async function get(
   }
 }
 
+const SEVERITY: Record<number, string> = { 30: "INFO", 40: "WARNING", 50: "ERROR" }
+
 function expectedRequestLog(statusCode: number, level: number) {
   return {
     level,
+    severity: SEVERITY[level],
     time: expect.any(Number),
     pid: expect.any(Number),
     hostname: expect.any(String),
@@ -288,6 +291,7 @@ describe("push diagnostic requests", () => {
     const shape = (r: Record<string, unknown>) => ({ ...r, time: 0, pid: 0, hostname: "", responseTime: 0 })
     const requestLog = (level: number, method: string, path: string, statusCode: number) => ({
       level,
+      severity: SEVERITY[level],
       time: 0,
       pid: 0,
       hostname: "",
@@ -298,6 +302,7 @@ describe("push diagnostic requests", () => {
     })
     const unhandled = (method: string, path: string) => ({
       level: 50,
+      severity: "ERROR",
       time: 0,
       pid: 0,
       hostname: "",
