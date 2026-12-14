@@ -529,4 +529,44 @@ describe("useNewMessage", () => {
     expect(result.current.overlay.open).toBe(false)
     expect(screen.getByTestId("location")).toHaveTextContent("?panel=compose")
   })
+
+  it("asks the sheet to focus its editor only when opened with focus, and again on each focus open", () => {
+    const { result } = setup({ hasDraft: false })
+    act(() => result.current.newMessage.open({ type: "message" }))
+    const tapped = result.current.overlay.focusRequest
+    act(() => result.current.newMessage.open({ focus: true }))
+    const first = result.current.overlay.focusRequest
+    act(() => result.current.newMessage.open({ focus: true }))
+    expect({ tapped, firstIsSet: first > 0, refocused: result.current.overlay.focusRequest !== first }).toEqual({
+      tapped: 0,
+      firstIsSet: true,
+      refocused: true,
+    })
+  })
+})
+
+describe("NewMessageOverlay — focus request", () => {
+  function renderWithFocusSpy(focusRequest: number) {
+    const focus = vi.fn()
+    composerProps.mockImplementation((props: MessageComposerProps) => {
+      if (props.composerRef) props.composerRef.current = { focus } as never
+      return EditorStub(props)
+    })
+    const view = renderOverlay({ focusRequest })
+    return { focus, view }
+  }
+
+  it("leaves the editor unfocused on a plain open", () => {
+    expect(renderWithFocusSpy(0).focus).not.toHaveBeenCalled()
+  })
+
+  it("focuses the editor for each new focus request", () => {
+    const { focus, view } = renderWithFocusSpy(1)
+    view.rerender(
+      <MemoryRouter>
+        <NewMessageOverlay workspaceId={WS} open focusRequest={2} onOpenChange={vi.fn()} />
+      </MemoryRouter>
+    )
+    expect(focus).toHaveBeenCalledTimes(2)
+  })
 })

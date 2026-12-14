@@ -7,6 +7,7 @@ import {
   MessageComposer,
   ScheduledMessagesPicker,
   StreamTargetPicker,
+  type ComposerControlHandle,
   type ComposerSubmitOptions,
 } from "@/components/composer"
 import { OverlayComposerShell } from "@/components/composer/overlay-composer-shell"
@@ -61,16 +62,24 @@ import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 export interface NewMessageOpenOptions {
   target?: string
   type?: NewMessageType
+  focus?: boolean
 }
 
 interface NewMessageOverlayProps {
   workspaceId: string
   open: boolean
+  focusRequest?: number
   onOpenChange: (open: boolean) => void
   onPosted?: (conversationId?: string) => void
 }
 
-export function NewMessageOverlay({ workspaceId, open, onOpenChange, onPosted }: NewMessageOverlayProps) {
+export function NewMessageOverlay({
+  workspaceId,
+  open,
+  focusRequest = 0,
+  onOpenChange,
+  onPosted,
+}: NewMessageOverlayProps) {
   const draft = useNewMessageDraft(workspaceId, open)
 
   return (
@@ -80,7 +89,13 @@ export function NewMessageOverlay({ workspaceId, open, onOpenChange, onPosted }:
       title="New message"
       header={<NewMessageHeaderControls workspaceId={workspaceId} draft={draft} />}
     >
-      <NewMessageBody workspaceId={workspaceId} draft={draft} onClose={() => onOpenChange(false)} onPosted={onPosted} />
+      <NewMessageBody
+        workspaceId={workspaceId}
+        draft={draft}
+        focusRequest={focusRequest}
+        onClose={() => onOpenChange(false)}
+        onPosted={onPosted}
+      />
     </OverlayComposerShell>
   )
 }
@@ -139,7 +154,7 @@ export function useNewMessage(workspaceId: string): {
   const open = useStableCallback((options?: NewMessageOpenOptions) => {
     prefill(options)
     if (expandHref) navigate(expandHref)
-    else openCompose()
+    else openCompose({ focusEditor: options?.focus })
   })
   return { href: expandHref, prefill, open }
 }
@@ -229,11 +244,13 @@ function NewMessageTypeSwitch({
 function NewMessageBody({
   workspaceId,
   draft,
+  focusRequest = 0,
   onClose,
   onPosted,
 }: {
   workspaceId: string
   draft: NewMessageDraft
+  focusRequest?: number
   onClose: () => void
   onPosted?: (conversationId?: string) => void
 }) {
@@ -268,6 +285,11 @@ function NewMessageBody({
   )
   const stashPreviews = useDecryptedDraftPreviews(workspaceId, stashPreviewInputs)
   const stashOrigins = useStashedDraftOrigins(workspaceId, stash.originByDraftId)
+
+  const composerRef = useRef<ComposerControlHandle | null>(null)
+  useEffect(() => {
+    if (focusRequest) composerRef.current?.focus()
+  }, [focusRequest])
 
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -424,6 +446,7 @@ function NewMessageBody({
     <>
       <div className="min-h-0 flex-1">
         <MessageComposer
+          composerRef={composerRef}
           expanded
           onCollapse={onClose}
           content={composer.content}

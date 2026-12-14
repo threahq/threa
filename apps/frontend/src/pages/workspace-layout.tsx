@@ -104,6 +104,7 @@ import { PerfCaptureConsentGate } from "@/lib/perf/consent"
 import { AnalyticsConsentGate } from "@/lib/analytics/gate"
 import { AnalyticsConsentBanner } from "@/components/analytics-consent-banner"
 import { useResolveOrBounce } from "./use-resolve-or-bounce"
+import { NewMessageKeyboardHandler } from "./new-message-keyboard-handler"
 import { useNotificationAccountSwitch } from "./use-notification-account-switch"
 import { useNotificationActionFailure } from "./use-notification-action-failure"
 import { PANEL_PARAM, panelIdsOf, parsePanelLayout } from "@/lib/panel-tabs"
@@ -588,6 +589,7 @@ function WorkspaceLayoutContent() {
                                         <AnalyticsConsentGate workspaceId={workspaceId} />
                                         <AnalyticsConsentBanner workspaceId={workspaceId} />
                                         <StreamLinkKeyboardHandler workspaceId={workspaceId} mainStreamId={streamId} />
+                                        <NewMessageKeyboardHandler workspaceId={workspaceId} mainStreamId={streamId} />
                                         <RewrapNudgeListener workspaceId={workspaceId} />
                                         <MediaGalleryProvider>
                                           <CodeViewerProvider>

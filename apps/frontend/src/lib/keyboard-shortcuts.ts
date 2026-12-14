@@ -21,6 +21,14 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
     global: true,
   },
   {
+    id: "newMessage",
+    label: "New message",
+    description: "Write a message, topic or note from anywhere",
+    installedKey: "mod+n",
+    category: "navigation",
+    global: true,
+  },
+  {
     id: "sidebarQuickJump",
     label: "Sidebar quick jump",
     description: "Hold the modifier to number the first nine sidebar streams, then press a digit to open one",
