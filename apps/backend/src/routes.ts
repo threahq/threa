@@ -2246,7 +2246,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const memberPublicApi = createMemberPublicApiHandlers({
     workspaceService,
     invitationService,
-    workspaceMemberService: new WorkspaceMemberService({ pool, controlPlaneClient }),
+    workspaceMemberService: new WorkspaceMemberService({ pool, controlPlaneClient, streamService }),
     approvalGate,
   })
   const delegationPublicApi = createDelegationPublicApiHandlers({

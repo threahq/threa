@@ -1,14 +1,30 @@
 import type { Pool } from "pg"
-import type { WorkspaceAssignableRole, WorkspacePermissionSlug } from "@threahq/types"
+import {
+  AGENT_APPROVAL_NAMES_MAX,
+  type NamedSample,
+  type WorkspaceAssignableRole,
+  type WorkspacePermissionSlug,
+} from "@threahq/types"
 import type { ApprovalConsumer } from "../public-api"
 import { resolveSessionPermissions } from "../workspace-authz"
 import { HttpError } from "../../lib/errors"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository, isClaimedUser, type ClaimedUser } from "../workspaces"
+import { UserApiKeyRepository } from "../user-api-keys"
+import { MessageRepository } from "../messaging"
+import type { StreamService } from "../streams"
 
 interface Dependencies {
   pool: Pool
   controlPlaneClient: ControlPlaneClient | null
+  streamService: StreamService
+}
+
+export interface RemovalImpact {
+  revokedKeys: NamedSample
+  messageCount: number
+  channelCount: number
+  dmCount: number
 }
 
 interface MemberChange {
@@ -30,6 +46,25 @@ export class WorkspaceMemberService {
       throw new HttpError("User has not claimed their account", { status: 409, code: "USER_UNCLAIMED" })
     }
     return user
+  }
+
+  async removalImpact(workspaceId: string, target: ClaimedUser): Promise<RemovalImpact> {
+    const now = Date.now()
+    const [keys, messageCount, participation] = await Promise.all([
+      UserApiKeyRepository.listByUser(this.deps.pool, workspaceId, target.id),
+      MessageRepository.countByAuthor(this.deps.pool, workspaceId, target.id),
+      this.deps.streamService.countParticipationByType(workspaceId, target.id),
+    ])
+    const liveKeys = keys.filter((key) => !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > now))
+    return {
+      revokedKeys: {
+        names: liveKeys.slice(0, AGENT_APPROVAL_NAMES_MAX).map((key) => key.name),
+        count: liveKeys.length,
+      },
+      messageCount,
+      channelCount: participation.channels,
+      dmCount: participation.dms,
+    }
   }
 
   async currentPermissions(workspaceId: string, target: ClaimedUser): Promise<WorkspacePermissionSlug[]> {

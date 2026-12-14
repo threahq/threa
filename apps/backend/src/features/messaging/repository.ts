@@ -758,6 +758,16 @@ export const MessageRepository = {
     }
   },
 
+  async countByAuthor(db: Querier, workspaceId: string, authorId: string): Promise<number> {
+    const result = await db.query<{ count: string }>(sql`
+      SELECT COUNT(*)::text AS count FROM messages
+      WHERE workspace_id = ${workspaceId}
+        AND author_id = ${authorId}
+        AND deleted_at IS NULL
+    `)
+    return Number(result.rows[0]?.count ?? 0)
+  },
+
   async countByStreams(db: Querier, workspaceId: string, streamIds: string[]): Promise<Map<string, number>> {
     if (streamIds.length === 0) return new Map()
     const result = await db.query<{ stream_id: string; count: string }>(sql`

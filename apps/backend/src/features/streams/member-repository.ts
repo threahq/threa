@@ -1,6 +1,6 @@
 import type { Querier } from "../../db"
 import { sql } from "../../db"
-import type { NotificationLevel } from "@threahq/types"
+import { StreamTypes, type NotificationLevel } from "@threahq/types"
 
 interface StreamMemberRow {
   stream_id: string
@@ -127,6 +127,22 @@ export const StreamMemberRepository = {
       LIMIT ${limit}
     `)
     return result.rows.map(mapRowToMember)
+  },
+
+  async countParticipationByType(
+    db: Querier,
+    workspaceId: string,
+    memberId: string
+  ): Promise<{ channels: number; dms: number }> {
+    const result = await db.query<{ channels: string; dms: string }>(sql`
+      SELECT
+        COUNT(*) FILTER (WHERE s.type = ${StreamTypes.CHANNEL})::text AS channels,
+        COUNT(*) FILTER (WHERE s.type = ${StreamTypes.DM})::text AS dms
+      FROM stream_members sm
+      JOIN streams s ON s.workspace_id = sm.workspace_id AND s.id = sm.stream_id
+      WHERE sm.workspace_id = ${workspaceId} AND sm.member_id = ${memberId} AND s.archived_at IS NULL
+    `)
+    return { channels: Number(result.rows[0]?.channels ?? 0), dms: Number(result.rows[0]?.dms ?? 0) }
   },
 
   async insert(db: Querier, workspaceId: string, streamId: string, memberId: string): Promise<StreamMember> {

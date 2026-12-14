@@ -48,7 +48,7 @@ describe("WorkspaceMemberService", () => {
 
   test("should forward a role change to the control plane by the target's and actor's WorkOS ids", async () => {
     const controlPlaneClient = createControlPlaneClientStub()
-    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient })
+    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient, streamService: {} as never })
 
     await service.changeRole({
       workspaceId: "ws_1",
@@ -74,7 +74,7 @@ describe("WorkspaceMemberService", () => {
       throw new Error("control plane unavailable")
     })
     const consumeApproval = mock(async () => undefined)
-    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient })
+    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient, streamService: {} as never })
     const change = { workspaceId: "ws_1", actorWorkosUserId: "workos_caller", target }
 
     await expect(
@@ -96,7 +96,7 @@ describe("WorkspaceMemberService", () => {
       expect(querier).toBe(pool)
       order.push("consume")
     })
-    const service = new WorkspaceMemberService({ pool, controlPlaneClient })
+    const service = new WorkspaceMemberService({ pool, controlPlaneClient, streamService: {} as never })
 
     await service.remove({ workspaceId: "ws_1", actorWorkosUserId: "workos_caller", target }, consumeApproval)
 
@@ -105,7 +105,11 @@ describe("WorkspaceMemberService", () => {
 
   test("should resolve a target with 404 when the user is not in the workspace", async () => {
     spyOn(UserRepository, "findById").mockResolvedValue(null)
-    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient: createControlPlaneClientStub() })
+    const service = new WorkspaceMemberService({
+      pool: {} as Pool,
+      controlPlaneClient: createControlPlaneClientStub(),
+      streamService: {} as never,
+    })
 
     await expect(service.resolveTarget("ws_1", "usr_unknown")).rejects.toMatchObject({
       status: 404,
@@ -115,7 +119,11 @@ describe("WorkspaceMemberService", () => {
 
   test("should resolve a target with 409 USER_UNCLAIMED when the user has not claimed an account", async () => {
     spyOn(UserRepository, "findById").mockResolvedValue({ ...target, workosUserId: null, email: null })
-    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient: createControlPlaneClientStub() })
+    const service = new WorkspaceMemberService({
+      pool: {} as Pool,
+      controlPlaneClient: createControlPlaneClientStub(),
+      streamService: {} as never,
+    })
 
     await expect(service.resolveTarget("ws_1", "usr_target")).rejects.toMatchObject({
       status: 409,
@@ -125,7 +133,11 @@ describe("WorkspaceMemberService", () => {
 
   test("should resolve a target with 503 when no control plane is configured, before looking the user up", async () => {
     const findById = spyOn(UserRepository, "findById").mockResolvedValue(target)
-    const service = new WorkspaceMemberService({ pool: {} as Pool, controlPlaneClient: null })
+    const service = new WorkspaceMemberService({
+      pool: {} as Pool,
+      controlPlaneClient: null,
+      streamService: {} as never,
+    })
 
     await expect(service.resolveTarget("ws_1", "usr_target")).rejects.toMatchObject({
       status: 503,
