@@ -36,7 +36,14 @@ interface ApprovalRequired {
 }
 
 interface ApprovalView {
-  data: { id: string; operationId: string; status: string; expiresAt: string | null; token?: string }
+  data: {
+    id: string
+    operationId: string
+    status: string
+    expiresAt: string | null
+    note: string | null
+    token?: string
+  }
 }
 
 describe("agent approvals for dangerous public API calls", () => {
@@ -118,8 +125,18 @@ describe("agent approvals for dangerous public API calls", () => {
     return asked.data.details.approvalId
   }
 
-  async function answer(client: TestClient, workspaceId: string, approvalId: string, optionId: "approve" | "deny") {
-    return client.post(`/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`, { optionId, version: 1 })
+  async function answer(
+    client: TestClient,
+    workspaceId: string,
+    approvalId: string,
+    optionId: "approve" | "deny",
+    note?: string
+  ) {
+    return client.post(`/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`, {
+      optionId,
+      version: 1,
+      ...(note === undefined ? {} : { note }),
+    })
   }
 
   async function approvedToken(seeded: Awaited<ReturnType<typeof seed>>): Promise<string> {
@@ -278,6 +295,7 @@ describe("agent approvals for dangerous public API calls", () => {
       operationId: "deleteIntegration",
       status: "denied",
       expiresAt: null,
+      note: null,
     })
     const guessed = await deleteIntegration(workspaceId, integrationId, laptopKey, { token: "threa_ap_guess" })
     expect(guessed).toMatchObject({ status: 403, data: { code: "APPROVAL_INVALID" } })
@@ -285,6 +303,29 @@ describe("agent approvals for dangerous public API calls", () => {
 
     const askedAnew = await deleteIntegration(workspaceId, integrationId, laptopKey)
     expect(askedAnew.data.details.approvalId).not.toBe(approvalId)
+  })
+
+  test("the approver's note reaches the agent on approve and on deny", async () => {
+    const { client, workspaceId, integrationId, laptopKey } = await seed()
+    const approvedId = await requestApproval(workspaceId, integrationId, laptopKey)
+    const pending = await getApproval(workspaceId, approvedId, laptopKey)
+    expect((await answer(client, workspaceId, approvedId, "approve", "Only this once")).status).toBe(200)
+    const approved = await getApproval(workspaceId, approvedId, laptopKey)
+
+    const otherKey = await createAdminKey(client, workspaceId, "desktop")
+    const deniedId = await requestApproval(workspaceId, integrationId, otherKey)
+    expect((await answer(client, workspaceId, deniedId, "deny", "Archive it instead")).status).toBe(200)
+    const denied = await getApproval(workspaceId, deniedId, otherKey)
+
+    expect({
+      pending: pending.data.data.note,
+      approved: { status: approved.data.data.status, note: approved.data.data.note },
+      denied: { status: denied.data.data.status, note: denied.data.data.note },
+    }).toEqual({
+      pending: null,
+      approved: { status: "approved", note: "Only this once" },
+      denied: { status: "denied", note: "Archive it instead" },
+    })
   })
 
   test("the key cannot answer its own approval, and another key cannot read it", async () => {

@@ -141,6 +141,7 @@ Some operations (marked `approvalGated`, "may need approval" in `--list`) fail f
 
 - CLI: pass `--wait-approval` up front. It polls `getApproval` until the human answers, then retries the identical call with the token. Denied or expired ends with `APPROVAL_DENIED` / `APPROVAL_EXPIRED`; call again to ask anew.
 - Otherwise poll `threa api getApproval --path approvalId=<id>` (tool `api_call` with `operation_id: "getApproval"`) until `status` is `approved`, then repeat the identical call (same path, query and body) with `--approval <token>` (tool `approval_token`) within 10 minutes. The token shows once and works once.
+- Once answered, `getApproval` returns the human's `note` (or `null`) on both approve and deny. Read it before acting and follow it: an approval may come with conditions, and a denial may say what to do instead.
 
 ## Missing scope
 

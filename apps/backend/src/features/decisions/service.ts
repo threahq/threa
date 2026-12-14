@@ -47,6 +47,7 @@ export interface AgentApprovalView {
   operationId: string
   status: AgentApprovalStatus
   expiresAt: Date | null
+  note: string | null
   token?: string
 }
 
@@ -294,7 +295,7 @@ export class DecisionService {
     if (!decision || !approval) {
       throw new HttpError("Approval not found", { status: 404, code: "NOT_FOUND" })
     }
-    const view = { id: decision.id, operationId: approval.operationId }
+    const view = { id: decision.id, operationId: approval.operationId, note: decision.resolution?.note ?? null }
 
     if (decision.status === DecisionRequestStatuses.OPEN) {
       return { ...view, status: AgentApprovalStatuses.PENDING, expiresAt: decision.expiresAt }
