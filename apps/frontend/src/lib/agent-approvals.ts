@@ -1,7 +1,9 @@
 import {
+  AgentApprovalOptionIds,
   WORKSPACE_PERMISSIONS,
   roleDisplayName,
   type AgentApprovalSubject,
+  type DecisionOptionTone,
   type WorkspacePermissionSlug,
   type WorkspaceRoleSlug,
 } from "@threahq/types"
@@ -17,9 +19,25 @@ export interface ApprovalPresentation {
 
 export const APPROVAL_DENY_LABEL = "Deny"
 export const APPROVAL_DENIED_LABEL = "Denied"
-export const APPROVAL_EXPIRED_LABEL = "Expired"
 export const APPROVAL_NOTE_LABEL = "Note for your agent (optional)"
 export const APPROVAL_NEW_KEY_LABEL = "New key"
+
+export interface ApprovalOptionCopy {
+  label: string
+  outcomeLabel: string
+  tone: DecisionOptionTone
+}
+
+export function approvalOptionCopy(presentation: ApprovalPresentation, optionId: string): ApprovalOptionCopy {
+  if (optionId === AgentApprovalOptionIds.APPROVE) {
+    return {
+      label: presentation.approveLabel,
+      outcomeLabel: presentation.approvedLabel,
+      tone: presentation.approveTone,
+    }
+  }
+  return { label: APPROVAL_DENY_LABEL, outcomeLabel: APPROVAL_DENIED_LABEL, tone: "neutral" }
+}
 
 const ROLE_RANK: Record<WorkspaceRoleSlug, number> = { guest: 0, member: 1, admin: 2, owner: 3 }
 

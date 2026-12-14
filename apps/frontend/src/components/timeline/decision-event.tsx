@@ -1,7 +1,8 @@
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { Check, Loader2, X } from "lucide-react"
+import { Check, Loader2, TimerOff, X } from "lucide-react"
 import {
+  AgentApprovalOptionIds,
   DECISION_NOTE_MAX_CHARS,
   type DecisionOption,
   type DecisionRequest,
@@ -21,8 +22,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { MarkdownContent } from "@/components/ui/markdown-content"
 import { useActors, useThreadDraft } from "@/hooks"
 import { useDecryptedDecision } from "@/hooks/use-decrypted-decision"
+import { APPROVAL_NOTE_LABEL, approvalOptionCopy, approvalPresentation } from "@/lib/agent-approvals"
 import { formatRelativeTime } from "@/lib/dates"
 import { cn } from "@/lib/utils"
+import { AgentApprovalBody } from "./agent-approval-body"
 import { ThreadSlot } from "./thread-slot"
 import { useHostArchived } from "./host-archived-context"
 import { useThreadAnchor } from "./use-thread-anchor"
@@ -57,6 +60,8 @@ const OUTCOME_ICON_CLASS: Record<DecisionOption["tone"], string> = {
   neutral: "text-muted-foreground",
   destructive: "text-destructive",
 }
+
+const APPROVED_LOSE_ICON_CLASS = "text-[hsl(var(--muted-foreground-strong))]"
 
 const DECISION_DECRYPT_NOTICE_TEXT: Record<"locked" | "pending" | "failed", string> = {
   locked: "Unlock this scratchpad to read this decision",
@@ -110,7 +115,15 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const unreadable = cardIsSealed && sealed.status !== "decrypted" ? sealed.status : null
   const title = sealed.content?.title ?? decision.title
   const bodyMarkdown = cardIsSealed ? sealed.content?.bodyMarkdown : decision.bodyMarkdown
-  const labelFor = (option: DecisionOption) => sealed.content?.optionLabels[option.id] ?? option.label
+  const approval = payload.approval
+  const presentation = approval ? approvalPresentation(approval.subject) : null
+  const copyFor = (option: DecisionOption) => (presentation ? approvalOptionCopy(presentation, option.id) : null)
+  const toneFor = (option: DecisionOption) => copyFor(option)?.tone ?? option.tone
+  const labelFor = (option: DecisionOption) => {
+    const copy = copyFor(option)
+    if (copy) return open ? copy.label : copy.outcomeLabel
+    return sealed.content?.optionLabels[option.id] ?? option.label
+  }
   const shownNote = cardIsSealed ? sealed.note : resolution?.note
 
   const handleResolve = async (optionId: string) => {
@@ -155,17 +168,29 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
 
   const chosenOption = resolution ? decision.options.find((option) => option.id === resolution.optionId) : undefined
   const chosenLabel = chosenOption ? labelFor(chosenOption) : (resolution?.optionId ?? null)
-  const chosenTone: DecisionOption["tone"] = chosenOption?.tone ?? "neutral"
+  const chosenTone: DecisionOption["tone"] = chosenOption ? toneFor(chosenOption) : "neutral"
   let terminalLine: string | null = unreadable ? null : chosenLabel
   if (!terminalLine && status === "cancelled") terminalLine = "Cancelled"
   if (!terminalLine && status === "expired") terminalLine = "Expired"
   const deciderName = resolution?.decidedBy ? getActorName(resolution.decidedBy, "user") : null
-  const decidedAgo = resolution?.decidedAt ? formatRelativeTime(new Date(resolution.decidedAt)) : null
+  let decidedAgo = resolution?.decidedAt ? formatRelativeTime(new Date(resolution.decidedAt)) : null
+  const expiredApproval = presentation !== null && status === "expired"
+  if (expiredApproval && !decidedAgo && decision.expiresAt) {
+    decidedAgo = formatRelativeTime(new Date(decision.expiresAt), new Date(), undefined, { terse: true })
+  }
 
   let shownOptions = open ? decision.options : decision.options.filter((option) => option.id === resolution?.optionId)
   if (unreadable) shownOptions = []
 
-  const OutcomeIcon = chosenTone === "destructive" ? X : Check
+  let OutcomeIcon = chosenTone === "destructive" ? X : Check
+  let outcomeIconClass = OUTCOME_ICON_CLASS[chosenTone]
+  if (presentation && chosenOption) {
+    const approved = chosenOption.id === AgentApprovalOptionIds.APPROVE
+    OutcomeIcon = approved ? Check : X
+    outcomeIconClass = "text-muted-foreground"
+    if (approved) outcomeIconClass = presentation.effect === "gain" ? "text-primary" : APPROVED_LOSE_ICON_CLASS
+  }
+  const tapTarget = presentation ? "[@media(pointer:coarse)]:min-h-11" : undefined
   const showFooter = open
     ? shownOptions.length > 0 || (decision.allowNote && !unreadable)
     : Boolean(terminalLine || deciderName || decidedAgo || shownNote)
@@ -180,53 +205,57 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
             : "border-border/70"
         )}
       >
-        <div className="px-4 pb-3.5 pt-3">
-          <div className="flex items-center gap-2">
-            {decision.requesterBotId && (
-              <ActorAvatar
-                actorId={decision.requesterBotId}
-                actorType="bot"
-                workspaceId={workspaceId}
-                size="xs"
-                showStatus={false}
-              />
-            )}
-            <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
-              <span className="font-medium text-foreground/80">{requesterLabel}</span>{" "}
-              {open ? "needs a decision" : "asked for a decision"}
-            </p>
-            {open && (
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary ring-4 ring-primary/15"
-              />
-            )}
-          </div>
-
-          <div className="mt-2.5">
-            {unreadable ? (
-              <p className="text-[14px] italic text-muted-foreground">{DECISION_DECRYPT_NOTICE_TEXT[unreadable]}</p>
-            ) : (
-              <MarkdownContent
-                content={title}
-                className={cn(
-                  "text-[15px] font-semibold leading-snug tracking-[-0.01em] [&_code]:px-1.5 [&_code]:py-px [&_code]:text-[13px] [&_code]:font-medium",
-                  open ? "text-foreground" : "text-foreground/80"
-                )}
-              />
-            )}
-          </div>
-
-          {bodyMarkdown && (
-            <div className="mt-1.5">
-              <MarkdownContent
-                content={bodyMarkdown}
-                messageId={event.id}
-                className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-lg [&_[data-native-context]]:border-border/70"
-              />
+        {approval ? (
+          <AgentApprovalBody approval={approval} workspaceId={workspaceId} open={open} expiresAt={decision.expiresAt} />
+        ) : (
+          <div className="px-4 pb-3.5 pt-3">
+            <div className="flex items-center gap-2">
+              {decision.requesterBotId && (
+                <ActorAvatar
+                  actorId={decision.requesterBotId}
+                  actorType="bot"
+                  workspaceId={workspaceId}
+                  size="xs"
+                  showStatus={false}
+                />
+              )}
+              <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+                <span className="font-medium text-foreground/80">{requesterLabel}</span>{" "}
+                {open ? "needs a decision" : "asked for a decision"}
+              </p>
+              {open && (
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary ring-4 ring-primary/15"
+                />
+              )}
             </div>
-          )}
-        </div>
+
+            <div className="mt-2.5">
+              {unreadable ? (
+                <p className="text-[14px] italic text-muted-foreground">{DECISION_DECRYPT_NOTICE_TEXT[unreadable]}</p>
+              ) : (
+                <MarkdownContent
+                  content={title}
+                  className={cn(
+                    "text-[15px] font-semibold leading-snug tracking-[-0.01em] [&_code]:px-1.5 [&_code]:py-px [&_code]:text-[13px] [&_code]:font-medium",
+                    open ? "text-foreground" : "text-foreground/80"
+                  )}
+                />
+              )}
+            </div>
+
+            {bodyMarkdown && (
+              <div className="mt-1.5">
+                <MarkdownContent
+                  content={bodyMarkdown}
+                  messageId={event.id}
+                  className="text-[13px] leading-relaxed text-foreground/70 [&_[data-native-context]]:mb-0 [&_[data-native-context]]:rounded-lg [&_[data-native-context]]:border-border/70"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {showFooter && (
           <div className="border-t border-border/70 bg-muted/30 px-3 py-2.5 sm:px-4">
@@ -242,9 +271,12 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                   onChange={(event) => setNote(event.target.value)}
                   maxLength={DECISION_NOTE_MAX_CHARS}
                   rows={1}
-                  placeholder="Add a note"
-                  aria-label="Note (optional)"
-                  className="h-9 min-h-9 w-full resize-none rounded-button border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
+                  placeholder={presentation ? APPROVAL_NOTE_LABEL : "Add a note"}
+                  aria-label={presentation ? APPROVAL_NOTE_LABEL : "Note (optional)"}
+                  className={cn(
+                    tapTarget,
+                    "h-9 min-h-9 w-full resize-none rounded-button border-border/70 bg-card py-2 text-[13px] sm:h-8 sm:min-h-8 sm:flex-1 sm:py-1.5"
+                  )}
                 />
               )}
               {shownOptions.length > 0 && (
@@ -254,7 +286,7 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                       key={option.id}
                       type="button"
                       size="sm"
-                      variant={open ? buttonVariantFor(option.tone) : "ghost"}
+                      variant={open ? buttonVariantFor(toneFor(option)) : "ghost"}
                       aria-busy={pendingOptionId === option.id}
                       aria-disabled={!open}
                       aria-live="polite"
@@ -262,14 +294,12 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                       className={cn(
                         "text-[13px]",
                         open
-                          ? cn("h-9 flex-1 px-3.5 sm:h-8 sm:flex-none", OPEN_BUTTON_CLASS[option.tone])
+                          ? cn("h-9 flex-1 px-3.5 sm:h-8 sm:flex-none", OPEN_BUTTON_CLASS[toneFor(option)], tapTarget)
                           : "h-auto cursor-default gap-1.5 px-1 py-0.5 text-foreground hover:bg-transparent hover:text-foreground [&_svg]:size-3.5"
                       )}
                     >
                       {pendingOptionId === option.id && <Loader2 className="animate-spin" aria-hidden="true" />}
-                      {!open && !pendingOptionId && (
-                        <OutcomeIcon className={OUTCOME_ICON_CLASS[chosenTone]} aria-hidden="true" />
-                      )}
+                      {!open && !pendingOptionId && <OutcomeIcon className={outcomeIconClass} aria-hidden="true" />}
                       {!open && <span className="sr-only">Chosen:</span>}
                       {!open && " "}
                       {labelFor(option)}
@@ -278,7 +308,11 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
                 </div>
               )}
               {!open && shownOptions.length === 0 && terminalLine && (
-                <span aria-live="polite" className="px-1 text-[13px] font-medium text-muted-foreground">
+                <span
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1.5 px-1 text-[13px] font-medium text-muted-foreground"
+                >
+                  {expiredApproval && <TimerOff className="size-3.5" aria-hidden="true" />}
                   {terminalLine}
                 </span>
               )}
