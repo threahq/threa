@@ -5,7 +5,16 @@ const testLogFile = process.env.THREA_TEST_LOG_FILE
 const level = (process.env.LOG_LEVEL || "info") as pino.Level
 const prettyTransport = {
   target: "pino-pretty",
-  options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" },
+  options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname,severity" },
+}
+
+const GCP_SEVERITY: Record<number, string> = {
+  10: "DEBUG",
+  20: "DEBUG",
+  30: "INFO",
+  40: "WARNING",
+  50: "ERROR",
+  60: "CRITICAL",
 }
 
 const destinations: pino.StreamEntry[] = [
@@ -17,7 +26,14 @@ if (testLogFile) {
 
 const streams = pino.multistream(destinations)
 
-export const logger = pino({ level, serializers: { error: pino.stdSerializers.err } }, streams)
+export const logger = pino(
+  {
+    level,
+    serializers: { error: pino.stdSerializers.err },
+    mixin: (_context, levelValue) => ({ severity: GCP_SEVERITY[levelValue] ?? "DEFAULT" }),
+  },
+  streams
+)
 
 export function addLogDestination(entry: { level: pino.Level; stream: pino.DestinationStream }): void {
   streams.add(entry)

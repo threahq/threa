@@ -11,7 +11,7 @@ const RETRY_DELAY_MS = 500
 const REQUEST_TIMEOUT_MS = 10_000
 const SHUTDOWN_TIMEOUT_MS = 5000
 
-const PINO_RECORD_FIELDS = new Set(["level", "time", "msg", "pid", "hostname"])
+const PINO_RECORD_FIELDS = new Set(["level", "severity", "time", "msg", "pid", "hostname"])
 
 const SEVERITY_BANDS: ReadonlyArray<{ level: number; number: number; text: string }> = [
   { level: 60, number: 21, text: "FATAL" },

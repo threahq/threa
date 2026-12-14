@@ -6,7 +6,16 @@ const testLogFile = process.env.THREA_TEST_LOG_FILE
 const prettyOptions = {
   colorize: true,
   translateTime: "HH:MM:ss",
-  ignore: "pid,hostname",
+  ignore: "pid,hostname,severity",
+}
+
+const GCP_SEVERITY: Record<number, string> = {
+  10: "DEBUG",
+  20: "DEBUG",
+  30: "INFO",
+  40: "WARNING",
+  50: "ERROR",
+  60: "CRITICAL",
 }
 
 const baseOptions = {
@@ -14,6 +23,7 @@ const baseOptions = {
   serializers: {
     error: pino.stdSerializers.err,
   },
+  mixin: (_context: object, levelValue: number) => ({ severity: GCP_SEVERITY[levelValue] ?? "DEFAULT" }),
 }
 
 export const logger = (() => {
