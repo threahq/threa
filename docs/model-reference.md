@@ -54,6 +54,16 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 - **Anthropic and Google need an explicit breakpoint** (`applyCacheBreakpoints`, `packages/agent-runtime/src/ai/ai.ts`); the OpenAI family needs only prefix stability.
 - **A prefix only caches if it is genuinely a prefix.** Interpolating a date, a language rule, or a message list _above_ the static block truncates the cacheable span to whatever precedes the first variable — commonly a few dozen tokens, under the 1024-token floor, so nothing caches at all.
 
+## Tiers and recommendations
+
+`models.yaml` owns each chat model's tier, recommended rank, and successor; the registry rejects a file that breaks these rules at load.
+
+- **Standard** models are available to every workspace.
+- **Premium** models need the workspace admin switch "Premium models" (default off).
+- **Locked** models need the workspace feature flag set from the control plane; without it they show as "Needs a higher plan".
+- **Recommended** models lead the picker in their ranked order.
+- **Superseded** models name a newer successor and move to "Older models"; they stay selectable and keep working.
+
 ## Model Format
 
 All models use `provider:modelPath` format:
