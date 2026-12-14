@@ -10,7 +10,7 @@ import type { ApprovalConsumer } from "../public-api"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository } from "../workspaces"
 import { resolveSessionPermissions } from "../workspace-authz"
-import { getGithubErrorStatus } from "./github-errors"
+import { getGithubErrorStatus, getGithubOAuthErrorCode } from "./github-errors"
 import {
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
@@ -223,8 +223,17 @@ export class WorkspaceIntegrationService {
   constructor(private deps: WorkspaceIntegrationServiceDeps) {
     this.app =
       deps.github.enabled && deps.github.privateKey
-        ? new App({ appId: deps.github.appId, privateKey: deps.github.privateKey })
+        ? new App({
+            appId: deps.github.appId,
+            privateKey: deps.github.privateKey,
+            ...(deps.github.oauth && { oauth: deps.github.oauth }),
+          })
         : null
+    if (this.app && !deps.github.oauth) {
+      logger.warn(
+        "GITHUB_APP_CLIENT_ID/SECRET unset: GitHub install callbacks cannot check the installing user can see the installation"
+      )
+    }
   }
 
   createOctokit(accessToken?: string): Octokit {
@@ -619,6 +628,7 @@ export class WorkspaceIntegrationService {
   async handleGithubCallback(params: {
     state: string
     installationId: string
+    code?: string
     workosUserId: string
   }): Promise<{ workspaceId: string }> {
     this.requireGitHubEnabled()
@@ -631,8 +641,36 @@ export class WorkspaceIntegrationService {
     }
 
     const userId = await this.authorizeInstallCallback(claims, params, "GitHub")
+    await this.requireInstallationVisibleToInstaller(params.installationId, params.code)
     await this.completeGithubInstallation(claims.workspaceId, userId, params.installationId)
     return { workspaceId: claims.workspaceId }
+  }
+
+  private async requireInstallationVisibleToInstaller(installationId: string, code: string | undefined): Promise<void> {
+    if (!this.deps.github.oauth) return
+    if (!code) {
+      throw new HttpError("GitHub did not return a user authorization code with this install", {
+        status: 400,
+        code: "GITHUB_AUTHORIZATION_REQUIRED",
+      })
+    }
+    let token: string
+    try {
+      token = (await this.app!.oauth.createToken({ code })).authentication.token
+    } catch (error) {
+      if (getGithubOAuthErrorCode(error) !== "bad_verification_code") throw error
+      throw new HttpError("GitHub rejected the user authorization code", {
+        status: 400,
+        code: "GITHUB_AUTHORIZATION_INVALID",
+      })
+    }
+    const installations = await this.createOctokit(token).paginate("GET /user/installations", { per_page: 100 })
+    if (!installations.some((installation) => String(installation.id) === installationId)) {
+      throw new HttpError("This GitHub installation isn't one you can access", {
+        status: 403,
+        code: "GITHUB_INSTALLATION_NOT_ACCESSIBLE",
+      })
+    }
   }
 
   private async authorizeInstallCallback(
