@@ -14,6 +14,7 @@ import {
   DecisionRequestStatuses,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   StreamTypes,
+  type AgentApprovalCard,
   type AgentApprovalStatus,
   type AuthorType,
   type DecisionOption,
@@ -37,8 +38,7 @@ const AGENT_APPROVAL_TOKEN_BYTES = 32
 
 export interface RequestAgentApprovalParams extends AgentApprovalBinding {
   userId: string
-  title: string
-  bodyMarkdown: string | null
+  buildCard: () => Promise<{ title: string; approval: AgentApprovalCard }>
 }
 
 export interface AgentApprovalView {
@@ -46,6 +46,7 @@ export interface AgentApprovalView {
   operationId: string
   status: AgentApprovalStatus
   expiresAt: Date | null
+  note: string | null
   token?: string
 }
 
@@ -201,12 +202,13 @@ export class DecisionService {
   private async appendRequestedEvent(
     client: Querier,
     decision: DecisionRequestRecord,
-    origin: { actorId: string; actorType: AuthorType; triggerMessageId?: string }
+    origin: { actorId: string; actorType: AuthorType; triggerMessageId?: string; approval?: AgentApprovalCard }
   ): Promise<void> {
     const payload: DecisionRequestedEventPayload = {
       decisionId: decision.id,
       decision: serializeDecisionRequest(decision),
       triggerMessageId: origin.triggerMessageId,
+      approval: origin.approval,
     }
     const event = await StreamEventRepository.insert(client, {
       id: eventId(),
@@ -235,6 +237,7 @@ export class DecisionService {
       const open = openId ? await DecisionRequestRepository.findById(client, params.workspaceId, openId) : null
       if (open) return open
 
+      const card = await params.buildCard()
       const stream = await StreamRepository.findByTypeAndOwner(
         client,
         params.workspaceId,
@@ -256,15 +259,15 @@ export class DecisionService {
         requesterRuntimeSessionId: null,
         requesterInvocationId: null,
         requesterUserApiKeyId: params.apiKeyId,
-        title: params.title,
-        bodyMarkdown: params.bodyMarkdown,
+        title: card.title,
+        bodyMarkdown: null,
         options: [
           { id: AgentApprovalOptionIds.DENY, label: "Deny", tone: "destructive" },
           { id: AgentApprovalOptionIds.APPROVE, label: "Approve", tone: "primary" },
         ],
         ciphertext: null,
         envelope: null,
-        allowNote: false,
+        allowNote: true,
         externalRef: null,
         expiresAt: new Date(Date.now() + AGENT_APPROVAL_REQUEST_TTL_MS),
       })
@@ -274,7 +277,11 @@ export class DecisionService {
         operationId: params.operationId,
         requestSha256: params.requestSha256,
       })
-      await this.appendRequestedEvent(client, decision, { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM })
+      await this.appendRequestedEvent(client, decision, {
+        actorId: AuthorTypes.SYSTEM,
+        actorType: AuthorTypes.SYSTEM,
+        approval: card.approval,
+      })
       return decision
     })
   }
@@ -288,7 +295,7 @@ export class DecisionService {
     if (!decision || !approval) {
       throw new HttpError("Approval not found", { status: 404, code: "NOT_FOUND" })
     }
-    const view = { id: decision.id, operationId: approval.operationId }
+    const view = { id: decision.id, operationId: approval.operationId, note: decision.resolution?.note ?? null }
 
     if (decision.status === DecisionRequestStatuses.OPEN) {
       return { ...view, status: AgentApprovalStatuses.PENDING, expiresAt: decision.expiresAt }

@@ -18,7 +18,7 @@ import { HttpError } from "@threahq/backend-common"
 import { isUniqueViolation } from "../../lib/errors"
 import { createApiKeySchema, updateApiKeySchema } from "./api-key-schemas"
 import { botKeyParamsSchema, botStreamParamsSchema, createBotSchema, updateBotSchema } from "./schemas"
-import { markdownLiteral, type ApprovalGate } from "./approval"
+import type { ApprovalGate } from "./approval"
 import type { ApiVersion } from "./versions"
 import {
   BotTypes,
@@ -242,11 +242,11 @@ export function createBotHandlers({
     async archive(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const id = req.bot!.id
-      const consumeApproval = await approvalGate.requireApproval(
-        req,
-        "archiveBot",
-        `archive the bot "${markdownLiteral(req.bot!.name)}", revoking its keys and channel access`
-      )
+      const consumeApproval = await approvalGate.requireApproval(req, "archiveBot", async () => ({
+        kind: "archiveBot",
+        bot: { id, name: req.bot!.name },
+        ...(await botApiKeyService.archiveImpact(workspaceId, id)),
+      }))
 
       const bot = await withTransaction(pool, async (client) => {
         await consumeApproval?.(client)

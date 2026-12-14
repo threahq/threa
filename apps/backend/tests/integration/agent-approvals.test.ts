@@ -8,10 +8,23 @@ import {
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
 } from "@threahq/types"
-import { TestClient, createUserKey, createWorkspace, getUserId, listEvents, listStreams, loginAs } from "../client"
+import {
+  TestClient,
+  createBot,
+  createBotKey,
+  createChannel,
+  createUserKey,
+  createWorkspace,
+  getUserId,
+  grantBotStream,
+  listEvents,
+  listStreams,
+  loginAs,
+} from "../client"
 import { createTestServerPool } from "./setup"
 import { DecisionService } from "../../src/features/decisions"
-import { WorkspaceIntegrationRepository } from "../../src/features/workspace-integrations"
+import { BotApiKeyService } from "../../src/features/public-api"
+import { WorkspaceIntegrationRepository, WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
 import { workspaceIntegrationId } from "../../src/lib/id"
 
 const runId = Math.random().toString(36).slice(2, 8)
@@ -23,7 +36,14 @@ interface ApprovalRequired {
 }
 
 interface ApprovalView {
-  data: { id: string; operationId: string; status: string; expiresAt: string | null; token?: string }
+  data: {
+    id: string
+    operationId: string
+    status: string
+    expiresAt: string | null
+    note: string | null
+    token?: string
+  }
 }
 
 describe("agent approvals for dangerous public API calls", () => {
@@ -105,8 +125,18 @@ describe("agent approvals for dangerous public API calls", () => {
     return asked.data.details.approvalId
   }
 
-  async function answer(client: TestClient, workspaceId: string, approvalId: string, optionId: "approve" | "deny") {
-    return client.post(`/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`, { optionId, version: 1 })
+  async function answer(
+    client: TestClient,
+    workspaceId: string,
+    approvalId: string,
+    optionId: "approve" | "deny",
+    note?: string
+  ) {
+    return client.post(`/api/workspaces/${workspaceId}/decisions/${approvalId}/resolve`, {
+      optionId,
+      version: 1,
+      ...(note === undefined ? {} : { note }),
+    })
   }
 
   async function approvedToken(seeded: Awaited<ReturnType<typeof seed>>): Promise<string> {
@@ -142,6 +172,29 @@ describe("agent approvals for dangerous public API calls", () => {
     const askedAgain = await deleteIntegration(workspaceId, integrationId, laptopKey)
     expect(askedAgain.data.details.approvalId).toBe(approvalId)
 
+    const pendingBinding = await pool.query<{ api_key_id: string; request_sha256: string }>(
+      `SELECT d.requester_user_api_key_id AS api_key_id, a.request_sha256
+       FROM agent_approvals a JOIN decision_requests d ON d.id = a.decision_request_id
+       WHERE a.decision_request_id = $1`,
+      [approvalId]
+    )
+    let cardsBuilt = 0
+    const duplicate = await new DecisionService({
+      pool,
+      botChannelService: { isStreamActionableForBot: async () => false },
+    }).requestAgentApproval({
+      workspaceId,
+      apiKeyId: pendingBinding.rows[0]!.api_key_id,
+      operationId: "deleteIntegration",
+      requestSha256: pendingBinding.rows[0]!.request_sha256,
+      userId: seeded.userId,
+      buildCard: async () => {
+        cardsBuilt += 1
+        throw new Error("a pending duplicate must not build a card")
+      },
+    })
+    expect({ id: duplicate.id, cardsBuilt }).toEqual({ id: approvalId, cardsBuilt: 0 })
+
     const [systemStream] = await listStreams(client, workspaceId, ["system"])
     const cards = await listEvents(client, workspaceId, systemStream!.id, ["decision:requested"])
     expect(cards.map((event) => event.payload)).toEqual([
@@ -154,7 +207,17 @@ describe("agent approvals for dangerous public API calls", () => {
             { id: "deny", label: "Deny", tone: "destructive" },
             { id: "approve", label: "Approve", tone: "primary" },
           ],
+          allowNote: true,
         }),
+        approval: {
+          requesterKeyName: "laptop",
+          subject: {
+            kind: "disconnectIntegration",
+            provider: "linear",
+            accountName: "Acme",
+            repositories: { names: [], count: 0 },
+          },
+        },
       }),
     ])
 
@@ -255,6 +318,7 @@ describe("agent approvals for dangerous public API calls", () => {
       operationId: "deleteIntegration",
       status: "denied",
       expiresAt: null,
+      note: null,
     })
     const guessed = await deleteIntegration(workspaceId, integrationId, laptopKey, { token: "threa_ap_guess" })
     expect(guessed).toMatchObject({ status: 403, data: { code: "APPROVAL_INVALID" } })
@@ -262,6 +326,29 @@ describe("agent approvals for dangerous public API calls", () => {
 
     const askedAnew = await deleteIntegration(workspaceId, integrationId, laptopKey)
     expect(askedAnew.data.details.approvalId).not.toBe(approvalId)
+  })
+
+  test("the approver's note reaches the agent on approve and on deny", async () => {
+    const { client, workspaceId, integrationId, laptopKey } = await seed()
+    const approvedId = await requestApproval(workspaceId, integrationId, laptopKey)
+    const pending = await getApproval(workspaceId, approvedId, laptopKey)
+    expect((await answer(client, workspaceId, approvedId, "approve", "Only this once")).status).toBe(200)
+    const approved = await getApproval(workspaceId, approvedId, laptopKey)
+
+    const otherKey = await createAdminKey(client, workspaceId, "desktop")
+    const deniedId = await requestApproval(workspaceId, integrationId, otherKey)
+    expect((await answer(client, workspaceId, deniedId, "deny", "Archive it instead")).status).toBe(200)
+    const denied = await getApproval(workspaceId, deniedId, otherKey)
+
+    expect({
+      pending: pending.data.data.note,
+      approved: { status: approved.data.data.status, note: approved.data.data.note },
+      denied: { status: denied.data.data.status, note: denied.data.data.note },
+    }).toEqual({
+      pending: null,
+      approved: { status: "approved", note: "Only this once" },
+      denied: { status: "denied", note: "Archive it instead" },
+    })
   })
 
   test("the key cannot answer its own approval, and another key cannot read it", async () => {
@@ -278,6 +365,204 @@ describe("agent approvals for dangerous public API calls", () => {
     expect([401, 403]).toContain(keyResolve.status)
     expect((await getApproval(workspaceId, approvalId, otherKey)).status).toBe(404)
     expect((await getApproval(workspaceId, approvalId, laptopKey)).data.data.status).toBe("pending")
+  })
+
+  test("archiving a bot reports its live keys and granted channels, and an integration its repositories", async () => {
+    const { client, userId, workspaceId, integrationId } = await seed()
+    const bot = await createBot(client, workspaceId, {
+      type: "shared",
+      name: "Release bot",
+      slug: `release-bot-${seedCount}-${runId}`,
+    })
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "retired")
+    await pool.query("UPDATE bot_api_keys SET revoked_at = NOW() WHERE workspace_id = $1 AND name = 'retired'", [
+      workspaceId,
+    ])
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "deploys")
+    const releases = await createChannel(client, workspaceId, `releases-${seedCount}-${runId}`)
+    await grantBotStream(client, workspaceId, bot.id, releases.id)
+    const github = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId,
+      provider: WorkspaceIntegrationProviders.GITHUB,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: {
+        organizationName: "acme",
+        repositories: ["acme/api", "acme/web", "acme/docs", "acme/infra"].map((fullName) => ({
+          fullName,
+          private: true,
+        })),
+      },
+      installedBy: userId,
+      installationId: `gh_impact_${seedCount}_${runId}`,
+    })
+    const integrations = new WorkspaceIntegrationService({
+      pool,
+      github: { enabled: false, appId: "", appSlug: "", privateKey: "", integrationSecret: "s".repeat(32) },
+      linear: {
+        enabled: false,
+        clientId: "",
+        clientSecret: "",
+        redirectUri: "",
+        integrationSecret: "s".repeat(32),
+      },
+    })
+    const botKeys = new BotApiKeyService(pool, { isMintingKeyLive: async () => true })
+
+    expect({
+      bot: await botKeys.archiveImpact(workspaceId, bot.id),
+      github: await integrations.findIntegrationSummary(workspaceId, github.id),
+      linear: await integrations.findIntegrationSummary(workspaceId, integrationId),
+    }).toEqual({
+      bot: { revokedKeys: { names: ["deploys"], count: 1 }, channelStreamIds: [releases.id] },
+      github: {
+        provider: "github",
+        accountName: "acme",
+        repositories: { names: ["acme/api", "acme/web", "acme/docs"], count: 4 },
+      },
+      linear: { provider: "linear", accountName: "Acme", repositories: { names: [], count: 0 } },
+    })
+  })
+
+  async function cardFor(client: TestClient, workspaceId: string, approvalId: string) {
+    const [systemStream] = await listStreams(client, workspaceId, ["system"])
+    const cards = await listEvents(client, workspaceId, systemStream!.id, ["decision:requested"])
+    const payload = cards.find((event) => (event.payload as { decisionId: string }).decisionId === approvalId)
+      ?.payload as { decision: { title: string }; approval: unknown }
+    return { title: payload.decision.title, approval: payload.approval }
+  }
+
+  function keyCall(method: string, path: string, key: string, body?: unknown) {
+    return new TestClient().request<ApprovalRequired>(method, `/api/v1/workspaces/${path}`, body, {
+      Authorization: `Bearer ${key}`,
+    })
+  }
+
+  test("each gated call puts a server-built card on the approval event", async () => {
+    const { client, userId, workspaceId, laptopKey } = await seed()
+    const github = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId,
+      provider: WorkspaceIntegrationProviders.GITHUB,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: {
+        organizationName: "acme",
+        repositories: [{ fullName: "acme/api", private: true }],
+      },
+      installedBy: userId,
+      installationId: `gh_card_${seedCount}_${runId}`,
+    })
+    const bot = await createBot(client, workspaceId, {
+      type: "shared",
+      name: "Card bot",
+      slug: `card-bot-${seedCount}-${runId}`,
+    })
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "deploys")
+    const weekOut = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    const agent = await createUserKey(client, workspaceId, {
+      name: "agent",
+      scopes: [
+        WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN,
+        WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
+        WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
+      ],
+      expiresAt: weekOut,
+    })
+    const botsKey = await createUserKey(client, workspaceId, {
+      name: "bots",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE],
+      expiresAt: weekOut,
+    })
+    const createExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    const minted = await keyCall("POST", `${workspaceId}/me/api-keys`, agent.value, {
+      name: "child",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+      expiresAt: createExpiry,
+    })
+    expect(minted.status).toBe(201)
+    const child = (minted.data as unknown as { data: { key: { id: string } } }).data.key
+
+    const asked = {
+      github: await keyCall("DELETE", `${workspaceId}/integrations/installations/${github.id}`, laptopKey),
+      archive: await keyCall("POST", `${workspaceId}/bots/${bot.id}/archive`, botsKey.value),
+      create: await keyCall("POST", `${workspaceId}/me/api-keys`, agent.value, {
+        name: "ci",
+        scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+        expiresAt: createExpiry,
+      }),
+      rescope: await keyCall("PATCH", `${workspaceId}/me/api-keys/${child.id}`, agent.value, {
+        scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+      }),
+    }
+    const card = async (key: keyof typeof asked) => {
+      expect({ key, status: asked[key].status, code: asked[key].data.code }).toEqual({
+        key,
+        status: 403,
+        code: "APPROVAL_REQUIRED",
+      })
+      return cardFor(client, workspaceId, asked[key].data.details.approvalId)
+    }
+    expect({
+      github: await card("github"),
+      archive: await card("archive"),
+      create: await card("create"),
+      rescope: await card("rescope"),
+    }).toEqual({
+      github: {
+        title: 'Your agent (key "laptop") wants to disconnect the GitHub integration for "acme"',
+        approval: {
+          requesterKeyName: "laptop",
+          subject: {
+            kind: "disconnectIntegration",
+            provider: "github",
+            accountName: "acme",
+            repositories: { names: ["acme/api"], count: 1 },
+          },
+        },
+      },
+      archive: {
+        title: 'Your agent (key "bots") wants to archive the bot "Card bot", revoking its keys and channel access',
+        approval: {
+          requesterKeyName: "bots",
+          subject: {
+            kind: "archiveBot",
+            bot: { id: bot.id, name: "Card bot" },
+            revokedKeys: { names: ["deploys"], count: 1 },
+            channelStreamIds: [],
+          },
+        },
+      },
+      create: {
+        title: 'Your agent (key "agent") wants to create an API key "ci" with admin scopes members:write',
+        approval: {
+          requesterKeyName: "agent",
+          subject: {
+            kind: "grantKeyAdminScopes",
+            key: { id: null, name: "ci" },
+            addedScopes: ["members:write"],
+            alsoGrantedScopes: ["messages:read"],
+            keptScopes: [],
+            expiresAt: new Date(createExpiry).toISOString(),
+          },
+        },
+      },
+      rescope: {
+        title: 'Your agent (key "agent") wants to give the API key "child" admin scopes members:write',
+        approval: {
+          requesterKeyName: "agent",
+          subject: {
+            kind: "grantKeyAdminScopes",
+            key: { id: child.id, name: "child" },
+            addedScopes: ["members:write"],
+            alsoGrantedScopes: [],
+            keptScopes: ["messages:read"],
+            expiresAt: new Date(createExpiry).toISOString(),
+          },
+        },
+      },
+    })
   })
 
   test("a browser session calling the gated operation is not asked for approval", async () => {

@@ -12,6 +12,8 @@ import { UserRepository } from "../workspaces"
 import { resolveSessionPermissions } from "../workspace-authz"
 import { getGithubErrorStatus, getGithubOAuthErrorCode } from "./github-errors"
 import {
+  sampleNames,
+  type NamedSample,
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
@@ -305,10 +307,15 @@ export class WorkspaceIntegrationService {
   async findIntegrationSummary(
     workspaceId: string,
     integrationId: string
-  ): Promise<{ provider: WorkspaceIntegrationProvider; accountName: string | null } | null> {
+  ): Promise<{ provider: WorkspaceIntegrationProvider; accountName: string | null; repositories: NamedSample } | null> {
     const record = await WorkspaceIntegrationRepository.findByWorkspaceAndId(this.deps.pool, workspaceId, integrationId)
     if (!record) return null
-    return { provider: record.provider, accountName: this.parseMetadata(record.metadata).organizationName }
+    const metadata = this.parseMetadata(record.metadata)
+    return {
+      provider: record.provider,
+      accountName: metadata.organizationName,
+      repositories: sampleNames(metadata.repositories.map((repository) => repository.fullName)),
+    }
   }
 
   getGithubConnectUrl(workspaceId: string, userId: string): string {

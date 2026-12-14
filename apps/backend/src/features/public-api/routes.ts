@@ -659,6 +659,10 @@ const approvalSchema = z.object({
     .datetime()
     .nullable()
     .describe("While pending, when the request lapses unanswered; once approved, when the token stops working"),
+  note: z
+    .string()
+    .nullable()
+    .describe("What the human wrote when answering, on approve or deny. Read it and follow it before acting"),
   token: z
     .string()
     .optional()

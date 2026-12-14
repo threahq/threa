@@ -550,6 +550,10 @@ export class StreamService {
     return streams.map((s) => (dmNameMap.has(s.id) ? { ...s, displayName: dmNameMap.get(s.id)! } : s))
   }
 
+  async countParticipationByType(workspaceId: string, userId: string): Promise<{ channels: number; dms: number }> {
+    return StreamMemberRepository.countParticipationByType(this.pool, workspaceId, userId)
+  }
+
   async listDmPeers(workspaceId: string, userId: string): Promise<DmPeer[]> {
     return StreamRepository.listDmPeersForMember(this.pool, workspaceId, userId)
   }

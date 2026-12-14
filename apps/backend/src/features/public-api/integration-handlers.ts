@@ -5,16 +5,11 @@ import { HttpError } from "../../lib/errors"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { integrationIdParamSchema, integrationProviderParamSchema } from "./schemas"
 import { requireActingUser } from "./principal"
-import { markdownLiteral, type ApprovalGate } from "./approval"
+import type { ApprovalGate } from "./approval"
 
 interface Dependencies {
   workspaceIntegrationService: WorkspaceIntegrationService
   approvalGate: ApprovalGate
-}
-
-const PROVIDER_NAMES: Record<WorkspaceIntegrationProvider, string> = {
-  [WorkspaceIntegrationProviders.GITHUB]: "GitHub",
-  [WorkspaceIntegrationProviders.LINEAR]: "Linear",
 }
 
 export function createIntegrationPublicApiHandlers({
@@ -36,9 +31,7 @@ export function createIntegrationPublicApiHandlers({
     }
   }
 
-  async function resolveIntegration(
-    req: Request
-  ): Promise<{ integrationId: string; provider: WorkspaceIntegrationProvider; accountName: string | null }> {
+  async function resolveIntegration(req: Request) {
     const { integrationId } = validateRequest(integrationIdParamSchema, req.params)
     const summary = await service.findIntegrationSummary(req.workspaceId!, integrationId)
     if (!summary) throw new HttpError("Integration not found", { status: 404, code: "NOT_FOUND" })
@@ -91,13 +84,13 @@ export function createIntegrationPublicApiHandlers({
     },
 
     async deleteIntegration(req: Request, res: Response) {
-      const { integrationId, provider, accountName } = await resolveIntegration(req)
-      const account = accountName ? ` for "${markdownLiteral(accountName)}"` : ""
-      const consumeApproval = await approvalGate.requireApproval(
-        req,
-        "deleteIntegration",
-        `disconnect the ${PROVIDER_NAMES[provider]} integration${account}`
-      )
+      const { integrationId, provider, accountName, repositories } = await resolveIntegration(req)
+      const consumeApproval = await approvalGate.requireApproval(req, "deleteIntegration", async () => ({
+        kind: "disconnectIntegration",
+        provider,
+        accountName,
+        repositories,
+      }))
       const workspaceId = req.workspaceId!
       if (provider === WorkspaceIntegrationProviders.GITHUB) {
         await service.disconnectGithubInstallation(workspaceId, integrationId, consumeApproval)

@@ -1,5 +1,8 @@
 export type { UserId } from "./ids"
 
+export { AGENT_APPROVAL_NAMES_MAX, sampleNames } from "./agent-approvals"
+export type { AgentApprovalSubject, AgentApprovalCard, NamedSample } from "./agent-approvals"
+
 export {
   VOICE_PROTOCOL_VERSION,
   VOICE_LEGACY_PROTOCOL_VERSION,
@@ -275,6 +278,7 @@ export {
   WORKSPACE_INTEGRATION_PROVIDERS,
   type WorkspaceIntegrationProvider,
   WorkspaceIntegrationProviders,
+  WORKSPACE_INTEGRATION_PROVIDER_NAMES,
   WORKSPACE_INTEGRATION_STATUSES,
   type WorkspaceIntegrationStatus,
   WorkspaceIntegrationStatuses,

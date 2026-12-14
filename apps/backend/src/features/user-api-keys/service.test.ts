@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
 import { createHash } from "crypto"
 import type { Pool } from "pg"
 import type { WorkspacePermissionSlug } from "@threahq/types"
-import { UserApiKeyService, type ApproveAdminKey } from "./service"
+import { UserApiKeyService, type AdminKeyApprovalRequest, type ApproveAdminKey } from "./service"
 import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 
 afterEach(() => mock.restore())
@@ -136,11 +136,58 @@ describe("UserApiKeyService admin scope grants", () => {
   })
 
   test("should ask for approval naming only the admin scopes a key adds, and the key it adds them to", async () => {
-    const approve = mock(async (_added: readonly WorkspacePermissionSlug[], _keyName: string) => undefined)
+    const approve = mock(async (_request: AdminKeyApprovalRequest) => undefined)
 
     await rescopeByKey(["messages:read", "members:write", "bots:manage"], approve)
 
-    expect(approve.mock.calls).toEqual([[["bots:manage"], adminKeyRow.name]])
+    expect(approve.mock.calls).toEqual([
+      [
+        {
+          id: adminKeyRow.id,
+          name: adminKeyRow.name,
+          addedScopes: ["bots:manage"],
+          alsoGrantedScopes: [],
+          keptScopes: ["messages:read", "members:write"],
+          expiresAt: adminKeyRow.expiresAt,
+        },
+      ],
+    ])
+  })
+
+  test("should ask for approval of a new key with its requested scopes and expiry, before creating it", async () => {
+    const expiresAt = daysOut(30)
+    const approve = mock(async (_request: AdminKeyApprovalRequest) => {
+      throw new Error("denied")
+    })
+
+    await expect(
+      new UserApiKeyService(fakePool, ownerInactive).createKey(
+        {
+          workspaceId: "ws_1",
+          userId: "usr_1",
+          name: "agent",
+          scopes: ["messages:read", "members:write"],
+          expiresAt,
+          apiVersion: null,
+          callingKey,
+          sessionPermissions: null,
+        },
+        approve
+      )
+    ).rejects.toThrow("denied")
+
+    expect(approve.mock.calls).toEqual([
+      [
+        {
+          id: null,
+          name: "agent",
+          addedScopes: ["members:write"],
+          alsoGrantedScopes: ["messages:read"],
+          keptScopes: [],
+          expiresAt,
+        },
+      ],
+    ])
   })
 
   test("should refuse a session granting an admin scope its user does not hold", async () => {

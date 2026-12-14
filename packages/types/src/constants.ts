@@ -1109,6 +1109,11 @@ export const WorkspaceIntegrationProviders = {
   LINEAR: "linear",
 } as const satisfies Record<string, WorkspaceIntegrationProvider>
 
+export const WORKSPACE_INTEGRATION_PROVIDER_NAMES: Record<WorkspaceIntegrationProvider, string> = {
+  github: "GitHub",
+  linear: "Linear",
+}
+
 export const WORKSPACE_INTEGRATION_STATUSES = ["active", "inactive", "error"] as const
 export type WorkspaceIntegrationStatus = (typeof WORKSPACE_INTEGRATION_STATUSES)[number]
 

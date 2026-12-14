@@ -7,11 +7,13 @@ import {
   THREA_WEB_CLIENT,
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_ROLE_SLUGS,
+  isApiKeyAdminScope,
+  permissionsForRole,
 } from "@threahq/types"
 import { TestClient, createUserKey, createWorkspace, getUserId, joinWorkspace, loginAs } from "../client"
 import { createTestServerPool } from "./setup"
 import { createApprovalGate, createMemberPublicApiHandlers } from "../../src/features/public-api"
-import { markdownLiteral } from "../../src/features/public-api/approval"
+import { StreamService } from "../../src/features/streams"
 import { DecisionService } from "../../src/features/decisions"
 import { InvitationService } from "../../src/features/invitations"
 import { WorkspaceMemberService } from "../../src/features/workspace-members"
@@ -51,17 +53,18 @@ describe("public API member management", () => {
       removeWorkspaceMember: mock(async () => undefined),
     }
     handlers = createMemberPublicApiHandlers({
-      workspaceService: { getWorkspaceById: (id) => WorkspaceRepository.findById(pool, id) },
       invitationService: {} as InvitationService,
       workspaceMemberService: new WorkspaceMemberService({
         pool,
         controlPlaneClient: controlPlane as unknown as ControlPlaneClient,
+        streamService: new StreamService(pool),
       }),
       approvalGate: createApprovalGate({
         decisionService: new DecisionService({
           pool,
           botChannelService: { isStreamActionableForBot: async () => false },
         }),
+        workspaceService: { getWorkspaceById: (id) => WorkspaceRepository.findById(pool, id) },
       }),
     })
   })
@@ -165,12 +168,13 @@ describe("public API member management", () => {
     return rows[0]!.title
   }
 
-  async function cardBody(workspaceId: string, approvalId: string): Promise<string | null> {
-    const { rows } = await pool.query<{ body_markdown: string | null }>(
-      "SELECT body_markdown FROM decision_requests WHERE workspace_id = $1 AND id = $2",
+  async function cardApproval(workspaceId: string, approvalId: string): Promise<unknown> {
+    const { rows } = await pool.query<{ approval: unknown }>(
+      `SELECT payload->'approval' AS approval FROM stream_events
+       WHERE workspace_id = $1 AND event_type = 'decision:requested' AND payload->>'decisionId' = $2`,
       [workspaceId, approvalId]
     )
-    return rows[0]!.body_markdown
+    return rows[0]!.approval
   }
 
   async function approve(seeded: Seeded, approvalId: string): Promise<string> {
@@ -194,9 +198,23 @@ describe("public API member management", () => {
 
     const approvalId = await approvalRequired(call(handlers.removeMember, keyReq(seeded, { params })))
     expect(controlPlane.removeWorkspaceMember).not.toHaveBeenCalled()
-    expect(await cardTitle(seeded.workspaceId, approvalId)).toBe(
-      `Your agent (key "laptop") wants to remove ${seeded.bob.name} from "${seeded.workspaceName}"`
-    )
+    expect({
+      title: await cardTitle(seeded.workspaceId, approvalId),
+      approval: await cardApproval(seeded.workspaceId, approvalId),
+    }).toEqual({
+      title: `Your agent (key "laptop") wants to remove ${seeded.bob.name} from "${seeded.workspaceName}"`,
+      approval: {
+        requesterKeyName: "laptop",
+        subject: {
+          kind: "removeMember",
+          member: { userId: seeded.bob.id, name: seeded.bob.name },
+          revokedKeys: { names: [], count: 0 },
+          messageCount: 0,
+          channelCount: 0,
+          dmCount: 0,
+        },
+      },
+    })
 
     const token = await approve(seeded, approvalId)
     const removed = await call(handlers.removeMember, keyReq(seeded, { params, token }))
@@ -227,13 +245,26 @@ describe("public API member management", () => {
       call(handlers.changeMemberRole, keyReq(seeded, { params, body: { role: WORKSPACE_ROLE_SLUGS.ADMIN } }))
     )
     const title = await cardTitle(seeded.workspaceId, approvalId)
+    const approval = await cardApproval(seeded.workspaceId, approvalId)
     const demoted = await call(
       handlers.changeMemberRole,
       keyReq(seeded, { params, body: { role: WORKSPACE_ROLE_SLUGS.MEMBER } })
     )
 
-    expect({ title, demoted, calls: controlPlane.changeWorkspaceMemberRole.mock.calls }).toEqual({
+    expect({ title, approval, demoted, calls: controlPlane.changeWorkspaceMemberRole.mock.calls }).toEqual({
       title: `Your agent (key "laptop") wants to make ${seeded.bob.name} an admin of "${seeded.workspaceName}"`,
+      approval: {
+        requesterKeyName: "laptop",
+        subject: {
+          kind: "changeMemberRole",
+          member: { userId: seeded.bob.id, name: seeded.bob.name },
+          fromRole: "member",
+          toRole: "admin",
+          gainedScopes: permissionsForRole("admin").filter(
+            (scope) => isApiKeyAdminScope(scope) && !permissionsForRole("member").includes(scope)
+          ),
+        },
+      },
       demoted: 204,
       calls: [
         [
@@ -266,9 +297,17 @@ describe("public API member management", () => {
 
     expect({
       title: await cardTitle(seeded.workspaceId, approvalId),
+      subject: ((await cardApproval(seeded.workspaceId, approvalId)) as { subject: unknown }).subject,
       calls: controlPlane.changeWorkspaceMemberRole.mock.calls,
     }).toEqual({
       title: `Your agent (key "laptop") wants to change ${seeded.bob.name} from admin to member in "${seeded.workspaceName}"`,
+      subject: {
+        kind: "changeMemberRole",
+        member: { userId: seeded.bob.id, name: seeded.bob.name },
+        fromRole: "admin",
+        toRole: "member",
+        gainedScopes: [],
+      },
       calls: [],
     })
   })
@@ -330,7 +369,7 @@ describe("public API member management", () => {
     expect({ status: asked.status, code: asked.data.code }).toEqual({ status: 403, code: "APPROVAL_REQUIRED" })
     const approvalId = asked.data.details.approvalId
     const title = await cardTitle(seeded.workspaceId, approvalId)
-    const listed = await cardBody(seeded.workspaceId, approvalId)
+    const approval = await cardApproval(seeded.workspaceId, approvalId)
     const beforeApproval = await invitedEmails(seeded.workspaceId)
 
     const token = await approve(seeded, approvalId)
@@ -338,16 +377,31 @@ describe("public API member management", () => {
 
     expect({
       title,
-      body: listed,
+      approval,
       beforeApproval,
       invited: invited.status,
       emails: await invitedEmails(seeded.workspaceId),
     }).toEqual({
-      title: `Your agent (key "laptop") wants to invite ${markdownLiteral(emails[0]!)} and 1 other as admin to "${seeded.workspaceName}"`,
-      body: emails.map((email) => `- ${markdownLiteral(email)}`).join("\n"),
+      title: `Your agent (key "laptop") wants to invite ${emails[0]!.replace(/[.\-]/g, "\\$&")} and 1 other as admin to "${seeded.workspaceName}"`,
+      approval: { requesterKeyName: "laptop", subject: { kind: "inviteMembers", emails, role: "admin" } },
       beforeApproval: [],
       invited: 201,
       emails,
+    })
+  })
+
+  test("should list each invited email once on the card, ignoring case", async () => {
+    const seeded = await seed()
+    const email = `members-dup-${seedCount}-${runId}@test.com`
+    const other = `members-other-${seedCount}-${runId}@test.com`
+    const body = { emails: [email, other, email.toUpperCase()], role: WORKSPACE_ROLE_SLUGS.ADMIN }
+
+    const asked = await invite(seeded, body, { Authorization: `Bearer ${seeded.key.value}` })
+    const approval = await cardApproval(seeded.workspaceId, asked.data.details.approvalId)
+
+    expect(approval).toEqual({
+      requesterKeyName: "laptop",
+      subject: { kind: "inviteMembers", emails: [email, other], role: "admin" },
     })
   })
 

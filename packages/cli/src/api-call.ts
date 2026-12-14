@@ -80,43 +80,56 @@ interface Approval {
   status: "pending" | "approved" | "denied" | "expired" | "consumed"
   expiresAt: string | null
   token?: string
+  note?: string | null
 }
 
-async function awaitApprovalToken(client: ThreaApiClient, approvalId: string): Promise<string> {
+export interface AnsweredApproval {
+  id: string
+  note: string | null
+}
+
+export interface ApprovedCallResult {
+  result: unknown
+  approval: AnsweredApproval | null
+}
+
+async function awaitApproval(
+  client: ThreaApiClient,
+  approvalId: string
+): Promise<{ token: string; note: string | null }> {
   for (let attempt = 0; ; attempt++) {
     await client.sleep(APPROVAL_POLL_DELAYS_MS[Math.min(attempt, APPROVAL_POLL_DELAYS_MS.length - 1)]!)
     const { data } = await client.get<{ data: Approval }>(`/approvals/${encodeURIComponent(approvalId)}`)
     if (data.status === "pending") continue
-    if (data.status === "approved" && data.token) return data.token
-    throw new ToolInputError(`APPROVAL_${data.status.toUpperCase()}`, `approval ${approvalId} is ${data.status}`, {
+    const note = data.note ?? null
+    if (data.status === "approved" && data.token) return { token: data.token, note }
+    const message = `approval ${approvalId} is ${data.status}`
+    throw new ToolInputError(`APPROVAL_${data.status.toUpperCase()}`, note ? `${message}: ${note}` : message, {
       hint:
         data.status === "denied" || data.status === "expired"
           ? "Call again to ask anew."
           : "The one-time token was already collected; call again to ask anew.",
-      details: { approvalId },
+      details: { approvalId, note },
     })
   }
 }
 
-/**
- * Makes the call, and when a human must approve it, polls getApproval until they answer, then repeats the
- * identical call with the token under the same Idempotency-Key.
- */
 export async function callOperationAwaitingApproval(
   client: ThreaApiClient,
   index: ApiIndex,
   op: ApiOperation,
   input: ApiCallInput
-): Promise<unknown> {
+): Promise<ApprovedCallResult> {
   const keyed = op.method === "GET" ? input : { ...input, idempotencyKey: input.idempotencyKey ?? crypto.randomUUID() }
   try {
-    return await callOperation(client, index, op, keyed)
+    return { result: await callOperation(client, index, op, keyed), approval: null }
   } catch (error) {
     const approvalId = error instanceof ThreaApiError ? error.details?.approvalId : undefined
     if (!(error instanceof ThreaApiError) || error.code !== "APPROVAL_REQUIRED" || typeof approvalId !== "string") {
       throw error
     }
-    const approvalToken = await awaitApprovalToken(client, approvalId)
-    return callOperation(client, index, op, { ...keyed, approvalToken })
+    const { token, note } = await awaitApproval(client, approvalId)
+    const result = await callOperation(client, index, op, { ...keyed, approvalToken: token })
+    return { result, approval: { id: approvalId, note } }
   }
 }

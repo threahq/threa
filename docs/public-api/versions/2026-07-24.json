@@ -6543,12 +6543,16 @@
                           "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }],
                           "description": "While pending, when the request lapses unanswered; once approved, when the token stops working"
                         },
+                        "note": {
+                          "anyOf": [{ "type": "string" }, { "type": "null" }],
+                          "description": "What the human wrote when answering, on approve or deny. Read it and follow it before acting"
+                        },
                         "token": {
                           "description": "Present exactly once: on the first read after approval. Send it as the `Threa-Approval` header when retrying the call",
                           "type": "string"
                         }
                       },
-                      "required": ["id", "operationId", "status", "expiresAt"],
+                      "required": ["id", "operationId", "status", "expiresAt", "note"],
                       "additionalProperties": false
                     }
                   },

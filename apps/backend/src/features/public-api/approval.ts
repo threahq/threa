@@ -1,10 +1,18 @@
 import { createHash } from "crypto"
 import type { Request } from "express"
-import { THREA_APPROVAL_HEADER } from "@threahq/types"
+import {
+  THREA_APPROVAL_HEADER,
+  WORKSPACE_PERMISSION_SCOPES,
+  WORKSPACE_ROLE_SLUGS,
+  WORKSPACE_INTEGRATION_PROVIDER_NAMES,
+  rolesGrant,
+  type AgentApprovalSubject,
+} from "@threahq/types"
 import type { Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { stableStringify } from "../../lib/stable-stringify"
 import type { DecisionService } from "../decisions"
+import type { WorkspaceService } from "../workspaces"
 import type { OperationId } from "./routes"
 
 export type ApprovalConsumer = (client: Querier) => Promise<void>
@@ -13,15 +21,60 @@ export interface ApprovalGate {
   requireApproval(
     req: Request,
     operationId: OperationId,
-    action: string,
-    bodyMarkdown?: string
+    subject: () => Promise<AgentApprovalSubject>
   ): Promise<ApprovalConsumer | undefined>
 }
 
 const MARKDOWN_SPECIALS = /[\\`*_{}[\]()#+\-.!<>|~"]/g
 
-export function markdownLiteral(value: string): string {
+function markdownLiteral(value: string): string {
   return value.replace(/\s+/g, " ").replace(MARKDOWN_SPECIALS, "\\$&")
+}
+
+function quoted(value: string): string {
+  return `"${markdownLiteral(value)}"`
+}
+
+function describeEmails(emails: string[]): string {
+  const [first, ...rest] = emails.map(markdownLiteral)
+  if (rest.length === 0) return first
+  return `${first} and ${rest.length} ${rest.length === 1 ? "other" : "others"}`
+}
+
+function describeAction(subject: AgentApprovalSubject, workspaceName: string): string {
+  const workspace = quoted(workspaceName)
+  switch (subject.kind) {
+    case "removeMember":
+      return `remove ${markdownLiteral(subject.member.name)} from ${workspace}`
+    case "inviteMembers":
+      return `invite ${describeEmails(subject.emails)} as ${subject.role} to ${workspace}`
+    case "changeMemberRole": {
+      const name = markdownLiteral(subject.member.name)
+      if (rolesGrant([subject.toRole], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
+        return `make ${name} ${subject.toRole === WORKSPACE_ROLE_SLUGS.OWNER ? "an owner" : "an admin"} of ${workspace}`
+      }
+      return `change ${name} from ${subject.fromRole} to ${subject.toRole} in ${workspace}`
+    }
+    case "archiveBot":
+      return `archive the bot ${quoted(subject.bot.name)}, revoking its keys and channel access`
+    case "grantKeyAdminScopes": {
+      const added = subject.addedScopes.join(", ")
+      if (subject.key.id === null) return `create an API key ${quoted(subject.key.name)} with admin scopes ${added}`
+      return `give the API key ${quoted(subject.key.name)} admin scopes ${added}`
+    }
+    case "disconnectIntegration": {
+      const account = subject.accountName ? ` for ${quoted(subject.accountName)}` : ""
+      return `disconnect the ${WORKSPACE_INTEGRATION_PROVIDER_NAMES[subject.provider]} integration${account}`
+    }
+    default: {
+      const unknown: never = subject
+      throw new Error(`Unknown approval subject ${JSON.stringify(unknown)}`)
+    }
+  }
+}
+
+export function describeApproval(keyName: string, subject: AgentApprovalSubject, workspaceName: string): string {
+  return `Your agent (key ${quoted(keyName)}) wants to ${describeAction(subject, workspaceName)}`
 }
 
 export function requestSha256(req: Request): string {
@@ -36,9 +89,15 @@ function approvalInvalid(): HttpError {
   )
 }
 
-export function createApprovalGate({ decisionService }: { decisionService: DecisionService }): ApprovalGate {
+export function createApprovalGate({
+  decisionService,
+  workspaceService,
+}: {
+  decisionService: DecisionService
+  workspaceService: Pick<WorkspaceService, "getWorkspaceById">
+}): ApprovalGate {
   return {
-    async requireApproval(req, operationId, action, bodyMarkdown) {
+    async requireApproval(req, operationId, buildSubject) {
       if (req.sessionPermissions) return undefined
       const key = req.userApiKey
       if (!key) {
@@ -60,8 +119,16 @@ export function createApprovalGate({ decisionService }: { decisionService: Decis
         const decision = await decisionService.requestAgentApproval({
           ...binding,
           userId: key.userId,
-          title: `Your agent (key "${markdownLiteral(key.name)}") wants to ${action}`,
-          bodyMarkdown: bodyMarkdown ?? null,
+          buildCard: async () => {
+            const [subject, workspace] = await Promise.all([
+              buildSubject(),
+              workspaceService.getWorkspaceById(binding.workspaceId),
+            ])
+            return {
+              title: describeApproval(key.name, subject, workspace?.name ?? binding.workspaceId),
+              approval: { requesterKeyName: key.name, subject },
+            }
+          },
         })
         throw new HttpError("A human must approve this operation in Threa before it runs", {
           status: 403,

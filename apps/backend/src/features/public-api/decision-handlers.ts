@@ -81,6 +81,7 @@ export function createDecisionPublicApi({ decisionService }: DecisionPublicApiDe
           operationId: approval.operationId,
           status: approval.status,
           expiresAt: approval.expiresAt?.toISOString() ?? null,
+          note: approval.note,
           ...(approval.token === undefined ? {} : { token: approval.token }),
         },
       })

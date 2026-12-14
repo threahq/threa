@@ -6,8 +6,9 @@ import { UserApiKeyRepository, type UserApiKeyRow } from "./repository"
 import { userApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
-import type { WorkspacePermissionSlug } from "@threahq/types"
+import type { NamedSample, WorkspacePermissionSlug } from "@threahq/types"
 import {
+  sampleNames,
   ADMIN_API_KEY_MAX_EXPIRY_DAYS,
   adminApiKeyExpiryViolation,
   isApiKeyAdminScope,
@@ -66,10 +67,24 @@ export interface CallingKey {
   expiresAt: Date | null
 }
 
-export type ApproveAdminKey = (
-  addedAdminScopes: readonly WorkspacePermissionSlug[],
-  keyName: string
-) => Promise<ApprovalConsumer | undefined>
+export interface AdminKeyApprovalRequest {
+  id: string | null
+  name: string
+  addedScopes: WorkspacePermissionSlug[]
+  alsoGrantedScopes: WorkspacePermissionSlug[]
+  keptScopes: WorkspacePermissionSlug[]
+  expiresAt: Date | null
+}
+
+export type ApproveAdminKey = (request: AdminKeyApprovalRequest) => Promise<ApprovalConsumer | undefined>
+
+export function sampleLiveKeys(
+  keys: readonly { name: string; revokedAt: Date | null; expiresAt: Date | null }[]
+): NamedSample {
+  const now = Date.now()
+  const live = keys.filter((key) => !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > now))
+  return sampleNames(live.map((key) => key.name))
+}
 
 function addedAdminScopes(
   scopes: readonly WorkspacePermissionSlug[],
@@ -129,13 +144,21 @@ export function assertMintableBy(callingKey: CallingKey, scopes: readonly string
 
 async function adminKeyApproval(
   callingKey: CallingKey | null,
-  newAdminScopes: readonly WorkspacePermissionSlug[],
-  keyName: string,
+  key: { id: string | null; name: string; scopes: readonly WorkspacePermissionSlug[]; expiresAt: Date | null },
+  existingScopes: readonly string[],
   approve: ApproveAdminKey | undefined
 ): Promise<ApprovalConsumer | undefined> {
-  if (!callingKey || newAdminScopes.length === 0) return undefined
+  const addedScopes = addedAdminScopes(key.scopes, existingScopes)
+  if (!callingKey || addedScopes.length === 0) return undefined
   if (!approve) throw new Error("An API key granting admin scopes needs a human approval")
-  return approve(newAdminScopes, keyName)
+  return approve({
+    id: key.id,
+    name: key.name,
+    addedScopes,
+    alsoGrantedScopes: key.scopes.filter((scope) => !addedScopes.includes(scope) && !existingScopes.includes(scope)),
+    keptScopes: key.scopes.filter((scope) => existingScopes.includes(scope)),
+    expiresAt: key.expiresAt,
+  })
 }
 
 export class UserApiKeyService {
@@ -175,8 +198,8 @@ export class UserApiKeyService {
     if (params.sessionPermissions) assertAdminScopesHeldBySession(params.sessionPermissions, params.scopes)
     const consumeApproval = await adminKeyApproval(
       params.callingKey,
-      addedAdminScopes(params.scopes),
-      params.name,
+      { id: null, name: params.name, scopes: params.scopes, expiresAt: params.expiresAt },
+      [],
       approveAdminKey
     )
 
@@ -243,8 +266,8 @@ export class UserApiKeyService {
       if (params.sessionPermissions) assertAdminScopesHeldBySession(params.sessionPermissions, params.scopes)
       consumeApproval = await adminKeyApproval(
         params.callingKey,
-        addedAdminScopes(params.scopes, existing.scopes),
-        existing.name,
+        { id: existing.id, name: existing.name, scopes: params.scopes, expiresAt: existing.expiresAt },
+        existing.scopes,
         approveAdminKey
       )
     }
