@@ -9,6 +9,7 @@ import {
   AGENT_MODEL_LABEL,
   AGENT_THINKING_LABEL,
   ModelSearchSelect,
+  modelName,
   SuggestionItems,
 } from "@/components/stream-settings/agent-model-select"
 import { CompanionAgentOptions } from "@/components/stream-settings/companion-agent-select"
@@ -77,7 +78,7 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
                         aria-label={AGENT_MODEL_LABEL}
                         className={INLINE_TRIGGER}
                       >
-                        {shownValue(model, "automatic model")}
+                        {shownModel(model)}
                       </button>
                     }
                   />
@@ -97,6 +98,11 @@ export function DraftEmptyState({ workspaceId, draftId }: DraftEmptyStateProps) 
 
 function offered({ suggestions, value }: SessionCommandPicker) {
   return suggestions.find((suggestion) => suggestion.value === value)
+}
+
+function shownModel(picker: SessionCommandPicker): string {
+  const picked = offered(picker)
+  return picked ? modelName(picked, picker.suggestions) : (picker.value ?? "automatic model")
 }
 
 function shownValue(picker: SessionCommandPicker, unset: string): string {

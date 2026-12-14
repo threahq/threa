@@ -676,6 +676,41 @@ describe("ScratchpadAgentPill", () => {
       expect({ narrowed, shown: model.textContent }).toEqual({ narrowed: ["Opus"], shown: "Opus" })
     })
 
+    it("should tell two models that share a name apart by their provider", async () => {
+      const twins: CommandArgumentSuggestion[] = [
+        { value: "claude::fable", label: "Fable", description: "Claude" },
+        { value: "opencode::fable", label: "Fable", description: "OpenCode" },
+        { value: "codex/luna", label: "Luna" },
+        { value: "go/luna", label: "Luna" },
+        { value: "haiku", label: "Haiku" },
+      ]
+      await setup(DRAFT, {
+        draft: BOT_ANSWERS,
+        sessionStarters: advertising({ modelSuggestions: twins, startModel: "claude::fable" }),
+      })
+
+      const { model } = await openCard()
+      const before = model.textContent
+      await userEvent.click(model)
+      const search = await screen.findByPlaceholderText("Search models")
+      const options = () =>
+        within(screen.getByRole("listbox"))
+          .getAllByRole("option")
+          .map((option) => option.textContent)
+      const offered = options()
+      await userEvent.type(search, "openc")
+      const narrowed = options()
+      await userEvent.keyboard("{Enter}")
+
+      await waitFor(async () => expect(await storedModel()).toBe("opencode::fable"))
+      expect({ before, offered, narrowed, after: model.textContent }).toEqual({
+        before: "Fable · Claude",
+        offered: ["FableClaude", "FableOpenCode", "Lunacodex/luna", "Lunago/luna", "Haiku"],
+        narrowed: ["FableOpenCode"],
+        after: "Fable · OpenCode",
+      })
+    })
+
     it("should show the draft's own model and no thinking level when it differs from the start model", async () => {
       await setup(DRAFT, { draft: { ...BOT_ANSWERS, agentModel: "opus" }, sessionStarters: advertising() })
 
