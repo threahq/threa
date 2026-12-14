@@ -326,6 +326,7 @@ describe("ScheduledEditDialog keeps an unsaved edit", () => {
     first.unmount()
 
     const reopened = openDialog()
+    expect(screen.getByText("Unsaved changes restored")).toBeInTheDocument()
     expect(await savedContent(reopened.update)).toEqual(TYPED_DOC)
   })
 

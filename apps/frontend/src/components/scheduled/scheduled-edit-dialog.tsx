@@ -44,6 +44,7 @@ import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
 import { serializeToMarkdown } from "@threahq/prosemirror"
 import { DiscardEditDialog } from "@/components/timeline/discard-edit-dialog"
+import { RestoredEditNotice } from "@/components/timeline/restored-edit-notice"
 
 interface ScheduledEditDialogProps {
   workspaceId: string
@@ -63,6 +64,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   const cancelMutation = useCancelScheduled(workspaceId)
 
   const [contentJson, setContentJson] = useState<JSONContent>(EMPTY_DOC)
+  const [restored, setRestored] = useState(false)
   const [sendDate, setSendDate] = useState<string>("")
   const [sendTime, setSendTime] = useState<string>("")
   const [error, setError] = useState<string | null>(null)
@@ -78,12 +80,13 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     [idbStreams, scheduled?.streamId]
   )
   const streamContext = useMentionStreamContext(workspaceId, destinationStream)
+  const isUnchanged = () =>
+    serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim()
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: `scheduled:${scheduled?.id ?? ""}`,
     sealed: destinationStream ? destinationStream.e2eEnabled === true : true,
-    isUnchanged: () =>
-      serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim(),
+    isUnchanged,
     close: () => handleClose(),
   })
   const changeContent = useCallback(
@@ -132,6 +135,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
 
     if (!scheduled) {
       setContentJson(EMPTY_DOC)
+      setRestored(false)
       setSendDate("")
       setSendTime("")
       setError(null)
@@ -143,7 +147,9 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     }
 
     const at = new Date(scheduled.scheduledFor)
-    setContentJson(ensureTrailingParagraph(stagedEdit.read() ?? (scheduled.contentJson || EMPTY_DOC)))
+    const staged = stagedEdit.read()
+    setRestored(staged !== null)
+    setContentJson(ensureTrailingParagraph(staged ?? (scheduled.contentJson || EMPTY_DOC)))
     setSendDate(toDateInputValue(at))
     setSendTime(toTimeInputValue(at))
     setError(null)
@@ -168,6 +174,13 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     }
     onClose()
   }, [scheduled, releaseLockMutation, onClose])
+
+  const discardRestored = () => {
+    setRestored(false)
+    stagedEdit.clear()
+    setContentJson(ensureTrailingParagraph(scheduled?.contentJson || EMPTY_DOC))
+  }
+  const restoredNotice = restored ? <RestoredEditNotice onDiscard={discardRestored} /> : null
 
   const sendAtDate = useMemo(() => parseLocalDateTime(sendDate, sendTime), [sendDate, sendTime])
 
@@ -422,76 +435,81 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
 
   if (isMobile) {
     return (
-      <Drawer
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) stagedEdit.closeKeepingEdit()
-        }}
-      >
-        <DrawerContent
-          onEscapeKeyDown={handleEscapeKeyDown}
-          className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "min-h-[75dvh] max-h-[85dvh]"}
+      <>
+        <DiscardEditDialog {...stagedEdit.discardDialog} />
+        <Drawer
+          open={open}
+          handleOnly={!isUnchanged()}
+          onOpenChange={(next) => {
+            if (!next) stagedEdit.requestClose()
+          }}
         >
-          <DrawerTitle className="sr-only">{title}</DrawerTitle>
+          <DrawerContent
+            onEscapeKeyDown={handleEscapeKeyDown}
+            className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "min-h-[75dvh] max-h-[85dvh]"}
+          >
+            <DrawerTitle className="sr-only">{title}</DrawerTitle>
 
-          <div className="flex flex-col flex-1 min-h-0 px-4 pt-5 gap-4">
-            <div>
-              <p className="text-base font-semibold">{title}</p>
-              {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+            <div className="flex flex-col flex-1 min-h-0 px-4 pt-5 gap-4">
+              <div>
+                <p className="text-base font-semibold">{title}</p>
+                {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+              </div>
+
+              <DateTimeField
+                date={sendDate}
+                time={sendTime}
+                onDateChange={setSendDate}
+                onTimeChange={setSendTime}
+                disabled={isSaving}
+                density="compact"
+              />
+
+              {restoredNotice}
+              <div
+                data-inline-edit
+                className="flex-1 min-h-0 overflow-y-auto rounded-modal border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
+              >
+                {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
+              </div>
             </div>
 
-            <DateTimeField
-              date={sendDate}
-              time={sendTime}
-              onDateChange={setSendDate}
-              onTimeChange={setSendTime}
-              disabled={isSaving}
-              density="compact"
-            />
+            {fileInput}
 
             <div
-              data-inline-edit
-              className="flex-1 min-h-0 overflow-y-auto rounded-modal border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full [&_.tiptap]:px-3 [&_.tiptap]:py-3"
+              className="px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
             >
-              {error ? <div className="p-3 text-sm text-destructive">{error}</div> : editorElement}
+              <AskOverlay askRow={askRow}>
+                <EditorActionBar
+                  editorHandle={editorRef.current}
+                  disabled={isSaving}
+                  formatOpen={formatOpen}
+                  onFormatOpenChange={setFormatOpen}
+                  mobileExpanded={mobileExpanded}
+                  onMobileExpandedChange={setMobileExpanded}
+                  showAttach
+                  onAttachClick={openFiles}
+                  showExpand={false}
+                  trailingContent={trailingActions}
+                />
+              </AskOverlay>
+              {formatOpen && (
+                <EditorToolbar
+                  editor={toolbarEditor}
+                  isVisible
+                  inline
+                  inlinePosition="below"
+                  linkPopoverOpen={linkPopoverOpen}
+                  onLinkPopoverOpenChange={setLinkPopoverOpen}
+                  showSpecialInputControls
+                />
+              )}
             </div>
-          </div>
-
-          {fileInput}
-
-          <div
-            className="px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]"
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <AskOverlay askRow={askRow}>
-              <EditorActionBar
-                editorHandle={editorRef.current}
-                disabled={isSaving}
-                formatOpen={formatOpen}
-                onFormatOpenChange={setFormatOpen}
-                mobileExpanded={mobileExpanded}
-                onMobileExpandedChange={setMobileExpanded}
-                showAttach
-                onAttachClick={openFiles}
-                showExpand={false}
-                trailingContent={trailingActions}
-              />
-            </AskOverlay>
-            {formatOpen && (
-              <EditorToolbar
-                editor={toolbarEditor}
-                isVisible
-                inline
-                inlinePosition="below"
-                linkPopoverOpen={linkPopoverOpen}
-                onLinkPopoverOpenChange={setLinkPopoverOpen}
-                showSpecialInputControls
-              />
-            )}
-          </div>
-        </DrawerContent>
-      </Drawer>
+          </DrawerContent>
+        </Drawer>
+      </>
     )
   }
 
@@ -519,6 +537,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
               density="compact"
             />
 
+            {restoredNotice}
             <div
               data-inline-edit
               className="rounded-modal border border-input bg-card overflow-hidden focus-within:border-ring focus-within:ring-1 focus-within:ring-ring [&_.tiptap]:overflow-y-auto [&_.tiptap]:px-3 [&_.tiptap]:py-3 [&_.tiptap]:min-h-[14rem] [&_.tiptap]:max-h-[24rem]"

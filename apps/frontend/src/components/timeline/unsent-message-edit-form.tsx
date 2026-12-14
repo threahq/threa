@@ -27,6 +27,7 @@ import { useStreamCommands } from "@/hooks/use-stream-commands"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
 import { DiscardEditDialog } from "./discard-edit-dialog"
+import { RestoredEditNotice } from "./restored-edit-notice"
 
 const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Command" : "Control"
 
@@ -59,17 +60,20 @@ export function UnsentMessageEditForm({
     return isEditingEnqueued(messageId) ? withEnqueueDirective(content) : content
   })
   const [initialMarkdown] = useState(() => serializeToMarkdown(initialContent).trim())
+  const isUnchanged = () => serializeToMarkdown(contentRef.current).trim() === initialMarkdown
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: messageId,
     sealed: stream ? stream.e2eEnabled === true : true,
-    isUnchanged: () => serializeToMarkdown(contentRef.current).trim() === initialMarkdown,
+    isUnchanged,
     close: async () => {
       await cancelEditing(messageId)
       onDone()
     },
   })
-  const [contentJson, setContentJson] = useState<JSONContent>(() => stagedEdit.read() ?? initialContent)
+  const [staged] = useState(stagedEdit.read)
+  const [restored, setRestored] = useState(staged !== null)
+  const [contentJson, setContentJson] = useState<JSONContent>(staged ?? initialContent)
   const contentRef = useRef(contentJson)
   contentRef.current = contentJson
   const changeContent = useCallback(
@@ -91,7 +95,13 @@ export function UnsentMessageEditForm({
   const instructionsId = useId()
   const covered = usePaneCovered()
 
-  const { discard: discardEdit, requestClose: requestCancel, closeKeepingEdit } = stagedEdit
+  const { discard: discardEdit, requestClose: requestCancel } = stagedEdit
+  const discardRestored = () => {
+    setRestored(false)
+    stagedEdit.clear()
+    setContentJson(initialContent)
+  }
+  const restoredNotice = restored ? <RestoredEditNotice onDiscard={discardRestored} /> : null
 
   useEffect(() => {
     if (isTouch || covered || docEditorOpen || stagedEdit.asking) return
@@ -219,8 +229,9 @@ export function UnsentMessageEditForm({
       <>
         <Drawer
           open
+          handleOnly={!isUnchanged()}
           onOpenChange={(open) => {
-            if (!open) setTimeout(closeKeepingEdit, 300)
+            if (!open) setTimeout(requestCancel, 300)
           }}
         >
           <DrawerContent
@@ -236,6 +247,7 @@ export function UnsentMessageEditForm({
 
             <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
               {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+              {restoredNotice}
 
               <div
                 data-inline-edit
@@ -300,6 +312,7 @@ export function UnsentMessageEditForm({
       <p id={instructionsId} className="sr-only">
         {screenReaderInstructions}
       </p>
+      {restoredNotice}
       <div data-inline-edit className="[&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed">
         <RichEditor
           ref={richEditorRef}

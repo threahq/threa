@@ -84,7 +84,7 @@ beforeEach(() => {
     return (
       <textarea
         data-testid="rich-editor"
-        defaultValue={JSON.stringify(value)}
+        value={JSON.stringify(value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
@@ -439,14 +439,25 @@ describe("MessageEditForm keeps an unsaved edit", () => {
     streamIsEncrypted(false)
   })
 
-  it("should bring the edit back when the form is opened again", () => {
-    const { unmount } = renderForm()
+  it("should bring the edit back marked as restored, and put the message's text back when it is discarded", async () => {
+    const user = userEvent.setup()
+    const first = renderForm()
+    expect(screen.queryByText("Unsaved changes restored")).toBeNull()
     typeEdit()
-    unmount()
+    first.unmount()
 
+    const second = renderForm()
+    const restored = { text: shownText(), marked: screen.queryByText("Unsaved changes restored") !== null }
+    await user.click(screen.getByRole("button", { name: "Discard restored changes" }))
+    const discarded = { text: shownText(), marked: screen.queryByText("Unsaved changes restored") !== null }
+    second.unmount()
     renderForm()
 
-    expect(shownText()).toContain("Edited")
+    expect({ restored, discarded, reopened: shownText() }).toEqual({
+      restored: { text: expect.stringContaining("Edited"), marked: true },
+      discarded: { text: expect.stringContaining("Hello world"), marked: false },
+      reopened: expect.stringContaining("Hello world"),
+    })
   })
 
   it("should ask before Escape throws away a changed edit, and forget it once discarded", async () => {

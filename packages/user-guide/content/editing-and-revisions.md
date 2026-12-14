@@ -15,7 +15,8 @@ Choose **Edit message** from the message menu, or press the up arrow in an empty
 
 - Click **Save** or press Ctrl+Enter (⌘Enter on Mac) to save. On desktop, Enter saves too. On a touch screen, the editor opens in a drawer, and Enter adds a new line.
 - Esc or **Cancel** leaves without saving. If you changed the text, Threa asks "Discard your changes?" first.
-- An edit you haven't saved stays on this device. If you reload or leave the editor some other way, opening the message's editor again brings your text back.
+- An edit you haven't saved stays on this device. If you reload or leave the editor some other way, opening the message's editor again brings your text back, marked "Unsaved changes restored". Click **Discard** next to it to start again from the message's current text.
+- On a touch screen, the drawer can't be swiped away while you have unsaved changes. Tap **Cancel** or outside the drawer, and Threa asks before discarding them.
 - The expand button below the editor, labeled **Expand editor**, opens a larger editor for long messages.
 - If you save without changing anything, nothing happens.
 - If you clear the whole message and save, Threa asks whether to delete it instead.

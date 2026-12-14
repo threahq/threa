@@ -37,6 +37,7 @@ import { useStreamFromStore } from "@/stores/stream-store"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
 import { DiscardEditDialog } from "./discard-edit-dialog"
+import { RestoredEditNotice } from "./restored-edit-notice"
 
 const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Command" : "Control"
 
@@ -68,14 +69,17 @@ export function MessageEditForm({
   const [isTouch] = useState(useInputMode() === "touch")
   const [initialContent] = useState(() => inAppLinkMarksToNodes(initialContentJson ?? EMPTY_DOC))
   const [initialMarkdown] = useState(() => unstampedMarkdown(initialContent))
+  const isUnchanged = () => unstampedMarkdown(contentRef.current) === initialMarkdown
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: messageId,
     sealed: stream ? stream.e2eEnabled === true : true,
-    isUnchanged: () => unstampedMarkdown(contentRef.current) === initialMarkdown,
+    isUnchanged,
     close: onCancel,
   })
-  const [contentJson, setContentJson] = useState<JSONContent>(() => stagedEdit.read() ?? initialContent)
+  const [staged] = useState(stagedEdit.read)
+  const [restored, setRestored] = useState(staged !== null)
+  const [contentJson, setContentJson] = useState<JSONContent>(staged ?? initialContent)
   const contentRef = useRef(contentJson)
   contentRef.current = contentJson
   const changeContent = useCallback(
@@ -85,7 +89,13 @@ export function MessageEditForm({
     },
     [stagedEdit]
   )
-  const { discard: discardEdit, requestClose: requestCancel, closeKeepingEdit } = stagedEdit
+  const { discard: discardEdit, requestClose: requestCancel } = stagedEdit
+  const discardRestored = () => {
+    setRestored(false)
+    stagedEdit.clear()
+    setContentJson(initialContent)
+  }
+  const restoredNotice = restored ? <RestoredEditNotice onDiscard={discardRestored} /> : null
   const savedEdit = useStableCallback(() => {
     stagedEdit.clear()
     onSave()
@@ -308,8 +318,9 @@ export function MessageEditForm({
       <>
         <Drawer
           open
+          handleOnly={!isUnchanged()}
           onOpenChange={(open) => {
-            if (!open) setTimeout(closeKeepingEdit, 300)
+            if (!open) setTimeout(requestCancel, 300)
           }}
         >
           <DrawerContent
@@ -330,6 +341,7 @@ export function MessageEditForm({
 
             <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
               {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+              {restoredNotice}
 
               <div
                 data-inline-edit
@@ -398,6 +410,7 @@ export function MessageEditForm({
       <p id={instructionsId} className="sr-only">
         {screenReaderInstructions}
       </p>
+      {restoredNotice}
       <div data-inline-edit className="[&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed">
         <RichEditor
           ref={richEditorRef}

@@ -33,10 +33,6 @@ export function useStagedEdit({
     if (isUnchanged()) void discard()
     else setAsking(true)
   })
-  const closeKeepingEdit = useStableCallback(() => {
-    if (isUnchanged()) clear()
-    void close()
-  })
 
   return useMemo(
     () => ({
@@ -45,10 +41,9 @@ export function useStagedEdit({
       clear,
       discard,
       requestClose,
-      closeKeepingEdit,
       asking,
       discardDialog: { open: asking, onOpenChange: setAsking, onDiscard: () => void discard() },
     }),
-    [read, stage, clear, discard, requestClose, closeKeepingEdit, asking]
+    [read, stage, clear, discard, requestClose, asking]
   )
 }
