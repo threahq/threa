@@ -25,6 +25,9 @@ import { extractEnqueueDirective, offersEnqueue, withEnqueueDirective } from "@/
 import { EMPTY_ENQUEUE_ERROR } from "@/components/composer/use-composer-command-send"
 import { useStreamCommands } from "@/hooks/use-stream-commands"
 import { useStreamFromStore } from "@/stores/stream-store"
+import { useStableCallback } from "@/hooks/use-stable-callback"
+import { useStagedEdit } from "@/hooks/use-staged-edit"
+import { DiscardEditDialog } from "./discard-edit-dialog"
 
 const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Command" : "Control"
 
@@ -46,7 +49,8 @@ export function UnsentMessageEditForm({
   authorName,
 }: UnsentMessageEditFormProps) {
   const { saveEditedMessage, cancelEditing, deleteMessage, isEditingEnqueued } = usePendingMessages()
-  const streamContext = useMentionStreamContext(workspaceId, useStreamFromStore(workspaceId, streamId))
+  const stream = useStreamFromStore(workspaceId, streamId)
+  const streamContext = useMentionStreamContext(workspaceId, stream)
   const streamCommands = useStreamCommands(workspaceId, streamId)
   const enqueueAvailable = offersEnqueue(streamCommands)
   const [isTouch] = useState(useInputMode() === "touch")
@@ -55,10 +59,26 @@ export function UnsentMessageEditForm({
     const content = initialContentJson ?? EMPTY_DOC
     return isEditingEnqueued(messageId) ? withEnqueueDirective(content) : content
   })
-  const [contentJson, setContentJson] = useState<JSONContent>(initialContent)
+  const [initialMarkdown] = useState(() => serializeToMarkdown(initialContent).trim())
+  const stagedEdit = useStagedEdit({
+    workspaceId,
+    editKey: messageId,
+    original: initialContent,
+    sealed: stream ? stream.e2eEnabled === true : true,
+  })
+  const [contentJson, setContentJson] = useState<JSONContent>(stagedEdit.initial)
+  const contentRef = useRef(contentJson)
+  contentRef.current = contentJson
+  const changeContent = useCallback(
+    (content: JSONContent) => {
+      setContentJson(content)
+      stagedEdit.stage(content)
+    },
+    [stagedEdit]
+  )
+  const [discardAsk, setDiscardAsk] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [docEditorOpen, setDocEditorOpen] = useState(false)
-  const [initialMarkdown] = useState(() => serializeToMarkdown(initialContent).trim())
 
   const [formatOpen, setFormatOpen] = useState(false)
   const [mobileExpanded, setMobileExpanded] = useState(false)
@@ -69,22 +89,35 @@ export function UnsentMessageEditForm({
   const instructionsId = useId()
   const covered = usePaneCovered()
 
-  const handleCancel = useCallback(async () => {
+  const isUnchanged = () => serializeToMarkdown(contentRef.current).trim() === initialMarkdown
+  const stopEditing = useStableCallback(async () => {
     await cancelEditing(messageId)
     onDone()
-  }, [messageId, cancelEditing, onDone])
+  })
+  const discardEdit = useStableCallback(async () => {
+    stagedEdit.clear()
+    await stopEditing()
+  })
+  const requestCancel = useStableCallback(() => {
+    if (isUnchanged()) void discardEdit()
+    else setDiscardAsk(true)
+  })
+  const closeKeepingEdit = useStableCallback(() => {
+    if (isUnchanged()) stagedEdit.clear()
+    void stopEditing()
+  })
 
   useEffect(() => {
-    if (isTouch || covered) return
+    if (isTouch || covered || discardAsk) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault()
-        void handleCancel()
+        requestCancel()
       }
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isTouch, covered, handleCancel])
+  }, [isTouch, covered, discardAsk, requestCancel])
 
   const setRichEditorHandle = useCallback((handle: RichEditorHandle | null) => {
     richEditorRef.current = handle
@@ -102,12 +135,13 @@ export function UnsentMessageEditForm({
       setIsSaving(true)
       try {
         await saveEditedMessage(messageId, directive?.content ?? edited, { enqueue: directive !== null })
+        stagedEdit.clear()
         onDone()
       } finally {
         setIsSaving(false)
       }
     },
-    [enqueueAvailable, messageId, saveEditedMessage, onDone]
+    [enqueueAvailable, messageId, saveEditedMessage, onDone, stagedEdit]
   )
 
   const handleSave = useCallback(async () => {
@@ -115,12 +149,11 @@ export function UnsentMessageEditForm({
     if (editor && isDocCreatePending(editor)) return
     const contentMarkdown = serializeToMarkdown(contentJson).trim()
     if (!contentMarkdown || contentMarkdown === initialMarkdown) {
-      await cancelEditing(messageId)
-      onDone()
+      await discardEdit()
       return
     }
     await saveEdit(editor?.commands.commitEmoticon() ? editor.getJSON() : contentJson)
-  }, [contentJson, initialMarkdown, messageId, saveEdit, cancelEditing, onDone])
+  }, [contentJson, initialMarkdown, saveEdit, discardEdit])
 
   const handleDelete = useCallback(async () => {
     await deleteMessage(workspaceId, messageId)
@@ -133,19 +166,19 @@ export function UnsentMessageEditForm({
       if (!trimmed) return
       if (trimmed === initialMarkdown) {
         setDocEditorOpen(false)
-        await cancelEditing(messageId)
-        onDone()
+        await discardEdit()
         return
       }
       setDocEditorOpen(false)
       await saveEdit(parseMarkdown(trimmed))
     },
-    [initialMarkdown, messageId, saveEdit, cancelEditing, onDone]
+    [initialMarkdown, saveEdit, discardEdit]
   )
 
-  const handleDocEditorDismiss = useCallback((markdown: string) => {
-    setContentJson(parseMarkdown(markdown))
-  }, [])
+  const handleDocEditorDismiss = useCallback(
+    (markdown: string) => changeContent(parseMarkdown(markdown)),
+    [changeContent]
+  )
 
   const screenReaderInstructions = useMemo(() => {
     if (isTouch) {
@@ -178,7 +211,7 @@ export function UnsentMessageEditForm({
           size="sm"
           className="h-8 px-2.5 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
-          onClick={handleCancel}
+          onClick={requestCancel}
           disabled={isSaving}
         >
           Cancel
@@ -197,79 +230,82 @@ export function UnsentMessageEditForm({
     )
 
     return (
-      <Drawer
-        open
-        onOpenChange={(open) => {
-          if (!open) setTimeout(() => void handleCancel(), 300)
-        }}
-      >
-        <DrawerContent
-          className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "max-h-[85dvh]"}
-          onEscapeKeyDown={(event) => {
-            if (keepEmoticonOnEscape(richEditorRef.current?.getEditor())) event.preventDefault()
+      <>
+        <Drawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setTimeout(closeKeepingEdit, 300)
           }}
         >
-          <DrawerTitle className="sr-only">Edit unsent message</DrawerTitle>
-          <p id={instructionsId} className="sr-only">
-            {screenReaderInstructions}
-          </p>
+          <DrawerContent
+            className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "max-h-[85dvh]"}
+            onEscapeKeyDown={(event) => {
+              if (keepEmoticonOnEscape(richEditorRef.current?.getEditor())) event.preventDefault()
+            }}
+          >
+            <DrawerTitle className="sr-only">Edit unsent message</DrawerTitle>
+            <p id={instructionsId} className="sr-only">
+              {screenReaderInstructions}
+            </p>
 
-          <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
-            {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+            <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
+              {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+
+              <div
+                data-inline-edit
+                className="flex-1 min-h-0 overflow-y-auto [&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full"
+              >
+                <RichEditor
+                  ref={setRichEditorHandle}
+                  value={contentJson}
+                  onChange={changeContent}
+                  onSubmit={handleSave}
+                  placeholder="Edit message..."
+                  ariaLabel="Edit unsent message"
+                  ariaDescribedBy={instructionsId}
+                  messageSendMode="cmdEnter"
+                  autoFocus
+                  disableSelectionToolbar
+                  blurOnEscape
+                  onEscapeBlur={focusMobileActionBar}
+                  memoAnchorStreamId={streamId}
+                  streamContext={streamContext}
+                />
+              </div>
+            </div>
 
             <div
-              data-inline-edit
-              className="flex-1 min-h-0 overflow-y-auto [&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full"
+              ref={mobileActionBarRef}
+              className="px-4 pb-[max(8px,env(safe-area-inset-bottom))]"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
             >
-              <RichEditor
-                ref={setRichEditorHandle}
-                value={contentJson}
-                onChange={setContentJson}
-                onSubmit={handleSave}
-                placeholder="Edit message..."
-                ariaLabel="Edit unsent message"
-                ariaDescribedBy={instructionsId}
-                messageSendMode="cmdEnter"
-                autoFocus
-                disableSelectionToolbar
-                blurOnEscape
-                onEscapeBlur={focusMobileActionBar}
-                memoAnchorStreamId={streamId}
-                streamContext={streamContext}
+              <EditorActionBar
+                editorHandle={richEditorRef.current}
+                disabled={isSaving}
+                formatOpen={formatOpen}
+                onFormatOpenChange={setFormatOpen}
+                mobileExpanded={mobileExpanded}
+                onMobileExpandedChange={setMobileExpanded}
+                showAttach={false}
+                trailingContent={trailingContent}
               />
+              {formatOpen && (
+                <EditorToolbar
+                  editor={mobileToolbarEditor}
+                  isVisible
+                  inline
+                  inlinePosition="below"
+                  linkPopoverOpen={mobileLinkPopoverOpen}
+                  onLinkPopoverOpenChange={setMobileLinkPopoverOpen}
+                  showSpecialInputControls
+                />
+              )}
             </div>
-          </div>
-
-          <div
-            ref={mobileActionBarRef}
-            className="px-4 pb-[max(8px,env(safe-area-inset-bottom))]"
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <EditorActionBar
-              editorHandle={richEditorRef.current}
-              disabled={isSaving}
-              formatOpen={formatOpen}
-              onFormatOpenChange={setFormatOpen}
-              mobileExpanded={mobileExpanded}
-              onMobileExpandedChange={setMobileExpanded}
-              showAttach={false}
-              trailingContent={trailingContent}
-            />
-            {formatOpen && (
-              <EditorToolbar
-                editor={mobileToolbarEditor}
-                isVisible
-                inline
-                inlinePosition="below"
-                linkPopoverOpen={mobileLinkPopoverOpen}
-                onLinkPopoverOpenChange={setMobileLinkPopoverOpen}
-                showSpecialInputControls
-              />
-            )}
-          </div>
-        </DrawerContent>
-      </Drawer>
+          </DrawerContent>
+        </Drawer>
+        <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={() => void discardEdit()} />
+      </>
     )
   }
 
@@ -282,7 +318,7 @@ export function UnsentMessageEditForm({
         <RichEditor
           ref={richEditorRef}
           value={contentJson}
-          onChange={setContentJson}
+          onChange={changeContent}
           onSubmit={handleSave}
           placeholder="Edit message..."
           ariaLabel="Edit unsent message"
@@ -321,7 +357,7 @@ export function UnsentMessageEditForm({
         >
           Delete
         </Button>
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={handleCancel} disabled={isSaving}>
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
           Cancel
         </Button>
         <Button size="sm" className="h-6 px-2.5 text-xs" onClick={handleSave} disabled={isSaving}>
@@ -337,6 +373,7 @@ export function UnsentMessageEditForm({
         streamName="edit"
         streamContext={streamContext}
       />
+      <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={() => void discardEdit()} />
     </>
   )
 }
