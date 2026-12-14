@@ -23,7 +23,7 @@ env -u THREA_CONFIG THREA_BASE_URL="$THREA_PROD_BASE_URL" THREA_API_KEY="$THREA_
 
 - `$THREA_PROD_READ_ONLY_API_KEY` belongs to a real user: every call shows up as that user's activity. Stay on reads.
 - Never write with a production key. A write needs a target and key the developer supplied explicitly.
-- A missing scope returns 404, so a 404 can mean the key lacks the scope, not that the row is missing.
+- A missing scope returns 403 `INSUFFICIENT_SCOPE` naming `details.requiredScopes`, except for keys pinned before API version 2026-12-14, where it returns 404: then a 404 can mean the key lacks the scope, not that the row is missing.
 - The contract is `apps/backend/src/features/public-api/routes.ts` and `docs/public-api/openapi.json`.
 
 Use SQL when the answer lives in columns the API doesn't return, needs a join or aggregate, or the API and the DB may disagree. Backlogs, deploy state and logs: `bun run monitor` (`monitor-prod` skill) first.

@@ -79,6 +79,88 @@ test("429 gives up after three retries and throws with a rate-limit hint", async
   expect(delays).toEqual([2_000, 4_000, 8_000])
 })
 
+test("should send one Idempotency-Key per write and reuse it on a 429 retry", async () => {
+  fetchSpy
+    .mockResolvedValueOnce(jsonResponse(429, { error: "slow down", code: "RATE_LIMITED" }))
+    .mockResolvedValueOnce(jsonResponse(201, { data: { ok: true } }))
+    .mockResolvedValueOnce(jsonResponse(201, { data: { ok: true } }))
+    .mockResolvedValueOnce(jsonResponse(200, { data: { ok: true } }))
+  const client = makeClient()
+
+  await client.post("/labels", { name: "a" })
+  await client.post("/labels", { name: "b" })
+  await client.get("/labels")
+
+  const keys = fetchSpy.mock.calls.map(
+    (call) => ((call[1] as RequestInit).headers as Record<string, string>)["Idempotency-Key"]
+  )
+  expect({
+    retryReused: keys[0] === keys[1],
+    nextCallFresh: keys[2] !== keys[0],
+    getHasKey: keys[3] !== undefined,
+  }).toEqual({ retryReused: true, nextCallFresh: true, getHasKey: false })
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
+})
+
+test("should wait the Retry-After seconds on 429 instead of the fixed backoff", async () => {
+  const delays: number[] = []
+  fetchSpy
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "slow down", code: "RATE_LIMITED" }), {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "7" },
+      })
+    )
+    .mockResolvedValueOnce(jsonResponse(200, { data: { ok: true } }))
+  const client = makeClient(async (ms) => {
+    delays.push(ms)
+  })
+
+  await client.get("/me")
+
+  expect(delays).toEqual([7_000])
+})
+
+test("should fail at once with the Retry-After in the hint when the wait is longer than a minute", async () => {
+  fetchSpy.mockResolvedValue(
+    new Response(JSON.stringify({ error: "slow down", code: "RATE_LIMITED" }), {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "120" },
+    })
+  )
+  const delays: number[] = []
+  const client = makeClient(async (ms) => {
+    delays.push(ms)
+  })
+
+  const error = (await client.get("/me").catch((e) => e)) as ThreaApiError
+  expect({ delays, hint: error.hint, details: error.details }).toEqual({
+    delays: [],
+    hint: "Rate limited; retry after 120s.",
+    details: { retryAfterSeconds: 120 },
+  })
+})
+
+test("should name the required scopes when a 403 says INSUFFICIENT_SCOPE", async () => {
+  fetchSpy.mockResolvedValue(
+    jsonResponse(403, {
+      error: "Missing required permission: members:write",
+      code: "INSUFFICIENT_SCOPE",
+      details: { requiredScopes: ["members:write"] },
+    })
+  )
+
+  const error = (await makeClient()
+    .get("/invitations")
+    .catch((e) => e)) as ThreaApiError
+  expect({ code: error.code, message: error.message, details: error.details }).toEqual({
+    code: "INSUFFICIENT_SCOPE",
+    message: "Missing required permission: members:write (this operation needs scopes: members:write)",
+    details: { requiredScopes: ["members:write"] },
+  })
+  expect(error.hint).toContain("details.requiredScopes")
+})
+
 test("a hung request aborts at the timeout and maps to a TIMEOUT ThreaApiError", async () => {
   const hangUntilAbort = ((_url: unknown, init?: RequestInit) =>
     new Promise((_, reject) => {

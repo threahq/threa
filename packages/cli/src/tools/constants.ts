@@ -1,4 +1,7 @@
 export const CALLBACK_TOKEN_HEADER = "X-Threa-Callback-Token"
+export const VERSION_HEADER = "Threa-Version"
+export const APPROVAL_HEADER = "Threa-Approval"
+export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 export const STREAM_TYPES = ["scratchpad", "channel", "dm", "thread", "system", "aside", "doc"] as const
 export const VISIBILITIES = ["public", "guest_public", "private"] as const
 export type Visibility = (typeof VISIBILITIES)[number]

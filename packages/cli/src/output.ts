@@ -41,8 +41,8 @@ export interface CommandSpec<C = CommandContext> {
   options: ParseOptions
   /** `mcp serve` runs a long-lived server the run() seam cannot buffer. */
   serve?: boolean
-  /** run() skips loadConfig; the command makes no API calls. */
-  noConfig?: boolean
+  /** run() skips loadConfig; the command, or this invocation of it, makes no API calls. */
+  noConfig?: boolean | ((values: Record<string, unknown>) => boolean)
   run(ctx: C, positionals: string[], values: Record<string, unknown>): Promise<unknown>
   render?(payload: unknown): string
 }
@@ -111,7 +111,8 @@ export async function runLeaf<C>(
   }
 
   const serve = (leaf as CommandSpec<C>).serve === true
-  const noConfig = (leaf as CommandSpec<C>).noConfig === true
+  const declaredNoConfig = (leaf as CommandSpec<C>).noConfig
+  const noConfig = typeof declaredNoConfig === "function" ? declaredNoConfig(values) : declaredNoConfig === true
   const local = localCtx as C
   try {
     if (serve) {

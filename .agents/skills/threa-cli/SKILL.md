@@ -11,7 +11,8 @@ description: >-
   exit-code contract, ref forms, identity-first ordering, memory-before-humans,
   the conversation resume pattern, the delegation inspect/claim/heartbeat/finish-or-release loop with
   persistent tokens, the one `search` command's what selection, cursor paging,
-  the 404-may-mean-missing-scope rule, and rate-limit pacing.
+  calling any public API operation (admin ones included) with `threa api` or the api_search / api_call tools,
+  the human-approval loop, missing-scope errors, and rate-limit pacing.
 ---
 
 # Using the Threa workspace client
@@ -23,9 +24,9 @@ Prefer the CLI when you have a shell. Check for it first: `threa whoami` if it i
 ## The CLI contract
 
 - The CLI prints short human text by default, even when piped. Pass `-o json` (or `--json`, any position in the argv) when you want to parse the output as JSON.
-- Exit code `0` is success, `1` is an API or tool error, `2` is a usage error (unknown command or flag, missing argument). On `1` and `2` the error is one JSON object on stderr: `{ code, message, hint? }`.
+- Exit code `0` is success, `1` is an API or tool error, `2` is a usage error (unknown command or flag, missing argument). On `1` and `2` the error is one JSON object on stderr: `{ code, message, hint?, details? }`.
 - Results follow the API envelope: a single resource under `data`, a list as `{ data, hasMore, cursor? }`, a search as `{ data: [...] }`.
-- The MCP tools return the same JSON; a failure is an `isError` result carrying `{ code, message, hint? }`.
+- The MCP tools return the same JSON; a failure is an `isError` result carrying `{ code, message, hint?, details? }`.
 
 ## Channel sessions have a different `send` (use `reply` to answer)
 
@@ -126,10 +127,25 @@ Most lists return `{ data, hasMore, cursor }`. When `hasMore` is true, pass `cur
 - `search` returns `{ data: [...] }` and is bounded by `--limit` and time filters rather than a cursor.
 - `emoji list --most-used` returns `{ data: [...] }`, one page of at most `--limit` (200 max). It takes no `--after`.
 
-## 404 can mean missing scope
+## Any other API operation
 
-Threa hides existence from a key that lacks a scope, so a missing scope returns 404 rather than 403. If a command returns 404 for a resource you expect to exist, the key may simply lack the scope for that area (for example `memos:read` for memo lookups, `delegations:write` for the delegation lifecycle). The error hint says so. Check the key's scopes before concluding the resource is gone.
+The named commands cover the common work. For anything else in the public API, admin operations included (members, invitations, API keys, bots, integrations, audit), call the operation directly:
+
+- `threa api --list <words>` (tool `api_search`) finds operations; every word must appear in the operationId, path, summary, tag or scopes. `--json` adds each one's params and body schema. It needs no key or network.
+- `threa api <operationId> --path k=v --query k=v --data '<json>'` (tool `api_call` with `operation_id`, `path`, `query`, `body`) runs it and prints the JSON response. `--data @file` or `--data -` reads the body from a file or stdin; repeat `--query` with one key for an array.
+- Every write carries an `Idempotency-Key`, reused on the client's own retries. To retry a write safely across separate invocations, pass your own `--idempotency-key` (tool `idempotency_key`).
+
+## Human approval
+
+Some operations (marked `approvalGated`, "may need approval" in `--list`) fail for a user key with 403 `APPROVAL_REQUIRED` and `details.approvalId`, and Threa posts an Approve/Deny card to the key's owner. Tell your human to approve it; no API call can.
+
+- CLI: pass `--wait-approval` up front. It polls `getApproval` until the human answers, then retries the identical call with the token. Denied or expired ends with `APPROVAL_DENIED` / `APPROVAL_EXPIRED`; call again to ask anew.
+- Otherwise poll `threa api getApproval --path approvalId=<id>` (tool `api_call` with `operation_id: "getApproval"`) until `status` is `approved`, then repeat the identical call (same path, query and body) with `--approval <token>` (tool `approval_token`) within 10 minutes. The token shows once and works once.
+
+## Missing scope
+
+A key missing an operation's scope gets 403 `INSUFFICIENT_SCOPE`, and the error names the scopes in `details.requiredScopes`. Ask the key's owner to add them; retrying will not help. Keys pinned to an API version before 2026-12-14 still get 404 for a missing scope, so with an older key a 404 can mean the key lacks the scope (for example `memos:read` for memo lookups), not that the resource is gone. `threa api` calls always pin the bundled spec's version, so they get the 403.
 
 ## Pace bulk reads
 
-The limit is 60 requests per minute for a user key and 300 for a bot key. The client already retries a 429 with backoff (2s, 4s, 8s) before giving up, but that burns wall-clock time. When walking many pages or fanning out searches, keep well under the limit rather than sprinting into it. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed. Any other failure surfaces immediately, so handle transient errors yourself if a call matters.
+The limit is 60 requests per minute for a user key and 300 for a bot key. The client already retries a 429, waiting the `Retry-After` the server sends (or 2s, 4s, 8s without one, and giving up at once when it asks for more than a minute), but that burns wall-clock time. When walking many pages or fanning out searches, keep well under the limit rather than sprinting into it. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed. Any other failure surfaces immediately, so handle transient errors yourself if a call matters.
