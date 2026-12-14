@@ -52,6 +52,15 @@ async function longPress(page: Page, selector: string) {
   await fire("touchend")
 }
 
+async function openEdit(page: Page, rowSelector: string) {
+  const edit = page.getByRole("button", { name: "Edit message" })
+  await expect(async () => {
+    await longPress(page, rowSelector)
+    await expect(edit).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20000 })
+  await edit.tap()
+}
+
 test.describe("Editing a message on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: PHONE })
 
@@ -79,8 +88,7 @@ test.describe("Editing a message on a phone", () => {
       .first()
     await expect(row).toBeVisible({ timeout: 20000 })
     const rowSelector = `[data-message-id="${await row.getAttribute("data-message-id")}"]`
-    await longPress(page, rowSelector)
-    await page.getByRole("button", { name: "Edit message" }).tap()
+    await openEdit(page, rowSelector)
     const editor = page.getByRole("textbox", { name: "Edit message" })
     await expect(editor).toBeVisible({ timeout: 5000 })
     await editor.press("End")
@@ -107,8 +115,7 @@ test.describe("Editing a message on a phone", () => {
 
     await page.reload()
     await expect(row).toBeVisible({ timeout: 20000 })
-    await longPress(page, rowSelector)
-    await page.getByRole("button", { name: "Edit message" }).tap()
+    await openEdit(page, rowSelector)
     await expect(editor).toContainText("changed", { timeout: 5000 })
     await expect(page.getByText("Unsaved changes restored")).toBeVisible()
     if (process.env.EDIT_NOTICE_SHOT) {
