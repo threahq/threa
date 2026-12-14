@@ -179,10 +179,12 @@ export class PostHogLogShipper {
     while (this.queue.length > 0 && Date.now() < deadline) {
       await Promise.race([this.flush(), sleep(deadline - Date.now())])
     }
-    this.reportStderr(
-      `PostHogLogShipper: shutdown — queued=${this.queue.length}, droppedForOverflow=${this.droppedForOverflow}, droppedForParse=${this.droppedForParse}, droppedBatches=${this.droppedBatches}`,
-      { force: true }
-    )
+    if (this.queue.length > 0 || this.droppedForOverflow > 0 || this.droppedForParse > 0 || this.droppedBatches > 0) {
+      this.reportStderr(
+        `PostHogLogShipper: shutdown — logs were dropped or left queued (queued=${this.queue.length}, droppedForOverflow=${this.droppedForOverflow}, droppedForParse=${this.droppedForParse}, droppedBatches=${this.droppedBatches})`,
+        { force: true }
+      )
+    }
   }
 
   stats(): PostHogLogShipperStats {
