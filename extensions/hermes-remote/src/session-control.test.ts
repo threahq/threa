@@ -96,9 +96,9 @@ describe("createHermesSessionControl", () => {
     const control = createHermesSessionControl(runner, makeClient().client)
     await control.loadOptions()
     expect(control.modelSuggestions).toEqual([
-      { value: "openrouter::hermes-4", label: "hermes-4", description: "OpenRouter" },
-      { value: "openrouter::glm-4.6", label: "glm-4.6", description: "OpenRouter" },
-      { value: "local::hermes-4", label: "hermes-4", description: "Local vLLM" },
+      { value: "openrouter::hermes-4", label: "hermes-4", description: "OpenRouter", provider: "OpenRouter" },
+      { value: "openrouter::glm-4.6", label: "glm-4.6", description: "OpenRouter", provider: "OpenRouter" },
+      { value: "local::hermes-4", label: "hermes-4", description: "Local vLLM", provider: "Local vLLM" },
     ])
   })
 

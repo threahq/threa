@@ -331,6 +331,7 @@ function toSuggestion(entry: unknown): CommandArgumentSuggestion | null {
   const suggestion: CommandArgumentSuggestion = { value: candidate.value }
   if (typeof candidate.label === "string") suggestion.label = candidate.label
   if (typeof candidate.description === "string") suggestion.description = candidate.description
+  if (typeof candidate.provider === "string") suggestion.provider = candidate.provider
   return suggestion
 }
 

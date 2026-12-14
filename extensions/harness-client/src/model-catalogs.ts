@@ -6,6 +6,7 @@ export interface ModelSuggestion {
   value: string
   label?: string
   description?: string
+  provider?: string
 }
 
 const CLAUDE_BASELINE_MODELS: ModelSuggestion[] = [
@@ -88,6 +89,7 @@ export function piModelSuggestions(
         if (!Array.isArray(candidate.input) || !candidate.input.includes("text")) continue
         result.push({
           value: `${provider}/${candidate.id}`,
+          provider,
           ...(typeof candidate.name === "string" && candidate.name.trim() ? { label: candidate.name } : {}),
         })
       }

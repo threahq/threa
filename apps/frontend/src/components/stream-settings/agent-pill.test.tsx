@@ -640,7 +640,7 @@ describe("ScratchpadAgentPill", () => {
 
       expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({
         model: "Sonnet",
-        thinking: "high",
+        thinking: "High",
       })
     })
 
@@ -655,7 +655,7 @@ describe("ScratchpadAgentPill", () => {
       await userEvent.keyboard("{Escape}")
 
       expect({ options, order: screen.getAllByRole("combobox") }).toEqual({
-        options: ["low", "high"],
+        options: ["Low", "High"],
         order: [screen.getByRole("combobox", { name: "Agent" }), model, thinking],
       })
     })
@@ -676,17 +676,19 @@ describe("ScratchpadAgentPill", () => {
       expect({ narrowed, shown: model.textContent }).toEqual({ narrowed: ["Opus"], shown: "Opus" })
     })
 
-    it("should tell two models that share a name apart by their provider", async () => {
-      const twins: CommandArgumentSuggestion[] = [
+    it("should name a model's provider beside it, and tell same-named models without one apart", async () => {
+      const models: CommandArgumentSuggestion[] = [
+        { value: "codex::sol", label: "Sol", description: "Codex", provider: "Codex" },
+        { value: "go/kimi", label: "Kimi", provider: "go" },
         { value: "claude::fable", label: "Fable", description: "Claude" },
         { value: "opencode::fable", label: "Fable", description: "OpenCode" },
         { value: "codex/luna", label: "Luna" },
         { value: "go/luna", label: "Luna" },
-        { value: "haiku", label: "Haiku" },
+        { value: "haiku", label: "Haiku", description: "Fastest for quick answers" },
       ]
       await setup(DRAFT, {
         draft: BOT_ANSWERS,
-        sessionStarters: advertising({ modelSuggestions: twins, startModel: "claude::fable" }),
+        sessionStarters: advertising({ modelSuggestions: models, startModel: "codex::sol" }),
       })
 
       const { model } = await openCard()
@@ -704,8 +706,16 @@ describe("ScratchpadAgentPill", () => {
 
       await waitFor(async () => expect(await storedModel()).toBe("opencode::fable"))
       expect({ before, offered, narrowed, after: model.textContent }).toEqual({
-        before: "Fable · Claude",
-        offered: ["FableClaude", "FableOpenCode", "Lunacodex/luna", "Lunago/luna", "Haiku"],
+        before: "Sol · Codex",
+        offered: [
+          "SolCodex",
+          "Kimigo",
+          "FableClaude",
+          "FableOpenCode",
+          "Lunacodex/luna",
+          "Lunago/luna",
+          "HaikuFastest for quick answers",
+        ],
         narrowed: ["FableOpenCode"],
         after: "Fable · OpenCode",
       })
@@ -732,7 +742,7 @@ describe("ScratchpadAgentPill", () => {
 
       expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({
         model: "Automatic",
-        thinking: "max",
+        thinking: "Max",
       })
     })
 
@@ -758,7 +768,7 @@ describe("ScratchpadAgentPill", () => {
 
       const { model, thinking } = await openCard(/^pi box is connected/i)
 
-      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({ model: "Opus", thinking: "low" })
+      expect({ model: model.textContent, thinking: thinking.textContent }).toEqual({ model: "Opus", thinking: "Low" })
     })
 
     it("should store a draft's model pick and show it at once, without queueing a command", async () => {
@@ -791,7 +801,7 @@ describe("ScratchpadAgentPill", () => {
 
       const { thinking } = await openCard()
       await userEvent.click(thinking)
-      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "low" }))
+      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "Low" }))
 
       await waitFor(async () =>
         expect(await queuedCommands()).toEqual([{ streamId: DRAFT, command: "/thinking low", createsScratchpad: true }])
@@ -890,7 +900,7 @@ describe("ScratchpadAgentPill", () => {
 
       await pickModel("Opus")
       await userEvent.click(screen.getByRole("combobox", { name: "Thinking" }))
-      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "low" }))
+      await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "Low" }))
       const [operation] = await waitFor(async () => {
         const queued = await queuedDispatches()
         expect(queued).toHaveLength(1)
@@ -923,7 +933,7 @@ describe("ScratchpadAgentPill", () => {
         expect({
           model: screen.getByRole("combobox", { name: "Model" }).textContent,
           thinking: screen.getByRole("combobox", { name: "Thinking" }).textContent,
-        }).toEqual({ model: "Opus", thinking: "low" })
+        }).toEqual({ model: "Opus", thinking: "Low" })
       )
       await userEvent.click(screen.getByRole("combobox", { name: "Model" }))
       await userEvent.click(within(await screen.findByRole("listbox")).getByRole("option", { name: "Sonnet" }))

@@ -339,8 +339,8 @@ describe("createT3Waker starting sessions", () => {
       capabilities: [
         {
           modelSuggestions: [
-            { value: "provider::model-a", label: "Model A", description: "Provider" },
-            { value: "provider::model-a-long", label: "model-a-long", description: "Provider" },
+            { value: "provider::model-a", label: "Model A", description: "Provider", provider: "Provider" },
+            { value: "provider::model-a-long", label: "model-a-long", description: "Provider", provider: "Provider" },
           ],
           sessionControlCommands: ["model"],
           supervisorHeld: true,
@@ -372,8 +372,8 @@ describe("createT3Waker starting sessions", () => {
       supervisorHeld: true,
       sessionStarter: true,
       modelSuggestions: [
-        { value: "provider::model-a", label: "Model A", description: "Provider" },
-        { value: "provider::model-a-long", label: "model-a-long", description: "Provider" },
+        { value: "provider::model-a", label: "Model A", description: "Provider", provider: "Provider" },
+        { value: "provider::model-a-long", label: "model-a-long", description: "Provider", provider: "Provider" },
       ],
     }
     expect(presence.map((body) => body.capabilities)).toEqual([
