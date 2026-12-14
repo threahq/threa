@@ -5,10 +5,17 @@ import { BotApiKeyRepository, type BotApiKeyRow } from "./bot-api-key-repository
 import { botApiKeyId } from "../../lib/id"
 import { logger } from "../../lib/logger"
 import { HttpError, hashApiKey, splitKeyPrefix, verifyApiKey } from "@threahq/backend-common"
-import type { WorkspacePermissionSlug } from "@threahq/types"
+import type { NamedSample, WorkspacePermissionSlug } from "@threahq/types"
 import { BOT_KEY_PREFIX, isApiKeyEligibleScope } from "@threahq/types"
 import type { ApiVersion } from "./versions"
-import { assertMintableBy, assertRescopableBy, type CallingKey, type UserApiKeyService } from "../user-api-keys"
+import {
+  assertMintableBy,
+  assertRescopableBy,
+  sampleLiveKeys,
+  type CallingKey,
+  type UserApiKeyService,
+} from "../user-api-keys"
+import { BotChannelAccessRepository } from "../api-keys"
 
 const KEY_BYTE_LENGTH = 32
 
@@ -123,6 +130,21 @@ export class BotApiKeyService {
     })
 
     return { row, value }
+  }
+
+  async archiveImpact(
+    workspaceId: string,
+    botId: string
+  ): Promise<{ revokedKeys: NamedSample; channelStreamIds: string[]; channelCount: number }> {
+    const [keys, grants] = await Promise.all([
+      BotApiKeyRepository.listByBot(this.pool, workspaceId, botId),
+      BotChannelAccessRepository.listGrants(this.pool, workspaceId, botId),
+    ])
+    return {
+      revokedKeys: sampleLiveKeys(keys),
+      channelStreamIds: grants.map((grant) => grant.streamId),
+      channelCount: grants.length,
+    }
   }
 
   async listKeys(workspaceId: string, botId: string): Promise<BotApiKeyRow[]> {

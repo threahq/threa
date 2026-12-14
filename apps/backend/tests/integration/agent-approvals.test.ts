@@ -8,10 +8,23 @@ import {
   WorkspaceIntegrationProviders,
   WorkspaceIntegrationStatuses,
 } from "@threahq/types"
-import { TestClient, createUserKey, createWorkspace, getUserId, listEvents, listStreams, loginAs } from "../client"
+import {
+  TestClient,
+  createBot,
+  createBotKey,
+  createChannel,
+  createUserKey,
+  createWorkspace,
+  getUserId,
+  grantBotStream,
+  listEvents,
+  listStreams,
+  loginAs,
+} from "../client"
 import { createTestServerPool } from "./setup"
 import { DecisionService } from "../../src/features/decisions"
-import { WorkspaceIntegrationRepository } from "../../src/features/workspace-integrations"
+import { BotApiKeyService } from "../../src/features/public-api"
+import { WorkspaceIntegrationRepository, WorkspaceIntegrationService } from "../../src/features/workspace-integrations"
 import { workspaceIntegrationId } from "../../src/lib/id"
 
 const runId = Math.random().toString(36).slice(2, 8)
@@ -278,6 +291,64 @@ describe("agent approvals for dangerous public API calls", () => {
     expect([401, 403]).toContain(keyResolve.status)
     expect((await getApproval(workspaceId, approvalId, otherKey)).status).toBe(404)
     expect((await getApproval(workspaceId, approvalId, laptopKey)).data.data.status).toBe("pending")
+  })
+
+  test("archiving a bot reports its live keys and granted channels, and an integration its repositories", async () => {
+    const { client, userId, workspaceId, integrationId } = await seed()
+    const bot = await createBot(client, workspaceId, {
+      type: "shared",
+      name: "Release bot",
+      slug: `release-bot-${seedCount}-${runId}`,
+    })
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "retired")
+    await pool.query("UPDATE bot_api_keys SET revoked_at = NOW() WHERE workspace_id = $1 AND name = 'retired'", [
+      workspaceId,
+    ])
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "deploys")
+    const releases = await createChannel(client, workspaceId, `releases-${seedCount}-${runId}`)
+    await grantBotStream(client, workspaceId, bot.id, releases.id)
+    const github = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId,
+      provider: WorkspaceIntegrationProviders.GITHUB,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: {
+        organizationName: "acme",
+        repositories: ["acme/api", "acme/web", "acme/docs", "acme/infra"].map((fullName) => ({
+          fullName,
+          private: true,
+        })),
+      },
+      installedBy: userId,
+      installationId: `gh_impact_${seedCount}_${runId}`,
+    })
+    const integrations = new WorkspaceIntegrationService({
+      pool,
+      github: { enabled: false, appId: "", appSlug: "", privateKey: "", integrationSecret: "s".repeat(32) },
+      linear: {
+        enabled: false,
+        clientId: "",
+        clientSecret: "",
+        redirectUri: "",
+        integrationSecret: "s".repeat(32),
+      },
+    })
+    const botKeys = new BotApiKeyService(pool, { isMintingKeyLive: async () => true })
+
+    expect({
+      bot: await botKeys.archiveImpact(workspaceId, bot.id),
+      github: await integrations.findIntegrationSummary(workspaceId, github.id),
+      linear: await integrations.findIntegrationSummary(workspaceId, integrationId),
+    }).toEqual({
+      bot: { revokedKeys: { names: ["deploys"], count: 1 }, channelStreamIds: [releases.id], channelCount: 1 },
+      github: {
+        provider: "github",
+        accountName: "acme",
+        repositories: { names: ["acme/api", "acme/web", "acme/docs"], count: 4 },
+      },
+      linear: { provider: "linear", accountName: "Acme", repositories: { names: [], count: 0 } },
+    })
   })
 
   test("a browser session calling the gated operation is not asked for approval", async () => {

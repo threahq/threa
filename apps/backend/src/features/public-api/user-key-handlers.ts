@@ -40,8 +40,12 @@ export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalG
     operationId: OperationId,
     describeAction: (addedAdminScopes: string, quotedKeyName: string) => string
   ): ApproveAdminKey {
-    return (added, keyName) =>
-      approvalGate.requireApproval(req, operationId, describeAction(added.join(", "), `"${markdownLiteral(keyName)}"`))
+    return (request) =>
+      approvalGate.requireApproval(
+        req,
+        operationId,
+        describeAction(request.addedScopes.join(", "), `"${markdownLiteral(request.name)}"`)
+      )
   }
 
   return {

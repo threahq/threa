@@ -1,16 +1,11 @@
 import type { Pool } from "pg"
-import {
-  AGENT_APPROVAL_NAMES_MAX,
-  type NamedSample,
-  type WorkspaceAssignableRole,
-  type WorkspacePermissionSlug,
-} from "@threahq/types"
+import type { NamedSample, WorkspaceAssignableRole, WorkspacePermissionSlug } from "@threahq/types"
 import type { ApprovalConsumer } from "../public-api"
 import { resolveSessionPermissions } from "../workspace-authz"
 import { HttpError } from "../../lib/errors"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository, isClaimedUser, type ClaimedUser } from "../workspaces"
-import { UserApiKeyRepository } from "../user-api-keys"
+import { UserApiKeyRepository, sampleLiveKeys } from "../user-api-keys"
 import { MessageRepository } from "../messaging"
 import type { StreamService } from "../streams"
 
@@ -49,18 +44,13 @@ export class WorkspaceMemberService {
   }
 
   async removalImpact(workspaceId: string, target: ClaimedUser): Promise<RemovalImpact> {
-    const now = Date.now()
     const [keys, messageCount, participation] = await Promise.all([
       UserApiKeyRepository.listByUser(this.deps.pool, workspaceId, target.id),
       MessageRepository.countByAuthor(this.deps.pool, workspaceId, target.id),
       this.deps.streamService.countParticipationByType(workspaceId, target.id),
     ])
-    const liveKeys = keys.filter((key) => !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > now))
     return {
-      revokedKeys: {
-        names: liveKeys.slice(0, AGENT_APPROVAL_NAMES_MAX).map((key) => key.name),
-        count: liveKeys.length,
-      },
+      revokedKeys: sampleLiveKeys(keys),
       messageCount,
       channelCount: participation.channels,
       dmCount: participation.dms,
