@@ -35,6 +35,18 @@ export async function runsForCommit(exec: ExecLike, repo: string, sha: string): 
   return JSON.parse(stdout) as WorkflowRun[]
 }
 
+export async function descendsFrom(exec: ExecLike, repo: string, base: string, head: string): Promise<boolean> {
+  const { stdout, exitCode, stderr } = await exec([
+    "gh",
+    "api",
+    `repos/${repo}/compare/${base}...${head}`,
+    "--jq",
+    ".status",
+  ])
+  if (exitCode !== 0) throw new Error(`gh api compare failed: ${stderr.trim() || exitCode}`)
+  return stdout.trim() === "ahead"
+}
+
 export async function remoteMainSha(exec: ExecLike): Promise<string> {
   const { stdout, exitCode, stderr } = await exec(["git", "ls-remote", "origin", "refs/heads/main"])
   if (exitCode !== 0) throw new Error(`git ls-remote failed: ${stderr.trim() || exitCode}`)

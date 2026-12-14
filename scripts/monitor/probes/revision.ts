@@ -19,10 +19,20 @@ export interface RevisionReport {
   backendDeployedAt: string | null
 }
 
-function shaMatches(expected: string, live: string | null): boolean {
+export function shaMatches(expected: string, live: string | null | undefined): boolean {
   if (!live) return false
   const n = Math.min(expected.length, live.length)
   return n >= 7 && expected.slice(0, n) === live.slice(0, n)
+}
+
+function includesExpected(expected: string, newer: ReadonlySet<string>, live: string | null): boolean {
+  return shaMatches(expected, live) || (live !== null && newer.has(live))
+}
+
+function servingDetail(expected: string, live: string | null): string {
+  return shaMatches(expected, live)
+    ? "serving expected sha"
+    : `serving ${short(live)}, which includes ${short(expected)}`
 }
 
 export function short(sha: string | null | undefined): string {
@@ -47,14 +57,18 @@ const IN_PROGRESS = ["BUILDING", "DEPLOYING", "INITIALIZING", "QUEUED", "WAITING
 export function evaluateRailwayPlane(
   service: string,
   expected: string,
-  entry: { newest: RailwayDeployment; serving: RailwayDeployment | null } | undefined
+  entry: { newest: RailwayDeployment; serving: RailwayDeployment | null } | undefined,
+  newer: ReadonlySet<string> = new Set(),
+  expectedSkipped = false
 ): PlaneRevision {
   if (!entry) return { plane: service, expected, live: null, level: "fail", detail: "no deployments found" }
   const { newest, serving } = entry
   const live = serving?.sha ?? null
   const base = { plane: service, expected, live, deployedAt: newest.createdAt }
   if (newest.status === "SUCCESS") {
-    if (shaMatches(expected, newest.sha)) return { ...base, level: "ok", detail: "serving expected sha" }
+    if (includesExpected(expected, newer, newest.sha)) {
+      return { ...base, level: "ok", detail: servingDetail(expected, newest.sha) }
+    }
     return {
       ...base,
       level: "pending",
@@ -62,11 +76,18 @@ export function evaluateRailwayPlane(
     }
   }
   if (newest.status === "SKIPPED") {
-    if (shaMatches(expected, newest.sha)) {
+    if (expectedSkipped || shaMatches(expected, newest.sha)) {
       return {
         ...base,
         level: "ok",
         detail: `${short(expected)} skipped (${newest.skippedReason ?? "no changes"}); serving ${short(live)}`,
+      }
+    }
+    if (includesExpected(expected, newer, live)) {
+      return {
+        ...base,
+        level: "ok",
+        detail: `newest deployment ${short(newest.sha)} skipped; ${servingDetail(expected, live)}`,
       }
     }
     return {
@@ -91,7 +112,7 @@ export function evaluateRailwayPlane(
   }
   return {
     ...base,
-    level: shaMatches(expected, live) ? "ok" : "warn",
+    level: includesExpected(expected, newer, live) ? "ok" : "warn",
     detail: `newest ${newest.status.toLowerCase()}; serving ${short(live)}`,
   }
 }
@@ -99,11 +120,14 @@ export function evaluateRailwayPlane(
 export function evaluateFrontendPlane(
   expected: string,
   version: { version: string; builtAt?: string } | null,
-  runs: WorkflowRun[]
+  runs: WorkflowRun[],
+  newer: ReadonlySet<string> = new Set()
 ): PlaneRevision {
   const live = version?.version ?? null
   const base = { plane: "frontend", expected, live }
-  if (shaMatches(expected, live)) return { ...base, level: "ok", detail: `version.json serves ${short(live)}` }
+  if (includesExpected(expected, newer, live)) {
+    return { ...base, level: "ok", detail: `version.json ${servingDetail(expected, live)}` }
+  }
   const byName = latestRunPerWorkflow(runs)
   const ci = byName.get(PROD.frontendWorkflows.ci)
   const deploy = byName.get(PROD.frontendWorkflows.deploy)
@@ -135,13 +159,19 @@ export function buildRevisionReport(params: {
   railwayIssue?: { level: "skipped" | "pending"; detail: string }
   frontendVersion: { version: string; builtAt?: string } | null
   runs: WorkflowRun[]
+  newer?: ReadonlySet<string>
 }): RevisionReport {
   const summary = summarizeRailway(params.deployments ?? [])
+  const skippedAtExpected = new Set(
+    (params.deployments ?? [])
+      .filter((d) => d.status === "SKIPPED" && shaMatches(params.expected, d.sha))
+      .map((d) => d.service)
+  )
   const planes: PlaneRevision[] = [
-    evaluateFrontendPlane(params.expected, params.frontendVersion, params.runs),
+    evaluateFrontendPlane(params.expected, params.frontendVersion, params.runs, params.newer),
     ...PROD.revisionServices.map((s) =>
       params.deployments
-        ? evaluateRailwayPlane(s, params.expected, summary.get(s))
+        ? evaluateRailwayPlane(s, params.expected, summary.get(s), params.newer, skippedAtExpected.has(s))
         : {
             plane: s,
             expected: params.expected,
