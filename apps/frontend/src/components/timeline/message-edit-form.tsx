@@ -71,10 +71,11 @@ export function MessageEditForm({
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: messageId,
-    original: initialContent,
     sealed: stream ? stream.e2eEnabled === true : true,
+    isUnchanged: () => unstampedMarkdown(contentRef.current) === initialMarkdown,
+    close: onCancel,
   })
-  const [contentJson, setContentJson] = useState<JSONContent>(stagedEdit.initial)
+  const [contentJson, setContentJson] = useState<JSONContent>(() => stagedEdit.read() ?? initialContent)
   const contentRef = useRef(contentJson)
   contentRef.current = contentJson
   const changeContent = useCallback(
@@ -84,24 +85,7 @@ export function MessageEditForm({
     },
     [stagedEdit]
   )
-  const [discardAsk, setDiscardAsk] = useState(false)
-  const isUnchanged = () => unstampedMarkdown(contentRef.current) === initialMarkdown
-  const requestCancel = useStableCallback(() => {
-    if (!isUnchanged()) {
-      setDiscardAsk(true)
-      return
-    }
-    stagedEdit.clear()
-    onCancel()
-  })
-  const closeKeepingEdit = useStableCallback(() => {
-    if (isUnchanged()) stagedEdit.clear()
-    onCancel()
-  })
-  const discardEdit = useStableCallback(() => {
-    stagedEdit.clear()
-    onCancel()
-  })
+  const { discard: discardEdit, requestClose: requestCancel, closeKeepingEdit } = stagedEdit
   const savedEdit = useStableCallback(() => {
     stagedEdit.clear()
     onSave()
@@ -145,7 +129,7 @@ export function MessageEditForm({
   useEffect(() => {
     if (isTouch) return
     if (covered) return
-    if (docEditorOpen || discardAsk) return
+    if (docEditorOpen || stagedEdit.asking) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
       if (escapeQuestion(e)) return
@@ -154,7 +138,7 @@ export function MessageEditForm({
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isTouch, covered, docEditorOpen, discardAsk, escapeQuestion, requestCancel])
+  }, [isTouch, covered, docEditorOpen, stagedEdit.asking, escapeQuestion, requestCancel])
 
   const setRichEditorHandle = useCallback((handle: RichEditorHandle | null) => {
     richEditorRef.current = handle
@@ -404,7 +388,7 @@ export function MessageEditForm({
             </div>
           </DrawerContent>
         </Drawer>
-        <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={discardEdit} />
+        <DiscardEditDialog {...stagedEdit.discardDialog} />
       </>
     )
   }
@@ -475,7 +459,7 @@ export function MessageEditForm({
         streamName="edit"
         streamContext={streamContext}
       />
-      <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={discardEdit} />
+      <DiscardEditDialog {...stagedEdit.discardDialog} />
     </>
   )
 }

@@ -1,20 +1,23 @@
 import { useCallback, useState } from "react"
 import type { JSONContent } from "@threahq/types"
 import { clearStagedEdit, readStagedEdit, stageEditContent } from "@/lib/drafts/draft-staging"
+import { useStableCallback } from "@/hooks/use-stable-callback"
 
 export function useStagedEdit({
   workspaceId,
   editKey,
-  original,
   sealed,
+  isUnchanged,
+  close,
 }: {
   workspaceId: string
   editKey: string
-  original: JSONContent
   sealed: boolean
+  isUnchanged: () => boolean
+  close: () => void | Promise<void>
 }) {
-  const [initial] = useState(() => (sealed ? null : readStagedEdit(workspaceId, editKey)) ?? original)
-
+  const [asking, setAsking] = useState(false)
+  const read = useCallback((): JSONContent | null => readStagedEdit(workspaceId, editKey), [workspaceId, editKey])
   const stage = useCallback(
     (content: JSONContent) => {
       if (!sealed) stageEditContent(workspaceId, editKey, content)
@@ -22,6 +25,27 @@ export function useStagedEdit({
     [workspaceId, editKey, sealed]
   )
   const clear = useCallback(() => clearStagedEdit(workspaceId, editKey), [workspaceId, editKey])
+  const discard = useStableCallback(() => {
+    clear()
+    return close()
+  })
+  const requestClose = useStableCallback(() => {
+    if (isUnchanged()) void discard()
+    else setAsking(true)
+  })
+  const closeKeepingEdit = useStableCallback(() => {
+    if (isUnchanged()) clear()
+    void close()
+  })
 
-  return { initial, stage, clear }
+  return {
+    read,
+    stage,
+    clear,
+    discard,
+    requestClose,
+    closeKeepingEdit,
+    asking,
+    discardDialog: { open: asking, onOpenChange: setAsking, onDiscard: () => void discard() },
+  }
 }

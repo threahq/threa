@@ -25,7 +25,6 @@ import { extractEnqueueDirective, offersEnqueue, withEnqueueDirective } from "@/
 import { EMPTY_ENQUEUE_ERROR } from "@/components/composer/use-composer-command-send"
 import { useStreamCommands } from "@/hooks/use-stream-commands"
 import { useStreamFromStore } from "@/stores/stream-store"
-import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useStagedEdit } from "@/hooks/use-staged-edit"
 import { DiscardEditDialog } from "./discard-edit-dialog"
 
@@ -63,10 +62,14 @@ export function UnsentMessageEditForm({
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: messageId,
-    original: initialContent,
     sealed: stream ? stream.e2eEnabled === true : true,
+    isUnchanged: () => serializeToMarkdown(contentRef.current).trim() === initialMarkdown,
+    close: async () => {
+      await cancelEditing(messageId)
+      onDone()
+    },
   })
-  const [contentJson, setContentJson] = useState<JSONContent>(stagedEdit.initial)
+  const [contentJson, setContentJson] = useState<JSONContent>(() => stagedEdit.read() ?? initialContent)
   const contentRef = useRef(contentJson)
   contentRef.current = contentJson
   const changeContent = useCallback(
@@ -76,7 +79,6 @@ export function UnsentMessageEditForm({
     },
     [stagedEdit]
   )
-  const [discardAsk, setDiscardAsk] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [docEditorOpen, setDocEditorOpen] = useState(false)
 
@@ -89,26 +91,10 @@ export function UnsentMessageEditForm({
   const instructionsId = useId()
   const covered = usePaneCovered()
 
-  const isUnchanged = () => serializeToMarkdown(contentRef.current).trim() === initialMarkdown
-  const stopEditing = useStableCallback(async () => {
-    await cancelEditing(messageId)
-    onDone()
-  })
-  const discardEdit = useStableCallback(async () => {
-    stagedEdit.clear()
-    await stopEditing()
-  })
-  const requestCancel = useStableCallback(() => {
-    if (isUnchanged()) void discardEdit()
-    else setDiscardAsk(true)
-  })
-  const closeKeepingEdit = useStableCallback(() => {
-    if (isUnchanged()) stagedEdit.clear()
-    void stopEditing()
-  })
+  const { discard: discardEdit, requestClose: requestCancel, closeKeepingEdit } = stagedEdit
 
   useEffect(() => {
-    if (isTouch || covered || discardAsk) return
+    if (isTouch || covered || stagedEdit.asking) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault()
@@ -117,7 +103,7 @@ export function UnsentMessageEditForm({
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isTouch, covered, discardAsk, requestCancel])
+  }, [isTouch, covered, stagedEdit.asking, requestCancel])
 
   const setRichEditorHandle = useCallback((handle: RichEditorHandle | null) => {
     richEditorRef.current = handle
@@ -304,7 +290,7 @@ export function UnsentMessageEditForm({
             </div>
           </DrawerContent>
         </Drawer>
-        <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={() => void discardEdit()} />
+        <DiscardEditDialog {...stagedEdit.discardDialog} />
       </>
     )
   }
@@ -373,7 +359,7 @@ export function UnsentMessageEditForm({
         streamName="edit"
         streamContext={streamContext}
       />
-      <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={() => void discardEdit()} />
+      <DiscardEditDialog {...stagedEdit.discardDialog} />
     </>
   )
 }
