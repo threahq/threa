@@ -1,9 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { WorkspaceInvitation, WorkspacePermissionSlug } from "@threahq/types"
-import { render, screen, within } from "@/test"
+import { render, screen, waitFor, within } from "@/test"
+import {
+  answeredInAnEarlierSession,
+  forgetStoredQueryAnswers,
+  QueryAnswerPersister,
+  storedQueryAnswers,
+} from "@/test/stored-query-answers"
 import * as authModule from "@/auth"
 import * as preferencesModule from "@/contexts/preferences-context"
 import * as invitationsModule from "@/api/invitations"
@@ -13,13 +19,14 @@ import * as guestDmPolicyModule from "./guest-dm-policy-section"
 import { UsersTab } from "./users-tab"
 
 afterEach(() => vi.restoreAllMocks())
+beforeEach(forgetStoredQueryAnswers)
 
 function workspaceUser(id: string, name: string, role: string) {
   return { id, workosUserId: `workos_${id}`, name, slug: name.toLowerCase(), role, setupCompleted: true }
 }
 
 function renderUsersTab(
-  invitations: WorkspaceInvitation[],
+  invitations: WorkspaceInvitation[] | Promise<WorkspaceInvitation[]>,
   viewerPermissions: WorkspacePermissionSlug[] | null = ["members:write"]
 ) {
   vi.spyOn(authModule, "useUser").mockReturnValue({ id: "workos_admin" } as ReturnType<typeof authModule.useUser>)
@@ -35,9 +42,10 @@ function renderUsersTab(
     { ...workspaceUser("usr_removed", "Rob", "member"), membershipEnded: "removed" },
     { ...workspaceUser("usr_deactivated", "Dee", "member"), membershipEnded: "deactivated" },
   ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>)
-  const list = vi.spyOn(invitationsModule.invitationsApi, "list").mockResolvedValue(invitations)
+  const list = vi.spyOn(invitationsModule.invitationsApi, "list").mockReturnValue(Promise.resolve(invitations))
   const result = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryAnswerPersister />
       <MemoryRouter>
         <UsersTab workspaceId="ws_1" />
       </MemoryRouter>
@@ -124,6 +132,48 @@ it("should list usable invitations open, and fold accepted and expired ones away
       { who: "Invite link", resend: false },
     ],
   })
+})
+
+it("should show the invitations stored from an earlier session before the network answers", async () => {
+  await answeredInAnEarlierSession([
+    [invitationsModule.invitationKeys.list("ws_1"), [invitation({ id: "inv_stored", email: "stored@example.com" })]],
+  ])
+  renderUsersTab(new Promise(() => {}))
+
+  expect(await screen.findByRole("list", { name: "Open invitations" })).toHaveTextContent("stored@example.com")
+})
+
+it("should hold the invitations' place from the first frame of a reload until the stored list arrives", async () => {
+  await answeredInAnEarlierSession([
+    [invitationsModule.invitationKeys.list("ws_1"), [invitation({ id: "inv_stored", email: "stored@example.com" })]],
+  ])
+  const { container } = renderUsersTab(new Promise(() => {}))
+  const row = container.querySelector("#setting-invites") as HTMLElement
+  const firstFrame = {
+    placeholder: row.querySelector('[data-slot="setting-control-skeleton"]') !== null,
+    stored: screen.queryByText("stored@example.com") !== null,
+  }
+
+  expect(firstFrame.placeholder || firstFrame.stored).toBe(true)
+  expect(await screen.findByRole("list", { name: "Open invitations" })).toHaveTextContent("stored@example.com")
+})
+
+it("should replace the stored invitations with the refreshed list and store it", async () => {
+  await answeredInAnEarlierSession([
+    [invitationsModule.invitationKeys.list("ws_1"), [invitation({ id: "inv_stale", email: "stale@example.com" })]],
+  ])
+  let answer: (invitations: WorkspaceInvitation[]) => void = () => {}
+  renderUsersTab(new Promise((resolve) => (answer = resolve)))
+  expect(await screen.findByRole("list", { name: "Open invitations" })).toHaveTextContent("stale@example.com")
+
+  const fresh = [invitation({ id: "inv_fresh", email: "fresh@example.com" })]
+  answer(fresh)
+
+  await waitFor(() =>
+    expect(screen.getByRole("list", { name: "Open invitations" })).toHaveTextContent("fresh@example.com")
+  )
+  expect(screen.queryByText("stale@example.com")).not.toBeInTheDocument()
+  await waitFor(async () => expect(await storedQueryAnswers()).toEqual([fresh]))
 })
 
 it("should keep invite actions visible but disabled, with the reason, for a viewer who can't manage members", () => {

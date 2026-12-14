@@ -3,10 +3,20 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
-import { WORKSPACE_PERMISSION_SCOPES, type GitHubWorkspaceIntegration } from "@threahq/types"
+import {
+  WORKSPACE_PERMISSION_SCOPES,
+  type GitHubWorkspaceIntegration,
+  type LinearWorkspaceIntegration,
+} from "@threahq/types"
 import { ApiError } from "@/api/client"
 import { storeViewerPermissions } from "@/test/workspace-rows"
-import { integrationsApi } from "@/api/integrations"
+import {
+  answeredInAnEarlierSession,
+  forgetStoredQueryAnswers,
+  QueryAnswerPersister,
+  storedQueryAnswers,
+} from "@/test/stored-query-answers"
+import { integrationKeys, integrationsApi, type GitHubIntegrationResponse } from "@/api/integrations"
 import { IntegrationsTab } from "./integrations-tab"
 
 function githubInstall(overrides: Partial<GitHubWorkspaceIntegration>): GitHubWorkspaceIntegration {
@@ -30,15 +40,78 @@ function githubInstall(overrides: Partial<GitHubWorkspaceIntegration>): GitHubWo
   }
 }
 
+function linearInstall(organizationName: string): LinearWorkspaceIntegration {
+  return {
+    id: "wsint_linear",
+    workspaceId: "ws_1",
+    provider: "linear",
+    status: "active",
+    installedBy: "usr_1",
+    createdAt: "2026-07-01T00:00:00.000Z",
+    updatedAt: "2026-07-01T00:00:00.000Z",
+    organizationId: "org_1",
+    organizationName,
+    organizationUrlKey: "acme",
+    authorizedUser: null,
+    scope: "read",
+    rateLimit: { requestsRemaining: null, requestsResetAt: null, complexityRemaining: null, complexityResetAt: null },
+  }
+}
+
 function renderTab(queryClient: QueryClient) {
   return render(
     <QueryClientProvider client={queryClient}>
+      <QueryAnswerPersister />
       <MemoryRouter>
         <IntegrationsTab workspaceId="ws_1" />
       </MemoryRouter>
     </QueryClientProvider>
   )
 }
+
+beforeEach(forgetStoredQueryAnswers)
+
+describe("IntegrationsTab after a reload", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("renders the stored GitHub and Linear rows before the network answers", async () => {
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await answeredInAnEarlierSession([
+      [integrationKeys.provider("ws_1", "github"), { configured: true, integrations: [githubInstall({})] }],
+      [integrationKeys.provider("ws_1", "linear"), { configured: true, integration: linearInstall("Acme Linear") }],
+    ])
+    vi.spyOn(integrationsApi, "getGithub").mockReturnValue(new Promise(() => {}))
+    vi.spyOn(integrationsApi, "getLinear").mockReturnValue(new Promise(() => {}))
+
+    renderTab(new QueryClient())
+
+    expect(await screen.findByRole("list", { name: "GitHub accounts" })).toHaveTextContent("acme")
+    expect(screen.getByText(/Connected to Acme Linear/)).toBeInTheDocument()
+  })
+
+  it("replaces the stored rows with the background refresh and stores the fresh answer", async () => {
+    await storeViewerPermissions("ws_1", [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN])
+    await answeredInAnEarlierSession([
+      [integrationKeys.provider("ws_1", "github"), { configured: true, integrations: [githubInstall({})] }],
+    ])
+    let answerGithub: (answer: GitHubIntegrationResponse) => void = () => {}
+    vi.spyOn(integrationsApi, "getGithub").mockReturnValue(new Promise((resolve) => (answerGithub = resolve)))
+    vi.spyOn(integrationsApi, "getLinear").mockResolvedValue({ configured: false, integration: null })
+
+    renderTab(new QueryClient())
+    const accounts = await screen.findByRole("list", { name: "GitHub accounts" })
+    expect(accounts).toHaveTextContent("acme")
+
+    const fresh = { configured: true, integrations: [githubInstall({ id: "wsint_2", accountLogin: "globex" })] }
+    answerGithub(fresh)
+
+    await waitFor(() => expect(screen.getByRole("list", { name: "GitHub accounts" })).toHaveTextContent("globex"))
+    expect(screen.queryByText("acme")).not.toBeInTheDocument()
+    await waitFor(async () => expect(await storedQueryAnswers()).toContainEqual(fresh))
+  })
+})
 
 describe("IntegrationsTab GitHub installations", () => {
   beforeEach(() => {

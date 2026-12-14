@@ -614,6 +614,13 @@ export interface CachedStreamConversations {
   _cachedAt: number
 }
 
+export interface CachedQueryAnswer {
+  workspaceId: string
+  key: string
+  data: unknown
+  _cachedAt: number
+}
+
 export interface CachedConversationMessage extends BoardPostMessage {
   messageId: string
   conversationId: string
@@ -717,6 +724,7 @@ export class ThreaDatabase extends Dexie {
   streamConnections!: Table<CachedStreamConnection, [string, string]>
   docStates!: Table<CachedDocState, [string, string]>
   streamConversations!: Table<CachedStreamConversations, [string, string]>
+  queryAnswers!: Table<CachedQueryAnswer, [string, string]>
   cacheOwnership!: EntityTable<CacheOwnership, "id">
 
   sqliteMirror: SqliteMirror | null = null
@@ -1155,6 +1163,11 @@ export class ThreaDatabase extends Dexie {
 
     this.version(62).stores({})
 
+    this.version(63).stores({
+      queryAnswers: "[workspaceId+key], workspaceId",
+      ...sqliteMarksSchema(["queryAnswers"]),
+    })
+
     this.composerLoaded = this.table(COMPOSER_LOADED_STORE)
     this.composerTarget = this.table(COMPOSER_TARGET_STORE)
     this.workspaceUsers = this.table(WORKSPACE_USERS_STORE)
@@ -1320,6 +1333,7 @@ export async function clearAllCachedData(): Promise<void> {
       db.conversations.clear(),
       db.conversationMessages.clear(),
       db.streamConversations.clear(),
+      db.queryAnswers.clear(),
       db.streamContextItems.clear(),
       db.slots.clear(),
       db.streamConnections.clear(),
