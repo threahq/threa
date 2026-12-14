@@ -19,9 +19,15 @@ import { ScheduledEditDialog } from "./scheduled-edit-dialog"
 
 const TYPED_DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "typed draft" }] }] }
 
-const MockRichEditor = forwardRef(function MockRichEditor({ onChange }: { onChange: (doc: typeof TYPED_DOC) => void }) {
+const MockRichEditor = forwardRef(function MockRichEditor({
+  value,
+  onChange,
+}: {
+  value: unknown
+  onChange: (doc: typeof TYPED_DOC) => void
+}) {
   return (
-    <div data-testid="scheduled-rich-editor">
+    <div data-testid="scheduled-rich-editor" data-value={JSON.stringify(value)}>
       <button type="button" onClick={() => onChange(TYPED_DOC)}>
         Type draft
       </button>
@@ -328,6 +334,10 @@ describe("ScheduledEditDialog keeps an unsaved edit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }))
     await waitFor(() => expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument())
     expect(first.onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId("scheduled-rich-editor")).toHaveAttribute(
+      "data-value",
+      expect.stringContaining("typed draft")
+    )
     first.unmount()
 
     const reopened = openDialog()
