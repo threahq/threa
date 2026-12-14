@@ -28,10 +28,10 @@ function renderItems(
   query = "diagnostics",
   viewerPermissions: WorkspacePermissionSlug[] = []
 ) {
+  vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue(viewerPermissions)
   const queryClient = new QueryClient()
   queryClient.setQueryData(workspacesModule.workspaceKeys.bootstrap("ws_1"), {
     featureFlags,
-    viewerPermissions,
   } as WorkspaceBootstrap)
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client: queryClient }, children)
@@ -65,9 +65,9 @@ describe("useCommandItems — stream settings with no stream in view", () => {
     const openStreamSettings = vi.fn()
     const context = { workspaceId: "ws_1", closeDialog: vi.fn(), openStreamSettings } as unknown as CommandContext
     const queryClient = new QueryClient()
+    vi.spyOn(workspacesModule, "useViewerPermissions").mockReturnValue([])
     queryClient.setQueryData(workspacesModule.workspaceKeys.bootstrap("ws_1"), {
       featureFlags: { workspace: {}, user: {} },
-      viewerPermissions: [],
     } as unknown as WorkspaceBootstrap)
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: queryClient }, children)

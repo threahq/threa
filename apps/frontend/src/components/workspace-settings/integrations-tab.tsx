@@ -31,6 +31,7 @@ import { SETTING_ICON_BUTTON, SETTING_MUTED_NOTE_TEXT } from "@/components/setti
 import { settingDef, type SettingId } from "@/components/settings/settings-registry"
 import { accessDescription, useWorkspaceAccess } from "./workspace-permission"
 import { useConnectIntegration } from "./use-connect-integration"
+import { useStoredQueryAnswer } from "@/hooks/use-stored-query-answer"
 
 interface IntegrationsTabProps {
   workspaceId: string
@@ -42,17 +43,23 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
   const access = useWorkspaceAccess(workspaceId)
   const canManage = access.allowed
 
+  const githubKey = integrationKeys.provider(workspaceId, "github")
   const query = useQuery({
-    queryKey: integrationKeys.provider(workspaceId, "github"),
+    queryKey: githubKey,
     queryFn: () => integrationsApi.getGithub(workspaceId),
     enabled: canManage,
+    meta: { storeAnswer: true },
   })
+  const storedGithub = useStoredQueryAnswer(githubKey, canManage)
 
+  const linearKey = integrationKeys.provider(workspaceId, "linear")
   const linearQuery = useQuery({
-    queryKey: integrationKeys.provider(workspaceId, "linear"),
+    queryKey: linearKey,
     queryFn: () => integrationsApi.getLinear(workspaceId),
     enabled: canManage,
+    meta: { storeAnswer: true },
   })
+  const storedLinear = useStoredQueryAnswer(linearKey, canManage)
 
   const [actionError, setActionError] = useState<{ integrationId: string; message: string } | null>(null)
 
@@ -104,7 +111,9 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
 
   const githubPurpose = settingDef("github-integration").description
   const linearPurpose = settingDef("linear-integration").description
-  const loading = !access.known || (canManage && (query.isLoading || linearQuery.isLoading))
+  const githubPending = query.data === undefined && (query.isLoading || storedGithub.awaitingStoredAnswer)
+  const linearPending = linearQuery.data === undefined && (linearQuery.isLoading || storedLinear.awaitingStoredAnswer)
+  const loading = !access.known || (canManage && (githubPending || linearPending))
   const loadingControl = loading ? <SettingControlSkeleton className={SETTING_CONTROL_WIDTH} /> : undefined
 
   if (loading || !canManage) {

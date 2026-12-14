@@ -9,7 +9,7 @@ import { usePaneToggle } from "@/components/stream-context"
 import { createPersonaTestPanelId, usePanel } from "@/contexts"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import { hasPermission } from "@/lib/permissions"
-import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
+import { useViewerPermissions } from "@/hooks/use-workspaces"
 import { useWorkspacePersonas } from "@/stores/workspace-store"
 import { usePersonaConfig } from "@/hooks/use-personas"
 import { PersonaEditorForm } from "@/components/persona-editor/persona-editor-form"
@@ -20,8 +20,8 @@ import { ApiError } from "@/api/client"
 
 export function PersonaEditorPage() {
   const { workspaceId, personaId } = useParams<{ workspaceId: string; personaId: string }>()
-  const bootstrap = useCachedWorkspaceBootstrap(workspaceId ?? "")
-  const isAdmin = hasPermission(bootstrap?.viewerPermissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
+  const permissions = useViewerPermissions(workspaceId ?? "")
+  const isAdmin = hasPermission(permissions, WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
   const personas = useWorkspacePersonas(workspaceId)
   const ownsPersonal = !!personaId && personas.some((p) => p.id === personaId && p.managedBy === "user")
   const allowed = isAdmin || ownsPersonal
@@ -42,7 +42,7 @@ export function PersonaEditorPage() {
   const draft = useMemo(() => (testable ? { testStreamId, syncState } : null), [testable, testStreamId, syncState])
 
   if (!workspaceId || !personaId) return null
-  if (bootstrap && !allowed) return <Navigate to={`/w/${workspaceId}`} replace />
+  if (permissions && !allowed) return <Navigate to={`/w/${workspaceId}`} replace />
 
   let body: ReactNode
   if (notFound) {

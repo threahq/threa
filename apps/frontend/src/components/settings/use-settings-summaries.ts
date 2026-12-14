@@ -67,6 +67,7 @@ import {
 import { formatWorkScheduleLine } from "./work-schedule-editor"
 import { dataSharingUnavailable, effectiveDataSharing } from "./privacy-settings"
 import { pushButtonsSummary, pushButtonsUnavailable, supportsNotificationActions } from "./push-actions-section"
+import { useStoredQueryAnswer } from "@/hooks/use-stored-query-answer"
 import { NOT_SET_UP_ON_SERVER } from "./setting-primitives"
 import { subagentModelsState } from "./subagent-models-settings"
 
@@ -434,12 +435,16 @@ export function useSettingsSummaries(
     queryKey: integrationKeys.provider(workspaceId, "github"),
     queryFn: () => integrationsApi.getGithub(workspaceId),
     enabled: overview && isAdmin,
+    meta: { storeAnswer: true },
   }).data
+  useStoredQueryAnswer(integrationKeys.provider(workspaceId, "github"), overview && isAdmin)
   const linear = useQuery({
     queryKey: integrationKeys.provider(workspaceId, "linear"),
     queryFn: () => integrationsApi.getLinear(workspaceId),
     enabled: overview && isAdmin,
+    meta: { storeAnswer: true },
   }).data
+  useStoredQueryAnswer(integrationKeys.provider(workspaceId, "linear"), overview && isAdmin)
 
   const summaries = summarizeSettings({
     preferences,

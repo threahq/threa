@@ -49,6 +49,7 @@ import { ApiError } from "@/api/client"
 import { isPickableUser, useWorkspaceUsers } from "@/stores/workspace-store"
 import { useFormattedDate } from "@/hooks"
 import { useCoverClose } from "@/hooks/use-cover-close"
+import { useStoredQueryAnswer } from "@/hooks/use-stored-query-answer"
 import { INVITE_LINK_COVER } from "@/lib/covers"
 import { useChangeWorkspaceMemberRole, useRemoveWorkspaceMember } from "@/hooks/use-workspace-member-management"
 import { useUser } from "@/auth"
@@ -351,7 +352,10 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
     queryKey: invitationKeys.list(workspaceId),
     queryFn: () => invitationsApi.list(workspaceId),
     enabled: canManageMembers,
+    meta: { storeAnswer: true },
   })
+  const { awaitingStoredAnswer } = useStoredQueryAnswer(invitationKeys.list(workspaceId), canManageMembers)
+  const invitationsPending = invitationsQuery.data === undefined && (invitationsQuery.isLoading || awaitingStoredAnswer)
 
   const revokeMutation = useActionMutation({
     mutationFn: (invitationId: string) => invitationsApi.revoke(workspaceId, invitationId),
@@ -576,6 +580,7 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
             </SettingActions>
           }
         >
+          {invitationsPending && <SettingControlSkeleton className="w-full" />}
           {(grouped.active.length > 0 || invitationsQuery.isError) && (
             <div className="space-y-2">
               {grouped.active.length > 0 && (

@@ -13,7 +13,7 @@ import { joinRoomBestEffort } from "@/lib/socket-room"
 import { applyWorkspaceBootstrap, applyWorkspaceIdentity } from "@/sync/workspace-sync"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { syncLogCursorKey } from "@/sync/sync-log-cursor"
-import { useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
+import { useWorkspaceMetadata, useWorkspaceUsers, upsertWorkspaceUserInCache } from "@/stores/workspace-store"
 import type { WorkspaceBootstrap, User } from "@threahq/types"
 import type { WorkspaceListResult } from "@/api/workspaces"
 import type { CacheReadableWorkspaceBootstrap, WorkspaceBootstrapSelect } from "@/sync/bootstrap-contract"
@@ -185,10 +185,8 @@ export function readCachedWorkspaceBootstrap<T>(
   return select(bootstrap)
 }
 
-const selectViewerPermissions = (bootstrap: CacheReadableWorkspaceBootstrap) => bootstrap.viewerPermissions
-
 export function useViewerPermissions(workspaceId: string) {
-  return useCachedWorkspaceBootstrap(workspaceId, selectViewerPermissions) ?? undefined
+  return useWorkspaceMetadata(workspaceId)?.viewerPermissions
 }
 
 export function useRegions() {

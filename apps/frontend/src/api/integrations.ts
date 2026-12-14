@@ -14,8 +14,9 @@ export interface LinearIntegrationResponse {
 export type IntegrationProvider = "github" | "linear"
 
 export const integrationKeys = {
+  all: ["workspace-integrations"] as const,
   provider: (workspaceId: string, provider: IntegrationProvider) =>
-    ["workspace-integrations", workspaceId, provider] as const,
+    [...integrationKeys.all, workspaceId, provider] as const,
 }
 
 export const integrationsApi = {
