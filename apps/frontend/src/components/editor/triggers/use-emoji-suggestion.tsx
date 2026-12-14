@@ -17,6 +17,7 @@ import { EmojiPluginKey } from "./emoji-extension"
 interface EmojiSuggestionState {
   recent: EmojiEntry[]
   all: EmojiEntry[]
+  browsing: boolean
   clientRect: (() => DOMRect | null) | null
   command: ((item: EmojiEntry) => void) | null
 }
@@ -78,6 +79,7 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     (query: string, allFiltered: EmojiEntry[]) => ({
       recent: filterForColonTrigger(recentBaseRef.current, query, allSortedRef.current),
       all: allFiltered,
+      browsing: query === "",
     }),
     []
   )
@@ -87,10 +89,8 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
       editorRef.current = props.editor
       if (suggestionEnded(props.editor)) return
       setPopupVisible(props.editor, props.items.length > 0)
-      const { recent, all } = computeSections(props.query, props.items)
       setState({
-        recent,
-        all,
+        ...computeSections(props.query, props.items),
         clientRect: props.clientRect ?? null,
         command: props.command,
       })
@@ -102,10 +102,8 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
     (props: SuggestionProps<EmojiEntry>) => {
       if (suggestionEnded(props.editor)) return
       setPopupVisible(props.editor, props.items.length > 0)
-      const { recent, all } = computeSections(props.query, props.items)
       setState({
-        recent,
-        all,
+        ...computeSections(props.query, props.items),
         clientRect: props.clientRect ?? null,
         command: props.command,
       })
@@ -191,6 +189,7 @@ export function useEmojiSuggestion(config: UseEmojiSuggestionConfig): UseEmojiSu
         ref={listRef as RefObject<SuggestionListRef>}
         recent={state.recent}
         all={state.all}
+        browsing={state.browsing}
         clientRect={state.clientRect}
         command={state.command}
       />,

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from "react"
 import { Search, SmilePlus } from "lucide-react"
-import { GroupedVirtuoso, Virtuoso, type CalculateViewLocation, type GroupedVirtuosoHandle } from "react-virtuoso"
+import { GroupedVirtuoso, Virtuoso, type GroupedVirtuosoHandle } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
 import { LazyPopover } from "@/components/ui/lazy-overlay"
 import { PopoverContent } from "@/components/ui/popover"
@@ -15,7 +15,9 @@ import {
   EMOJI_LIST_MIN_HEIGHT,
   EMOJI_POPOVER_MIN_HEIGHT,
   EMOJI_ROW_HEIGHT,
+  EMOJI_SECTION_HEADER_HEIGHT,
   MAX_RECENTLY_USED_ROWS,
+  PICKER_SECTION_LABELS,
   buildGridLayout,
   buildPickerSections,
   moveSelection,
@@ -31,29 +33,15 @@ import type { EmojiEntry } from "@threahq/types"
 import { EmojiGlyph, answersTo, deletedEmojiEntries, withEmojiImages } from "@/components/workspace-emoji"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-section-header"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
-const DESKTOP_HEADER_HEIGHT = 24
 const MOBILE_HEADER_HEIGHT = 28
 const MobileVirtuosoPadding = () => <div className="h-1" />
 const DesktopVirtuosoPadding = () => <div className="h-2" />
 const MAX_MOBILE_COLUMNS = 8
-
-const SECTION_LABELS: Record<PickerSectionKey, string> = {
-  recent: "Recently used",
-  smileys: "Smileys & emotion",
-  people: "People & body",
-  animals: "Animals & nature",
-  food: "Food & drink",
-  travel: "Travel & places",
-  activities: "Activities",
-  objects: "Objects",
-  symbols: "Symbols",
-  flags: "Flags",
-  custom: "Custom",
-}
 
 const SECTION_GLYPHS: Record<Exclude<PickerSectionKey, "custom">, string> = {
   recent: "🕘",
@@ -153,8 +141,8 @@ function CategoryBar({
           <button
             key={key}
             type="button"
-            aria-label={SECTION_LABELS[key]}
-            title={SECTION_LABELS[key]}
+            aria-label={PICKER_SECTION_LABELS[key]}
+            title={PICKER_SECTION_LABELS[key]}
             aria-current={active ? "true" : undefined}
             disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
@@ -226,7 +214,7 @@ function EmojiGridContent({
   const addHref = useAddCustomEmojiHref(addEmojiFor ?? "")
   const addEmojiHref = addEmojiFor === null ? null : addHref
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : EMOJI_ROW_HEIGHT
-  const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : DESKTOP_HEADER_HEIGHT
+  const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : EMOJI_SECTION_HEADER_HEIGHT
   const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
   const mobileContainerRef = useRef<HTMLDivElement>(null)
 
@@ -280,20 +268,11 @@ function EmojiGridContent({
   }, [total, open, setSelectedIndex])
 
   const stickyHeaderHeight = searching ? 0 : headerHeight
-  const calculateViewLocation: CalculateViewLocation = ({
-    itemTop,
-    itemBottom,
-    viewportTop,
-    viewportBottom,
-    locationParams,
-  }) => {
-    if (itemTop < viewportTop + stickyHeaderHeight) return { ...locationParams, align: "start" }
-    if (itemBottom > viewportBottom) return { ...locationParams, align: "end" }
-    return null
-  }
-
   const revealSelection = (index: number) => {
-    virtuosoRef.current?.scrollIntoView({ index: rowOf(index, layout), calculateViewLocation })
+    virtuosoRef.current?.scrollIntoView({
+      index: rowOf(index, layout),
+      calculateViewLocation: revealBelowStickyHeader(stickyHeaderHeight),
+    })
   }
 
   const jumpToSection = (sectionIndex: number) => {
@@ -402,15 +381,11 @@ function EmojiGridContent({
       aria-label="Emoji picker"
       onScroll={handleScroll}
       groupContent={(sectionIndex) => (
-        <div
-          className={cn(
-            "flex items-end pb-1 text-xs font-medium text-muted-foreground",
-            isMobile ? "bg-background px-4" : "bg-popover px-2.5"
-          )}
-          style={{ height: headerHeight }}
-        >
-          {SECTION_LABELS[sections[sectionIndex].key]}
-        </div>
+        <EmojiSectionHeader
+          sectionKey={sections[sectionIndex].key}
+          height={headerHeight}
+          className={isMobile ? "bg-background px-4" : "bg-popover px-2.5"}
+        />
       )}
       itemContent={renderRow}
     />

@@ -1,11 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, memo } from "react"
 import { useFloating, offset, flip, shift, size, autoUpdate } from "@floating-ui/react"
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
+import { GroupedVirtuoso, Virtuoso, type GroupedVirtuosoHandle } from "react-virtuoso"
 import { cn } from "@/lib/utils"
 import {
   DESKTOP_GRID_COLUMNS as GRID_COLUMNS,
   EMOJI_ROW_HEIGHT as ROW_HEIGHT,
+  EMOJI_SECTION_HEADER_HEIGHT as HEADER_HEIGHT,
   buildGridLayout,
+  buildPickerSections,
   moveSelection,
   rowOf,
 } from "@/lib/emoji-picker"
@@ -14,6 +16,7 @@ import type { EmojiEntry } from "@threahq/types"
 import { useParams } from "react-router-dom"
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-section-header"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 import type { SuggestionListRef } from "./suggestion-list"
 
@@ -23,6 +26,7 @@ const EMPTY_RECENT: EmojiEntry[] = []
 export interface EmojiGridProps {
   recent: EmojiEntry[]
   all: EmojiEntry[]
+  browsing: boolean
   clientRect: (() => DOMRect | null) | null
   command: (item: EmojiEntry) => void
 }
@@ -45,7 +49,7 @@ const EmojiButton = memo(function EmojiButton({ item, isSelected, onClick, onMou
       className={cn(
         "flex items-center justify-center w-8 h-8 rounded text-xl",
         "cursor-pointer hover:bg-accent",
-        isSelected && "bg-accent ring-1 ring-ring"
+        isSelected && "bg-accent ring-1 ring-inset ring-ring"
       )}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -56,7 +60,7 @@ const EmojiButton = memo(function EmojiButton({ item, isSelected, onClick, onMou
 })
 
 function EmojiGridInner(
-  { recent, all, clientRect, command }: EmojiGridProps,
+  { recent, all, browsing, clientRect, command }: EmojiGridProps,
   ref: React.ForwardedRef<SuggestionListRef>
 ) {
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -64,18 +68,33 @@ function EmojiGridInner(
   const addEmojiHref = useAddCustomEmojiHref(workspaceId ?? "")
   const [gridFor, setGridFor] = useState<EmojiEntry[] | null>(null)
   const inGrid = gridFor === all
-  const virtuosoRef = useRef<VirtuosoHandle>(null)
-  const rangeRef = useRef<{ startIndex: number; endIndex: number } | null>(null)
+  const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
 
   const [availableHeight, setAvailableHeight] = useState<number | null>(null)
-  const { recentRef, footerRef, listHeight, showRecent } = useEmojiListFit(availableHeight, recent.length > 0)
+  const { recentRef, footerRef, listHeight, showRecent } = useEmojiListFit(
+    availableHeight,
+    !browsing && recent.length > 0
+  )
 
   const visibleRecent = showRecent ? recent : EMPTY_RECENT
+  const sections = useMemo(() => (browsing ? buildPickerSections(all, recent) : null), [browsing, all, recent])
 
-  const items = useMemo(() => [...visibleRecent, ...all], [visibleRecent, all])
-  const layout = useMemo(() => buildGridLayout([visibleRecent.length, all.length], GRID_COLUMNS), [visibleRecent, all])
+  const items = useMemo(
+    () => (sections ? sections.flatMap((section) => section.entries) : [...visibleRecent, ...all]),
+    [sections, visibleRecent, all]
+  )
+  const layout = useMemo(
+    () =>
+      buildGridLayout(
+        sections ? sections.map((section) => section.entries.length) : [visibleRecent.length, all.length],
+        GRID_COLUMNS
+      ),
+    [sections, visibleRecent, all]
+  )
   const { total } = layout
-  const [recentRowCount, allRowCount] = layout.sectionRowCounts
+  const pinnedRowCount = sections ? 0 : layout.sectionRowCounts[0]
+  const listRowCount = layout.rows.length - pinnedRowCount
+  const stickyHeaderHeight = sections ? HEADER_HEIGHT : 0
 
   useEffect(() => {
     setSelectedIndex(0)
@@ -84,22 +103,17 @@ function EmojiGridInner(
     }
   }, [all])
 
-  const scrollAllRowIfNeeded = (allRow: number) => {
-    const range = rangeRef.current
-    if (range && (allRow < range.startIndex || allRow > range.endIndex)) {
-      virtuosoRef.current?.scrollToIndex({ index: allRow, align: allRow < range.startIndex ? "start" : "end" })
-    }
-  }
-
-  const scrollAllRow = (allRow: number) => {
-    virtuosoRef.current?.scrollToIndex({ index: allRow, align: "start" })
-  }
-
   const ensureVisible = (index: number, force: boolean) => {
-    const allRow = rowOf(index, layout) - recentRowCount
-    if (allRow < 0) return
-    if (force) scrollAllRow(allRow)
-    else scrollAllRowIfNeeded(allRow)
+    const listRow = rowOf(index, layout) - pinnedRowCount
+    if (listRow < 0) return
+    if (force) {
+      virtuosoRef.current?.scrollToIndex({ index: listRow, align: "start" })
+    } else {
+      virtuosoRef.current?.scrollIntoView({
+        index: listRow,
+        calculateViewLocation: revealBelowStickyHeader(stickyHeaderHeight),
+      })
+    }
   }
 
   const select = (index: number, force: boolean) => {
@@ -187,6 +201,26 @@ function EmojiGridInner(
 
   const selectedEmoji = items[selectedIndex]
 
+  const renderRow = (index: number) => {
+    const { start, length } = layout.rows[pinnedRowCount + index]
+    return (
+      <div className="flex gap-0.5 px-2 pb-0.5">
+        {items.slice(start, start + length).map((item, colIndex) => {
+          const itemIndex = start + colIndex
+          return (
+            <EmojiButton
+              key={item.shortcode}
+              item={item}
+              isSelected={itemIndex === selectedIndex}
+              onClick={() => command(item)}
+              onMouseEnter={() => setSelectedIndex(itemIndex)}
+            />
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div
       ref={refs.setFloating}
@@ -219,38 +253,39 @@ function EmojiGridInner(
         </div>
       )}
       {showRecent && all.length > 0 && <div className="shrink-0 border-t" />}
-      <div className="shrink-0" style={{ height: all.length > 0 ? listHeight : 0 }}>
-        {all.length > 0 && (
-          <Virtuoso
+      <div className="shrink-0" style={{ height: listRowCount > 0 ? listHeight : 0 }}>
+        {sections ? (
+          <GroupedVirtuoso
+            key="sections"
             ref={virtuosoRef}
-            totalCount={allRowCount}
+            groupCounts={layout.sectionRowCounts}
             fixedItemHeight={ROW_HEIGHT}
+            fixedGroupHeight={HEADER_HEIGHT}
             increaseViewportBy={ROW_HEIGHT * 3}
-            rangeChanged={(range) => {
-              rangeRef.current = range
-            }}
             style={{ height: "100%" }}
-            components={{ Header: VirtuosoPadding, Footer: VirtuosoPadding }}
-            itemContent={(index) => {
-              const { start, length } = layout.rows[recentRowCount + index]
-              return (
-                <div className="flex gap-0.5 px-2 pb-0.5">
-                  {items.slice(start, start + length).map((item, colIndex) => {
-                    const itemIndex = start + colIndex
-                    return (
-                      <EmojiButton
-                        key={item.shortcode}
-                        item={item}
-                        isSelected={itemIndex === selectedIndex}
-                        onClick={() => command(item)}
-                        onMouseEnter={() => setSelectedIndex(itemIndex)}
-                      />
-                    )
-                  })}
-                </div>
-              )
-            }}
+            components={{ Footer: VirtuosoPadding }}
+            groupContent={(sectionIndex) => (
+              <EmojiSectionHeader
+                sectionKey={sections[sectionIndex].key}
+                height={HEADER_HEIGHT}
+                className="bg-popover px-2.5"
+              />
+            )}
+            itemContent={renderRow}
           />
+        ) : (
+          listRowCount > 0 && (
+            <Virtuoso
+              key="results"
+              ref={virtuosoRef}
+              totalCount={listRowCount}
+              fixedItemHeight={ROW_HEIGHT}
+              increaseViewportBy={ROW_HEIGHT * 3}
+              style={{ height: "100%" }}
+              components={{ Header: VirtuosoPadding, Footer: VirtuosoPadding }}
+              itemContent={renderRow}
+            />
+          )
         )}
       </div>
       {selectedEmoji && (

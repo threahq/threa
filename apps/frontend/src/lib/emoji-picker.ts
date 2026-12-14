@@ -19,6 +19,7 @@ export const DESKTOP_GRID_COLUMNS = 8
 export const MAX_RECENTLY_USED_ROWS = 2
 
 export const EMOJI_ROW_HEIGHT = 34
+export const EMOJI_SECTION_HEADER_HEIGHT = 24
 export const EMOJI_LIST_MAX_HEIGHT = 256
 export const EMOJI_LIST_MIN_HEIGHT = EMOJI_ROW_HEIGHT * 2
 
@@ -141,6 +142,20 @@ export function stripShortcodeColons(shortcode: string): string {
 const PICKER_SECTION_ORDER = ["recent", ...BUILT_IN_EMOJI_GROUPS, "custom"] as const
 
 export type PickerSectionKey = (typeof PICKER_SECTION_ORDER)[number]
+
+export const PICKER_SECTION_LABELS: Record<PickerSectionKey, string> = {
+  recent: "Recently used",
+  smileys: "Smileys & emotion",
+  people: "People & body",
+  animals: "Animals & nature",
+  food: "Food & drink",
+  travel: "Travel & places",
+  activities: "Activities",
+  objects: "Objects",
+  symbols: "Symbols",
+  flags: "Flags",
+  custom: "Custom",
+}
 
 export interface PickerSection {
   key: PickerSectionKey
