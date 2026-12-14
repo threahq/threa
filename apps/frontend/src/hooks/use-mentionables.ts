@@ -160,15 +160,14 @@ export function useMentionables(streamContext?: MentionStreamContext, { includeH
     const connectedWorkspaceIds = streamContext?.inviteMode ? undefined : streamContext?.connectedWorkspaceIds
     const listedUsers = includeHostCopies
       ? workspaceUsers
-      : workspaceUsers.filter(
-          (u) => isPickableUser(u) || (u.originWorkspaceId != null && connectedWorkspaceIds?.has(u.originWorkspaceId))
-        )
+      : workspaceUsers.filter((u) => !u.originWorkspaceId || connectedWorkspaceIds?.has(u.originWorkspaceId))
     const users: Mentionable[] = listedUsers.map((u) => ({
       id: u.id,
       slug: u.slug,
       name: u.name,
       type: "user",
       isCurrentUser: u.workosUserId === currentUserId,
+      ...(!u.originWorkspaceId && !isPickableUser(u) && { formerMember: true }),
     }))
 
     users.sort((a, b) => {

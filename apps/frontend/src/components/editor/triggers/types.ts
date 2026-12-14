@@ -10,6 +10,7 @@ export interface Mentionable {
   isCurrentUser?: boolean
   isPersonal?: boolean
   mentionOnly?: boolean
+  formerMember?: boolean
 }
 
 export interface ChannelItem {

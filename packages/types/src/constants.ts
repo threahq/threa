@@ -282,6 +282,14 @@ export const MemoryModes = {
   OFF: "off",
 } as const satisfies Record<string, MemoryMode>
 
+export const MEMBERSHIP_ENDINGS = ["removed", "deactivated"] as const
+export type MembershipEnded = (typeof MEMBERSHIP_ENDINGS)[number]
+
+export const MembershipEndings = {
+  REMOVED: "removed",
+  DEACTIVATED: "deactivated",
+} as const satisfies Record<string, MembershipEnded>
+
 export const CONTENT_FORMATS = ["plaintext", "markdown"] as const
 export type ContentFormat = (typeof CONTENT_FORMATS)[number]
 

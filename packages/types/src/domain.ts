@@ -57,6 +57,7 @@ import type {
   StreamReadOnlyReason,
   BotInputUpdateMode,
   BotInvocationCancellationReason,
+  MembershipEnded,
 } from "./constants"
 import type { ThreaDocument } from "./prosemirror"
 import type { EnclaveSealedMessage, EnclaveSskWrap } from "./api"
@@ -97,6 +98,7 @@ export interface User {
   setupCompleted: boolean
   joinedAt: string
   originWorkspaceId?: string | null
+  membershipEnded?: MembershipEnded
 }
 
 export function getAvatarUrl(

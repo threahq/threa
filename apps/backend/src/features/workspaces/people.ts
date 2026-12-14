@@ -7,6 +7,7 @@ import {
   roomSharedSql,
   streamAccessPredicateSql,
 } from "../streams"
+import { ENDED_MEMBERSHIP_STATUS_SQL } from "./ended-membership"
 import { userIdsLackingBrowseSql, viewerLacksBrowseSql } from "./viewer-browse"
 
 export const PeoplePurposes = {
@@ -46,10 +47,12 @@ export function peopleOfStreamsSql(workspaceId: string, streamIdsSql: QueryConfi
   )`
 }
 
+const ENDED_MEMBERSHIP_STATUS = sql`${sql.raw(ENDED_MEMBERSHIP_STATUS_SQL)}`
+
 export function peopleScopeSql(workspaceId: string, scope: PeopleScope): QueryConfig {
   const visible = visibleToViewerSql(workspaceId, scope.viewer)
   return scope.purpose === PeoplePurposes.TARGETABLE
-    ? composeSql`(u.origin_workspace_id IS NULL AND ${visible})`
+    ? composeSql`(u.origin_workspace_id IS NULL AND ${ENDED_MEMBERSHIP_STATUS} IS NULL AND ${visible})`
     : visible
 }
 

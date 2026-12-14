@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import type { User, WorkspaceBootstrap, WorkspaceRoleSlug } from "@threahq/types"
+import { MembershipEndings, type User, type WorkspaceBootstrap, type WorkspaceRoleSlug } from "@threahq/types"
 import { workspaceMembersApi } from "@/api/workspace-members"
 import { db } from "@/db"
 import { readCachedWorkspaceBootstrap, workspaceKeys } from "@/hooks/use-workspaces"
@@ -54,14 +54,16 @@ export function useRemoveWorkspaceMember(workspaceId: string) {
     onMutate: async ({ userId }) => {
       const snapshot = await db.workspaceUsers.get([workspaceId, userId])
       if (snapshot) {
-        await db.workspaceUsers.delete([workspaceId, userId])
+        await db.workspaceUsers.put({ ...snapshot, membershipEnded: MembershipEndings.REMOVED, _cachedAt: Date.now() })
       }
       const previousUser = readCachedWorkspaceBootstrap(
         queryClient,
         workspaceId,
         workspaceHydrationFallback(["users"])
       )?.users.find((user) => user.id === userId)
-      patchBootstrapUsers(queryClient, workspaceId, (users) => users.filter((user) => user.id !== userId))
+      patchBootstrapUsers(queryClient, workspaceId, (users) =>
+        users.map((user) => (user.id === userId ? { ...user, membershipEnded: MembershipEndings.REMOVED } : user))
+      )
       return { snapshot, previousUser }
     },
     onError: (_err, _vars, context) => {
@@ -71,7 +73,7 @@ export function useRemoveWorkspaceMember(workspaceId: string) {
       const previousUser = context?.previousUser
       if (previousUser) {
         patchBootstrapUsers(queryClient, workspaceId, (users) =>
-          users.some((user) => user.id === previousUser.id) ? users : [...users, previousUser]
+          users.map((user) => (user.id === previousUser.id ? previousUser : user))
         )
       }
     },

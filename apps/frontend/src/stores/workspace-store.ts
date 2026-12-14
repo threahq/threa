@@ -395,8 +395,8 @@ export function useWorkspaceUsers(workspaceId: string | undefined): CachedWorksp
   return useArrayStoreHook(workspaceId, "users", cached)
 }
 
-export function isPickableUser(user: Pick<CachedWorkspaceUser, "originWorkspaceId">): boolean {
-  return !user.originWorkspaceId
+export function isPickableUser(user: Pick<CachedWorkspaceUser, "originWorkspaceId" | "membershipEnded">): boolean {
+  return !user.originWorkspaceId && !user.membershipEnded
 }
 
 export function useWorkspaceStreamsRaw(workspaceId: string | undefined): CachedStream[] {

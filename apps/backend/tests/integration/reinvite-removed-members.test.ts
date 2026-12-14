@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import { BotTypes, permissionsForRole, WORKSPACE_PERMISSION_SCOPES, type WorkspaceRoleSlug } from "@threahq/types"
 import { InvitationService } from "../../src/features/invitations/service"
 import { WorkspaceAuthzService, resolveSessionPermissions } from "../../src/features/workspace-authz"
-import { UserRepository, WorkspaceRepository, WorkspaceService } from "../../src/features/workspaces"
+import { PeoplePurposes, UserRepository, WorkspaceRepository, WorkspaceService } from "../../src/features/workspaces"
 import { UserApiKeyService } from "../../src/features/user-api-keys"
 import { BotApiKeyService, BotRepository } from "../../src/features/public-api"
 import { botId, userId, workspaceId } from "../../src/lib/id"
@@ -168,6 +168,49 @@ describe("inviting a removed member back", () => {
       returned: { userId: originalId, role: "admin", permissions: permissionsForRole("admin") },
       retriedOnceWorkosConfirms: { workspaceId: workspace, needsWorkosMembership: false },
       afterReplayedRemoval: permissionsForRole("admin"),
+    })
+  })
+
+  test("a member who left keeps authoring their messages but is no longer listed or targetable, until invited back", async () => {
+    const removed = await memberWhoLeft("removed")
+    const deactivated = await memberWhoLeft("inactive")
+    const stayed = await memberJoined()
+    const ids = [removed.userId, deactivated.userId, stayed.userId]
+
+    async function people() {
+      const [targetable, visible, authors] = await Promise.all([
+        UserRepository.listByWorkspace(pool, workspace, {
+          viewer: { kind: "workspace" },
+          purpose: PeoplePurposes.TARGETABLE,
+        }),
+        UserRepository.listByWorkspace(pool, workspace, {
+          viewer: { kind: "workspace" },
+          purpose: PeoplePurposes.VISIBLE,
+        }),
+        UserRepository.findByIds(pool, workspace, ids),
+      ])
+      return {
+        targetable: targetable.filter((u) => ids.includes(u.id)).map((u) => u.id),
+        visible: visible.filter((u) => ids.includes(u.id)).map((u) => u.id),
+        ended: Object.fromEntries(authors.map((u) => [u.id, u.membershipEnded ?? "member"])),
+      }
+    }
+
+    const whileGone = await people()
+    await invitations.acceptInvitation((await invite(removed.identity.email)).sent[0]!.id, removed.identity)
+    const afterReturning = await people()
+
+    expect({ whileGone, afterReturning }).toEqual({
+      whileGone: {
+        targetable: [stayed.userId],
+        visible: ids,
+        ended: { [removed.userId]: "removed", [deactivated.userId]: "deactivated", [stayed.userId]: "member" },
+      },
+      afterReturning: {
+        targetable: [removed.userId, stayed.userId],
+        visible: ids,
+        ended: { [removed.userId]: "member", [deactivated.userId]: "deactivated", [stayed.userId]: "member" },
+      },
     })
   })
 

@@ -1,8 +1,16 @@
-import { WORKSPACE_ROLE_SLUGS, WORKSPACE_USER_ROLES, resolveActiveStatus, type WorkspaceRoleSlug } from "@threahq/types"
+import {
+  MembershipEndings,
+  WORKSPACE_ROLE_SLUGS,
+  WORKSPACE_USER_ROLES,
+  resolveActiveStatus,
+  type MembershipEnded,
+  type WorkspaceRoleSlug,
+} from "@threahq/types"
 import type { QueryConfig } from "pg"
 import type { Querier } from "../../db"
 import { composeSql, sql } from "../../db"
 import { HttpError } from "../../lib/errors"
+import { ENDED_MEMBERSHIP_STATUS_SQL } from "./ended-membership"
 import { peopleOfStreamsSql, peopleScopeSql, type PeopleScope } from "./people"
 
 export interface RosterPerson {
@@ -57,6 +65,7 @@ interface UserRow {
   joined_at: Date
   origin_workspace_id: string | null
   mirror_role_slugs: string[] | null
+  ended_membership_status: "removed" | "inactive" | null
 }
 
 interface UserAccessRow extends Partial<UserRow> {
@@ -87,6 +96,7 @@ export interface User {
   setupCompleted: boolean
   joinedAt: Date
   originWorkspaceId: string | null
+  membershipEnded?: MembershipEnded
 }
 
 export type ClaimedUser = User & { workosUserId: string }
@@ -169,7 +179,8 @@ const SELECT_FIELDS_WITH_ALIAS = `
   u.status_emoji, u.status_text, u.status_expires_at,
   u.status_pauses_notifications, u.notifications_paused_until, u.notifications_paused_indefinitely,
   u.setup_completed, u.joined_at, u.origin_workspace_id,
-  wup.role_slugs AS mirror_role_slugs
+  wup.role_slugs AS mirror_role_slugs,
+  ${ENDED_MEMBERSHIP_STATUS_SQL} AS ended_membership_status
 `
 
 const SELECT_FIELDS_FRAGMENT = sql`${sql.raw(SELECT_FIELDS_WITH_ALIAS)}`
@@ -212,6 +223,10 @@ function mapRowToUser(row: UserRow): User {
     setupCompleted: row.setup_completed,
     joinedAt: row.joined_at,
     originWorkspaceId: row.origin_workspace_id,
+    ...(row.ended_membership_status && {
+      membershipEnded:
+        row.ended_membership_status === "removed" ? MembershipEndings.REMOVED : MembershipEndings.DEACTIVATED,
+    }),
   }
 }
 
@@ -271,6 +286,7 @@ export const UserRepository = {
         um.setup_completed,
         um.joined_at,
         um.mirror_role_slugs,
+        um.ended_membership_status,
         um.origin_workspace_id
       FROM (SELECT 1) AS one
       LEFT JOIN user_match um ON true
