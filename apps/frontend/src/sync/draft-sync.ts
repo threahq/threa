@@ -492,8 +492,6 @@ export async function recoverStagedDraft(workspaceId: string, scope: string): Pr
   const entry = readStagedDraft(workspaceId, scope)
   if (!entry) return
   await applyStagedDraft(workspaceId, entry)
-  const current = readStagedDraft(workspaceId, scope)
-  if (current && JSON.stringify(current.contentJson) !== JSON.stringify(entry.contentJson)) return
   clearStagedDraft(workspaceId, scope)
 }
 
