@@ -71,6 +71,7 @@ export interface AdminKeyApprovalRequest {
   id: string | null
   name: string
   addedScopes: WorkspacePermissionSlug[]
+  alsoGrantedScopes: WorkspacePermissionSlug[]
   keptScopes: WorkspacePermissionSlug[]
   expiresAt: Date | null
 }
@@ -154,7 +155,8 @@ async function adminKeyApproval(
     id: key.id,
     name: key.name,
     addedScopes,
-    keptScopes: key.scopes.filter((scope) => !addedScopes.includes(scope)),
+    alsoGrantedScopes: key.scopes.filter((scope) => !addedScopes.includes(scope) && !existingScopes.includes(scope)),
+    keptScopes: key.scopes.filter((scope) => existingScopes.includes(scope)),
     expiresAt: key.expiresAt,
   })
 }

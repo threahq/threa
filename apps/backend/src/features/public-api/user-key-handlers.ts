@@ -41,6 +41,7 @@ export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalG
         kind: "grantKeyAdminScopes",
         key: { id: request.id, name: request.name },
         addedScopes: request.addedScopes,
+        alsoGrantedScopes: request.alsoGrantedScopes,
         keptScopes: request.keptScopes,
         expiresAt: request.expiresAt?.toISOString() ?? null,
       }))

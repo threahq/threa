@@ -275,7 +275,8 @@ describe("DecisionEvent (native agent approval card)", () => {
       kind: "grantKeyAdminScopes",
       key: { id, name: "ci" },
       addedScopes: ["members:write"],
-      keptScopes: ["messages:read"],
+      alsoGrantedScopes: id ? [] : ["messages:read"],
+      keptScopes: id ? ["messages:read"] : [],
       expiresAt: null,
     }
   }
@@ -367,13 +368,17 @@ describe("DecisionEvent (native agent approval card)", () => {
     expect(screen.getByText("+1")).toBeInTheDocument()
   })
 
-  it("marks a key being created as a new key, and not an existing one", () => {
+  it("marks a key being created as a new key whose scopes it gets, and an existing key as keeping its scopes", () => {
     const { unmount } = renderCard({ request: approvalRequest(), approval: card(grantKey(null)) })
     expect(screen.getByText("New key")).toBeInTheDocument()
+    expect(screen.getByText("Also gets")).toBeInTheDocument()
+    expect(screen.queryByText("Keeps")).not.toBeInTheDocument()
     unmount()
 
     renderCard({ request: approvalRequest(), approval: card(grantKey("uak_2")) })
     expect(screen.queryByText("New key")).not.toBeInTheDocument()
+    expect(screen.getByText("Keeps")).toBeInTheDocument()
+    expect(screen.queryByText("Also gets")).not.toBeInTheDocument()
   })
 
   it("sends the note for the agent and shows the outcome from the response", async () => {

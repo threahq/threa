@@ -44,6 +44,7 @@ export type AgentApprovalSubject =
       kind: "grantKeyAdminScopes"
       key: { id: string | null; name: string }
       addedScopes: WorkspacePermissionSlug[]
+      alsoGrantedScopes: WorkspacePermissionSlug[]
       keptScopes: WorkspacePermissionSlug[]
       expiresAt: string | null
     }

@@ -146,6 +146,7 @@ describe("UserApiKeyService admin scope grants", () => {
           id: adminKeyRow.id,
           name: adminKeyRow.name,
           addedScopes: ["bots:manage"],
+          alsoGrantedScopes: [],
           keptScopes: ["messages:read", "members:write"],
           expiresAt: adminKeyRow.expiresAt,
         },
@@ -176,7 +177,16 @@ describe("UserApiKeyService admin scope grants", () => {
     ).rejects.toThrow("denied")
 
     expect(approve.mock.calls).toEqual([
-      [{ id: null, name: "agent", addedScopes: ["members:write"], keptScopes: ["messages:read"], expiresAt }],
+      [
+        {
+          id: null,
+          name: "agent",
+          addedScopes: ["members:write"],
+          alsoGrantedScopes: ["messages:read"],
+          keptScopes: [],
+          expiresAt,
+        },
+      ],
     ])
   })
 

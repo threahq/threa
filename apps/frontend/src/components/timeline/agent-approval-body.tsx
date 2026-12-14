@@ -28,6 +28,7 @@ import {
   type AgentApprovalSubject,
   type NamedSample,
   type WorkspaceIntegrationProvider,
+  type WorkspacePermissionSlug,
   type WorkspaceRoleSlug,
 } from "@threahq/types"
 import { WorkspaceIcon } from "@/components/workspace-icon"
@@ -468,8 +469,28 @@ function ArchiveBotFacts({
   )
 }
 
+function ScopeChipsFact({
+  scopes,
+  icon,
+  label,
+}: {
+  scopes: WorkspacePermissionSlug[]
+  icon: LucideIcon
+  label: string
+}) {
+  if (scopes.length === 0) return null
+  const shown = scopes.slice(0, KEPT_SCOPES_SHOWN).map(scopeLabel)
+  return (
+    <Fact tone="keep" icon={icon}>
+      <span className="sr-only">{label} </span>
+      <span className="-mt-[5px] block">
+        <SampleChips names={shown} more={scopes.length - shown.length} />
+      </span>
+    </Fact>
+  )
+}
+
 function GrantKeyFacts({ subject }: { subject: Extract<AgentApprovalSubject, { kind: "grantKeyAdminScopes" }> }) {
-  const kept = subject.keptScopes.slice(0, KEPT_SCOPES_SHOWN).map(scopeLabel)
   return (
     <FactList>
       {subject.addedScopes.map((scope) => (
@@ -486,14 +507,8 @@ function GrantKeyFacts({ subject }: { subject: Extract<AgentApprovalSubject, { k
           <strong>{scopeLabel(scope)}</strong>
         </Fact>
       ))}
-      {subject.keptScopes.length > 0 && (
-        <Fact tone="keep" icon={Check}>
-          <span className="sr-only">Keeps </span>
-          <span className="-mt-[5px] block">
-            <SampleChips names={kept} more={subject.keptScopes.length - kept.length} />
-          </span>
-        </Fact>
-      )}
+      <ScopeChipsFact scopes={subject.alsoGrantedScopes} icon={Plus} label="Also gets" />
+      <ScopeChipsFact scopes={subject.keptScopes} icon={Check} label="Keeps" />
       <ExpiryFact expiresAt={subject.expiresAt} />
     </FactList>
   )

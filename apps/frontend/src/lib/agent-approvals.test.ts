@@ -43,6 +43,7 @@ describe("approvalPresentation", () => {
         kind: "grantKeyAdminScopes",
         key: { id: null, name: "ci" },
         addedScopes: ["members:write"],
+        alsoGrantedScopes: [],
         keptScopes: [],
         expiresAt: null,
       },
