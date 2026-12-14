@@ -46,22 +46,23 @@ The service runs its migrations on boot.
 
 ## Environment
 
-| Variable                     | Required                 | Default | Purpose                                                                                              |
-| ---------------------------- | ------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | yes                      |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. |
-| `PORT`                       | no                       | `3030`  | HTTP port.                                                                                           |
-| `USE_STUB_AI`                | no                       | `false` | `true` boots without provider keys and never calls a model. Not for production.                      |
-| `OPENROUTER_API_KEY`         | for `openrouter:` models |         | Provider key for every default model. Not needed once overrides move every path off OpenRouter.      |
-| `ANTHROPIC_API_KEY`          | for `anthropic:` models  |         | Direct Anthropic provider, for language models.                                                      |
-| `SUBQ_API_KEY`               | for `subq:` models       |         | SubQ provider, for language models.                                                                  |
-| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model and language models.                                 |
-| `TYPESAFE_API_KEY`           | for `typesafe:` models   |         | Direct TypeSafe provider, for the decisions model only.                                              |
-| `MEMORY_MODEL_OVERRIDES`     | no                       | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.         |
-| `MEMORY_AI_DAILY_BUDGET_USD` | no                       | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                              |
-| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`       |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.       |
-| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL` |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.             |
-| `LOG_LEVEL`                  | no                       | `info`  | Pino log level.                                                                                      |
-| `NODE_ENV`                   | no                       |         | `production` switches logs to JSON. The image sets it.                                               |
+| Variable                     | Required                 | Default | Purpose                                                                                                                                                                                                       |
+| ---------------------------- | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | yes                      |         | Postgres 17 connection string. The role must be able to create the `vector` extension on first boot. See [Workspace isolation](#workspace-isolation) for what else it needs.                                  |
+| `DATABASE_RLS`               | no                       | `on`    | `off` stops switching connections to `threa_app`, so the workspace policies no longer apply. A kill switch, not a setting. Boot still migrates and checks ownership, so it cannot rescue a failed first boot. |
+| `PORT`                       | no                       | `3030`  | HTTP port.                                                                                                                                                                                                    |
+| `USE_STUB_AI`                | no                       | `false` | `true` boots without provider keys and never calls a model. Not for production.                                                                                                                               |
+| `OPENROUTER_API_KEY`         | for `openrouter:` models |         | Provider key for every default model. Not needed once overrides move every path off OpenRouter.                                                                                                               |
+| `ANTHROPIC_API_KEY`          | for `anthropic:` models  |         | Direct Anthropic provider, for language models.                                                                                                                                                               |
+| `SUBQ_API_KEY`               | for `subq:` models       |         | SubQ provider, for language models.                                                                                                                                                                           |
+| `OPENAI_API_KEY`             | for `openai:` models     |         | Direct OpenAI provider, for the embedding model and language models.                                                                                                                                          |
+| `TYPESAFE_API_KEY`           | for `typesafe:` models   |         | Direct TypeSafe provider, for the decisions model only.                                                                                                                                                       |
+| `MEMORY_MODEL_OVERRIDES`     | no                       | `{}`    | JSON object keyed by component path, each value `{ "modelId"?, "temperature"? }`. See below.                                                                                                                  |
+| `MEMORY_AI_DAILY_BUDGET_USD` | no                       | no cap  | Spend cap per workspace per UTC day, in USD. See below.                                                                                                                                                       |
+| `MEMORY_PUBLIC_URL`          | with `SIGN_IN_URL`       |         | This service's public origin, such as `https://memory.example.com`. Turns on `memory connect`.                                                                                                                |
+| `SIGN_IN_URL`                | with `MEMORY_PUBLIC_URL` |         | The identity integration's sign-in page, such as the bridge's `https://…/slack/connect`.                                                                                                                      |
+| `LOG_LEVEL`                  | no                       | `info`  | Pino log level.                                                                                                                                                                                               |
+| `NODE_ENV`                   | no                       |         | `production` switches logs to JSON. The image sets it.                                                                                                                                                        |
 
 Boot fails with a message naming the variable when a value is missing or malformed. Unless `USE_STUB_AI=true`, it also fails when a component path's model needs a provider key that is unset, naming the path and the variable.
 
@@ -247,6 +248,12 @@ The service is built from `Dockerfile.memory`; `apps/memory/railway.toml` sets t
 4. Deploy. The first boot runs every migration; `/readyz` turns green once the database answers.
 5. Run `setup:workspace` against the database (from a Railway shell or with its public URL) and give the integration key to the source.
 6. To let people sign in with `memory connect`, set `MEMORY_PUBLIC_URL` to the service's public domain and `SIGN_IN_URL` to the identity integration's sign-in page. Before launch, run one sign-in by hand in Chrome and in Safari: the binding cookie must survive the round trip through the identity provider.
+
+## Workspace isolation
+
+Postgres enforces the workspace boundary (INV-73 in `docs/invariants.md`). A request opens a workspace scope for its key's workspace, and its queries run as `threa_app`. That role sees and writes only that workspace's rows, even when a query forgets its `workspace_id` filter. Work spanning workspaces (queues, outbox, sign-in, key lookup) runs as the login itself. The login owns every table, so the policies don't bind it.
+
+The first boot creates `threa_app` and grants it to the login, so the login needs `CREATEROLE`; Cloud SQL's default users have it. If `threa_app` already exists in the cluster, created by another login, connect as the login that created it (on Cloud SQL, the first service login that booted) and grant it first: `GRANT threa_app TO <login>`. Only that login holds the right to grant it. Boot fails, naming the tables, when a table is owned by another role or has `FORCE ROW LEVEL SECURITY`, because system work would see none of its rows. It also fails when the login cannot switch to `threa_app` or read as it, for example after restoring a dump into a cluster without the role, because every request would fail while `/readyz` stays green.
 
 ## Database extensions
 

@@ -77,9 +77,9 @@ printf '%s' "postgresql://memory:$MEMORY_DB_PASSWORD@/memory?host=/cloudsql/$INS
 printf '%s' "postgresql://bridge:$BRIDGE_DB_PASSWORD@/bridge?host=/cloudsql/$INSTANCE" | gcloud secrets create bridge-database-url --data-file=-
 ```
 
-`--edition=enterprise` matters: without it PostgreSQL 17 is created on the Enterprise Plus edition, which costs more. Memory's first boot runs `CREATE EXTENSION vector`. Cloud SQL ships pgvector, and a user created this way may create extensions.
+`--edition=enterprise` matters: without it PostgreSQL 17 is created on the Enterprise Plus edition, which costs more. Memory's first boot runs `CREATE EXTENSION vector` and creates the `threa_app` role that keeps workspaces apart. Cloud SQL ships pgvector, and a user created this way may create extensions and roles. Run the service's migrations only as the `memory` user: it must own the tables (see `docs/memory/runbook.md`, Workspace isolation).
 
-The two services open up to 62 connections between them. An instance with 3.75 GB allows 100.
+The two services open up to 64 connections between them. An instance with 3.75 GB allows 100.
 
 ## 3. Provider keys
 

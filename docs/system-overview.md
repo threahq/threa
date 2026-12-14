@@ -118,7 +118,7 @@ Runs the agent loop for end-to-end encrypted scratchpads. It holds no database c
 
 ### Memory Service
 
-The GAM engine run on its own, outside Threa. A source such as the Slack bridge pushes authors, containers, members and messages to its ingest API; people query memos and messages through personal keys from `memory connect`. Own Postgres 17 + pgvector database. Setup, environment and failure modes: `docs/memory/runbook.md`; Google Cloud: `docs/memory/gcp.md`.
+The GAM engine run on its own, outside Threa. A source such as the Slack bridge pushes authors, containers, members and messages to its ingest API; people query memos and messages through personal keys from `memory connect`. Own Postgres 17 + pgvector database, with the same workspace row-level security as the backend (INV-73). Setup, environment and failure modes: `docs/memory/runbook.md`; Google Cloud: `docs/memory/gcp.md`.
 
 ### Slack Bridge
 
