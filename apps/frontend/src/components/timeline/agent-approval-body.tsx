@@ -454,14 +454,15 @@ function ArchiveBotFacts({
     const parts = streamChipParts(stream.type, streamLabel(stream))
     visible.push(`${parts.prefix ?? ""}${parts.label}`)
   }
-  if (subject.revokedKeys.count === 0 && subject.channelCount === 0) return null
+  const channelCount = subject.channelStreamIds.length
+  if (subject.revokedKeys.count === 0 && channelCount === 0) return null
   return (
     <FactList>
       <SampleFact sample={subject.revokedKeys} icon={KeyRound} one="API key" many="API keys" verb="revoked" />
-      {subject.channelCount > 0 && (
+      {channelCount > 0 && (
         <Fact tone="lose" icon={Hash}>
-          <strong>{plural(subject.channelCount, "channel", "channels")}</strong> left
-          <SampleChips names={visible} more={subject.channelCount - visible.length} />
+          <strong>{plural(channelCount, "channel", "channels")}</strong> left
+          <SampleChips names={visible} more={channelCount - visible.length} />
         </Fact>
       )}
     </FactList>

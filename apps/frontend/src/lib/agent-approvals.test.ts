@@ -34,7 +34,6 @@ describe("approvalPresentation", () => {
         bot: { id: "bot_1", name: "Deploys" },
         revokedKeys: none,
         channelStreamIds: [],
-        channelCount: 0,
       },
       { approveLabel: "Archive", approveTone: "destructive", effect: "lose" },
     ],

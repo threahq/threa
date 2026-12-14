@@ -415,7 +415,7 @@ describe("agent approvals for dangerous public API calls", () => {
       github: await integrations.findIntegrationSummary(workspaceId, github.id),
       linear: await integrations.findIntegrationSummary(workspaceId, integrationId),
     }).toEqual({
-      bot: { revokedKeys: { names: ["deploys"], count: 1 }, channelStreamIds: [releases.id], channelCount: 1 },
+      bot: { revokedKeys: { names: ["deploys"], count: 1 }, channelStreamIds: [releases.id] },
       github: {
         provider: "github",
         accountName: "acme",
@@ -531,7 +531,6 @@ describe("agent approvals for dangerous public API calls", () => {
             bot: { id: bot.id, name: "Card bot" },
             revokedKeys: { names: ["deploys"], count: 1 },
             channelStreamIds: [],
-            channelCount: 0,
           },
         },
       },

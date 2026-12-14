@@ -326,7 +326,6 @@ describe("DecisionEvent (native agent approval card)", () => {
         bot: { id: "bot_9", name: "Deploy Bot" },
         revokedKeys: none,
         channelStreamIds: ["stream_deploys", "stream_hidden"],
-        channelCount: 2,
       },
       "Archive",
     ],
@@ -361,7 +360,6 @@ describe("DecisionEvent (native agent approval card)", () => {
         bot: { id: "bot_9", name: "Deploy Bot" },
         revokedKeys: none,
         channelStreamIds: ["stream_deploys", "stream_hidden"],
-        channelCount: 2,
       }),
     })
 

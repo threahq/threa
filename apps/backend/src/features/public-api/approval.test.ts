@@ -15,7 +15,6 @@ describe("describeApproval", () => {
           bot: { id: "bot_1", name: "[click](https://evil.test) *now*" },
           revokedKeys: noKeys,
           channelStreamIds: [],
-          channelCount: 0,
         },
         "Acme"
       )

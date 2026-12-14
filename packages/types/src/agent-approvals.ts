@@ -39,7 +39,6 @@ export type AgentApprovalSubject =
       bot: { id: string; name: string }
       revokedKeys: NamedSample
       channelStreamIds: string[]
-      channelCount: number
     }
   | {
       kind: "grantKeyAdminScopes"

@@ -135,7 +135,7 @@ export class BotApiKeyService {
   async archiveImpact(
     workspaceId: string,
     botId: string
-  ): Promise<{ revokedKeys: NamedSample; channelStreamIds: string[]; channelCount: number }> {
+  ): Promise<{ revokedKeys: NamedSample; channelStreamIds: string[] }> {
     const [keys, grants] = await Promise.all([
       BotApiKeyRepository.listByBot(this.pool, workspaceId, botId),
       BotChannelAccessRepository.listGrants(this.pool, workspaceId, botId),
@@ -143,7 +143,6 @@ export class BotApiKeyService {
     return {
       revokedKeys: sampleLiveKeys(keys),
       channelStreamIds: grants.map((grant) => grant.streamId),
-      channelCount: grants.length,
     }
   }
 
