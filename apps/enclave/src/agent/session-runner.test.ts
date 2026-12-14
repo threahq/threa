@@ -156,6 +156,7 @@ describe("runEnclaveSession", () => {
     expect(logged).toEqual([
       {
         level: 50,
+        severity: "ERROR",
         name: "enclave-session",
         errorName: "Error",
         sessionId: "session_test",
