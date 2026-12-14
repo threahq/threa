@@ -331,6 +331,7 @@ import {
   createModelRegistry,
   createWebSearchEngines,
   DecisionsAvailability,
+  OpenRouterPriceCatalog,
 } from "@threahq/agent-runtime"
 import { createStaticConfigResolver } from "./lib/ai/static-config-resolver"
 import type { JobDataMap, PersonaAgentJobData, ThreaQueueManager } from "./lib/queue"
@@ -453,6 +454,8 @@ export async function startServer(): Promise<ServerInstance> {
   const userE2eKeysService = new UserE2eKeysService(pool)
 
   const decisionsAvailability = new DecisionsAvailability()
+  const openRouterPriceCatalog = new OpenRouterPriceCatalog()
+  if (!config.useStubAI) openRouterPriceCatalog.start()
 
   const embeddingService = config.useStubAI ? new StubEmbeddingService() : new EmbeddingService({ ai })
   const memoReranker = config.useStubAI
@@ -1974,6 +1977,7 @@ export async function startServer(): Promise<ServerInstance> {
     voiceSessionSweeper.stop()
     callSweeper.stop()
     agentSessionMetrics.stop()
+    openRouterPriceCatalog.stop()
     await scheduleManager.stop()
     await cleanupWorker.stop()
     await outboxRetentionWorker.stop()

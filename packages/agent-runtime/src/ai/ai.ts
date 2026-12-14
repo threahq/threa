@@ -20,6 +20,7 @@ import {
   type DecisionsResult,
 } from "./decisions"
 import type { ModelRegistry } from "./model-registry"
+import type { ModelPrice } from "./openrouter-price-catalog"
 import { logger } from "../logger"
 
 export interface ParsedModel {
@@ -449,6 +450,11 @@ const isLocallyPriced = (provider: string) => LOCAL_PRICES.some((table) => table
 function localPriceEntry(provider: string, modelId: string): { kind: ModelKind; price: TokenPrice } | undefined {
   const table = LOCAL_PRICES.find((entry) => entry.provider === provider && Object.hasOwn(entry.models, modelId))
   return table && { kind: table.kind, price: table.models[modelId]! }
+}
+
+export function localModelPrice(provider: string, modelId: string): ModelPrice | null {
+  const entry = localPriceEntry(provider, modelId)
+  return entry ? { inputPerMTok: entry.price.input, outputPerMTok: entry.price.output } : null
 }
 
 function localPrice(provider: string, modelId: string) {
