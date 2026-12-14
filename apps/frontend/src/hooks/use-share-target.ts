@@ -4,7 +4,7 @@ import { getAccountGeneration } from "@/db/event-writes"
 import type { DraftAttachment } from "@/db/database"
 import { CompanionModes, type JSONContent } from "@threahq/types"
 import { generateDraftId, newScratchpadAgent } from "@/hooks/use-draft-scratchpads"
-import { getDraftMessageKey, upsertLoadedDraft } from "@/hooks/use-draft-message"
+import { getDraftMessageKey, stashLoadedDraft, upsertLoadedDraft } from "@/hooks/use-draft-message"
 import { attachmentsApi } from "@/api/attachments"
 import { upsertDraftScratchpadInCache } from "@/stores/draft-store"
 
@@ -132,15 +132,10 @@ export function useShareTarget() {
       assertSameAccount(account)
 
       const scope = getDraftMessageKey({ type: "stream", streamId })
-      const loadedId = (await account.database.composerLoaded.get([workspaceId, scope]))?.draftId ?? null
-      const existing = loadedId ? await account.database.drafts.get(loadedId) : undefined
+      // The stream's unsent draft is set aside whole, never overwritten by the share.
+      await stashLoadedDraft(workspaceId, scope)
       assertSameAccount(account)
-      const mergedAttachments = [...(existing?.attachments ?? []), ...uploadedAttachments]
-      await upsertLoadedDraft(workspaceId, scope, {
-        contentJson: content,
-        attachments: mergedAttachments,
-        contextRefs: existing?.contextRefs,
-      })
+      await upsertLoadedDraft(workspaceId, scope, { contentJson: content, attachments: uploadedAttachments })
     },
     []
   )

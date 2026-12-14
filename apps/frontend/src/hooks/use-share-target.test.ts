@@ -29,7 +29,7 @@ const sharedContent: JSONContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "shared text" }] }],
 }
 
-describe("saveShareContent keeps the shared attachments per workspace", () => {
+describe("saveShareContent into a stream that already has a draft", () => {
   beforeEach(async () => {
     resetDraftStoreCache()
     resetDraftResolutionGuard()
@@ -38,9 +38,10 @@ describe("saveShareContent keeps the shared attachments per workspace", () => {
     await db.pendingOperations.clear()
   })
 
-  it("should merge into its own workspace's loaded draft when another workspace has one at the same scope", async () => {
+  it("should stash the unsent draft whole and load the shared content as a new draft, leaving other workspaces alone", async () => {
+    const draftA = draft("draft_a", "ws_a", [attachmentA])
     const draftB = draft("draft_b", "ws_b", [attachmentB])
-    await db.drafts.bulkPut([draft("draft_a", "ws_a", [attachmentA]), draftB])
+    await db.drafts.bulkPut([draftA, draftB])
     await db.composerLoaded.bulkPut([
       { scope, workspaceId: "ws_a", draftId: "draft_a" },
       { scope, workspaceId: "ws_b", draftId: "draft_b" },
@@ -55,15 +56,18 @@ describe("saveShareContent keeps the shared attachments per workspace", () => {
       files: [],
     })
 
-    expect(await db.drafts.orderBy("id").toArray()).toEqual([
-      expect.objectContaining({
-        id: "draft_a",
-        workspaceId: "ws_a",
-        contentJson: sharedContent,
-        attachments: [attachmentA],
-      }),
-      draftB,
-    ])
+    const loadedId = (await db.composerLoaded.get(["ws_a", scope]))?.draftId
+    expect({
+      stashed: await db.drafts.get("draft_a"),
+      loaded: loadedId ? await db.drafts.get(loadedId) : undefined,
+      otherWorkspace: await db.drafts.get("draft_b"),
+      otherPointer: await db.composerLoaded.get(["ws_b", scope]),
+    }).toEqual({
+      stashed: { ...draftA, stashedAt: expect.any(Number) },
+      loaded: expect.objectContaining({ workspaceId: "ws_a", scope, contentJson: sharedContent, attachments: [] }),
+      otherWorkspace: draftB,
+      otherPointer: { scope, workspaceId: "ws_b", draftId: "draft_b" },
+    })
   })
 })
 
