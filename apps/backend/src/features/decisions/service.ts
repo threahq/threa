@@ -38,8 +38,8 @@ const AGENT_APPROVAL_TOKEN_BYTES = 32
 
 export interface RequestAgentApprovalParams extends AgentApprovalBinding {
   userId: string
-  title: string
-  approval: AgentApprovalCard
+  // Called only when no identical request is already pending, so a duplicate never pays for building the card.
+  buildCard: () => Promise<{ title: string; approval: AgentApprovalCard }>
 }
 
 export interface AgentApprovalView {
@@ -238,6 +238,7 @@ export class DecisionService {
       const open = openId ? await DecisionRequestRepository.findById(client, params.workspaceId, openId) : null
       if (open) return open
 
+      const card = await params.buildCard()
       const stream = await StreamRepository.findByTypeAndOwner(
         client,
         params.workspaceId,
@@ -259,7 +260,7 @@ export class DecisionService {
         requesterRuntimeSessionId: null,
         requesterInvocationId: null,
         requesterUserApiKeyId: params.apiKeyId,
-        title: params.title,
+        title: card.title,
         bodyMarkdown: null,
         options: [
           { id: AgentApprovalOptionIds.DENY, label: "Deny", tone: "destructive" },
@@ -280,7 +281,7 @@ export class DecisionService {
       await this.appendRequestedEvent(client, decision, {
         actorId: AuthorTypes.SYSTEM,
         actorType: AuthorTypes.SYSTEM,
-        approval: params.approval,
+        approval: card.approval,
       })
       return decision
     })

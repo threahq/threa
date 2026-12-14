@@ -172,6 +172,29 @@ describe("agent approvals for dangerous public API calls", () => {
     const askedAgain = await deleteIntegration(workspaceId, integrationId, laptopKey)
     expect(askedAgain.data.details.approvalId).toBe(approvalId)
 
+    const pendingBinding = await pool.query<{ api_key_id: string; request_sha256: string }>(
+      `SELECT d.requester_user_api_key_id AS api_key_id, a.request_sha256
+       FROM agent_approvals a JOIN decision_requests d ON d.id = a.decision_request_id
+       WHERE a.decision_request_id = $1`,
+      [approvalId]
+    )
+    let cardsBuilt = 0
+    const duplicate = await new DecisionService({
+      pool,
+      botChannelService: { isStreamActionableForBot: async () => false },
+    }).requestAgentApproval({
+      workspaceId,
+      apiKeyId: pendingBinding.rows[0]!.api_key_id,
+      operationId: "deleteIntegration",
+      requestSha256: pendingBinding.rows[0]!.request_sha256,
+      userId: seeded.userId,
+      buildCard: async () => {
+        cardsBuilt += 1
+        throw new Error("a pending duplicate must not build a card")
+      },
+    })
+    expect({ id: duplicate.id, cardsBuilt }).toEqual({ id: approvalId, cardsBuilt: 0 })
+
     const [systemStream] = await listStreams(client, workspaceId, ["system"])
     const cards = await listEvents(client, workspaceId, systemStream!.id, ["decision:requested"])
     expect(cards.map((event) => event.payload)).toEqual([

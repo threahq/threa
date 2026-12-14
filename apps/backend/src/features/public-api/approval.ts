@@ -122,15 +122,19 @@ export function createApprovalGate({
       const header = req.headers[THREA_APPROVAL_HEADER.toLowerCase()]
       const token = typeof header === "string" && header.length > 0 ? header : null
       if (!token) {
-        const [subject, workspace] = await Promise.all([
-          buildSubject(),
-          workspaceService.getWorkspaceById(binding.workspaceId),
-        ])
         const decision = await decisionService.requestAgentApproval({
           ...binding,
           userId: key.userId,
-          title: describeApproval(key.name, subject, workspace?.name ?? binding.workspaceId),
-          approval: { requesterKeyName: key.name, subject },
+          buildCard: async () => {
+            const [subject, workspace] = await Promise.all([
+              buildSubject(),
+              workspaceService.getWorkspaceById(binding.workspaceId),
+            ])
+            return {
+              title: describeApproval(key.name, subject, workspace?.name ?? binding.workspaceId),
+              approval: { requesterKeyName: key.name, subject },
+            }
+          },
         })
         throw new HttpError("A human must approve this operation in Threa before it runs", {
           status: 403,
