@@ -78,8 +78,8 @@ export function ModelSearchSelect({ suggestions, value, onPick, triggerClassName
         return (
           <>
             <Check className={cn("mr-2 h-4 w-4 shrink-0", isSelected ? "opacity-100" : "opacity-0")} aria-hidden />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{labelOf(suggestion)}</span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-[13px] font-medium">{labelOf(suggestion)}</span>
               {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
             </span>
           </>
