@@ -312,11 +312,11 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
     if (!scheduled) return
     try {
       await cancelMutation.mutateAsync(scheduled.id)
+      stagedEdit.clear()
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not delete"
       toast.error(message)
     }
-    stagedEdit.clear()
     handleClose()
   }, [scheduled, cancelMutation, handleClose, stagedEdit])
 

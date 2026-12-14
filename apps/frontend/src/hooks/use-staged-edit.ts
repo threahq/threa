@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import type { JSONContent } from "@threahq/types"
 import { clearStagedEdit, readStagedEdit, stageEditContent } from "@/lib/drafts/draft-staging"
 import { useStableCallback } from "@/hooks/use-stable-callback"
@@ -38,14 +38,17 @@ export function useStagedEdit({
     void close()
   })
 
-  return {
-    read,
-    stage,
-    clear,
-    discard,
-    requestClose,
-    closeKeepingEdit,
-    asking,
-    discardDialog: { open: asking, onOpenChange: setAsking, onDiscard: () => void discard() },
-  }
+  return useMemo(
+    () => ({
+      read,
+      stage,
+      clear,
+      discard,
+      requestClose,
+      closeKeepingEdit,
+      asking,
+      discardDialog: { open: asking, onOpenChange: setAsking, onDiscard: () => void discard() },
+    }),
+    [read, stage, clear, discard, requestClose, closeKeepingEdit, asking]
+  )
 }

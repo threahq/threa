@@ -94,7 +94,7 @@ export function UnsentMessageEditForm({
   const { discard: discardEdit, requestClose: requestCancel, closeKeepingEdit } = stagedEdit
 
   useEffect(() => {
-    if (isTouch || covered || stagedEdit.asking) return
+    if (isTouch || covered || docEditorOpen || stagedEdit.asking) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault()
@@ -103,7 +103,7 @@ export function UnsentMessageEditForm({
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isTouch, covered, stagedEdit.asking, requestCancel])
+  }, [isTouch, covered, docEditorOpen, stagedEdit.asking, requestCancel])
 
   const setRichEditorHandle = useCallback((handle: RichEditorHandle | null) => {
     richEditorRef.current = handle
