@@ -53,6 +53,7 @@ function makeService(
     telemetry: new PushTelemetry({ reporter: new DisabledAnalyticsReporter() }),
     vapidConfig: { publicKey: keys.publicKey, privateKey: keys.privateKey, subject: "mailto:test@example.com" },
     lookups: {
+      isWorkspaceMember: async () => true,
       getUserPushPreferences: async () => ({
         notificationLevel: level,
         pushActions: ["mark_read", "remind"],

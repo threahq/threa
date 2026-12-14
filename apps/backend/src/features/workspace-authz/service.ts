@@ -8,7 +8,7 @@ import {
 import { logger, serializeBigInt, type WorkosMembershipStatus } from "@threahq/backend-common"
 import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
-import { UserRepository, isClaimedUser, type ClaimedUser } from "../workspaces"
+import { UserRepository, isClaimedUser, type ClaimedUser, type User } from "../workspaces"
 import { WorkspaceUserPermissionsRepository } from "./repository"
 
 export interface ApplyMembershipChangeInput {
@@ -46,6 +46,18 @@ export function expandRoleSlugs(roleSlugs: readonly string[]): WorkspacePermissi
   return [...union]
 }
 
+async function announceMembershipChange(client: Querier, workspaceId: string, workosUserId: string): Promise<void> {
+  const user = await UserRepository.findByWorkosUserIdInWorkspace(client, workspaceId, workosUserId)
+  if (!user) {
+    logger.debug(
+      { workspaceId, workosUserId },
+      "workspace_user_permissions change applied before user row exists; skipping broadcast"
+    )
+    return
+  }
+  await OutboxRepository.insert(client, "workspace_user:updated", { workspaceId, user: serializeBigInt(user) })
+}
+
 export class WorkspaceAuthzService {
   private pool: Pool
 
@@ -64,38 +76,22 @@ export class WorkspaceAuthzService {
         return
       }
 
-      if (updated.status !== "active") {
-        logger.debug(
-          { workspaceId: input.workspaceId, workosUserId: input.workosUserId, status: updated.status },
-          "workspace_user_permissions upsert is non-active; skipping broadcast"
-        )
-        return
-      }
-
-      const user = await UserRepository.findByWorkosUserIdInWorkspace(client, input.workspaceId, input.workosUserId)
-      if (!user) {
-        logger.debug(
-          { workspaceId: input.workspaceId, workosUserId: input.workosUserId },
-          "workspace_user_permissions upsert applied before user row exists; skipping broadcast"
-        )
-        return
-      }
-
-      await OutboxRepository.insert(client, "workspace_user:updated", {
-        workspaceId: input.workspaceId,
-        user: serializeBigInt(user),
-      })
+      await announceMembershipChange(client, input.workspaceId, input.workosUserId)
     })
   }
 
   async applyMembershipRemoval(input: ApplyMembershipRemovalInput): Promise<void> {
-    const removed = await WorkspaceUserPermissionsRepository.markRemoved(this.pool, input)
-    if (!removed) {
-      logger.debug(
-        { workspaceId: input.workspaceId, workosUserId: input.workosUserId },
-        "workspace_user_permissions removal ignored as stale"
-      )
-    }
+    await withTransaction(this.pool, async (client) => {
+      const removed = await WorkspaceUserPermissionsRepository.markRemoved(client, input)
+      if (!removed) {
+        logger.debug(
+          { workspaceId: input.workspaceId, workosUserId: input.workosUserId },
+          "workspace_user_permissions removal ignored as stale"
+        )
+        return
+      }
+      await announceMembershipChange(client, input.workspaceId, input.workosUserId)
+    })
   }
 
   async resolveUserMembership(workspaceId: string, userId: string): Promise<UserMembership> {
@@ -134,15 +130,42 @@ export async function resolveSessionPermissions(
   db: Querier,
   workspaceId: string,
   user: { workosUserId: string; role: WorkspaceRoleSlug }
-): Promise<WorkspacePermissionSlug[]> {
+): Promise<WorkspacePermissionSlug[] | null> {
   const membership = await resolveMembershipPermissions(db, workspaceId, user.workosUserId)
   switch (membership.status) {
     case "active":
       return membership.permissions
     case "inactive":
-      return []
+      return null
     case "pending":
     case "missing":
       return permissionsForRole(user.role)
   }
+}
+
+export async function findWorkspaceMember(
+  db: Querier,
+  workspaceId: string,
+  workosUserId: string
+): Promise<{ user: ClaimedUser; permissions: WorkspacePermissionSlug[] } | null> {
+  const user = await UserRepository.findByWorkosUserIdInWorkspace(db, workspaceId, workosUserId)
+  return asWorkspaceMember(db, workspaceId, user)
+}
+
+export async function findWorkspaceMemberById(
+  db: Querier,
+  workspaceId: string,
+  userId: string
+): Promise<{ user: ClaimedUser; permissions: WorkspacePermissionSlug[] } | null> {
+  return asWorkspaceMember(db, workspaceId, await UserRepository.findById(db, workspaceId, userId))
+}
+
+async function asWorkspaceMember(
+  db: Querier,
+  workspaceId: string,
+  user: User | null
+): Promise<{ user: ClaimedUser; permissions: WorkspacePermissionSlug[] } | null> {
+  if (!user || !isClaimedUser(user)) return null
+  const permissions = await resolveSessionPermissions(db, workspaceId, user)
+  return permissions ? { user, permissions } : null
 }

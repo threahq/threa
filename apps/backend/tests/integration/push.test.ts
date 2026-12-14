@@ -163,6 +163,7 @@ describe("Push Notifications", () => {
           subject: "mailto:test@threa.app",
         },
         lookups: {
+          isWorkspaceMember: async () => true,
           getUserPushPreferences: async () => pushPreferences(PrefNotificationLevels.ALL),
           isNotificationPaused: async () => false,
           isOutsideWorkingHours: async () => false,
@@ -254,6 +255,7 @@ describe("Push Notifications", () => {
     }
 
     function createServiceWithLookups(overrides?: {
+      member?: boolean
       notificationLevel?: PrefNotificationLevel
       notificationPaused?: boolean
       streamType?: StreamType | null
@@ -269,6 +271,7 @@ describe("Push Notifications", () => {
           subject: "mailto:test@threa.app",
         },
         lookups: {
+          isWorkspaceMember: async () => overrides?.member ?? true,
           getUserPushPreferences: async () =>
             pushPreferences(overrides?.notificationLevel ?? PrefNotificationLevels.ALL),
           isNotificationPaused: async () => overrides?.notificationPaused ?? false,
@@ -317,6 +320,23 @@ describe("Push Notifications", () => {
 
       await deliver(service, makePayload())
       expect(sendSpy).not.toHaveBeenCalled()
+    })
+
+    test("a recipient who is no longer a workspace member gets no push", async () => {
+      await createRecentInactiveSession(testWorkspaceId, testUserId)
+      await PushSubscriptionRepository.insert(pool, {
+        workspaceId: testWorkspaceId,
+        userId: testUserId,
+        endpoint: "https://push.example.com/sub/removed-member",
+        ...registrationKeys(),
+        deviceKey: "d",
+      })
+
+      await deliver(createServiceWithLookups({ member: false }), makePayload())
+      const removedSends = sendSpy.mock.calls.length
+      await deliver(createServiceWithLookups(), makePayload())
+
+      expect({ removedSends, memberSends: sendSpy.mock.calls.length }).toEqual({ removedSends: 0, memberSends: 1 })
     })
 
     test("pref=mentions, activityType=mention pushes", async () => {
@@ -545,6 +565,7 @@ describe("Push Notifications", () => {
           subject: "mailto:test@threa.app",
         },
         lookups: {
+          isWorkspaceMember: async () => true,
           getUserPushPreferences: async () => pushPreferences(PrefNotificationLevels.ALL),
           isNotificationPaused: async () => false,
           isOutsideWorkingHours: async () => false,

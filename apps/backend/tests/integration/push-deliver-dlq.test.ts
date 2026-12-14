@@ -90,6 +90,7 @@ describe("dead-lettered push delivery jobs", () => {
         subject: "mailto:test@threa.app",
       },
       lookups: {
+        isWorkspaceMember: async () => true,
         getUserPushPreferences: async () => ({
           notificationLevel: PrefNotificationLevels.ALL,
           pushActions: [...DEFAULT_PUSH_ACTIONS],

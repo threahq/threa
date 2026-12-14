@@ -33,7 +33,7 @@ export class WorkspaceMemberService {
   }
 
   async currentPermissions(workspaceId: string, target: ClaimedUser): Promise<WorkspacePermissionSlug[]> {
-    return resolveSessionPermissions(this.deps.pool, workspaceId, target)
+    return (await resolveSessionPermissions(this.deps.pool, workspaceId, target)) ?? []
   }
 
   async changeRole(

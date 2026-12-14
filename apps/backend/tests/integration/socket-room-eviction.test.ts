@@ -192,6 +192,50 @@ describe("socket room eviction on lost access", () => {
     }
   })
 
+  test("should stop delivering everything in the workspace to a member whose membership is removed", async () => {
+    const { owner, other, otherUser, workspaceId, ownerSocket, otherSocket } = await setup("membership")
+    const streamOnlySocket = createSocket(other)
+    try {
+      await connectSocket(streamOnlySocket)
+      const channel = await createChannel(owner, workspaceId, `evict-membership-${testRunId}`, "public")
+      expect({
+        owner: await joinAck(ownerSocket, roomOf(workspaceId, channel.id)),
+        other: await joinAck(otherSocket, roomOf(workspaceId, channel.id)),
+        streamOnly: await joinAck(streamOnlySocket, roomOf(workspaceId, channel.id)),
+      }).toEqual({ owner: { ok: true }, other: { ok: true }, streamOnly: { ok: true } })
+
+      const user = await UserRepository.findById(pool, workspaceId, otherUser.id)
+      const removedSeen = nextEvent(otherSocket, "workspace_user:updated")
+      await new WorkspaceAuthzService({ pool }).applyMembershipRemoval({
+        workspaceId,
+        workosUserId: user!.workosUserId!,
+        eventCreatedAt: new Date(),
+      })
+      await removedSeen
+      const seen = record(otherSocket, ["message:created", "stream:created"])
+      const streamOnlySeen = record(streamOnlySocket, ["message:created"])
+      await ownerSends(
+        ownerSocket,
+        otherSocket,
+        () => sendMessage(owner, workspaceId, channel.id, "after"),
+        "message:created"
+      )
+      await ownerSends(
+        ownerSocket,
+        otherSocket,
+        () => createChannel(owner, workspaceId, `evict-membership-new-${testRunId}`, "public"),
+        "stream:created"
+      )
+      await serverHasProcessed(streamOnlySocket)
+
+      expect({ seen, streamOnlySeen }).toEqual({ seen: [], streamOnlySeen: [] })
+    } finally {
+      ownerSocket.disconnect()
+      otherSocket.disconnect()
+      streamOnlySocket.disconnect()
+    }
+  })
+
   test("should stop delivering a session's trace to a member removed from its channel", async () => {
     const { owner, otherUser, workspaceId, ownerSocket, otherSocket } = await setup("session")
     try {

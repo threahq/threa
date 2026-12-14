@@ -1,13 +1,14 @@
 import { describe, expect, it, mock } from "bun:test"
 import type { Request, Response } from "express"
-import { WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
+import { WORKSPACE_PERMISSION_SCOPES, permissionsForRole, type WorkspaceRoleSlug } from "@threahq/types"
 import { createSyncHandlers } from "./handlers"
 import { permissionGroup } from "../../lib/outbox"
 import type { SyncService } from "./service"
 
-function makeReqRes(query: Record<string, string>, role: string = "member") {
+function makeReqRes(query: Record<string, string>, role: WorkspaceRoleSlug = "member") {
   const req = {
     user: { id: "usr_alice", role },
+    sessionPermissions: new Set(permissionsForRole(role)),
     workspaceId: "ws_1",
     query,
   } as unknown as Request
@@ -73,7 +74,7 @@ describe("createSyncHandlers.catchUp", () => {
     expect(sentBody(send)).toEqual({ entries: [], head: "12", requiresBootstrap: true })
   })
 
-  it("derives permission delivery groups from the member role (admin → members:write, workspace:admin, workspace:browse)", async () => {
+  it("derives permission delivery groups from the session's permissions (admin → members:write, workspace:admin, workspace:browse)", async () => {
     const catchUp = mock(async (_params: Parameters<SyncService["catchUp"]>[0]) => ({ entries: [], head: 0n }))
     const handlers = createSyncHandlers({ syncService: { catchUp } as unknown as SyncService })
 

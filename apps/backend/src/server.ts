@@ -78,7 +78,7 @@ import {
 import { createGithubWebhookWorker, createGithubPreviewRefreshWorker } from "./features/github-webhooks"
 import { GiphyService } from "./features/giphy"
 import { WorkspaceIntegrationService, GithubRouteSyncHandler } from "./features/workspace-integrations"
-import { WorkspaceAuthzService } from "./features/workspace-authz"
+import { WorkspaceAuthzService, findWorkspaceMemberById } from "./features/workspace-authz"
 import {
   WorkspaceService,
   AvatarService,
@@ -769,6 +769,8 @@ export async function startServer(): Promise<ServerInstance> {
         }
       : null,
     lookups: {
+      isWorkspaceMember: async (workspaceId, userId) =>
+        (await findWorkspaceMemberById(pool, workspaceId, userId)) !== null,
       getUserPushPreferences: async (workspaceId, userId) => {
         const {
           notificationLevel,
