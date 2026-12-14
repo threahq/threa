@@ -145,7 +145,7 @@ describe("public API stream creation and membership", () => {
       readOnly.value
     )
 
-    expect(refused.status).toBe(404)
+    expect({ status: refused.status, code: refused.data.code }).toEqual({ status: 403, code: "INSUFFICIENT_SCOPE" })
     const { rows } = await pool.query("SELECT 1 FROM streams WHERE workspace_id = $1 AND slug = $2", [
       seeded.workspaceId,
       `nope-${runId}`,

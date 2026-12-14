@@ -274,7 +274,7 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       { query: "public" },
       ctx.noScopeKey
     )
-    expect(denied.status).toBe(404)
+    expect(denied.status).toBe(403)
   })
 
   test("searches accessible attachments and hides private attachment results", async () => {
@@ -318,6 +318,6 @@ describe("Public API v1 — Knowledge Retrieval", () => {
       { query: "public" },
       ctx.noScopeKey
     )
-    expect(forbiddenRes.status).toBe(404)
+    expect(forbiddenRes.status).toBe(403)
   })
 })

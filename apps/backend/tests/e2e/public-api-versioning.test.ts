@@ -133,6 +133,31 @@ describe("Public API header versioning", () => {
     expect(rows[0].api_version).toBeNull()
   })
 
+  test("a missing scope is 404 to a pin before 2026-12-14 and 403 INSUFFICIENT_SCOPE naming the scopes from it", async () => {
+    const callAt = async (version: string) => {
+      const res = await fetch(`${baseUrl()}/api/v1/workspaces/${ctx.workspaceId}/streams`, {
+        headers: { Authorization: `Bearer ${ctx.userKey}`, "Threa-Version": version },
+      })
+      const body = (await res.json()) as { code?: string; details?: unknown }
+      return {
+        status: res.status,
+        code: body.code,
+        details: body.details,
+        wwwAuthenticate: res.headers.get("WWW-Authenticate"),
+      }
+    }
+
+    expect({ older: await callAt("2026-12-06"), current: await callAt("2026-12-14") }).toEqual({
+      older: { status: 404, code: "NOT_FOUND", details: undefined, wwwAuthenticate: null },
+      current: {
+        status: 403,
+        code: "INSUFFICIENT_SCOPE",
+        details: { requiredScopes: ["streams:read"] },
+        wwwAuthenticate: 'Bearer error="insufficient_scope", scope="streams:read"',
+      },
+    })
+  })
+
   test("pinning to an unsupported version is rejected", async () => {
     const res = await webApi(ctx.client, "PATCH", ctx.workspaceId, `/me/api-keys/${ctx.userKeyId}`, {
       apiVersion: "2099-01-01",

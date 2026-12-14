@@ -29,12 +29,22 @@ export interface RateLimiterSet {
 }
 
 function respondToWebhookLimit(req: Request, res: Response, rejection: RateLimitRejection): void {
-  res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
   if (isSlackWebhookUrl(req.originalUrl)) {
+    res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
     res.status(429).type("text/plain").send("rate_limited")
     return
   }
-  res.status(429).json({ error: "Rate limit exceeded", limit: rejection.limit, windowMs: rejection.windowMs })
+  respondToPublicApiLimit(req, res, rejection)
+}
+
+function respondToPublicApiLimit(_req: Request, res: Response, rejection: RateLimitRejection): void {
+  res.setHeader("Retry-After", String(rejection.retryAfterSeconds))
+  res.status(429).json({
+    error: "Rate limit exceeded",
+    code: "RATE_LIMITED",
+    limit: rejection.limit,
+    windowMs: rejection.windowMs,
+  })
 }
 
 export interface RateLimiterConfig {
@@ -163,6 +173,7 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       max: 600,
       key: (req) => req.params.workspaceId || getClientIp(req, "unknown"),
       skip: isWebClientSessionRequest,
+      respond: respondToPublicApiLimit,
     }),
 
     publicApiKey: createRateLimit({
@@ -171,15 +182,16 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       max: 60,
       key: publicApiKeyScopeKey,
       skip: (req) => isBotKey(req) || isWebClientSessionRequest(req),
+      respond: respondToPublicApiLimit,
     }),
 
-    // Runs after public API auth: a web-client session is only known by its user once the cookie is resolved.
     publicApiSession: createRateLimit({
       name: "public-api-session",
       windowMs: 60_000,
       max: 60,
       key: (req) => `session:${req.user!.id}`,
       skip: (req) => !req.sessionPermissions,
+      respond: respondToPublicApiLimit,
     }),
 
     publicApiBotKey: createRateLimit({
@@ -188,6 +200,7 @@ export function createRateLimiters(config: RateLimiterConfig): RateLimiterSet {
       max: 300,
       key: publicApiKeyScopeKey,
       skip: (req) => !isBotKey(req),
+      respond: respondToPublicApiLimit,
     }),
 
     incomingWebhookIp: createRateLimit({

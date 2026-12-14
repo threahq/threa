@@ -47,7 +47,6 @@ describe("browser session permissions", () => {
     ])
   }
 
-  /** Alice is admin in A and a member in B; her B user row carries a stale admin role. */
   async function adminInAMemberInB() {
     const alice = await person("alice")
     const bob = await person("bob")
@@ -145,12 +144,12 @@ describe("browser session permissions", () => {
       }).toEqual({ withHeader: { status: 200, kind: "user", userId }, withoutHeader: 401 })
     })
 
-    test("a session is held to the URL workspace's permissions; v1 hides an op the caller lacks", async () => {
+    test("a session is held to the URL workspace's permissions; v1 refuses an op the caller lacks", async () => {
       const { alice, a, b } = await adminInAMemberInB()
       const list = (ws: string) =>
         alice.client.request("GET", `/api/v1/workspaces/${ws}/integrations`, undefined, WEB).then((r) => r.status)
 
-      expect({ admin: await list(a), member: await list(b) }).toEqual({ admin: 200, member: 404 })
+      expect({ admin: await list(a), member: await list(b) }).toEqual({ admin: 200, member: 403 })
     })
 
     test("a session caller is logged as the user, with no key and on behalf of no one", async () => {

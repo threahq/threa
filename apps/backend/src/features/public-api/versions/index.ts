@@ -232,6 +232,8 @@ function requireDocHostInSpec(node: unknown): unknown {
   return node
 }
 
+const INSUFFICIENT_SCOPE_VERSION: ApiVersion = "2026-12-14"
+
 const MEMO_OPERATIONS = new Set<OperationId>(["searchMemos", "recallMemos", "getMemo"])
 
 const ACTION_ITEM_FIELDS = ["ownerUserId", "dueAt"]
@@ -384,7 +386,17 @@ export const VERSION_CHANGES: VersionChange[] = [
     },
     downgradeSpec: (spec) => dropActionItemFromSpec(spec) as OpenApiSpec,
   },
+  {
+    version: INSUFFICIENT_SCOPE_VERSION,
+    description:
+      'A key missing a scope an operation needs gets `403` with code `INSUFFICIENT_SCOPE`, `details.requiredScopes` listing the scopes the operation needs, and a `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` header, so a caller can tell a wrong id from a key that cannot do this and ask for the right scope. Pins before this version keep getting `404 NOT_FOUND` for a missing scope.',
+    operations: new Set<OperationId>(),
+  },
 ]
+
+export function explainsInsufficientScope(version: ApiVersion): boolean {
+  return version >= INSUFFICIENT_SCOPE_VERSION
+}
 
 export function assertChangesAscending(changes: readonly VersionChange[]): void {
   for (let i = 1; i < changes.length; i++) {

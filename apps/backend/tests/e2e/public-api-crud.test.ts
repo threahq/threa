@@ -417,7 +417,7 @@ describe("Public API v1 — CRUD Endpoints", () => {
   })
 
   describe("Comment on a doc section", () => {
-    test("should 404 a key without docs:read and post with docs:read and messages:write", async () => {
+    test("should 403 a key without docs:read and post with docs:read and messages:write", async () => {
       const client = new TestClient()
       await loginAs(client, testEmail("setup"), `CrudUser ${testRunId}`)
       const { id: docBotId } = await createBot(client, ctx.workspaceId, {
@@ -446,7 +446,7 @@ describe("Public API v1 — CRUD Endpoints", () => {
 
       expect({ created: created.status, missingDocsRead: missingDocsRead.status, both: both.status }).toEqual({
         created: 201,
-        missingDocsRead: 404,
+        missingDocsRead: 403,
         both: 201,
       })
     })

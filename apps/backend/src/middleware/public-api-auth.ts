@@ -5,7 +5,7 @@ import { BOT_KEY_PREFIX, THREA_CLIENT_HEADER, THREA_WEB_CLIENT } from "@threahq/
 import { principalScopes } from "./workspace-permission"
 import type { WorkspaceAuthzService } from "../features/workspace-authz"
 import type { UserApiKeyService, ValidatedUserApiKey } from "../features/user-api-keys"
-import type { BotApiKeyService, ValidatedBotApiKey, OperationId } from "../features/public-api"
+import { apiVersions, type BotApiKeyService, type ValidatedBotApiKey, type OperationId } from "../features/public-api"
 import { SANDBOX_TOKEN_PREFIX, type SandboxSession, type SandboxSessionTokenService } from "../features/sandboxes"
 
 declare global {
@@ -23,7 +23,6 @@ interface PublicApiAuthDeps {
   botApiKeyService: BotApiKeyService
   sandboxSessionTokenService: SandboxSessionTokenService
   workspaceAuthzService: WorkspaceAuthzService
-  /** The cookie routes' session auth then workspace-user resolution, run in order for a web-client call. */
   browserSession: readonly RequestHandler[]
 }
 
@@ -35,8 +34,7 @@ export function isWebClientSessionRequest(req: Request): boolean {
   return req.headers.authorization === undefined && req.headers[THREA_CLIENT_HEADER.toLowerCase()] === THREA_WEB_CLIENT
 }
 
-/** Resolves true when the step passed the request on; false when it answered the request itself. */
-function runStep(step: RequestHandler, req: Request, res: Response): Promise<boolean> {
+function runStepPassedOn(step: RequestHandler, req: Request, res: Response): Promise<boolean> {
   return new Promise((resolve, reject) => {
     let settled = false
     const next = (err?: unknown) => {
@@ -60,7 +58,7 @@ export function createPublicApiAuthMiddleware({
   return async function publicApiAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
     if (isWebClientSessionRequest(req)) {
       for (const step of browserSession) {
-        if (!(await runStep(step, req, res))) return
+        if (!(await runStepPassedOn(step, req, res))) return
       }
       next()
       return
@@ -183,7 +181,7 @@ export function requireSandboxOperation(operationId: OperationId) {
 }
 
 export function requireApiKeyScope(...scopes: WorkspacePermissionSlug[]) {
-  return function requireScope(req: Request, _res: Response, next: NextFunction): void {
+  return function requireScope(req: Request, res: Response, next: NextFunction): void {
     const granted = principalScopes(req)
     if (!granted) {
       next(new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" }))
@@ -192,7 +190,18 @@ export function requireApiKeyScope(...scopes: WorkspacePermissionSlug[]) {
 
     const missing = findMissingScope(granted, scopes)
     if (missing) {
-      next(new HttpError(`Missing required permission: ${missing}`, { status: 404, code: "NOT_FOUND" }))
+      if (!apiVersions.explainsInsufficientScope(req.apiVersion ?? apiVersions.CURRENT_API_VERSION)) {
+        next(new HttpError(`Missing required permission: ${missing}`, { status: 404, code: "NOT_FOUND" }))
+        return
+      }
+      res.setHeader("WWW-Authenticate", `Bearer error="insufficient_scope", scope="${scopes.join(" ")}"`)
+      next(
+        new HttpError(`Missing required permission: ${missing}`, {
+          status: 403,
+          code: "INSUFFICIENT_SCOPE",
+          details: { requiredScopes: scopes },
+        })
+      )
       return
     }
     next()

@@ -48,8 +48,16 @@ Authorization: Bearer threa_uk_…
 The key is bound to one workspace, so `{workspaceId}` in the path must match
 it. `GET /me` requires no scope and returns the principal behind the key
 (`user` or `bot`) — the cheapest way to confirm a key is live and pointed at
-the right workspace. A request with no key returns `401`; a key missing the
-endpoint's scope returns `403`.
+the right workspace. A request with no key returns `401`. From API version
+`2026-12-14`, a key missing the endpoint's scope returns `403` with code
+`INSUFFICIENT_SCOPE`, the scopes the endpoint needs in
+`details.requiredScopes`, and a
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` header; ask
+the key's owner to add those scopes. Versions before `2026-12-14` return `404`
+for a missing scope, the same as a resource that isn't there.
+
+A rate-limited request returns `429` with code `RATE_LIMITED` and a
+`Retry-After` header: wait that many seconds before retrying.
 
 The API is versioned by date. Each key is pinned to a version when minted, so
 requests need no version header; `Threa-Version: <date>` overrides the pin for

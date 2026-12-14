@@ -128,9 +128,13 @@ const scopes = [
 
   <h2 id="what-a-missing-scope-looks-like">What a missing scope looks like</h2>
   <p>
-    A valid key missing the required scope returns <code>404</code>, the same
-    response as a resource that isn't there, so the API never confirms something
-    exists to a caller that can't access it. A missing or invalid key returns
+    From API version <code>2026-12-14</code>, a valid key missing the required
+    scope returns <code>403</code> with code <code>INSUFFICIENT_SCOPE</code>. The
+    scopes the operation needs are in <code>details.requiredScopes</code> and in a
+    <code>WWW-Authenticate: Bearer error="insufficient_scope", scope="..."</code>
+    header, so a client can ask the key's owner for exactly those scopes. Versions
+    before <code>2026-12-14</code> return <code>404</code>, the same response as a
+    resource that isn't there. A missing or invalid key returns
     <code>401</code>. See <a class="link" href="/developers/operations">Operations</a>
     for the full error shape.
   </p>

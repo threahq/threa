@@ -13395,7 +13395,7 @@
                   },
                   "expiresAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                   "apiVersion": {
-                    "default": "2026-12-06",
+                    "default": "2026-12-14",
                     "anyOf": [
                       {
                         "type": "string",
@@ -13407,7 +13407,8 @@
                           "2026-10-01",
                           "2026-10-04",
                           "2026-10-29",
-                          "2026-12-06"
+                          "2026-12-06",
+                          "2026-12-14"
                         ]
                       },
                       { "type": "null" }
@@ -13592,7 +13593,8 @@
                           "2026-10-01",
                           "2026-10-04",
                           "2026-10-29",
-                          "2026-12-06"
+                          "2026-12-06",
+                          "2026-12-14"
                         ]
                       },
                       { "type": "null" }
@@ -14630,7 +14632,7 @@
                   },
                   "expiresAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                   "apiVersion": {
-                    "default": "2026-12-06",
+                    "default": "2026-12-14",
                     "anyOf": [
                       {
                         "type": "string",
@@ -14642,7 +14644,8 @@
                           "2026-10-01",
                           "2026-10-04",
                           "2026-10-29",
-                          "2026-12-06"
+                          "2026-12-06",
+                          "2026-12-14"
                         ]
                       },
                       { "type": "null" }
@@ -14846,7 +14849,8 @@
                           "2026-10-01",
                           "2026-10-04",
                           "2026-10-29",
-                          "2026-12-06"
+                          "2026-12-06",
+                          "2026-12-14"
                         ]
                       },
                       { "type": "null" }
@@ -15993,7 +15997,8 @@
             "2026-10-01",
             "2026-10-04",
             "2026-10-29",
-            "2026-12-06"
+            "2026-12-06",
+            "2026-12-14"
           ]
         },
         "description": "Selects the dated API version for this request. Each API key is pinned to a version when it is minted, and that pin applies when the header is absent. Send this header to override the pin per request (a valid header always wins). The value must be an exact member of the enum; an unknown or malformed value returns 400 with code INVALID_API_VERSION and the known versions in the error. Every response that resolved a version echoes it in a Threa-Version response header."

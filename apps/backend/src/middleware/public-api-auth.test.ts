@@ -292,14 +292,14 @@ describe("sandbox tokens", () => {
         const req = createReq()
         req.sandboxSession = { ...session, scopes: new Set([WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH]) }
         let outcome: unknown = "unset"
-        requireApiKeyScope(scope)(req, {} as Response, (err?: any) => {
+        requireApiKeyScope(scope)(req, { setHeader: () => undefined } as unknown as Response, (err?: any) => {
           outcome = err ? err.status : "next"
         })
         return outcome
       }
     )
 
-    expect(outcomes).toEqual(["next", 404])
+    expect(outcomes).toEqual(["next", 403])
   })
 })
 
@@ -329,26 +329,40 @@ describe("requireApiKeyScope", () => {
     expect(error).toBeUndefined()
   })
 
-  test("should return 404 when scope is missing from user key", () => {
-    const middleware = requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH)
-    const req = createReq()
-    req.userApiKey = {
-      id: "uak_1",
-      workspaceId: "ws_1",
-      userId: "user_1",
-      name: "Test",
-      scopes: new Set(["streams:read"]),
-      apiVersion: CURRENT_API_VERSION,
-      expiresAt: null,
-    }
+  test("should answer a missing scope with 404 before 2026-12-14 and 403 INSUFFICIENT_SCOPE from it", () => {
+    const outcomes = (["2026-12-06", "2026-12-14"] as const).map((apiVersion) => {
+      const req = createReq()
+      req.apiVersion = apiVersion
+      req.userApiKey = {
+        id: "uak_1",
+        workspaceId: "ws_1",
+        userId: "user_1",
+        name: "Test",
+        scopes: new Set(["streams:read"]),
+        apiVersion,
+        expiresAt: null,
+      }
+      const headers: Record<string, string> = {}
+      const res = { setHeader: (name: string, value: string) => (headers[name] = value) } as unknown as Response
+      let error: any = null
+      requireApiKeyScope(WORKSPACE_PERMISSION_SCOPES.MESSAGES_SEARCH, WORKSPACE_PERMISSION_SCOPES.STREAMS_READ)(
+        req,
+        res,
+        (err?: any) => {
+          error = err
+        }
+      )
+      return { status: error.status, code: error.code, details: error.details, headers }
+    })
 
-    let error: any = null
-    const next: NextFunction = (err?: any) => {
-      error = err
-    }
-    middleware(req, {} as Response, next)
-
-    expect(error).not.toBeNull()
-    expect(error.status).toBe(404)
+    expect(outcomes).toEqual([
+      { status: 404, code: "NOT_FOUND", details: undefined, headers: {} },
+      {
+        status: 403,
+        code: "INSUFFICIENT_SCOPE",
+        details: { requiredScopes: ["messages:search", "streams:read"] },
+        headers: { "WWW-Authenticate": 'Bearer error="insufficient_scope", scope="messages:search streams:read"' },
+      },
+    ])
   })
 })

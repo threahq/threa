@@ -95,6 +95,27 @@ describe("createRateLimiters public API key limiters", () => {
     expectLimitResult(publicApiKey, req, { nextCalled: true, statusCode: 200, limit: undefined })
     expectLimitResult(publicApiBotKey, req, { nextCalled: true, statusCode: 200, limit: "300" })
   })
+
+  test("should answer RATE_LIMITED with Retry-After in seconds when a personal key exceeds its limit", () => {
+    const { publicApiKey } = createRateLimiters({ globalMax: 300, authMax: 30 })
+    const req = createReq({ headers: { authorization: "Bearer threa_sk_limited" } as Request["headers"] })
+    for (let i = 0; i < 60; i++) run(publicApiKey, req, createRes())
+
+    const res = createRes()
+    const { nextCalled } = run(publicApiKey, req, res)
+
+    expect({
+      nextCalled,
+      statusCode: res.statusCode,
+      body: res.body,
+      retryAfter: res.headers.get("Retry-After"),
+    }).toEqual({
+      nextCalled: false,
+      statusCode: 429,
+      body: { error: "Rate limit exceeded", code: "RATE_LIMITED", limit: 60, windowMs: 60_000 },
+      retryAfter: "60",
+    })
+  })
 })
 
 describe("createRateLimiters public API workspace limiter", () => {
