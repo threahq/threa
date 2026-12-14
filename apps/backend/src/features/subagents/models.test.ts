@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createModelRegistry } from "@threahq/agent-runtime"
-import { SUBAGENT_MODEL_CATALOG } from "@threahq/types"
+import { DEFAULT_SUBAGENT_MODELS } from "@threahq/types"
 import { resolveSubagentModels } from "./models"
 
 const registry = createModelRegistry()
@@ -49,9 +49,9 @@ describe("resolveSubagentModels", () => {
   })
 })
 
-describe("SUBAGENT_MODEL_CATALOG", () => {
-  test("every offered model is a chat model the registry actually serves", () => {
-    const notServed = SUBAGENT_MODEL_CATALOG.filter((entry) => !registry.isChatModel(entry.id))
+describe("DEFAULT_SUBAGENT_MODELS", () => {
+  test("every default delegation model is a chat model the registry actually serves", () => {
+    const notServed = DEFAULT_SUBAGENT_MODELS.filter((id) => !registry.isChatModel(id))
     expect(notServed).toEqual([])
   })
 })

@@ -1,6 +1,10 @@
 import type { ModelCatalogEntry } from "@threahq/types"
 
-export function createMockModel(id: string, label: string): ModelCatalogEntry {
+export function createMockModel(
+  id: string,
+  label: string,
+  overrides: Partial<ModelCatalogEntry> = {}
+): ModelCatalogEntry {
   return {
     id,
     label,
@@ -11,5 +15,6 @@ export function createMockModel(id: string, label: string): ModelCatalogEntry {
     singleRegion: false,
     price: null,
     access: "available",
+    ...overrides,
   }
 }

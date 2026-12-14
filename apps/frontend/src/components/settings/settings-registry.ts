@@ -830,6 +830,12 @@ export const SETTINGS = {
       "Models agents may hand work to, billed to the workspace's AI budget at these rates. Members can narrow the list for themselves.",
     keywords: ["model", "allowlist", "subagent", "helper"],
   },
+  "workspace-premium-models": {
+    section: "workspace-assistant",
+    label: "Premium models",
+    description: "Lets everyone pick the costlier models, such as Claude Opus, for agents and delegation.",
+    keywords: ["model", "premium", "expensive", "opus"],
+  },
   "sandbox-internet": {
     section: "workspace-assistant",
     label: "Sandbox internet access",

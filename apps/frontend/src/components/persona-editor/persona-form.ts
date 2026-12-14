@@ -8,13 +8,15 @@ import {
   type PersonaResolvedConfig,
   type TonePreset,
 } from "@threahq/types"
+import { unlistedModelEntry } from "@/components/model-picker/model-groups"
 
-export type ModelOption = Pick<ModelCatalogEntry, "id" | "label" | "singleRegion">
-
-export function buildModelOptions(available: ModelOption[], extras: (string | null | undefined)[]): ModelOption[] {
+export function buildModelOptions(
+  available: readonly ModelCatalogEntry[],
+  extras: (string | null | undefined)[]
+): ModelCatalogEntry[] {
   const options = [...available]
   for (const id of extras) {
-    if (id && !options.some((option) => option.id === id)) options.unshift({ id, label: id, singleRegion: false })
+    if (id && !options.some((option) => option.id === id)) options.unshift(unlistedModelEntry(id))
   }
   return options
 }

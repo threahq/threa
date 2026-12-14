@@ -1,19 +1,15 @@
-import { DEFAULT_SUBAGENT_MODELS, SUBAGENT_MODEL_CATALOG } from "@threahq/types"
+import { DEFAULT_SUBAGENT_MODELS, type ModelCatalogEntry } from "@threahq/types"
 import { usePreferences } from "@/contexts"
 import { useCachedWorkspaceBootstrap } from "@/hooks/use-workspaces"
-import { modelDisplayName, subagentModelPrice } from "@/lib/model-display"
+import { useWorkspaceModels } from "@/hooks/use-workspace-models"
+import { modelDisplayName } from "@/lib/model-display"
+import { ModelName, ModelPriceTag } from "@/components/model-picker/model-row"
 import { CircleAlert } from "lucide-react"
 import { SettingNotice, SettingsDisclosure, settingIds } from "./setting-primitives"
 import { SettingCheckboxList } from "./setting-lists"
 import { SETTING_MUTED_NOTE_TEXT } from "./setting-text"
 
 const LAST_MODEL_NOTE_ID = "personal-subagent-models-last"
-
-function describe(modelId: string): { label: string; price: string | null } {
-  const entry = SUBAGENT_MODEL_CATALOG.find((candidate) => candidate.id === modelId)
-  if (!entry) return { label: modelDisplayName(modelId), price: null }
-  return { label: entry.label, price: subagentModelPrice(entry) }
-}
 
 interface SubagentModelsState {
   selected: readonly string[]
@@ -42,6 +38,9 @@ export function PersonalSubagentModelsSection({ workspaceId }: { workspaceId: st
   const bootstrap = useCachedWorkspaceBootstrap(workspaceId)
   const workspaceSettings = bootstrap?.workspaceSettings ?? null
   const workspaceModels = workspaceSettings?.subagentModels ?? DEFAULT_SUBAGENT_MODELS
+  const catalog = useWorkspaceModels(workspaceId).data ?? []
+  const entryOf = (modelId: string): ModelCatalogEntry | undefined => catalog.find((entry) => entry.id === modelId)
+  const labelOf = (modelId: string): string => entryOf(modelId)?.label ?? modelDisplayName(modelId)
   const { selected, hasSubset, delegationOff, available } = subagentModelsState(
     workspaceModels,
     preferences?.subagentModels ?? []
@@ -59,7 +58,7 @@ export function PersonalSubagentModelsSection({ workspaceId }: { workspaceId: st
   const ids = settingIds("subagent-models")
   let summary = "None picked"
   if (!hasSubset) summary = "Same as the workspace"
-  else if (selected.length > 0) summary = selected.map((modelId) => describe(modelId).label).join(", ")
+  else if (selected.length > 0) summary = selected.map(labelOf).join(", ")
   return (
     <SettingsDisclosure setting="subagent-models" summary={summary}>
       <SettingCheckboxList
@@ -69,12 +68,12 @@ export function PersonalSubagentModelsSection({ workspaceId }: { workspaceId: st
         selected={selected}
         onCheckedChange={toggle}
         items={workspaceModels.map((modelId) => {
-          const { label, price } = describe(modelId)
+          const entry = entryOf(modelId)
           const onlyOne = selected.includes(modelId) && selected.length === 1
           return {
             value: modelId,
-            label,
-            description: price ?? undefined,
+            label: entry ? <ModelName entry={entry} /> : labelOf(modelId),
+            trailing: entry ? <ModelPriceTag entry={entry} /> : undefined,
             disabled: onlyOne,
             describedBy: onlyOne ? LAST_MODEL_NOTE_ID : undefined,
           }

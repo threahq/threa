@@ -3,19 +3,21 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
-import {
-  DEFAULT_SUBAGENT_MODELS,
-  SUBAGENT_MODEL_CATALOG,
-  type WorkspaceBootstrap,
-  type WorkspaceSettings,
-} from "@threahq/types"
+import { DEFAULT_SUBAGENT_MODELS, type WorkspaceBootstrap, type WorkspaceSettings } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import { workspaceKeys } from "@/hooks/use-workspaces"
+import { workspaceModelKeys } from "@/hooks/use-workspace-models"
+import { modelDisplayName } from "@/lib/model-display"
+import { createMockModel } from "@/test/fixtures"
 import { PersonalSubagentModelsSection } from "./subagent-models-settings"
 
 const TERRA = "openrouter:openai/gpt-5.6-terra"
 const SONNET = "openrouter:anthropic/claude-sonnet-5"
 const OPUS = "openrouter:anthropic/claude-opus-5"
+const CATALOG = [
+  createMockModel(TERRA, "GPT-5.6 Terra", { lab: "openai", price: { inputPerMTok: 2, outputPerMTok: 12 } }),
+  createMockModel(SONNET, "Claude Sonnet 5"),
+]
 
 const updatePreference = vi.fn().mockResolvedValue(undefined)
 
@@ -32,6 +34,7 @@ function renderSection(workspaceModels: string[]) {
   queryClient.setQueryData(workspaceKeys.bootstrap("ws_1"), {
     workspaceSettings: { subagentModels: workspaceModels } as WorkspaceSettings,
   } as unknown as WorkspaceBootstrap)
+  queryClient.setQueryData(workspaceModelKeys.list("ws_1"), CATALOG)
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
@@ -71,6 +74,13 @@ describe("PersonalSubagentModelsSection", () => {
     await waitFor(() => expect(updatePreference).toHaveBeenCalledWith("subagentModels", []))
   })
 
+  it("shows each model's price from the workspace catalog", () => {
+    mockPreferences([])
+    renderSection([TERRA, SONNET])
+
+    expect(screen.getByLabelText("GPT-5.6 Terra")).toHaveAccessibleDescription("$2 · $12")
+  })
+
   it("keeps the last ticked model on, since an empty list would mean every model", async () => {
     mockPreferences([SONNET])
     const user = userEvent.setup()
@@ -96,6 +106,7 @@ describe("PersonalSubagentModelsSection", () => {
   it("falls back to the shipped default set and stays read-only while the bootstrap is unresolved", () => {
     mockPreferences([])
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(workspaceModelKeys.list("ws_1"), CATALOG)
     function Wrapper({ children }: { children: ReactNode }) {
       return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     }
@@ -103,7 +114,7 @@ describe("PersonalSubagentModelsSection", () => {
     openModels()
 
     for (const modelId of DEFAULT_SUBAGENT_MODELS) {
-      const box = screen.getByLabelText(SUBAGENT_MODEL_CATALOG.find((entry) => entry.id === modelId)!.label)
+      const box = screen.getByLabelText(modelDisplayName(modelId))
       expect(box).toHaveAttribute("data-state", "checked")
       expect(box).toBeDisabled()
     }

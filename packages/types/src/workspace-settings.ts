@@ -5,98 +5,10 @@ export const DEFAULT_MAX_PENDING_FOLLOW_UPS = 10
 export const MAX_PENDING_FOLLOW_UPS_MIN = 1
 export const MAX_PENDING_FOLLOW_UPS_MAX = 100
 
-export const SUBAGENT_MODEL_TIERS = ["standard", "premium"] as const
-export type SubagentModelTier = (typeof SUBAGENT_MODEL_TIERS)[number]
-
-export interface SubagentModelCatalogEntry {
-  id: string
-  label: string
-  tier: SubagentModelTier
-  inputPricePerMTok: number
-  outputPricePerMTok: number
-  defaultEnabled: boolean
-  singleRegion?: true
-}
-
-export const SUBAGENT_MODEL_CATALOG: readonly SubagentModelCatalogEntry[] = [
-  {
-    id: "openrouter:openai/gpt-5.6-terra",
-    label: "GPT-5.6 Terra",
-    tier: "standard",
-    inputPricePerMTok: 2,
-    outputPricePerMTok: 12,
-    defaultEnabled: true,
-  },
-  {
-    id: "openrouter:anthropic/claude-sonnet-5",
-    label: "Claude Sonnet 5",
-    tier: "standard",
-    inputPricePerMTok: 2,
-    outputPricePerMTok: 10,
-    defaultEnabled: true,
-  },
-  {
-    id: "openrouter:google/gemini-3.6-flash",
-    label: "Gemini 3.6 Flash",
-    tier: "standard",
-    inputPricePerMTok: 0.75,
-    outputPricePerMTok: 3.75,
-    defaultEnabled: false,
-  },
-  {
-    id: "openrouter:openai/gpt-6-luna",
-    label: "GPT-6 Luna",
-    tier: "standard",
-    inputPricePerMTok: 0.1,
-    outputPricePerMTok: 0.5,
-    defaultEnabled: false,
-  },
-  {
-    id: "openrouter:anthropic/claude-haiku-5.5",
-    label: "Claude Haiku 5.5",
-    tier: "standard",
-    inputPricePerMTok: 0.1,
-    outputPricePerMTok: 0.5,
-    defaultEnabled: false,
-  },
-  {
-    id: "openrouter:openai/gpt-5.6-luna",
-    label: "GPT-5.6 Luna",
-    tier: "standard",
-    inputPricePerMTok: 0.2,
-    outputPricePerMTok: 1.2,
-    defaultEnabled: false,
-  },
-  {
-    id: "subq:subq-savant-1.4",
-    label: "SubQ Savant 1.4",
-    tier: "standard",
-    inputPricePerMTok: 0.1,
-    outputPricePerMTok: 0.5,
-    defaultEnabled: false,
-    singleRegion: true,
-  },
-  {
-    id: "openrouter:anthropic/claude-opus-5",
-    label: "Claude Opus 5",
-    tier: "premium",
-    inputPricePerMTok: 5,
-    outputPricePerMTok: 25,
-    defaultEnabled: false,
-  },
-  {
-    id: "openrouter:openai/gpt-5.6-sol",
-    label: "GPT-5.6 Sol",
-    tier: "premium",
-    inputPricePerMTok: 5,
-    outputPricePerMTok: 30,
-    defaultEnabled: false,
-  },
-] as const
-
-export const DEFAULT_SUBAGENT_MODELS: string[] = SUBAGENT_MODEL_CATALOG.filter((entry) => entry.defaultEnabled).map(
-  (entry) => entry.id
-)
+export const DEFAULT_SUBAGENT_MODELS: string[] = [
+  "openrouter:openai/gpt-5.6-terra",
+  "openrouter:anthropic/claude-sonnet-5",
+]
 
 export const GUEST_DM_POLICIES = { OFF: "off", ADMINS: "admins", OPEN: "open" } as const
 export type GuestDmPolicy = (typeof GUEST_DM_POLICIES)[keyof typeof GUEST_DM_POLICIES]
