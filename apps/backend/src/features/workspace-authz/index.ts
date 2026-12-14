@@ -4,6 +4,8 @@ export {
   WorkspaceAuthzService,
   findWorkspaceMember,
   findWorkspaceMemberById,
+  awaitsWorkosMembership,
+  reopenRemovedMembership,
   resolveSessionPermissions,
 } from "./service"
 

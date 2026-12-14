@@ -427,14 +427,14 @@ export const UserRepository = {
     return result.rows.length > 0
   },
 
-  async findClaimedEmails(db: Querier, workspaceId: string, emails: string[]): Promise<Set<string>> {
-    if (emails.length === 0) return new Set()
+  async findClaimedByEmails(db: Querier, workspaceId: string, emails: string[]): Promise<Map<string, string>> {
+    if (emails.length === 0) return new Map()
 
-    const result = await db.query<{ email: string }>(sql`
-      SELECT email FROM users
+    const result = await db.query<{ email: string; workos_user_id: string }>(sql`
+      SELECT email, workos_user_id FROM users
       WHERE workspace_id = ${workspaceId} AND email = ANY(${emails}) AND workos_user_id IS NOT NULL
     `)
-    return new Set(result.rows.map((r) => r.email))
+    return new Map(result.rows.map((r) => [r.email, r.workos_user_id]))
   },
 
   async findUnclaimedByEmail(db: Querier, workspaceId: string, email: string): Promise<User | null> {

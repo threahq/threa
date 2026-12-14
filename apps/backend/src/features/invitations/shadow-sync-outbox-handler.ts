@@ -5,6 +5,7 @@ import { logger } from "../../lib/logger"
 import type { OutboxEvent } from "../../lib/outbox"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository } from "../workspaces"
+import { awaitsWorkosMembership } from "../workspace-authz"
 import { InvitationRepository } from "./repository"
 
 export class InvitationShadowSyncHandler extends DebouncedOutboxHandler<OutboxEvent> {
@@ -132,6 +133,12 @@ export class InvitationShadowSyncHandler extends DebouncedOutboxHandler<OutboxEv
         workspaceId: event.payload.workspaceId,
         email: invitation.email,
         workosUserId: event.payload.workosUserId,
+        needsWorkosMembership: await awaitsWorkosMembership(
+          this.db,
+          event.payload.workspaceId,
+          event.payload.workosUserId,
+          invitation.role
+        ),
         ...(parent
           ? {
               parentInvitationId: parent.id,

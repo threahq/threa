@@ -43,7 +43,7 @@ spyOn(db, "withTransaction").mockImplementation((_pool, callback) => callback(cl
 
 const insertOutbox = spyOn(OutboxRepository, "insert")
 const findUserById = spyOn(UserRepository, "findById")
-const findClaimedEmails = spyOn(UserRepository, "findClaimedEmails")
+const findClaimedByEmails = spyOn(UserRepository, "findClaimedByEmails")
 
 afterAll(() => {
   mock.restore()
@@ -53,7 +53,7 @@ beforeEach(() => {
   client.query = mock(() => Promise.resolve({ rows: [], rowCount: 0 })) as never
   insertOutbox.mockReset().mockResolvedValue({ id: 1n, eventType: "test", payload: {}, createdAt: new Date() } as never)
   findUserById.mockReset().mockResolvedValue(null)
-  findClaimedEmails.mockReset().mockResolvedValue(new Set())
+  findClaimedByEmails.mockReset().mockResolvedValue(new Map())
 })
 
 describe("InvitationService.createLink", () => {
@@ -217,7 +217,7 @@ describe("InvitationService invitation acceptance", () => {
   const lockIdentity = spyOn(InvitationRepository, "lockMembershipIdentity")
   const accept = spyOn(InvitationRepository, "accept")
   const incrementRevision = spyOn(InvitationRepository, "incrementRevision")
-  const isMember = spyOn(UserRepository, "isMember")
+  const findExistingUser = spyOn(UserRepository, "findByWorkosUserIdInWorkspace")
   const service = new InvitationService(
     {} as never,
     {
@@ -234,11 +234,14 @@ describe("InvitationService invitation acceptance", () => {
     lockIdentity.mockReset().mockResolvedValue(undefined)
     accept.mockReset().mockResolvedValue(true)
     incrementRevision.mockReset().mockResolvedValue(undefined as never)
-    isMember.mockReset().mockResolvedValue(false)
+    findExistingUser.mockReset().mockResolvedValue(null)
   })
 
   test("should discover the workspace from the invitation id and pin every later lookup to it", async () => {
-    await expect(service.acceptInvitation("inv_child", identity)).resolves.toBe("ws_1")
+    await expect(service.acceptInvitation("inv_child", identity)).resolves.toEqual({
+      workspaceId: "ws_1",
+      needsWorkosMembership: false,
+    })
 
     expect(argsAfterDb(findWorkspaceId)).toEqual([["inv_child"]])
     expect(argsAfterDb(findById)).toEqual([

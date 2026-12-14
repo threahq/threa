@@ -26,6 +26,8 @@ const ACCEPT_INVITATION_ERRORS: Record<InvitationErrorCode, string> = {
   [INVITATION_ERROR_CODES.NOT_FOUND]: "This invitation is no longer available.",
   [INVITATION_ERROR_CODES.ALREADY_CLAIMED]: "This invite link has already been used.",
   [INVITATION_ERROR_CODES.ROLLOUT_UNAVAILABLE]: "Invitations are temporarily unavailable. Try again in a minute.",
+  [INVITATION_ERROR_CODES.PREDATES_REMOVAL]:
+    "This invitation was sent before you left the workspace. Ask an admin for a new one.",
 }
 
 function getAcceptInvitationErrorMessage(error: unknown): string {

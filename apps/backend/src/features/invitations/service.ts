@@ -4,10 +4,16 @@ import { withTransaction, type Querier } from "../../db"
 import type { ApprovalConsumer } from "../public-api"
 import { InvitationRepository, type Invitation } from "./repository"
 import { UserRepository, type WorkspaceService } from "../workspaces"
+import { WorkspaceUserPermissionsRepository, awaitsWorkosMembership, reopenRemovedMembership } from "../workspace-authz"
 import { OutboxRepository } from "../../lib/outbox"
 import { invitationId } from "../../lib/id"
 import { logger } from "../../lib/logger"
-import type { InvitationSkipReason, InvitationStatus, WorkspaceInvitableRole } from "@threahq/types"
+import type {
+  InternalAcceptInvitationResponse,
+  InvitationSkipReason,
+  InvitationStatus,
+  WorkspaceInvitableRole,
+} from "@threahq/types"
 
 const INVITATION_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000
 const LINK_TOKEN_BYTES = 32
@@ -75,6 +81,20 @@ function isExpired(invitation: Invitation, now = new Date()): boolean {
   return invitation.expiresAt !== null && invitation.expiresAt <= now
 }
 
+async function findPeopleByEmail(
+  db: Querier,
+  workspaceId: string,
+  emails: string[]
+): Promise<Map<string, Date | null>> {
+  const claimed = await UserRepository.findClaimedByEmails(db, workspaceId, emails)
+  const removed = await WorkspaceUserPermissionsRepository.findRemovedAt(db, workspaceId, [...claimed.values()])
+  return new Map([...claimed].map(([email, workosUserId]) => [email, removed.get(workosUserId) ?? null]))
+}
+
+function predatesRemoval(issuedAt: Date, removedAt: Date | null | undefined): boolean {
+  return removedAt != null && issuedAt <= removedAt
+}
+
 const MIN_PENDING_LINK_CLAIMS = 10
 
 function assertLinkAvailable(invitation: Invitation): void {
@@ -107,17 +127,21 @@ export class InvitationService {
     const emails = params.emails.map((email) => email.toLowerCase().trim())
     const skipped: SendResult["skipped"] = []
     const inviterWorkosUserId = (await this.getInviterWorkosUserId(workspaceId, invitedBy)) ?? undefined
-    const existingUserEmails = await UserRepository.findClaimedEmails(this.pool, workspaceId, emails)
+    const people = await findPeopleByEmail(this.pool, workspaceId, emails)
     const pendingInvitations = await InvitationRepository.findPendingByEmailsAndWorkspace(
       this.pool,
       emails,
       workspaceId
     )
-    const pendingEmails = new Set(pendingInvitations.map((invitation) => invitation.email))
+    const pendingEmails = new Set(
+      pendingInvitations
+        .filter((invitation) => !predatesRemoval(invitation.createdAt, people.get(invitation.email ?? "")))
+        .map((invitation) => invitation.email)
+    )
     const emailsToSend: string[] = []
 
     for (const email of emails) {
-      if (existingUserEmails.has(email)) {
+      if (people.get(email) === null) {
         skipped.push({ email, reason: "already_user" })
       } else if (pendingEmails.has(email)) {
         skipped.push({ email, reason: "pending_invitation" })
@@ -154,7 +178,10 @@ export class InvitationService {
     return { sent, skipped }
   }
 
-  async acceptInvitation(invitationId: string, identity: WorkosIdentity): Promise<string | null> {
+  async acceptInvitation(
+    invitationId: string,
+    identity: WorkosIdentity
+  ): Promise<InternalAcceptInvitationResponse | null> {
     return withTransaction(this.pool, async (client) => {
       const workspaceId = await InvitationRepository.findWorkspaceIdByInvitationId(client, invitationId)
       return workspaceId ? this.acceptInvitationInTransaction(client, workspaceId, invitationId, identity) : null
@@ -166,7 +193,7 @@ export class InvitationService {
     workspaceId: string,
     invitationId: string,
     identity: WorkosIdentity
-  ): Promise<string | null> {
+  ): Promise<InternalAcceptInvitationResponse | null> {
     const initial = await InvitationRepository.findById(client, workspaceId, invitationId)
     if (!initial) return null
     const email = identity.email.toLowerCase().trim()
@@ -188,10 +215,24 @@ export class InvitationService {
       throw new InvitationAcceptanceError("INVITATION_EMAIL_MISMATCH")
     }
 
-    const isMember = await UserRepository.isMember(client, workspaceId, identity.workosUserId)
+    const existing = await UserRepository.findByWorkosUserIdInWorkspace(client, workspaceId, identity.workosUserId)
+    const removedAt = existing
+      ? (await WorkspaceUserPermissionsRepository.findRemovedAt(client, workspaceId, [identity.workosUserId])).get(
+          identity.workosUserId
+        )
+      : undefined
+    const isMember = existing !== null && removedAt === undefined
     if (invitation.status === "accepted") {
       if (isMember && (!invitation.acceptedWorkosUserId || invitation.acceptedWorkosUserId === identity.workosUserId)) {
-        return workspaceId
+        return {
+          workspaceId,
+          needsWorkosMembership: await awaitsWorkosMembership(
+            client,
+            workspaceId,
+            identity.workosUserId,
+            invitation.role
+          ),
+        }
       }
       return null
     }
@@ -207,9 +248,22 @@ export class InvitationService {
     } else if (isExpired(invitation)) {
       throw new InvitationAcceptanceError("INVITATION_EXPIRED")
     }
+    if (predatesRemoval((parent ?? invitation).createdAt, removedAt)) {
+      throw new InvitationAcceptanceError("INVITATION_PREDATES_REMOVAL")
+    }
 
     let consumedByWorkosUserId: string | null = null
-    if (!isMember) {
+    if (existing && removedAt) {
+      await UserRepository.updateRole(client, workspaceId, existing.id, invitation.role)
+      const reopened = await reopenRemovedMembership(client, {
+        workspaceId,
+        workosUserId: identity.workosUserId,
+        roleSlug: invitation.role,
+        removedAt,
+      })
+      if (!reopened) throw new InvitationAcceptanceError("INVITATION_PREDATES_REMOVAL")
+      consumedByWorkosUserId = identity.workosUserId
+    } else if (!isMember) {
       const bound = identity.emailVerified
         ? await this.workspaceService.bindUnclaimedUser(client, {
             workspaceId,
@@ -250,7 +304,10 @@ export class InvitationService {
       userName: identity.name,
       ...(currentParent ? linkState(currentParent) : {}),
     })
-    return workspaceId
+    return {
+      workspaceId,
+      needsWorkosMembership: await awaitsWorkosMembership(client, workspaceId, identity.workosUserId, invitation.role),
+    }
   }
 
   async acceptPendingForEmail(email: string, identity: WorkosIdentity): Promise<AcceptPendingResult> {
@@ -263,10 +320,10 @@ export class InvitationService {
       const failed: AcceptPendingResult["failed"] = []
       for (const invitation of pending) {
         try {
-          const workspaceId = await withTransaction(client, (savepoint) =>
+          const result = await withTransaction(client, (savepoint) =>
             this.acceptInvitationInTransaction(savepoint, invitation.workspaceId, invitation.id, identity)
           )
-          if (workspaceId) accepted.push(workspaceId)
+          if (result) accepted.push(result.workspaceId)
         } catch (error) {
           logger.error({ err: error, invitationId: invitation.id, email }, "Failed to accept invitation")
           failed.push({
@@ -365,6 +422,10 @@ export class InvitationService {
       const parent = await InvitationRepository.findRootByTokenHashForUpdate(client, tokenHash)
       if (!parent) throw new InvitationLinkError("INVITATION_NOT_FOUND")
       if (parent.status === "revoked") throw new InvitationLinkError("INVITATION_REVOKED")
+      const removedAt = (await findPeopleByEmail(client, parent.workspaceId, [email])).get(email)
+      if (predatesRemoval(parent.createdAt, removedAt)) {
+        throw new InvitationLinkError("INVITATION_PREDATES_REMOVAL")
+      }
 
       let child: Invitation
       if (parent.role === "admin") {
@@ -421,8 +482,7 @@ export class InvitationService {
         useCount,
         revision,
       })
-      const memberMatches = await UserRepository.findClaimedEmails(client, parent.workspaceId, [email])
-      if (memberMatches.has(email)) return { alreadyMember: { workspaceId: parent.workspaceId } }
+      if (removedAt === null) return { alreadyMember: { workspaceId: parent.workspaceId } }
       return { invitationId: child.id }
     })
   }
@@ -443,6 +503,7 @@ export type InvitationLinkErrorCode =
   | "INVITATION_EXHAUSTED"
   | "INVITATION_CLAIM_LIMIT"
   | "INVITATION_ROLE_NOT_ALLOWED"
+  | "INVITATION_PREDATES_REMOVAL"
 
 export class InvitationLinkError extends Error {
   constructor(public readonly code: InvitationLinkErrorCode) {

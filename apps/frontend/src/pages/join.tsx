@@ -59,6 +59,11 @@ const LOOKUP_ERROR_COPY = {
     body: "This link has too many pending join requests right now. Try again in a little while, or ask the admin to send you a direct invite.",
     icon: UsersRound,
   },
+  [INVITATION_ERROR_CODES.PREDATES_REMOVAL]: {
+    title: "Invitation is out of date",
+    body: "This link was created before you left the workspace. Ask the workspace admin for a new one.",
+    icon: Hourglass,
+  },
   [INVITATION_ERROR_CODES.ROLLOUT_UNAVAILABLE]: {
     title: "Invitations unavailable",
     body: "Invitations are temporarily unavailable. Try again in a minute.",

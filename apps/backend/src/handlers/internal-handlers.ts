@@ -4,6 +4,7 @@ import { HttpError } from "../lib/errors"
 import { isValidIanaTimezone } from "@threahq/backend-common"
 import type { WorkspaceService } from "../features/workspaces"
 import { InvitationAcceptanceError, type InvitationService } from "../features/invitations"
+import type { InternalAcceptInvitationResponse } from "@threahq/types"
 
 const createWorkspaceSchema = z.object({
   id: z.string().min(1),
@@ -63,9 +64,9 @@ export function createInternalHandlers(deps: InternalHandlersDeps) {
         throw new HttpError("Invalid request body", { status: 400, code: "VALIDATION_ERROR" })
       }
 
-      let workspaceId: string | null
+      let accepted: InternalAcceptInvitationResponse | null
       try {
-        workspaceId = await invitationService.acceptInvitation(invitationId, result.data)
+        accepted = await invitationService.acceptInvitation(invitationId, result.data)
       } catch (error) {
         if (error instanceof InvitationAcceptanceError) {
           throw new HttpError(error.code, { status: 409, code: error.code })
@@ -73,14 +74,14 @@ export function createInternalHandlers(deps: InternalHandlersDeps) {
         throw error
       }
 
-      if (!workspaceId) {
+      if (!accepted) {
         throw new HttpError("Invitation not found or already processed", {
           status: 404,
           code: "INVITATION_NOT_FOUND",
         })
       }
 
-      res.status(200).json({ workspaceId })
+      res.status(200).json(accepted)
     },
   }
 }

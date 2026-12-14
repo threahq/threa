@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test"
 import type { Pool } from "pg"
 import { HttpError, StubWorkosOrgService } from "@threahq/backend-common"
-import { WORKSPACE_ROLE_SLUGS } from "@threahq/types"
+import { WORKSPACE_ROLE_SLUGS, type InternalAcceptInvitationResponse } from "@threahq/types"
 import { InvitationShadowRepository, InvitationShadowService } from "../../src/features/invitation-shadows"
 import { PlatformAdminSyncService } from "../../src/features/platform-admin"
 import { WorkosOrganizationProvisioner, WorkspaceRegistryRepository } from "../../src/features/workspaces"
@@ -21,9 +21,14 @@ class TestRegionalClient extends RegionalClient {
   override async acceptInvitation(
     region: string,
     invitationId: string,
-    data: { workosUserId: string; email: string; name: string }
-  ): Promise<{ workspaceId: string }> {
-    return this.methods.acceptInvitation?.(region, invitationId, data) ?? { workspaceId: "ws_multi_shadow" }
+    data: { workosUserId: string; email: string; emailVerified: boolean; name: string }
+  ): Promise<InternalAcceptInvitationResponse> {
+    return (
+      this.methods.acceptInvitation?.(region, invitationId, data) ?? {
+        workspaceId: "ws_multi_shadow",
+        needsWorkosMembership: false,
+      }
+    )
   }
 
   override async claimInvitationLink(
@@ -69,14 +74,18 @@ describe("multi-use invitation shadows", () => {
     )
     workos = new StubWorkosOrgService()
     regional = new TestRegionalClient()
-    service = new InvitationShadowService({
+    service = serviceWith(regional)
+  })
+
+  function serviceWith(regionalClient: RegionalClient) {
+    return new InvitationShadowService({
       pool,
-      regionalClient: regional,
+      regionalClient,
       workosOrgService: workos,
       workosOrganizationProvisioner: new WorkosOrganizationProvisioner({ pool, workosOrgService: workos }),
-      platformAdminSync: new PlatformAdminSyncService({ pool, regionalClient: regional }),
+      platformAdminSync: new PlatformAdminSyncService({ pool, regionalClient }),
     })
-  })
+  }
 
   async function createParent(params?: {
     revision?: number
@@ -456,6 +465,59 @@ describe("multi-use invitation shadows", () => {
 
     expect(await workos.listOrganizationMemberships("org_multi_shadow")).toEqual([
       expect.objectContaining({ userId: "user_active_member", roleSlugs: ["member"] }),
+    ])
+  })
+
+  test("gives a returning member a WorkOS membership only when the backend says it awaits one", async () => {
+    const people = ["accepted_returning", "accepted_kept", "acked_returning", "acked_kept"]
+    for (const userId of people) {
+      await WorkspaceRegistryRepository.insertMembership(pool, workspaceId, userId)
+      await pool.query(
+        `INSERT INTO invitation_shadows (id, workspace_id, kind, email, region, expires_at, role_slug, status)
+         VALUES ($1, $2, 'email', $3, 'local', NOW() + INTERVAL '7 days', 'member', 'pending')`,
+        [`inv_${userId}`, workspaceId, `${userId}@example.com`]
+      )
+    }
+    service = serviceWith(
+      new TestRegionalClient({
+        acceptInvitation: async (_region, invitationId) => ({
+          workspaceId,
+          needsWorkosMembership: invitationId.endsWith("_returning"),
+        }),
+      })
+    )
+
+    for (const userId of ["accepted_returning", "accepted_kept"]) {
+      await service.acceptShadow(`inv_${userId}`, {
+        id: userId,
+        email: `${userId}@example.com`,
+        emailVerified: true,
+        name: userId,
+      })
+    }
+    const acknowledge = (userId: string) =>
+      service.reconcileAccepted({
+        id: `inv_${userId}`,
+        workspaceId,
+        email: `${userId}@example.com`,
+        workosUserId: userId,
+        needsWorkosMembership: userId === "acked_returning",
+      })
+    spyOn(workos, "ensureOrganizationMembership").mockRejectedValueOnce(new Error("WorkOS unavailable"))
+    const firstDelivery = await acknowledge("acked_returning").then(
+      () => "acknowledged",
+      () => "failed, so the outbox redelivers"
+    )
+    for (const userId of ["acked_returning", "acked_kept"]) await acknowledge(userId)
+    expect(firstDelivery).toBe("failed, so the outbox redelivers")
+
+    expect(
+      (await workos.listOrganizationMemberships("org_multi_shadow"))
+        .map(({ userId, status, roleSlugs }) => ({ userId, status, roleSlugs }))
+        .sort((a, b) => a.userId.localeCompare(b.userId))
+    ).toEqual([
+      { userId: "accepted_returning", status: "active", roleSlugs: ["member"] },
+      { userId: "acked_returning", status: "active", roleSlugs: ["member"] },
     ])
   })
 

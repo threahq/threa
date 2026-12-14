@@ -1,5 +1,11 @@
 import type { Pool } from "pg"
-import { logger, OutboxRepository, withTransaction, type WorkosOrgService } from "@threahq/backend-common"
+import {
+  logger,
+  OutboxRepository,
+  withTransaction,
+  WORKOS_MEMBERSHIP_STATUSES,
+  type WorkosOrgService,
+} from "@threahq/backend-common"
 import { WorkspaceRegistryRepository } from "../workspaces"
 import { WorkosAuthzRepository } from "./repository"
 import {
@@ -83,7 +89,7 @@ export class WorkosAuthzBackfill {
 
   private async runForOrganizationInternal(orgId: string): Promise<WorkosAuthzOrganizationBackfillResult> {
     const observedAt = new Date()
-    const memberships = await this.workosOrgService.listOrganizationMemberships(orgId)
+    const memberships = await this.workosOrgService.listOrganizationMemberships(orgId, [...WORKOS_MEMBERSHIP_STATUSES])
     const { reconciled, outboxEventIds } = await withTransaction(this.pool, async (client) => {
       for (const m of memberships) {
         await WorkosAuthzRepository.upsertMembershipFromBackfill(client, {
