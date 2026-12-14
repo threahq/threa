@@ -84,11 +84,10 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
   const isUnchanged = () =>
     serializeToMarkdown(contentJson).trim() === serializeToMarkdown(scheduled?.contentJson || EMPTY_DOC).trim() &&
     (!scheduledAt || (sendDate === toDateInputValue(scheduledAt) && sendTime === toTimeInputValue(scheduledAt)))
-  const sealed = destinationStream ? destinationStream.e2eEnabled === true : true
   const stagedEdit = useStagedEdit({
     workspaceId,
     editKey: `scheduled:${scheduled?.id ?? ""}`,
-    sealed,
+    sealed: destinationStream ? destinationStream.e2eEnabled === true : true,
     isUnchanged,
     close: () => handleClose(),
   })
@@ -284,7 +283,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
           err && typeof err === "object" && "code" in err && err.code === "SCHEDULED_MESSAGE_STALE_VERSION"
         if (isStaleVersion) {
           toast.error(
-            sealed
+            stagedEdit.read() === null
               ? "This message was edited elsewhere."
               : "This message was edited elsewhere. Your text is kept, open it again to review it."
           )
@@ -309,7 +308,6 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
       clearPrivacyBlock,
       blockOnPrivacy,
       stagedEdit,
-      sealed,
     ]
   )
   const save = useStableCallback((options?: ComposerSubmitOptions) => {
