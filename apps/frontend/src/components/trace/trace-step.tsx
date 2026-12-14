@@ -62,6 +62,8 @@ const MODEL_SWITCH_CAUSE_LABELS = new Map<unknown, string>([
   ["subagent", "Delegated Model"],
   ["residency_pinned", "Fallback Model"],
   ["model_unavailable", "Fallback Model"],
+  ["premium_disabled", "Fallback Model"],
+  ["plan_locked", "Fallback Model"],
   ["provider_failed", "Fallback Model"],
 ])
 
@@ -765,6 +767,16 @@ function renderStepContent(
             {structured.cause === "model_unavailable" && from && (
               <div className="text-[11px] text-muted-foreground">
                 {from} is not set up on this deployment, so this turn ran on {to}.
+              </div>
+            )}
+            {structured.cause === "premium_disabled" && from && (
+              <div className="text-[11px] text-muted-foreground">
+                Premium models are turned off in this workspace, so this turn ran on {to} instead of {from}.
+              </div>
+            )}
+            {structured.cause === "plan_locked" && from && (
+              <div className="text-[11px] text-muted-foreground">
+                {from} needs a higher plan, so this turn ran on {to}.
               </div>
             )}
             {structured.cause === "provider_failed" && from && (

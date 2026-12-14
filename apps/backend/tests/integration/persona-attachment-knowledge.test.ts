@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
+import { OpenRouterPriceCatalog } from "@threahq/agent-runtime"
 import { AttachmentSafetyStatuses, PERSONA_ATTACHMENT_MAX_COUNT, StreamTypes } from "@threahq/types"
 import { sql } from "../../src/db"
 import { attachmentId, extractionId, personaId, workspaceId as newWorkspaceId, userId } from "../../src/lib/id"
@@ -288,6 +289,8 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
       loadGovernedModels: async () => [],
       aiResidency: { isPinned: async () => false },
       canRunModel: () => true,
+      loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
+      priceCatalog: new OpenRouterPriceCatalog(),
     })
     return { service, attachmentService }
   }

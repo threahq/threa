@@ -1,11 +1,6 @@
 import { z } from "zod"
 import { AGENT_TOOL_NAMES, TONE_PRESETS, BREVITY_PRESETS, PERSONA_MANAGED_BY, type PersonaStatus } from "./constants"
-
-export interface PersonaModelOption {
-  id: string
-  label: string
-  singleRegion: boolean
-}
+import type { ModelCatalogEntry } from "./models"
 
 export const PERSONA_SYSTEM_PROMPT_MAX_CHARS = 8000
 
@@ -149,7 +144,7 @@ export interface PersonaConfigResponse {
   overrideUpdatedAt: string | null
   resolved: PersonaResolvedConfig
   draft: PersonaDraftState | null
-  availableModels: PersonaModelOption[]
+  availableModels: ModelCatalogEntry[]
   attachments: PersonaAttachmentItem[]
 }
 

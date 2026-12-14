@@ -1,4 +1,5 @@
 import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
+import type { FeatureFlagValue, ModelAccess, ModelTier, WorkspaceSettings } from "@threahq/types"
 import type { TurnPurpose } from "./turn-purpose"
 
 export type ResolvedTurnModel =
@@ -13,9 +14,10 @@ export type ResolvedTurnModel =
 export type TurnModelEscalationCause =
   | "previous_attempt_failed_validation"
   | "subagent"
-  | "residency_pinned"
-  | "model_unavailable"
+  | ModelBlockCause
   | "provider_failed"
+
+export type ModelBlockCause = "residency_pinned" | "model_unavailable" | Exclude<ModelAccess, "available">
 
 const PRIMARY_FALLBACK_MODEL = "openrouter:anthropic/claude-haiku-5.5"
 const SECONDARY_FALLBACK_MODEL = "openrouter:openai/gpt-6-luna"
@@ -24,13 +26,30 @@ export function fallbackModelFor(model: string): string {
   return model === PRIMARY_FALLBACK_MODEL ? SECONDARY_FALLBACK_MODEL : PRIMARY_FALLBACK_MODEL
 }
 
-export interface TurnModelContext {
-  purpose: TurnPurpose
-  supersededSession: { responseValidationFailed: boolean } | null
-  activeSubagentModel?: string | null
+export interface ModelEntitlements {
+  premiumModels: boolean
+  lockedModels: boolean
+}
+
+export interface ModelPlacement {
   residencyPinned: boolean
   isSingleRegion: (model: string) => boolean
   canRunModel: (model: string) => boolean
+  tierOf: (model: string) => ModelTier
+  entitlements: ModelEntitlements
+}
+
+export interface ModelPlacementDeps {
+  modelRegistry: Pick<ModelRegistry, "isChatModel" | "isSingleRegion" | "getTier">
+  aiResidency: AIResidencyPolicy
+  canRunModel: (model: string) => boolean
+  loadModelEntitlements: (workspaceId: string) => Promise<ModelEntitlements>
+}
+
+export interface TurnModelContext extends ModelPlacement {
+  purpose: TurnPurpose
+  supersededSession: { responseValidationFailed: boolean } | null
+  activeSubagentModel?: string | null
   providerFailedModel?: string | null
 }
 
@@ -48,28 +67,49 @@ export function resolveTurnModel(
     : placed
 }
 
-export function modelBlockCause(
-  model: string,
-  placement: Pick<TurnModelContext, "residencyPinned" | "isSingleRegion" | "canRunModel">
-): "residency_pinned" | "model_unavailable" | null {
+export function modelBlockCause(model: string, placement: ModelPlacement): ModelBlockCause | null {
   if (placement.residencyPinned && placement.isSingleRegion(model)) return "residency_pinned"
   if (!placement.canRunModel(model)) return "model_unavailable"
+  const tier = placement.tierOf(model)
+  if (tier === "locked" && !placement.entitlements.lockedModels) return "plan_locked"
+  if (tier === "premium" && !placement.entitlements.premiumModels) return "premium_disabled"
   return null
 }
 
+export function modelEntitlementsLoader(deps: {
+  workspaceSettingsService: { getSettings(workspaceId: string): Promise<Pick<WorkspaceSettings, "premiumModels">> }
+  featureFlagService: {
+    getWorkspaceFlag(workspaceId: string, key: "lockedModels"): Promise<FeatureFlagValue<"lockedModels">>
+  }
+}): (workspaceId: string) => Promise<ModelEntitlements> {
+  return async (workspaceId) => {
+    const [settings, lockedModels] = await Promise.all([
+      deps.workspaceSettingsService.getSettings(workspaceId),
+      deps.featureFlagService.getWorkspaceFlag(workspaceId, "lockedModels"),
+    ])
+    return { premiumModels: settings.premiumModels, lockedModels: lockedModels === "on" }
+  }
+}
+
+export async function loadModelPlacement(deps: ModelPlacementDeps, workspaceId: string): Promise<ModelPlacement> {
+  const [residencyPinned, entitlements] = await Promise.all([
+    deps.aiResidency.isPinned(workspaceId),
+    deps.loadModelEntitlements(workspaceId),
+  ])
+  return {
+    residencyPinned,
+    isSingleRegion: (model) => deps.modelRegistry.isSingleRegion(model),
+    canRunModel: deps.canRunModel,
+    tierOf: (model) => deps.modelRegistry.getTier(model),
+    entitlements,
+  }
+}
+
 export async function loadModelOffer(
-  deps: {
-    modelRegistry: Pick<ModelRegistry, "isChatModel" | "isSingleRegion">
-    aiResidency: AIResidencyPolicy
-    canRunModel: (model: string) => boolean
-  },
+  deps: ModelPlacementDeps,
   workspaceId: string
 ): Promise<(model: string) => boolean> {
-  const placement = {
-    residencyPinned: await deps.aiResidency.isPinned(workspaceId),
-    isSingleRegion: (model: string) => deps.modelRegistry.isSingleRegion(model),
-    canRunModel: deps.canRunModel,
-  }
+  const placement = await loadModelPlacement(deps, workspaceId)
   return (model) => deps.modelRegistry.isChatModel(model) && modelBlockCause(model, placement) === null
 }
 

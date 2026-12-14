@@ -1,6 +1,5 @@
 import type { Pool } from "pg"
 import { generateSlug } from "@threahq/backend-common"
-import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
 import {
   AttachmentSafetyStatuses,
   personaConfigPatchSchema,
@@ -23,8 +22,8 @@ import {
   type PersonaCustomConfig,
   type PersonaDraftState,
   type PersonaListItem,
-  type PersonaModelOption,
   type PersonaResolvedConfig,
+  type ModelCatalogEntry,
 } from "@threahq/types"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
@@ -49,6 +48,7 @@ import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { PersonaConfigRevisionRepository } from "./persona-config-revision-repository"
 import { PersonaRepository, type EditablePersona, type Persona } from "./persona-repository"
 import { loadModelOffer } from "./turn-model"
+import { loadModelCatalog, type ModelCatalogDeps } from "./model-catalog"
 import { COMPANION_MODEL_ID, resolvePersonaStyleSlots } from "./companion/config"
 import {
   applyBuiltInAgentPatch,
@@ -58,14 +58,11 @@ import {
   type BuiltInAgentConfig,
 } from "./built-in-agents"
 
-interface Dependencies {
+interface Dependencies extends ModelCatalogDeps {
   pool: Pool
   streamService: StreamService
-  modelRegistry: ModelRegistry
   attachmentService: AttachmentService
   loadGovernedModels: (workspaceId: string) => Promise<string[]>
-  aiResidency: AIResidencyPolicy
-  canRunModel: (model: string) => boolean
 }
 
 export interface PersonaCaller {
@@ -261,24 +258,12 @@ export class PersonaConfigService {
     return this.deps.streamService
   }
 
-  private get modelRegistry(): ModelRegistry {
-    return this.deps.modelRegistry
-  }
-
   private get attachmentService(): AttachmentService {
     return this.deps.attachmentService
   }
 
-  private async listAvailableModels(workspaceId: string): Promise<PersonaModelOption[]> {
-    const isOffered = await loadModelOffer(this.deps, workspaceId)
-    return this.modelRegistry
-      .getModelIds()
-      .filter(isOffered)
-      .map((id) => ({
-        id,
-        label: this.modelRegistry.getCapabilities(id)!.name,
-        singleRegion: this.modelRegistry.isSingleRegion(id),
-      }))
+  async listModelCatalog(workspaceId: string): Promise<ModelCatalogEntry[]> {
+    return loadModelCatalog(this.deps, workspaceId)
   }
 
   private isModelAssignable(model: string, base: BuiltInAgentConfig, isOffered: (model: string) => boolean): boolean {
@@ -465,7 +450,7 @@ export class PersonaConfigService {
         overrideUpdatedAt: row.updatedAt.toISOString(),
         resolved: customRowToResolvedConfig(row),
         draft,
-        availableModels: await this.listAvailableModels(workspaceId),
+        availableModels: await this.listModelCatalog(workspaceId),
         attachments,
       }
     }
@@ -494,7 +479,7 @@ export class PersonaConfigService {
       overrideUpdatedAt: detail?.updatedAt ?? null,
       resolved,
       draft,
-      availableModels: await this.listAvailableModels(workspaceId),
+      availableModels: await this.listModelCatalog(workspaceId),
       attachments: [],
     }
   }

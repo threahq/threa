@@ -1135,8 +1135,9 @@ export {
   type WorkspaceSettingKey,
 } from "./workspace-settings"
 
+export { MODEL_TIERS, MODEL_ACCESS, type ModelTier, type ModelAccess, type ModelCatalogEntry } from "./models"
+
 export {
-  type PersonaModelOption,
   PERSONA_SYSTEM_PROMPT_MAX_CHARS,
   PERSONA_SLOT_MAX_CHARS,
   PERSONA_NAME_MAX_CHARS,

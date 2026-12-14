@@ -4,15 +4,14 @@ import {
   type BrevityPreset,
   type PersonaConfigPatch,
   type PersonaCustomConfig,
-  type PersonaModelOption,
+  type ModelCatalogEntry,
   type PersonaResolvedConfig,
   type TonePreset,
 } from "@threahq/types"
 
-export function buildModelOptions(
-  available: PersonaModelOption[],
-  extras: (string | null | undefined)[]
-): PersonaModelOption[] {
+export type ModelOption = Pick<ModelCatalogEntry, "id" | "label" | "singleRegion">
+
+export function buildModelOptions(available: ModelOption[], extras: (string | null | undefined)[]): ModelOption[] {
   const options = [...available]
   for (const id of extras) {
     if (id && !options.some((option) => option.id === id)) options.unshift({ id, label: id, singleRegion: false })

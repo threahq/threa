@@ -11,6 +11,7 @@ import type {
 import { personasApi } from "@/api"
 import { workspaceKeys } from "@/hooks/use-workspaces"
 import { PersonaEditorForm } from "./persona-editor-form"
+import { createMockModel } from "@/test/fixtures"
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -51,8 +52,8 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
     draft: null,
     attachments: [],
     availableModels: [
-      { id: "openrouter:anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", singleRegion: false },
-      { id: "openrouter:anthropic/claude-opus-4.8", label: "Claude Opus 4.8", singleRegion: false },
+      createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+      createMockModel("openrouter:anthropic/claude-opus-4.8", "Claude Opus 4.8"),
     ],
     ...overrides,
   }

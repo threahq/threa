@@ -12,10 +12,15 @@ const HAIKU = "openrouter:anthropic/claude-haiku-5.5"
 const LUNA = "openrouter:openai/gpt-6-luna"
 
 const persona = { model: SONNET, escalationModel: OPUS }
+const standardModels = {
+  tierOf: () => "standard" as const,
+  entitlements: { premiumModels: false, lockedModels: false },
+}
 const unpinned = {
   residencyPinned: false,
   isSingleRegion: () => false,
   canRunModel: () => true,
+  ...standardModels,
   providerFailedModel: null,
 }
 const supersede: TurnPurpose = { kind: "supersede_rerun", supersedesSessionId: "agsess_prev" }
@@ -85,7 +90,10 @@ describe("resolveTurnModel residency", () => {
   const rules: {
     name: string
     persona: { model: string; escalationModel: string | null }
-    context: Omit<TurnModelContext, "residencyPinned" | "isSingleRegion" | "canRunModel" | "providerFailedModel">
+    context: Omit<
+      TurnModelContext,
+      "residencyPinned" | "isSingleRegion" | "canRunModel" | "providerFailedModel" | "tierOf" | "entitlements"
+    >
     chosen: string
     pinnedRuns: string
   }[] = [
@@ -120,6 +128,7 @@ describe("resolveTurnModel residency", () => {
           residencyPinned: true,
           isSingleRegion,
           canRunModel: () => true,
+          ...standardModels,
           providerFailedModel: null,
         })
       ).toEqual({
@@ -137,6 +146,7 @@ describe("resolveTurnModel residency", () => {
           residencyPinned: false,
           isSingleRegion,
           canRunModel: () => true,
+          ...standardModels,
           providerFailedModel: null,
         }).model
       ).toBe(rule.chosen)
@@ -153,6 +163,7 @@ describe("resolveTurnModel residency", () => {
           residencyPinned: true,
           isSingleRegion: (model) => model === SAVANT || model === OPUS,
           canRunModel: () => true,
+          ...standardModels,
           providerFailedModel: null,
         }
       )
@@ -236,6 +247,7 @@ describe("resolveTurnModel provider failure", () => {
           residencyPinned: c.residencyPinned,
           isSingleRegion,
           canRunModel: () => true,
+          ...standardModels,
           providerFailedModel: c.providerFailedModel,
         })
       ).toEqual(c.expected)
@@ -257,6 +269,7 @@ describe("resolveTurnModel provider failure", () => {
                 residencyPinned: true,
                 isSingleRegion,
                 canRunModel: () => true,
+                ...standardModels,
                 providerFailedModel,
               }
             ).model
@@ -275,14 +288,50 @@ describe("resolveTurnModel on a deployment without the model's provider", () => 
     expect(
       resolveTurnModel(
         { model: SAVANT, escalationModel: null },
-        { ...context, residencyPinned: false, canRunModel, providerFailedModel: null }
+        { ...context, ...standardModels, residencyPinned: false, canRunModel, providerFailedModel: null }
       )
     ).toEqual({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "model_unavailable" })
   })
 })
 
+describe("resolveTurnModel on a model the workspace has not opted into", () => {
+  const PREMIUM = "openrouter:anthropic/claude-opus-5.5"
+  const LOCKED = "openrouter:anthropic/claude-fable-5.2"
+  const registry = createModelRegistry()
+  const run = (model: string, entitlements: { premiumModels: boolean; lockedModels: boolean }) =>
+    resolveTurnModel(
+      { model, escalationModel: null },
+      {
+        purpose: { kind: "mention" },
+        supersededSession: null,
+        residencyPinned: false,
+        isSingleRegion: () => false,
+        canRunModel: () => true,
+        tierOf: (id) => registry.getTier(id),
+        entitlements,
+        providerFailedModel: null,
+      }
+    )
+
+  it("should fall back from a premium or locked persona model until the workspace opts in", () => {
+    const none = { premiumModels: false, lockedModels: false }
+    const all = { premiumModels: true, lockedModels: true }
+    expect({
+      premiumOff: run(PREMIUM, none),
+      premiumOn: run(PREMIUM, { ...none, premiumModels: true }),
+      lockedOff: run(LOCKED, { ...all, lockedModels: false }),
+      lockedOn: run(LOCKED, { ...none, lockedModels: true }),
+    }).toEqual({
+      premiumOff: { model: HAIKU, escalated: true, fromModel: PREMIUM, cause: "premium_disabled" },
+      premiumOn: { model: PREMIUM, escalated: false },
+      lockedOff: { model: HAIKU, escalated: true, fromModel: LOCKED, cause: "plan_locked" },
+      lockedOn: { model: LOCKED, escalated: false },
+    })
+  })
+})
+
 describe("fallbackModelFor", () => {
-  it("should only fall back to registered models that run regionally", () => {
+  it("should only fall back to registered standard models that run regionally", () => {
     const registry = createModelRegistry()
     const fallbacks = [fallbackModelFor(SAVANT), fallbackModelFor(HAIKU)]
     expect(
@@ -290,10 +339,11 @@ describe("fallbackModelFor", () => {
         model,
         known: registry.getCapabilities(model) !== undefined,
         singleRegion: registry.isSingleRegion(model),
+        tier: registry.getTier(model),
       }))
     ).toEqual([
-      { model: HAIKU, known: true, singleRegion: false },
-      { model: LUNA, known: true, singleRegion: false },
+      { model: HAIKU, known: true, singleRegion: false, tier: "standard" },
+      { model: LUNA, known: true, singleRegion: false, tier: "standard" },
     ])
   })
 })

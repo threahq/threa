@@ -213,6 +213,7 @@ import {
   EPISODE_SUMMARY_MAX_TOKENS,
   buildAgentMessageContent,
   loadModelOffer,
+  modelEntitlementsLoader,
 } from "./features/agents"
 import {
   EmojiImportService,
@@ -713,7 +714,13 @@ export async function startServer(): Promise<ServerInstance> {
   const syncService = new SyncService({ pool })
   const scheduledMessagesService = new ScheduledMessagesService({ pool, eventService })
   const agentFollowUpService = new AgentFollowUpService({ pool, workspaceSettingsService })
-  const modelPlacement = { modelRegistry, aiResidency, canRunModel: (model: string) => ai.canRunModel(model) }
+  const loadModelEntitlements = modelEntitlementsLoader({ workspaceSettingsService, featureFlagService })
+  const modelPlacement = {
+    modelRegistry,
+    aiResidency,
+    canRunModel: (model: string) => ai.canRunModel(model),
+    loadModelEntitlements,
+  }
   const loadWorkspaceModelOffer = (workspaceId: string) => loadModelOffer(modelPlacement, workspaceId)
   const personaConfigService = new PersonaConfigService({
     pool,
@@ -727,6 +734,7 @@ export async function startServer(): Promise<ServerInstance> {
       return resolveSubagentModels({ workspaceSettings, isOffered })
     },
     ...modelPlacement,
+    priceCatalog: openRouterPriceCatalog,
   })
   const streamBriefService = new StreamBriefService({ pool })
   const docService = new DocService({ pool })
@@ -1168,6 +1176,7 @@ export async function startServer(): Promise<ServerInstance> {
   const personaAgent = new PersonaAgent({
     configResolver,
     aiResidency,
+    loadModelEntitlements,
     decisionsAvailability,
     pool,
     ai,

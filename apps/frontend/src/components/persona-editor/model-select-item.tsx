@@ -1,7 +1,7 @@
-import type { PersonaModelOption } from "@threahq/types"
+import type { ModelOption } from "./persona-form"
 import { SelectItem } from "@/components/ui/select"
 
-export function ModelSelectItem({ option }: { option: PersonaModelOption }) {
+export function ModelSelectItem({ option }: { option: ModelOption }) {
   return (
     <SelectItem value={option.id}>
       {option.label}

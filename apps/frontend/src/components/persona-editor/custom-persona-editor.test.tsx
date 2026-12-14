@@ -23,6 +23,7 @@ import * as editorModule from "@/components/editor"
 import * as uploadManager from "@/lib/uploads/upload-manager"
 import type { UploadJob } from "@/lib/uploads/upload-manager"
 import { CustomPersonaEditor } from "./custom-persona-editor"
+import { createMockModel } from "@/test/fixtures"
 
 function installFakeUploadManager() {
   const jobs = new Map<string, UploadJob>()
@@ -173,9 +174,7 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
     resolved: resolved(),
     draft: null,
     attachments: [],
-    availableModels: [
-      { id: "openrouter:anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", singleRegion: false },
-    ],
+    availableModels: [createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6")],
     ...overrides,
   }
 }
@@ -229,8 +228,8 @@ describe("CustomPersonaEditor", () => {
     const user = userEvent.setup()
     const withTwoModels = config({
       availableModels: [
-        { id: "openrouter:anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", singleRegion: false },
-        { id: "openrouter:anthropic/claude-opus-5", label: "Claude Opus 5", singleRegion: false },
+        createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+        createMockModel("openrouter:anthropic/claude-opus-5", "Claude Opus 5"),
       ],
     })
     renderEditor(withTwoModels, ["openrouter:anthropic/claude-opus-5"])

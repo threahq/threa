@@ -41,6 +41,7 @@ function flattenUpdates(updates: UpdateWorkspaceSettingsInput): Array<{ key: str
     "subagentModels",
     "sandboxInternet",
     "guestDmPolicy",
+    "premiumModels",
   ] as const
   for (const key of simpleKeys) {
     if (updates[key] !== undefined) {

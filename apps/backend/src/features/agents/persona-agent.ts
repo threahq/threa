@@ -75,7 +75,7 @@ import {
 } from "./companion"
 import { deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
-import { resolveTurnModel } from "./turn-model"
+import { loadModelPlacement, resolveTurnModel, type ModelEntitlements } from "./turn-model"
 import { resolveContextWindowPolicy } from "./context-window-policy"
 import { resolveBagForStream, persistSnapshot, appendBagToSystemPrompt, type ResolvedBag } from "./context-bag"
 import { renderAsideDrafts } from "./aside-drafts-context"
@@ -137,6 +137,7 @@ export interface PersonaAgentDeps {
   userPreferencesService: UserPreferencesService
   configResolver: ConfigResolver
   aiResidency: AIResidencyPolicy
+  loadModelEntitlements: (workspaceId: string) => Promise<ModelEntitlements>
   decisionsAvailability: DecisionsAvailability
   workspaceAgent: WorkspaceAgent
   generalResearcher: GeneralResearcher
@@ -807,9 +808,15 @@ export class PersonaAgent {
           purpose: effectivePurpose,
           supersededSession: supersededMessagePlan?.supersededSession ?? null,
           activeSubagentModel: activeSubagentRun?.model ?? null,
-          residencyPinned: await this.deps.aiResidency.isPinned(workspaceId),
-          isSingleRegion: (model) => modelRegistry.isSingleRegion(model),
-          canRunModel: (model) => ai.canRunModel(model),
+          ...(await loadModelPlacement(
+            {
+              modelRegistry,
+              aiResidency: this.deps.aiResidency,
+              canRunModel: (model) => ai.canRunModel(model),
+              loadModelEntitlements: this.deps.loadModelEntitlements,
+            },
+            workspaceId
+          )),
           providerFailedModel: session.providerFailedModel,
         })
         reportTurnModel(turnModel.model)

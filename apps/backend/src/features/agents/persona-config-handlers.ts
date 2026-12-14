@@ -78,6 +78,11 @@ export function createPersonaConfigHandlers({ personaConfigService, avatarServic
       res.json({ personas })
     },
 
+    async listModels(req: Request, res: Response) {
+      const models = await personaConfigService.listModelCatalog(req.workspaceId!)
+      res.json({ data: models })
+    },
+
     async getConfig(req: Request, res: Response) {
       const workspaceId = req.workspaceId!
       const personaId = req.params.personaId!

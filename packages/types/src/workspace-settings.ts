@@ -124,6 +124,7 @@ export interface WorkspaceSettings {
   subagentModels: string[]
   sandboxInternet: boolean
   guestDmPolicy: GuestDmPolicy
+  premiumModels: boolean
   createdAt: string
   updatedAt: string
 }
@@ -139,6 +140,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: Omit<WorkspaceSettings, "workspaceId" |
   subagentModels: DEFAULT_SUBAGENT_MODELS,
   sandboxInternet: true,
   guestDmPolicy: GUEST_DM_POLICIES.OFF,
+  premiumModels: false,
 }
 
 export interface UpdateWorkspaceSettingsInput {
@@ -152,6 +154,7 @@ export interface UpdateWorkspaceSettingsInput {
   subagentModels?: string[]
   sandboxInternet?: boolean
   guestDmPolicy?: GuestDmPolicy
+  premiumModels?: boolean
 }
 
 export type WorkspaceSettingKey = keyof Omit<WorkspaceSettings, "workspaceId" | "createdAt" | "updatedAt">

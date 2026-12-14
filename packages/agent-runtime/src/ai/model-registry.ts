@@ -1,6 +1,7 @@
 import { readFileSync } from "fs"
 import { join } from "path"
 import * as yaml from "yaml"
+import { MODEL_TIERS, type ModelTier } from "@threahq/types"
 
 export type InputModality = "text" | "image" | "audio"
 
@@ -8,9 +9,7 @@ export type OutputModality = "text" | "embedding"
 
 export type StreamingCapability = "realtime"
 
-export type ModelTier = "standard" | "premium" | "locked"
-
-const DECLARED_TIERS = ["premium", "locked"] as const
+const DECLARED_TIERS = MODEL_TIERS.filter((tier) => tier !== "standard")
 
 export interface ModelCapabilities {
   name: string

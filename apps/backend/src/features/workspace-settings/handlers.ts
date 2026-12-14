@@ -30,6 +30,7 @@ const updateWorkspaceSettingsSchema = z
     subagentModels: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
     sandboxInternet: z.boolean().optional(),
     guestDmPolicy: z.enum(Object.values(GUEST_DM_POLICIES) as [GuestDmPolicy, ...GuestDmPolicy[]]).optional(),
+    premiumModels: z.boolean().optional(),
   })
   .strict()
 

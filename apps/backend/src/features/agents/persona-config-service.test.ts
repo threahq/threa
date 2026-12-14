@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test"
 import type { PoolClient } from "pg"
-import type { ModelCapabilities, ModelRegistry } from "@threahq/agent-runtime"
+import { OpenRouterPriceCatalog, type ModelCapabilities, type ModelRegistry } from "@threahq/agent-runtime"
 import {
   AgentToolNames,
   MemoryModes,
@@ -26,6 +26,8 @@ const CALLER_ID = "usr_1"
 const CALLER: PersonaCaller = { userId: CALLER_ID, isAdmin: true }
 
 const SAVANT = "subq:subq-savant-1.4"
+const PREMIUM = "openrouter:anthropic/claude-opus-5.5"
+const LOCKED = "openrouter:anthropic/claude-fable-5.2"
 
 const FAKE_MODEL_CAPS: Record<string, ModelCapabilities> = {
   [SAVANT]: {
@@ -43,6 +45,18 @@ const FAKE_MODEL_CAPS: Record<string, ModelCapabilities> = {
     name: "Claude Haiku 4.5",
     inputModalities: ["text"],
     outputModalities: ["text"],
+  },
+  [PREMIUM]: {
+    name: "Claude Opus 5.5",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    tier: "premium",
+  },
+  [LOCKED]: {
+    name: "Claude Fable 5.2",
+    inputModalities: ["text"],
+    outputModalities: ["text"],
+    tier: "locked",
   },
   "openrouter:openai/text-embedding-3-small": {
     name: "Text Embedding 3 Small",
@@ -70,12 +84,30 @@ const FAKE_MODEL_REGISTRY = {
     )
   },
   isSingleRegion: (id: string) => FAKE_MODEL_CAPS[id]?.singleRegion === true,
+  getTier: (id: string) => FAKE_MODEL_CAPS[id]?.tier ?? "standard",
+  getLab: (id: string) => id.split(":")[0],
+  getRecommendedRank: () => null,
+  getSuccessor: () => null,
 } as unknown as ModelRegistry
 
-function modelOfferDeps({ pinned = false, subqKey = false }: { pinned?: boolean; subqKey?: boolean } = {}) {
+interface ModelOfferOptions {
+  pinned?: boolean
+  subqKey?: boolean
+  premiumModels?: boolean
+  lockedModels?: boolean
+}
+
+function modelOfferDeps({
+  pinned = false,
+  subqKey = false,
+  premiumModels = false,
+  lockedModels = false,
+}: ModelOfferOptions = {}) {
   return {
     aiResidency: { isPinned: async () => pinned },
     canRunModel: (model: string) => subqKey || !model.startsWith("subq:"),
+    loadModelEntitlements: async () => ({ premiumModels, lockedModels }),
+    priceCatalog: new OpenRouterPriceCatalog(),
   }
 }
 
@@ -87,7 +119,7 @@ function setupTransaction() {
 
 function makeService(
   streamService: any = { getStreamById: mock(async (_workspaceId: string, id: string) => ({ id, archivedAt: null })) },
-  extra: { attachmentService?: any; pinned?: boolean; subqKey?: boolean } = {}
+  extra: { attachmentService?: any } & ModelOfferOptions = {}
 ) {
   return new PersonaConfigService({
     pool: {} as any,
@@ -119,7 +151,21 @@ describe("PersonaConfigService single-region models", () => {
       const config = await makeService(undefined, { pinned, subqKey }).getConfig(WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER)
 
       const savant = config!.availableModels.find((option) => option.id === SAVANT)
-      expect(savant).toEqual(offered ? { id: SAVANT, label: "SubQ Savant 1.4", singleRegion: true } : undefined)
+      expect(savant).toEqual(
+        offered
+          ? {
+              id: SAVANT,
+              label: "SubQ Savant 1.4",
+              lab: "subq",
+              tier: "standard",
+              recommendedRank: null,
+              supersededBy: null,
+              singleRegion: true,
+              price: expect.anything(),
+              access: "available",
+            }
+          : undefined
+      )
     })
 
     it(`${offered ? "accepts" : "rejects"} Savant on a built-in override when ${when}`, async () => {
@@ -176,6 +222,70 @@ describe("PersonaConfigService single-region models", () => {
     expect(await write).toMatchObject({ outcome: "written" })
     expect(upsert).toHaveBeenCalled()
   })
+})
+
+describe("PersonaConfigService premium and locked models", () => {
+  afterEach(() => mock.restore())
+
+  const entitlementCases = [
+    { premiumModels: false, lockedModels: false },
+    { premiumModels: true, lockedModels: false },
+    { premiumModels: false, lockedModels: true },
+  ]
+
+  for (const entitlements of entitlementCases) {
+    const when = `premiumModels=${entitlements.premiumModels}, lockedModels=${entitlements.lockedModels}`
+    const premiumAccess = entitlements.premiumModels ? "available" : "premium_disabled"
+    const lockedAccess = entitlements.lockedModels ? "available" : "plan_locked"
+
+    it(`should list premium as ${premiumAccess} and locked as ${lockedAccess} when ${when}`, async () => {
+      spyOn(AgentConfigOverrideRepository, "findActiveDetailByWorkspaceAndAgent").mockResolvedValue(null)
+      spyOn(PersonaConfigDraftRepository, "findByOwner").mockResolvedValue(null)
+
+      const config = await makeService(undefined, entitlements).getConfig(WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER)
+
+      const access = Object.fromEntries(config!.availableModels.map((entry) => [entry.id, entry.access]))
+      expect(access).toEqual({
+        "openrouter:anthropic/claude-sonnet-5": "available",
+        "openrouter:anthropic/claude-haiku-4.5": "available",
+        [PREMIUM]: premiumAccess,
+        [LOCKED]: lockedAccess,
+      })
+    })
+
+    for (const [model, allowed] of [
+      [PREMIUM, entitlements.premiumModels],
+      [LOCKED, entitlements.lockedModels],
+    ] as const) {
+      it(`should ${allowed ? "accept" : "reject"} ${model} on a built-in override when ${when}`, async () => {
+        setupTransaction()
+        const upsert = spyOn(AgentConfigOverrideRepository, "upsertActive").mockResolvedValue({
+          outcome: "written",
+          updatedAt: "2026-07-02T00:00:00.000Z",
+        })
+        spyOn(PersonaConfigDraftRepository, "deleteByOwner").mockResolvedValue(null)
+        spyOn(OutboxRepository, "insert").mockResolvedValue({} as any)
+        spyOn(PersonaConfigRevisionRepository, "insert").mockResolvedValue({ version: 1 })
+        spyOn(AgentConfigOverrideRepository, "findActiveDetailByWorkspaceAndAgent").mockResolvedValue(null)
+
+        const write = makeService(undefined, entitlements).setOverride(
+          WORKSPACE_ID,
+          ARIADNE_AGENT_ID,
+          { model },
+          null,
+          CALLER_ID
+        )
+
+        if (allowed) {
+          expect(await write).toMatchObject({ outcome: "written" })
+          expect(upsert).toHaveBeenCalled()
+        } else {
+          await expect(write).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
+          expect(upsert).not.toHaveBeenCalled()
+        }
+      })
+    }
+  }
 })
 
 describe("PersonaConfigService.setOverride", () => {
