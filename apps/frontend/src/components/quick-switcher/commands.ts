@@ -31,6 +31,7 @@ import { SETTINGS_GROUP_LABELS, SETTINGS_PAGE_CONFIG } from "@/components/settin
 import type { ExplorerFilters } from "@/components/attachment-explorer"
 import type { OutcomesFilters } from "@/components/agent-outcomes"
 import type { StreamSettingsTab } from "@/contexts/settings-context"
+import type { NewMessageOpenOptions } from "@/components/composer/new-message-composer"
 
 export interface InputRequest {
   icon: React.ComponentType<{ className?: string }>
@@ -46,7 +47,7 @@ export interface CommandContext {
   createDraftScratchpad: (companionMode: "on" | "off") => Promise<string>
   createEncryptedScratchpad: (withAriadne: boolean) => Promise<string>
   openCreateChannel: () => void
-  openNewPost: () => void
+  openNewMessage: (options?: NewMessageOpenOptions) => void
   setMode?: (mode: "stream" | "command") => void
   openSearch: () => void
   requestInput: (request: InputRequest) => void
@@ -94,12 +95,12 @@ function page(path: string): Pick<Command, "path" | "action"> {
 export const commands: Command[] = [
   {
     id: "new-post",
-    label: "New Post",
+    label: "New Message",
     icon: PenSquare,
-    keywords: ["compose", "write", "board", "post", "topic"],
-    action: ({ closeDialog, openNewPost }) => {
+    keywords: ["compose", "write", "message", "board", "post", "topic"],
+    action: ({ closeDialog, openNewMessage }) => {
       closeDialog()
-      openNewPost()
+      openNewMessage({ type: "topic" })
     },
   },
   {

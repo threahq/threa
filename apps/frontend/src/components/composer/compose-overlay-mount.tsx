@@ -1,13 +1,12 @@
-import { BoardOverlayComposer } from "./board-overlay-composer"
+import { NewMessageOverlay } from "./new-message-composer"
 import { useComposeOverlay, closeCompose, notifyComposePosted } from "@/stores/compose-overlay-store"
 
 export function ComposeOverlayMount({ workspaceId }: { workspaceId: string }) {
-  const { open, defaultTarget } = useComposeOverlay()
+  const { open } = useComposeOverlay()
   return (
-    <BoardOverlayComposer
+    <NewMessageOverlay
       workspaceId={workspaceId}
       open={open}
-      defaultTarget={defaultTarget}
       onOpenChange={(next) => {
         if (!next) closeCompose()
       }}

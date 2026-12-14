@@ -72,7 +72,7 @@ import { clamp } from "@/lib/math-utils"
 import { closePanelTab, followCurrentPanel, panelIdsOf } from "@/lib/panel-tabs"
 import { landFocus } from "@/components/layout/pane-shortcuts"
 import { isStandaloneApp } from "@/lib/device"
-import { useNewPost } from "@/components/board/board-overlay-composer"
+import { useNewMessage } from "@/components/composer/new-message-composer"
 
 export type QuickSwitcherMode = "stream" | "command"
 
@@ -511,7 +511,7 @@ function QuickSwitcherBody({
   const { openSearch } = useSearchPanel()
   const handleOpenSearch = useCallback(() => openSearch(), [openSearch])
 
-  const { open: openNewPost } = useNewPost()
+  const { open: openNewMessage } = useNewMessage(workspaceId)
 
   const commandContext: CommandContext = useMemo(
     () => ({
@@ -521,7 +521,7 @@ function QuickSwitcherBody({
       createDraftScratchpad: createScratchpad,
       createEncryptedScratchpad,
       openCreateChannel,
-      openNewPost,
+      openNewMessage,
       setMode,
       openSearch: handleOpenSearch,
       requestInput,
@@ -548,7 +548,7 @@ function QuickSwitcherBody({
       closeAllPanes,
     }),
     [
-      openNewPost,
+      openNewMessage,
       closePane,
       closeOtherPanes,
       closeAllPanes,

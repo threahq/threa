@@ -39,7 +39,7 @@ import { SKELETON_DELAY_MS, useCoordinatedPhase } from "@/contexts/coordinated-l
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import { BoardFeedList } from "@/components/board/board-feed-list"
-import { useNewPost } from "@/components/board/board-overlay-composer"
+import { useNewMessage } from "@/components/composer/new-message-composer"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
 import { BoardNewPostsPill } from "@/components/board/board-new-posts-pill"
 import { BoardRemovedCard } from "@/components/board/board-removed-card"
@@ -155,10 +155,12 @@ const NEW_POST_BUTTON_CLASS = cn(
   "dark:shadow-[0_8px_20px_-8px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.3)]"
 )
 
+const NEW_TOPIC_OPEN_OPTIONS = { type: "topic" } as const
+
 const NEW_POST_BUTTON_CONTENT = (
   <>
     <span className="hidden max-w-0 whitespace-nowrap text-[13px] font-medium opacity-0 transition-[max-width,opacity] duration-200 group-hover:max-w-[96px] group-hover:opacity-100 sm:block">
-      New post
+      New message
     </span>
     <PenLine className="h-5 w-5 shrink-0" />
   </>
@@ -616,7 +618,7 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
     ]
   )
 
-  const newPost = useNewPost()
+  const newMessage = useNewMessage(workspaceId)
 
   const { held: heldRows, hold: holdFeedRow } = useFeedRowHolds()
   const keepMounted = useMemo(
@@ -723,12 +725,22 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
             </main>
           </div>
         </FloatingComposerAnchorProvider>
-        {newPost.href ? (
-          <Link to={newPost.href} aria-label="New post" className={NEW_POST_BUTTON_CLASS}>
+        {newMessage.href ? (
+          <Link
+            to={newMessage.href}
+            onClick={() => newMessage.prefill(NEW_TOPIC_OPEN_OPTIONS)}
+            aria-label="New message"
+            className={NEW_POST_BUTTON_CLASS}
+          >
             {NEW_POST_BUTTON_CONTENT}
           </Link>
         ) : (
-          <button type="button" onClick={newPost.open} aria-label="New post" className={NEW_POST_BUTTON_CLASS}>
+          <button
+            type="button"
+            onClick={() => newMessage.open(NEW_TOPIC_OPEN_OPTIONS)}
+            aria-label="New message"
+            className={NEW_POST_BUTTON_CLASS}
+          >
             {NEW_POST_BUTTON_CONTENT}
           </button>
         )}

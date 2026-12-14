@@ -10,8 +10,7 @@ interface SearchResultDisplayToggleProps {
   className?: string
 }
 
-const ITEM_CLASS =
-  "min-w-0 gap-1 rounded-[0.3125rem] px-2 text-[11px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm [&_svg]:size-3.5"
+const ITEM_CLASS = "gap-1 px-2 text-[11px]"
 
 const ITEM_SIZE: Record<NonNullable<SearchResultDisplayToggleProps["size"]>, string> = {
   sm: "h-6",
@@ -22,13 +21,14 @@ export function SearchResultDisplayToggle({ value, onChange, size = "sm", classN
   return (
     <ToggleGroup
       type="single"
+      variant="segmented"
       size="sm"
       value={value}
       onValueChange={(next) => {
         if (next === "clusters" || next === "ranked") onChange(next)
       }}
       aria-label="Search result display"
-      className={cn("shrink-0 gap-0.5 rounded-md bg-muted p-0.5", className)}
+      className={className}
     >
       <ToggleGroupItem
         value="clusters"

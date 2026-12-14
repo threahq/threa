@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react"
 
 interface ComposeOverlayState {
   open: boolean
-  defaultTarget?: string
 }
 
 let state: ComposeOverlayState = { open: false }
@@ -14,8 +13,8 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
-export function openCompose(defaultTarget?: string): void {
-  state = { open: true, defaultTarget }
+export function openCompose(): void {
+  state = { open: true }
   emit()
 }
 

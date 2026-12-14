@@ -5,6 +5,10 @@ import type { BoardPostTarget } from "@/hooks/use-conversations"
 export const NEW_SCRATCHPAD = "new:scratchpad"
 export const NEW_QUICK_NOTE = "new:quick-note"
 
+export function isNewStreamTarget(value: string): boolean {
+  return value === NEW_SCRATCHPAD || value === NEW_QUICK_NOTE
+}
+
 const POSTABLE_TYPES = new Set<string>([StreamTypes.CHANNEL, StreamTypes.DM])
 
 export function isPostableStream(stream: Pick<CachedStream, "type" | "archivedAt" | "e2eEnabled">): boolean {

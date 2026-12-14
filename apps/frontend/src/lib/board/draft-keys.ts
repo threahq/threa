@@ -4,7 +4,8 @@ const REPLY_PREFIX = "board:reply:"
 const BRANCH_REPLY_PREFIX = "board:branch-reply:"
 const SUBTOPIC_PREFIX = "board:subtopic:"
 
-export const BOARD_NEW_POST_DRAFT_KEY = "board:new-post"
+const PRE_RENAME_NEW_POST_DRAFT_KEY = "board:new-post"
+export const NEW_MESSAGE_DRAFT_KEY = PRE_RENAME_NEW_POST_DRAFT_KEY
 
 export function boardReplyDraftKey(conversationId: string): string {
   return `${REPLY_PREFIX}${conversationId}`
