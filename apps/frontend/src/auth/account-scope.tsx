@@ -28,7 +28,6 @@ import { resetStreamStoreCache } from "@/stores/stream-store"
 import { resetDraftStoreCache } from "@/stores/draft-store"
 import { resetDraftContextCache } from "@/hooks/use-board-draft-context"
 import { resetShareHandoffStoreCache } from "@/stores/composer-handoff-store"
-import { resetComposeOverlayStoreCache } from "@/stores/compose-overlay-store"
 import { resetBoardFlashStoreCache } from "@/stores/board-flash-store"
 import { resetSidebarHeldThreadsStore } from "@/stores/sidebar-held-threads-store"
 import { resetAsideStoreCache } from "@/stores/aside-store"
@@ -107,7 +106,6 @@ export function flushModuleStoreCaches(): void {
   resetReferenceSourceStoreCache()
   resetConversationReplyOpenStoreCache()
   resetE2eSessionStoreCache()
-  resetComposeOverlayStoreCache()
   resetBoardFlashStoreCache()
   resetSidebarHeldThreadsStore()
   resetAsideStoreCache()

@@ -1,28 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { useMatch, useNavigate } from "react-router-dom"
-import { toast } from "sonner"
-import { LayoutGrid, MessageSquare } from "lucide-react"
-import { type JSONContent } from "@threahq/types"
+import { useNavigate } from "react-router-dom"
+import { PenSquare } from "lucide-react"
+import { draftStreamScope, type CompanionMode, type JSONContent } from "@threahq/types"
 import {
+  FloatingComposerShell,
   MessageComposer,
   ScheduledMessagesPicker,
   StreamTargetPicker,
-  type ComposerControlHandle,
   type ComposerSubmitOptions,
+  type MessageComposerProps,
 } from "@/components/composer"
-import { OverlayComposerShell } from "@/components/composer/overlay-composer-shell"
-import { useComposePaneLinks } from "@/components/composer/compose-pane"
-import { PaneHeader } from "@/components/panes"
-import { SidePanel, SidePanelContent } from "@/components/ui/side-panel"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { createComposePanelId, usePanel, usePreferences, useRevealReady } from "@/contexts"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InlinePicker } from "@/components/ui/inline-picker"
+import { SelectContent, SelectItem } from "@/components/ui/select"
+import { usePanel, usePreferences } from "@/contexts"
 import {
+  useComposerHeightPublish,
   useDecryptedDraftPreviews,
   useDraftComposer,
+  useDraftScratchpads,
+  useIsMobile,
   useScheduleMessage,
   useStashComposer,
   useStashedDraftOrigins,
-  useStreamName,
   useStreamOrDraft,
 } from "@/hooks"
 import {
@@ -33,15 +33,14 @@ import {
 import { useConnectionState } from "@/components/layout/connection-status"
 import { referenceAudienceTargetFor, useReferenceAudience } from "@/hooks/use-reference-audience"
 import { useSharePrivacyConfirm } from "@/hooks/use-share-privacy-confirm"
+import { relocateLoadedDraft } from "@/hooks/use-draft-message"
 import { isPrivacyConfirmationError } from "@/lib/share-privacy-toast"
 import { GUEST_DM_CLOSED_REASON, isGuestDmPolicyError } from "@/lib/guest-dm-policy"
 import { useMentionStreamContext } from "@/hooks/use-mentionables"
-import { useCreateBoardPost, type BoardPostTarget } from "@/hooks/use-conversations"
-import { useBoardDraftsReady, useScopeDraftPreview } from "@/hooks/use-scope-draft-preview"
 import { useWorkspaceStreams, type CachedStream } from "@/stores/workspace-store"
 import { EMPTY_DOC } from "@/lib/prosemirror-utils"
 import { extractUploadedAttachments, materializePendingAttachmentReferences } from "@/components/timeline/message-input"
-import { isNewStreamTarget, isPostableStream, targetForValue } from "@/lib/board-post-target"
+import { isPostableStream, newScratchpadModeOf } from "@/lib/board-post-target"
 import {
   readTargetMru,
   pushTargetMru,
@@ -53,111 +52,10 @@ import {
   type NewMessageType,
 } from "@/lib/board-target-store"
 import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
-import { notifyComposePosted, openCompose } from "@/stores/compose-overlay-store"
+import { notifyComposePosted } from "@/stores/board-flash-store"
 import { useStableCallback } from "@/hooks/use-stable-callback"
-import { streamOfPane } from "@/components/layout/sidebar/stream-pick"
-import { panelIdsOf } from "@/lib/panel-tabs"
-import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
-
-export interface NewMessageOpenOptions {
-  target?: string
-  type?: NewMessageType
-  focus?: boolean
-}
-
-interface NewMessageOverlayProps {
-  workspaceId: string
-  open: boolean
-  focusRequest?: number
-  onOpenChange: (open: boolean) => void
-  onPosted?: (conversationId?: string) => void
-}
-
-export function NewMessageOverlay({
-  workspaceId,
-  open,
-  focusRequest = 0,
-  onOpenChange,
-  onPosted,
-}: NewMessageOverlayProps) {
-  const draft = useNewMessageDraft(workspaceId, open)
-
-  return (
-    <OverlayComposerShell
-      open={open}
-      onOpenChange={onOpenChange}
-      title="New message"
-      header={<NewMessageHeaderControls workspaceId={workspaceId} draft={draft} />}
-    >
-      <NewMessageBody
-        workspaceId={workspaceId}
-        draft={draft}
-        focusRequest={focusRequest}
-        onClose={() => onOpenChange(false)}
-        onPosted={onPosted}
-      />
-    </OverlayComposerShell>
-  )
-}
-
-export function NewMessagePanel({ workspaceId, className }: { workspaceId: string; className?: string }) {
-  const { closeTab } = usePanel()
-  const draft = useNewMessageDraft(workspaceId, true)
-  useRevealReady(true)
-  const posted = useRef<{ conversationId?: string } | null>(null)
-  useEffect(
-    () => () => {
-      if (posted.current) notifyComposePosted(posted.current.conversationId)
-    },
-    []
-  )
-
-  return (
-    <SidePanel className={className} data-editor-zone="panel">
-      <PaneHeader
-        workspaceId={workspaceId}
-        name="New message"
-        title={<span className="truncate font-medium">New message</span>}
-      >
-        <NewMessageHeaderControls workspaceId={workspaceId} draft={draft} />
-      </PaneHeader>
-      <SidePanelContent className="flex flex-col">
-        <NewMessageBody
-          workspaceId={workspaceId}
-          draft={draft}
-          onClose={() => closeTab(createComposePanelId(NEW_MESSAGE_DRAFT_KEY))}
-          onPosted={(conversationId) => {
-            posted.current = { conversationId }
-          }}
-        />
-      </SidePanelContent>
-    </SidePanel>
-  )
-}
-
-export function useNewMessage(workspaceId: string): {
-  href: string | undefined
-  prefill: (options?: NewMessageOpenOptions) => void
-  open: (options?: NewMessageOpenOptions) => void
-} {
-  const { expandHref } = useComposePaneLinks(NEW_MESSAGE_DRAFT_KEY, !useIsMobileOrCoarse())
-  const navigate = useNavigate()
-  const draftsReady = useBoardDraftsReady(workspaceId)
-  const hasDraft = useScopeDraftPreview(workspaceId, NEW_MESSAGE_DRAFT_KEY) !== null
-  const draftIsKnownEmpty = draftsReady && !hasDraft
-
-  const prefill = useStableCallback((options?: NewMessageOpenOptions) => {
-    if (!draftIsKnownEmpty) return
-    if (options?.target !== undefined) writeDraftTarget(workspaceId, options.target)
-    if (options?.type !== undefined) writeDraftType(workspaceId, options.type)
-  })
-  const open = useStableCallback((options?: NewMessageOpenOptions) => {
-    prefill(options)
-    if (expandHref) navigate(expandHref)
-    else openCompose({ focusEditor: options?.focus })
-  })
-  return { href: expandHref, prefill, open }
-}
+import { useOptionalSyncEngine } from "@/sync/sync-engine"
+import { cn } from "@/lib/utils"
 
 interface NewMessageDraft {
   targetValue: string
@@ -168,9 +66,9 @@ interface NewMessageDraft {
   selectedStream: CachedStream | undefined
 }
 
-function useNewMessageDraft(workspaceId: string, open: boolean): NewMessageDraft {
+function useNewMessageDraft(workspaceId: string): NewMessageDraft {
   const streams = useWorkspaceStreams(workspaceId)
-  const recents = useMemo(() => readTargetMru(workspaceId), [workspaceId, open])
+  const recents = useMemo(() => readTargetMru(workspaceId), [workspaceId])
 
   const targetValue = useSyncExternalStore(subscribeDraftSettings, () => readDraftTarget(workspaceId))
   const type = useSyncExternalStore(subscribeDraftSettings, () => readDraftType(workspaceId))
@@ -178,94 +76,94 @@ function useNewMessageDraft(workspaceId: string, open: boolean): NewMessageDraft
   const changeTarget = useCallback((value: string) => writeDraftTarget(workspaceId, value), [workspaceId])
   const changeType = useCallback((next: NewMessageType) => writeDraftType(workspaceId, next), [workspaceId])
 
-  const postableStreams = useMemo(() => streams.filter(isPostableStream), [streams])
+  const selectedStream = useMemo<CachedStream | undefined>(
+    () => streams.find((s) => s.id === targetValue && isPostableStream(s)),
+    [streams, targetValue]
+  )
 
   useEffect(() => {
-    if (!targetValue || isNewStreamTarget(targetValue)) return
-    if (streams.length > 0 && !postableStreams.some((s) => s.id === targetValue)) changeTarget("")
-  }, [targetValue, postableStreams, streams.length, changeTarget])
-
-  const selectedStream = useMemo<CachedStream | undefined>(
-    () => postableStreams.find((s) => s.id === targetValue),
-    [postableStreams, targetValue]
-  )
+    if (targetValue && streams.length > 0 && !selectedStream) changeTarget("")
+  }, [targetValue, selectedStream, streams.length, changeTarget])
 
   return { targetValue, changeTarget, type, changeType, recents, selectedStream }
 }
 
-function NewMessageHeaderControls({ workspaceId, draft }: { workspaceId: string; draft: NewMessageDraft }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <StreamTargetPicker
-        workspaceId={workspaceId}
-        value={draft.targetValue}
-        onChange={draft.changeTarget}
-        includeNewOptions
-        recents={draft.recents}
-      />
-      {!isNewStreamTarget(draft.targetValue) && <NewMessageTypeSwitch value={draft.type} onChange={draft.changeType} />}
-    </div>
-  )
+interface SentSnapshot {
+  content: JSONContent
+  attachmentIds: string[]
 }
 
-const TYPE_ITEM_CLASS = "h-7 [@media(pointer:coarse)]:h-9"
-
-function NewMessageTypeSwitch({
-  value,
-  onChange,
-}: {
-  value: NewMessageType
-  onChange: (type: NewMessageType) => void
-}) {
-  return (
-    <ToggleGroup
-      type="single"
-      variant="segmented"
-      size="sm"
-      role="radiogroup"
-      value={value}
-      onValueChange={(next) => {
-        if (next === "message" || next === "topic") onChange(next)
-      }}
-      aria-label="Message type"
-    >
-      <ToggleGroupItem value="message" title="Send into the stream" className={TYPE_ITEM_CLASS}>
-        <MessageSquare aria-hidden="true" />
-        <span>Message</span>
-      </ToggleGroupItem>
-      <ToggleGroupItem value="topic" title="Start a new conversation" className={TYPE_ITEM_CLASS}>
-        <LayoutGrid aria-hidden="true" />
-        <span>New topic</span>
-      </ToggleGroupItem>
-    </ToggleGroup>
-  )
+function clearDraftSettings(workspaceId: string): void {
+  writeDraftTarget(workspaceId, "")
+  writeDraftType(workspaceId, null)
 }
 
-function NewMessageBody({
+const TYPE_LABELS: Record<NewMessageType, string> = { message: "a message", topic: "a new topic" }
+
+function NewMessageEmptyState({
   workspaceId,
   draft,
-  focusRequest = 0,
-  onClose,
-  onPosted,
+  onPickTarget,
+  pickDisabled,
 }: {
   workspaceId: string
   draft: NewMessageDraft
-  focusRequest?: number
-  onClose: () => void
-  onPosted?: (conversationId?: string) => void
+  onPickTarget: (value: string) => void
+  pickDisabled: boolean
 }) {
+  return (
+    <Empty className="h-full border-0">
+      <EmptyHeader className="gap-3">
+        <EmptyMedia variant="icon">
+          <PenSquare />
+        </EmptyMedia>
+        <EmptyTitle>
+          Write to{" "}
+          <StreamTargetPicker
+            workspaceId={workspaceId}
+            value={draft.targetValue}
+            onChange={onPickTarget}
+            disabled={pickDisabled}
+            includeNewOptions
+            recents={draft.recents}
+            placeholder="pick a stream"
+          />
+        </EmptyTitle>
+        <EmptyDescription>
+          as{" "}
+          <InlinePicker
+            label="Message type"
+            value={draft.type}
+            shown={TYPE_LABELS[draft.type]}
+            onPick={(next) => {
+              if (next === "message" || next === "topic") draft.changeType(next)
+            }}
+          >
+            <SelectContent>
+              <SelectItem value="message">Message</SelectItem>
+              <SelectItem value="topic">New topic</SelectItem>
+            </SelectContent>
+          </InlinePicker>
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
+  const draft = useNewMessageDraft(workspaceId)
   const { targetValue, selectedStream } = draft
   const navigate = useNavigate()
-  const { layout } = usePanel()
-  const mainStreamId = useMatch("/w/:workspaceId/s/:streamId")?.params.streamId
+  const { inFirstColumn } = usePanel()
+  const isMobile = useIsMobile()
   const { preferences } = usePreferences()
   const isOffline = useConnectionState() === "offline"
-  const createPost = useCreateBoardPost(workspaceId)
+  const { createScratchpad, deleteScratchpad } = useDraftScratchpads(workspaceId)
+  const syncEngine = useOptionalSyncEngine()
   const scheduleMessage = useScheduleMessage(workspaceId)
   const streamId = selectedStream?.id ?? ""
   const { sendMessage } = useStreamOrDraft(workspaceId, streamId, !!selectedStream)
   const { planSend, dispatchCommand } = useComposerCommandSend(workspaceId, selectedStream?.id)
-  const streamName = useStreamName(workspaceId, streamId)
   const streamContext = useMentionStreamContext(workspaceId, selectedStream)
   const composer = useDraftComposer({
     workspaceId,
@@ -286,10 +184,9 @@ function NewMessageBody({
   const stashPreviews = useDecryptedDraftPreviews(workspaceId, stashPreviewInputs)
   const stashOrigins = useStashedDraftOrigins(workspaceId, stash.originByDraftId)
 
-  const composerRef = useRef<ComposerControlHandle | null>(null)
-  useEffect(() => {
-    if (focusRequest) composerRef.current?.focus()
-  }, [focusRequest])
+  const [expandRequested, setExpandRequested] = useState(false)
+  const expanded = expandRequested && !isMobile
+  const composerHeightRef = useComposerHeightPublish({ active: !expanded })
 
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -303,45 +200,77 @@ function NewMessageBody({
     onConfirm: () => void handleSubmit(undefined, { confirmedPrivacyWarning: true }),
   })
 
-  const sendsMessage = draft.type === "message" && !isNewStreamTarget(targetValue)
-  const canPost = composer.canSend && (sendsMessage ? !!selectedStream : !!targetValue && !createPost.isPending)
+  const sendsMessage = draft.type === "message"
+  const canPost = composer.canSend && !!selectedStream
 
-  const settleAndClose = async (target: BoardPostTarget, draftStuck: string): Promise<boolean> => {
-    composer.setContent(EMPTY_DOC)
-    try {
-      await composer.resolveDraft()
-    } catch {
-      setError(draftStuck)
-      return false
+  const mountedRef = useRef(false)
+  const postedTopicRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (postedTopicRef.current) notifyComposePosted()
     }
-    composer.clearAttachments()
-    writeDraftTarget(workspaceId, "")
-    writeDraftType(workspaceId, null)
-    if (target.type === "stream") pushTargetMru(workspaceId, targetValue)
-    onClose()
-    return true
+  }, [])
+
+  const landIn = (landingStreamId: string) => {
+    if (mountedRef.current) navigate(`/w/${workspaceId}/s/${landingStreamId}`, { replace: true })
   }
 
-  const confirmOutsideView = (label: string, sentTo: string, queued = false) => {
-    if (sentTo === mainStreamId || panelIdsOf(layout).some((id) => streamOfPane(id) === sentTo)) return
-    const name = streamName ?? "stream"
-    const action = { label: "Open", onClick: () => navigate(`/w/${workspaceId}/s/${sentTo}`) }
-    if (queued) toast.info(`Queued for ${name}`, { action })
-    // INV-63-allow: the composer closed and no visible pane shows that stream, so nothing else shows the send.
-    else toast.success(`${label} ${name}`, { action })
+  const settleAndLand = async (sentTo: string, sent: SentSnapshot, draftStuck: string) => {
+    composer.setContent(EMPTY_DOC)
+    try {
+      await composer.resolveDraft(sent)
+    } catch {
+      setError(draftStuck)
+      return
+    }
+    composer.clearAttachments()
+    if (readDraftTarget(workspaceId) === sentTo) clearDraftSettings(workspaceId)
+    pushTargetMru(workspaceId, sentTo)
+    landIn(sentTo)
+  }
+
+  const startScratchpad = useStableCallback(async (companionMode: CompanionMode) => {
+    setError(null)
+    composer.setIsSending(true)
+    try {
+      await composer.flushDraft()
+      const draftId = await createScratchpad(companionMode)
+      try {
+        await relocateLoadedDraft(workspaceId, NEW_MESSAGE_DRAFT_KEY, draftStreamScope(draftId))
+      } catch (err) {
+        await deleteScratchpad(draftId)
+        throw err
+      }
+      syncEngine?.kickOperationQueue()
+      clearDraftSettings(workspaceId)
+      landIn(draftId)
+    } catch (err) {
+      console.error("Failed to move the New message draft into a new scratchpad", err)
+      setError("Couldn't start the scratchpad. Please try again.")
+    } finally {
+      composer.setIsSending(false)
+    }
+  })
+
+  const composerBusy = composer.isUploading || composer.isSending
+
+  const pickTarget = (value: string) => {
+    const companionMode = newScratchpadModeOf(value)
+    if (!companionMode) draft.changeTarget(value)
+    else if (!composerBusy) void startScratchpad(companionMode)
   }
 
   const handleSubmit = useStableCallback(async (editorContent?: JSONContent, options?: ComposerSubmitOptions) => {
-    const target = targetForValue(targetValue)
-    if (!target || !composer.canSend) return
-    if (sendsMessage && !selectedStream) return
+    if (!selectedStream || !composer.canSend) return
     clearPrivacyBlock()
 
     const pendingAttachments = composer.getPendingAttachmentsSnapshot()
     const liveContent = editorContent ?? composer.content
     const normalizedContent = materializePendingAttachmentReferences(liveContent, pendingAttachments)
 
-    const sendPlan = selectedStream ? planSend(normalizedContent) : null
+    const sendPlan = planSend(normalizedContent)
     if (sendPlan?.kind === "empty-enqueue") {
       setError(EMPTY_ENQUEUE_ERROR)
       return
@@ -366,35 +295,35 @@ function NewMessageBody({
 
     composer.setIsSending(true)
     try {
-      let postedConversationId: string | undefined
       try {
         if (command) await dispatchCommand(command, null)
-        else if (sendsMessage) await sendMessage({ ...payload, ...(enqueuePlan && { enqueue: true as const }) })
-        else postedConversationId = await createPost.mutateAsync({ target, ...payload })
+        else
+          await sendMessage({
+            ...payload,
+            ...(enqueuePlan && { enqueue: true as const }),
+            ...(!sendsMessage && { conversation: { intent: "new" as const } }),
+          })
       } catch (err) {
         if (command) setError("Failed to queue command. Please try again.")
         else if (isPrivacyConfirmationError(err)) blockOnPrivacy(liveContent)
         else if (isGuestDmPolicyError(err)) setError(GUEST_DM_CLOSED_REASON)
         else if (sendsMessage) setError("Couldn't send the message. Please try again.")
-        else setError("Couldn't post to the board. Please try again.")
+        else setError("Couldn't post the topic. Please try again.")
         return
       }
 
       const draftStuck = command
         ? "Command queued, but the draft could not be updated."
         : "Message sent, but the draft could not be updated."
-      if (!(await settleAndClose(target, draftStuck))) return
-      const landsOutOfView = command ? !command.clientActionId : sendsMessage
-      if (landsOutOfView) confirmOutsideView("Sent to", streamId, isOffline)
-      else if (!command) onPosted?.(postedConversationId)
+      if (!command && !sendsMessage) postedTopicRef.current = true
+      await settleAndLand(selectedStream.id, { content: liveContent, attachmentIds }, draftStuck)
     } finally {
       composer.setIsSending(false)
     }
   })
 
   const handleSchedule = useStableCallback(async (when: Date, options?: ComposerSubmitOptions) => {
-    const target = targetForValue(targetValue)
-    if (!target || !selectedStream || !composer.canSend) return
+    if (!selectedStream || !composer.canSend) return
     const plan = planSend(composer.content)
     if (plan && plan.kind !== "command") {
       setError(SCHEDULED_ENQUEUE_ERROR)
@@ -421,9 +350,11 @@ function NewMessageBody({
         setError(err instanceof Error ? err.message : "Could not schedule message")
         return
       }
-      if (await settleAndClose(target, "Message scheduled, but the draft could not be updated.")) {
-        confirmOutsideView("Scheduled for", selectedStream.id)
-      }
+      await settleAndLand(
+        selectedStream.id,
+        { content: composer.content, attachmentIds },
+        "Message scheduled, but the draft could not be updated."
+      )
     } finally {
       composer.setIsSending(false)
     }
@@ -439,62 +370,85 @@ function NewMessageBody({
       } as const)
     : null
 
-  const placeholder =
-    isOffline && sendsMessage ? "Type a message (sent when back online)" : placeholderFor(targetValue, sendsMessage)
+  const placeholder = isOffline ? "Type a message (sent when back online)" : placeholderFor(targetValue, sendsMessage)
+
+  const composerProps = {
+    content: composer.content,
+    jumboEmojiPreview: true,
+    sendWarning,
+    audienceByStreamId,
+    awaitSendWarning,
+    onContentChange: composer.handleContentChange,
+    pendingAttachments: composer.pendingAttachments,
+    onRemoveAttachment: composer.handleRemoveAttachment,
+    onCancelAttachmentUpload: composer.handleCancelAttachmentUpload,
+    contextRefs: composer.contextRefs,
+    workspaceId,
+    streamId: selectedStream?.id,
+    commandStreamId: selectedStream?.id ?? null,
+    fileInputRef: composer.fileInputRef,
+    onFileSelect: composer.handleFileSelect,
+    onFileUpload: composer.uploadFile,
+    imageCount: composer.imageCount,
+    onSubmit: handleSubmit,
+    canSubmit: canPost,
+    isSubmitting: composer.isSending,
+    hasFailed: composer.hasFailed,
+    placeholder,
+    messageSendMode: preferences?.messageSendMode ?? "enter",
+    scopeId: NEW_MESSAGE_DRAFT_KEY,
+    streamContext,
+    onStashDraft: stash.handleStashDraft,
+    stashedDrafts: {
+      workspaceId,
+      drafts: stash.drafts,
+      previewById: stashPreviews,
+      originById: stashOrigins,
+      canStashCurrent: composer.canSend,
+      onStashCurrent: stash.handleStashDraft,
+      onRestore: stash.handleRestoreStashed,
+      onDelete: stash.handleDeleteStashed,
+      onOpenChange: stash.setPileOpen,
+      controlsDisabled: composer.isSending,
+    },
+    scheduledMessagesTrigger: scheduleProps ? <ScheduledMessagesPicker {...scheduleProps} /> : undefined,
+    scheduledMessagesTriggerFab: scheduleProps ? <ScheduledMessagesPicker {...scheduleProps} size="fab" /> : undefined,
+  } satisfies Partial<MessageComposerProps>
 
   return (
-    <>
-      <div className="min-h-0 flex-1">
-        <MessageComposer
-          composerRef={composerRef}
-          expanded
-          onCollapse={onClose}
-          content={composer.content}
-          jumboEmojiPreview
-          sendWarning={sendWarning}
-          audienceByStreamId={audienceByStreamId}
-          awaitSendWarning={awaitSendWarning}
-          onContentChange={composer.handleContentChange}
-          pendingAttachments={composer.pendingAttachments}
-          onRemoveAttachment={composer.handleRemoveAttachment}
-          onCancelAttachmentUpload={composer.handleCancelAttachmentUpload}
-          contextRefs={composer.contextRefs}
+    <div
+      className="relative isolate min-h-0 flex-1 overflow-hidden"
+      data-editor-zone={inFirstColumn ? "main" : "panel"}
+    >
+      {expanded && (
+        <div className="absolute inset-0 z-30 flex flex-col bg-background">
+          <div className="min-h-0 flex-1">
+            <MessageComposer {...composerProps} expanded autoFocus onCollapse={() => setExpandRequested(false)} />
+          </div>
+          {error && <p className="shrink-0 px-4 pb-3 text-sm text-destructive">{error}</p>}
+        </div>
+      )}
+      <div
+        className={cn(
+          "h-full [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain",
+          expanded && "hidden"
+        )}
+        style={{ paddingBottom: "var(--composer-height, 0px)" }}
+      >
+        <NewMessageEmptyState
           workspaceId={workspaceId}
-          streamId={selectedStream?.id}
-          commandStreamId={selectedStream?.id ?? null}
-          fileInputRef={composer.fileInputRef}
-          onFileSelect={composer.handleFileSelect}
-          onFileUpload={composer.uploadFile}
-          imageCount={composer.imageCount}
-          onSubmit={handleSubmit}
-          canSubmit={canPost}
-          isSubmitting={composer.isSending}
-          hasFailed={composer.hasFailed}
-          placeholder={placeholder}
-          messageSendMode={preferences?.messageSendMode ?? "enter"}
-          scopeId={NEW_MESSAGE_DRAFT_KEY}
-          streamContext={streamContext}
-          onStashDraft={stash.handleStashDraft}
-          stashedDrafts={{
-            workspaceId,
-            drafts: stash.drafts,
-            previewById: stashPreviews,
-            originById: stashOrigins,
-            canStashCurrent: composer.canSend,
-            onStashCurrent: stash.handleStashDraft,
-            onRestore: stash.handleRestoreStashed,
-            onDelete: stash.handleDeleteStashed,
-            onOpenChange: stash.setPileOpen,
-            controlsDisabled: composer.isSending,
-          }}
-          scheduledMessagesTrigger={scheduleProps ? <ScheduledMessagesPicker {...scheduleProps} /> : undefined}
-          scheduledMessagesTriggerFab={
-            scheduleProps ? <ScheduledMessagesPicker {...scheduleProps} size="fab" /> : undefined
-          }
+          draft={draft}
+          onPickTarget={pickTarget}
+          pickDisabled={composerBusy}
         />
       </div>
-      {error && <p className="shrink-0 px-4 pb-3 text-sm text-destructive">{error}</p>}
-    </>
+      <FloatingComposerShell ref={composerHeightRef} hidden={expanded}>
+        {!expanded && (
+          <MessageComposer {...composerProps} autoFocus={!isMobile} onExpandClick={() => setExpandRequested(true)} />
+        )}
+        {!expanded && error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+      </FloatingComposerShell>
+    </div>
   )
 }
 

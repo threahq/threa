@@ -15,6 +15,7 @@ export const PAGE_PANES = {
   "/files": "Files",
   "/docs": "Docs",
   "/agenda": "Agent agenda",
+  "/new": "New message",
 } as const
 
 export type PagePanePattern = keyof typeof PAGE_PANES

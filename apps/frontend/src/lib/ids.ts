@@ -1,9 +1,5 @@
 import { ulid } from "ulid"
 
-export function generateConversationId(): string {
-  return `conv_${ulid()}`
-}
-
 export function asideDraftId(): string {
   return `draft_${ulid()}`
 }

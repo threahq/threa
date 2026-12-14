@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { PaneFocusContext, PaneHeader, PanelTabTitle, useProvideComposeSlot } from "@/components/panes"
 import { createComposePanelId, createConversationPanelId, usePanel, useRevealReady } from "@/contexts"
-import { parseBoardDraftKey } from "@/lib/board/draft-keys"
+import { NEW_MESSAGE_DRAFT_KEY, parseBoardDraftKey } from "@/lib/board/draft-keys"
+import { NEW_MESSAGE_PANE } from "@/components/composer/use-new-message"
 import { panelIdsOf } from "@/lib/panel-tabs"
 import { cn } from "@/lib/utils"
 
@@ -16,6 +17,9 @@ interface ComposePanelProps {
 }
 
 function draftHome(draftKey: string): { title: string; label: string; panelId: string } {
+  if (draftKey === NEW_MESSAGE_DRAFT_KEY) {
+    return { title: "This draft's New message isn't open", label: "Open New message", panelId: NEW_MESSAGE_PANE }
+  }
   const board = parseBoardDraftKey(draftKey)
   if (board?.kind === "reply") {
     return {

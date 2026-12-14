@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { ChevronsUpDown, PenSquare, StickyNote } from "lucide-react"
+import { PenSquare, StickyNote } from "lucide-react"
 import { StreamTypes, type StreamType } from "@threahq/types"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
-import { Button } from "@/components/ui/button"
+import { INLINE_TRIGGER } from "@/components/ui/inline-picker"
 import { StreamSortToggle } from "./stream-sort-toggle"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useStreamPickerGroups } from "@/hooks/use-stream-picker-groups"
@@ -18,7 +18,6 @@ import {
 } from "@/stores/workspace-store"
 import { resolveStreamName, streamLabel, STREAM_ICONS } from "@/lib/streams"
 import { isPostableStream, NEW_SCRATCHPAD, NEW_QUICK_NOTE } from "@/lib/board-post-target"
-import { cn } from "@/lib/utils"
 
 interface NewOption {
   value: string
@@ -47,7 +46,7 @@ export interface StreamTargetPickerProps {
   filter?: (stream: CachedStream) => boolean
   recents?: string[]
   disabled?: boolean
-  className?: string
+  placeholder: string
 }
 
 export function StreamTargetPicker({
@@ -58,7 +57,7 @@ export function StreamTargetPicker({
   filter = isPostableStream,
   recents,
   disabled = false,
-  className,
+  placeholder,
 }: StreamTargetPickerProps) {
   const isTouch = useInputMode() === "touch"
   const [open, setOpen] = useState(false)
@@ -69,20 +68,8 @@ export function StreamTargetPicker({
 
   const selectedLabel = useMemo(() => {
     if (!value) return null
-    const newOpt = NEW_OPTIONS.find((o) => o.value === value)
-    if (newOpt) return newOpt.label
     return resolveStreamName(value, { streams, users, dmPeers }, "generic") ?? "Untitled stream"
   }, [value, streams, users, dmPeers])
-
-  const selectedIcon = useMemo(() => {
-    if (!value) return null
-    const newOpt = NEW_OPTIONS.find((o) => o.value === value)
-    if (newOpt) return newOpt.icon
-    const stream = streams.find((s) => s.id === value)
-    if (!stream) return null
-    const Icon = STREAM_ICONS[stream.type]
-    return <Icon className="h-4 w-4" />
-  }, [value, streams])
 
   const handleSelect = (next: string) => {
     onChange(next)
@@ -90,22 +77,16 @@ export function StreamTargetPicker({
   }
 
   const trigger = (
-    <Button
+    <button
       type="button"
-      variant="ghost"
       role="combobox"
+      aria-label="Destination"
       aria-expanded={open}
       disabled={disabled}
-      className={cn(
-        "h-8 gap-1.5 rounded-full border bg-background px-3 text-sm font-medium",
-        !value && "text-muted-foreground",
-        className
-      )}
+      className={INLINE_TRIGGER}
     >
-      {selectedIcon}
-      <span className="max-w-[40vw] truncate sm:max-w-[220px]">{selectedLabel ?? "Post to…"}</span>
-      <ChevronsUpDown className={cn("h-3.5 w-3.5 shrink-0 opacity-50 transition-transform", open && "opacity-80")} />
-    </Button>
+      {selectedLabel ?? placeholder}
+    </button>
   )
 
   const list = (

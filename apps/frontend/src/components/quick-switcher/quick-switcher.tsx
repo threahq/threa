@@ -72,7 +72,7 @@ import { clamp } from "@/lib/math-utils"
 import { closePanelTab, followCurrentPanel, panelIdsOf } from "@/lib/panel-tabs"
 import { landFocus } from "@/components/layout/pane-shortcuts"
 import { isStandaloneApp } from "@/lib/device"
-import { useNewMessage } from "@/components/composer/new-message-composer"
+import { useNewMessage } from "@/components/composer/use-new-message"
 
 export type QuickSwitcherMode = "stream" | "command"
 
@@ -511,7 +511,7 @@ function QuickSwitcherBody({
   const { openSearch } = useSearchPanel()
   const handleOpenSearch = useCallback(() => openSearch(), [openSearch])
 
-  const { open: openNewMessage } = useNewMessage(workspaceId)
+  const { openHere: openNewMessage } = useNewMessage(workspaceId)
 
   const commandContext: CommandContext = useMemo(
     () => ({

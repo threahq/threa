@@ -1,12 +1,12 @@
 import type { ReactElement, ReactNode } from "react"
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { toast } from "sonner"
 import { accountStorageKey } from "@/lib/account-storage"
 import { render, renderHook, screen, userEvent, waitFor, spyOnExport, act } from "@/test"
-import { ShareErrorCodes, StreamTypes } from "@threahq/types"
+import { draftStreamScope, ShareErrorCodes, StreamTypes } from "@threahq/types"
 import { ApiError } from "@/api/client"
-// eslint-disable-next-line no-restricted-imports -- the pile test resets the real draft tables it reads
+// eslint-disable-next-line no-restricted-imports -- the real-data-layer tests reset and read the draft tables directly
 import { db } from "@/db"
 import * as composerModule from "@/components/composer"
 import * as commandSendModule from "@/components/composer/use-composer-command-send"
@@ -24,11 +24,11 @@ import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 import * as composePaneModule from "@/components/composer/compose-pane"
 import * as hooksModule from "@/hooks"
 import * as mentionablesModule from "@/hooks/use-mentionables"
-import * as conversationsModule from "@/hooks/use-conversations"
 import * as scopeDraftPreviewModule from "@/hooks/use-scope-draft-preview"
 import * as pointerModule from "@/hooks/use-pointer"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as inputModeModule from "@/hooks/use-input-mode"
+import * as postedStoreModule from "@/stores/board-flash-store"
 import { createMockStream } from "@/test/fixtures"
 import {
   readTargetMru,
@@ -37,12 +37,12 @@ import {
   writeDraftTarget,
   writeDraftType,
 } from "@/lib/board-target-store"
-import { NEW_SCRATCHPAD } from "@/lib/board-post-target"
-import { closeCompose, useComposeOverlay } from "@/stores/compose-overlay-store"
-import { NewMessageOverlay, useNewMessage } from "./new-message-composer"
+import { NewMessageComposer } from "./new-message-composer"
+import { useNewMessage } from "./use-new-message"
 import type { MessageComposerProps } from "@/components/composer"
 
 const WS = "workspace_1"
+const PAGE = `/w/${WS}/new`
 const EMPTY_DOC = { type: "doc", content: [] }
 const channel = createMockStream({
   id: "stream_c1",
@@ -50,9 +50,10 @@ const channel = createMockStream({
   displayName: "General",
   slug: "general",
 })
+const CHANNEL_PAGE = `/w/${WS}/s/${channel.id}`
 
 const EditorStub = (props: MessageComposerProps) => (
-  <div>
+  <div data-testid={props.expanded ? "expanded-editor" : "docked-editor"}>
     <span data-testid="placeholder">{props.placeholder}</span>
     <button type="button" data-testid="stub-send" disabled={!props.canSubmit} onClick={() => props.onSubmit()}>
       send
@@ -84,40 +85,72 @@ function draftComposerStub() {
   }
 }
 
-let mutateAsync: ReturnType<typeof vi.fn>
 let sendMessage: ReturnType<typeof vi.fn>
 let scheduleMutateAsync: ReturnType<typeof vi.fn>
 let planSend: ReturnType<typeof vi.fn>
 let dispatchCommand: ReturnType<typeof vi.fn>
+let createScratchpad: ReturnType<typeof vi.fn>
 let commandStreamIds: Array<string | undefined>
 let composer: ReturnType<typeof draftComposerStub>
 let composerProps: ReturnType<typeof vi.fn>
 
 const lastComposerProps = () => composerProps.mock.calls.at(-1)![0] as MessageComposerProps
 
-let paneIds: string[]
+function LocationProbe() {
+  const location = useLocation()
+  return (
+    <span data-testid="location" data-navigation={useNavigationType()}>
+      {location.pathname}
+      {location.search}
+    </span>
+  )
+}
 
-function renderOverlay(props: Partial<Parameters<typeof NewMessageOverlay>[0]> = {}, route = "/") {
+function LeaveButton() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(`/w/${WS}/drafts`)}>
+      leave
+    </button>
+  )
+}
+
+function renderPage() {
   return render(
-    <MemoryRouter initialEntries={[route]}>
-      <NewMessageOverlay workspaceId={WS} open onOpenChange={vi.fn()} {...props} />
+    <MemoryRouter initialEntries={[PAGE]}>
+      <Routes>
+        <Route path="/w/:workspaceId/new" element={<NewMessageComposer workspaceId={WS} />} />
+        <Route path="*" element={null} />
+      </Routes>
+      <LocationProbe />
+      <LeaveButton />
     </MemoryRouter>
   )
 }
 
+async function expectLandedIn(path: string) {
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(path))
+  expect(screen.getByTestId("location")).toHaveAttribute("data-navigation", "REPLACE")
+}
+
+function expectStillOnPage() {
+  expect(screen.getByTestId("location")).toHaveTextContent(PAGE)
+}
+
 beforeEach(() => {
   localStorage.clear()
-  closeCompose()
   Element.prototype.scrollIntoView ??= () => {}
   composerProps = vi.fn(EditorStub)
   spyOnExport(composerModule, "MessageComposer").mockReturnValue(composerProps as never)
   composer = draftComposerStub()
   spyOnExport(hooksModule, "useDraftComposer").mockReturnValue((() => composer) as never)
+  spyOnExport(hooksModule, "useComposerHeightPublish").mockReturnValue((() => () => {}) as never)
+  spyOnExport(hooksModule, "useIsMobile").mockReturnValue((() => false) as never)
+  createScratchpad = vi.fn().mockResolvedValue("draft_new")
+  spyOnExport(hooksModule, "useDraftScratchpads").mockReturnValue((() => ({ createScratchpad })) as never)
   sendMessage = vi.fn().mockResolvedValue({})
   spyOnExport(hooksModule, "useStreamOrDraft").mockReturnValue((() => ({ sendMessage })) as never)
   vi.spyOn(mentionablesModule, "useMentionStreamContext").mockReturnValue(undefined as never)
-  mutateAsync = vi.fn().mockResolvedValue("conv_1")
-  vi.spyOn(conversationsModule, "useCreateBoardPost").mockReturnValue({ mutateAsync, isPending: false } as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([channel] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUsers").mockReturnValue([] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceDmPeers").mockReturnValue([] as never)
@@ -126,10 +159,7 @@ beforeEach(() => {
   vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("mouse")
   vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)
   vi.spyOn(connectionStatusModule, "useConnectionState").mockReturnValue("connected")
-  paneIds = []
-  vi.spyOn(contextsModule, "usePanel").mockImplementation(
-    () => ({ layout: { columns: [[{ ids: paneIds, active: paneIds[0] ?? "" }]] }, closeTab: vi.fn() }) as never
-  )
+  vi.spyOn(contextsModule, "usePanel").mockReturnValue({ inFirstColumn: true } as never)
   vi.spyOn(referenceAudienceModule, "useReferenceAudience").mockReturnValue({
     sendWarning: null,
     audienceByStreamId: new Map(),
@@ -161,161 +191,157 @@ beforeEach(() => {
   spyOnExport(hooksModule, "useStashedDraftOrigins").mockReturnValue((() => new Map()) as never)
 })
 
-describe("NewMessageOverlay — New topic", () => {
-  it("posts to the picked target as a new topic, then promotes it into the MRU and clears the draft settings + closes", async () => {
+describe("NewMessageComposer — page layout", () => {
+  it("reads as Write to <stream> as <type>, with the composer docked and collapsed", () => {
     writeDraftTarget(WS, channel.id)
-    writeDraftType(WS, "topic")
-    const onOpenChange = vi.fn()
-    const onPosted = vi.fn()
+    writeDraftType(WS, "message")
+    renderPage()
 
-    renderOverlay({ onOpenChange, onPosted })
-
-    expect(screen.getByRole("combobox")).toHaveTextContent("general")
-    expect(screen.getByTestId("placeholder")).toHaveTextContent("Write a post…")
-
-    await userEvent.click(screen.getByTestId("stub-send"))
-
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({ target: { type: "stream", streamId: channel.id } })
-      )
-    )
-    expect(sendMessage).not.toHaveBeenCalled()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(onPosted).toHaveBeenCalledWith("conv_1")
-    expect(readTargetMru(WS)).toEqual([channel.id])
-    expect(readDraftTarget(WS)).toBe("")
+    expect({
+      target: screen.getByRole("combobox", { name: "Destination" }).textContent,
+      type: screen.getByRole("combobox", { name: "Message type" }).textContent,
+      docked: !!screen.queryByTestId("docked-editor"),
+      expanded: !!screen.queryByTestId("expanded-editor"),
+    }).toEqual({ target: "#general", type: "a message", docked: true, expanded: false })
   })
 
-  it("scopes the command palette to the picked stream, and to no stream for a new-stream target", () => {
-    writeDraftTarget(WS, channel.id)
-    const { unmount } = renderOverlay()
-    expect({ commandStreamId: lastComposerProps().commandStreamId, streamId: lastComposerProps().streamId }).toEqual({
-      commandStreamId: channel.id,
-      streamId: channel.id,
-    })
-    unmount()
-
-    writeDraftTarget(WS, NEW_SCRATCHPAD)
-    renderOverlay()
-    expect(lastComposerProps().commandStreamId).toBeNull()
+  it("asks for a stream when none is picked yet, even with recent targets", () => {
+    localStorage.setItem(accountStorageKey(`board:post-target-mru:${WS}`)!, JSON.stringify([channel.id]))
+    renderPage()
+    expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent("pick a stream")
+    expect(screen.getByTestId("stub-send")).toBeDisabled()
   })
 
   it("seeds from a persisted in-progress draft target and treats a draft saved before the type existed as a topic", () => {
     localStorage.setItem(accountStorageKey(`board:new-post:target:${WS}`)!, channel.id)
-    renderOverlay()
-    expect(screen.getByRole("combobox")).toHaveTextContent("general")
-    expect(screen.getByRole("radio", { name: "New topic" })).toHaveAttribute("aria-checked", "true")
+    renderPage()
+    expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent("#general")
+    expect(screen.getByRole("combobox", { name: "Message type" })).toHaveTextContent("a new topic")
   })
 
-  it("does not re-seed the target from the MRU on reopen — a fresh message always starts unpicked", async () => {
-    const { rerender } = renderOverlay({ open: false })
-    localStorage.setItem(accountStorageKey(`board:post-target-mru:${WS}`)!, JSON.stringify([channel.id]))
-    rerender(
-      <MemoryRouter>
-        <NewMessageOverlay workspaceId={WS} open onOpenChange={vi.fn()} />
-      </MemoryRouter>
-    )
-    expect(await screen.findByTestId("stub-send")).toBeDisabled()
-    expect(screen.getByRole("combobox")).not.toHaveTextContent("general")
+  it("switches the type from the inline select and persists it with the draft", async () => {
+    writeDraftTarget(WS, channel.id)
+    renderPage()
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Message type" }))
+    await userEvent.click(await screen.findByRole("option", { name: "Message" }))
+
+    expect(readDraftType(WS)).toBe("message")
+    expect(screen.getByRole("combobox", { name: "Message type" })).toHaveTextContent("a message")
+  })
+
+  it("expands the editor in place and collapses back to the docked composer", () => {
+    renderPage()
+    act(() => lastComposerProps().onExpandClick!())
+    expect(screen.queryByTestId("docked-editor")).toBeNull()
+    act(() => lastComposerProps().onCollapse!())
+    expect(screen.getByTestId("docked-editor")).toBeInTheDocument()
+  })
+
+  it("scopes the command palette to the picked stream, and to no stream without one", () => {
+    const { unmount } = renderPage()
+    expect(lastComposerProps().commandStreamId).toBeNull()
+    unmount()
+
+    writeDraftTarget(WS, channel.id)
+    renderPage()
+    expect({ commandStreamId: lastComposerProps().commandStreamId, streamId: lastComposerProps().streamId }).toEqual({
+      commandStreamId: channel.id,
+      streamId: channel.id,
+    })
   })
 })
 
-describe("NewMessageOverlay — Message", () => {
-  it("sends through the stream's own send owner with no conversation directive and confirms with an Open toast", async () => {
+describe("NewMessageComposer — New topic", () => {
+  it("posts a new topic, clears the draft settings, lands in the stream, then reveals it on the board", async () => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "topic")
+    const posted = vi.spyOn(postedStoreModule, "notifyComposePosted")
+    renderPage()
+    expect(screen.getByTestId("placeholder")).toHaveTextContent("Write a post…")
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await expectLandedIn(CHANNEL_PAGE)
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ conversation: { intent: "new" } }))
+    expect(posted).toHaveBeenCalledWith()
+    expect(readTargetMru(WS)).toEqual([channel.id])
+    expect(readDraftTarget(WS)).toBe("")
+  })
+})
+
+describe("NewMessageComposer — leaving mid-send", () => {
+  it.each([
+    { type: "message" as const, pending: () => sendMessage },
+    { type: "topic" as const, pending: () => sendMessage },
+  ])("clears the sent $type's draft but leaves the user where they went", async (c) => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, c.type)
+    let finishSend!: (value: unknown) => void
+    c.pending().mockReturnValueOnce(new Promise((resolve) => (finishSend = resolve)))
+    const posted = vi.spyOn(postedStoreModule, "notifyComposePosted").mockClear()
+    renderPage()
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+    await userEvent.click(screen.getByRole("button", { name: "leave" }))
+    await act(async () => finishSend("conv_1"))
+
+    await waitFor(() => expect(composer.resolveDraft).toHaveBeenCalled())
+    expect(screen.getByTestId("location")).toHaveTextContent(`/w/${WS}/drafts`)
+    expect(readDraftTarget(WS)).toBe("")
+    expect(posted).not.toHaveBeenCalled()
+  })
+})
+
+describe("NewMessageComposer — Message", () => {
+  it("sends through the stream's own send owner with no conversation directive and lands there without a toast", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "message")
-    const success = vi.spyOn(toast, "success").mockReturnValue("t" as never)
-    const onOpenChange = vi.fn()
-    const onPosted = vi.fn()
-
-    renderOverlay({ onOpenChange, onPosted })
+    const success = vi.spyOn(toast, "success")
+    renderPage()
     expect(screen.getByTestId("placeholder")).toHaveTextContent("Write a message…")
 
     await userEvent.click(screen.getByTestId("stub-send"))
 
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
+    await expectLandedIn(CHANNEL_PAGE)
     const input = sendMessage.mock.calls[0]![0] as Record<string, unknown>
     expect(input).toMatchObject({ contentJson: EMPTY_DOC })
     expect("conversation" in input).toBe(false)
-    expect(mutateAsync).not.toHaveBeenCalled()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(onPosted).not.toHaveBeenCalled()
-    expect(success).toHaveBeenCalledWith(
-      "Sent to #general",
-      expect.objectContaining({ action: expect.objectContaining({ label: "Open" }) })
-    )
+    expect(success).not.toHaveBeenCalled()
     expect(readDraftTarget(WS)).toBe("")
   })
 
-  it.each([
-    { where: "the main route", route: `/w/${WS}/s/${channel.id}`, panes: [] },
-    { where: "an open pane", route: "/", panes: [channel.id] },
-  ])("stays quiet when the target stream is already in view in $where", async (c) => {
-    writeDraftTarget(WS, channel.id)
-    writeDraftType(WS, "message")
-    paneIds = c.panes
-    const success = vi
-      .spyOn(toast, "success")
-      .mockClear()
-      .mockReturnValue("t" as never)
-    const info = vi
-      .spyOn(toast, "info")
-      .mockClear()
-      .mockReturnValue("t" as never)
-
-    renderOverlay({}, c.route)
-    await userEvent.click(screen.getByTestId("stub-send"))
-
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(composer.clearAttachments).toHaveBeenCalled())
-    expect(success).not.toHaveBeenCalled()
-    expect(info).not.toHaveBeenCalled()
-  })
-
-  it("says the message is queued, not sent, while offline", async () => {
+  it("lands in the stream after queueing the message while offline", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "message")
     vi.spyOn(connectionStatusModule, "useConnectionState").mockReturnValue("offline")
-    const success = vi
-      .spyOn(toast, "success")
-      .mockClear()
-      .mockReturnValue("t" as never)
-    const info = vi
-      .spyOn(toast, "info")
-      .mockClear()
-      .mockReturnValue("t" as never)
+    const info = vi.spyOn(toast, "info")
+    renderPage()
+    expect(screen.getByTestId("placeholder")).toHaveTextContent("Type a message (sent when back online)")
 
-    renderOverlay()
     await userEvent.click(screen.getByTestId("stub-send"))
 
-    await waitFor(() =>
-      expect(info).toHaveBeenCalledWith(
-        "Queued for #general",
-        expect.objectContaining({ action: expect.objectContaining({ label: "Open" }) })
-      )
-    )
-    expect(success).not.toHaveBeenCalled()
+    await expectLandedIn(CHANNEL_PAGE)
+    expect(info).not.toHaveBeenCalled()
   })
 
-  it("keeps the content and the draft settings and shows the failure inline when the send fails", async () => {
+  it("keeps the content, the draft settings and the page, and shows the failure inline when the send fails", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "message")
     sendMessage.mockRejectedValueOnce(new Error("offline"))
-    const onOpenChange = vi.fn()
+    renderPage()
 
-    renderOverlay({ onOpenChange })
     await userEvent.click(screen.getByTestId("stub-send"))
 
     expect(await screen.findByText("Couldn't send the message. Please try again.")).toBeInTheDocument()
     expect(composer.setContent).not.toHaveBeenCalled()
-    expect(onOpenChange).not.toHaveBeenCalled()
+    expectStillOnPage()
     expect(readDraftTarget(WS)).toBe(channel.id)
     expect(readDraftType(WS)).toBe("message")
   })
 })
 
-describe("NewMessageOverlay — stream composer parity", () => {
+describe("NewMessageComposer — stream composer parity", () => {
   type ScheduleTrigger = ReactElement<{ onSchedule: (when: Date) => Promise<void> }>
   const when = new Date("2030-01-02T10:00:00.000Z")
 
@@ -323,23 +349,18 @@ describe("NewMessageOverlay — stream composer parity", () => {
     vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
       preferences: { messageSendMode: "cmdEnter" },
     } as never)
-    renderOverlay()
+    renderPage()
     expect(lastComposerProps().messageSendMode).toBe("cmdEnter")
   })
 
-  it("offers scheduling only when an existing stream is the target", () => {
-    const { unmount } = renderOverlay()
-    expect(lastComposerProps().scheduledMessagesTrigger).toBeUndefined()
-    unmount()
-
-    writeDraftTarget(WS, NEW_SCRATCHPAD)
-    const scratchpad = renderOverlay()
+  it("offers scheduling only once a stream is the target", () => {
+    const { unmount } = renderPage()
     expect(lastComposerProps().scheduledMessagesTrigger).toBeUndefined()
     expect(lastComposerProps().scheduledMessagesTriggerFab).toBeUndefined()
-    scratchpad.unmount()
+    unmount()
 
     writeDraftTarget(WS, channel.id)
-    renderOverlay()
+    renderPage()
     expect(lastComposerProps().scheduledMessagesTrigger).toBeDefined()
     expect(lastComposerProps().scheduledMessagesTriggerFab).toBeDefined()
   })
@@ -347,12 +368,10 @@ describe("NewMessageOverlay — stream composer parity", () => {
   it.each([
     { type: "message" as const, conversation: undefined },
     { type: "topic" as const, conversation: { intent: "new" } },
-  ])("schedules a $type into the stream with conversation $conversation, then resets and closes", async (c) => {
+  ])("schedules a $type into the stream with conversation $conversation, then lands there", async (c) => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, c.type)
-    vi.spyOn(toast, "success").mockReturnValue("t" as never)
-    const onOpenChange = vi.fn()
-    renderOverlay({ onOpenChange })
+    renderPage()
 
     await act(() => (lastComposerProps().scheduledMessagesTrigger as ScheduleTrigger).props.onSchedule(when))
 
@@ -360,65 +379,50 @@ describe("NewMessageOverlay — stream composer parity", () => {
       expect.objectContaining({ streamId: channel.id, scheduledFor: when.toISOString(), conversation: c.conversation })
     )
     expect(sendMessage).not.toHaveBeenCalled()
-    expect(mutateAsync).not.toHaveBeenCalled()
     expect(composer.resolveDraft).toHaveBeenCalled()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    await expectLandedIn(CHANNEL_PAGE)
     expect(readDraftTarget(WS)).toBe("")
   })
 
-  it("dispatches a slash command against the selected stream instead of sending, then closes", async () => {
+  it("dispatches a slash command against the selected stream instead of sending, then lands there", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "topic")
     const plan = { kind: "command", commandName: "remind", clientActionId: null, commandMarkdown: "/remind" }
     planSend.mockReturnValue(plan)
-    const onOpenChange = vi.fn()
-    renderOverlay({ onOpenChange })
+    renderPage()
 
     await userEvent.click(screen.getByTestId("stub-send"))
 
     await waitFor(() => expect(dispatchCommand).toHaveBeenCalledWith(plan, null))
     expect(commandStreamIds).toContain(channel.id)
     expect(sendMessage).not.toHaveBeenCalled()
-    expect(mutateAsync).not.toHaveBeenCalled()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
-
-  it("does not plan commands for a new-stream target", async () => {
-    writeDraftTarget(WS, NEW_SCRATCHPAD)
-    renderOverlay()
-
-    await userEvent.click(screen.getByTestId("stub-send"))
-
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
-    expect(planSend).not.toHaveBeenCalled()
-    expect(commandStreamIds.at(-1)).toBeUndefined()
+    await expectLandedIn(CHANNEL_PAGE)
   })
 
   it("holds a send that needs privacy confirmation, then resends it confirmed", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "topic")
-    mutateAsync.mockRejectedValueOnce(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm"))
+    sendMessage.mockRejectedValueOnce(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm"))
     const warning = vi.spyOn(toast, "warning").mockReturnValue("t" as never)
-    const onOpenChange = vi.fn()
-    renderOverlay({ onOpenChange })
+    renderPage()
 
     await userEvent.click(screen.getByTestId("stub-send"))
 
     await waitFor(() => expect(warning).toHaveBeenCalled())
-    expect(onOpenChange).not.toHaveBeenCalled()
+    expectStillOnPage()
     expect(composer.setContent).not.toHaveBeenCalled()
     const options = warning.mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } }
 
     act(() => options.action.onClick())
 
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2))
-    expect(mutateAsync.mock.calls[1]![0]).toMatchObject({ confirmedPrivacyWarning: true })
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
+    expect(sendMessage.mock.calls[1]![0]).toMatchObject({ confirmedPrivacyWarning: true })
+    await expectLandedIn(CHANNEL_PAGE)
   })
 })
 
-describe("NewMessageOverlay — saved drafts pile (real data layer)", () => {
-  const BODY = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "stash me" }] }] }
+describe("NewMessageComposer — real data layer", () => {
+  const BODY = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "carry me" }] }] }
 
   beforeEach(async () => {
     resetDraftStoreCache()
@@ -435,7 +439,7 @@ describe("NewMessageOverlay — saved drafts pile (real data layer)", () => {
   it("stashes the draft into its pile, clearing the editor, and restores it back", async () => {
     const stashed = await upsertLoadedDraft(WS, NEW_MESSAGE_DRAFT_KEY, { contentJson: BODY, attachments: [] })
     await seedDraftCacheFromIdb(WS)
-    renderOverlay()
+    renderPage()
     await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
 
     await act(async () => {
@@ -452,121 +456,79 @@ describe("NewMessageOverlay — saved drafts pile (real data layer)", () => {
     await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
     expect(lastComposerProps().stashedDrafts!.drafts).toEqual([])
   })
-})
 
-describe("NewMessageOverlay — type switch", () => {
-  it("switches type by keyboard and persists it with the draft", async () => {
-    writeDraftTarget(WS, channel.id)
-    renderOverlay()
+  it.each([
+    { option: "New scratchpad", companionMode: "on" },
+    { option: "New quick note", companionMode: "off" },
+  ])("turns into a $option draft page carrying the typed text", async (c) => {
+    const typed = await upsertLoadedDraft(WS, NEW_MESSAGE_DRAFT_KEY, { contentJson: BODY, attachments: [] })
+    await seedDraftCacheFromIdb(WS)
+    writeDraftType(WS, "message")
+    renderPage()
+    await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
 
-    expect(screen.getByRole("radiogroup", { name: "Message type" })).toBeInTheDocument()
-    screen.getByRole("radio", { name: "New topic" }).focus()
-    await userEvent.keyboard("{ArrowLeft}{Enter}")
+    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
+    await userEvent.click(await screen.findByText(c.option))
 
-    expect(screen.getByRole("radio", { name: "Message" })).toHaveAttribute("aria-checked", "true")
-    expect(readDraftType(WS)).toBe("message")
+    await expectLandedIn(`/w/${WS}/s/draft_new`)
+    expect(createScratchpad).toHaveBeenCalledWith(c.companionMode)
+    expect({
+      scope: (await db.drafts.get(typed.id))?.scope,
+      loaded: (await db.composerLoaded.get([WS, draftStreamScope("draft_new")]))?.draftId,
+      leftBehind: await db.composerLoaded.get([WS, NEW_MESSAGE_DRAFT_KEY]),
+    }).toEqual({ scope: draftStreamScope("draft_new"), loaded: typed.id, leftBehind: undefined })
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(readDraftType(WS)).toBe("topic")
+    expect(localStorage.getItem(accountStorageKey(`board:new-post:type:${WS}`)!)).toBeNull()
   })
 
-  it("is hidden for New scratchpad / New quick note targets, which always start a new stream", async () => {
-    writeDraftTarget(WS, NEW_SCRATCHPAD)
-    writeDraftType(WS, "message")
-    renderOverlay()
+  it("carries text still waiting on the draft save into the new scratchpad", async () => {
+    await seedDraftCacheFromIdb(WS)
+    renderPage()
+    act(() => lastComposerProps().onContentChange!(BODY))
 
-    expect(screen.queryByRole("radiogroup", { name: "Message type" })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByTestId("stub-send"))
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({ target: { type: "newScratchpad", companionMode: "on" } })
-      )
-    )
-    expect(sendMessage).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
+    await userEvent.click(await screen.findByText("New scratchpad"))
+
+    await expectLandedIn(`/w/${WS}/s/draft_new`)
+    const loaded = await db.composerLoaded.get([WS, draftStreamScope("draft_new")])
+    expect((await db.drafts.get(loaded!.draftId!))?.contentJson).toEqual(BODY)
   })
 })
 
 describe("useNewMessage", () => {
-  function LocationProbe() {
-    return <span data-testid="location">{useLocation().search}</span>
-  }
-
-  function setup({ hasDraft, expandHref }: { hasDraft: boolean; expandHref?: string }) {
+  function setup({ hasDraft, sideHref }: { hasDraft: boolean; sideHref?: string }) {
     vi.spyOn(scopeDraftPreviewModule, "useBoardDraftsReady").mockReturnValue(true)
     vi.spyOn(scopeDraftPreviewModule, "useScopeDraftPreview").mockReturnValue(
       hasDraft ? ({ draftId: "d1", preview: "hi", attachmentCount: 0, isCheckedOut: true } as never) : null
     )
-    vi.spyOn(pointerModule, "useIsMobileOrCoarse").mockReturnValue(!expandHref)
-    vi.spyOn(composePaneModule, "useComposePaneLinks").mockReturnValue({ expandHref, sideHref: expandHref })
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <MemoryRouter>
-        {children}
-        <LocationProbe />
-      </MemoryRouter>
-    )
-    return renderHook(() => ({ newMessage: useNewMessage(WS), overlay: useComposeOverlay() }), { wrapper })
+    vi.spyOn(pointerModule, "useIsMobileOrCoarse").mockReturnValue(!sideHref)
+    vi.spyOn(composePaneModule, "usePaneLinks").mockReturnValue({ expandHref: sideHref, sideHref })
+    vi.spyOn(contextsModule, "usePanel").mockReturnValue({ layout: { columns: [] }, setCurrentPane: vi.fn() } as never)
+    vi.spyOn(contextsModule, "useCurrentPane").mockReturnValue(null)
+    vi.spyOn(contextsModule, "usePaneFocusLanding").mockReturnValue({ current: 0 })
+    const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>
+    return renderHook(() => useNewMessage(WS), { wrapper })
   }
 
-  it("seeds target and type into an empty draft, then opens the sheet", () => {
+  it("seeds target and type into an empty draft", () => {
     const { result } = setup({ hasDraft: false })
-    act(() => result.current.newMessage.open({ target: channel.id, type: "message" }))
-    expect(readDraftTarget(WS)).toBe(channel.id)
-    expect(readDraftType(WS)).toBe("message")
-    expect(result.current.overlay.open).toBe(true)
+    act(() => result.current.prefill({ target: channel.id, type: "message" }))
+    expect([readDraftTarget(WS), readDraftType(WS)]).toEqual([channel.id, "message"])
   })
 
   it("keeps a non-empty draft's own target and type", () => {
     writeDraftTarget(WS, "stream_other")
     writeDraftType(WS, "message")
     const { result } = setup({ hasDraft: true })
-    act(() => result.current.newMessage.open({ target: channel.id, type: "topic" }))
-    expect(readDraftTarget(WS)).toBe("stream_other")
-    expect(readDraftType(WS)).toBe("message")
-    expect(result.current.overlay.open).toBe(true)
+    act(() => result.current.prefill({ target: channel.id, type: "topic" }))
+    expect([readDraftTarget(WS), readDraftType(WS)]).toEqual(["stream_other", "message"])
   })
 
-  it("writes the options before navigating to the focused pane", () => {
-    const { result } = setup({ hasDraft: false, expandHref: "/?panel=compose" })
-    act(() => result.current.newMessage.open({ type: "message" }))
-    expect(readDraftType(WS)).toBe("message")
-    expect(result.current.overlay.open).toBe(false)
-    expect(screen.getByTestId("location")).toHaveTextContent("?panel=compose")
-  })
-
-  it("asks the sheet to focus its editor only when opened with focus, and again on each focus open", () => {
-    const { result } = setup({ hasDraft: false })
-    act(() => result.current.newMessage.open({ type: "message" }))
-    const tapped = result.current.overlay.focusRequest
-    act(() => result.current.newMessage.open({ focus: true }))
-    const first = result.current.overlay.focusRequest
-    act(() => result.current.newMessage.open({ focus: true }))
-    expect({ tapped, firstIsSet: first > 0, refocused: result.current.overlay.focusRequest !== first }).toEqual({
-      tapped: 0,
-      firstIsSet: true,
-      refocused: true,
-    })
-  })
-})
-
-describe("NewMessageOverlay — focus request", () => {
-  function renderWithFocusSpy(focusRequest: number) {
-    const focus = vi.fn()
-    composerProps.mockImplementation((props: MessageComposerProps) => {
-      if (props.composerRef) props.composerRef.current = { focus } as never
-      return EditorStub(props)
-    })
-    const view = renderOverlay({ focusRequest })
-    return { focus, view }
-  }
-
-  it("leaves the editor unfocused on a plain open", () => {
-    expect(renderWithFocusSpy(0).focus).not.toHaveBeenCalled()
-  })
-
-  it("focuses the editor for each new focus request", () => {
-    const { focus, view } = renderWithFocusSpy(1)
-    view.rerender(
-      <MemoryRouter>
-        <NewMessageOverlay workspaceId={WS} open focusRequest={2} onOpenChange={vi.fn()} />
-      </MemoryRouter>
+  it("links to the page as a side pane on a fine pointer, and to the page itself otherwise", () => {
+    expect(setup({ hasDraft: false, sideHref: "/w/ws?panel=page:new" }).result.current.href).toBe(
+      "/w/ws?panel=page:new"
     )
-    expect(focus).toHaveBeenCalledTimes(2)
+    expect(setup({ hasDraft: false }).result.current.href).toBe(PAGE)
   })
 })

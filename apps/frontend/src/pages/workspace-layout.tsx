@@ -83,7 +83,6 @@ import { useUnreadCounts } from "@/hooks/use-unread-counts"
 import { useOpenAside } from "@/hooks/use-open-aside"
 import { draftsApi, messagesApi, syncApi } from "@/api"
 import { QuickSwitcher, type QuickSwitcherMode } from "@/components/quick-switcher"
-import { ComposeOverlayMount } from "@/components/composer/compose-overlay-mount"
 import { SettingsDialog } from "@/components/settings"
 import { AccountSwitcherDialog, LogoutScopeDialog } from "@/components/account-switcher"
 import { StreamMembersDialog } from "@/components/stream-settings/stream-members-dialog"
@@ -589,7 +588,7 @@ function WorkspaceLayoutContent() {
                                         <AnalyticsConsentGate workspaceId={workspaceId} />
                                         <AnalyticsConsentBanner workspaceId={workspaceId} />
                                         <StreamLinkKeyboardHandler workspaceId={workspaceId} mainStreamId={streamId} />
-                                        <NewMessageKeyboardHandler workspaceId={workspaceId} mainStreamId={streamId} />
+                                        <NewMessageKeyboardHandler workspaceId={workspaceId} />
                                         <RewrapNudgeListener workspaceId={workspaceId} />
                                         <MediaGalleryProvider>
                                           <CodeViewerProvider>
@@ -613,7 +612,6 @@ function WorkspaceLayoutContent() {
                                                       initialMode={switcherMode}
                                                       currentStreamId={streamId}
                                                     />
-                                                    <ComposeOverlayMount workspaceId={workspaceId} />
                                                   </StreamPickProvider>
                                                 </SearchPanelProvider>
                                               </SidebarProvider>

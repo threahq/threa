@@ -19,7 +19,7 @@ import * as contextsModule from "@/contexts"
 import * as queueDraftModule from "@/hooks/use-queue-draft-message"
 import * as boardViewsModule from "@/hooks/use-board-views"
 import * as boardExclusionsStoreModule from "@/stores/board-exclusions-store"
-import { notifyComposePosted } from "@/stores/compose-overlay-store"
+import { notifyComposePosted } from "@/stores/board-flash-store"
 // eslint-disable-next-line no-restricted-imports -- test seeds IDB directly to drive the real rail read path
 import { db } from "@/db"
 import { resetConversationMessageSnapshots, seedConversationMessages } from "@/stores/conversation-messages-store"

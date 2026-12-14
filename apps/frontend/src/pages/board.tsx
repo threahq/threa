@@ -39,12 +39,11 @@ import { SKELETON_DELAY_MS, useCoordinatedPhase } from "@/contexts/coordinated-l
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import { BoardFeedList } from "@/components/board/board-feed-list"
-import { useNewMessage } from "@/components/composer/new-message-composer"
+import { useNewMessage } from "@/components/composer/use-new-message"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
 import { BoardNewPostsPill } from "@/components/board/board-new-posts-pill"
 import { BoardRemovedCard } from "@/components/board/board-removed-card"
-import { registerComposeOnPosted } from "@/stores/compose-overlay-store"
-import { setBoardFlash } from "@/stores/board-flash-store"
+import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-store"
 import { useBoardBackfillPrimed } from "@/stores/conversation-messages-store"
 import { resetBoardUnreadLatches } from "@/stores/board-unread-latch-store"
 import { boardHomeHref } from "@/components/board/board-saved-views"
@@ -725,25 +724,14 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
             </main>
           </div>
         </FloatingComposerAnchorProvider>
-        {newMessage.href ? (
-          <Link
-            to={newMessage.href}
-            onClick={() => newMessage.prefill(NEW_TOPIC_OPEN_OPTIONS)}
-            aria-label="New message"
-            className={NEW_POST_BUTTON_CLASS}
-          >
-            {NEW_POST_BUTTON_CONTENT}
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={() => newMessage.open(NEW_TOPIC_OPEN_OPTIONS)}
-            aria-label="New message"
-            className={NEW_POST_BUTTON_CLASS}
-          >
-            {NEW_POST_BUTTON_CONTENT}
-          </button>
-        )}
+        <Link
+          to={newMessage.href}
+          onClick={() => newMessage.prefill(NEW_TOPIC_OPEN_OPTIONS)}
+          aria-label="New message"
+          className={NEW_POST_BUTTON_CLASS}
+        >
+          {NEW_POST_BUTTON_CONTENT}
+        </Link>
       </div>
     </div>
   )

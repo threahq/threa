@@ -36,6 +36,7 @@ const PAGES: Record<PagePanePattern, PageRoute> = {
   "/files": route(() => import("@/pages/files").then((m) => m.FilesPage)),
   "/docs": route(() => import("@/pages/docs").then((m) => m.DocsPage)),
   "/agenda": route(() => import("@/pages/outcomes").then((m) => m.OutcomesPage)),
+  "/new": route(() => import("@/pages/new-message").then((m) => m.NewMessagePage)),
 }
 
 export function preloadPage(panelId: string) {

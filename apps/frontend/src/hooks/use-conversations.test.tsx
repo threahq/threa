@@ -6,14 +6,11 @@ import type { Socket } from "socket.io-client"
 import { StreamTypes, type ConversationWithStaleness, type StreamConversation } from "@threahq/types"
 import * as contextsModule from "@/contexts"
 import * as syncEngineModule from "@/sync/sync-engine"
-import * as draftScratchpadsModule from "./use-draft-scratchpads"
 import * as queueDraftModule from "./use-queue-draft-message"
 import * as boardStoreModule from "@/stores/board-store"
-import * as workspaceStoreModule from "@/stores/workspace-store"
 import { SocketEventGate } from "@/sync/socket-event-gate"
 import {
   useConversations,
-  useCreateBoardPost,
   useReplyToBoardPost,
   useSettleConversationMessage,
   usePersistStreamConversations,
@@ -317,110 +314,6 @@ describe("useConversations list for the first paint", () => {
       )
     )
     expect(await db.streamConversations.toArray()).toEqual([])
-  })
-})
-
-describe("useCreateBoardPost", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  function mockBoardDeps(createResult: unknown = {}) {
-    const create = vi.fn().mockResolvedValue(createResult)
-    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
-      create,
-    } as unknown as contextsModule.MessageService)
-    const createScratchpad = vi.fn().mockResolvedValue("draft_1")
-    vi.spyOn(draftScratchpadsModule, "useDraftScratchpads").mockReturnValue({
-      createScratchpad,
-    } as unknown as ReturnType<typeof draftScratchpadsModule.useDraftScratchpads>)
-    const queueDraftMessage = vi.fn().mockResolvedValue({ clientId: "temp_scratch" })
-    vi.spyOn(queueDraftModule, "useQueueDraftMessage").mockReturnValue({
-      queueDraftMessage,
-      currentUserId: "user_1",
-    } as unknown as ReturnType<typeof queueDraftModule.useQueueDraftMessage>)
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([])
-    const putOptimistic = vi.spyOn(boardStoreModule, "putOptimisticBoardPost").mockResolvedValue(undefined)
-    return { create, createScratchpad, queueDraftMessage, putOptimistic }
-  }
-
-  it("slots an optimistic card keyed by the conversation id the send returns", async () => {
-    const { putOptimistic } = mockBoardDeps({
-      message: {
-        id: "msg_1",
-        createdAt: "2026-06-22T12:00:00.000Z",
-        contentMarkdown: "hey [@ana](user:usr_ana)",
-      },
-      conversationId: "conv_new",
-    })
-    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
-      { id: STREAM_ID, type: "channel", rootStreamId: null },
-    ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceStreams>)
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useCreateBoardPost(WORKSPACE_ID), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        target: { type: "stream", streamId: STREAM_ID },
-        contentJson: { type: "doc", content: [] },
-      })
-    })
-
-    expect(putOptimistic).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      expect.objectContaining({
-        conversationId: "conv_new",
-        messageId: "msg_1",
-        streamId: STREAM_ID,
-        authorId: "user_1",
-        rootStreamId: STREAM_ID,
-        rootStreamType: "channel",
-        createdAt: "2026-06-22T12:00:00.000Z",
-        contentMarkdown: "hey [@ana](user:usr_ana)",
-      })
-    )
-  })
-
-  it("creates a draft scratchpad, declares a client-minted conversation id, and slots the card at composer-clear", async () => {
-    const { create, createScratchpad, queueDraftMessage, putOptimistic } = mockBoardDeps()
-
-    const { wrapper } = createWrapper()
-    const { result } = renderHook(() => useCreateBoardPost(WORKSPACE_ID), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        target: { type: "newScratchpad", companionMode: "on" },
-        contentJson: { type: "doc", content: [] },
-      })
-    })
-
-    expect(create).not.toHaveBeenCalled()
-    expect(createScratchpad).toHaveBeenCalledWith("on")
-    const directive = queueDraftMessage.mock.calls[0][1].conversation
-    expect(directive.intent).toBe("new")
-    expect(directive.conversationId).toMatch(/^conv_/)
-    expect(queueDraftMessage).toHaveBeenCalledWith(
-      { contentJson: { type: "doc", content: [] }, attachmentIds: undefined },
-      expect.objectContaining({
-        workspaceId: WORKSPACE_ID,
-        streamId: "draft_1",
-        draftId: "draft_1",
-        streamCreation: { type: StreamTypes.SCRATCHPAD, companionMode: "on" },
-      })
-    )
-
-    expect(putOptimistic).toHaveBeenCalledWith(
-      WORKSPACE_ID,
-      expect.objectContaining({
-        conversationId: directive.conversationId,
-        messageId: "temp_scratch",
-        streamId: "draft_1",
-        authorId: "user_1",
-        rootStreamId: "draft_1",
-        rootStreamType: StreamTypes.SCRATCHPAD,
-      })
-    )
   })
 })
 
