@@ -2,15 +2,18 @@ import type { Request, Response } from "express"
 import {
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_ROLE_SLUGS,
+  isApiKeyAdminScope,
+  permissionsForRole,
   rolesGrant,
   type WorkspaceAssignableRole,
   type WorkspacePermissionSlug,
+  type WorkspaceRoleSlug,
 } from "@threahq/types"
 import { validateRequest } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
 import { toWireInvitation, type InvitationService } from "../invitations"
 import type { WorkspaceMemberService } from "../workspace-members"
-import type { ClaimedUser, WorkspaceService } from "../workspaces"
+import type { ClaimedUser } from "../workspaces"
 import {
   changeMemberRoleSchema,
   createInvitationLinkSchema,
@@ -20,32 +23,40 @@ import {
   userIdParamSchema,
 } from "./schemas"
 import { requireActingUser } from "./principal"
-import { markdownLiteral, type ApprovalGate } from "./approval"
+import type { ApprovalGate } from "./approval"
 
 interface Dependencies {
-  workspaceService: Pick<WorkspaceService, "getWorkspaceById">
   invitationService: InvitationService
   workspaceMemberService: WorkspaceMemberService
   approvalGate: ApprovalGate
 }
 
-function describeEmails(emails: string[]): string {
-  const [first, ...rest] = emails.map(markdownLiteral)
-  if (rest.length === 0) return first
-  return `${first} and ${rest.length} ${rest.length === 1 ? "other" : "others"}`
-}
-
-function describeRoleChange(
-  name: string,
+function needsRoleChangeApproval(
   currentPermissions: readonly WorkspacePermissionSlug[],
   role: WorkspaceAssignableRole
-): string | null {
-  if (rolesGrant([role], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
-    return `make ${name} ${role === WORKSPACE_ROLE_SLUGS.OWNER ? "an owner" : "an admin"} of`
-  }
-  if (!currentPermissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) return null
-  const from = currentPermissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_OWNER) ? "owner" : "admin"
-  return `change ${name} from ${from} to ${role} in`
+): boolean {
+  return (
+    rolesGrant([role], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN) ||
+    currentPermissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
+  )
+}
+
+function roleFromPermissions(permissions: readonly WorkspacePermissionSlug[]): WorkspaceRoleSlug {
+  if (permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_OWNER)) return WORKSPACE_ROLE_SLUGS.OWNER
+  if (permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) return WORKSPACE_ROLE_SLUGS.ADMIN
+  if (permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_BROWSE)) return WORKSPACE_ROLE_SLUGS.MEMBER
+  return WORKSPACE_ROLE_SLUGS.GUEST
+}
+
+function gainedAdminScopes(
+  currentPermissions: readonly WorkspacePermissionSlug[],
+  role: WorkspaceAssignableRole
+): WorkspacePermissionSlug[] {
+  return permissionsForRole(role).filter(
+    (scope) =>
+      !currentPermissions.includes(scope) &&
+      (isApiKeyAdminScope(scope) || scope === WORKSPACE_PERMISSION_SCOPES.WORKSPACE_OWNER)
+  )
 }
 
 function parseOptionalExpiry(value: string | null | undefined): Date | null | undefined {
@@ -54,16 +65,10 @@ function parseOptionalExpiry(value: string | null | undefined): Date | null | un
 }
 
 export function createMemberPublicApiHandlers({
-  workspaceService,
   invitationService,
   workspaceMemberService,
   approvalGate,
 }: Dependencies) {
-  async function quotedWorkspaceName(workspaceId: string): Promise<string> {
-    const workspace = await workspaceService.getWorkspaceById(workspaceId)
-    return `"${markdownLiteral(workspace?.name ?? workspaceId)}"`
-  }
-
   async function resolveTarget(req: Request): Promise<ClaimedUser> {
     const { userId } = validateRequest(userIdParamSchema, req.params)
     return workspaceMemberService.resolveTarget(req.workspaceId!, userId)
@@ -80,12 +85,11 @@ export function createMemberPublicApiHandlers({
       const invitedBy = requireActingUser(req, "manage workspace members").id
       const workspaceId = req.workspaceId!
       const consumeApproval = rolesGrant([role], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
-        ? await approvalGate.requireApproval(
-            req,
-            "createInvitations",
-            `invite ${describeEmails(emails)} as ${role} to ${await quotedWorkspaceName(workspaceId)}`,
-            emails.map((email) => `- ${markdownLiteral(email)}`).join("\n")
-          )
+        ? await approvalGate.requireApproval(req, "createInvitations", async () => ({
+            kind: "inviteMembers",
+            emails,
+            role,
+          }))
         : undefined
       const result = await invitationService.sendInvitations({ workspaceId, invitedBy, emails, role }, consumeApproval)
       res.status(201).json({ data: { sent: result.sent.map(toWireInvitation), skipped: result.skipped } })
@@ -142,13 +146,14 @@ export function createMemberPublicApiHandlers({
       const target = await resolveTarget(req)
       const workspaceId = req.workspaceId!
       const current = await workspaceMemberService.currentPermissions(workspaceId, target)
-      const action = describeRoleChange(markdownLiteral(target.name), current, role)
-      const consumeApproval = action
-        ? await approvalGate.requireApproval(
-            req,
-            "changeMemberRole",
-            `${action} ${await quotedWorkspaceName(workspaceId)}`
-          )
+      const consumeApproval = needsRoleChangeApproval(current, role)
+        ? await approvalGate.requireApproval(req, "changeMemberRole", async () => ({
+            kind: "changeMemberRole",
+            member: { userId: target.id, name: target.name },
+            fromRole: roleFromPermissions(current),
+            toRole: role,
+            gainedScopes: gainedAdminScopes(current, role),
+          }))
         : undefined
       await workspaceMemberService.changeRole(
         { workspaceId, actorWorkosUserId: actor.workosUserId, target, roleSlug: role },
@@ -161,11 +166,11 @@ export function createMemberPublicApiHandlers({
       const actor = requireActingUser(req, "manage workspace members")
       const target = await resolveTarget(req)
       const workspaceId = req.workspaceId!
-      const consumeApproval = await approvalGate.requireApproval(
-        req,
-        "removeMember",
-        `remove ${markdownLiteral(target.name)} from ${await quotedWorkspaceName(workspaceId)}`
-      )
+      const consumeApproval = await approvalGate.requireApproval(req, "removeMember", async () => ({
+        kind: "removeMember",
+        member: { userId: target.id, name: target.name },
+        ...(await workspaceMemberService.removalImpact(workspaceId, target)),
+      }))
       await workspaceMemberService.remove(
         { workspaceId, actorWorkosUserId: actor.workosUserId, target },
         consumeApproval

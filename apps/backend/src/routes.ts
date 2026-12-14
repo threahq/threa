@@ -2135,7 +2135,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     calls.closeTracks
   )
 
-  const approvalGate = createApprovalGate({ decisionService })
+  const approvalGate = createApprovalGate({ decisionService, workspaceService })
   const botHandlers = createBotHandlers({
     botApiKeyService,
     avatarService,
@@ -2244,7 +2244,6 @@ export function registerRoutes(app: Express, deps: Dependencies) {
   const userApiKeyPublicApi = createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalGate })
   const manageBot = requireBotManagement()
   const memberPublicApi = createMemberPublicApiHandlers({
-    workspaceService,
     invitationService,
     workspaceMemberService: new WorkspaceMemberService({ pool, controlPlaneClient, streamService }),
     approvalGate,

@@ -69,6 +69,7 @@ describe("workspace integrations: user-bound install state and public API", () =
           pool,
           botChannelService: { isStreamActionableForBot: async () => false },
         }),
+        workspaceService: { getWorkspaceById: (id) => WorkspaceRepository.findById(pool, id) },
       }),
     })
   })

@@ -6,7 +6,7 @@ import type { ClaimedUser } from "../workspaces"
 import { createApiKeySchema, updateApiKeySchema } from "./api-key-schemas"
 import { keyIdParamSchema } from "./schemas"
 import { requireActingUser } from "./principal"
-import { markdownLiteral, type ApprovalGate } from "./approval"
+import type { ApprovalGate } from "./approval"
 import type { ApiVersion } from "./versions"
 import type { OperationId } from "./routes"
 
@@ -35,17 +35,16 @@ function requireKeyOwner(req: Request): ClaimedUser {
 }
 
 export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalGate }: Dependencies) {
-  function approveAdminKey(
-    req: Request,
-    operationId: OperationId,
-    describeAction: (addedAdminScopes: string, quotedKeyName: string) => string
-  ): ApproveAdminKey {
+  function approveAdminKey(req: Request, operationId: OperationId): ApproveAdminKey {
     return (request) =>
-      approvalGate.requireApproval(
-        req,
-        operationId,
-        describeAction(request.addedScopes.join(", "), `"${markdownLiteral(request.name)}"`)
-      )
+      approvalGate.requireApproval(req, operationId, async () => ({
+        kind: "grantKeyAdminScopes",
+        key: { id: request.id, name: request.name },
+        isRequestingKey: request.id !== null && request.id === req.userApiKey?.id,
+        addedScopes: request.addedScopes,
+        keptScopes: request.keptScopes,
+        expiresAt: request.expiresAt?.toISOString() ?? null,
+      }))
   }
 
   return {
@@ -69,11 +68,7 @@ export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalG
           callingKey: req.userApiKey ?? null,
           sessionPermissions: req.sessionPermissions ?? null,
         },
-        approveAdminKey(
-          req,
-          "createUserApiKey",
-          (added, keyName) => `create an API key ${keyName} with admin scopes ${added}`
-        )
+        approveAdminKey(req, "createUserApiKey")
       )
       res.status(201).json({ data: { key: toWireUserApiKey(row), value } })
     },
@@ -92,11 +87,7 @@ export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalG
           callingKey: req.userApiKey ?? null,
           sessionPermissions: req.sessionPermissions ?? null,
         },
-        approveAdminKey(
-          req,
-          "updateUserApiKey",
-          (added, keyName) => `give the API key ${keyName} admin scopes ${added}`
-        )
+        approveAdminKey(req, "updateUserApiKey")
       )
       res.json({ data: toWireUserApiKey(row) })
     },

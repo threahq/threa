@@ -167,7 +167,17 @@ describe("agent approvals for dangerous public API calls", () => {
             { id: "deny", label: "Deny", tone: "destructive" },
             { id: "approve", label: "Approve", tone: "primary" },
           ],
+          allowNote: true,
         }),
+        approval: {
+          requesterKeyName: "laptop",
+          subject: {
+            kind: "disconnectIntegration",
+            provider: "linear",
+            accountName: "Acme",
+            repositories: { names: [], count: 0 },
+          },
+        },
       }),
     ])
 
@@ -348,6 +358,147 @@ describe("agent approvals for dangerous public API calls", () => {
         repositories: { names: ["acme/api", "acme/web", "acme/docs"], count: 4 },
       },
       linear: { provider: "linear", accountName: "Acme", repositories: { names: [], count: 0 } },
+    })
+  })
+
+  async function cardFor(client: TestClient, workspaceId: string, approvalId: string) {
+    const [systemStream] = await listStreams(client, workspaceId, ["system"])
+    const cards = await listEvents(client, workspaceId, systemStream!.id, ["decision:requested"])
+    const payload = cards.find((event) => (event.payload as { decisionId: string }).decisionId === approvalId)
+      ?.payload as { decision: { title: string }; approval: unknown }
+    return { title: payload.decision.title, approval: payload.approval }
+  }
+
+  function keyCall(method: string, path: string, key: string, body?: unknown) {
+    return new TestClient().request<ApprovalRequired>(method, `/api/v1/workspaces/${path}`, body, {
+      Authorization: `Bearer ${key}`,
+    })
+  }
+
+  test("each gated call puts a server-built card on the approval event", async () => {
+    const { client, userId, workspaceId, laptopKey } = await seed()
+    const github = await WorkspaceIntegrationRepository.upsert(pool, {
+      id: workspaceIntegrationId(),
+      workspaceId,
+      provider: WorkspaceIntegrationProviders.GITHUB,
+      status: WorkspaceIntegrationStatuses.ACTIVE,
+      credentials: {},
+      metadata: {
+        organizationName: "acme",
+        repositories: [{ fullName: "acme/api", private: true }],
+      },
+      installedBy: userId,
+      installationId: `gh_card_${seedCount}_${runId}`,
+    })
+    const bot = await createBot(client, workspaceId, {
+      type: "shared",
+      name: "Card bot",
+      slug: `card-bot-${seedCount}-${runId}`,
+    })
+    await createBotKey(client, workspaceId, bot.id, [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ], "deploys")
+    const weekOut = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    const agent = await createUserKey(client, workspaceId, {
+      name: "agent",
+      scopes: [
+        WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN,
+        WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ,
+        WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE,
+      ],
+      expiresAt: weekOut,
+    })
+    const botsKey = await createUserKey(client, workspaceId, {
+      name: "bots",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.BOTS_MANAGE],
+      expiresAt: weekOut,
+    })
+    const createExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    const minted = await keyCall("POST", `${workspaceId}/me/api-keys`, agent.value, {
+      name: "child",
+      scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+      expiresAt: createExpiry,
+    })
+    expect(minted.status).toBe(201)
+    const child = (minted.data as unknown as { data: { key: { id: string } } }).data.key
+
+    const asked = {
+      github: await keyCall("DELETE", `${workspaceId}/integrations/installations/${github.id}`, laptopKey),
+      archive: await keyCall("POST", `${workspaceId}/bots/${bot.id}/archive`, botsKey.value),
+      create: await keyCall("POST", `${workspaceId}/me/api-keys`, agent.value, {
+        name: "ci",
+        scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+        expiresAt: createExpiry,
+      }),
+      rescope: await keyCall("PATCH", `${workspaceId}/me/api-keys/${child.id}`, agent.value, {
+        scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+      }),
+    }
+    const card = async (key: keyof typeof asked) => {
+      expect({ key, status: asked[key].status, code: asked[key].data.code }).toEqual({
+        key,
+        status: 403,
+        code: "APPROVAL_REQUIRED",
+      })
+      return cardFor(client, workspaceId, asked[key].data.details.approvalId)
+    }
+    expect({
+      github: await card("github"),
+      archive: await card("archive"),
+      create: await card("create"),
+      rescope: await card("rescope"),
+    }).toEqual({
+      github: {
+        title: 'Your agent (key "laptop") wants to disconnect the GitHub integration for "acme"',
+        approval: {
+          requesterKeyName: "laptop",
+          subject: {
+            kind: "disconnectIntegration",
+            provider: "github",
+            accountName: "acme",
+            repositories: { names: ["acme/api"], count: 1 },
+          },
+        },
+      },
+      archive: {
+        title: 'Your agent (key "bots") wants to archive the bot "Card bot", revoking its keys and channel access',
+        approval: {
+          requesterKeyName: "bots",
+          subject: {
+            kind: "archiveBot",
+            bot: { id: bot.id, name: "Card bot" },
+            revokedKeys: { names: ["deploys"], count: 1 },
+            channelStreamIds: [],
+            channelCount: 0,
+          },
+        },
+      },
+      create: {
+        title: 'Your agent (key "agent") wants to create an API key "ci" with admin scopes members:write',
+        approval: {
+          requesterKeyName: "agent",
+          subject: {
+            kind: "grantKeyAdminScopes",
+            key: { id: null, name: "ci" },
+            isRequestingKey: false,
+            addedScopes: ["members:write"],
+            keptScopes: ["messages:read"],
+            expiresAt: new Date(createExpiry).toISOString(),
+          },
+        },
+      },
+      rescope: {
+        title: 'Your agent (key "agent") wants to give the API key "child" admin scopes members:write',
+        approval: {
+          requesterKeyName: "agent",
+          subject: {
+            kind: "grantKeyAdminScopes",
+            key: { id: child.id, name: "child" },
+            isRequestingKey: false,
+            addedScopes: ["members:write"],
+            keptScopes: ["messages:read"],
+            expiresAt: new Date(createExpiry).toISOString(),
+          },
+        },
+      },
     })
   })
 

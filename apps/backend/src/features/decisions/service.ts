@@ -14,6 +14,7 @@ import {
   DecisionRequestStatuses,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   StreamTypes,
+  type AgentApprovalCard,
   type AgentApprovalStatus,
   type AuthorType,
   type DecisionOption,
@@ -38,7 +39,7 @@ const AGENT_APPROVAL_TOKEN_BYTES = 32
 export interface RequestAgentApprovalParams extends AgentApprovalBinding {
   userId: string
   title: string
-  bodyMarkdown: string | null
+  approval: AgentApprovalCard
 }
 
 export interface AgentApprovalView {
@@ -201,12 +202,13 @@ export class DecisionService {
   private async appendRequestedEvent(
     client: Querier,
     decision: DecisionRequestRecord,
-    origin: { actorId: string; actorType: AuthorType; triggerMessageId?: string }
+    origin: { actorId: string; actorType: AuthorType; triggerMessageId?: string; approval?: AgentApprovalCard }
   ): Promise<void> {
     const payload: DecisionRequestedEventPayload = {
       decisionId: decision.id,
       decision: serializeDecisionRequest(decision),
       triggerMessageId: origin.triggerMessageId,
+      approval: origin.approval,
     }
     const event = await StreamEventRepository.insert(client, {
       id: eventId(),
@@ -257,14 +259,14 @@ export class DecisionService {
         requesterInvocationId: null,
         requesterUserApiKeyId: params.apiKeyId,
         title: params.title,
-        bodyMarkdown: params.bodyMarkdown,
+        bodyMarkdown: null,
         options: [
           { id: AgentApprovalOptionIds.DENY, label: "Deny", tone: "destructive" },
           { id: AgentApprovalOptionIds.APPROVE, label: "Approve", tone: "primary" },
         ],
         ciphertext: null,
         envelope: null,
-        allowNote: false,
+        allowNote: true,
         externalRef: null,
         expiresAt: new Date(Date.now() + AGENT_APPROVAL_REQUEST_TTL_MS),
       })
@@ -274,7 +276,11 @@ export class DecisionService {
         operationId: params.operationId,
         requestSha256: params.requestSha256,
       })
-      await this.appendRequestedEvent(client, decision, { actorId: AuthorTypes.SYSTEM, actorType: AuthorTypes.SYSTEM })
+      await this.appendRequestedEvent(client, decision, {
+        actorId: AuthorTypes.SYSTEM,
+        actorType: AuthorTypes.SYSTEM,
+        approval: params.approval,
+      })
       return decision
     })
   }
