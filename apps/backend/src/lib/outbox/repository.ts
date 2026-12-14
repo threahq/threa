@@ -630,7 +630,6 @@ export interface InvitationLinkStateOutboxPayload {
 export interface InvitationLinkCreatedOutboxPayload extends WorkspaceScopedPayload, InvitationLinkStateOutboxPayload {
   invitationId: string
   parentInvitationId: string
-  tokenHash: string
   role: WorkspaceInvitableRole
 }
 

@@ -10,7 +10,7 @@ import type { FeatureFlagService } from "../feature-flags"
 import type { PlatformAdminService } from "../platform-admin"
 import type { SidebarConfigService } from "../sidebar-config"
 import type { BoardViewService } from "../board-views"
-import type { InvitationService } from "../invitations"
+import { toWireInvitation, type InvitationService } from "../invitations"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import type { ActivityService } from "../activity"
 import type { OnboardingService } from "../onboarding"
@@ -347,7 +347,7 @@ export function createWorkspaceHandlers({
       const viewerPermissions = [...req.sessionPermissions!]
 
       const invitations = principalHasPermission(req, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE)
-        ? await invitationService.listInvitations(workspaceId)
+        ? (await invitationService.listInvitations(workspaceId)).map(toWireInvitation)
         : undefined
 
       sendBootstrapJson(res, "workspace", startedAt, {

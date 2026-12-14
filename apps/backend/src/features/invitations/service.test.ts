@@ -187,7 +187,7 @@ describe("InvitationService.updateLink", () => {
 
   beforeEach(() => updateLink.mockReset())
 
-  test("should publish the current revision without changing the token", async () => {
+  test("should publish the current revision without the token hash", async () => {
     const updated = { ...root, expiresAt: null, maxUses: null, revision: 2 }
     updateLink.mockResolvedValue(updated)
     const service = new InvitationService({} as never, {} as never)
@@ -200,13 +200,9 @@ describe("InvitationService.updateLink", () => {
     })
 
     expect(result).toEqual(updated)
-    expect(insertOutbox.mock.calls[0]?.[2]).toMatchObject({
-      invitationId: "inv_root",
-      tokenHash: "hash",
-      expiresAt: null,
-      maxUses: null,
-      revision: 2,
-    })
+    const payload = insertOutbox.mock.calls[0]?.[2]
+    expect(payload).toMatchObject({ invitationId: "inv_root", expiresAt: null, maxUses: null, revision: 2 })
+    expect(payload).not.toHaveProperty("tokenHash")
   })
 })
 

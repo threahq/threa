@@ -50,12 +50,14 @@ export class InvitationShadowSyncHandler extends DebouncedOutboxHandler<OutboxEv
         inviterWorkosUserId,
       })
     } else if (isOutboxEventType(event, "invitation:link-created")) {
-      const { invitationId, workspaceId, tokenHash, role } = event.payload
+      const { invitationId, workspaceId, role } = event.payload
       const invitation = await InvitationRepository.findById(this.db, workspaceId, invitationId)
       if (!invitation) {
         logger.warn({ invitationId }, "Link invitation not found for shadow sync, skipping")
         return
       }
+      const { tokenHash } = invitation
+      if (!tokenHash) throw new Error(`Link invitation ${invitationId} has no token hash for shadow sync`)
 
       await this.controlPlaneClient.createInvitationShadow({
         id: invitation.id,
