@@ -62,22 +62,33 @@ export interface DatabasePoolSizes {
   realtimeMax: number
 }
 
+export const SystemScopeRoles = {
+  BYPASS: "threa_system",
+  TABLE_OWNER: "none",
+} as const
+export type SystemScopeRole = (typeof SystemScopeRoles)[keyof typeof SystemScopeRoles]
+
 interface DatabasePoolOptions extends DatabasePoolSizes {
   enforceRls: boolean
   onMissingScope?: WorkspacePoolOptions["onMissingScope"]
+  systemRole?: SystemScopeRole
 }
-
-const DB_ROLES = { workspace: "threa_app", system: "threa_system" }
 
 export function createDatabasePools(
   connectionString: string,
-  { mainMax, listenMax, realtimeMax, enforceRls, onMissingScope }: DatabasePoolOptions
+  {
+    mainMax,
+    listenMax,
+    realtimeMax,
+    enforceRls,
+    onMissingScope,
+    systemRole = SystemScopeRoles.BYPASS,
+  }: DatabasePoolOptions
 ): DatabasePools {
+  const roles = { workspace: "threa_app", system: systemRole }
   const scopedPool = (max: number) =>
     enforceRls
-      ? logPoolErrors(
-          new WorkspacePool({ connectionString, ...DEFAULT_POOL_CONFIG, max }, { roles: DB_ROLES, onMissingScope })
-        )
+      ? logPoolErrors(new WorkspacePool({ connectionString, ...DEFAULT_POOL_CONFIG, max }, { roles, onMissingScope }))
       : createDatabasePool(connectionString, { max })
 
   const main = scopedPool(mainMax)

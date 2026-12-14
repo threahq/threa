@@ -1,17 +1,24 @@
-import { createDatabasePool, logger, runWithShutdownWatchdog } from "@threahq/backend-common"
+import { logger, runWithShutdownWatchdog } from "@threahq/backend-common"
 import { composeMemory } from "./compose"
 import { loadConfig } from "./config"
+import { createMemoryDatabasePools } from "./db/pools"
 import { createAIParts } from "./main-deps"
 
 const SHUTDOWN_TIMEOUT_MS = 15_000
 
 const config = loadConfig(process.env)
-const pool = createDatabasePool(config.databaseUrl)
-const listenPool = createDatabasePool(config.databaseUrl, { max: 2, idleTimeoutMillis: 60000 })
+const pools = createMemoryDatabasePools(config.databaseUrl, {
+  mainMax: 30,
+  enforceRls: config.databaseRls,
+  onMissingScope: config.isProduction
+    ? (err) => logger.error({ err }, "Workspace database connection checked out without a database scope")
+    : undefined,
+})
 const memory = composeMemory({
-  pool,
-  listenPool,
-  ai: await createAIParts(config.ai, pool),
+  pool: pools.main,
+  listenPool: pools.listen,
+  migrationPool: pools.owner,
+  ai: await createAIParts(config.ai, pools.main),
   connect: config.connect,
 })
 
@@ -36,8 +43,7 @@ async function shutdown(code: number) {
           )
         )
         await memory.stop()
-        await listenPool.end()
-        await pool.end()
+        await Promise.all(Object.values(pools).map((pool) => pool.end()))
       } catch (err) {
         logger.error({ err }, "Memory service shutdown failed")
         exitCode = 1

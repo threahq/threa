@@ -56,6 +56,8 @@ function secureUrl(options: { originOnly: boolean }) {
 const envSchema = z
   .object({
     DATABASE_URL: z.string().min(1),
+    DATABASE_RLS: z.enum(["on", "off"]).default("on"),
+    NODE_ENV: z.string().optional(),
     PORT: z.coerce.number().int().positive().default(3030),
     USE_STUB_AI: z.enum(["true", "false"]).default("false"),
     OPENROUTER_API_KEY: z.string().min(1).optional(),
@@ -109,6 +111,8 @@ export interface ConnectConfig {
 
 export interface MemoryServiceConfig {
   databaseUrl: string
+  databaseRls: boolean
+  isProduction: boolean
   port: number
   ai: MemoryAIConfig
   connect: ConnectConfig | null
@@ -123,6 +127,8 @@ export function loadConfig(env: Record<string, string | undefined>): MemoryServi
   const values = parsed.data
   return {
     databaseUrl: values.DATABASE_URL,
+    databaseRls: values.DATABASE_RLS === "on",
+    isProduction: values.NODE_ENV === "production",
     port: values.PORT,
     ai:
       values.USE_STUB_AI === "true"

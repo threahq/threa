@@ -129,7 +129,7 @@ describe("a thread reply's placement beside a writer that locks the reply, then 
     first: (writer: PoolClient) => Promise<unknown>,
     then: (writer: PoolClient) => Promise<unknown>
   ) {
-    const writer = await app.db.pool.connect()
+    const writer = await app.db.superuserPool.connect()
     try {
       await writer.query("BEGIN")
       await writer.query("SET LOCAL deadlock_timeout = '10ms'")

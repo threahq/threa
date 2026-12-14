@@ -1,10 +1,11 @@
-import express, { type Express, type Request } from "express"
+import express, { type Express, type Request, type RequestHandler } from "express"
 import type { Pool } from "pg"
 import {
   createErrorHandler,
   createRateLimit,
   getClientIp,
   HttpError,
+  withSystemScope,
   type AnalyticsReporter,
 } from "@threahq/backend-common"
 import type { KeyService } from "./auth/key-service"
@@ -19,6 +20,8 @@ import { createQueryHandlers } from "./query/handlers"
 import type { MemoQueryService } from "./query/service"
 
 const INGEST_BODY_LIMIT = "5mb"
+
+const systemScope: RequestHandler = (_req, _res, next) => withSystemScope(next)
 const QUERY_RATE_LIMIT_MAX = 30
 
 export function createApp(deps: {
@@ -53,7 +56,7 @@ export function createApp(deps: {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" })
   })
-  app.get("/readyz", async (_req, res) => {
+  app.get("/readyz", systemScope, async (_req, res) => {
     await deps.pool.query("SELECT 1")
     res.json({ status: "ok" })
   })
@@ -65,11 +68,11 @@ export function createApp(deps: {
   app.use(express.json())
 
   app.post("/api/ingest/v1/vouch", connect.vouch)
-  app.post("/api/oauth/device_authorization", oauthLimit, form, connect.authorize)
-  app.post("/api/oauth/token", oauthLimit, form, connect.token)
-  app.get("/connect", pageLimit, connect.page)
-  app.post("/connect", pageLimit, form, connect.confirm)
-  app.get("/connect/finish", pageLimit, connect.finish)
+  app.post("/api/oauth/device_authorization", systemScope, oauthLimit, form, connect.authorize)
+  app.post("/api/oauth/token", systemScope, oauthLimit, form, connect.token)
+  app.get("/connect", systemScope, pageLimit, connect.page)
+  app.post("/connect", systemScope, pageLimit, form, connect.confirm)
+  app.get("/connect/finish", systemScope, pageLimit, connect.finish)
 
   const workspace = express.Router({ mergeParams: true })
   workspace.get("/me", (req, res) => {

@@ -15,6 +15,7 @@ import {
   QueueTiers,
   runMigrations,
   ScheduleManager,
+  withSystemScope,
   TokenPoolRepository,
   type AnalyticsReporter,
   type BackfillChunkJobData,
@@ -49,6 +50,7 @@ import { ChannelService } from "./channels/service"
 import type { ConnectConfig } from "./config"
 import { ConnectService } from "./connect/service"
 import { MEMORY_SERVICE_MIGRATION_DIRS } from "./db/migrations"
+import { assertSystemScopeSeesEveryRow, assertWorkspaceScopeCanQuery } from "./db/pools"
 import { createDrain } from "./drain"
 import { memoryServiceHost } from "./host"
 import { IngestService } from "./ingest/service"
@@ -72,6 +74,7 @@ const PIPELINE_QUEUES = [
 export interface ComposeMemoryDeps {
   pool: Pool
   listenPool: Pool
+  migrationPool: Pool
   ai: MemoryAIParts
   analyticsReporter?: AnalyticsReporter
   connect?: ConnectConfig | null
@@ -81,14 +84,13 @@ export interface ComposeMemoryDeps {
 
 export interface ComposedMemory {
   app: Express
-  keys: KeyService
   start: () => Promise<void>
   stop: () => Promise<void>
   drain: (options?: { timeoutMs?: number }) => Promise<void>
 }
 
 export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
-  const { pool, listenPool, ai } = deps
+  const { pool, listenPool, migrationPool, ai } = deps
   const host = memoryServiceHost
   const analyticsReporter = deps.analyticsReporter ?? new DisabledAnalyticsReporter()
 
@@ -178,7 +180,9 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
   const queueRetentionWorker = new QueueRetentionWorker(pool)
 
   const start = async () => {
-    await runMigrations(pool, MEMORY_SERVICE_MIGRATION_DIRS)
+    await runMigrations(migrationPool, MEMORY_SERVICE_MIGRATION_DIRS)
+    await assertSystemScopeSeesEveryRow(pool)
+    await assertWorkspaceScopeCanQuery(pool)
     registerMemoryBackfills({ embeddingService: ai.embeddingService, streams: host.streams })
     for (const handler of outboxHandlers) {
       await handler.ensureListener()
@@ -205,6 +209,8 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
     await jobQueue.stop()
   }
 
+  const drain = createDrain({ pool, listenerIds, queueNames: PIPELINE_QUEUES, memoService })
+
   return {
     app: createApp({
       pool,
@@ -216,9 +222,8 @@ export function composeMemory(deps: ComposeMemoryDeps): ComposedMemory {
       analyticsReporter,
       queryRateLimitMax: deps.queryRateLimitMax,
     }),
-    keys,
-    start,
-    stop,
-    drain: createDrain({ pool, listenerIds, queueNames: PIPELINE_QUEUES, memoService }),
+    start: () => withSystemScope(start),
+    stop: () => withSystemScope(stop),
+    drain: (options) => withSystemScope(() => drain(options)),
   }
 }

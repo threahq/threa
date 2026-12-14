@@ -526,7 +526,7 @@ describe("a purge beside a channel extraction's write", () => {
       { id: seeded.reply_id, streamId: seeded.thread_id, sequence: 1, ...content(goneReply.markdown) },
     ])
 
-    const extraction = await app.db.pool.connect()
+    const extraction = await app.db.superuserPool.connect()
     const purging = await app.db.pool.connect()
     try {
       await extraction.query("BEGIN")

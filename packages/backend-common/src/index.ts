@@ -38,7 +38,15 @@ export { decodeAndSanitizeRedirectState } from "./auth/redirect"
 export { loginPageQuerySchema, renderLoginPage } from "./auth/stub-login-page"
 export type { WorkosConfig } from "./auth/types"
 
-export { sql, createDatabasePool, createDatabasePools, withTransaction, withClient, warmPool } from "./db/index"
+export {
+  sql,
+  createDatabasePool,
+  createDatabasePools,
+  SystemScopeRoles,
+  withTransaction,
+  withClient,
+  warmPool,
+} from "./db/index"
 export type { Querier, DatabasePools, DatabasePoolSizes, TransactionOptions } from "./db/index"
 export { withWorkspaceScope, withSystemScope, workspaceIdOf } from "./db/db-scope"
 export { MissingDbScopeError } from "./db/workspace-pool"

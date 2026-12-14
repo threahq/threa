@@ -8,6 +8,7 @@ import {
   mintUserCode,
   normalizeUserCode,
   USER_CODE_LENGTH,
+  withSystemScope,
   withTransaction,
 } from "@threahq/backend-common"
 import { UserExternalIdentityRepository } from "@threahq/record"
@@ -127,14 +128,16 @@ export class ConnectService {
     ])
     if (!identity) return this.refuse(input.linkToken)
     const finishNonce = mintSecret()
-    const vouched = await DeviceAuthorizationRepository.vouch(this.pool, {
-      linkTokenHash: hashSecret(input.linkToken),
-      workspaceId: principal.workspaceId,
-      userId: identity.userId,
-      vouchedByKeyId: principal.keyId,
-      finishNonceHash: hashSecret(finishNonce),
-      now: this.now(),
-    })
+    const vouched = await withSystemScope(() =>
+      DeviceAuthorizationRepository.vouch(this.pool, {
+        linkTokenHash: hashSecret(input.linkToken),
+        workspaceId: principal.workspaceId,
+        userId: identity.userId,
+        vouchedByKeyId: principal.keyId,
+        finishNonceHash: hashSecret(finishNonce),
+        now: this.now(),
+      })
+    )
     if (vouched) {
       const finishUrl = new URL("/connect/finish", this.config.publicUrl)
       finishUrl.searchParams.set("nonce", finishNonce)
@@ -147,7 +150,9 @@ export class ConnectService {
   }
 
   private async refuse(linkToken: string): Promise<never> {
-    await DeviceAuthorizationRepository.refuse(this.pool, { linkTokenHash: hashSecret(linkToken), now: this.now() })
+    await withSystemScope(() =>
+      DeviceAuthorizationRepository.refuse(this.pool, { linkTokenHash: hashSecret(linkToken), now: this.now() })
+    )
     throw notEligible()
   }
 
