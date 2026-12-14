@@ -35,6 +35,8 @@ import { EMPTY_DOC } from "@/lib/prosemirror-utils"
 import { unstampedMarkdown } from "@/lib/display-stamps"
 import { useStreamFromStore } from "@/stores/stream-store"
 import { useStableCallback } from "@/hooks/use-stable-callback"
+import { useStagedEdit } from "@/hooks/use-staged-edit"
+import { DiscardEditDialog } from "./discard-edit-dialog"
 
 const MOD_KEY_NAME = navigator.platform?.toLowerCase().includes("mac") ? "Command" : "Control"
 
@@ -64,15 +66,48 @@ export function MessageEditForm({
   const stream = useStreamFromStore(workspaceId, streamId)
   const streamContext = useMentionStreamContext(workspaceId, stream)
   const [isTouch] = useState(useInputMode() === "touch")
-  const [contentJson, setContentJson] = useState<JSONContent>(() =>
-    inAppLinkMarksToNodes(initialContentJson ?? EMPTY_DOC)
-  )
+  const [initialContent] = useState(() => inAppLinkMarksToNodes(initialContentJson ?? EMPTY_DOC))
+  const [initialMarkdown] = useState(() => unstampedMarkdown(initialContent))
+  const stagedEdit = useStagedEdit({
+    workspaceId,
+    editKey: messageId,
+    original: initialContent,
+    sealed: stream ? stream.e2eEnabled === true : true,
+  })
+  const [contentJson, setContentJson] = useState<JSONContent>(stagedEdit.initial)
   const contentRef = useRef(contentJson)
   contentRef.current = contentJson
+  const changeContent = useCallback(
+    (content: JSONContent) => {
+      setContentJson(content)
+      stagedEdit.stage(content)
+    },
+    [stagedEdit]
+  )
+  const [discardAsk, setDiscardAsk] = useState(false)
+  const isUnchanged = () => unstampedMarkdown(contentRef.current) === initialMarkdown
+  const requestCancel = useStableCallback(() => {
+    if (!isUnchanged()) {
+      setDiscardAsk(true)
+      return
+    }
+    stagedEdit.clear()
+    onCancel()
+  })
+  const closeKeepingEdit = useStableCallback(() => {
+    if (isUnchanged()) stagedEdit.clear()
+    onCancel()
+  })
+  const discardEdit = useStableCallback(() => {
+    stagedEdit.clear()
+    onCancel()
+  })
+  const savedEdit = useStableCallback(() => {
+    stagedEdit.clear()
+    onSave()
+  })
   const [isSaving, setIsSaving] = useState(false)
   const [docEditorOpen, setDocEditorOpen] = useState(false)
-  const [initialContent] = useState(contentJson)
-  const [initialMarkdown] = useState(() => unstampedMarkdown(contentJson))
   const { sendWarning, audienceByStreamId, awaitSendWarning, sentReferenceKeys } = useReferenceAudience({
     workspaceId,
     target: referenceAudienceTargetFor(streamId, stream),
@@ -110,16 +145,16 @@ export function MessageEditForm({
   useEffect(() => {
     if (isTouch) return
     if (covered) return
-    if (docEditorOpen) return
+    if (docEditorOpen || discardAsk) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
       if (escapeQuestion(e)) return
       e.preventDefault()
-      onCancel()
+      requestCancel()
     }
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isTouch, covered, docEditorOpen, escapeQuestion, onCancel])
+  }, [isTouch, covered, docEditorOpen, discardAsk, escapeQuestion, requestCancel])
 
   const setRichEditorHandle = useCallback((handle: RichEditorHandle | null) => {
     richEditorRef.current = handle
@@ -144,7 +179,7 @@ export function MessageEditForm({
           confirmedPrivacyWarning,
         })
         queryClient.invalidateQueries({ queryKey: messageKeys.versions(workspaceId, messageId) })
-        onSave()
+        savedEdit()
       } catch (err) {
         if (isPrivacyConfirmationError(err)) {
           blockOnPrivacy(contentRef.current)
@@ -159,13 +194,13 @@ export function MessageEditForm({
           contentJson: json,
           confirmedPrivacyWarning,
         })
-        onSave()
+        savedEdit()
         toast.info("Edit queued — will be saved when back online")
       } finally {
         setIsSaving(false)
       }
     },
-    [workspaceId, messageId, onSave, queryClient, messageService, clearPrivacyBlock, blockOnPrivacy]
+    [workspaceId, messageId, savedEdit, queryClient, messageService, clearPrivacyBlock, blockOnPrivacy]
   )
 
   const save = useStableCallback((options?: ComposerSubmitOptions) => {
@@ -185,11 +220,11 @@ export function MessageEditForm({
       return
     }
     if (unstampedMarkdown(contentJson) === initialMarkdown) {
-      onCancel()
+      discardEdit()
       return
     }
     void submitAsking(save, "Save")
-  }, [isSaving, contentJson, initialMarkdown, onCancel, onDelete, submitAsking, save])
+  }, [isSaving, contentJson, initialMarkdown, discardEdit, onDelete, submitAsking, save])
 
   const submitDocEditorOnRender = useRef(false)
   useEffect(() => {
@@ -209,19 +244,19 @@ export function MessageEditForm({
       const content = inAppLinkMarksToNodes(parseMarkdown(trimmed))
       setDocEditorOpen(false)
       if (unstampedMarkdown(content) === initialMarkdown) {
-        onCancel()
+        discardEdit()
         return
       }
-      setContentJson(content)
+      changeContent(content)
       submitDocEditorOnRender.current = true
     },
-    [initialMarkdown, onCancel, onDelete]
+    [initialMarkdown, discardEdit, onDelete, changeContent]
   )
 
-  const handleDocEditorDismiss = useCallback((markdown: string) => {
-    const json = inAppLinkMarksToNodes(parseMarkdown(markdown))
-    setContentJson(json)
-  }, [])
+  const handleDocEditorDismiss = useCallback(
+    (markdown: string) => changeContent(inAppLinkMarksToNodes(parseMarkdown(markdown))),
+    [changeContent]
+  )
 
   const isEmpty = useMemo(() => !serializeToMarkdown(contentJson).trim(), [contentJson])
 
@@ -265,7 +300,7 @@ export function MessageEditForm({
           aria-label="Cancel edit"
           className="h-8 px-2.5 text-xs shrink-0"
           onPointerDown={(e) => e.preventDefault()}
-          onClick={onCancel}
+          onClick={requestCancel}
           disabled={isSaving}
         >
           Cancel
@@ -286,88 +321,91 @@ export function MessageEditForm({
     )
 
     return (
-      <Drawer
-        open
-        onOpenChange={(open) => {
-          if (!open) setTimeout(onCancel, 300)
-        }}
-      >
-        <DrawerContent
-          ref={drawerContentRef}
-          onEscapeKeyDown={(event) => {
-            if (!escapeQuestion(event) && keepEmoticonOnEscape(richEditorRef.current?.getEditor()))
-              event.preventDefault()
+      <>
+        <Drawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setTimeout(closeKeepingEdit, 300)
           }}
-          onPointerDownOutside={(e) => {
-            if ((e.target as HTMLElement).closest("[data-sonner-toaster]")) e.preventDefault()
-          }}
-          className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "max-h-[85dvh]"}
         >
-          <DrawerTitle className="sr-only">Edit message</DrawerTitle>
-          <p id={instructionsId} className="sr-only">
-            {screenReaderInstructions}
-          </p>
+          <DrawerContent
+            ref={drawerContentRef}
+            onEscapeKeyDown={(event) => {
+              if (!escapeQuestion(event) && keepEmoticonOnEscape(richEditorRef.current?.getEditor()))
+                event.preventDefault()
+            }}
+            onPointerDownOutside={(e) => {
+              if ((e.target as HTMLElement).closest("[data-sonner-toaster]")) e.preventDefault()
+            }}
+            className={mobileExpanded ? "!h-[100dvh] rounded-t-none" : "max-h-[85dvh]"}
+          >
+            <DrawerTitle className="sr-only">Edit message</DrawerTitle>
+            <p id={instructionsId} className="sr-only">
+              {screenReaderInstructions}
+            </p>
 
-          <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
-            {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+            <div className="flex flex-col flex-1 min-h-0 px-4 pt-1">
+              {authorName && <p className="text-[13px] font-semibold text-muted-foreground mb-1">{authorName}</p>}
+
+              <div
+                data-inline-edit
+                className="flex-1 min-h-0 overflow-y-auto [&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full"
+              >
+                <RichEditor
+                  ref={setRichEditorHandle}
+                  value={contentJson}
+                  onChange={changeContent}
+                  onSubmit={handleSubmit}
+                  onFocus={dismissQuestion}
+                  audienceByStreamId={audienceByStreamId}
+                  placeholder="Edit message..."
+                  ariaLabel="Edit message"
+                  ariaDescribedBy={instructionsId}
+                  messageSendMode="cmdEnter"
+                  autoFocus
+                  disableSelectionToolbar
+                  blurOnEscape
+                  onEscapeBlur={focusMobileActionBar}
+                  memoAnchorStreamId={streamId}
+                  streamContext={streamContext}
+                />
+              </div>
+            </div>
 
             <div
-              data-inline-edit
-              className="flex-1 min-h-0 overflow-y-auto [&_.tiptap]:!pt-0 [&_.tiptap_p]:!leading-relaxed [&_.tiptap]:max-h-none [&_.tiptap]:min-h-full"
+              ref={mobileActionBarRef}
+              className="px-4 pb-[max(8px,env(safe-area-inset-bottom))]"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
             >
-              <RichEditor
-                ref={setRichEditorHandle}
-                value={contentJson}
-                onChange={setContentJson}
-                onSubmit={handleSubmit}
-                onFocus={dismissQuestion}
-                audienceByStreamId={audienceByStreamId}
-                placeholder="Edit message..."
-                ariaLabel="Edit message"
-                ariaDescribedBy={instructionsId}
-                messageSendMode="cmdEnter"
-                autoFocus
-                disableSelectionToolbar
-                blurOnEscape
-                onEscapeBlur={focusMobileActionBar}
-                memoAnchorStreamId={streamId}
-                streamContext={streamContext}
-              />
+              <AskOverlay askRow={askRow}>
+                <EditorActionBar
+                  editorHandle={richEditorRef.current}
+                  disabled={isSaving}
+                  formatOpen={formatOpen}
+                  onFormatOpenChange={setFormatOpen}
+                  mobileExpanded={mobileExpanded}
+                  onMobileExpandedChange={setMobileExpanded}
+                  showAttach={false}
+                  trailingContent={trailingContent}
+                />
+              </AskOverlay>
+              {formatOpen && (
+                <EditorToolbar
+                  editor={mobileToolbarEditor}
+                  isVisible
+                  inline
+                  inlinePosition="below"
+                  linkPopoverOpen={mobileLinkPopoverOpen}
+                  onLinkPopoverOpenChange={setMobileLinkPopoverOpen}
+                  showSpecialInputControls
+                />
+              )}
             </div>
-          </div>
-
-          <div
-            ref={mobileActionBarRef}
-            className="px-4 pb-[max(8px,env(safe-area-inset-bottom))]"
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <AskOverlay askRow={askRow}>
-              <EditorActionBar
-                editorHandle={richEditorRef.current}
-                disabled={isSaving}
-                formatOpen={formatOpen}
-                onFormatOpenChange={setFormatOpen}
-                mobileExpanded={mobileExpanded}
-                onMobileExpandedChange={setMobileExpanded}
-                showAttach={false}
-                trailingContent={trailingContent}
-              />
-            </AskOverlay>
-            {formatOpen && (
-              <EditorToolbar
-                editor={mobileToolbarEditor}
-                isVisible
-                inline
-                inlinePosition="below"
-                linkPopoverOpen={mobileLinkPopoverOpen}
-                onLinkPopoverOpenChange={setMobileLinkPopoverOpen}
-                showSpecialInputControls
-              />
-            )}
-          </div>
-        </DrawerContent>
-      </Drawer>
+          </DrawerContent>
+        </Drawer>
+        <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={discardEdit} />
+      </>
     )
   }
 
@@ -380,7 +418,7 @@ export function MessageEditForm({
         <RichEditor
           ref={richEditorRef}
           value={contentJson}
-          onChange={setContentJson}
+          onChange={changeContent}
           onSubmit={handleSubmit}
           onFocus={dismissQuestion}
           audienceByStreamId={audienceByStreamId}
@@ -413,7 +451,7 @@ export function MessageEditForm({
             </TooltipTrigger>
             <TooltipContent side="top">Expand editor</TooltipContent>
           </Tooltip>
-          <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onCancel} disabled={isSaving}>
+          <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={requestCancel} disabled={isSaving}>
             Cancel
           </Button>
           <Button
@@ -437,6 +475,7 @@ export function MessageEditForm({
         streamName="edit"
         streamContext={streamContext}
       />
+      <DiscardEditDialog open={discardAsk} onOpenChange={setDiscardAsk} onDiscard={discardEdit} />
     </>
   )
 }
