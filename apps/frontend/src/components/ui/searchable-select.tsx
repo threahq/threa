@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useCallback, useState, useEffect, useRef } from "react"
+import { type KeyboardEvent, type ReactElement, type ReactNode, useCallback, useState, useEffect, useRef } from "react"
 import { ChevronDown } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -81,6 +81,12 @@ export function SearchableSelect<T>({
     setOpen(false)
   }
 
+  const openOnArrowKey = (event: KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+    event.preventDefault()
+    setOpen(true)
+  }
+
   const triggerContent = value ? (
     <span className="flex items-center gap-2 min-w-0 flex-1 truncate">
       {TriggerIcon && <TriggerIcon className="h-4 w-4 shrink-0 text-muted-foreground" />}
@@ -141,7 +147,9 @@ export function SearchableSelect<T>({
   if (isTouch) {
     return (
       <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
+        <DrawerTrigger asChild onKeyDown={openOnArrowKey}>
+          {triggerButton}
+        </DrawerTrigger>
         <DrawerContent
           className={cn("pb-[env(safe-area-inset-bottom)]", contentClassName)}
           onCloseAutoFocus={onCloseAutoFocus}
@@ -160,7 +168,9 @@ export function SearchableSelect<T>({
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
+      <PopoverTrigger asChild onKeyDown={openOnArrowKey}>
+        {triggerButton}
+      </PopoverTrigger>
       <PopoverContent
         className={cn("w-[--radix-popover-trigger-width] max-w-[calc(100vw-1rem)] p-0", contentClassName)}
         align={align}
