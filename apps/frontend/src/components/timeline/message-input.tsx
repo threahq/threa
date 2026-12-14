@@ -669,7 +669,7 @@ function MessageInputComponent({
         confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
       })
     } catch (err) {
-      composerRef.current.restoreUnsent([liveContent])
+      if (currentStreamId() === streamId) composerRef.current.restoreUnsent([liveContent])
       const message = err instanceof Error ? err.message : "Could not schedule message"
       setError(message)
       composer.setIsSending(false)
