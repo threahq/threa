@@ -6,6 +6,7 @@ import {
   type SpendDecision,
   type SpendGate,
 } from "@threahq/agent-runtime"
+import { withWorkspaceScope } from "@threahq/backend-common"
 import { AISpendRepository } from "./ai-spend-repository"
 
 const MICRO_USD_PER_USD = 1_000_000
@@ -16,7 +17,7 @@ export class DailySpendRecorder implements CostRecorder {
   async recordUsage(params: Parameters<CostRecorder["recordUsage"]>[0]): Promise<void> {
     const microUsd = Math.round((params.usage.cost ?? 0) * MICRO_USD_PER_USD)
     if (microUsd <= 0) return
-    await AISpendRepository.add(this.pool, params.workspaceId, microUsd)
+    await withWorkspaceScope(params.workspaceId, () => AISpendRepository.add(this.pool, params.workspaceId, microUsd))
   }
 }
 
@@ -24,7 +25,9 @@ export class DailyBudgetGate implements SpendGate {
   constructor(private readonly deps: { pool: Pool; budgetMicroUsd: number }) {}
 
   async admit(request: SpendAdmissionRequest): Promise<SpendDecision> {
-    const spent = await AISpendRepository.spentToday(this.deps.pool, request.workspaceId)
+    const spent = await withWorkspaceScope(request.workspaceId, () =>
+      AISpendRepository.spentToday(this.deps.pool, request.workspaceId)
+    )
     return spent >= this.deps.budgetMicroUsd ? { allowed: false, reason: "workspace_limit" } : { allowed: true }
   }
 }

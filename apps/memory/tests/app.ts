@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
+import type { Pool } from "pg"
 import { hashApiKey, integrationKeyId, splitKeyPrefix, sql, userId as mintUserId } from "@threahq/backend-common"
 import type { IngestBatchResponse, IngestOffContainersResponse, IngestOp } from "@threahq/types"
 import { INTEGRATION_KEY_PREFIX, KeyService } from "../src/auth/key-service"
@@ -37,6 +38,7 @@ export interface SeedUserParams {
 
 export interface MemoryTestApp {
   db: MemoryTestDatabase
+  workspacePool: Pool
   memory: ComposedMemory
   keys: KeyService
   baseUrl: string
@@ -104,6 +106,7 @@ export async function startMemoryTestApp(
 
   return {
     db,
+    workspacePool: pools.main,
     memory,
     keys,
     baseUrl,

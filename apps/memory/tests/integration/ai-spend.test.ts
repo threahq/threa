@@ -38,8 +38,8 @@ describe("AI daily spend cap", () => {
         },
       }),
     })
-    gate = new DailyBudgetGate({ pool: app.db.pool, budgetMicroUsd: BUDGET_MICRO_USD })
-    recorder = new DailySpendRecorder(app.db.pool)
+    gate = new DailyBudgetGate({ pool: app.workspacePool, budgetMicroUsd: BUDGET_MICRO_USD })
+    recorder = new DailySpendRecorder(app.workspacePool)
   })
 
   afterAll(async () => {
@@ -114,7 +114,7 @@ describe("AI daily spend cap", () => {
         modelOverrides: {},
         dailyBudgetMicroUsd: 1,
       },
-      app.db.pool
+      app.workspacePool
     )
     await app.db.pool.query(sql`
       INSERT INTO ai_daily_spend (workspace_id, day, spent_micro_usd)
@@ -147,7 +147,7 @@ describe("AI daily spend cap", () => {
         },
         dailyBudgetMicroUsd: null,
       },
-      app.db.pool
+      app.workspacePool
     )
     const respond = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
