@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import type { JSONContent } from "@threahq/types"
 import { clearStagedEdit, readStagedEdit, stageEditContent } from "@/lib/drafts/draft-staging"
 import { useStableCallback } from "@/hooks/use-stable-callback"
@@ -17,22 +17,20 @@ export function useStagedEdit({
   close: () => void | Promise<void>
 }) {
   const [asking, setAsking] = useState(false)
-  const revision = useRef(0)
   const read = useCallback((): JSONContent | null => readStagedEdit(workspaceId, editKey), [workspaceId, editKey])
   const stage = useCallback(
     (content: JSONContent) => {
-      revision.current += 1
       if (!sealed) stageEditContent(workspaceId, editKey, content)
     },
     [workspaceId, editKey, sealed]
   )
   const clear = useCallback(() => clearStagedEdit(workspaceId, editKey), [workspaceId, editKey])
   const beginSave = useCallback(() => {
-    const submitted = revision.current
+    const submitted = JSON.stringify(read())
     return () => {
-      if (revision.current === submitted) clear()
+      if (JSON.stringify(read()) === submitted) clear()
     }
-  }, [clear])
+  }, [read, clear])
   const discard = useStableCallback(() => {
     clear()
     return close()
