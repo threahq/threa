@@ -81,7 +81,9 @@ describe("multi-use invitation API", () => {
       `/internal/invitations/${claimed.data.invitationId}/accept`,
       { workosUserId: `workos_invite_joiner_${runId}`, email, name: "Invite Joiner" }
     )
-    expect(accepted).toEqual(expect.objectContaining({ status: 200, data: { workspaceId: workspace.id } }))
+    expect(accepted).toEqual(
+      expect.objectContaining({ status: 200, data: { workspaceId: workspace.id, needsWorkosMembership: false } })
+    )
 
     const listed = await web<{ data: WorkspaceInvitation[] }>(admin, "GET", `/workspaces/${workspace.id}/invitations`)
     expect(listed.status).toBe(200)

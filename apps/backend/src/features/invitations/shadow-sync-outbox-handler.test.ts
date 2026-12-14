@@ -3,6 +3,7 @@ import type { Pool } from "pg"
 import type { OutboxEvent } from "../../lib/outbox"
 import type { ControlPlaneClient } from "../../lib/control-plane-client"
 import { UserRepository } from "../workspaces"
+import { WorkspaceUserPermissionsRepository } from "../workspace-authz"
 import { InvitationRepository, type Invitation } from "./repository"
 import { InvitationShadowSyncHandler } from "./shadow-sync-outbox-handler"
 
@@ -55,6 +56,7 @@ const controlPlane = {
 }
 const findById = spyOn(InvitationRepository, "findById")
 const isMember = spyOn(UserRepository, "isMember")
+const mirror = spyOn(WorkspaceUserPermissionsRepository, "getByWorkspaceAndUser")
 const handler = new TestHandler({} as Pool, controlPlane as unknown as ControlPlaneClient, "local")
 
 function event(eventType: string, payload: Record<string, unknown>): OutboxEvent {
@@ -68,6 +70,7 @@ function lookups() {
 beforeEach(() => {
   findById.mockReset().mockImplementation(async (_db, _workspaceId, id) => (id === root.id ? root : child))
   isMember.mockReset().mockResolvedValue(true)
+  mirror.mockReset().mockResolvedValue(null)
   for (const call of Object.values(controlPlane)) call.mockClear()
 })
 
@@ -102,6 +105,7 @@ describe("InvitationShadowSyncHandler", () => {
   })
 
   test("should look up and acknowledge an accepted invitation in the workspace the event names", async () => {
+    mirror.mockResolvedValue({ status: "pending", roleSlugs: ["member"] } as never)
     await handler.process(
       event("invitation:accepted", {
         workspaceId: "ws_1",
@@ -129,6 +133,7 @@ describe("InvitationShadowSyncHandler", () => {
             workspaceId: "ws_1",
             email: "new@example.com",
             workosUserId: "workos_1",
+            needsWorkosMembership: true,
             parentInvitationId: "inv_root",
             expiresAt: null,
             maxUses: 2,

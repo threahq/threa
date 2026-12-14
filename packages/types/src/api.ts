@@ -1126,6 +1126,11 @@ export interface ClaimInvitationLinkResponse {
   alreadyMember?: { workspaceId: string }
 }
 
+export interface InternalAcceptInvitationResponse {
+  workspaceId: string
+  needsWorkosMembership: boolean
+}
+
 export interface CompleteUserSetupInput {
   name?: string
   slug?: string

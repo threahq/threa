@@ -723,6 +723,7 @@ export type {
   InvitationLinkLookupResponse,
   ClaimInvitationLinkInput,
   ClaimInvitationLinkResponse,
+  InternalAcceptInvitationResponse,
   CompleteUserSetupInput,
   Activity,
   ActivityCreatedPayload,

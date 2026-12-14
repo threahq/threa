@@ -63,6 +63,7 @@ export const WorkspaceUserPermissionsRepository = {
          last_event_at = EXCLUDED.last_event_at,
          updated_at = NOW()
        WHERE workspace_user_permissions.last_event_at < EXCLUDED.last_event_at
+         AND NOT (workspace_user_permissions.status = 'removed' AND EXCLUDED.status = 'pending')
        RETURNING ${SELECT_FIELDS}`,
       [params.workspaceId, params.workosUserId, params.roleSlugs, params.status, params.lastEventAt]
     )
@@ -92,6 +93,31 @@ export const WorkspaceUserPermissionsRepository = {
       [params.workspaceId, params.workosUserId, params.eventCreatedAt]
     )
     return (result.rowCount ?? 0) > 0
+  },
+
+  async reopenRemovedKeepingLastEventAt(
+    db: Querier,
+    params: { workspaceId: string; workosUserId: string; roleSlug: string; removedAt: Date }
+  ): Promise<boolean> {
+    const result = await db.query(
+      `UPDATE workspace_user_permissions
+       SET status = 'pending', role_slugs = ARRAY[$3]::TEXT[], updated_at = NOW()
+       WHERE workspace_id = $1 AND workos_user_id = $2 AND status = 'removed'
+         AND date_trunc('milliseconds', last_event_at) = $4`,
+      [params.workspaceId, params.workosUserId, params.roleSlug, params.removedAt]
+    )
+    return (result.rowCount ?? 0) > 0
+  },
+
+  async findRemovedAt(db: Querier, workspaceId: string, workosUserIds: string[]): Promise<Map<string, Date>> {
+    if (workosUserIds.length === 0) return new Map()
+    const result = await db.query<{ workos_user_id: string; last_event_at: Date }>(
+      `SELECT workos_user_id, last_event_at
+       FROM workspace_user_permissions
+       WHERE workspace_id = $1 AND workos_user_id = ANY($2) AND status = 'removed'`,
+      [workspaceId, workosUserIds]
+    )
+    return new Map(result.rows.map((row) => [row.workos_user_id, row.last_event_at]))
   },
 
   async getByWorkspaceAndUser(

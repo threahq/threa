@@ -273,6 +273,7 @@ export class ControlPlaneClient {
     workspaceId: string
     email: string
     workosUserId: string
+    needsWorkosMembership: boolean
     parentInvitationId?: string
     expiresAt?: Date | null
     maxUses?: number | null
@@ -291,6 +292,7 @@ export class ControlPlaneClient {
         workspaceId: params.workspaceId,
         email: params.email,
         workosUserId: params.workosUserId,
+        needsWorkosMembership: params.needsWorkosMembership,
         ...(params.parentInvitationId ? { parentInvitationId: params.parentInvitationId } : {}),
         ...(params.expiresAt !== undefined ? { expiresAt: params.expiresAt?.toISOString() ?? null } : {}),
         ...(params.maxUses !== undefined ? { maxUses: params.maxUses } : {}),

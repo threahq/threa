@@ -314,6 +314,7 @@ describe("multi-use invitation lifecycle", () => {
         workspaceId: fixture.workspaceId,
         email,
         workosUserId: "workos_accepted_ack",
+        needsWorkosMembership: false,
         parentInvitationId: created.invitation.id,
         expiresAt: null,
         maxUses: 2,

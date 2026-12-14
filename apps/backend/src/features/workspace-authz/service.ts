@@ -9,6 +9,7 @@ import { logger, serializeBigInt, type WorkosMembershipStatus } from "@threahq/b
 import { withTransaction, type Querier } from "../../db"
 import { OutboxRepository } from "../../lib/outbox"
 import { UserRepository, isClaimedUser, type ClaimedUser, type User } from "../workspaces"
+import { UserApiKeyRepository } from "../user-api-keys"
 import { WorkspaceUserPermissionsRepository } from "./repository"
 
 export interface ApplyMembershipChangeInput {
@@ -46,7 +47,12 @@ export function expandRoleSlugs(roleSlugs: readonly string[]): WorkspacePermissi
   return [...union]
 }
 
-async function announceMembershipChange(client: Querier, workspaceId: string, workosUserId: string): Promise<void> {
+async function announceMembershipChange(
+  client: Querier,
+  workspaceId: string,
+  workosUserId: string,
+  removed = false
+): Promise<void> {
   const user = await UserRepository.findByWorkosUserIdInWorkspace(client, workspaceId, workosUserId)
   if (!user) {
     logger.debug(
@@ -55,6 +61,7 @@ async function announceMembershipChange(client: Querier, workspaceId: string, wo
     )
     return
   }
+  if (removed) await UserApiKeyRepository.revokeAllByUser(client, workspaceId, user.id)
   await OutboxRepository.insert(client, "workspace_user:updated", { workspaceId, user: serializeBigInt(user) })
 }
 
@@ -90,7 +97,7 @@ export class WorkspaceAuthzService {
         )
         return
       }
-      await announceMembershipChange(client, input.workspaceId, input.workosUserId)
+      await announceMembershipChange(client, input.workspaceId, input.workosUserId, true)
     })
   }
 
@@ -124,6 +131,25 @@ export async function resolveMembershipPermissions(
   if (mirror.status === "pending") return { status: "pending" }
   if (mirror.status !== "active") return { status: "inactive" }
   return { status: "active", permissions: expandRoleSlugs(mirror.roleSlugs) }
+}
+
+export async function reopenRemovedMembership(
+  client: Querier,
+  params: { workspaceId: string; workosUserId: string; roleSlug: WorkspaceRoleSlug; removedAt: Date }
+): Promise<boolean> {
+  if (!(await WorkspaceUserPermissionsRepository.reopenRemovedKeepingLastEventAt(client, params))) return false
+  await announceMembershipChange(client, params.workspaceId, params.workosUserId)
+  return true
+}
+
+export async function awaitsWorkosMembership(
+  db: Querier,
+  workspaceId: string,
+  workosUserId: string,
+  roleSlug: string
+): Promise<boolean> {
+  const mirror = await WorkspaceUserPermissionsRepository.getByWorkspaceAndUser(db, workspaceId, workosUserId)
+  return mirror?.status === "pending" && mirror.roleSlugs.length === 1 && mirror.roleSlugs[0] === roleSlug
 }
 
 export async function resolveSessionPermissions(

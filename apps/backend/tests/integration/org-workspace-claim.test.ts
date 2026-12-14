@@ -194,7 +194,7 @@ describe("org workspace claim", () => {
     }).toEqual({
       sent: [dee.email],
       skipped: [{ email: owner.email, reason: "already_user" }],
-      accepted: id,
+      accepted: { workspaceId: id, needsWorkosMembership: false },
       users: [
         { ...deeRow, workosUserId: `wos_dee_${run}`, role: "admin" },
         { ...ownerRow, workosUserId: `wos_owner_${run}`, role: "owner" },

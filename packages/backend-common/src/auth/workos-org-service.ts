@@ -106,7 +106,10 @@ export interface WorkosOrgService {
     after?: string
     limit?: number
   }): Promise<{ data: Event[]; after: string | null }>
-  listOrganizationMemberships(organizationId: string): Promise<WorkosOrganizationMembership[]>
+  listOrganizationMemberships(
+    organizationId: string,
+    statuses?: WorkosMembershipStatus[]
+  ): Promise<WorkosOrganizationMembership[]>
 }
 
 export class WorkosOrgServiceImpl implements WorkosOrgService {
@@ -393,7 +396,10 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
     return { data: page.data, after: page.listMetadata.after ?? null }
   }
 
-  async listOrganizationMemberships(organizationId: string): Promise<WorkosOrganizationMembership[]> {
+  async listOrganizationMemberships(
+    organizationId: string,
+    statuses?: WorkosMembershipStatus[]
+  ): Promise<WorkosOrganizationMembership[]> {
     const results: WorkosOrganizationMembership[] = []
     let after: string | undefined
 
@@ -401,6 +407,7 @@ export class WorkosOrgServiceImpl implements WorkosOrgService {
       const page = await this.workos.userManagement.listOrganizationMemberships({
         organizationId,
         limit: 100,
+        ...(statuses ? { statuses } : {}),
         ...(after ? { after } : {}),
       })
 

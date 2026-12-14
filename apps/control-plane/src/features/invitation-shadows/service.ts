@@ -13,6 +13,7 @@ import { WorkspaceRegistryRepository, type WorkosOrganizationProvisioner } from 
 import { RegionalInvitationError, type RegionalClient } from "../../lib/regional-client"
 import {
   INVITATION_STATUSES,
+  type InternalAcceptInvitationResponse,
   type InvitationLinkLookupResponse,
   type InvitationStatus,
   type PendingInvitation,
@@ -35,6 +36,7 @@ const INVITATION_ERROR_MESSAGES = {
   INVITATION_ALREADY_CLAIMED: "This invite link has already been used",
   INVITATION_ACCEPTANCE_CONFLICT: "Invitation changed while accepting; try again",
   INVITATION_PARENT_CONFLICT: "Invitation link changed while accepting; try again",
+  INVITATION_PREDATES_REMOVAL: "This invitation was sent before you left the workspace; ask an admin for a new one",
   INVITATION_SHADOW_NOT_READY: "Invitations are temporarily unavailable; try again shortly",
   INVITATION_ROLLOUT_UNAVAILABLE: "Invitations are temporarily unavailable; try again shortly",
 } as const
@@ -109,11 +111,11 @@ export class InvitationShadowService {
     }
 
     const alreadyMember = await WorkspaceRegistryRepository.isMember(this.pool, shadow.workspace_id, user.id)
-    let insertedMembership = false
     if (!alreadyMember || shadow.status === "pending") {
       const name = this.resolveDisplayName(user)
+      let accepted: InternalAcceptInvitationResponse
       try {
-        await this.regionalClient.acceptInvitation(shadow.region, shadow.id, {
+        accepted = await this.regionalClient.acceptInvitation(shadow.region, shadow.id, {
           workosUserId: user.id,
           email: user.email,
           emailVerified: user.emailVerified,
@@ -131,7 +133,7 @@ export class InvitationShadowService {
         throw error
       }
 
-      insertedMembership = await withTransaction(this.pool, async (client) => {
+      const insertedMembership = await withTransaction(this.pool, async (client) => {
         const accepted = await InvitationShadowRepository.recordAccepted(client, {
           id: shadow.id,
           workspaceId: shadow.workspace_id,
@@ -144,9 +146,11 @@ export class InvitationShadowService {
         await this.platformAdminSync.enqueueIfAdmin(client, user.id)
         return inserted
       })
+      if (accepted.needsWorkosMembership || insertedMembership) {
+        await this.syncWorkosMembership(shadow.workspace_id, user.id, shadow.role_slug)
+      }
     }
 
-    if (insertedMembership) await this.syncWorkosMembership(shadow.workspace_id, user.id, shadow.role_slug)
     return { workspaceId: shadow.workspace_id }
   }
 
@@ -155,6 +159,7 @@ export class InvitationShadowService {
     workspaceId: string
     email: string
     workosUserId: string
+    needsWorkosMembership?: boolean
     parentInvitationId?: string
     expiresAt?: Date | null
     maxUses?: number | null
@@ -267,7 +272,9 @@ export class InvitationShadowService {
     for (const child of result.revokedChildren) {
       if (child.workos_invitation_id) await this.revokeWorkosInvitation(child.id, child.workos_invitation_id)
     }
-    if (result.insertedMembership) {
+    if (params.needsWorkosMembership) {
+      await this.ensureWorkosMembership(params.workspaceId, params.workosUserId, result.recorded.role_slug)
+    } else if (result.insertedMembership) {
       await this.syncWorkosMembership(params.workspaceId, params.workosUserId, result.recorded.role_slug)
     }
   }
@@ -371,7 +378,8 @@ export class InvitationShadowService {
           code === "INVITATION_EXPIRED" ||
           code === "INVITATION_EXHAUSTED" ||
           code === "INVITATION_CLAIM_LIMIT" ||
-          code === "INVITATION_ALREADY_CLAIMED"
+          code === "INVITATION_ALREADY_CLAIMED" ||
+          code === "INVITATION_PREDATES_REMOVAL"
         ) {
           throw new HttpError(invitationErrorMessage(code, "Invitation claim failed"), { status: 409, code })
         }
@@ -549,16 +557,20 @@ export class InvitationShadowService {
     roleSlug: WorkspaceInvitableRole
   ): Promise<void> {
     try {
-      const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(workspaceId)
-      if (!orgId) return
-      await this.workosOrgService.ensureOrganizationMembership({
-        organizationId: orgId,
-        userId: workosUserId,
-        roleSlug,
-      })
+      await this.ensureWorkosMembership(workspaceId, workosUserId, roleSlug)
     } catch (error) {
       logger.warn({ err: error, workspaceId }, "Failed to sync WorkOS org membership on accept")
     }
+  }
+
+  private async ensureWorkosMembership(
+    workspaceId: string,
+    workosUserId: string,
+    roleSlug: WorkspaceInvitableRole
+  ): Promise<void> {
+    const orgId = await this.workosOrganizationProvisioner.ensureWorkosOrganization(workspaceId)
+    if (!orgId) return
+    await this.workosOrgService.ensureOrganizationMembership({ organizationId: orgId, userId: workosUserId, roleSlug })
   }
 
   private async revokeWorkosInvitation(shadowId: string, workosInvitationId: string): Promise<void> {

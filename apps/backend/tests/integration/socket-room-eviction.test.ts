@@ -205,7 +205,14 @@ describe("socket room eviction on lost access", () => {
       }).toEqual({ owner: { ok: true }, other: { ok: true }, streamOnly: { ok: true } })
 
       const user = await UserRepository.findById(pool, workspaceId, otherUser.id)
-      const removedSeen = nextEvent(otherSocket, "workspace_user:updated")
+      const removedSeen = new Promise<void>((resolve) => {
+        const onUpdated = (payload: { user: { id: string } }) => {
+          if (payload.user.id !== otherUser.id) return
+          ownerSocket.off("workspace_user:updated", onUpdated)
+          resolve()
+        }
+        ownerSocket.on("workspace_user:updated", onUpdated)
+      })
       await new WorkspaceAuthzService({ pool }).applyMembershipRemoval({
         workspaceId,
         workosUserId: user!.workosUserId!,

@@ -7,6 +7,7 @@ import {
 import {
   streamConnectionChannelSchema,
   type FeatureFlagScope,
+  type InternalAcceptInvitationResponse,
   type OrgWorkspaceClaimRequest,
   type OrgWorkspaceEnsureRequest,
   type StreamConnectionChannel,
@@ -74,7 +75,7 @@ export class RegionalClient {
     region: string,
     invitationId: string,
     data: { workosUserId: string; email: string; emailVerified: boolean; name: string }
-  ): Promise<{ workspaceId: string }> {
+  ): Promise<InternalAcceptInvitationResponse> {
     const url = `${this.getRegionUrl(region)}/internal/invitations/${invitationId}/accept`
     let res: Response
     try {
