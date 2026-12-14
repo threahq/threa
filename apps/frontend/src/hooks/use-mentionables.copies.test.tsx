@@ -39,6 +39,25 @@ describe("useMentionables host user copies", () => {
       expect(result.current.mentionables.filter((m) => m.type === "user").map((m) => m.id)).toEqual(["usr_local"])
     )
   })
+
+  it("should keep a former member resolvable for their old mentions and search, marked so new mentions skip them", async () => {
+    await seedWorkspaceUser(WORKSPACE_ID, "usr_local", "Lena Local")
+    await seedWorkspaceUser(WORKSPACE_ID, "usr_removed", "Rob Removed")
+    await db.workspaceUsers.update([WORKSPACE_ID, "usr_removed"], { membershipEnded: "removed" })
+
+    const { result } = renderHook(() => useMentionables(), { wrapper })
+
+    await waitFor(() =>
+      expect(
+        result.current.mentionables
+          .filter((m) => m.type === "user")
+          .map((m) => ({ id: m.id, formerMember: m.formerMember ?? false }))
+      ).toEqual([
+        { id: "usr_local", formerMember: false },
+        { id: "usr_removed", formerMember: true },
+      ])
+    )
+  })
 })
 
 async function seedLocalUserAndPartnerCopy() {

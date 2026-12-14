@@ -19,7 +19,7 @@ export function useMentionSuggestion(streamContext?: MentionStreamContext) {
 
   const { suggestionConfig, renderSuggestionList, isActive } = useSuggestion<Mentionable>({
     extensionName: "mention",
-    getItems: () => mentionables,
+    getItems: () => mentionables.filter((mentionable) => !mentionable.formerMember),
     filterItems: filterMentionables,
     renderList,
   })

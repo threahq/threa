@@ -32,6 +32,8 @@ function renderUsersTab(
     workspaceUser("usr_admin", "Ada", "admin"),
     workspaceUser("usr_guest", "Gus", "guest"),
     workspaceUser("usr_member", "Mia", "member"),
+    { ...workspaceUser("usr_removed", "Rob", "member"), membershipEnded: "removed" },
+    { ...workspaceUser("usr_deactivated", "Dee", "member"), membershipEnded: "deactivated" },
   ] as unknown as ReturnType<typeof workspaceStoreModule.useWorkspaceUsers>)
   const list = vi.spyOn(invitationsModule.invitationsApi, "list").mockResolvedValue(invitations)
   const result = render(
@@ -133,6 +135,18 @@ it("should keep invite actions visible but disabled, with the reason, for a view
     roleReason: screen.queryByText("Only admins can change roles or remove people.") !== null,
     fetchedInvitations: list.mock.calls.length,
   }).toEqual({ email: true, reason: true, roleReason: true, fetchedInvitations: 0 })
+})
+
+it("should leave people whose membership ended out of the members list and its count", () => {
+  renderUsersTab([])
+
+  const names = within(screen.getByRole("list", { name: "Members" }))
+    .getAllByRole("listitem")
+    .map((item) => within(item).getByText(/^(Ada|Gus|Mia|Rob|Dee)$/).textContent)
+  expect({ names, count: screen.queryByText(/^3 people in this workspace\./) !== null }).toEqual({
+    names: ["Ada", "Gus", "Mia"],
+    count: true,
+  })
 })
 
 it("should narrow the members list to the people matching the filter", async () => {

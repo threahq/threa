@@ -33,6 +33,7 @@ import type {
   ToolPrivacyPolicy,
   Visibility,
   WorkspaceRoleSlug,
+  MembershipEnded,
 } from "@threahq/types"
 import type { KdfParams } from "@/lib/crypto/passphrase"
 import type { DraftContextRef } from "@/lib/context-bag/types"
@@ -91,6 +92,7 @@ export interface CachedWorkspaceUser {
   setupCompleted: boolean
   joinedAt: string
   originWorkspaceId?: string | null
+  membershipEnded?: MembershipEnded
   _cachedAt: number
 }
 

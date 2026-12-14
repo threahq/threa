@@ -6,7 +6,7 @@ import type { WorkspaceBootstrap } from "@threahq/types"
 import { workspaceMembersApi } from "@/api/workspace-members"
 import { db, type CachedWorkspaceUser } from "@/db"
 import { workspaceKeys } from "@/hooks/use-workspaces"
-import { useChangeWorkspaceMemberRole } from "./use-workspace-member-management"
+import { useChangeWorkspaceMemberRole, useRemoveWorkspaceMember } from "./use-workspace-member-management"
 
 const WS = "ws_members"
 const OTHER_WS = "ws_partner"
@@ -70,6 +70,54 @@ describe("useChangeWorkspaceMemberRole", () => {
       { ...wireUser, role: "admin" },
     ])
     expect(changeRole).toHaveBeenCalledWith(WS, USER_ID, "admin")
+  })
+})
+
+describe("useRemoveWorkspaceMember", () => {
+  let queryClient: QueryClient
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  )
+  const { _cachedAt, ...wireUser } = makeUser("member")
+  const bootstrapUsers = () => queryClient.getQueryData<WorkspaceBootstrap>(workspaceKeys.bootstrap(WS))?.users
+
+  beforeEach(async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(workspaceKeys.bootstrap(WS), { users: [wireUser] } as unknown as WorkspaceBootstrap)
+    await db.workspaceUsers.clear()
+    await db.workspaceUsers.put(makeUser("member"))
+  })
+
+  it("should keep the removed person's profile for their messages and mark their membership ended", async () => {
+    vi.spyOn(workspaceMembersApi, "remove").mockResolvedValue(undefined)
+    const { result } = renderHook(() => useRemoveWorkspaceMember(WS), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({ userId: USER_ID })
+    })
+
+    expect({ row: (await db.workspaceUsers.get([WS, USER_ID]))?.membershipEnded, bootstrap: bootstrapUsers() }).toEqual(
+      {
+        row: "removed",
+        bootstrap: [{ ...wireUser, membershipEnded: "removed" }],
+      }
+    )
+  })
+
+  it("should bring the person back as a member when the removal fails", async () => {
+    vi.spyOn(workspaceMembersApi, "remove").mockRejectedValue(new Error("denied"))
+    const { result } = renderHook(() => useRemoveWorkspaceMember(WS), { wrapper })
+
+    await act(async () => {
+      await expect(result.current.mutateAsync({ userId: USER_ID })).rejects.toThrow("denied")
+    })
+
+    await waitFor(async () => {
+      expect({ row: await db.workspaceUsers.get([WS, USER_ID]), bootstrap: bootstrapUsers() }).toEqual({
+        row: { ...wireUser, _cachedAt: expect.any(Number) },
+        bootstrap: [wireUser],
+      })
+    })
   })
 })
 
