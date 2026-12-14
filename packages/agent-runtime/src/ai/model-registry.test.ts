@@ -8,7 +8,7 @@ describe("ModelRegistry", () => {
     test("returns true for models with image input modality", () => {
       expect(registry.supportsVision("openrouter:anthropic/claude-sonnet-5")).toBe(true)
       expect(registry.supportsVision("openrouter:anthropic/claude-haiku-4.5")).toBe(true)
-      expect(registry.supportsVision("openrouter:google/gemini-2.5-flash")).toBe(true)
+      expect(registry.supportsVision("openrouter:google/gemini-3.8-flash")).toBe(true)
       expect(registry.supportsVision("openrouter:openai/gpt-5.6-sol")).toBe(true)
       expect(registry.supportsVision("openrouter:openai/gpt-5.4-mini")).toBe(true)
     })

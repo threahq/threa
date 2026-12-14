@@ -23,8 +23,8 @@ export const SUBAGENT_MODEL_CATALOG: readonly SubagentModelCatalogEntry[] = [
     id: "openrouter:openai/gpt-5.6-terra",
     label: "GPT-5.6 Terra",
     tier: "standard",
-    inputPricePerMTok: 2.5,
-    outputPricePerMTok: 15,
+    inputPricePerMTok: 2,
+    outputPricePerMTok: 12,
     defaultEnabled: true,
   },
   {
@@ -39,8 +39,8 @@ export const SUBAGENT_MODEL_CATALOG: readonly SubagentModelCatalogEntry[] = [
     id: "openrouter:google/gemini-3.6-flash",
     label: "Gemini 3.6 Flash",
     tier: "standard",
-    inputPricePerMTok: 1.5,
-    outputPricePerMTok: 7.5,
+    inputPricePerMTok: 0.75,
+    outputPricePerMTok: 3.75,
     defaultEnabled: false,
   },
   {

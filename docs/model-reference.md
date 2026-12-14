@@ -1,41 +1,49 @@
 # AI Model Reference
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-14
 
 The models Threa may use (INV-16), their prices, and why each is or isn't used.
 
 ## Price table
 
-All figures per 1M tokens, verified on 2026-07-30 (`claude-haiku-5.5`, `claude-sonnet-5.5`, `claude-opus-5.5` and `gpt-6-luna-pro` on 2026-10-10). Temporary OpenRouter discounts are excluded; Luna's listed discounted rates were normalized to its standard rates. **Verify before making a model-choice argument** — this table was wrong about `claude-haiku-4.5` by 4× for months, and five components were pinned to it on the strength of that number:
+All figures per 1M tokens, re-verified against the OpenRouter catalogue on 2026-12-14. Temporary OpenRouter discounts are excluded; Luna's listed discounted rates were normalized to its standard rates. **Verify before making a model-choice argument** — this table was wrong about `claude-haiku-4.5` by 4× for months, and five components were pinned to it on the strength of that number:
 
 ```bash
 curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTER_API_KEY" \
  | jq -r '.data[] | select(.id|test("MODEL")) | [.id,(.pricing.prompt|tonumber*1e6),(.pricing.completion|tonumber*1e6),(.pricing.input_cache_read//"-"),(.pricing.input_cache_write//"-")] | @tsv'
 ```
 
-| Model                           | Input | Output | Cache read | Cache write | Context |
-| ------------------------------- | ----- | ------ | ---------- | ----------- | ------- |
-| `openai/gpt-5.4-nano`           | $0.20 | $1.25  | $0.02      | free        | 400K    |
-| `openai/gpt-5.4-mini`           | $0.75 | $4.50  | $0.075     | free        | 400K    |
-| `openai/gpt-5.6-luna`           | $0.20 | $1.20  | $0.02      | **$0.25**   | 1.05M   |
-| `openai/gpt-6-luna`             | $0.10 | $0.50  | $0.01      | **$0.125**  | 1.05M   |
-| `openai/gpt-6-luna-pro`         | $0.10 | $0.50  | $0.01      | **$0.125**  | 1.05M   |
-| `openai/gpt-5.6-terra`          | $2.50 | $15.00 | $0.25      | $3.125      | 1.05M   |
-| `openai/gpt-5.6-sol`            | $5.00 | $30.00 | $0.50      | $6.25       | 1.05M   |
-| `anthropic/claude-haiku-5.5`    | $0.10 | $0.50  | $0.01      | $0.125      | 1M      |
-| `anthropic/claude-haiku-4.5`    | $1.00 | $5.00  | $0.10      | $1.25       | 200K    |
-| `anthropic/claude-sonnet-5.5`   | $2.00 | $10.00 | $0.10      | $2.50       | 1M      |
-| `anthropic/claude-sonnet-5`     | $2.00 | $10.00 | $0.20      | $2.50       | 1M      |
-| `anthropic/claude-sonnet-4.6`   | $3.00 | $15.00 | $0.30      | $3.75       | 1M      |
-| `anthropic/claude-opus-5.5`     | $4.00 | $20.00 | $0.20      | $5.00       | 1M      |
-| `anthropic/claude-opus-5`       | $5.00 | $25.00 | $0.50      | $6.25       | 1M      |
-| `google/gemini-2.5-flash-lite`  | $0.10 | $0.40  | $0.01      | $0.083      | 1M      |
-| `google/gemini-3.1-flash-lite`  | $0.25 | $1.50  | $0.025     | $0.083      | 1M      |
-| `google/gemini-2.5-flash`       | $0.30 | $2.50  | $0.03      | $0.083      | 1M      |
-| `google/gemini-3.5-flash-lite`  | $0.30 | $2.50  | $0.03      | $0.083      | 1M      |
-| `google/gemini-3.6-flash`       | $1.50 | $7.50  | $0.15      | $0.083      | 1M      |
-| `openai/text-embedding-3-small` | $0.02 | —      | —          | —           | —       |
-| `subq:subq-savant-1.4`          | $0.10 | $0.50  | $0.01      | $0.10       | 4M      |
+| Model                           | Input  | Output | Cache read | Cache write | Context |
+| ------------------------------- | ------ | ------ | ---------- | ----------- | ------- |
+| `openai/gpt-5.4-nano`           | $0.20  | $1.25  | $0.02      | free        | 400K    |
+| `openai/gpt-5.4-mini`           | $0.75  | $4.50  | $0.075     | free        | 400K    |
+| `openai/gpt-5.6-luna`           | $0.20  | $1.20  | $0.02      | **$0.25**   | 1.05M   |
+| `openai/gpt-6-luna`             | $0.10  | $0.50  | $0.01      | **$0.125**  | 1.05M   |
+| `openai/gpt-6-luna-pro`         | $0.10  | $0.50  | $0.01      | **$0.125**  | 1.05M   |
+| `openai/gpt-5.6-terra`          | $2.00  | $12.00 | $0.20      | $2.50       | 1.05M   |
+| `openai/gpt-6.1-terra`          | $1.00  | $5.00  | $0.05      | $1.25       | 1.05M   |
+| `openai/gpt-5.6-sol`            | $5.00  | $30.00 | $0.50      | $6.25       | 1.05M   |
+| `openai/gpt-6.2-sol`            | $2.00  | $10.00 | $0.10      | $2.50       | 1.05M   |
+| `openai/gpt-6.3-astra`          | $8.00  | $40.00 | $0.40      | $10.00      | 1.05M   |
+| `anthropic/claude-haiku-5.5`    | $0.10  | $0.50  | $0.01      | $0.125      | 1M      |
+| `anthropic/claude-haiku-4.5`    | $1.00  | $5.00  | $0.10      | $1.25       | 200K    |
+| `anthropic/claude-sonnet-5.5`   | $2.00  | $10.00 | $0.10      | $2.50       | 1M      |
+| `anthropic/claude-sonnet-5`     | $2.00  | $10.00 | $0.20      | $2.50       | 1M      |
+| `anthropic/claude-sonnet-4.6`   | $3.00  | $15.00 | $0.30      | $3.75       | 1M      |
+| `anthropic/claude-opus-5.5`     | $4.00  | $20.00 | $0.20      | $5.00       | 1M      |
+| `anthropic/claude-opus-5`       | $5.00  | $25.00 | $0.50      | $6.25       | 1M      |
+| `anthropic/claude-fable-5.2`    | $8.00  | $40.00 | $0.20      | $10.00      | 1M      |
+| `google/gemini-2.5-flash-lite`  | $0.10  | $0.40  | $0.01      | $0.083      | 1M      |
+| `google/gemini-3.1-flash-lite`  | $0.25  | $1.50  | $0.025     | $0.083      | 1M      |
+| `google/gemini-3.5-flash-lite`  | $0.30  | $2.50  | $0.03      | $0.083      | 1M      |
+| `google/gemini-3.6-flash`       | $0.75  | $3.75  | $0.075     | $0.0417     | 1M      |
+| `google/gemini-3.8-flash`       | $0.825 | $4.125 | $0.0825    | $0.0417     | 1M      |
+| `google/gemini-4-neon`          | $3.00  | $15.00 | $0.15      | $0.083      | 1M      |
+| `google/gemini-4-hydrogen`      | $1.50  | $7.50  | $0.075     | $0.083      | 1M      |
+| `google/gemini-4-carbon`        | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
+| `google/gemini-4-argon`         | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
+| `openai/text-embedding-3-small` | $0.02  | —      | —          | —           | —       |
+| `subq:subq-savant-1.4`          | $0.10  | $0.50  | $0.01      | $0.10       | 4M      |
 
 `packages/agent-runtime/src/ai/models.yaml` is the inference registry (capabilities, single-region models); its header owns the scope. [Decision Models](#decision-models) sit outside it.
 
@@ -65,6 +73,16 @@ Like the `anthropic:` ids, the `typesafe:` and `openai:` ids stay out of `models
 
 Everything listed here is also in `models.yaml`, so it is offered in the persona
 model picker. The two lists are meant to stay identical — an entry is an offer.
+
+### openrouter:anthropic/claude-fable-5.2
+
+**Name:** Claude Fable 5.2
+
+**Description:** Anthropic's most capable model, above Opus, with gains over Fable 5.1 in coding, reasoning and vision. 1M context. `claude-mythos-5.2` is the same model offered only to verified organizations and is deliberately not listed.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+---
 
 ### openrouter:anthropic/claude-opus-5.5
 
@@ -277,25 +295,47 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
+### openrouter:openai/gpt-6.1-terra
+
+**Name:** GPT-6.1 Terra
+
+**Description:** Mid tier of the GPT-6.1 series, below Sol. Everyday agentic, coding and writing work, strong at reading screenshots. 1.05M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+**Use instead of:** `openai/gpt-5.6-terra`, at under half its price.
+
+---
+
+### openrouter:openai/gpt-6.2-sol
+
+**Name:** GPT-6.2 Sol
+
+**Description:** Upgrade to GPT-6.1 Sol and below flagship Astra. An efficient, versatile everyday model. 1.05M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+**Use instead of:** `openai/gpt-5.6-sol`, at a third of its price.
+
+---
+
+### openrouter:openai/gpt-6.3-astra
+
+**Name:** GPT-6.3 Astra
+
+**Description:** Flagship of the GPT-6.3 series (released 2026-12-11), for the hardest agentic coding, engineering and professional work. 1.05M context. OpenRouter also lists audio input; the registry lists only text and image because no code path feeds it audio.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+---
+
 ### openrouter:google/gemini-2.5-flash-lite
 
 **Name:** Gemini 2.5 Flash Lite
 
-**Description:** Cheapest vision-capable model here — 3× cheaper input and 6× cheaper output than 2.5 Flash. 1M context.
+**Description:** Cheapest vision-capable model here. 1M context.
 
 **When to use:** a candidate for `image-caption`, which runs `gpt-5.6-luna` in production. Measure it with `evals/suites/image-caption` — the captioner's own suite, which calls `analyzeImage` — not `evals/suites/multimodal-vision`, which drives `PersonaAgent.run()` and never touches the captioner. Captions feed boundary extraction, memo extraction and agent context, so an unmeasured regression there is silent.
-
----
-
-### openrouter:google/gemini-2.5-flash
-
-**Name:** Gemini 2.5 Flash
-
-**Description:** Fast multimodal model, 1M context. Vision quality is why it is here — it reads screenshots, charts and scanned documents well enough to drive downstream extraction.
-
-**When to use:** nothing new. It drove `image-caption` and every attachment summarizer until 2026-09-07; those moved to `gpt-5.6-luna`, which is cheaper on both axes and scored 5/5 against its 3/5 on `evals/suites/image-caption` at less than half the cost. Its two failures were translating a Swedish invoice into English and dropping the invoice total from the summary.
-
-**Note:** on image work, output is usually the larger half of the bill — the structured extraction schema (headings, labels, body, chart/table/diagram data) is verbose. Shape the schema before reaching for a cheaper model.
 
 ---
 
@@ -303,7 +343,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Name:** Gemini 3.1 Flash Lite
 
-**Description:** GA high-efficiency multimodal model for low-latency, high-volume work. 1M context. Cheaper on output than 2.5 Flash while being a newer generation.
+**Description:** GA high-efficiency multimodal model for low-latency, high-volume work. 1M context.
 
 **When to use:** not evaluated here yet. A candidate for `image-caption` alongside 2.5 Flash Lite — run `evals/suites/image-caption` against it before switching.
 
@@ -313,7 +353,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Name:** Gemini 3.5 Flash Lite
 
-**Description:** High-efficiency model with upgraded agentic behaviour, aimed at subagents running focused tasks. 1M context. Same price as 2.5 Flash, newer generation.
+**Description:** High-efficiency model with upgraded agentic behaviour, aimed at subagents running focused tasks. 1M context.
 
 **When to use:** not evaluated here yet.
 
@@ -326,6 +366,58 @@ runs the comparison; finish it before this entry claims anything about quality.
 **Description:** Google's current high-efficiency model for coding and agentic workflows. 1M context.
 
 **When to use:** not evaluated here yet. Note the cache-write rate is far below the read-heavy Anthropic/OpenAI premium tiers, so a stable prefix pays back quickly here.
+
+---
+
+### openrouter:google/gemini-3.8-flash
+
+**Name:** Gemini 3.8 Flash
+
+**Description:** Google's most capable Flash, successor to 3.6 and 3.7 Flash. 1M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+**Use instead of:** `google/gemini-3.6-flash` and the removed `google/gemini-2.5-flash`.
+
+---
+
+### openrouter:google/gemini-4-neon
+
+**Name:** Gemini 4 Neon
+
+**Description:** Fast, mid-priced Gemini 4 model for coding and agentic work. 1M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+---
+
+### openrouter:google/gemini-4-hydrogen
+
+**Name:** Gemini 4 Hydrogen
+
+**Description:** High-efficiency workhorse of the Gemini 4 family, for high-throughput agentic work. 1M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+---
+
+### openrouter:google/gemini-4-argon
+
+**Name:** Gemini 4 Argon
+
+**Description:** Google's flagship Gemini 4 reasoning model, for complex software engineering, deep mathematical and scientific problems, and autonomous multi-step agents. 1M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+
+---
+
+### openrouter:google/gemini-4-carbon
+
+**Name:** Gemini 4 Carbon
+
+**Description:** Frontier Gemini 4 model for coding, agentic work and complex reasoning. 1M context.
+
+**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
 
 ---
 
@@ -447,6 +539,8 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 Anything not listed under [Inference Models](#inference-models) is deprecated. It was removed from `models.yaml` on 2026-07-27, so it is no longer offered in the persona picker.
 
 **Before removing an entry from `models.yaml`**, check `personas.model`, `personas.escalation_model` and `agent_config_overrides.patch->>'model'` in production. `supportsVision` is false for an unknown id, so a persona still pinned to a removed model silently stops receiving image attachments. An entry's `inputModalities` lists only what a code path feeds the model, not everything the provider accepts: adding `audio` makes `supportsAudioInput` true and offers the model to voice transcription.
+
+**`google/gemini-2.5-flash`** was removed on 2026-12-14 after OpenRouter dropped every endpoint for it. It drove `image-caption` until 2026-09-07, when `gpt-5.6-luna` replaced it after scoring 5/5 against its 3/5 on `evals/suites/image-caption` at less than half the cost.
 
 **On open-weight models.** `gpt-oss-120b` originally ran memo classification, memorization and the researcher agent, and was replaced in spring 2026 for unreliable tail latency on OpenRouter's patchwork provider backing. It was re-tested in July 2026 and rejected again on quality. A July 2026 sweep reached the same conclusion for the DeepSeek line: `deepseek-v4-pro` matched mini on quality (106/107 calls passing) at almost half the price but averaged **15.9s per call** against mini's ~2s; `deepseek-v4-flash` scored 0.976 and dropped the classic sandwich-split and gap-resume cases; `z-ai/glm-5.2` scored 0.919; `qwen3.5-flash` passed 24% with calls up to 8.9 minutes. Open-weight quality can be there; OpenRouter's provider latency is not. That, plus the regional-execution constraint, is why the registry is Anthropic/Google/OpenAI only.
 
