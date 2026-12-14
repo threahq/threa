@@ -6,8 +6,8 @@ const PROOF_DIR = process.env.SESSION_COMMANDS_PROOF_DIR
 const BOT_NAME = "Desk agent"
 const STARTER_INSTANCE = "starter-desk"
 const MODELS = [
-  { value: "sonnet", label: "Sonnet" },
-  { value: "opus", label: "Opus" },
+  { value: "sonnet", label: "Sonnet", description: "Claude" },
+  { value: "opus", label: "Opus", description: "OpenCode" },
 ]
 const LEVELS = ["low", "high"]
 const PHONE = { width: 390, height: 844 }
@@ -512,8 +512,8 @@ test.describe("Scratchpad session commands before the first message", () => {
       await emptyScreenPicker(page, "Model").click()
       await expect(page.getByRole("option", { name: "Opus" })).toBeVisible()
       await proof(page, "8c-empty-screen-model-list.jpg")
-      await page.keyboard.type("opu")
-      await expect(page.getByRole("option")).toHaveText(["Opus"])
+      await page.keyboard.type("openc")
+      await expect(page.getByRole("option")).toHaveText(["OpusOpenCode"])
       await proof(page, "8c2-empty-screen-model-filtered.jpg")
       await page.getByRole("option", { name: "Opus" }).click()
       await expect(emptyScreenPicker(page, "Model")).toHaveText("Opus")

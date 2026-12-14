@@ -36,6 +36,18 @@ export function useAgentModelBinding(
 
 const labelOf = (suggestion: CommandArgumentSuggestion): string => suggestion.label ?? suggestion.value
 
+function sharesLabel(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): boolean {
+  return offered.some((other) => other.value !== model.value && labelOf(other) === labelOf(model))
+}
+
+function modelDetail(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): string | undefined {
+  return model.description ?? (sharesLabel(model, offered) ? model.value : undefined)
+}
+
+export function modelName(model: CommandArgumentSuggestion, offered: CommandArgumentSuggestion[]): string {
+  return sharesLabel(model, offered) ? `${labelOf(model)} · ${model.description ?? model.value}` : labelOf(model)
+}
+
 interface SessionCommandSelectProps extends SessionCommandPicker {
   disabled?: boolean
   triggerClassName?: string
@@ -56,17 +68,23 @@ export function ModelSearchSelect({ suggestions, value, onPick, triggerClassName
       value={suggestions.find((suggestion) => suggestion.value === value) ?? null}
       onChange={(suggestion) => onPick(suggestion.value)}
       getKey={(suggestion) => suggestion.value}
-      getKeywords={(suggestion) => [labelOf(suggestion)]}
+      getKeywords={(suggestion) => [labelOf(suggestion), suggestion.description ?? suggestion.value]}
       placeholder={value ?? UNSET_LABEL}
       searchPlaceholder="Search models"
       emptyMessage="No model found."
-      renderSelected={labelOf}
-      renderItem={(suggestion, isSelected) => (
-        <>
-          <Check className={cn("mr-2 h-4 w-4", isSelected ? "opacity-100" : "opacity-0")} aria-hidden />
-          <span className="truncate">{labelOf(suggestion)}</span>
-        </>
-      )}
+      renderSelected={(suggestion) => modelName(suggestion, suggestions)}
+      renderItem={(suggestion, isSelected) => {
+        const detail = modelDetail(suggestion, suggestions)
+        return (
+          <>
+            <Check className={cn("mr-2 h-4 w-4 shrink-0", isSelected ? "opacity-100" : "opacity-0")} aria-hidden />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-[13px] font-medium">{labelOf(suggestion)}</span>
+              {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
+            </span>
+          </>
+        )
+      }}
       {...props}
     />
   )
