@@ -278,6 +278,7 @@ export {
   WORKSPACE_INTEGRATION_PROVIDERS,
   type WorkspaceIntegrationProvider,
   WorkspaceIntegrationProviders,
+  WORKSPACE_INTEGRATION_PROVIDER_NAMES,
   WORKSPACE_INTEGRATION_STATUSES,
   type WorkspaceIntegrationStatus,
   WorkspaceIntegrationStatuses,

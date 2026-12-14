@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import {
   AGENT_APPROVAL_NAMES_MAX,
+  WORKSPACE_INTEGRATION_PROVIDER_NAMES,
   type AgentApprovalCard,
   type AgentApprovalSubject,
   type NamedSample,
@@ -40,8 +41,6 @@ import { cn } from "@/lib/utils"
 const STRONG_MUTED = "text-[hsl(var(--muted-foreground-strong))]"
 const KEPT_SCOPES_SHOWN = 5
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const PROVIDER_NAMES: Record<WorkspaceIntegrationProvider, string> = { github: "GitHub", linear: "Linear" }
 
 const BADGE_CLASS: Record<ApprovalEffect, string> = {
   gain: "bg-primary text-primary-foreground",
@@ -181,7 +180,7 @@ function SubjectPlate({
       tile = <ProviderGlyph provider={subject.provider} />
       tileClass = subject.provider === "github" ? "bg-foreground text-card" : "bg-[#5e6ad2] text-white"
       badge = Unplug
-      name = subject.accountName ?? PROVIDER_NAMES[subject.provider]
+      name = subject.accountName ?? WORKSPACE_INTEGRATION_PROVIDER_NAMES[subject.provider]
       sub = <>Disconnect from {workspace}</>
       break
   }

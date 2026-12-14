@@ -4,10 +4,9 @@ import {
   THREA_APPROVAL_HEADER,
   WORKSPACE_PERMISSION_SCOPES,
   WORKSPACE_ROLE_SLUGS,
-  WorkspaceIntegrationProviders,
+  WORKSPACE_INTEGRATION_PROVIDER_NAMES,
   rolesGrant,
   type AgentApprovalSubject,
-  type WorkspaceIntegrationProvider,
 } from "@threahq/types"
 import type { Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
@@ -34,11 +33,6 @@ function markdownLiteral(value: string): string {
 
 function quoted(value: string): string {
   return `"${markdownLiteral(value)}"`
-}
-
-const PROVIDER_NAMES: Record<WorkspaceIntegrationProvider, string> = {
-  [WorkspaceIntegrationProviders.GITHUB]: "GitHub",
-  [WorkspaceIntegrationProviders.LINEAR]: "Linear",
 }
 
 function describeEmails(emails: string[]): string {
@@ -70,7 +64,7 @@ function describeAction(subject: AgentApprovalSubject, workspaceName: string): s
     }
     case "disconnectIntegration": {
       const account = subject.accountName ? ` for ${quoted(subject.accountName)}` : ""
-      return `disconnect the ${PROVIDER_NAMES[subject.provider]} integration${account}`
+      return `disconnect the ${WORKSPACE_INTEGRATION_PROVIDER_NAMES[subject.provider]} integration${account}`
     }
     default: {
       const unknown: never = subject
