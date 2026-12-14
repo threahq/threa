@@ -46,6 +46,7 @@ export interface CreateBoardPostInput {
   contentJson: JSONContent
   attachmentIds?: string[]
   attachments?: AttachmentSummary[]
+  confirmedPrivacyWarning?: boolean
 }
 
 const EMPTY_CONVERSATIONS: StreamConversation[] = []
@@ -207,12 +208,18 @@ export function useCreateBoardPost(workspaceId: string) {
   const streams = useWorkspaceStreams(workspaceId)
 
   return useActionMutation({
-    mutationFn: async ({ target, contentJson, attachmentIds, attachments }: CreateBoardPostInput) => {
+    mutationFn: async ({
+      target,
+      contentJson,
+      attachmentIds,
+      attachments,
+      confirmedPrivacyWarning,
+    }: CreateBoardPostInput) => {
       if (target.type === "newScratchpad") {
         const draftId = await createScratchpad(target.companionMode)
         const conversationId = generateConversationId()
         const { clientId } = await queueDraftMessage(
-          { contentJson, attachmentIds, attachments },
+          { contentJson, attachmentIds, attachments, confirmedPrivacyWarning },
           {
             workspaceId,
             streamId: draftId,
@@ -248,6 +255,7 @@ export function useCreateBoardPost(workspaceId: string) {
         attachmentIds,
         clientMessageId: generateClientId(),
         conversation: { intent: "new" },
+        confirmedPrivacyWarning,
       })
 
       const stream = streams.find((s) => s.id === target.streamId)

@@ -1,11 +1,26 @@
-import type { ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { toast } from "sonner"
 import { accountStorageKey } from "@/lib/account-storage"
 import { render, renderHook, screen, userEvent, waitFor, spyOnExport, act } from "@/test"
-import { StreamTypes } from "@threahq/types"
+import { ShareErrorCodes, StreamTypes } from "@threahq/types"
+import { ApiError } from "@/api/client"
+// eslint-disable-next-line no-restricted-imports -- the pile test resets the real draft tables it reads
+import { db } from "@/db"
 import * as composerModule from "@/components/composer"
+import * as commandSendModule from "@/components/composer/use-composer-command-send"
+import * as connectionStatusModule from "@/components/layout/connection-status"
+import * as contextsModule from "@/contexts"
+import * as referenceAudienceModule from "@/hooks/use-reference-audience"
+import * as currentUserModule from "@/hooks/use-current-workspace-user-id"
+import * as e2eSessionStore from "@/stores/e2e-session-store"
+import { useDraftComposer as realUseDraftComposer } from "@/hooks/use-draft-composer"
+import { useStashComposer as realUseStashComposer } from "@/hooks/use-stash-composer"
+import { upsertLoadedDraft } from "@/hooks/use-draft-message"
+import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
+import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
+import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 import * as composePaneModule from "@/components/composer/compose-pane"
 import * as hooksModule from "@/hooks"
 import * as mentionablesModule from "@/hooks/use-mentionables"
@@ -71,11 +86,20 @@ function draftComposerStub() {
 
 let mutateAsync: ReturnType<typeof vi.fn>
 let sendMessage: ReturnType<typeof vi.fn>
+let scheduleMutateAsync: ReturnType<typeof vi.fn>
+let planSend: ReturnType<typeof vi.fn>
+let dispatchCommand: ReturnType<typeof vi.fn>
+let commandStreamIds: Array<string | undefined>
 let composer: ReturnType<typeof draftComposerStub>
+let composerProps: ReturnType<typeof vi.fn>
 
-function renderOverlay(props: Partial<Parameters<typeof NewMessageOverlay>[0]> = {}) {
+const lastComposerProps = () => composerProps.mock.calls.at(-1)![0] as MessageComposerProps
+
+let paneIds: string[]
+
+function renderOverlay(props: Partial<Parameters<typeof NewMessageOverlay>[0]> = {}, route = "/") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[route]}>
       <NewMessageOverlay workspaceId={WS} open onOpenChange={vi.fn()} {...props} />
     </MemoryRouter>
   )
@@ -85,7 +109,8 @@ beforeEach(() => {
   localStorage.clear()
   closeCompose()
   Element.prototype.scrollIntoView ??= () => {}
-  spyOnExport(composerModule, "MessageComposer").mockReturnValue(EditorStub as never)
+  composerProps = vi.fn(EditorStub)
+  spyOnExport(composerModule, "MessageComposer").mockReturnValue(composerProps as never)
   composer = draftComposerStub()
   spyOnExport(hooksModule, "useDraftComposer").mockReturnValue((() => composer) as never)
   sendMessage = vi.fn().mockResolvedValue({})
@@ -99,6 +124,41 @@ beforeEach(() => {
   vi.spyOn(workspaceStoreModule, "useWorkspaceStreamMemberships").mockReturnValue([{ streamId: channel.id }] as never)
   vi.spyOn(workspaceStoreModule, "useWorkspaceUnreadState").mockReturnValue(undefined as never)
   vi.spyOn(inputModeModule, "useInputMode").mockReturnValue("mouse")
+  vi.spyOn(contextsModule, "usePreferences").mockReturnValue({ preferences: undefined } as never)
+  vi.spyOn(connectionStatusModule, "useConnectionState").mockReturnValue("connected")
+  paneIds = []
+  vi.spyOn(contextsModule, "usePanel").mockImplementation(
+    () => ({ layout: { columns: [[{ ids: paneIds, active: paneIds[0] ?? "" }]] }, closeTab: vi.fn() }) as never
+  )
+  vi.spyOn(referenceAudienceModule, "useReferenceAudience").mockReturnValue({
+    sendWarning: null,
+    audienceByStreamId: new Map(),
+    awaitSendWarning: null,
+  } as never)
+  scheduleMutateAsync = vi.fn().mockResolvedValue(undefined)
+  spyOnExport(hooksModule, "useScheduleMessage").mockReturnValue((() => ({
+    mutateAsync: scheduleMutateAsync,
+  })) as never)
+  planSend = vi.fn().mockReturnValue(null)
+  dispatchCommand = vi.fn().mockResolvedValue(undefined)
+  commandStreamIds = []
+  spyOnExport(commandSendModule, "useComposerCommandSend").mockReturnValue(((
+    _workspaceId: string,
+    streamId: string | undefined
+  ) => {
+    commandStreamIds.push(streamId)
+    return { availableCommands: [], planSend, dispatchCommand }
+  }) as never)
+  spyOnExport(hooksModule, "useStashComposer").mockReturnValue((() => ({
+    drafts: [],
+    originByDraftId: new Map(),
+    setPileOpen: vi.fn(),
+    handleStashDraft: vi.fn(),
+    handleRestoreStashed: vi.fn(),
+    handleDeleteStashed: vi.fn(),
+  })) as never)
+  spyOnExport(hooksModule, "useDecryptedDraftPreviews").mockReturnValue((() => new Map()) as never)
+  spyOnExport(hooksModule, "useStashedDraftOrigins").mockReturnValue((() => new Map()) as never)
 })
 
 describe("NewMessageOverlay — New topic", () => {
@@ -127,18 +187,18 @@ describe("NewMessageOverlay — New topic", () => {
     expect(readDraftTarget(WS)).toBe("")
   })
 
-  it("should scope the palette to no stream instead of the route's when a target is picked", () => {
+  it("scopes the command palette to the picked stream, and to no stream for a new-stream target", () => {
     writeDraftTarget(WS, channel.id)
-    const composerProps = vi.fn(EditorStub)
-    spyOnExport(composerModule, "MessageComposer").mockReturnValue(composerProps as never)
-
-    renderOverlay()
-
-    const props = composerProps.mock.calls.at(-1)![0] as MessageComposerProps
-    expect({ commandStreamId: props.commandStreamId, streamId: props.streamId }).toEqual({
-      commandStreamId: null,
+    const { unmount } = renderOverlay()
+    expect({ commandStreamId: lastComposerProps().commandStreamId, streamId: lastComposerProps().streamId }).toEqual({
+      commandStreamId: channel.id,
       streamId: channel.id,
     })
+    unmount()
+
+    writeDraftTarget(WS, NEW_SCRATCHPAD)
+    renderOverlay()
+    expect(lastComposerProps().commandStreamId).toBeNull()
   })
 
   it("seeds from a persisted in-progress draft target and treats a draft saved before the type existed as a topic", () => {
@@ -188,21 +248,209 @@ describe("NewMessageOverlay — Message", () => {
     expect(readDraftTarget(WS)).toBe("")
   })
 
-  it("keeps the content and the draft settings when the send fails", async () => {
+  it.each([
+    { where: "the main route", route: `/w/${WS}/s/${channel.id}`, panes: [] },
+    { where: "an open pane", route: "/", panes: [channel.id] },
+  ])("stays quiet when the target stream is already in view in $where", async (c) => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "message")
+    paneIds = c.panes
+    const success = vi
+      .spyOn(toast, "success")
+      .mockClear()
+      .mockReturnValue("t" as never)
+    const info = vi
+      .spyOn(toast, "info")
+      .mockClear()
+      .mockReturnValue("t" as never)
+
+    renderOverlay({}, c.route)
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(composer.clearAttachments).toHaveBeenCalled())
+    expect(success).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
+  })
+
+  it("says the message is queued, not sent, while offline", async () => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "message")
+    vi.spyOn(connectionStatusModule, "useConnectionState").mockReturnValue("offline")
+    const success = vi
+      .spyOn(toast, "success")
+      .mockClear()
+      .mockReturnValue("t" as never)
+    const info = vi
+      .spyOn(toast, "info")
+      .mockClear()
+      .mockReturnValue("t" as never)
+
+    renderOverlay()
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        "Queued for #general",
+        expect.objectContaining({ action: expect.objectContaining({ label: "Open" }) })
+      )
+    )
+    expect(success).not.toHaveBeenCalled()
+  })
+
+  it("keeps the content and the draft settings and shows the failure inline when the send fails", async () => {
     writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "message")
     sendMessage.mockRejectedValueOnce(new Error("offline"))
-    const error = vi.spyOn(toast, "error").mockReturnValue("t" as never)
     const onOpenChange = vi.fn()
 
     renderOverlay({ onOpenChange })
     await userEvent.click(screen.getByTestId("stub-send"))
 
-    await waitFor(() => expect(error).toHaveBeenCalledWith("Couldn't send the message. Please try again."))
+    expect(await screen.findByText("Couldn't send the message. Please try again.")).toBeInTheDocument()
     expect(composer.setContent).not.toHaveBeenCalled()
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(readDraftTarget(WS)).toBe(channel.id)
     expect(readDraftType(WS)).toBe("message")
+  })
+})
+
+describe("NewMessageOverlay — stream composer parity", () => {
+  type ScheduleTrigger = ReactElement<{ onSchedule: (when: Date) => Promise<void> }>
+  const when = new Date("2030-01-02T10:00:00.000Z")
+
+  it("passes the send mode preference through to the composer", () => {
+    vi.spyOn(contextsModule, "usePreferences").mockReturnValue({
+      preferences: { messageSendMode: "cmdEnter" },
+    } as never)
+    renderOverlay()
+    expect(lastComposerProps().messageSendMode).toBe("cmdEnter")
+  })
+
+  it("offers scheduling only when an existing stream is the target", () => {
+    const { unmount } = renderOverlay()
+    expect(lastComposerProps().scheduledMessagesTrigger).toBeUndefined()
+    unmount()
+
+    writeDraftTarget(WS, NEW_SCRATCHPAD)
+    const scratchpad = renderOverlay()
+    expect(lastComposerProps().scheduledMessagesTrigger).toBeUndefined()
+    expect(lastComposerProps().scheduledMessagesTriggerFab).toBeUndefined()
+    scratchpad.unmount()
+
+    writeDraftTarget(WS, channel.id)
+    renderOverlay()
+    expect(lastComposerProps().scheduledMessagesTrigger).toBeDefined()
+    expect(lastComposerProps().scheduledMessagesTriggerFab).toBeDefined()
+  })
+
+  it.each([
+    { type: "message" as const, conversation: undefined },
+    { type: "topic" as const, conversation: { intent: "new" } },
+  ])("schedules a $type into the stream with conversation $conversation, then resets and closes", async (c) => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, c.type)
+    vi.spyOn(toast, "success").mockReturnValue("t" as never)
+    const onOpenChange = vi.fn()
+    renderOverlay({ onOpenChange })
+
+    await act(() => (lastComposerProps().scheduledMessagesTrigger as ScheduleTrigger).props.onSchedule(when))
+
+    expect(scheduleMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ streamId: channel.id, scheduledFor: when.toISOString(), conversation: c.conversation })
+    )
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(mutateAsync).not.toHaveBeenCalled()
+    expect(composer.resolveDraft).toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(readDraftTarget(WS)).toBe("")
+  })
+
+  it("dispatches a slash command against the selected stream instead of sending, then closes", async () => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "topic")
+    const plan = { kind: "command", commandName: "remind", clientActionId: null, commandMarkdown: "/remind" }
+    planSend.mockReturnValue(plan)
+    const onOpenChange = vi.fn()
+    renderOverlay({ onOpenChange })
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await waitFor(() => expect(dispatchCommand).toHaveBeenCalledWith(plan, null))
+    expect(commandStreamIds).toContain(channel.id)
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(mutateAsync).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("does not plan commands for a new-stream target", async () => {
+    writeDraftTarget(WS, NEW_SCRATCHPAD)
+    renderOverlay()
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(planSend).not.toHaveBeenCalled()
+    expect(commandStreamIds.at(-1)).toBeUndefined()
+  })
+
+  it("holds a send that needs privacy confirmation, then resends it confirmed", async () => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "topic")
+    mutateAsync.mockRejectedValueOnce(new ApiError(409, ShareErrorCodes.PRIVACY_CONFIRMATION_REQUIRED, "Confirm"))
+    const warning = vi.spyOn(toast, "warning").mockReturnValue("t" as never)
+    const onOpenChange = vi.fn()
+    renderOverlay({ onOpenChange })
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await waitFor(() => expect(warning).toHaveBeenCalled())
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(composer.setContent).not.toHaveBeenCalled()
+    const options = warning.mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } }
+
+    act(() => options.action.onClick())
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2))
+    expect(mutateAsync.mock.calls[1]![0]).toMatchObject({ confirmedPrivacyWarning: true })
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+})
+
+describe("NewMessageOverlay — saved drafts pile (real data layer)", () => {
+  const BODY = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "stash me" }] }] }
+
+  beforeEach(async () => {
+    resetDraftStoreCache()
+    resetDraftResolutionGuard()
+    await db.drafts.clear()
+    await db.composerLoaded.clear()
+    await db.pendingOperations.clear()
+    vi.spyOn(currentUserModule, "useCurrentWorkspaceUserId").mockReturnValue(null)
+    vi.spyOn(e2eSessionStore, "useE2eSession").mockReturnValue({ status: "locked" } as never)
+    spyOnExport(hooksModule, "useDraftComposer").mockReturnValue(realUseDraftComposer)
+    spyOnExport(hooksModule, "useStashComposer").mockReturnValue(realUseStashComposer)
+  })
+
+  it("stashes the draft into its pile, clearing the editor, and restores it back", async () => {
+    const stashed = await upsertLoadedDraft(WS, NEW_MESSAGE_DRAFT_KEY, { contentJson: BODY, attachments: [] })
+    await seedDraftCacheFromIdb(WS)
+    renderOverlay()
+    await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
+
+    await act(async () => {
+      lastComposerProps().onStashDraft!()
+    })
+
+    await waitFor(() => expect(lastComposerProps().stashedDrafts!.drafts.map((d) => d.id)).toEqual([stashed.id]))
+    await waitFor(() => expect(lastComposerProps().content).not.toEqual(BODY))
+
+    await act(async () => {
+      await lastComposerProps().stashedDrafts!.onRestore(stashed.id)
+    })
+
+    await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
+    expect(lastComposerProps().stashedDrafts!.drafts).toEqual([])
   })
 })
 
