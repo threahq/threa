@@ -132,7 +132,6 @@ export function useShareTarget() {
       assertSameAccount(account)
 
       const scope = getDraftMessageKey({ type: "stream", streamId })
-      // The stream's unsent draft is set aside whole, never overwritten by the share.
       await stashLoadedDraft(workspaceId, scope)
       assertSameAccount(account)
       await upsertLoadedDraft(workspaceId, scope, { contentJson: content, attachments: uploadedAttachments })

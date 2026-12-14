@@ -327,7 +327,6 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
         const fromStaged = readStagedDraft(workspaceId, draftKey)
         const fromContent = fromStaged?.contentJson ?? fromDraft?.contentJson
         if (fromContent) {
-          // The text on screen moves into the real DM; a draft already there is set aside, not lost.
           await stashLoadedDraft(workspaceId, realStreamKey)
           await upsertLoadedDraft(workspaceId, realStreamKey, {
             contentJson: fromContent,

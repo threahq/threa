@@ -112,7 +112,6 @@ export interface DraftComposerState {
   content: JSONContent
   setContent: (content: JSONContent) => void
   handleContentChange: (newContent: JSONContent) => void
-  /** Puts content that failed to send back ahead of what was typed while it was in flight, and saves the result. */
   restoreUnsent: (unsent: JSONContent[]) => JSONContent
 
   pendingAttachments: PendingAttachment[]
