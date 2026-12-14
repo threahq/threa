@@ -40,7 +40,6 @@ export function createUserApiKeyPublicApiHandlers({ userApiKeyService, approvalG
       approvalGate.requireApproval(req, operationId, async () => ({
         kind: "grantKeyAdminScopes",
         key: { id: request.id, name: request.name },
-        isRequestingKey: request.id !== null && request.id === req.userApiKey?.id,
         addedScopes: request.addedScopes,
         keptScopes: request.keptScopes,
         expiresAt: request.expiresAt?.toISOString() ?? null,

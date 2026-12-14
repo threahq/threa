@@ -519,7 +519,6 @@ describe("agent approvals for dangerous public API calls", () => {
           subject: {
             kind: "grantKeyAdminScopes",
             key: { id: null, name: "ci" },
-            isRequestingKey: false,
             addedScopes: ["members:write"],
             keptScopes: ["messages:read"],
             expiresAt: new Date(createExpiry).toISOString(),
@@ -533,7 +532,6 @@ describe("agent approvals for dangerous public API calls", () => {
           subject: {
             kind: "grantKeyAdminScopes",
             key: { id: child.id, name: "child" },
-            isRequestingKey: false,
             addedScopes: ["members:write"],
             keptScopes: ["messages:read"],
             expiresAt: new Date(createExpiry).toISOString(),

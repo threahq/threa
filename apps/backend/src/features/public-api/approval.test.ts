@@ -34,7 +34,6 @@ describe("describeApproval", () => {
       {
         kind: "grantKeyAdminScopes",
         key: { id: null, name: "ci" },
-        isRequestingKey: false,
         addedScopes: ["members:write", "bots:manage"],
         keptScopes: [],
         expiresAt: null,
@@ -42,7 +41,6 @@ describe("describeApproval", () => {
       {
         kind: "grantKeyAdminScopes",
         key: { id: "uak_1", name: "ci" },
-        isRequestingKey: true,
         addedScopes: ["members:write"],
         keptScopes: [],
         expiresAt: null,
