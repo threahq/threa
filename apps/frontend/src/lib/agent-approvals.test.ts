@@ -59,6 +59,13 @@ describe("approvalPresentation", () => {
   })
 })
 
+describe("approvalPresentation for a kind this client does not know", () => {
+  it("returns null", () => {
+    const subject = { kind: "transferOwnership" } as unknown as AgentApprovalSubject
+    expect(approvalPresentation(subject)).toBeNull()
+  })
+})
+
 describe("approvalOptionCopy", () => {
   it("names the approve button after the action but the outcome only as approved", () => {
     const presentation = approvalPresentation({
@@ -69,7 +76,7 @@ describe("approvalOptionCopy", () => {
       channelCount: 0,
       dmCount: 0,
     })
-    expect(approvalOptionCopy(presentation, AgentApprovalOptionIds.APPROVE)).toEqual({
+    expect(approvalOptionCopy(presentation!, AgentApprovalOptionIds.APPROVE)).toEqual({
       label: "Remove",
       outcomeLabel: "Approved",
       tone: "destructive",

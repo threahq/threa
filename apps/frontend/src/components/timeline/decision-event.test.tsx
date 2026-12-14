@@ -236,6 +236,26 @@ describe("DecisionEvent", () => {
 
     expect(resolve).toHaveBeenCalledWith("ws_1", "dec_1", { optionId: "approve", version: 3 })
   })
+
+  it("renders the plain title card when the approval kind is newer than this client", () => {
+    const unknownKind = { kind: "transferOwnership", member: { userId: "usr_1", name: "Ada" } }
+    renderCard({
+      request: decision({
+        requesterBotId: undefined,
+        requesterUserApiKeyId: "uak_1",
+        title: 'Your agent (key "laptop") wants to transfer ownership to Ada',
+        bodyMarkdown: undefined,
+        options: [
+          { id: "deny", label: "Deny", tone: "destructive" },
+          { id: "approve", label: "Approve", tone: "primary" },
+        ],
+      }),
+      approval: { requesterKeyName: "laptop", subject: unknownKind as unknown as AgentApprovalSubject },
+    })
+
+    expect(screen.getByText(/wants to transfer ownership to Ada/)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+  })
 })
 
 describe("DecisionEvent (native agent approval card)", () => {

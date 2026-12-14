@@ -47,7 +47,8 @@ export function scopeLabel(slug: WorkspacePermissionSlug): string {
   return SCOPE_NAMES.get(slug) ?? slug
 }
 
-export function approvalPresentation(subject: AgentApprovalSubject): ApprovalPresentation {
+// Null for a kind this client doesn't know, which a cached older client gets from a newer server: the card then renders its plain title and body.
+export function approvalPresentation(subject: AgentApprovalSubject): ApprovalPresentation | null {
   switch (subject.kind) {
     case "removeMember":
       return { approveLabel: "Remove", approveTone: "destructive", effect: "lose" }
@@ -66,8 +67,8 @@ export function approvalPresentation(subject: AgentApprovalSubject): ApprovalPre
     case "disconnectIntegration":
       return { approveLabel: "Disconnect", approveTone: "destructive", effect: "lose" }
     default: {
-      const unreachable: never = subject
-      return unreachable
+      subject satisfies never
+      return null
     }
   }
 }

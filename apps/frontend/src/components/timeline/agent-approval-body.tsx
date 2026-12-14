@@ -31,13 +31,7 @@ import {
 } from "@threahq/types"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useWorkspaceFromStore, useWorkspaceStreams } from "@/stores/workspace-store"
-import {
-  APPROVAL_NEW_KEY_LABEL,
-  approvalPresentation,
-  roleLabel,
-  scopeLabel,
-  type ApprovalEffect,
-} from "@/lib/agent-approvals"
+import { APPROVAL_NEW_KEY_LABEL, roleLabel, scopeLabel, type ApprovalEffect } from "@/lib/agent-approvals"
 import { formatShortMonthDay } from "@/lib/dates"
 import { getInitials } from "@/lib/initials"
 import { streamChipParts, streamLabel } from "@/lib/streams"
@@ -71,12 +65,13 @@ function isAdminRole(role: WorkspaceRoleSlug): boolean {
 
 interface AgentApprovalBodyProps {
   approval: AgentApprovalCard
+  effect: ApprovalEffect
   workspaceId: string
   open: boolean
   expiresAt?: string
 }
 
-export function AgentApprovalBody({ approval, workspaceId, open, expiresAt }: AgentApprovalBodyProps) {
+export function AgentApprovalBody({ approval, effect, workspaceId, open, expiresAt }: AgentApprovalBodyProps) {
   return (
     <div className="px-4 pb-3.5 pt-3">
       <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -87,7 +82,7 @@ export function AgentApprovalBody({ approval, workspaceId, open, expiresAt }: Ag
         </span>
         {open && expiresAt && <ApprovalCountdown expiresAt={expiresAt} />}
       </div>
-      <SubjectPlate subject={approval.subject} workspaceId={workspaceId} open={open} />
+      <SubjectPlate subject={approval.subject} effect={effect} workspaceId={workspaceId} open={open} />
       {open && <SubjectFacts subject={approval.subject} workspaceId={workspaceId} />}
     </div>
   )
@@ -122,14 +117,15 @@ function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
 
 function SubjectPlate({
   subject,
+  effect,
   workspaceId,
   open,
 }: {
   subject: AgentApprovalSubject
+  effect: ApprovalEffect
   workspaceId: string
   open: boolean
 }) {
-  const { effect } = approvalPresentation(subject)
   const workspace = <WorkspaceChip workspaceId={workspaceId} />
   let tile: ReactNode
   let tileClass = "bg-muted text-foreground"

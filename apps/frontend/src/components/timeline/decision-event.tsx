@@ -115,8 +115,8 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
   const unreadable = cardIsSealed && sealed.status !== "decrypted" ? sealed.status : null
   const title = sealed.content?.title ?? decision.title
   const bodyMarkdown = cardIsSealed ? sealed.content?.bodyMarkdown : decision.bodyMarkdown
-  const approval = payload.approval
-  const presentation = approval ? approvalPresentation(approval.subject) : null
+  const presentation = payload.approval ? approvalPresentation(payload.approval.subject) : null
+  const approval = presentation ? payload.approval : undefined
   const copyFor = (option: DecisionOption) => (presentation ? approvalOptionCopy(presentation, option.id) : null)
   const toneFor = (option: DecisionOption) => copyFor(option)?.tone ?? option.tone
   const labelFor = (option: DecisionOption) => {
@@ -205,8 +205,14 @@ export function DecisionEvent({ event, workspaceId, streamId, statusPatch, isThr
             : "border-border/70"
         )}
       >
-        {approval ? (
-          <AgentApprovalBody approval={approval} workspaceId={workspaceId} open={open} expiresAt={decision.expiresAt} />
+        {approval && presentation ? (
+          <AgentApprovalBody
+            approval={approval}
+            effect={presentation.effect}
+            workspaceId={workspaceId}
+            open={open}
+            expiresAt={decision.expiresAt}
+          />
         ) : (
           <div className="px-4 pb-3.5 pt-3">
             <div className="flex items-center gap-2">
