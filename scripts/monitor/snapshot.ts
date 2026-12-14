@@ -1,7 +1,7 @@
 import { PROD, THRESHOLDS } from "./config"
 import { ReadProxyClient } from "./db"
 import type { Credentials } from "./env"
-import { remoteMainSha, runsForCommit, type ExecLike } from "./github"
+import { descendsFrom, remoteMainSha, runsForCommit, type ExecLike } from "./github"
 import { timedFetch, type FetchLike } from "./http"
 import { RailwayClient, type RailwayDeployment } from "./railway"
 import { probeLiveness, type LivenessReport } from "./probes/liveness"
@@ -9,7 +9,7 @@ import { probeLogs, type LogReport } from "./probes/logs"
 import { probePipelines, type PipelineReport } from "./probes/pipelines"
 import { probePush, type PushReport } from "./probes/push"
 import { probeResources, type ResourceReport } from "./probes/resources"
-import { buildRevisionReport, summarizeRailway, type RevisionReport } from "./probes/revision"
+import { buildRevisionReport, shaMatches, summarizeRailway, type RevisionReport } from "./probes/revision"
 import { makeWindow, worst, type Finding, type Level, type Window } from "./types"
 
 export interface Deps {
@@ -120,8 +120,40 @@ export async function takeRevision(
     }),
   ])
   const { deployments, railwayIssue } = railwayResult
-  const revision = buildRevisionReport({ expected: expectedSha, deployments, railwayIssue, frontendVersion, runs })
+  const liveShas = [...summarizeRailway(deployments ?? []).values()].flatMap(({ newest, serving }) => [
+    newest.sha,
+    serving?.sha,
+  ])
+  const newer = await shasDescendingFrom(deps, expectedSha, [frontendVersion?.version, ...liveShas], errors)
+  const revision = buildRevisionReport({
+    expected: expectedSha,
+    deployments,
+    railwayIssue,
+    frontendVersion,
+    runs,
+    newer,
+  })
   return { revision, deployments, errors }
+}
+
+async function shasDescendingFrom(
+  deps: Deps,
+  expectedSha: string,
+  candidates: (string | null | undefined)[],
+  errors: SectionError[]
+): Promise<Set<string>> {
+  const unique = new Set(candidates.filter((sha): sha is string => !!sha && !shaMatches(expectedSha, sha)))
+  const newer = new Set<string>()
+  await Promise.all(
+    [...unique].map(async (sha) => {
+      try {
+        if (await descendsFrom(deps.exec, PROD.githubRepo, expectedSha, sha)) newer.add(sha)
+      } catch (error) {
+        errors.push({ section: "github", error: error instanceof Error ? error.message : String(error) })
+      }
+    })
+  )
+  return newer
 }
 
 export async function takeSnapshot(deps: Deps, opts: SnapshotOptions): Promise<Snapshot> {

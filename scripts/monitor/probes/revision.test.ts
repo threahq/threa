@@ -57,6 +57,25 @@ describe("evaluateRailwayPlane", () => {
   })
 })
 
+test("a plane whose newest deployment skipped a later commit has the expected sha once it serves or skipped it", () => {
+  const later = "9e8d7c6bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  const older = "f850d746bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  const skippedLater = dep({ status: "SKIPPED", sha: later, skippedReason: "No changes" })
+  const before = (over: Partial<RailwayDeployment>, minutes: number) =>
+    dep({ createdAt: `2026-08-21T17:${String(39 - minutes).padStart(2, "0")}:00.000Z`, ...over })
+  const backend = (deployments: RailwayDeployment[], newer = new Set<string>()) =>
+    buildRevisionReport({ expected: EXPECTED, deployments, frontendVersion: null, runs: [], newer }).planes.find(
+      (plane) => plane.plane === "backend"
+    )?.level
+
+  expect({
+    servingExpected: backend([skippedLater, before({}, 5)]),
+    servingLater: backend([skippedLater, before({ sha: later }, 5)], new Set([later])),
+    skippedExpected: backend([skippedLater, before({ status: "SKIPPED" }, 5), before({ sha: older }, 10)]),
+    servingOlder: backend([skippedLater, before({ sha: older }, 5)], new Set([later])),
+  }).toEqual({ servingExpected: "ok", servingLater: "ok", skippedExpected: "ok", servingOlder: "pending" })
+})
+
 describe("evaluateFrontendPlane", () => {
   test("CI failure explains why the deploy will never come", () => {
     const r = evaluateFrontendPlane(EXPECTED, { version: "f850d74" }, [run({ conclusion: "failure" })])

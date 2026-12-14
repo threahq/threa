@@ -142,7 +142,7 @@ async function cmdVerify(deps: Deps, flags: Flags): Promise<number> {
       )
     return 2
   }
-  progress(`all planes serve ${short(sha)}; running status`)
+  progress(`all planes serve ${short(sha)} or a commit after it; running status`)
   return cmdStatus(deps, { ...flags, sha })
 }
 

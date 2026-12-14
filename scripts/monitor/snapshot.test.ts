@@ -62,7 +62,13 @@ interface Recorded {
 }
 
 function fakeDeps(
-  over: { creds?: Partial<typeof CREDS>; versionFails?: boolean; ciConclusion?: string; creds0?: boolean } = {}
+  over: {
+    creds?: Partial<typeof CREDS>
+    versionFails?: boolean
+    ciConclusion?: string
+    creds0?: boolean
+    compareStatus?: string
+  } = {}
 ): { deps: Deps; seen: Recorded } {
   const seen: Recorded = { urls: [], cmds: [] }
   const json = (body: unknown, status = 200) =>
@@ -88,6 +94,7 @@ function fakeDeps(
   const exec: ExecLike = async (cmd) => {
     seen.cmds.push(cmd)
     if (cmd[0] === "git") return { stdout: `${SHA}\trefs/heads/main\n`, stderr: "", exitCode: 0 }
+    if (cmd[0] === "gh" && cmd[1] === "api") return { stdout: `${over.compareStatus}\n`, stderr: "", exitCode: 0 }
     if (cmd[0] === "gh") {
       const runs = over.ciConclusion
         ? [
@@ -168,6 +175,22 @@ describe("takeSnapshot", () => {
       "router → control-plane /api/regions",
     ])
     expect(snapshot.window.label).toBe("last 30m (no deploy time) 17:30Z (30m window)")
+  })
+
+  test("planes serving a commit after the expected sha have deployed it; planes serving one before it are pending", async () => {
+    const expected = "0aa11bb2cccccccccccccccccccccccccccccccc"
+    const levels = async (compareStatus: string) => {
+      const snapshot = await takeSnapshot(fakeDeps({ compareStatus }).deps, {
+        sha: expected,
+        sections: sections("revision"),
+      })
+      return [snapshot.level, ...(snapshot.revision?.planes.map((plane) => plane.level) ?? [])]
+    }
+
+    expect({ ahead: await levels("ahead"), behind: await levels("behind") }).toEqual({
+      ahead: ["ok", "ok", "ok", "ok", "ok", "ok"],
+      behind: ["pending", "pending", "pending", "pending", "pending", "pending"],
+    })
   })
 
   test("a failed CI run makes the snapshot fail and the finding carries the run url", async () => {
