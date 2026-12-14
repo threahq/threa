@@ -8,7 +8,7 @@ import { logger } from "../../lib/logger"
 import { HttpError } from "../../lib/errors"
 import type { NamedSample, WorkspacePermissionSlug } from "@threahq/types"
 import {
-  AGENT_APPROVAL_NAMES_MAX,
+  sampleNames,
   ADMIN_API_KEY_MAX_EXPIRY_DAYS,
   adminApiKeyExpiryViolation,
   isApiKeyAdminScope,
@@ -82,7 +82,7 @@ export function sampleLiveKeys(
 ): NamedSample {
   const now = Date.now()
   const live = keys.filter((key) => !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > now))
-  return { names: live.slice(0, AGENT_APPROVAL_NAMES_MAX).map((key) => key.name), count: live.length }
+  return sampleNames(live.map((key) => key.name))
 }
 
 function addedAdminScopes(

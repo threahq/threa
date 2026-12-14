@@ -17,8 +17,6 @@ export interface ApprovalPresentation {
   effect: ApprovalEffect
 }
 
-export const APPROVAL_DENY_LABEL = "Deny"
-export const APPROVAL_DENIED_LABEL = "Denied"
 export const APPROVAL_NOTE_LABEL = "Note for your agent (optional)"
 export const APPROVAL_NEW_KEY_LABEL = "New key"
 
@@ -36,7 +34,7 @@ export function approvalOptionCopy(presentation: ApprovalPresentation, optionId:
       tone: presentation.approveTone,
     }
   }
-  return { label: APPROVAL_DENY_LABEL, outcomeLabel: APPROVAL_DENIED_LABEL, tone: "neutral" }
+  return { label: "Deny", outcomeLabel: "Denied", tone: "neutral" }
 }
 
 const ROLE_RANK: Record<WorkspaceRoleSlug, number> = { guest: 0, member: 1, admin: 2, owner: 3 }

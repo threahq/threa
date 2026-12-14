@@ -12,7 +12,7 @@ import { UserRepository } from "../workspaces"
 import { resolveSessionPermissions } from "../workspace-authz"
 import { getGithubErrorStatus, getGithubOAuthErrorCode } from "./github-errors"
 import {
-  AGENT_APPROVAL_NAMES_MAX,
+  sampleNames,
   type NamedSample,
   WORKSPACE_PERMISSION_SCOPES,
   WorkspaceIntegrationProviders,
@@ -314,10 +314,7 @@ export class WorkspaceIntegrationService {
     return {
       provider: record.provider,
       accountName: metadata.organizationName,
-      repositories: {
-        names: metadata.repositories.slice(0, AGENT_APPROVAL_NAMES_MAX).map((repository) => repository.fullName),
-        count: metadata.repositories.length,
-      },
+      repositories: sampleNames(metadata.repositories.map((repository) => repository.fullName)),
     }
   }
 

@@ -6,20 +6,15 @@ import type {
   WorkspaceRoleSlug,
 } from "./workspace-permissions"
 
-export const AGENT_APPROVAL_KINDS = [
-  "removeMember",
-  "inviteMembers",
-  "changeMemberRole",
-  "archiveBot",
-  "grantKeyAdminScopes",
-  "disconnectIntegration",
-] as const
-export type AgentApprovalKind = (typeof AGENT_APPROVAL_KINDS)[number]
 export const AGENT_APPROVAL_NAMES_MAX = 3
 
 export interface NamedSample {
   names: string[]
   count: number
+}
+
+export function sampleNames(names: readonly string[]): NamedSample {
+  return { names: names.slice(0, AGENT_APPROVAL_NAMES_MAX), count: names.length }
 }
 
 export type AgentApprovalSubject =

@@ -93,7 +93,7 @@ export function AgentApprovalBody({ approval, workspaceId, open, expiresAt }: Ag
   )
 }
 
-export function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
+function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
   const deadline = Date.parse(expiresAt)
   const [now, setNow] = useState(() => Date.now())
   const remainingMs = Math.max(0, deadline - now)
