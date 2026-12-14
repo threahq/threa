@@ -146,6 +146,10 @@ Some operations (marked `approvalGated`, "may need approval" in `--list`) fail f
 
 A key missing an operation's scope gets 403 `INSUFFICIENT_SCOPE`, and the error names the scopes in `details.requiredScopes`. Ask the key's owner to add them; retrying will not help. Keys pinned to an API version before 2026-12-14 still get 404 for a missing scope, so with an older key a 404 can mean the key lacks the scope (for example `memos:read` for memo lookups), not that the resource is gone. `threa api` calls always pin the bundled spec's version, so they get the 403.
 
+## Link the human to the right screen
+
+When a step needs a person in the Threa app, give them a link that opens the exact place instead of describing where to click: `<base URL>/go/<place>?workspace=<workspaceId>`, with the base URL and workspace id from `whoami`. For a missing scope on a user key, link `/go/settings/developer?workspace=…`, where the key's owner edits its scopes; a bot key's scopes are edited on the bot's page under `settings/bots`. Pick the settings tab that matches the job: `settings/members` for members and invitations, `settings/bots` for bots, `settings/integrations` for integrations. The full list of places is at https://threa.io/developers/app-links. An unknown place opens the workspace home.
+
 ## Pace bulk reads
 
 The limit is 60 requests per minute for a user key and 300 for a bot key. The client already retries a 429, waiting the `Retry-After` the server sends (or 2s, 4s, 8s without one, and giving up at once when it asks for more than a minute), but that burns wall-clock time. When walking many pages or fanning out searches, keep well under the limit rather than sprinting into it. A 429 is the only automatically retried status; it is safe for any method because a rate-limited request never executed. Any other failure surfaces immediately, so handle transient errors yourself if a call matters.

@@ -48,6 +48,8 @@ export const APP_LINK_SCHEME = "app:"
 
 export const APP_LINK_GO_ROUTE = "/go"
 
+export const APP_LINK_WORKSPACE_PARAM = "workspace"
+
 function isOneOf<T extends string>(values: readonly T[], value: string | undefined): value is T {
   return value !== undefined && (values as readonly string[]).includes(value)
 }

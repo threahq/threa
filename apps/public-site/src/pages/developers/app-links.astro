@@ -1,0 +1,64 @@
+---
+import { APP_LINK_GO_ROUTE, APP_LINK_PAGES, APP_LINK_SETTINGS_TABS, APP_LINK_WORKSPACE_PARAM } from "@threahq/types"
+import DocsLayout from "../../layouts/DocsLayout.astro"
+import CodeBlock from "../../components/CodeBlock.astro"
+import { apiBase } from "../../lib/config"
+
+const goBase = `${apiBase}${APP_LINK_GO_ROUTE}`
+---
+
+<DocsLayout
+  title="Linking into the app · Threa Developers"
+  description="Send a person a link that opens a specific Threa page or settings tab in a specific workspace."
+  current="app-links"
+  sections={[
+    { id: "shape", label: "The link" },
+    { id: "workspace-id", label: "Finding the workspace id" },
+    { id: "places", label: "Places" },
+  ]}
+>
+  <h1>Linking into the app.</h1>
+  <p class="lead">
+    When something needs a person in the Threa app, such as adding a scope to a
+    key or inviting a member, send them a link that opens the right page.
+  </p>
+
+  <h2 id="shape">The link</h2>
+  <p>
+    A link is <code>{APP_LINK_GO_ROUTE}/</code> followed by a place. Add
+    <code>?{APP_LINK_WORKSPACE_PARAM}=</code> with a workspace id to open the
+    place in that workspace. Without it, the link opens in the workspace the
+    person used last.
+  </p>
+  <CodeBlock
+    lang="text"
+    label="In a named workspace"
+    code={`${goBase}/settings/developer?${APP_LINK_WORKSPACE_PARAM}={{workspaceId}}`}
+  />
+  <CodeBlock lang="text" label="In the last-used workspace" code={`${goBase}/memory`} />
+  <p>
+    A place the app doesn't know opens the workspace home instead of failing.
+  </p>
+
+  <h2 id="workspace-id">Finding the workspace id</h2>
+  <p>
+    It is the id in the API's workspace-scoped base path,
+    <code>/api/v1/workspaces/&#123;workspaceId&#125;</code>. With the CLI,
+    <code>threa whoami</code> prints the workspace it is bound to.
+  </p>
+
+  <h2 id="places">Places</h2>
+  <div class="docs-table-wrap">
+  <table class="docs-table">
+    <thead><tr><th>Place</th><th>Opens</th></tr></thead>
+    <tbody>
+      {APP_LINK_PAGES.map((page) => (
+        <tr><td><code>{page}</code></td><td>Page</td></tr>
+      ))}
+      {APP_LINK_SETTINGS_TABS.map((tab) => (
+        <tr><td><code>settings/{tab}</code></td><td>Settings tab</td></tr>
+      ))}
+    </tbody>
+  </table>
+  </div>
+</DocsLayout>

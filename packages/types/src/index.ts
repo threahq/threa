@@ -1569,6 +1569,7 @@ export {
   type AppLinkPage,
   APP_LINK_SCHEME,
   APP_LINK_GO_ROUTE,
+  APP_LINK_WORKSPACE_PARAM,
   parseAppLinkHref,
 } from "./app-links"
 

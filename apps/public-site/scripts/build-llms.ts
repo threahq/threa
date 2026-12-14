@@ -91,6 +91,13 @@ const PAGES: Page[] = [
       "Secret URLs that post into one channel or scratchpad as a bot: the native JSON endpoint, the Slack-compatible one and what it translates, limits, and sender setup.",
   },
   {
+    route: "/developers/app-links",
+    html: "developers/app-links/index.html",
+    md: "developers/app-links.md",
+    title: "Linking into the app",
+    blurb: "Links that open a page or settings tab in a given workspace: the /go URL shape and every place it accepts.",
+  },
+  {
     route: "/developers/recipes",
     html: "developers/recipes/index.html",
     md: "developers/recipes.md",

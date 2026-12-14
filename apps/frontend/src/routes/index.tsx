@@ -1,5 +1,13 @@
 import { useEffect, useRef } from "react"
-import { createBrowserRouter, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router-dom"
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom"
 import { toast } from "sonner"
 import { AppToastHost } from "@/components/app-update-toast"
 import { ErrorBoundary } from "@/components/error-boundary"
@@ -13,7 +21,7 @@ import { useAccountScope } from "@/auth"
 import { accountHomePath, getLastWorkspaceId } from "@/lib/last-workspace"
 import { keepPanelParamReadable } from "@/lib/panel-tabs"
 import { PAGE_PANES } from "@/lib/page-panes"
-import { APP_LINK_GO_ROUTE, APP_LINK_SCHEME, parseAppLinkHref } from "@threahq/types"
+import { APP_LINK_GO_ROUTE, APP_LINK_SCHEME, APP_LINK_WORKSPACE_PARAM, parseAppLinkHref } from "@threahq/types"
 
 const panesPage = async () => ({ Component: (await import("@/pages/panes")).PanesPage })
 
@@ -154,11 +162,14 @@ export function RootRedirect() {
 
 export function GoRedirect() {
   const place = useParams()["*"] ?? ""
+  const requestedWorkspaceId = useSearchParams()[0].get(APP_LINK_WORKSPACE_PARAM) || null
   const { activeWorkosUserId } = useAccountScope()
-  const workspaceId = activeWorkosUserId ? getLastWorkspaceId(activeWorkosUserId) : null
+  const workspaceId = requestedWorkspaceId ?? (activeWorkosUserId ? getLastWorkspaceId(activeWorkosUserId) : null)
+  const home = workspaceId ? `/w/${encodeURIComponent(workspaceId)}` : null
   const destination = parseAppLinkHref(`${APP_LINK_SCHEME}${place}`)
-  if (!workspaceId || !destination) return <Navigate to="/" replace />
-  const home = `/w/${workspaceId}`
+  if (!home || !destination) {
+    return <Navigate to={requestedWorkspaceId && home ? home : "/"} replace />
+  }
   if (destination.kind === "page") return <Navigate to={`${home}/${destination.page}`} replace />
   return <Navigate to={`${home}?${new URLSearchParams({ [SETTINGS_PARAM]: destination.tab })}`} replace />
 }

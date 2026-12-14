@@ -179,6 +179,40 @@ describe("GoRedirect", () => {
 
     expect(await screen.findByTestId("path")).toHaveTextContent(/^\/w\/ws_abc$/)
   })
+
+  it.each([
+    ["/go/memory?workspace=ws_other", "/w/ws_other/memory"],
+    ["/go/settings/developer?workspace=ws_other", "/w/ws_other?settings=developer"],
+  ])("should open %s in the named workspace instead of the last one", async (path, landing) => {
+    signedInAs("workos_A")
+    setLastWorkspaceId("workos_A", "ws_abc")
+    renderGo(path)
+
+    expect((await screen.findByTestId("path")).textContent).toBe(landing)
+  })
+
+  it("should land on the named workspace's home when the place is not one the app knows", async () => {
+    signedInAs("workos_A")
+    setLastWorkspaceId("workos_A", "ws_abc")
+    renderGo("/go/nowhere?workspace=ws_other")
+
+    expect((await screen.findByTestId("path")).textContent).toBe("/w/ws_other")
+  })
+
+  it("should keep a workspace id with path characters inside the workspace segment", async () => {
+    signedInAs("workos_A")
+    renderGo("/go/memory?workspace=..%2F..%2Fconnect")
+
+    expect((await screen.findByTestId("path")).textContent).toMatch(/^\/w\/[^/]+\/memory$/)
+  })
+
+  it("should treat an empty workspace param as absent", async () => {
+    signedInAs("workos_A")
+    setLastWorkspaceId("workos_A", "ws_abc")
+    renderGo("/go/memory?workspace=")
+
+    expect((await screen.findByTestId("path")).textContent).toBe("/w/ws_abc/memory")
+  })
 })
 
 describe("WorkspaceHome", () => {
