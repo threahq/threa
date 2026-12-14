@@ -8,7 +8,6 @@ import {
   useStreamBootstrap,
   useThreadAnchorEvent,
   useDraftComposer,
-  restoreUnsentAheadOfTyped,
   getDraftMessageKey,
   useThreadAncestors,
   useQueueDraftMessage,
@@ -177,8 +176,6 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
     scopeId: draftInfo?.anchorId ?? "",
     e2eStreamId: e2eRoot,
   })
-  const composerRef = useRef(composer)
-  composerRef.current = composer
   const audienceTarget = draftInfo ? referenceAudienceTargetFor(draftInfo.parentStreamId, parentStream) : null
   const { sendWarning, audienceByStreamId, awaitSendWarning } = useReferenceAudience({
     workspaceId,
@@ -354,7 +351,7 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
           console.error("Failed to resolve draft after queueing thread reply", err)
         }
       } catch {
-        composerRef.current.setContent(restoreUnsentAheadOfTyped([contentJson], composerRef.current.content))
+        composer.restoreUnsent([contentJson])
         setOwnReplyQueued(false)
       } finally {
         composer.setIsSending(false)

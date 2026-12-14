@@ -24,7 +24,7 @@ import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as streamStoreModule from "@/stores/stream-store"
 import * as draftMessageModule from "@/hooks/use-draft-message"
 import * as attachmentsModule from "@/hooks/use-attachments"
-import { useDraftComposer as realUseDraftComposer } from "@/hooks/use-draft-composer"
+import { useDraftComposer as realUseDraftComposer, unsentAheadOfTyped } from "@/hooks/use-draft-composer"
 import type { MessageComposerProps } from "@/components/composer"
 import { ENQUEUE_COMMAND, type JSONContent } from "@threahq/types"
 
@@ -93,6 +93,11 @@ function draftComposerStub() {
     isSending: false,
     hasFailed: false,
     flushDraft: vi.fn().mockResolvedValue(undefined),
+    restoreUnsent(unsent: JSONContent[]): JSONContent {
+      const restored = unsentAheadOfTyped(unsent, this.content)
+      this.setContent(restored)
+      return restored
+    },
   }
   stub.setContent.mockImplementation((doc: JSONContent) => {
     stub.content = doc

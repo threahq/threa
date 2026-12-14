@@ -259,7 +259,6 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
   }
 
   const settleAndLand = async (sentTo: string, sent: SentSnapshot, draftStuck: string) => {
-    composer.setContent(EMPTY_DOC)
     try {
       await composer.resolveDraft(sent)
     } catch {
@@ -319,6 +318,7 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     }
 
     composer.setIsSending(true)
+    composer.setContent(EMPTY_DOC)
     try {
       try {
         if (command) await dispatchCommand(command, null)
@@ -329,8 +329,9 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
             ...(!sendsMessage && { conversation: { intent: "new" as const } }),
           })
       } catch (err) {
+        const restored = composer.restoreUnsent([liveContent])
         if (command) setError("Failed to queue command. Please try again.")
-        else if (isPrivacyConfirmationError(err)) blockOnPrivacy(liveContent)
+        else if (isPrivacyConfirmationError(err)) blockOnPrivacy(restored)
         else if (isGuestDmPolicyError(err)) setError(GUEST_DM_CLOSED_REASON)
         else if (sendsMessage) setError("Couldn't send the message. Please try again.")
         else setError("Couldn't post the topic. Please try again.")
@@ -356,11 +357,13 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     }
     setError(null)
 
+    const liveContent = composer.content
     const pendingAttachments = composer.getPendingAttachmentsSnapshot()
-    const normalizedContent = materializePendingAttachmentReferences(composer.content, pendingAttachments)
+    const normalizedContent = materializePendingAttachmentReferences(liveContent, pendingAttachments)
     const attachmentIds = extractUploadedAttachments(normalizedContent).map((a) => a.id)
 
     composer.setIsSending(true)
+    composer.setContent(EMPTY_DOC)
     try {
       try {
         await scheduleMessage.mutateAsync({
@@ -372,12 +375,13 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
           confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
         })
       } catch (err) {
+        composer.restoreUnsent([liveContent])
         setError(err instanceof Error ? err.message : "Could not schedule message")
         return
       }
       await settleAndLand(
         selectedStream.id,
-        { content: composer.content, attachmentIds },
+        { content: liveContent, attachmentIds },
         "Message scheduled, but the draft could not be updated."
       )
     } finally {

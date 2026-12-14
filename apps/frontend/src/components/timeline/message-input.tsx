@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import {
   hasDocContent,
-  restoreUnsentAheadOfTyped,
   useDraftComposer,
   getDraftMessageKey,
   useStreamOrDraft,
@@ -597,11 +596,7 @@ function MessageInputComponent({
             ? "Failed to send message. Please try again."
             : "Failed to create stream. Please try again."
         if (!(error instanceof DraftPromotionAbortedError) && currentStreamId() === sentFrom) {
-          const restored = restoreUnsentAheadOfTyped(
-            takenBack.map((waiting) => waiting.content),
-            composerRef.current.content
-          )
-          composerRef.current.setContent(restored)
+          const restored = composerRef.current.restoreUnsent(takenBack.map((waiting) => waiting.content))
           if (isPrivacyConfirmationError(error)) blockOnPrivacy(restored)
           else setError(isGuestDmPolicyError(error) ? GUEST_DM_CLOSED_REASON : sendFailure)
         }
@@ -674,7 +669,7 @@ function MessageInputComponent({
         confirmedPrivacyWarning: options?.confirmedPrivacyWarning,
       })
     } catch (err) {
-      composerRef.current.setContent(restoreUnsentAheadOfTyped([liveContent], composerRef.current.content))
+      composerRef.current.restoreUnsent([liveContent])
       const message = err instanceof Error ? err.message : "Could not schedule message"
       setError(message)
       composer.setIsSending(false)

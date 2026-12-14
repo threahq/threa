@@ -365,6 +365,26 @@ describe("useDraftComposer", () => {
     })
   })
 
+  describe("restoreUnsent", () => {
+    it("should put a failed send back ahead of what was typed meanwhile, and save it as the draft", () => {
+      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
+      act(() => result.current.handleContentChange(makeDoc("typed meanwhile")))
+
+      act(() => {
+        result.current.restoreUnsent([makeDoc("failed send")])
+      })
+
+      const restored = {
+        type: "doc",
+        content: [...makeDoc("failed send").content!, ...makeDoc("typed meanwhile").content!],
+      }
+      expect({ content: result.current.content, saved: mockSaveDraftDebounced.mock.calls.at(-1) }).toEqual({
+        content: restored,
+        saved: [restored],
+      })
+    })
+  })
+
   describe("flushDraft (safe flush — never deletes)", () => {
     it("no-ops on an empty editor so a restore mid-hydration can't delete the loaded draft", async () => {
       const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))

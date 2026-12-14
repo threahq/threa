@@ -10,6 +10,7 @@ import { useState } from "react"
 import * as contextsModule from "@/contexts"
 import { PendingMessagesProvider } from "@/contexts"
 import * as hooksModule from "@/hooks"
+import { unsentAheadOfTyped } from "@/hooks/use-draft-composer"
 import * as referenceAudienceModule from "@/hooks/use-reference-audience"
 import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as authModule from "@/auth"
@@ -235,6 +236,11 @@ beforeEach(async () => {
         },
         setContent: mockSetContent,
         handleContentChange: mockHandleContentChange,
+        restoreUnsent: (unsent: JSONContent[]) => {
+          const restored = unsentAheadOfTyped(unsent, mockComposerState.content)
+          mockSetContent(restored)
+          return restored
+        },
         pendingAttachments: mockComposerState.pendingAttachments,
         getPendingAttachmentsSnapshot: () => mockComposerState.pendingAttachments,
         uploadedIds: mockComposerState.uploadedIds,

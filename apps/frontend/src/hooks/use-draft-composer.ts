@@ -93,12 +93,6 @@ export interface UseDraftComposerOptions {
   sendingAttachmentIds?: ReadonlySet<string>
 }
 
-/** Puts content that failed to send back ahead of what was typed while it was in flight. */
-export function restoreUnsentAheadOfTyped(unsent: JSONContent[], typed: JSONContent): JSONContent {
-  const parts = hasDocContent(typed) ? [...unsent, typed] : unsent
-  return { type: "doc", content: parts.flatMap((doc) => doc.content ?? []) }
-}
-
 export function hasDocContent(doc: JSONContent | undefined): boolean {
   if (!doc?.content) return false
   return doc.content.some((node) => {
@@ -109,10 +103,17 @@ export function hasDocContent(doc: JSONContent | undefined): boolean {
   })
 }
 
+export function unsentAheadOfTyped(unsent: JSONContent[], typed: JSONContent): JSONContent {
+  const parts = hasDocContent(typed) ? [...unsent, typed] : unsent
+  return { type: "doc", content: parts.flatMap((doc) => doc.content ?? []) }
+}
+
 export interface DraftComposerState {
   content: JSONContent
   setContent: (content: JSONContent) => void
   handleContentChange: (newContent: JSONContent) => void
+  /** Puts content that failed to send back ahead of what was typed while it was in flight, and saves the result. */
+  restoreUnsent: (unsent: JSONContent[]) => JSONContent
 
   pendingAttachments: PendingAttachment[]
   getPendingAttachmentsSnapshot: () => PendingAttachment[]
@@ -462,6 +463,15 @@ export function useDraftComposer({
     [saveDraftDebounced]
   )
 
+  const restoreUnsent = useCallback(
+    (unsent: JSONContent[]) => {
+      const restored = unsentAheadOfTyped(unsent, contentRef.current)
+      handleContentChange(restored)
+      return restored
+    },
+    [handleContentChange]
+  )
+
   const handleRemoveAttachment = useCallback(
     (id: string) => {
       removeAttachment(id)
@@ -510,6 +520,7 @@ export function useDraftComposer({
     content,
     setContent,
     handleContentChange,
+    restoreUnsent,
 
     pendingAttachments,
     getPendingAttachmentsSnapshot,

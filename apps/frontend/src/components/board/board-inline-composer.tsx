@@ -23,13 +23,7 @@ import { useHoldFeedRow } from "@/components/board/feed-row-hold"
 import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { appendQuoteReplyNode, type QuoteReplyData } from "@/components/timeline/quote-reply-context"
-import {
-  restoreUnsentAheadOfTyped,
-  useDraftComposer,
-  useScheduleMessage,
-  useStashComposer,
-  useStashedDraftOrigins,
-} from "@/hooks"
+import { useDraftComposer, useScheduleMessage, useStashComposer, useStashedDraftOrigins } from "@/hooks"
 import { relocateLoadedDraft } from "@/hooks/use-draft-message"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { usePreferences } from "@/contexts"
@@ -291,6 +285,14 @@ export function InlineComposerForm({
     composerControlRef.current?.focus()
   }, [pane.open])
 
+  const resolveSent = async (content: JSONContent, attachmentIds: string[]) => {
+    try {
+      await composer.resolveDraft({ content, attachmentIds })
+    } catch {
+      toast.error("Sent, but the draft could not be updated.")
+    }
+  }
+
   const handleSubmit = async (editorContent?: JSONContent) => {
     if (!composer.canSend) return
 
@@ -313,17 +315,18 @@ export function InlineComposerForm({
       composer.setContent(EMPTY_DOC)
       try {
         await dispatchCommand(sendPlan, null)
-        await composer.resolveDraft({
-          content: normalizedContent,
-          attachmentIds: pendingAttachments.map((attachment) => attachment.id),
-        })
-        finishSend()
       } catch {
-        composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
+        composerRef.current.restoreUnsent([normalizedContent])
         toast.error("Failed to queue command. Please try again.")
-      } finally {
         composer.setIsSending(false)
+        return
       }
+      await resolveSent(
+        normalizedContent,
+        pendingAttachments.map((attachment) => attachment.id)
+      )
+      finishSend()
+      composer.setIsSending(false)
       return
     }
 
@@ -341,15 +344,15 @@ export function InlineComposerForm({
         attachments: attachments.length > 0 ? attachments : undefined,
         ...(enqueuePlan && { enqueue: true as const }),
       })
-      await composer.resolveDraft({ content: normalizedContent, attachmentIds })
-      composer.clearAttachments()
-      finishSend()
     } catch {
-      composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
+      composerRef.current.restoreUnsent([normalizedContent])
       toast.error("Couldn't post. Please try again.")
-    } finally {
       composer.setIsSending(false)
+      return
     }
+    await resolveSent(normalizedContent, attachmentIds)
+    finishSend()
+    composer.setIsSending(false)
   }
 
   const handleSchedule = async (when: Date) => {
@@ -379,15 +382,15 @@ export function InlineComposerForm({
         scheduledFor: when.toISOString(),
         conversation: { intent: "existing", conversationId: scheduleTarget.conversationId },
       })
-      await composer.resolveDraft({ content: normalizedContent, attachmentIds })
-      composer.clearAttachments()
-      finishSend()
     } catch {
-      composerRef.current.setContent(restoreUnsentAheadOfTyped([normalizedContent], composerRef.current.content))
+      composerRef.current.restoreUnsent([normalizedContent])
       toast.error("Couldn't schedule. Please try again.")
-    } finally {
       composer.setIsSending(false)
+      return
     }
+    await resolveSent(normalizedContent, attachmentIds)
+    finishSend()
+    composer.setIsSending(false)
   }
 
   const stashPickerProps = {
