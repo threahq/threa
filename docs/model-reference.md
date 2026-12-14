@@ -125,7 +125,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 **Description:** Anthropic's mid tier, successor to Sonnet 5. 1M context, image and file input, tool calling and structured output.
 
-**When to use:** explicit selection only. No production component defaults to it. Added 2026-10-10 to keep the registry current; no Threa eval has run against it.
+**When to use:** a default delegation model since 2026-12-14, replacing `claude-sonnet-5` at the same price. No other production component defaults to it; no Threa eval has run against it.
 
 ---
 
@@ -288,10 +288,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Balanced tier of the GPT-5.6 series, between Sol and Luna. Everyday coding, reasoning and agentic work. 1.05M context.
 
-**When to use:**
-
-- Default `escalationModel` for Ariadne since 2026-08-31 — persona turns whose previous attempt failed response validation run here. A product decision, not an eval result: the companion eval has never run against Terra, and nothing here measures it against `claude-opus-5`, the escalation it replaced.
-- Otherwise not evaluated here.
+**When to use:** nothing new. It was Ariadne's default `escalationModel` and a default delegation model from 2026-08-31 to 2026-12-14; `gpt-6.1-terra` replaced it in both. Kept so explicit selections keep resolving.
 
 ---
 
@@ -311,7 +308,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 **Description:** Mid tier of the GPT-6.1 series, below Sol. Everyday agentic, coding and writing work, strong at reading screenshots. 1.05M context.
 
-**When to use:** explicit selection only. No production component defaults to it. Added 2026-12-14; no Threa eval has run against it.
+**When to use:** default `escalationModel` for Ariadne since 2026-12-14, replacing `gpt-5.6-terra` at under half its price, and a default delegation model. A product decision, not an eval result: no Threa eval has run against it.
 
 **Use instead of:** `openai/gpt-5.6-terra`, at under half its price.
 
