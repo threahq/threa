@@ -39,6 +39,7 @@ interface ClientInternals {
 const MAX_REPORTED_HOLDERS = 10
 const MAX_QUERY_CHARS = 120
 const MAX_SITE_FRAMES = 3
+const HOLDER_DETAIL_THRESHOLD_PERCENT = 90
 const ABSOLUTE_PREFIX_BEFORE_REPO_PATH = /[^\s(]*\/(?=(apps|packages)\/)/
 
 function trackCheckouts(pool: Pool): Map<PoolClient, Checkout> {
@@ -208,17 +209,26 @@ export class PoolMonitor {
         )
       }
 
+      const wantsHolderDetail = hasWaiting || stats.utilizationPercent >= HOLDER_DETAIL_THRESHOLD_PERCENT
+      const holderData = wantsHolderDetail
+        ? (() => {
+            const checkouts = this.checkouts.get(stats.poolName)!
+            const holders = Object.fromEntries(
+              describeHolders(checkouts, Date.now()).map((holder, index) => [`holder${index}`, holder])
+            )
+            return { held: checkouts.size, ...holders }
+          })()
+        : {}
       if (hasWaiting) {
-        const checkouts = this.checkouts.get(stats.poolName)!
-        const holders = Object.fromEntries(
-          describeHolders(checkouts, Date.now()).map((holder, index) => [`holder${index}`, holder])
-        )
         logger.warn(
-          { ...logData, held: checkouts.size, ...holders },
+          { ...logData, ...holderData },
           `Pool '${stats.poolName}' has ${stats.waitingCount} waiting client(s)`
         )
       } else if (isHighUtilization) {
-        logger.warn(logData, `Pool '${stats.poolName}' utilization at ${stats.utilizationPercent}%`)
+        logger.warn(
+          { ...logData, ...holderData },
+          `Pool '${stats.poolName}' utilization at ${stats.utilizationPercent}%`
+        )
       } else if (!this.options.disableLogging) {
         logger[this.options.logLevel](logData, `Pool stats for '${stats.poolName}'`)
       }

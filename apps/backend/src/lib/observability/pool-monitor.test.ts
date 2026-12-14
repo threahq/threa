@@ -1,12 +1,12 @@
 import { describe, test, expect, spyOn, afterEach } from "bun:test"
-import type { Pool } from "pg"
+import type { Pool, PoolClient } from "pg"
 import { PoolMonitor } from "./pool-monitor"
 import { logger } from "../logger"
 
-function fakePool(totalCount: number, connected: number): Pool {
+function fakePool(totalCount: number, connected: number, idleCount = totalCount): Pool {
   return {
     totalCount,
-    idleCount: totalCount,
+    idleCount,
     waitingCount: 0,
     options: { max: 30 },
     _clients: Array.from({ length: totalCount }, (_, i) => ({ _connected: i < connected })),
@@ -52,5 +52,62 @@ describe("PoolMonitor unconnected-client detection", () => {
     expect(messages).toEqual([
       "Pool 'main' has held 1 unconnected client(s) for 2 samples; they are occupying pool slots without a connection",
     ])
+  })
+})
+
+describe("PoolMonitor high-utilization holder detail", () => {
+  const spies: { mockRestore: () => void }[] = []
+
+  function captureWarnings(): Array<{ data: Record<string, unknown>; msg: string }> {
+    const warnings: Array<{ data: Record<string, unknown>; msg: string }> = []
+    const spy = spyOn(logger, "warn").mockImplementation(((data: Record<string, unknown>, msg?: string) => {
+      warnings.push({ data, msg: msg ?? "" })
+    }) as never)
+    spies.push(spy)
+    return warnings
+  }
+
+  function seedCheckout(monitor: PoolMonitor, query: string) {
+    const client = { _activeQuery: { text: query } } as unknown as PoolClient
+    const site = {
+      stack: "Error: pool checkout\n    at handler (/app/apps/backend/src/features/streams/service.ts:10:2)",
+    } as Error
+    monitor["checkouts"].get("main")!.set(client, { acquiredAt: Date.now() - 5, site } as never)
+  }
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore()
+  })
+
+  test("should attach holder details at 90% utilization with no waiting clients", () => {
+    const warnings = captureWarnings()
+    const monitor = new PoolMonitor({ main: fakePool(30, 30, 3) }, { disableLogging: true })
+    seedCheckout(monitor, "select slow_query")
+
+    monitor["logAllPoolStats"]()
+
+    expect(warnings).toHaveLength(1)
+    expect({ msg: warnings[0]!.msg, held: warnings[0]!.data.held }).toEqual({
+      msg: "Pool 'main' utilization at 90%",
+      held: 1,
+    })
+    const holder = warnings[0]!.data.holder0 as { query: string; site: string[]; heldMs: number }
+    expect({ query: holder.query, hasSite: holder.site.length > 0 }).toEqual({
+      query: "select slow_query",
+      hasSite: true,
+    })
+  })
+
+  test("should omit holder details below 90% utilization", () => {
+    const warnings = captureWarnings()
+    const monitor = new PoolMonitor({ main: fakePool(30, 30, 5) }, { disableLogging: true })
+    seedCheckout(monitor, "select fast_query")
+
+    monitor["logAllPoolStats"]()
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]!.msg).toBe("Pool 'main' utilization at 83%")
+    expect(warnings[0]!.data.held).toBeUndefined()
+    expect(warnings[0]!.data.holder0).toBeUndefined()
   })
 })
