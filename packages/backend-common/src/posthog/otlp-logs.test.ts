@@ -152,4 +152,25 @@ describe("PostHogLogShipper", () => {
       stderr.mockRestore()
     }
   })
+
+  test("should stay quiet on a clean shutdown and report only when logs were lost", async () => {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true)
+    try {
+      const { shipper: clean } = createShipper()
+      await clean.shutdown()
+      expect(stderr).toHaveBeenCalledTimes(0)
+
+      const { shipper: dirty } = createShipper({
+        fetchImpl: (async () => {
+          throw new Error("network down")
+        }) as unknown as typeof fetch,
+      })
+      dirty.write(JSON.stringify({ level: 50, time: 1, msg: "lost" }))
+      await dirty.shutdown()
+
+      expect(stderr.mock.calls.map((call) => String(call[0])).join("\n")).toContain("logs were dropped or left queued")
+    } finally {
+      stderr.mockRestore()
+    }
+  })
 })
