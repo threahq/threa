@@ -64,6 +64,16 @@ function parseOptionalExpiry(value: string | null | undefined): Date | null | un
   return new Date(value)
 }
 
+function uniqueEmails(emails: string[]): string[] {
+  const seen = new Set<string>()
+  return emails.filter((email) => {
+    const key = email.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function createMemberPublicApiHandlers({
   invitationService,
   workspaceMemberService,
@@ -87,7 +97,7 @@ export function createMemberPublicApiHandlers({
       const consumeApproval = rolesGrant([role], WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)
         ? await approvalGate.requireApproval(req, "createInvitations", async () => ({
             kind: "inviteMembers",
-            emails,
+            emails: uniqueEmails(emails),
             role,
           }))
         : undefined

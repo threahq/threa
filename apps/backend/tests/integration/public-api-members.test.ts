@@ -390,6 +390,21 @@ describe("public API member management", () => {
     })
   })
 
+  test("should list each invited email once on the card, ignoring case", async () => {
+    const seeded = await seed()
+    const email = `members-dup-${seedCount}-${runId}@test.com`
+    const other = `members-other-${seedCount}-${runId}@test.com`
+    const body = { emails: [email, other, email.toUpperCase()], role: WORKSPACE_ROLE_SLUGS.ADMIN }
+
+    const asked = await invite(seeded, body, { Authorization: `Bearer ${seeded.key.value}` })
+    const approval = await cardApproval(seeded.workspaceId, asked.data.details.approvalId)
+
+    expect(approval).toEqual({
+      requesterKeyName: "laptop",
+      subject: { kind: "inviteMembers", emails: [email, other], role: "admin" },
+    })
+  })
+
   test("should let a user key invite members, and a browser session invite admins, without asking", async () => {
     const seeded = await seed()
     const member = `members-plain-${seedCount}-${runId}@test.com`
