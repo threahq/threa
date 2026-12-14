@@ -171,7 +171,7 @@ export function resolveDeliveryGroups(event: OutboxEvent): string[] | null {
   }
 
   if (isOneOfOutboxEventType(event, ["github_route:register", "github_route:unregister"])) {
-    return null
+    return []
   }
 
   if (isOutboxEventType(event, "access:narrowed")) {
