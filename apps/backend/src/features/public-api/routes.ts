@@ -49,6 +49,8 @@ import {
   sendMessageSchema,
   updateMessageSchema,
   updateStreamSchema,
+  createStreamSchema,
+  addStreamMemberSchema,
   listMembersSchema,
   listUsersSchema,
   listEmojisSchema,
@@ -1180,6 +1182,10 @@ export type OperationId =
   | "updateStream"
   | "archiveStream"
   | "unarchiveStream"
+  | "createStream"
+  | "joinStream"
+  | "addStreamMember"
+  | "removeStreamMember"
   | "listStreamE2eKeyWraps"
   | "listMembers"
   | "listMessages"
@@ -2070,6 +2076,76 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestSchema: listMembersSchema,
     requestIn: "query",
     responseSchema: paginated(memberSchema),
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams",
+    operationId: "createStream",
+    summary: "Create a channel or a DM",
+    description:
+      "`type: channel` creates a channel with the caller as its first member; `memberIds` outside the workspace are " +
+      "dropped. Guests cannot create channels (403 CHANNEL_MANAGEMENT_FORBIDDEN) and the slug must be free (409). " +
+      "`type: dm` opens the caller's direct message with `userId`, returning the existing one if it is already " +
+      "open; 404 MEMBER_NOT_FOUND when that user is not in the workspace. Only a user key can call this " +
+      "(403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam],
+    requestSchema: createStreamSchema,
+    requestIn: "body",
+    responseSchema: dataEnvelope(streamSchema),
+    successStatus: 201,
+    canReturn404: true,
+    canReturn409: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/join",
+    operationId: "joinStream",
+    summary: "Join a channel",
+    description:
+      "Join a channel or doc the caller can read without being a member, such as a public channel. 404 when the " +
+      "caller cannot see the stream, 403 NOT_PUBLIC_CHANNEL when it is visible but not joinable. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam],
+    responseSchema: dataEnvelope(streamSchema),
+    canReturn404: true,
+  },
+  {
+    method: "post",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/members",
+    operationId: "addStreamMember",
+    summary: "Add a stream member",
+    description:
+      "Add a workspace user to a stream the caller can access; adding to a thread also adds them to its root. " +
+      "Adding an existing member is a no-op. 400 for DMs and stream types that take no members. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam],
+    requestSchema: addStreamMemberSchema,
+    requestIn: "body",
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
+  },
+  {
+    method: "delete",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/members/{userId}",
+    operationId: "removeStreamMember",
+    summary: "Remove a stream member",
+    description:
+      "Remove a member, yourself included, from a stream the caller can access, and from every thread beneath it. " +
+      "400 for DMs and when they are the only member. Needs `members:write`, as in the web app. Only a user key " +
+      "can call this (403 USER_KEY_REQUIRED).",
+    tags: ["Streams"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.STREAMS_WRITE, WORKSPACE_PERMISSION_SCOPES.MEMBERS_WRITE],
+    parameters: [workspaceIdParam, streamIdParam, userIdParam],
+    responseSchema: z.void(),
+    successStatus: 204,
+    canReturn404: true,
   },
   {
     method: "get",

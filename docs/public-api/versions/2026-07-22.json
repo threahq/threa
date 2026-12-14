@@ -6426,6 +6426,164 @@
           "401": { "description": "Missing or invalid API key" },
           "403": { "description": "Insufficient permissions or inaccessible resource" }
         }
+      },
+      "post": {
+        "operationId": "createStream",
+        "summary": "Create a channel or a DM",
+        "tags": ["Streams"],
+        "description": "`type: channel` creates a channel with the caller as its first member; `memberIds` outside the workspace are dropped. Guests cannot create channels (403 CHANNEL_MANAGEMENT_FORBIDDEN) and the slug must be free (409). `type: dm` opens the caller's direct message with `userId`, returning the existing one if it is already open; 404 MEMBER_NOT_FOUND when that user is not in the workspace. Only a user key can call this (403 USER_KEY_REQUIRED).",
+        "security": [{ "apiKey": ["streams:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": { "type": "string", "const": "channel" },
+                      "slug": { "type": "string", "pattern": "^[a-z](?:[a-z0-9_-]*[a-z0-9])?$" },
+                      "visibility": { "type": "string", "enum": ["public", "guest_public", "private"] },
+                      "description": { "type": "string", "maxLength": 10000 },
+                      "memberIds": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+                      }
+                    },
+                    "required": ["type", "slug"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": { "type": "string", "const": "dm" },
+                      "userId": { "type": "string", "minLength": 1, "maxLength": 64 }
+                    },
+                    "required": ["type", "userId"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "type": {
+                          "type": "string",
+                          "enum": ["scratchpad", "channel", "dm", "thread", "system", "aside", "doc"]
+                        },
+                        "displayName": { "type": "string" },
+                        "slug": { "type": "string" },
+                        "description": { "type": "string" },
+                        "visibility": { "type": "string" },
+                        "memoryMode": {
+                          "type": "string",
+                          "enum": ["auto", "off"],
+                          "description": "GAM memory automation gate: 'auto' extracts memos, 'off' disables it"
+                        },
+                        "parentStreamId": { "type": "string" },
+                        "rootStreamId": { "type": "string" },
+                        "anchorId": {
+                          "description": "Canonical id of the timeline item a thread anchors on. The prefix is the kind: 'msg_…' for a message, 'event_…' for a card. Present on threads only.",
+                          "type": "string"
+                        },
+                        "e2eEnabled": {
+                          "description": "True when the stream is end-to-end encrypted. Its message bodies arrive as `sealed` ciphertext with an opaque `content` placeholder, and a plaintext send is rejected with E2E_STREAM_REQUIRES_CIPHERTEXT.",
+                          "type": "boolean"
+                        },
+                        "createdAt": { "type": "string", "format": "date-time" },
+                        "archivedAt": {
+                          "description": "When the stream's own archive flag was set.",
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "archived": {
+                          "description": "Present (true) when the stream is read-only because it, or an ancestor, is archived. A thread under an archived channel carries this without `archivedAt`. Writes are refused with STREAM_READ_ONLY.",
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": ["id", "type", "displayName", "visibility", "memoryMode", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" },
+          "409": {
+            "description": "Conflict: the resource is not in the state the operation requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspaceId}/streams/{streamId}": {
@@ -6961,6 +7119,240 @@
           },
           "401": { "description": "Missing or invalid API key" },
           "403": { "description": "Insufficient permissions or inaccessible resource" }
+        }
+      },
+      "post": {
+        "operationId": "addStreamMember",
+        "summary": "Add a stream member",
+        "tags": ["Streams"],
+        "description": "Add a workspace user to a stream the caller can access; adding to a thread also adds them to its root. Adding an existing member is a no-op. 400 for DMs and stream types that take no members. Only a user key can call this (403 USER_KEY_REQUIRED).",
+        "security": [{ "apiKey": ["streams:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "streamId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Stream ID (prefixed ULID)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "properties": { "userId": { "type": "string", "minLength": 1, "maxLength": 64 } },
+                "required": ["userId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "No content" },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/streams/{streamId}/join": {
+      "post": {
+        "operationId": "joinStream",
+        "summary": "Join a channel",
+        "tags": ["Streams"],
+        "description": "Join a channel or doc the caller can read without being a member, such as a public channel. 404 when the caller cannot see the stream, 403 NOT_PUBLIC_CHANNEL when it is visible but not joinable. Only a user key can call this (403 USER_KEY_REQUIRED).",
+        "security": [{ "apiKey": ["streams:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "streamId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Stream ID (prefixed ULID)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "type": {
+                          "type": "string",
+                          "enum": ["scratchpad", "channel", "dm", "thread", "system", "aside", "doc"]
+                        },
+                        "displayName": { "type": "string" },
+                        "slug": { "type": "string" },
+                        "description": { "type": "string" },
+                        "visibility": { "type": "string" },
+                        "memoryMode": {
+                          "type": "string",
+                          "enum": ["auto", "off"],
+                          "description": "GAM memory automation gate: 'auto' extracts memos, 'off' disables it"
+                        },
+                        "parentStreamId": { "type": "string" },
+                        "rootStreamId": { "type": "string" },
+                        "anchorId": {
+                          "description": "Canonical id of the timeline item a thread anchors on. The prefix is the kind: 'msg_…' for a message, 'event_…' for a card. Present on threads only.",
+                          "type": "string"
+                        },
+                        "e2eEnabled": {
+                          "description": "True when the stream is end-to-end encrypted. Its message bodies arrive as `sealed` ciphertext with an opaque `content` placeholder, and a plaintext send is rejected with E2E_STREAM_REQUIRES_CIPHERTEXT.",
+                          "type": "boolean"
+                        },
+                        "createdAt": { "type": "string", "format": "date-time" },
+                        "archivedAt": {
+                          "description": "When the stream's own archive flag was set.",
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "archived": {
+                          "description": "Present (true) when the stream is read-only because it, or an ancestor, is archived. A thread under an archived channel carries this without `archivedAt`. Writes are refused with STREAM_READ_ONLY.",
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": ["id", "type", "displayName", "visibility", "memoryMode", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/streams/{streamId}/members/{userId}": {
+      "delete": {
+        "operationId": "removeStreamMember",
+        "summary": "Remove a stream member",
+        "tags": ["Streams"],
+        "description": "Remove a member, yourself included, from a stream the caller can access, and from every thread beneath it. 400 for DMs and when they are the only member. Needs `members:write`, as in the web app. Only a user key can call this (403 USER_KEY_REQUIRED).",
+        "security": [{ "apiKey": ["streams:write", "members:write"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "streamId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Stream ID (prefixed ULID)"
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace user ID (prefixed ULID), as listUsers returns it"
+          }
+        ],
+        "responses": {
+          "204": { "description": "No content" },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
         }
       }
     },

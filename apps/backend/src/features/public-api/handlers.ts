@@ -26,7 +26,8 @@ import {
   type DisplayNameContext,
   type StreamService,
 } from "../streams"
-import { PeoplePurposes, UserRepository } from "../workspaces"
+import { PeoplePurposes, UserRepository, type ClaimedUser } from "../workspaces"
+import { StreamNotFoundError } from "../../lib/errors"
 import {
   ConversationRepository,
   normalizeMemoSearchMode,
@@ -80,6 +81,7 @@ import {
   BotInvocationTriggers,
   MemoryModes,
   StreamTypes,
+  streamCapabilities,
   E2E_PLACEHOLDER_CONTENT_MARKDOWN,
   ATTACHMENT_SINGLE_REQUEST_MAX_BYTES,
   THREA_CALLBACK_TOKEN_HEADER,
@@ -144,7 +146,7 @@ import { resolvePublicMessageSlots } from "./message-slots"
 import { serializeTraceStep, synthesizeReplyOnlyBotTrace } from "./trace-steps"
 import { createBotRuntimeWriteOps } from "./runtime-write-ops"
 import { listMyBotsSchema } from "./schemas"
-import { actingUser, apiKeyPrincipal } from "./principal"
+import { actingUser, apiKeyPrincipal, requireActingUser } from "./principal"
 import type {
   WireStream,
   WireMessage,
@@ -176,6 +178,9 @@ import {
   updateMessageSchema,
   messageReactionParamsSchema,
   updateStreamSchema,
+  createStreamSchema,
+  addStreamMemberSchema,
+  userIdParamSchema,
   listMembersSchema,
   listUsersSchema,
   listEmojisSchema,
@@ -237,6 +242,10 @@ function serializeStream(stream: Stream, archived: boolean, context?: DisplayNam
     ...(stream.archivedAt != null && { archivedAt: stream.archivedAt.toISOString() }),
     ...(archived && { archived: true as const }),
   }
+}
+
+function requireStreamMembershipUser(req: Request): ClaimedUser {
+  return requireActingUser(req, "create streams or change their members")
 }
 
 function isFanoutEnvelope(envelope: unknown): boolean {
@@ -3137,6 +3146,58 @@ export function createPublicApiHandlers({
 
     archiveStream: setStreamArchived(true),
     unarchiveStream: setStreamArchived(false),
+
+    async createStream(req: Request, res: Response) {
+      const body = validateRequest(createStreamSchema, req.body)
+      const user = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const stream =
+        body.type === "dm"
+          ? await streamService.findOrCreateDm({ workspaceId, userOneId: user.id, userTwoId: body.userId })
+          : await streamService.create({
+              workspaceId,
+              type: StreamTypes.CHANNEL,
+              slug: body.slug,
+              description: body.description,
+              visibility: body.visibility,
+              memberIds: body.memberIds,
+              createdBy: user.id,
+            })
+      res.status(201).json({ data: serializeStream(stream, false) })
+    },
+
+    async joinStream(req: Request, res: Response) {
+      const user = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      if (!(await streamService.tryAccess(streamId, workspaceId, user.id))) throw new StreamNotFoundError()
+      await streamService.joinPublicChannel(streamId, workspaceId, user.id)
+      const stream = await streamService.validateStreamAccess(streamId, workspaceId, user.id)
+      res.json({ data: serializeStream(stream, await isEffectivelyArchived(stream), await displayNameContext(stream)) })
+    },
+
+    async addStreamMember(req: Request, res: Response) {
+      const { userId } = validateRequest(addStreamMemberSchema, req.body)
+      const actor = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      const stream = await streamService.validateStreamAccess(streamId, workspaceId, actor.id)
+      if (!streamCapabilities(stream).addMembers) {
+        throw new HttpError("Cannot add members to this stream type", { status: 400, code: "ADD_MEMBER_NOT_ALLOWED" })
+      }
+      await streamService.addMember(streamId, userId, workspaceId, actor.id)
+      res.status(204).end()
+    },
+
+    async removeStreamMember(req: Request, res: Response) {
+      const { userId } = validateRequest(userIdParamSchema, req.params)
+      const actor = requireStreamMembershipUser(req)
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      await streamService.validateStreamAccess(streamId, workspaceId, actor.id)
+      await streamService.removeMember(streamId, userId, workspaceId, actor.id)
+      res.status(204).end()
+    },
 
     async listStreamE2eKeyWraps(req: Request, res: Response) {
       const streamId = req.params.streamId

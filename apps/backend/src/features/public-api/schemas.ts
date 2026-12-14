@@ -32,6 +32,7 @@ import {
   WORKSPACE_ASSIGNABLE_ROLES,
   WORKSPACE_INVITABLE_ROLES,
   WORKSPACE_ROLE_SLUGS,
+  SLUG_PATTERN,
 } from "@threahq/types"
 import { messageMetadataSchema, messageMetadataFilterSchema, sealedBodySchema } from "../messaging"
 import {
@@ -554,6 +555,26 @@ export const messageReactionParamsSchema = z.object({
 
 export const updateStreamSchema = z.object({
   description: z.string().max(STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH),
+})
+
+export const createStreamSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("channel"),
+    slug: z.string().regex(SLUG_PATTERN, {
+      message: "Slug must start with a letter and contain only lowercase letters, numbers, hyphens, or underscores",
+    }),
+    visibility: visibilitySchema.optional(),
+    description: z.string().max(STREAM_DESCRIPTION_MAX_MARKDOWN_LENGTH).optional(),
+    memberIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+  }),
+  z.object({
+    type: z.literal("dm"),
+    userId: z.string().min(1).max(64),
+  }),
+])
+
+export const addStreamMemberSchema = z.object({
+  userId: z.string().min(1).max(64),
 })
 
 export const findMessagesByMetadataSchema = z.object({
