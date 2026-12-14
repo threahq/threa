@@ -45,6 +45,7 @@ export interface GitHubAppConfig {
   appSlug: string
   privateKey: string
   integrationSecret: string
+  oauth?: { clientId: string; clientSecret: string }
 }
 
 export interface LinearOAuthConfig {
@@ -324,6 +325,10 @@ export function loadConfig(): Config {
       appSlug: process.env.GITHUB_APP_SLUG || "",
       privateKey: (process.env.GITHUB_APP_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
       integrationSecret: process.env.WORKSPACE_INTEGRATIONS_SECRET || "",
+      ...(process.env.GITHUB_APP_CLIENT_ID &&
+        process.env.GITHUB_APP_CLIENT_SECRET && {
+          oauth: { clientId: process.env.GITHUB_APP_CLIENT_ID, clientSecret: process.env.GITHUB_APP_CLIENT_SECRET },
+        }),
     },
     githubApiBaseUrl: process.env.GITHUB_API_URL || undefined,
     linear: {
@@ -389,6 +394,9 @@ export function loadConfig(): Config {
     throw new Error(
       "GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_PRIVATE_KEY, and WORKSPACE_INTEGRATIONS_SECRET must all be set together"
     )
+  }
+  if (!process.env.GITHUB_APP_CLIENT_ID !== !process.env.GITHUB_APP_CLIENT_SECRET) {
+    throw new Error("GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET must be set together")
   }
 
   const linearProviderVars = [

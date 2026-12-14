@@ -6,6 +6,7 @@ import { validateRequest } from "@threahq/backend-common"
 const githubCallbackSchema = z.object({
   installation_id: z.string().min(1, "installation_id is required"),
   state: z.string().min(1, "state is required"),
+  code: z.string().min(1).optional(),
 })
 
 const linearCallbackSchema = z.object({
@@ -50,6 +51,7 @@ export function createWorkspaceIntegrationHandlers({
       const { workspaceId } = await workspaceIntegrationService.handleGithubCallback({
         state: query.state,
         installationId: query.installation_id,
+        code: query.code,
         workosUserId,
       })
 

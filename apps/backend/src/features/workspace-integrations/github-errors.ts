@@ -6,6 +6,12 @@ export function getGithubErrorStatus(error: unknown): number | null {
   return typeof status === "number" ? status : null
 }
 
+export function getGithubOAuthErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null
+  const code = (error as { response?: { data?: { error?: unknown } } }).response?.data?.error
+  return typeof code === "string" ? code : null
+}
+
 export function classifyGithubError(error: unknown): GitHubErrorCode {
   const status = getGithubErrorStatus(error)
   if (status === 404) return "GITHUB_NOT_FOUND"
