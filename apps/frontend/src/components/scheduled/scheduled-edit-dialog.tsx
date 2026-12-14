@@ -283,7 +283,7 @@ export function ScheduledEditDialog({ workspaceId, scheduled, onClose }: Schedul
           err && typeof err === "object" && "code" in err && err.code === "SCHEDULED_MESSAGE_STALE_VERSION"
         if (isStaleVersion) {
           toast.error(
-            stagedEdit.read() === null
+            JSON.stringify(stagedEdit.read()) !== JSON.stringify(contentJson)
               ? "This message was edited elsewhere."
               : "This message was edited elsewhere. Your text is kept, open it again to review it."
           )
