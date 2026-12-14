@@ -5,11 +5,9 @@ import { cn } from "@/lib/utils"
 import {
   DESKTOP_GRID_COLUMNS as GRID_COLUMNS,
   EMOJI_ROW_HEIGHT as ROW_HEIGHT,
-  chunkByColumns,
-  indexToCoord,
+  buildGridLayout,
   moveSelection,
-  totalCount,
-  type GridGeometry,
+  rowOf,
 } from "@/lib/emoji-picker"
 import { useEmojiListFit } from "@/hooks/use-emoji-list-fit"
 import type { EmojiEntry } from "@threahq/types"
@@ -74,15 +72,10 @@ function EmojiGridInner(
 
   const visibleRecent = showRecent ? recent : EMPTY_RECENT
 
-  const geometry: GridGeometry = useMemo(
-    () => ({ recentCount: visibleRecent.length, allCount: all.length, columns: GRID_COLUMNS }),
-    [visibleRecent.length, all.length]
-  )
-
-  const total = totalCount(geometry)
-
-  const allRows = useMemo(() => chunkByColumns(all, GRID_COLUMNS), [all])
-  const recentRows = useMemo(() => chunkByColumns(visibleRecent, GRID_COLUMNS), [visibleRecent])
+  const items = useMemo(() => [...visibleRecent, ...all], [visibleRecent, all])
+  const layout = useMemo(() => buildGridLayout([visibleRecent.length, all.length], GRID_COLUMNS), [visibleRecent, all])
+  const { total } = layout
+  const [recentRowCount, allRowCount] = layout.sectionRowCounts
 
   useEffect(() => {
     setSelectedIndex(0)
@@ -103,10 +96,16 @@ function EmojiGridInner(
   }
 
   const ensureVisible = (index: number, force: boolean) => {
-    const coord = indexToCoord(index, geometry)
-    if (coord.section !== "all") return
-    if (force) scrollAllRow(coord.row)
-    else scrollAllRowIfNeeded(coord.row)
+    const allRow = rowOf(index, layout) - recentRowCount
+    if (allRow < 0) return
+    if (force) scrollAllRow(allRow)
+    else scrollAllRowIfNeeded(allRow)
+  }
+
+  const select = (index: number, force: boolean) => {
+    if (!force && index === selectedIndex) return
+    setSelectedIndex(index)
+    ensureVisible(index, force)
   }
 
   const visibleRowCount = Math.max(1, Math.floor(listHeight / ROW_HEIGHT))
@@ -152,63 +151,27 @@ function EmojiGridInner(
           if (event.key === "ArrowLeft" && selectedIndex === 0) return false
           setGridFor(all)
           event.preventDefault()
-          const next = moveSelection(selectedIndex, event.key, geometry)
-          if (next !== selectedIndex) {
-            setSelectedIndex(next)
-            ensureVisible(next, false)
-          }
+          select(moveSelection(selectedIndex, event.key, layout, visibleRowCount), false)
           return true
         }
-        case "Home": {
-          if (!inGrid) return false
-          event.preventDefault()
-          setSelectedIndex(0)
-          ensureVisible(0, true)
-          return true
-        }
+        case "Home":
         case "End": {
           if (!inGrid) return false
           event.preventDefault()
-          const last = total - 1
-          setSelectedIndex(last)
-          ensureVisible(last, true)
+          select(moveSelection(selectedIndex, event.key, layout, visibleRowCount), true)
           return true
         }
-        case "PageUp": {
-          setGridFor(all)
-          event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          if (coord.section === "all") {
-            const newRow = Math.max(0, coord.row - visibleRowCount)
-            const newIndex = geometry.recentCount + Math.min(newRow * GRID_COLUMNS + coord.col, all.length - 1)
-            setSelectedIndex(newIndex)
-            ensureVisible(newIndex, true)
-          }
-          return true
-        }
+        case "PageUp":
         case "PageDown": {
           setGridFor(all)
           event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          if (coord.section === "all") {
-            const allRowCount = Math.ceil(all.length / GRID_COLUMNS)
-            const newRow = Math.min(allRowCount - 1, coord.row + visibleRowCount)
-            const newIndex = geometry.recentCount + Math.min(newRow * GRID_COLUMNS + coord.col, all.length - 1)
-            setSelectedIndex(newIndex)
-            ensureVisible(newIndex, true)
-          } else if (all.length > 0) {
-            const newIndex = geometry.recentCount + Math.min(coord.col, all.length - 1)
-            setSelectedIndex(newIndex)
-            ensureVisible(newIndex, true)
-          }
+          select(moveSelection(selectedIndex, event.key, layout, visibleRowCount), true)
           return true
         }
         case "Tab":
         case "Enter": {
           event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          const item =
-            coord.section === "recent" ? visibleRecent[selectedIndex] : all[selectedIndex - geometry.recentCount]
+          const item = items[selectedIndex]
           if (item) command(item)
           return true
         }
@@ -222,9 +185,7 @@ function EmojiGridInner(
 
   if (!clientRect || total === 0) return null
 
-  const selectedCoord = indexToCoord(selectedIndex, geometry)
-  const selectedEmoji =
-    selectedCoord.section === "recent" ? visibleRecent[selectedIndex] : all[selectedIndex - geometry.recentCount]
+  const selectedEmoji = items[selectedIndex]
 
   return (
     <div
@@ -245,20 +206,15 @@ function EmojiGridInner(
             Recently used
           </p>
           <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))` }}>
-            {recentRows.map((rowItems, rowIdx) =>
-              rowItems.map((item, colIdx) => {
-                const itemIndex = rowIdx * GRID_COLUMNS + colIdx
-                return (
-                  <EmojiButton
-                    key={`recent-${item.shortcode}`}
-                    item={item}
-                    isSelected={itemIndex === selectedIndex}
-                    onClick={() => command(item)}
-                    onMouseEnter={() => setSelectedIndex(itemIndex)}
-                  />
-                )
-              })
-            )}
+            {visibleRecent.map((item, itemIndex) => (
+              <EmojiButton
+                key={`recent-${item.shortcode}`}
+                item={item}
+                isSelected={itemIndex === selectedIndex}
+                onClick={() => command(item)}
+                onMouseEnter={() => setSelectedIndex(itemIndex)}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -267,7 +223,7 @@ function EmojiGridInner(
         {all.length > 0 && (
           <Virtuoso
             ref={virtuosoRef}
-            totalCount={allRows.length}
+            totalCount={allRowCount}
             fixedItemHeight={ROW_HEIGHT}
             increaseViewportBy={ROW_HEIGHT * 3}
             rangeChanged={(range) => {
@@ -276,12 +232,11 @@ function EmojiGridInner(
             style={{ height: "100%" }}
             components={{ Header: VirtuosoPadding, Footer: VirtuosoPadding }}
             itemContent={(index) => {
-              const rowItems = allRows[index]
-              const rowStartIndex = geometry.recentCount + index * GRID_COLUMNS
+              const { start, length } = layout.rows[recentRowCount + index]
               return (
                 <div className="flex gap-0.5 px-2 pb-0.5">
-                  {rowItems.map((item, colIndex) => {
-                    const itemIndex = rowStartIndex + colIndex
+                  {items.slice(start, start + length).map((item, colIndex) => {
+                    const itemIndex = start + colIndex
                     return (
                       <EmojiButton
                         key={item.shortcode}

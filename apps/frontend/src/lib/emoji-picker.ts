@@ -1,8 +1,7 @@
 import type { EmojiEntry } from "@threahq/types"
 import { rankMatches } from "@/lib/match-score"
 
-export const EMOJI_GROUP_ORDER = [
-  "custom",
+const BUILT_IN_EMOJI_GROUPS = [
   "smileys",
   "people",
   "animals",
@@ -13,6 +12,8 @@ export const EMOJI_GROUP_ORDER = [
   "symbols",
   "flags",
 ] as const
+
+export const EMOJI_GROUP_ORDER = ["custom", ...BUILT_IN_EMOJI_GROUPS] as const
 
 export const DESKTOP_GRID_COLUMNS = 8
 export const MAX_RECENTLY_USED_ROWS = 2
@@ -31,14 +32,6 @@ export const EMOJI_POPOVER_MIN_HEIGHT = 180
 export function recentSectionFits(availableHeight: number | null, recentHeight: number, footerHeight: number): boolean {
   if (availableHeight === null) return true
   return availableHeight - recentHeight - footerHeight >= EMOJI_LIST_MIN_HEIGHT
-}
-
-export function chunkByColumns<T>(items: T[], columns: number): T[][] {
-  const result: T[][] = []
-  for (let i = 0; i < items.length; i += columns) {
-    result.push(items.slice(i, i + columns))
-  }
-  return result
 }
 
 function groupIndex(group: string): number {
@@ -145,71 +138,118 @@ export function stripShortcodeColons(shortcode: string): string {
   return shortcode.startsWith(":") && shortcode.endsWith(":") ? shortcode.slice(1, -1) : shortcode
 }
 
-export type Section = "recent" | "all"
+const PICKER_SECTION_ORDER = ["recent", ...BUILT_IN_EMOJI_GROUPS, "custom"] as const
 
-export interface GridCoord {
-  section: Section
-  row: number
-  col: number
+export type PickerSectionKey = (typeof PICKER_SECTION_ORDER)[number]
+
+export interface PickerSection {
+  key: PickerSectionKey
+  entries: EmojiEntry[]
 }
 
-export interface GridGeometry {
-  recentCount: number
-  allCount: number
-  columns: number
+export function searchRecentFirst(recent: EmojiEntry[], emojis: EmojiEntry[], query: string): EmojiEntry[] {
+  const recentMatches = filterBySearch(recent, query)
+  const shown = new Set(recentMatches)
+  return [...recentMatches, ...filterBySearch(emojis, query).filter((entry) => !shown.has(entry))]
 }
 
-export function totalCount(g: GridGeometry): number {
-  return g.recentCount + g.allCount
-}
-
-export function indexToCoord(index: number, g: GridGeometry): GridCoord {
-  if (index < g.recentCount) {
-    return { section: "recent", row: Math.floor(index / g.columns), col: index % g.columns }
+export function buildPickerSections(emojis: EmojiEntry[], recent: EmojiEntry[]): PickerSection[] {
+  const byGroup = new Map<string, EmojiEntry[]>([["recent", recent]])
+  for (const entry of sortByDefaultOrder(emojis)) {
+    const group = byGroup.get(entry.group)
+    if (group) group.push(entry)
+    else byGroup.set(entry.group, [entry])
   }
-  const eIdx = index - g.recentCount
-  return { section: "all", row: Math.floor(eIdx / g.columns), col: eIdx % g.columns }
+  return PICKER_SECTION_ORDER.flatMap((key) => {
+    const entries = byGroup.get(key) ?? []
+    return entries.length > 0 ? [{ key, entries }] : []
+  })
 }
 
-export function moveSelection(
-  index: number,
-  key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight",
-  g: GridGeometry
+interface GridRow {
+  start: number
+  length: number
+}
+
+export interface GridLayout {
+  rows: GridRow[]
+  sectionStarts: number[]
+  sectionRowCounts: number[]
+  total: number
+}
+
+export function buildGridLayout(sectionCounts: readonly number[], columns: number): GridLayout {
+  const rows: GridRow[] = []
+  const sectionStarts: number[] = []
+  const sectionRowCounts: number[] = []
+  let start = 0
+  for (const count of sectionCounts) {
+    sectionStarts.push(start)
+    const rowCount = Math.ceil(count / columns)
+    for (let row = 0; row < rowCount; row++) {
+      rows.push({ start: start + row * columns, length: Math.min(columns, count - row * columns) })
+    }
+    sectionRowCounts.push(rowCount)
+    start += count
+  }
+  return { rows, sectionStarts, sectionRowCounts, total: start }
+}
+
+export function rowOf(index: number, layout: GridLayout): number {
+  let low = 0
+  let high = layout.rows.length - 1
+  while (low < high) {
+    const mid = (low + high + 1) >> 1
+    if (layout.rows[mid].start <= index) low = mid
+    else high = mid - 1
+  }
+  return low
+}
+
+export function sectionAtOffset(
+  offset: number,
+  sectionRowCounts: readonly number[],
+  rowHeight: number,
+  headerHeight: number
 ): number {
-  const total = totalCount(g)
+  let top = 0
+  let section = 0
+  for (let i = 0; i < sectionRowCounts.length; i++) {
+    if (top > offset) break
+    section = i
+    top += headerHeight + sectionRowCounts[i] * rowHeight
+  }
+  return section
+}
+
+type GridKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End" | "PageUp" | "PageDown"
+
+export function moveSelection(index: number, key: GridKey, layout: GridLayout, pageRows: number): number {
+  const { rows, total } = layout
   if (total === 0) return 0
-  const { recentCount, allCount, columns } = g
-  const coord = indexToCoord(index, g)
+  const row = rowOf(index, layout)
+  const col = index - rows[row].start
+  const toRow = (target: number) => {
+    const { start, length } = rows[Math.max(0, Math.min(rows.length - 1, target))]
+    return start + Math.min(col, length - 1)
+  }
 
   switch (key) {
     case "ArrowLeft":
-      return index > 0 ? index - 1 : index
+      return Math.max(0, index - 1)
     case "ArrowRight":
-      return index < total - 1 ? index + 1 : index
-    case "ArrowDown": {
-      if (coord.section === "recent") {
-        const recentRows = Math.ceil(recentCount / columns)
-        const nextInSection = index + columns
-        if (coord.row < recentRows - 1 && nextInSection < recentCount) {
-          return nextInSection
-        }
-        if (allCount === 0) return index
-        return recentCount + Math.min(coord.col, allCount - 1)
-      }
-      const allRows = Math.ceil(allCount / columns)
-      if (coord.row >= allRows - 1) return index
-      const nextInSection = index + columns
-      return Math.min(nextInSection, total - 1)
-    }
-    case "ArrowUp": {
-      if (coord.section === "all") {
-        if (coord.row > 0) return index - columns
-        if (recentCount === 0) return index
-        const recentRows = Math.ceil(recentCount / columns)
-        const target = (recentRows - 1) * columns + coord.col
-        return Math.min(target, recentCount - 1)
-      }
-      return coord.row > 0 ? index - columns : index
-    }
+      return Math.min(total - 1, index + 1)
+    case "ArrowUp":
+      return toRow(row - 1)
+    case "ArrowDown":
+      return toRow(row + 1)
+    case "PageUp":
+      return toRow(row - pageRows)
+    case "PageDown":
+      return toRow(row + pageRows)
+    case "Home":
+      return 0
+    case "End":
+      return total - 1
   }
 }

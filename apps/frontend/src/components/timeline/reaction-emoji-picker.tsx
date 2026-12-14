@@ -1,12 +1,13 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from "react"
 import { Search, SmilePlus } from "lucide-react"
-import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
+import { GroupedVirtuoso, Virtuoso, type CalculateViewLocation, type GroupedVirtuosoHandle } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
 import { LazyPopover } from "@/components/ui/lazy-overlay"
 import { PopoverContent } from "@/components/ui/popover"
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useInputMode } from "@/hooks/use-input-mode"
+import { useWorkspaceFromStore } from "@/stores/workspace-store"
 import { cn } from "@/lib/utils"
 import {
   DESKTOP_GRID_COLUMNS,
@@ -15,25 +16,57 @@ import {
   EMOJI_POPOVER_MIN_HEIGHT,
   EMOJI_ROW_HEIGHT,
   MAX_RECENTLY_USED_ROWS,
-  chunkByColumns,
-  filterBySearch,
-  indexToCoord,
+  buildGridLayout,
+  buildPickerSections,
   moveSelection,
   pickRecentlyUsed,
+  searchRecentFirst,
+  rowOf,
+  sectionAtOffset,
   sortByDefaultOrder,
-  totalCount,
-  type GridGeometry,
+  type PickerSection,
+  type PickerSectionKey,
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
-import { EmojiGlyph, answersTo, deletedEmojiEntries } from "@/components/workspace-emoji"
+import { EmojiGlyph, answersTo, deletedEmojiEntries, withEmojiImages } from "@/components/workspace-emoji"
+import { WorkspaceIcon } from "@/components/workspace-icon"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
+const DESKTOP_HEADER_HEIGHT = 24
+const MOBILE_HEADER_HEIGHT = 28
 const MobileVirtuosoPadding = () => <div className="h-1" />
 const DesktopVirtuosoPadding = () => <div className="h-2" />
 const MAX_MOBILE_COLUMNS = 8
+
+const SECTION_LABELS: Record<PickerSectionKey, string> = {
+  recent: "Recently used",
+  smileys: "Smileys & emotion",
+  people: "People & body",
+  animals: "Animals & nature",
+  food: "Food & drink",
+  travel: "Travel & places",
+  activities: "Activities",
+  objects: "Objects",
+  symbols: "Symbols",
+  flags: "Flags",
+  custom: "Custom",
+}
+
+const SECTION_GLYPHS: Record<Exclude<PickerSectionKey, "custom">, string> = {
+  recent: "🕘",
+  smileys: "😀",
+  people: "👋",
+  animals: "🐶",
+  food: "🍔",
+  travel: "✈️",
+  activities: "⚽",
+  objects: "💡",
+  symbols: "❤️",
+  flags: "🏳️",
+}
 
 interface ReactionEmojiPickerProps {
   workspaceId: string
@@ -75,10 +108,10 @@ const EmojiButton = memo(function EmojiButton({
       className={cn(
         "flex items-center justify-center rounded cursor-pointer",
         isMobile
-          ? "w-full aspect-square text-2xl active:scale-90 transition-transform duration-75"
+          ? "w-full h-11 text-2xl active:scale-90 transition-transform duration-75"
           : "w-8 h-8 text-xl hover:bg-accent active:bg-accent",
-        isSelected && !isMobile && "bg-accent ring-1 ring-ring",
-        isActive && "bg-primary/10 ring-1 ring-primary/30 rounded-lg"
+        isSelected && !isMobile && "bg-accent ring-1 ring-inset ring-ring",
+        isActive && "bg-primary/10 ring-1 ring-inset ring-primary/30 rounded-lg"
       )}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -88,7 +121,75 @@ const EmojiButton = memo(function EmojiButton({
   )
 })
 
+function CategoryBar({
+  sections,
+  activeKey,
+  disabled,
+  isMobile,
+  workspaceId,
+  onJump,
+}: {
+  sections: PickerSection[]
+  activeKey: PickerSectionKey | undefined
+  disabled: boolean
+  isMobile: boolean
+  workspaceId: string
+  onJump: (sectionIndex: number) => void
+}) {
+  const iconKey = useWorkspaceFromStore(workspaceId)?.iconKey
+  return (
+    <div
+      role="group"
+      aria-label="Emoji categories"
+      className={cn(
+        "flex shrink-0 transition-opacity",
+        isMobile ? "border-t px-2" : "border-b px-1.5 pb-1",
+        disabled && "opacity-40"
+      )}
+    >
+      {sections.map(({ key }, index) => {
+        const active = !disabled && key === activeKey
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-label={SECTION_LABELS[key]}
+            title={SECTION_LABELS[key]}
+            aria-current={active ? "true" : undefined}
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onJump(index)}
+            className={cn(
+              "group relative flex flex-1 items-center justify-center rounded-md outline-none",
+              "hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none",
+              "after:absolute after:inset-x-1.5 after:h-0.5 after:rounded-full",
+              isMobile ? "h-10 text-xl after:top-0" : "h-7 text-[15px] after:bottom-0",
+              active && "after:bg-primary"
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "flex transition",
+                !active &&
+                  "grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 group-focus-visible:grayscale-0 group-focus-visible:opacity-100"
+              )}
+            >
+              {key === "custom" ? (
+                <WorkspaceIcon workspaceId={workspaceId} iconKey={iconKey} size={isMobile ? 22 : 16} />
+              ) : (
+                withEmojiImages(SECTION_GLYPHS[key])
+              )}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function EmojiGridContent({
+  workspaceId,
   emojis,
   emojiWeights,
   activeShortcodes,
@@ -104,6 +205,7 @@ function EmojiGridContent({
   isMobile,
   addEmojiFor,
 }: {
+  workspaceId: string
   emojis: EmojiEntry[]
   emojiWeights: Record<string, number>
   activeShortcodes: Set<string>
@@ -120,11 +222,12 @@ function EmojiGridContent({
   addEmojiFor: string | null
 }) {
   const [columns, setColumns] = useState(isMobile ? MAX_MOBILE_COLUMNS : DESKTOP_GRID_COLUMNS)
+  const [spiedKey, setSpiedKey] = useState<PickerSectionKey | null>(null)
   const addHref = useAddCustomEmojiHref(addEmojiFor ?? "")
   const addEmojiHref = addEmojiFor === null ? null : addHref
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : EMOJI_ROW_HEIGHT
-  const virtuosoRef = useRef<VirtuosoHandle>(null)
-  const rangeRef = useRef<{ startIndex: number; endIndex: number } | null>(null)
+  const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : DESKTOP_HEADER_HEIGHT
+  const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
   const mobileContainerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -148,186 +251,214 @@ function EmojiGridContent({
     return [...reacted, ...deletedEmojiEntries(emojis, activeShortcodes)]
   }, [emojis, allReactionShortcodes, activeShortcodes])
 
-  const recentBase = useMemo(
+  const recent = useMemo(
     () => pickRecentlyUsed(emojis, emojiWeights, columns * MAX_RECENTLY_USED_ROWS),
     [emojis, emojiWeights, columns]
   )
-  const allBase = useMemo(() => sortByDefaultOrder(emojis), [emojis])
-
-  const recent = useMemo(() => filterBySearch(recentBase, search), [recentBase, search])
-  const all = useMemo(() => filterBySearch(allBase, search), [allBase, search])
-
-  const geometry: GridGeometry = useMemo(
-    () => ({ recentCount: recent.length, allCount: all.length, columns }),
-    [recent.length, all.length, columns]
+  const sections = useMemo(() => buildPickerSections(emojis, recent), [emojis, recent])
+  const searching = search !== ""
+  const items = useMemo(
+    () =>
+      searching
+        ? searchRecentFirst(recent, sortByDefaultOrder(emojis), search)
+        : sections.flatMap((section) => section.entries),
+    [searching, recent, emojis, search, sections]
   )
+  const layout = useMemo(
+    () => buildGridLayout(searching ? [items.length] : sections.map((s) => s.entries.length), columns),
+    [searching, items, sections, columns]
+  )
+  const { total } = layout
+  const activeKey = sections.find((s) => s.key === spiedKey)?.key ?? sections[0]?.key
 
-  const allRows = useMemo(() => chunkByColumns(all, columns), [all, columns])
-  const recentRows = useMemo(() => chunkByColumns(recent, columns), [recent, columns])
-
-  const total = totalCount(geometry)
   useEffect(() => {
     setSelectedIndex(0)
+    setSpiedKey(null)
     if (open && total > 0) {
       virtuosoRef.current?.scrollToIndex({ index: 0 })
     }
   }, [total, open, setSelectedIndex])
 
-  const scrollAllRowIfNeeded = useCallback((allRow: number) => {
-    const range = rangeRef.current
-    if (range && (allRow < range.startIndex || allRow > range.endIndex)) {
-      virtuosoRef.current?.scrollToIndex({ index: allRow, align: allRow < range.startIndex ? "start" : "end" })
-    }
-  }, [])
+  const stickyHeaderHeight = searching ? 0 : headerHeight
+  const calculateViewLocation: CalculateViewLocation = ({
+    itemTop,
+    itemBottom,
+    viewportTop,
+    viewportBottom,
+    locationParams,
+  }) => {
+    if (itemTop < viewportTop + stickyHeaderHeight) return { ...locationParams, align: "start" }
+    if (itemBottom > viewportBottom) return { ...locationParams, align: "end" }
+    return null
+  }
 
-  const scrollAllRow = useCallback((allRow: number) => {
-    virtuosoRef.current?.scrollToIndex({ index: allRow, align: "start" })
-  }, [])
+  const revealSelection = (index: number) => {
+    virtuosoRef.current?.scrollIntoView({ index: rowOf(index, layout), calculateViewLocation })
+  }
 
-  const ensureVisible = useCallback(
-    (index: number, force: boolean) => {
-      const coord = indexToCoord(index, geometry)
-      if (coord.section !== "all") return
-      if (force) scrollAllRow(coord.row)
-      else scrollAllRowIfNeeded(coord.row)
-    },
-    [geometry, scrollAllRow, scrollAllRowIfNeeded]
-  )
+  const jumpToSection = (sectionIndex: number) => {
+    setSpiedKey(sections[sectionIndex].key)
+    setSelectedIndex(layout.sectionStarts[sectionIndex])
+    virtuosoRef.current?.scrollToIndex({ groupIndex: sectionIndex, align: "start" })
+  }
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (searching || sections.length === 0) return
+    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget
+    const atBottom = scrollTop + clientHeight >= scrollHeight - 1
+    const index = atBottom
+      ? sections.length - 1
+      : sectionAtOffset(scrollTop + 1, layout.sectionRowCounts, rowHeight, headerHeight)
+    setSpiedKey(sections[index].key)
+  }
 
   const visibleRowCount = Math.floor(EMOJI_LIST_MAX_HEIGHT / rowHeight)
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (total === 0) return
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (total === 0) return
 
-      switch (event.key) {
-        case "ArrowUp":
-        case "ArrowDown":
-        case "ArrowLeft":
-        case "ArrowRight": {
-          event.preventDefault()
-          const next = moveSelection(selectedIndex, event.key, geometry)
-          if (next !== selectedIndex) {
-            setSelectedIndex(next)
-            ensureVisible(next, false)
-          }
-          break
-        }
-        case "Home": {
-          event.preventDefault()
-          setSelectedIndex(0)
-          ensureVisible(0, true)
-          break
-        }
-        case "End": {
-          event.preventDefault()
-          const last = total - 1
-          setSelectedIndex(last)
-          ensureVisible(last, true)
-          break
-        }
-        case "PageUp": {
-          event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          if (coord.section === "all") {
-            const newRow = Math.max(0, coord.row - visibleRowCount)
-            const newIndex = geometry.recentCount + Math.min(newRow * columns + coord.col, all.length - 1)
-            setSelectedIndex(newIndex)
-            ensureVisible(newIndex, true)
-          }
-          break
-        }
-        case "PageDown": {
-          event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          if (coord.section === "all") {
-            const allRowCount = Math.ceil(all.length / columns)
-            const newRow = Math.min(allRowCount - 1, coord.row + visibleRowCount)
-            const newIndex = geometry.recentCount + Math.min(newRow * columns + coord.col, all.length - 1)
-            setSelectedIndex(newIndex)
-            ensureVisible(newIndex, true)
-          } else {
-            if (all.length > 0) {
-              const newIndex = geometry.recentCount + Math.min(coord.col, all.length - 1)
-              setSelectedIndex(newIndex)
-              ensureVisible(newIndex, true)
-            }
-          }
-          break
-        }
-        case "Enter":
-        case "Tab": {
-          event.preventDefault()
-          const coord = indexToCoord(selectedIndex, geometry)
-          const item = coord.section === "recent" ? recent[selectedIndex] : all[selectedIndex - geometry.recentCount]
-          if (item) onSelect(item)
-          break
-        }
-        case "Escape": {
-          event.preventDefault()
-          onClose()
-          break
-        }
+    switch (event.key) {
+      case "ArrowUp":
+      case "ArrowDown":
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "Home":
+      case "End":
+      case "PageUp":
+      case "PageDown": {
+        event.preventDefault()
+        const next = moveSelection(selectedIndex, event.key, layout, visibleRowCount)
+        setSelectedIndex(next)
+        revealSelection(next)
+        break
       }
-    },
-    [
-      total,
-      selectedIndex,
-      geometry,
-      recent,
-      all,
-      columns,
-      visibleRowCount,
-      setSelectedIndex,
-      onSelect,
-      onClose,
-      ensureVisible,
-    ]
-  )
+      case "Enter":
+      case "Tab": {
+        event.preventDefault()
+        const item = items[selectedIndex]
+        if (item) onSelect(item)
+        break
+      }
+      case "Escape": {
+        event.preventDefault()
+        onClose()
+        break
+      }
+    }
+  }
 
-  const selectedEmoji: EmojiEntry | undefined = (() => {
-    if (total === 0) return undefined
-    const coord = indexToCoord(selectedIndex, geometry)
-    if (coord.section === "recent") return recent[selectedIndex]
-    return all[selectedIndex - geometry.recentCount]
-  })()
+  const selectedEmoji: EmojiEntry | undefined = items[selectedIndex]
 
-  const renderRecentSection = (mobile: boolean) => {
-    if (recent.length === 0) return null
+  const renderRow = (rowIndex: number) => {
+    const { start, length } = layout.rows[rowIndex]
     return (
-      <div className={mobile ? "px-4 pb-2" : "shrink-0 px-2 pb-1"}>
-        <p
-          className={cn(
-            "text-[10px] font-medium uppercase tracking-wider mb-1",
-            mobile ? "text-muted-foreground/60" : "text-muted-foreground/70 px-0.5"
-          )}
-        >
-          Recently used
-        </p>
-        <div
-          className={mobile ? "grid gap-1" : "grid gap-0.5"}
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-        >
-          {recentRows.map((rowItems, rowIdx) =>
-            rowItems.map((item, colIdx) => {
-              const itemIndex = rowIdx * columns + colIdx
-              return (
-                <EmojiButton
-                  key={`recent-${item.shortcode}`}
-                  item={item}
-                  isSelected={itemIndex === selectedIndex}
-                  isActive={activeShortcodes.has(item.shortcode)}
-                  isMobile={mobile}
-                  onClick={() => onSelect(item)}
-                  onMouseEnter={() => setSelectedIndex(itemIndex)}
-                />
-              )
-            })
-          )}
-        </div>
+      <div
+        className={isMobile ? "grid gap-0.5 px-4 pb-0.5" : "flex gap-0.5 px-2 pb-0.5"}
+        style={isMobile ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+      >
+        {items.slice(start, start + length).map((item, colIndex) => {
+          const itemIndex = start + colIndex
+          return (
+            <EmojiButton
+              key={item.shortcode}
+              item={item}
+              isSelected={itemIndex === selectedIndex}
+              isActive={activeShortcodes.has(item.shortcode)}
+              isMobile={isMobile}
+              onClick={() => onSelect(item)}
+              onMouseEnter={() => setSelectedIndex(itemIndex)}
+            />
+          )
+        })}
       </div>
     )
   }
+
+  const Padding = isMobile ? MobileVirtuosoPadding : DesktopVirtuosoPadding
+  const list = searching ? (
+    <Virtuoso
+      key="results"
+      ref={virtuosoRef}
+      totalCount={layout.rows.length}
+      fixedItemHeight={rowHeight}
+      increaseViewportBy={rowHeight * 3}
+      style={{ height: "100%" }}
+      components={{ Header: Padding, Footer: Padding }}
+      role="listbox"
+      aria-label="Emoji picker"
+      itemContent={renderRow}
+    />
+  ) : (
+    <GroupedVirtuoso
+      key="sections"
+      ref={virtuosoRef}
+      groupCounts={layout.sectionRowCounts}
+      fixedItemHeight={rowHeight}
+      fixedGroupHeight={headerHeight}
+      increaseViewportBy={rowHeight * 3}
+      style={{ height: "100%" }}
+      components={{ Footer: Padding }}
+      role="listbox"
+      aria-label="Emoji picker"
+      onScroll={handleScroll}
+      groupContent={(sectionIndex) => (
+        <div
+          className={cn(
+            "flex items-end pb-1 text-xs font-medium text-muted-foreground",
+            isMobile ? "bg-background px-4" : "bg-popover px-2.5"
+          )}
+          style={{ height: headerHeight }}
+        >
+          {SECTION_LABELS[sections[sectionIndex].key]}
+        </div>
+      )}
+      itemContent={renderRow}
+    />
+  )
+
+  const emptyState = (
+    <div className="flex items-center justify-center h-full text-sm text-muted-foreground p-2">No emojis found</div>
+  )
+
+  const categoryBar = sections.length > 0 && (
+    <CategoryBar
+      sections={sections}
+      activeKey={activeKey}
+      disabled={searching}
+      isMobile={isMobile}
+      workspaceId={workspaceId}
+      onJump={jumpToSection}
+    />
+  )
+
+  const reactionsBlock = activeEmojis.length > 0 && !searching && (
+    <div className={isMobile ? "px-4 pb-2" : "shrink-0 px-2 pb-1"}>
+      <p
+        className={cn(
+          "text-[10px] font-medium uppercase tracking-wider",
+          isMobile ? "text-muted-foreground/60 mb-1.5" : "text-muted-foreground/70 px-0.5 mb-1"
+        )}
+      >
+        Reactions
+      </p>
+      <div
+        className={isMobile ? "grid gap-1" : "flex gap-0.5 flex-wrap"}
+        style={isMobile ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+      >
+        {activeEmojis.map((item) => (
+          <EmojiButton
+            key={item.shortcode}
+            item={item}
+            isSelected={false}
+            isActive={activeShortcodes.has(item.shortcode)}
+            isMobile={isMobile}
+            onClick={() => onSelect(item)}
+            onMouseEnter={() => {}}
+          />
+        ))}
+      </div>
+    </div>
+  )
 
   if (isMobile) {
     return (
@@ -349,84 +480,17 @@ function EmojiGridContent({
           </div>
         </div>
 
-        {activeEmojis.length > 0 && !search && (
-          <div className="px-4 pb-2">
-            <p className="text-[10px] font-medium text-muted-foreground/60 uppercase tracking-wider mb-1.5">
-              Reactions
-            </p>
-            <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-              {activeEmojis.map((item) => (
-                <EmojiButton
-                  key={item.shortcode}
-                  item={item}
-                  isSelected={false}
-                  isActive={activeShortcodes.has(item.shortcode)}
-                  isMobile={true}
-                  onClick={() => onSelect(item)}
-                  onMouseEnter={() => {}}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {renderRecentSection(true)}
-
-        {recent.length > 0 && all.length > 0 && <div className="border-t mx-4" />}
+        {reactionsBlock}
 
         <div ref={mobileContainerRef} style={{ height: "min(55dvh, 360px)" }}>
-          {total === 0 && (
-            <div className="flex items-center justify-center h-full text-sm text-muted-foreground px-4">
-              No emojis found
-            </div>
-          )}
-          {total > 0 && all.length > 0 && (
-            <Virtuoso
-              ref={virtuosoRef}
-              totalCount={allRows.length}
-              fixedItemHeight={MOBILE_ROW_HEIGHT}
-              increaseViewportBy={MOBILE_ROW_HEIGHT * 3}
-              style={{ height: "100%" }}
-              components={{ Header: MobileVirtuosoPadding, Footer: MobileVirtuosoPadding }}
-              role="listbox"
-              aria-label="Emoji picker"
-              itemContent={(index) => {
-                const rowItems = allRows[index]
-                const rowStartIndex = geometry.recentCount + index * columns
-                return (
-                  <div
-                    className="px-4 pb-0.5"
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                      gap: "2px",
-                    }}
-                  >
-                    {rowItems.map((item, colIndex) => {
-                      const itemIndex = rowStartIndex + colIndex
-                      return (
-                        <EmojiButton
-                          key={item.shortcode}
-                          item={item}
-                          isSelected={itemIndex === selectedIndex}
-                          isActive={activeShortcodes.has(item.shortcode)}
-                          isMobile={true}
-                          onClick={() => onSelect(item)}
-                          onMouseEnter={() => setSelectedIndex(itemIndex)}
-                        />
-                      )
-                    })}
-                  </div>
-                )
-              }}
-            />
-          )}
+          {total === 0 ? emptyState : list}
         </div>
         {addEmojiHref && (
           <div className="flex justify-end border-t px-4">
             <AddCustomEmojiLink href={addEmojiHref} onClick={onClose} className="flex min-h-11 items-center text-sm" />
           </div>
         )}
+        {categoryBar}
       </>
     )
   }
@@ -448,76 +512,15 @@ function EmojiGridContent({
         />
       </div>
 
-      {activeEmojis.length > 0 && !search && (
-        <div className="shrink-0 px-2 pb-1">
-          <p className="text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider px-0.5 mb-1">
-            Reactions
-          </p>
-          <div className="flex gap-0.5 flex-wrap">
-            {activeEmojis.map((item) => (
-              <EmojiButton
-                key={item.shortcode}
-                item={item}
-                isSelected={false}
-                isActive={activeShortcodes.has(item.shortcode)}
-                isMobile={false}
-                onClick={() => onSelect(item)}
-                onMouseEnter={() => {}}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {categoryBar}
 
-      {renderRecentSection(false)}
+      {reactionsBlock}
 
-      {recent.length > 0 && all.length > 0 && <div className="shrink-0 border-t" />}
-
-      {total === 0 && (
-        <div
-          className="flex items-center justify-center text-sm text-muted-foreground p-2"
-          style={{ height: EMOJI_LIST_MAX_HEIGHT }}
-        >
-          No emojis found
-        </div>
-      )}
-      {total > 0 && all.length > 0 && (
+      {total === 0 ? (
+        <div style={{ height: EMOJI_LIST_MAX_HEIGHT }}>{emptyState}</div>
+      ) : (
         <div style={{ flex: "0 1 auto", flexBasis: EMOJI_LIST_MAX_HEIGHT, minHeight: EMOJI_LIST_MIN_HEIGHT }}>
-          <Virtuoso
-            ref={virtuosoRef}
-            totalCount={allRows.length}
-            fixedItemHeight={EMOJI_ROW_HEIGHT}
-            increaseViewportBy={EMOJI_ROW_HEIGHT * 3}
-            rangeChanged={(range) => {
-              rangeRef.current = range
-            }}
-            style={{ height: "100%" }}
-            components={{ Header: DesktopVirtuosoPadding, Footer: DesktopVirtuosoPadding }}
-            role="listbox"
-            aria-label="Emoji picker"
-            itemContent={(index) => {
-              const rowItems = allRows[index]
-              const rowStartIndex = geometry.recentCount + index * columns
-              return (
-                <div className="flex gap-0.5 px-2 pb-0.5">
-                  {rowItems.map((item, colIndex) => {
-                    const itemIndex = rowStartIndex + colIndex
-                    return (
-                      <EmojiButton
-                        key={item.shortcode}
-                        item={item}
-                        isSelected={itemIndex === selectedIndex}
-                        isActive={activeShortcodes.has(item.shortcode)}
-                        isMobile={false}
-                        onClick={() => onSelect(item)}
-                        onMouseEnter={() => setSelectedIndex(itemIndex)}
-                      />
-                    )
-                  })}
-                </div>
-              )
-            }}
-          />
+          {list}
         </div>
       )}
 
@@ -613,6 +616,7 @@ export const ReactionEmojiPicker = memo(function ReactionEmojiPicker({
 
   const gridContent = (
     <EmojiGridContent
+      workspaceId={workspaceId}
       emojis={emojis}
       emojiWeights={emojiWeights}
       activeShortcodes={activeShortcodes}

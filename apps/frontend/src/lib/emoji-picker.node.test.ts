@@ -9,9 +9,12 @@ import {
   fitEmojiListHeight,
   recentSectionFits,
   stripShortcodeColons,
-  indexToCoord,
+  buildGridLayout,
+  buildPickerSections,
   moveSelection,
+  sectionAtOffset,
   pickRecentlyUsed,
+  searchRecentFirst,
   sortByDefaultOrder,
 } from "./emoji-picker"
 
@@ -84,6 +87,15 @@ describe("pickRecentlyUsed", () => {
     const weights = { dog: 5, smile: 10, pizza: 2 }
     const recent = pickRecentlyUsed(all, weights, 10)
     expect(recent.map((e) => e.shortcode)).toEqual(["smile", "dog", "pizza"])
+  })
+})
+
+describe("searchRecentFirst", () => {
+  it("lists the viewer's recent matches first, each emoji once", () => {
+    const ship = make("ship", "travel", 1)
+    const shipIt = make("ship_it", "objects", 1)
+    const results = searchRecentFirst([shipIt], [ship, shipIt], "ship")
+    expect(results.map((e) => e.shortcode)).toEqual(["ship_it", "ship"])
   })
 })
 
@@ -174,16 +186,6 @@ describe("stripShortcodeColons", () => {
   })
 })
 
-describe("indexToCoord", () => {
-  it("maps indices in the recent section", () => {
-    const g = { recentCount: 12, allCount: 100, columns: 8 }
-    expect(indexToCoord(0, g)).toEqual({ section: "recent", row: 0, col: 0 })
-    expect(indexToCoord(7, g)).toEqual({ section: "recent", row: 0, col: 7 })
-    expect(indexToCoord(8, g)).toEqual({ section: "recent", row: 1, col: 0 })
-    expect(indexToCoord(11, g)).toEqual({ section: "recent", row: 1, col: 3 })
-  })
-})
-
 describe("buildQuickEmojis", () => {
   const heart = make("heart", "symbols", 1)
   const fire = make("fire", "symbols", 2)
@@ -214,33 +216,64 @@ describe("buildQuickEmojis", () => {
 })
 
 describe("moveSelection", () => {
-  const g = { recentCount: 12, allCount: 100, columns: 8 }
+  const layout = buildGridLayout([12, 3, 20], 8)
+  const move = (index: number, key: Parameters<typeof moveSelection>[1]) => moveSelection(index, key, layout, 3)
 
-  it("ArrowRight moves forward across the whole flat space", () => {
-    expect(moveSelection(0, "ArrowRight", g)).toBe(1)
-    expect(moveSelection(11, "ArrowRight", g)).toBe(12)
-    expect(moveSelection(111, "ArrowRight", g)).toBe(111)
+  it("moves left and right across the whole flat space, stopping at the ends", () => {
+    expect([move(0, "ArrowLeft"), move(11, "ArrowRight"), move(34, "ArrowRight")]).toEqual([0, 12, 34])
   })
 
-  describe("ArrowDown", () => {
-    it("moves within recent when next row exists and has the col", () => {
-      expect(moveSelection(3, "ArrowDown", g)).toBe(11)
-    })
-
-    it("from last full recent row jumps to all row 0 same col", () => {
-      const full = { recentCount: 8, allCount: 100, columns: 8 }
-      expect(moveSelection(3, "ArrowDown", full)).toBe(11)
+  it("keeps the column across section boundaries, clamped to shorter rows", () => {
+    expect({
+      downIntoShortRecentRow: move(6, "ArrowDown"),
+      downIntoShorterSection: move(11, "ArrowDown"),
+      downOutOfShortSection: move(14, "ArrowDown"),
+      upIntoShortSection: move(22, "ArrowUp"),
+      upIntoPreviousSection: move(14, "ArrowUp"),
+    }).toEqual({
+      downIntoShortRecentRow: 11,
+      downIntoShorterSection: 14,
+      downOutOfShortSection: 17,
+      upIntoShortSection: 14,
+      upIntoPreviousSection: 10,
     })
   })
 
-  describe("ArrowUp", () => {
-    it("from all row 0 jumps back into recent last row same col", () => {
-      expect(moveSelection(17, "ArrowUp", g)).toBe(11)
-    })
+  it("stays put at the first and last rows", () => {
+    expect([move(3, "ArrowUp"), move(33, "ArrowDown")]).toEqual([3, 33])
+  })
 
-    it("within all, moves up by one row", () => {
-      expect(moveSelection(20, "ArrowUp", g)).toBe(12)
-    })
+  it("pages by whole rows across sections and jumps to the ends", () => {
+    expect({
+      pageDown: move(6, "PageDown"),
+      pageUp: move(21, "PageUp"),
+      pageDownPastEnd: move(21, "PageDown"),
+      home: move(21, "Home"),
+      end: move(3, "End"),
+    }).toEqual({ pageDown: 21, pageUp: 6, pageDownPastEnd: 34, home: 0, end: 34 })
+  })
+})
+
+describe("buildPickerSections", () => {
+  it("leads with recent, keeps category order, puts custom last and omits empty sections", () => {
+    const parrot = custom("parrot")
+    const sections = buildPickerSections([parrot, ...all], [dog])
+    expect(sections.map((s) => [s.key, s.entries.map((e) => e.shortcode)])).toEqual([
+      ["recent", ["dog"]],
+      ["smileys", ["smile", "grin"]],
+      ["animals", ["dog", "cat"]],
+      ["food", ["pizza"]],
+      ["travel", ["rocket"]],
+      ["flags", ["flag_us"]],
+      ["custom", ["parrot"]],
+    ])
+  })
+})
+
+describe("sectionAtOffset", () => {
+  it("names the section whose header has reached the top of the list", () => {
+    const at = (offset: number) => sectionAtOffset(offset, [2, 3, 1], 34, 24)
+    expect([at(0), at(91), at(92), at(217), at(218), at(5000)]).toEqual([0, 0, 1, 1, 2, 2])
   })
 })
 
