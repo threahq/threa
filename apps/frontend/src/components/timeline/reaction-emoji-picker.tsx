@@ -40,8 +40,6 @@ const MOBILE_HEADER_HEIGHT = 28
 const MobileVirtuosoPadding = () => <div className="h-1" />
 const DesktopVirtuosoPadding = () => <div className="h-2" />
 const MAX_MOBILE_COLUMNS = 8
-const INACTIVE_EMOJI_TAB_GREYED = "grayscale opacity-60"
-const INACTIVE_WORKSPACE_ICON_KEEPS_COLOUR = "opacity-80"
 
 const SECTION_LABELS: Record<PickerSectionKey, string> = {
   recent: "Recently used",
@@ -112,8 +110,8 @@ const EmojiButton = memo(function EmojiButton({
         isMobile
           ? "w-full h-11 text-2xl active:scale-90 transition-transform duration-75"
           : "w-8 h-8 text-xl hover:bg-accent active:bg-accent",
-        isSelected && !isMobile && "bg-accent ring-1 ring-ring",
-        isActive && "bg-primary/10 ring-1 ring-primary/30 rounded-lg"
+        isSelected && !isMobile && "bg-accent ring-1 ring-inset ring-ring",
+        isActive && "bg-primary/10 ring-1 ring-inset ring-primary/30 rounded-lg"
       )}
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -174,8 +172,7 @@ function CategoryBar({
               className={cn(
                 "flex transition",
                 !active &&
-                  "group-hover:grayscale-0 group-hover:opacity-100 group-focus-visible:grayscale-0 group-focus-visible:opacity-100",
-                !active && (key === "custom" ? INACTIVE_WORKSPACE_ICON_KEEPS_COLOUR : INACTIVE_EMOJI_TAB_GREYED)
+                  "grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 group-focus-visible:grayscale-0 group-focus-visible:opacity-100"
               )}
             >
               {key === "custom" ? (
