@@ -958,14 +958,6 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
     )
   }
 
-  async function stateOf(workspaceId: string) {
-    const drafts = (await db.drafts.toArray()).filter((row) => row.workspaceId === workspaceId)
-    return {
-      pointers: await db.composerLoaded.where("workspaceId").equals(workspaceId).toArray(),
-      drafts: drafts.map(({ scope, contentJson }) => ({ scope, contentJson })),
-    }
-  }
-
   beforeEach(async () => {
     await clearAllCachedData()
     await db.drafts.clear()
@@ -983,10 +975,10 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
     })
   })
 
-  it("should keep the newer draft already on the real DM scope instead of overwriting it with the older virtual draft", async () => {
+  it("should carry the virtual draft into the real DM and stash the draft already there", async () => {
     await seedDrafts([
-      [draft("draft_virtual", "ws_1", virtualScope, "older virtual", 1000), true],
-      [draft("draft_real", "ws_1", realScope, "newer real", 2000), true],
+      [draft("draft_virtual", "ws_1", virtualScope, "virtual", 1000), true],
+      [draft("draft_real", "ws_1", realScope, "real", 2000), true],
     ])
 
     renderHook(() => useStreamOrDraft("ws_1", "draft_dm_member_2"), {
@@ -994,9 +986,13 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
     })
     await waitFor(async () => expect(await db.drafts.get("draft_virtual")).toBeUndefined())
 
-    expect(await stateOf("ws_1")).toEqual({
-      pointers: [{ scope: realScope, workspaceId: "ws_1", draftId: "draft_real" }],
-      drafts: [{ scope: realScope, contentJson: doc("newer real") }],
+    const loadedId = (await db.composerLoaded.get(["ws_1", realScope]))?.draftId
+    expect({
+      loaded: loadedId ? (await db.drafts.get(loadedId))?.contentJson : undefined,
+      stashed: await db.drafts.get("draft_real"),
+    }).toEqual({
+      loaded: doc("virtual"),
+      stashed: expect.objectContaining({ scope: realScope, contentJson: doc("real"), stashedAt: expect.any(Number) }),
     })
   })
 
@@ -1018,9 +1014,9 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
     expect(stashOps).toEqual(["upsert_draft"])
   })
 
-  it("should keep the real DM draft when the virtual DM has staged text and the real DM already has a loaded draft", async () => {
+  it("should carry unsaved virtual text into the real DM and stash the real DM's draft", async () => {
     await seedDrafts([
-      [draft("draft_real", "ws_1", realScope, "newer real", 2000), true],
+      [draft("draft_real", "ws_1", realScope, "real", 2000), true],
       [{ ...draft("draft_stash", "ws_1", virtualScope, "stashed", 900), stashedAt: 950 }, false],
     ])
     stageDraftContent("ws_1", virtualScope, doc("unsaved virtual"))
@@ -1030,8 +1026,12 @@ describe("useStreamOrDraft virtual DM redirect keeps drafts per workspace", () =
     })
     await waitFor(async () => expect((await db.drafts.get("draft_stash"))?.scope).toBe(realScope))
 
-    expect(readStagedDraft("ws_1", realScope)).toBeNull()
-    expect(readStagedDraft("ws_1", virtualScope)).toBeNull()
+    const loadedId = (await db.composerLoaded.get(["ws_1", realScope]))?.draftId
+    expect({
+      loaded: loadedId ? (await db.drafts.get(loadedId))?.contentJson : undefined,
+      realStashed: (await db.drafts.get("draft_real"))?.stashedAt,
+      stagedVirtual: readStagedDraft("ws_1", virtualScope),
+    }).toEqual({ loaded: doc("unsaved virtual"), realStashed: expect.any(Number), stagedVirtual: null })
   })
 
   it("should move stashed drafts to the real DM scope when the virtual composer has no loaded draft", async () => {
