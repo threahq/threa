@@ -20,6 +20,7 @@ import type {
   BotRuntimeKind,
 } from "./constants"
 import type { WorkspaceInvitableRole } from "./workspace-permissions"
+import type { AgentApprovalCard } from "./agent-approvals"
 import type { ContextBag, ContextIntent, ContextRefKind } from "./context-bag"
 import type { SharedMessageSlot, SlotMap } from "./slots"
 import type { UserId } from "./ids"
@@ -704,6 +705,7 @@ export interface DecisionRequestedEventPayload {
   decisionId: string
   decision: DecisionRequest
   triggerMessageId?: string
+  approval?: AgentApprovalCard
 }
 
 export interface DecisionResolvedEventPayload {

@@ -1,5 +1,8 @@
 export type { UserId } from "./ids"
 
+export { AGENT_APPROVAL_KINDS, AGENT_APPROVAL_NAMES_MAX } from "./agent-approvals"
+export type { AgentApprovalKind, AgentApprovalSubject, AgentApprovalCard, NamedSample } from "./agent-approvals"
+
 export {
   VOICE_PROTOCOL_VERSION,
   VOICE_LEGACY_PROTOCOL_VERSION,
