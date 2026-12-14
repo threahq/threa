@@ -1,6 +1,6 @@
 import { isIP } from "net"
 import type { Pool } from "pg"
-import type { Querier } from "../../db"
+import { withSystemScope, withWorkspaceScope, type Querier } from "../../db"
 import { logger } from "../../lib/logger"
 import { accessLogId } from "../../lib/id"
 import { safeErrorCode } from "../../lib/errors"
@@ -43,7 +43,8 @@ export class AccessLogService {
   }
 
   record(entry: AccessLogEntry): void {
-    const p = this.insert(this.pool, entry)
+    const insert = () => this.insert(this.pool, entry)
+    const p = (entry.workspaceId ? withWorkspaceScope(entry.workspaceId, insert) : withSystemScope(insert))
       .catch((err) => {
         logger.error({ errorCode: safeErrorCode(err), operation: entry.operation }, "access-log insert failed")
       })

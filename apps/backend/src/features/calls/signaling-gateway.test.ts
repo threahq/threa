@@ -11,6 +11,7 @@ function fakeSocket(workosUserId = "workos_1") {
   const left = new Set<string>()
   return {
     data: { workosUserId },
+    use() {},
     on(event: string, cb: (...args: unknown[]) => unknown) {
       handlers.set(event, cb)
     },

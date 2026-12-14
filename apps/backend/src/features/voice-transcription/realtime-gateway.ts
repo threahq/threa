@@ -1,6 +1,6 @@
 import type { Server } from "socket.io"
 import { z } from "zod"
-import type { AuthService, SessionCookies } from "@threahq/backend-common"
+import { withWorkspaceScope, workspaceIdOf, type AuthService, type SessionCookies } from "@threahq/backend-common"
 import { parseMarkdown } from "@threahq/prosemirror"
 import {
   VOICE_DRAFT_CONTEXT_MAX_CHARS,
@@ -106,6 +106,11 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
     let state: RelayState | null = null
     let starting = false
     let disconnected = false
+    socket.use(([, payload], next) => {
+      const workspaceId = workspaceIdOf(payload) ?? state?.workspaceId
+      if (workspaceId) withWorkspaceScope(workspaceId, next)
+      else next()
+    })
 
     const runPolish = async (
       current: RelayState,
@@ -524,43 +529,47 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
           })
         }
         state = current
-        upstream.onDelta((delta) => {
-          if (state !== current || (current.phase !== "live" && current.phase !== "formatting")) return
-          if (current.phase === "formatting" && current.flushSettled) return
-          if (!delta.isFinal) {
-            current.lastInterim = delta.text ?? ""
-            socket.emit(
-              "voice:transcript:delta",
-              current.negotiatedProtocol === 4
-                ? {
-                    protocolVersion: 4,
-                    voiceSessionId,
-                    revision: current.revision,
-                    text: delta.text ?? "",
-                    isFinal: false,
-                  }
-                : { voiceSessionId, revision: current.revision, ...delta }
+        upstream.onDelta((delta) =>
+          withWorkspaceScope(workspaceId, () => {
+            if (state !== current || (current.phase !== "live" && current.phase !== "formatting")) return
+            if (current.phase === "formatting" && current.flushSettled) return
+            if (!delta.isFinal) {
+              current.lastInterim = delta.text ?? ""
+              socket.emit(
+                "voice:transcript:delta",
+                current.negotiatedProtocol === 4
+                  ? {
+                      protocolVersion: 4,
+                      voiceSessionId,
+                      revision: current.revision,
+                      text: delta.text ?? "",
+                      isFinal: false,
+                    }
+                  : { voiceSessionId, revision: current.revision, ...delta }
+              )
+            } else if (delta.text?.trim()) commitFinal(current, delta.text, current.phase === "live")
+            else if (current.negotiatedProtocol !== 4)
+              socket.emit("voice:transcript:delta", { voiceSessionId, revision: current.revision, ...delta })
+          })
+        )
+        upstream.onError((error) =>
+          withWorkspaceScope(workspaceId, () => {
+            if (state !== current || current.phase !== "live") return
+            logger.warn(
+              {
+                voiceSessionId,
+                provider: row.provider,
+                ...safeProviderError(error),
+                phase: current.phase,
+                revision: current.revision,
+                rawFinalCount: current.rawFinals.length,
+              },
+              "Voice transcription upstream error"
             )
-          } else if (delta.text?.trim()) commitFinal(current, delta.text, current.phase === "live")
-          else if (current.negotiatedProtocol !== 4)
-            socket.emit("voice:transcript:delta", { voiceSessionId, revision: current.revision, ...delta })
-        })
-        upstream.onError((error) => {
-          if (state !== current || current.phase !== "live") return
-          logger.warn(
-            {
-              voiceSessionId,
-              provider: row.provider,
-              ...safeProviderError(error),
-              phase: current.phase,
-              revision: current.revision,
-              rawFinalCount: current.rawFinals.length,
-            },
-            "Voice transcription upstream error"
-          )
-          socket.emit("voice:transcription:error", { voiceSessionId, ...error })
-          void terminate("abort", "stopped")
-        })
+            socket.emit("voice:transcription:error", { voiceSessionId, ...error })
+            void terminate("abort", "stopped")
+          })
+        )
         callback?.({ ok: true, protocolVersion: requestedProtocol })
       } catch (err) {
         const spendDenied = err instanceof AISpendDeniedError ? err : undefined
@@ -622,7 +631,9 @@ export function registerVoiceGateway(io: Server, deps: Dependencies) {
         },
         "Voice relay socket disconnected"
       )
-      return terminate("abort", "stopped")
+      return current
+        ? withWorkspaceScope(current.workspaceId, () => terminate("abort", "stopped"))
+        : terminate("abort", "stopped")
     })
   })
 }

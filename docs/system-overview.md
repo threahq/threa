@@ -110,7 +110,7 @@ Owns what must be global: WorkOS authentication, workspace records and creation,
 
 The regional application server: messaging, streams, agents, search, memos, files and real-time delivery. Postgres 17 + pgvector holds domain data, the event log (`stream_events`, with `messages` as its projection), the job queue and the outbox; S3 holds uploads; OpenRouter is the model gateway; WorkOS validates session cookies. It runs `packages/memory` (the GAM engine) in-process, whose migrations run alongside its own; memory reads streams, messages, members and access through `packages/record`.
 
-Three Postgres pools per instance: main (30), listen (12) so held LISTEN connections can't starve transactions, and realtime (8) so a saturated main pool can't delay broadcast and push delivery. `DATABASE_POOL_MAX`, `DATABASE_LISTEN_POOL_MAX` and `DATABASE_REALTIME_POOL_MAX` override them.
+Four Postgres pools per instance: main (30), listen (12) so held LISTEN connections can't starve transactions, realtime (8) so a saturated main pool can't delay broadcast and push delivery, and owner (1), which runs migrations and partition DDL as the login role. Each main or realtime checkout switches its connection to the caller's database scope (INV-73): `threa_app` bound to one workspace under row-level security, or `threa_system`, which bypasses the policies. `DATABASE_POOL_MAX`, `DATABASE_LISTEN_POOL_MAX` and `DATABASE_REALTIME_POOL_MAX` override the sizes. `DATABASE_RLS=off` makes main and realtime plain pools on the login role, so the policies don't apply.
 
 ### Enclave
 

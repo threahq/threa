@@ -1,6 +1,6 @@
 import type { Server } from "socket.io"
 import { z } from "zod"
-import type { AuthService, SessionCookies } from "@threahq/backend-common"
+import { withWorkspaceScope, workspaceIdOf, type AuthService, type SessionCookies } from "@threahq/backend-common"
 import { p2pPublicationSchema, p2pSignalSchema } from "@threahq/types"
 import type { Pool } from "pg"
 import { createSocketAuthMiddleware } from "../../lib/socket-auth"
@@ -96,6 +96,11 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
     let publicationQueue = Promise.resolve()
     const controlBucket = createTokenBucket(CALL_SOCKET_RATE_BURST, CALL_SOCKET_RATE_REFILL_PER_SEC)
     const signalBucket = createTokenBucket(CALL_P2P_SIGNAL_RATE_BURST, CALL_P2P_SIGNAL_RATE_REFILL_PER_SEC)
+    socket.use(([, payload], next) => {
+      const workspaceId = workspaceIdOf(payload) ?? binding?.workspaceId
+      if (workspaceId) withWorkspaceScope(workspaceId, next)
+      else next()
+    })
 
     const rateLimited = (ack?: Ack, bucket = controlBucket): boolean => {
       if (bucket.take()) return false
@@ -143,12 +148,14 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
           await socket.leave(endpointRoom(prior.callId, prior.endpointId))
           await socket.leave(endpointIncarnationRoom(prior.callId, prior.endpointId, prior.mediaIncarnation))
           try {
-            await callService.leaveCall({
-              workspaceId: prior.workspaceId,
-              callId: prior.callId,
-              userId: prior.userId,
-              endpointId: prior.endpointId,
-            })
+            await withWorkspaceScope(prior.workspaceId, () =>
+              callService.leaveCall({
+                workspaceId: prior.workspaceId,
+                callId: prior.callId,
+                userId: prior.userId,
+                endpointId: prior.endpointId,
+              })
+            )
           } catch (err) {
             logger.warn(
               { err, callId: prior.callId, endpointId: prior.endpointId },
@@ -370,23 +377,22 @@ export function registerCallGateway(io: Server, deps: Dependencies) {
       if (!binding) return
       const bound = binding
       binding = null
-      callService
-        .markEndpointReconnecting({
-          workspaceId: bound.workspaceId,
-          endpointId: bound.endpointId,
-          epoch: bound.epoch,
-          connectionSeq: bound.connectionSeq,
-        })
-        .then((endpoint) => {
-          if (endpoint) return callService.getRosterSnapshot(bound.workspaceId, bound.callId)
-          return null
-        })
-        .then((snapshot) => {
-          if (snapshot) broadcastRoster(io, bound.callId, snapshot)
-        })
-        .catch((err) => {
-          logger.warn({ err, callId: bound.callId, endpointId: bound.endpointId }, "call disconnect cleanup failed")
-        })
+      withWorkspaceScope(bound.workspaceId, () =>
+        callService
+          .markEndpointReconnecting({
+            workspaceId: bound.workspaceId,
+            endpointId: bound.endpointId,
+            epoch: bound.epoch,
+            connectionSeq: bound.connectionSeq,
+          })
+          .then((endpoint) => (endpoint ? callService.getRosterSnapshot(bound.workspaceId, bound.callId) : null))
+          .then((snapshot) => {
+            if (snapshot) broadcastRoster(io, bound.callId, snapshot)
+          })
+          .catch((err) => {
+            logger.warn({ err, callId: bound.callId, endpointId: bound.endpointId }, "call disconnect cleanup failed")
+          })
+      )
     })
   })
 }

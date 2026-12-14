@@ -225,7 +225,7 @@ export const MessageSearchRepository = {
         AND s.workspace_id = ${workspaceId}
         AND m.stream_id = ANY(${streamIds})
         AND m.deleted_at IS NULL
-        AND m.search_vector @@ ${keywordTsquerySql(query)}
+        AND m.id IN (SELECT messages_matching_search(${workspaceId}, ${keywordTsquerySql(query)}))
         ${phrasePredicatesSql(phrases)}
         AND (${filters.authorId === undefined} OR m.author_id = ${filters.authorId ?? ""})
         AND (${filters.streamTypes === undefined || filters.streamTypes.length === 0} OR s.type = ANY(${filters.streamTypes ?? []}))
@@ -275,7 +275,7 @@ export const MessageSearchRepository = {
           AND s.workspace_id = ${workspaceId}
           AND m.stream_id = ANY(${streamIds})
           AND m.deleted_at IS NULL
-          AND m.search_vector @@ kq.q
+          AND m.id IN (SELECT messages_matching_search(${workspaceId}, ${keywordTsquerySql(query)}))
           ${phrasePredicatesSql(phrases)}
           AND (${filters.authorId === undefined} OR m.author_id = ${filters.authorId ?? ""})
           AND (${filters.streamTypes === undefined || filters.streamTypes.length === 0} OR s.type = ANY(${filters.streamTypes ?? []}))

@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test"
 import type { Request, Response } from "express"
 import { createGithubWebhookHandlers } from "./handlers"
+import { SYSTEM_JOB_WORKSPACE_ID } from "@threahq/backend-common"
 import { JobQueues, type ThreaQueueManager } from "../../lib/queue"
 
 function fakeRes() {
@@ -42,7 +43,7 @@ describe("github webhook ingest handler", () => {
 
     expect(jobQueue.send).toHaveBeenCalledWith(
       JobQueues.GITHUB_WEBHOOK_PROCESS,
-      { workspaceId: "system", ...validBody },
+      { workspaceId: SYSTEM_JOB_WORKSPACE_ID, ...validBody },
       { messageId: "ghwh_guid-123" }
     )
     expect(res.statusCode).toBe(200)

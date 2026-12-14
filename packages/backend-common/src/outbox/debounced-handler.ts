@@ -3,7 +3,7 @@ import { DebounceWithMaxWait } from "../debounce"
 import { logger } from "../logger"
 import { CursorLock, ensureListenerFromLatest, type ProcessResult } from "./cursor-lock"
 import type { OutboxHandler } from "./dispatcher"
-import { OutboxRepository, type OutboxEvent } from "./repository"
+import { OutboxRepository, withOutboxEventScope, type OutboxEvent } from "./repository"
 
 export interface DebouncedOutboxHandlerConfig {
   batchSize?: number
@@ -119,7 +119,7 @@ export abstract class DebouncedOutboxHandler<E extends { id: bigint } = OutboxEv
     const seen: bigint[] = []
     try {
       for (const event of events) {
-        await this.processEvent(event)
+        await withOutboxEventScope(event, () => this.processEvent(event))
         seen.push(event.id)
       }
       return seen

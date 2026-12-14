@@ -85,7 +85,12 @@ import {
 } from "./features/workspaces"
 import { InvitationService, InvitationShadowSyncHandler } from "./features/invitations"
 import { WorkosOrgServiceImpl, StubWorkosOrgService } from "@threahq/backend-common"
-import { PartitionMaintenanceWorker } from "@threahq/backend-common"
+import {
+  PartitionMaintenanceWorker,
+  SYSTEM_JOB_WORKSPACE_ID,
+  withSystemScope,
+  withWorkspaceScope,
+} from "@threahq/backend-common"
 import { loadGuideArticles } from "@threahq/user-guide"
 import { AccessLogService, createAiAccessLogSink, DEFAULT_SUBSCRIBE_COALESCE_MS } from "./features/access-log"
 import { StreamService, StreamBriefService } from "./features/streams"
@@ -341,6 +346,8 @@ export interface ServerInstance {
   stop: () => Promise<void>
 }
 
+const MISSING_SCOPE_REPORT_INTERVAL_MS = 60_000
+
 export async function startServer(): Promise<ServerInstance> {
   const config = loadConfig()
   const sessionCookies = new SessionCookies(config.sessionCookies)
@@ -349,7 +356,27 @@ export async function startServer(): Promise<ServerInstance> {
   collectDefaultMetrics()
   logger.info("Prometheus metrics collection initialized")
 
-  const pools = createDatabasePools(config.databaseUrl, config.databasePools)
+  const analyticsReporter: AnalyticsReporter = config.posthog
+    ? new PostHogAnalyticsReporter({ config: config.posthog, service: "backend", region: config.region })
+    : new DisabledAnalyticsReporter()
+
+  let missingScopeReportedAt = 0
+  const pools = createDatabasePools(config.databaseUrl, {
+    ...config.databasePools,
+    enforceRls: config.databaseRls,
+    onMissingScope: config.isProduction
+      ? (err) => {
+          logger.error({ err }, "Workspace database connection checked out without a database scope")
+          if (Date.now() - missingScopeReportedAt < MISSING_SCOPE_REPORT_INTERVAL_MS) return
+          missingScopeReportedAt = Date.now()
+          analyticsReporter.captureEvent({
+            distinctId: "service:missing_db_scope",
+            event: "missing_db_scope",
+            properties: { $process_person_profile: false },
+          })
+        }
+      : undefined,
+  })
   const pool = pools.main
   const queryCounter = config.isProduction ? undefined : new QueryCounter()
   queryCounter?.instrument(pool)
@@ -362,14 +389,14 @@ export async function startServer(): Promise<ServerInstance> {
       disableLogging: true,
     }
   )
-  poolMonitor.start()
+  withSystemScope(() => poolMonitor.start())
 
-  await runMigrations(pool)
+  await runMigrations(pools.owner)
 
   const { warmCount } = config.databasePools
   logger.info({ warmCount }, "Pre-warming connection pool...")
   try {
-    await warmPool(pools.main, warmCount)
+    await withSystemScope(() => warmPool(pools.main, warmCount))
     logger.info("Connection pool pre-warmed")
   } catch (err) {
     logger.warn({ err, warmCount }, "Connection pool pre-warm failed — continuing; pool will fill on demand")
@@ -385,15 +412,12 @@ export async function startServer(): Promise<ServerInstance> {
 
   const malwareScanner = createMalwareScanner(storage, config.attachments)
   const attachmentService = new AttachmentService(pool, storage, malwareScanner)
-  await attachmentService.recoverStalePendingScans()
+  await withSystemScope(() => attachmentService.recoverStalePendingScans())
 
   const costService = new AICostService({ pool })
   const accessLogService = new AccessLogService({ pool })
   const modelRegistry = createModelRegistry()
   const spendGate = new AISpendGate({ pool })
-  const analyticsReporter: AnalyticsReporter = config.posthog
-    ? new PostHogAnalyticsReporter({ config: config.posthog, service: "backend", region: config.region })
-    : new DisabledAnalyticsReporter()
 
   const ai = createAI({
     openrouter: { apiKey: config.ai.openRouterApiKey },
@@ -911,7 +935,7 @@ export async function startServer(): Promise<ServerInstance> {
       credentials: true,
     },
   })
-  io.adapter(createAdapter(pools.realtime))
+  io.adapter(createAdapter(pools.listen))
 
   const botRuntimeWriteOps = createBotRuntimeWriteOps({ pool, io, botRuntimeService, botChannelService })
 
@@ -1026,7 +1050,9 @@ export async function startServer(): Promise<ServerInstance> {
     graceMs: 30_000,
     onInstanceOffline: async (key, disconnectedAt) => {
       try {
-        await BotRuntimeInstanceRepository.markOffline(pools.main, { ...key, disconnectedAt })
+        await withWorkspaceScope(key.workspaceId, () =>
+          BotRuntimeInstanceRepository.markOffline(pools.main, { ...key, disconnectedAt })
+        )
       } catch (err) {
         logger.error({ err, ...key }, "markOffline failed after grace window")
       }
@@ -1733,28 +1759,30 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  await jobQueue.start()
+  await withSystemScope(async () => {
+    await jobQueue.start()
 
-  scheduleManager.start()
-  cleanupWorker.start()
-  agentSessionMetrics.start()
-  callSweeper.start()
+    scheduleManager.start()
+    cleanupWorker.start()
+    agentSessionMetrics.start()
+    callSweeper.start()
 
-  if (!config.useStubAI) {
-    for (const { queue, intervalSeconds } of memoryCronSchedules) {
-      await jobQueue.schedule(queue, intervalSeconds, { workspaceId: "system" }, null)
+    if (!config.useStubAI) {
+      for (const { queue, intervalSeconds } of memoryCronSchedules) {
+        await jobQueue.schedule(queue, intervalSeconds, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+      }
     }
-  }
-  await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: "system" }, null)
-  await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: "system" }, null)
-  if (bridgeClient) {
-    await jobQueue.schedule(
-      JobQueues.STREAM_CONNECTION_SWEEP,
-      config.streamConnectionSweepIntervalSeconds ?? STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS,
-      { workspaceId: "system" },
-      null
-    )
-  }
+    await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+    await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+    if (bridgeClient) {
+      await jobQueue.schedule(
+        JobQueues.STREAM_CONNECTION_SWEEP,
+        config.streamConnectionSweepIntervalSeconds ?? STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS,
+        { workspaceId: SYSTEM_JOB_WORKSPACE_ID },
+        null
+      )
+    }
+  })
 
   const outboxDispatcher = new OutboxDispatcher({ listenPool: pools.listen })
 
@@ -1832,7 +1860,7 @@ export async function startServer(): Promise<ServerInstance> {
   ]
 
   for (const handler of outboxHandlers) {
-    await handler.ensureListener()
+    await withSystemScope(() => handler.ensureListener())
     outboxDispatcher.register(handler)
   }
 
@@ -1842,34 +1870,35 @@ export async function startServer(): Promise<ServerInstance> {
 
   const queueRetentionWorker = new QueueRetentionWorker(pool)
 
-  const accessLogPartitionWorker = new PartitionMaintenanceWorker(pool, {
+  const accessLogPartitionWorker = new PartitionMaintenanceWorker(pools.owner, {
     parentTable: "access_log",
     retainMonths: 13,
     aheadMonths: 2,
     intervalMs: 6 * 60 * 60 * 1000,
   })
 
-  await outboxDispatcher.start()
-  outboxRetentionWorker.start()
-  queueRetentionWorker.start()
-  accessLogPartitionWorker.start()
-
-  await enclaveClaimNudge?.start()
+  await withSystemScope(async () => {
+    await outboxDispatcher.start()
+    outboxRetentionWorker.start()
+    queueRetentionWorker.start()
+    accessLogPartitionWorker.start()
+    await enclaveClaimNudge?.start()
+  })
 
   const syncLogReconciliationWorker = new SyncLogReconciliationWorker({ pool, io })
-  await syncLogReconciliationWorker.start()
+  await withSystemScope(() => syncLogReconciliationWorker.start())
 
   const syncHeartbeatWorker = new SyncHeartbeatWorker({ pool, io })
-  syncHeartbeatWorker.start()
+  withSystemScope(() => syncHeartbeatWorker.start())
 
   const syncLogRetentionWorker = new SyncLogRetentionWorker({ pool })
-  syncLogRetentionWorker.start()
+  withSystemScope(() => syncLogRetentionWorker.start())
 
   const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker({ pool })
-  perfCaptureRetentionWorker.start()
+  withSystemScope(() => perfCaptureRetentionWorker.start())
 
   const queueDepthSampler = new QueueDepthSampler({ pool, metrics: queueDepthMetrics })
-  queueDepthSampler.start()
+  withSystemScope(() => queueDepthSampler.start())
 
   const orphanSessionCleanup = createOrphanSessionCleanup(pools.main, io, {
     onSessionFailed: (tx, session) =>
@@ -1881,22 +1910,24 @@ export async function startServer(): Promise<ServerInstance> {
         })
         .then(() => undefined),
   })
-  orphanSessionCleanup.start()
+  withSystemScope(() => orphanSessionCleanup.start())
 
   const delegationExpirySweep = createDelegationExpirySweep(delegationService)
-  delegationExpirySweep.start()
+  withSystemScope(() => delegationExpirySweep.start())
   const decisionExpirySweep = createDecisionExpirySweep(decisionService)
-  decisionExpirySweep.start()
+  withSystemScope(() => decisionExpirySweep.start())
 
   const subagentExpirySweep = createSubagentExpirySweep(subagentService)
-  subagentExpirySweep.start()
+  withSystemScope(() => subagentExpirySweep.start())
 
   const pushSessionCleanup = createPushSessionCleanup(pushService)
-  pushSessionCleanup.start()
-  pushTelemetry.start()
+  withSystemScope(() => {
+    pushSessionCleanup.start()
+    pushTelemetry.start()
+  })
 
   const voiceSessionSweeper = createVoiceSessionSweeper(voiceTranscriptionService)
-  voiceSessionSweeper.start()
+  withSystemScope(() => voiceSessionSweeper.start())
 
   await new Promise<void>((resolve) => {
     server.listen(config.port, "0.0.0.0", () => {
@@ -1962,6 +1993,7 @@ export async function startServer(): Promise<ServerInstance> {
     await pools.listen.end()
     await pools.realtime.end()
     await pools.main.end()
+    await pools.owner.end()
     logger.info("Server stopped")
   }
 
@@ -1974,6 +2006,6 @@ export async function startServer(): Promise<ServerInstance> {
     port: config.port,
     fastShutdown: config.fastShutdown,
     analyticsReporter,
-    stop,
+    stop: () => withSystemScope(stop),
   }
 }

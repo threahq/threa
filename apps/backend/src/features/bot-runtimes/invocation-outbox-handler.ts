@@ -2,10 +2,17 @@ import type { Pool } from "pg"
 import { AuthorTypes, type BotRuntimeNoticeEventPayload } from "@threahq/types"
 import type { Querier } from "../../db"
 import { parseMarkdown } from "@threahq/prosemirror"
-import { CursorLock, DebounceWithMaxWait, ensureListenerFromLatest, type ProcessResult } from "@threahq/backend-common"
+import {
+  CursorLock,
+  DebounceWithMaxWait,
+  ensureListenerFromLatest,
+  withOutboxEventScope,
+  type ProcessResult,
+} from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
 import {
   OutboxRepository,
+  type OutboxEvent,
   type OutboxHandler,
   type ReactionOutboxPayload,
   type StreamArchivedOutboxPayload,
@@ -72,25 +79,29 @@ export class BotInvocationOutboxHandler implements OutboxHandler {
 
       const seen: bigint[] = []
       for (const event of events) {
-        if (event.eventType === "message:created" || event.eventType === "message:edited") {
-          await this.processMessageMutation(event.payload)
-        } else if (event.eventType === "message:deleted") {
-          await this.processMessageDeleted(event.payload)
-        } else if (event.eventType === "reaction:added") {
-          await this.processReaction("added", event.payload as ReactionOutboxPayload)
-        } else if (event.eventType === "reaction:removed") {
-          await this.processReaction("removed", event.payload as ReactionOutboxPayload)
-        } else if (event.eventType === "agent_session:started") {
-          await this.processAgentSessionStarted(event.payload)
-        } else if (event.eventType === "stream:archived") {
-          await this.processStreamArchived(event.payload as StreamArchivedOutboxPayload)
-        } else if (event.eventType === "stream:unarchived") {
-          await this.processStreamUnarchived(event.payload as StreamUnarchivedOutboxPayload)
-        }
+        await withOutboxEventScope(event, () => this.processEvent(event))
         seen.push(event.id)
       }
       return { status: "processed", processedIds: seen }
     })
+  }
+
+  private async processEvent(event: OutboxEvent): Promise<void> {
+    if (event.eventType === "message:created" || event.eventType === "message:edited") {
+      await this.processMessageMutation(event.payload)
+    } else if (event.eventType === "message:deleted") {
+      await this.processMessageDeleted(event.payload)
+    } else if (event.eventType === "reaction:added") {
+      await this.processReaction("added", event.payload as ReactionOutboxPayload)
+    } else if (event.eventType === "reaction:removed") {
+      await this.processReaction("removed", event.payload as ReactionOutboxPayload)
+    } else if (event.eventType === "agent_session:started") {
+      await this.processAgentSessionStarted(event.payload)
+    } else if (event.eventType === "stream:archived") {
+      await this.processStreamArchived(event.payload as StreamArchivedOutboxPayload)
+    } else if (event.eventType === "stream:unarchived") {
+      await this.processStreamUnarchived(event.payload as StreamUnarchivedOutboxPayload)
+    }
   }
 
   private async processStreamArchived(payload: StreamArchivedOutboxPayload): Promise<void> {

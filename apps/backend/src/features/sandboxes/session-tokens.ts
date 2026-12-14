@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto"
 import type { Pool } from "pg"
-import type { Querier } from "../../db"
+import { withSystemScope, type Querier } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { sandboxSessionTokenId } from "../../lib/id"
 import { listAccessibleStreamIds } from "../streams"
@@ -33,7 +33,7 @@ export class SandboxSessionTokenService {
     capturedStreamIds: string[]
     ttlSec: number
   }): Promise<{ session: SandboxSession; value: string }> {
-    await SandboxSessionTokenRepository.deleteExpiredBefore(this.pool, EXPIRED_RETENTION_SEC)
+    await withSystemScope(() => SandboxSessionTokenRepository.deleteExpiredBefore(this.pool, EXPIRED_RETENTION_SEC))
     const value = SANDBOX_TOKEN_PREFIX + randomBytes(TOKEN_BYTE_LENGTH).toString("base64url")
     const session = await SandboxSessionTokenRepository.insert(this.pool, {
       id: sandboxSessionTokenId(),
@@ -51,7 +51,7 @@ export class SandboxSessionTokenService {
 
   async validate(value: string): Promise<SandboxSession | null> {
     if (!value.startsWith(SANDBOX_TOKEN_PREFIX)) return null
-    return SandboxSessionTokenRepository.findLiveByHash(this.pool, hashToken(value))
+    return withSystemScope(() => SandboxSessionTokenRepository.findLiveByHash(this.pool, hashToken(value)))
   }
 
   async revoke(workspaceId: string, id: string): Promise<string[]> {

@@ -237,6 +237,8 @@ const SESSION_SELECT_FIELDS = `
   provider_failed_model, reflective_captured_at, created_at, completed_at
 `
 
+const APPEND_STEP_ATTEMPTS = 20
+
 const STEP_SELECT_FIELDS = `
   id, session_id, step_number, step_type,
   content, content_ciphertext, content_envelope,
@@ -835,7 +837,7 @@ export const AgentSessionRepository = {
       throw new Error(`agent_sessions row not found for session id ${params.sessionId}`)
     }
 
-    while (true) {
+    for (let attempt = 0; attempt < APPEND_STEP_ATTEMPTS; attempt++) {
       const result = await db.query<StepRow>(
         sql`
             INSERT INTO agent_session_steps (
@@ -879,13 +881,14 @@ export const AgentSessionRepository = {
       }
       const sameId = await db.query(
         sql`
-          -- threa:cross-workspace agent_session_steps -- the primary key is global: another workspace's row under this id conflicts the insert on every retry, so the probe must see it to end the loop
+          -- threa:cross-workspace agent_session_steps -- the primary key is global, so a step id taken in this scope fails fast; one taken in a workspace row-level security hides ends at the attempt cap
           SELECT 1 FROM agent_session_steps WHERE id = ${params.id}`
       )
       if ((sameId.rowCount ?? 0) > 0) {
         throw new Error(`agent_session_steps row already exists for step id ${params.id}`)
       }
     }
+    throw new Error(`agent_session_steps could not append step id ${params.id}`)
   },
 
   async upsertStep(db: Querier, workspaceId: string, params: UpsertStepParams): Promise<AgentSessionStep> {

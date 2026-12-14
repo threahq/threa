@@ -20,6 +20,7 @@ interface FakeSocket {
   join: (room: string) => void
   leave: (room: string) => void
   disconnect: (close?: boolean) => void
+  use: (middleware: unknown) => void
   on: (event: string, cb: (...args: unknown[]) => unknown) => void
   trigger: (event: string, ...args: unknown[]) => Promise<unknown> | unknown
   rooms: Set<string>
@@ -47,6 +48,7 @@ function makeFakeSocket(): FakeSocket {
     disconnect(_close?: boolean) {
       disconnected = true
     },
+    use() {},
     on(event: string, cb: (...args: unknown[]) => unknown) {
       handlers.set(event, cb)
     },

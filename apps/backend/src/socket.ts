@@ -28,7 +28,7 @@ import { DOC_AWARENESS_RATE_BURST, DOC_AWARENESS_RATE_REFILL_PER_SEC } from "./f
 import type { ThreaQueueManager } from "./lib/queue"
 import { createTokenBucket } from "./lib/token-bucket"
 import { docReadersGroup, groupToRoom, permissionRoomsFor } from "./lib/outbox"
-import { isValidIanaTimezone } from "@threahq/backend-common"
+import { isValidIanaTimezone, withSystemScope, withWorkspaceScope, workspaceIdOf } from "@threahq/backend-common"
 import { HttpError } from "./lib/errors"
 import { logger } from "./lib/logger"
 import { wsConnectionsActive, wsConnectionDuration, wsMessagesTotal } from "./lib/observability"
@@ -45,6 +45,14 @@ function normalizeRoomPattern(room: string): string {
 function extractWorkspaceId(room: string): string {
   const match = room.match(/^ws:([^:]+)/)
   return match ? match[1] : "-"
+}
+
+function packetWorkspaceId([event, first]: unknown[]): string | null {
+  if ((event === "join" || event === "leave") && typeof first === "string") {
+    const workspaceId = extractWorkspaceId(first)
+    return workspaceId === "-" ? null : workspaceId
+  }
+  return workspaceIdOf(first)
 }
 
 function docReadersRoom(workspaceId: string, docId: string): string {
@@ -130,6 +138,11 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
   io.use(createSocketAuthMiddleware({ authService, sessionCookies }))
 
   io.on("connection", (socket: MainSocket) => {
+    socket.use((packet, next) => {
+      const workspaceId = packetWorkspaceId(packet)
+      if (workspaceId) withWorkspaceScope(workspaceId, next)
+      else next()
+    })
     const workosUserId = socket.data.workosUserId
     const sconnId = socketConnectionId()
     socket.data.sconnId = sconnId
@@ -231,9 +244,11 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
       const timezone = deviceTimezone
       if (!timezone || entry.appliedTimezone === timezone) return
       entry.appliedTimezone = timezone
-      workspaceService.refreshUserTimezone(entry.userId, wsId, timezone).catch((err) => {
-        logger.warn({ err, wsId, userId: entry.userId }, "Failed to refresh device timezone")
-      })
+      withWorkspaceScope(wsId, () => workspaceService.refreshUserTimezone(entry.userId, wsId, timezone)).catch(
+        (err) => {
+          logger.warn({ err, wsId, userId: entry.userId }, "Failed to refresh device timezone")
+        }
+      )
     }
 
     const rejectStreamJoin = (
@@ -580,7 +595,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
 
     let lastHeartbeatAt = 0
     let deviceStore = Promise.resolve()
-    socket.on("heartbeat", (payload?: HeartbeatPayload) => {
+    const onHeartbeat = (payload?: HeartbeatPayload) => {
       if (
         typeof payload?.timezone === "string" &&
         payload.timezone !== deviceTimezone &&
@@ -609,7 +624,8 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
       pushService.upsertSessionsBatch(entries, { focused, interacted }).catch((err) => {
         logger.warn({ err }, "Failed to upsert sessions on heartbeat")
       })
-    })
+    }
+    socket.on("heartbeat", (payload?: HeartbeatPayload) => withSystemScope(() => onHeartbeat(payload)))
 
     let lastVisibleReportAt = 0
     socket.on("previews:visible", (payload?: { workspaceId?: string; previewIds?: string[] }) => {

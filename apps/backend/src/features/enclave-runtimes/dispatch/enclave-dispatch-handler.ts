@@ -1,8 +1,14 @@
 import type { Pool } from "pg"
 import { AuthorTypes, CompanionModes, StreamTypes } from "@threahq/types"
-import { CursorLock, DebounceWithMaxWait, ensureListenerFromLatest, type ProcessResult } from "@threahq/backend-common"
+import {
+  CursorLock,
+  DebounceWithMaxWait,
+  ensureListenerFromLatest,
+  withOutboxEventScope,
+  type ProcessResult,
+} from "@threahq/backend-common"
 import { parseMessagePayload } from "@threahq/record"
-import { OutboxRepository, type OutboxHandler } from "../../../lib/outbox"
+import { OutboxRepository, type OutboxEvent, type OutboxHandler } from "../../../lib/outbox"
 import { resolveDeliveryVerdict, TrustTiers } from "@threahq/agent-runtime"
 import { resolveSealingContext } from "../../e2e-streams"
 import { StreamRepository } from "../../streams"
@@ -63,64 +69,7 @@ export class EnclaveDispatchHandler implements OutboxHandler {
       const seen: bigint[] = []
       try {
         for (const event of events) {
-          if (event.eventType !== "message:created") {
-            seen.push(event.id)
-            continue
-          }
-          const payload = parseMessagePayload(event.payload)
-          if (!payload) {
-            seen.push(event.id)
-            continue
-          }
-          const { streamId, workspaceId, event: messageEvent } = payload
-
-          if (messageEvent.actorType !== AuthorTypes.USER || !messageEvent.actorId) {
-            seen.push(event.id)
-            continue
-          }
-          const sealing = await resolveSealingContext(this.db, {
-            workspaceId,
-            streamId,
-            actor: { kind: "enclave" },
-          })
-          const verdict = resolveDeliveryVerdict({ trust: TrustTiers.FIRST_PARTY_ATTESTED, sealing })
-          if (verdict.delivery !== "sealed") {
-            seen.push(event.id)
-            continue
-          }
-
-          const stream = await StreamRepository.findById(this.db, workspaceId, streamId)
-          if (!stream) {
-            seen.push(event.id)
-            continue
-          }
-          let companionSource = stream
-          if (stream.companionMode !== CompanionModes.ON && stream.rootStreamId) {
-            const rootStream = await StreamRepository.findById(this.db, workspaceId, stream.rootStreamId)
-            if (
-              rootStream &&
-              rootStream.type === StreamTypes.SCRATCHPAD &&
-              rootStream.companionMode === CompanionModes.ON
-            ) {
-              companionSource = rootStream
-            }
-          }
-          if (companionSource.companionMode !== CompanionModes.ON) {
-            seen.push(event.id)
-            continue
-          }
-
-          await enqueueEnclaveInvocation(this.db, {
-            workspaceId,
-            streamId,
-            rootStreamId: stream.rootStreamId ?? streamId,
-            messageId: messageEvent.payload.messageId,
-            triggeredBy: messageEvent.actorId,
-          })
-          logger.info(
-            { workspaceId, streamId, messageId: messageEvent.payload.messageId },
-            "Enclave invocation enqueued"
-          )
+          await withOutboxEventScope(event, () => this.dispatch(event))
           seen.push(event.id)
         }
         return { status: "processed", processedIds: seen }
@@ -129,5 +78,41 @@ export class EnclaveDispatchHandler implements OutboxHandler {
         return seen.length > 0 ? { status: "error", error, processedIds: seen } : { status: "error", error }
       }
     })
+  }
+
+  private async dispatch(event: OutboxEvent): Promise<void> {
+    if (event.eventType !== "message:created") return
+    const payload = parseMessagePayload(event.payload)
+    if (!payload) return
+    const { streamId, workspaceId, event: messageEvent } = payload
+
+    if (messageEvent.actorType !== AuthorTypes.USER || !messageEvent.actorId) return
+    const sealing = await resolveSealingContext(this.db, {
+      workspaceId,
+      streamId,
+      actor: { kind: "enclave" },
+    })
+    const verdict = resolveDeliveryVerdict({ trust: TrustTiers.FIRST_PARTY_ATTESTED, sealing })
+    if (verdict.delivery !== "sealed") return
+
+    const stream = await StreamRepository.findById(this.db, workspaceId, streamId)
+    if (!stream) return
+    let companionSource = stream
+    if (stream.companionMode !== CompanionModes.ON && stream.rootStreamId) {
+      const rootStream = await StreamRepository.findById(this.db, workspaceId, stream.rootStreamId)
+      if (rootStream && rootStream.type === StreamTypes.SCRATCHPAD && rootStream.companionMode === CompanionModes.ON) {
+        companionSource = rootStream
+      }
+    }
+    if (companionSource.companionMode !== CompanionModes.ON) return
+
+    await enqueueEnclaveInvocation(this.db, {
+      workspaceId,
+      streamId,
+      rootStreamId: stream.rootStreamId ?? streamId,
+      messageId: messageEvent.payload.messageId,
+      triggeredBy: messageEvent.actorId,
+    })
+    logger.info({ workspaceId, streamId, messageId: messageEvent.payload.messageId }, "Enclave invocation enqueued")
   }
 }

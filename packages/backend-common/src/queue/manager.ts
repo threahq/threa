@@ -7,7 +7,8 @@ import { CronRepository, type CronTick } from "./cron-repository"
 import { calculateBackoffMs } from "../backoff"
 import { logger } from "../logger"
 import type { JobHandler, HandlerOptions, HandlerHooks, QueueJobMap, QueueTier, QueueFairnessMode } from "./job"
-import { QueueFairness, QueueTiers } from "./job"
+import { QueueFairness, QueueTiers, SYSTEM_JOB_WORKSPACE_ID } from "./job"
+import { withSystemScope, withWorkspaceScope } from "../db/db-scope"
 import type { QueueMetrics } from "./metrics"
 import { queueId, workerId, tickerId, cronId } from "../id"
 import { isUniqueViolation, safeErrorCode } from "../errors"
@@ -672,14 +673,16 @@ export class QueueManager<M extends QueueJobMap<M>> {
     const maxRetries = this.handlerMaxRetries.get(message.queueName) ?? this.maxRetries
 
     try {
-      await handler({
-        id: message.id,
-        name: message.queueName,
-        data: message.payload,
-        attempt: message.failedCount,
-        maxAttempts: maxRetries,
-        claim: { messageId: message.id, claimedBy: workerId, claimedCount: message.claimedCount },
-      })
+      await withJobScope(workspaceId, () =>
+        handler({
+          id: message.id,
+          name: message.queueName,
+          data: message.payload,
+          attempt: message.failedCount,
+          maxAttempts: maxRetries,
+          claim: { messageId: message.id, claimedBy: workerId, claimedCount: message.claimedCount },
+        })
+      )
 
       await this.completeMessage(message.id, workerId)
       completedMessageIds.add(message.id)
@@ -785,29 +788,31 @@ export class QueueManager<M extends QueueJobMap<M>> {
     const onDLQHook = hooks?.onDLQ
 
     if (onDLQHook) {
-      await withTransaction(this.pool, async (client) => {
-        await this.queueRepo.failDlq(client, {
-          messageId: message.id,
-          claimedBy: workerId,
-          error: error.message,
-          dlqAt: now,
-        })
-
-        try {
-          await withTransaction(client, async (hookClient) => {
-            await onDLQHook(hookClient, { id: message.id, name: message.queueName, data: message.payload }, error, {
-              failedCount: message.failedCount,
-              insertedAt: message.insertedAt,
-              workspaceId: message.workspaceId,
-            })
+      await withJobScope(message.workspaceId, () =>
+        withTransaction(this.pool, async (client) => {
+          await this.queueRepo.failDlq(client, {
+            messageId: message.id,
+            claimedBy: workerId,
+            error: error.message,
+            dlqAt: now,
           })
-        } catch (hookError) {
-          logger.error(
-            this.jobLogFields(message.queueName, { messageId: message.id, err: hookError }),
-            "onDLQ hook failed - DLQ move will still commit"
-          )
-        }
-      })
+
+          try {
+            await withTransaction(client, async (hookClient) => {
+              await onDLQHook(hookClient, { id: message.id, name: message.queueName, data: message.payload }, error, {
+                failedCount: message.failedCount,
+                insertedAt: message.insertedAt,
+                workspaceId: message.workspaceId,
+              })
+            })
+          } catch (hookError) {
+            logger.error(
+              this.jobLogFields(message.queueName, { messageId: message.id, err: hookError }),
+              "onDLQ hook failed - DLQ move will still commit"
+            )
+          }
+        })
+      )
     } else {
       await this.queueRepo.failDlq(this.pool, {
         messageId: message.id,
@@ -869,4 +874,8 @@ export class QueueManager<M extends QueueJobMap<M>> {
 
     return workspaceId
   }
+}
+
+function withJobScope<T>(workspaceId: string, fn: () => T): T {
+  return workspaceId === SYSTEM_JOB_WORKSPACE_ID ? withSystemScope(fn) : withWorkspaceScope(workspaceId, fn)
 }

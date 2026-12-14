@@ -1,6 +1,7 @@
 import type { Pool } from "pg"
 import {
   OutboxRepository,
+  type OutboxEvent,
   type ReactionOutboxPayload,
   type SavedReminderFiredOutboxPayload,
   type StreamMemberAddedOutboxPayload,
@@ -8,7 +9,13 @@ import {
 import { parseMessagePayload } from "@threahq/record"
 import { AuthorTypes } from "@threahq/types"
 import { logger } from "../../lib/logger"
-import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"
+import {
+  CursorLock,
+  ensureListenerFromLatest,
+  DebounceWithMaxWait,
+  withOutboxEventScope,
+  type ProcessResult,
+} from "@threahq/backend-common"
 import type { OutboxHandler } from "../../lib/outbox"
 import type { ActivityService } from "./service"
 import { ActivityRepository, type Activity } from "./repository"
@@ -79,22 +86,7 @@ export class ActivityFeedHandler implements OutboxHandler {
 
       try {
         for (const event of events) {
-          if (event.eventType === "message:created") {
-            const activities = await this.processMessageCreated(event)
-            await this.publishActivityCreated(activities)
-          } else if (event.eventType === "reaction:added") {
-            const activities = await this.processReactionAdded(event)
-            await this.publishActivityCreated(activities)
-          } else if (event.eventType === "reaction:removed") {
-            await this.processReactionRemoved(event)
-          } else if (event.eventType === "saved_reminder:fired") {
-            const activities = await this.processSavedReminderFired(event)
-            await this.publishActivityCreated(activities)
-          } else if (event.eventType === "stream:member_added") {
-            const activities = await this.processMemberAdded(event)
-            await this.publishActivityCreated(activities)
-          }
-
+          await withOutboxEventScope(event, () => this.processEvent(event))
           seen.push(event.id)
         }
 
@@ -109,6 +101,20 @@ export class ActivityFeedHandler implements OutboxHandler {
         return { status: "error", error }
       }
     })
+  }
+
+  private async processEvent(event: OutboxEvent): Promise<void> {
+    if (event.eventType === "message:created") {
+      await this.publishActivityCreated(await this.processMessageCreated(event))
+    } else if (event.eventType === "reaction:added") {
+      await this.publishActivityCreated(await this.processReactionAdded(event))
+    } else if (event.eventType === "reaction:removed") {
+      await this.processReactionRemoved(event)
+    } else if (event.eventType === "saved_reminder:fired") {
+      await this.publishActivityCreated(await this.processSavedReminderFired(event))
+    } else if (event.eventType === "stream:member_added") {
+      await this.publishActivityCreated(await this.processMemberAdded(event))
+    }
   }
 
   private async processMessageCreated(event: { id: bigint; payload: unknown }): Promise<Activity[]> {

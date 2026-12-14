@@ -1,6 +1,8 @@
 import type { Querier } from "../db/index"
 import type { QueueClaim } from "./repository"
 
+export const SYSTEM_JOB_WORKSPACE_ID = "system"
+
 export type QueueJobMap<M> = { [Q in keyof M]: { workspaceId: string } }
 
 export interface Job<T = unknown> {

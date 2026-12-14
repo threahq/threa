@@ -139,6 +139,7 @@ function parseBridge(env: NodeJS.ProcessEnv): BridgeConfig | null {
 export interface Config {
   port: number
   databaseUrl: string
+  databaseRls: boolean
   isProduction: boolean
   environment: string
   sessionCookies: SessionCookieConfig
@@ -192,6 +193,12 @@ export function readCorsAllowedOrigins(env: NodeJS.ProcessEnv = process.env): st
     : ["http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:5173"]
 }
 
+function readDatabaseRls(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.DATABASE_RLS?.trim() || "on"
+  if (raw !== "on" && raw !== "off") throw new Error(`DATABASE_RLS must be "on" or "off", got "${raw}"`)
+  return raw === "on"
+}
+
 export function loadConfig(): Config {
   const env = process.env
   const isProduction = env.NODE_ENV === "production"
@@ -232,6 +239,7 @@ export function loadConfig(): Config {
   const config: Config = {
     port: readPositiveInt(env, "PORT", 3001),
     databaseUrl: process.env.DATABASE_URL,
+    databaseRls: readDatabaseRls(env),
     isProduction,
     environment: env.NODE_ENV || "development",
     sessionCookies: sessionCookieConfigFromEnv(env),

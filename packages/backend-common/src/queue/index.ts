@@ -2,6 +2,7 @@ export { QueueManager, type QueueManagerConfig, type TierConfig } from "./manage
 export {
   QueueTiers,
   QueueFairness,
+  SYSTEM_JOB_WORKSPACE_ID,
   type QueueJobMap,
   type QueueTier,
   type QueueFairnessMode,
