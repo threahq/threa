@@ -12,7 +12,6 @@ export type ApprovalEffect = "gain" | "lose" | "neutral"
 
 export interface ApprovalPresentation {
   approveLabel: string
-  approvedLabel: string
   approveTone: "primary" | "destructive"
   effect: ApprovalEffect
 }
@@ -26,13 +25,10 @@ export interface ApprovalOptionCopy {
   tone: DecisionOptionTone
 }
 
+// The outcome reads "Approved", not the action's past tense: the action runs only when the agent retries with the token.
 export function approvalOptionCopy(presentation: ApprovalPresentation, optionId: string): ApprovalOptionCopy {
   if (optionId === AgentApprovalOptionIds.APPROVE) {
-    return {
-      label: presentation.approveLabel,
-      outcomeLabel: presentation.approvedLabel,
-      tone: presentation.approveTone,
-    }
+    return { label: presentation.approveLabel, outcomeLabel: "Approved", tone: presentation.approveTone }
   }
   return { label: "Deny", outcomeLabel: "Denied", tone: "neutral" }
 }
@@ -54,29 +50,21 @@ export function scopeLabel(slug: WorkspacePermissionSlug): string {
 export function approvalPresentation(subject: AgentApprovalSubject): ApprovalPresentation {
   switch (subject.kind) {
     case "removeMember":
-      return { approveLabel: "Remove", approvedLabel: "Removed", approveTone: "destructive", effect: "lose" }
+      return { approveLabel: "Remove", approveTone: "destructive", effect: "lose" }
     case "inviteMembers":
+      return { approveLabel: `Invite ${subject.emails.length}`, approveTone: "primary", effect: "gain" }
+    case "changeMemberRole":
       return {
-        approveLabel: `Invite ${subject.emails.length}`,
-        approvedLabel: "Invited",
-        approveTone: "primary",
-        effect: "gain",
-      }
-    case "changeMemberRole": {
-      const role = roleLabel(subject.toRole)
-      return {
-        approveLabel: `Make ${role}`,
-        approvedLabel: `Made ${role}`,
+        approveLabel: `Make ${roleLabel(subject.toRole)}`,
         approveTone: "primary",
         effect: ROLE_RANK[subject.toRole] > ROLE_RANK[subject.fromRole] ? "gain" : "neutral",
       }
-    }
     case "archiveBot":
-      return { approveLabel: "Archive", approvedLabel: "Archived", approveTone: "destructive", effect: "lose" }
+      return { approveLabel: "Archive", approveTone: "destructive", effect: "lose" }
     case "grantKeyAdminScopes":
-      return { approveLabel: "Grant", approvedLabel: "Granted", approveTone: "primary", effect: "gain" }
+      return { approveLabel: "Grant", approveTone: "primary", effect: "gain" }
     case "disconnectIntegration":
-      return { approveLabel: "Disconnect", approvedLabel: "Disconnected", approveTone: "destructive", effect: "lose" }
+      return { approveLabel: "Disconnect", approveTone: "destructive", effect: "lose" }
     default: {
       const unreachable: never = subject
       return unreachable

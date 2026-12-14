@@ -386,7 +386,7 @@ describe("DecisionEvent (native agent approval card)", () => {
       version: 3,
     })
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Removed/ })).toHaveAttribute("aria-disabled", "true")
+      expect(screen.getByRole("button", { name: /Approved/ })).toHaveAttribute("aria-disabled", "true")
     )
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument()
     expect(screen.getByText("Offboarding ticket OPS-212")).toBeInTheDocument()
@@ -404,7 +404,7 @@ describe("DecisionEvent (native agent approval card)", () => {
       },
     })
 
-    expect(screen.getByRole("button", { name: /Removed/ })).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("button", { name: /Approved/ })).toHaveAttribute("aria-disabled", "true")
     expect(screen.getByText("Kristoffer Remback")).toBeInTheDocument()
     expect(screen.queryByText("1,284 messages")).not.toBeInTheDocument()
   })
