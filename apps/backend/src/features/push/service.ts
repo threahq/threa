@@ -158,6 +158,7 @@ export type PushPreferences = Pick<
 >
 
 interface CrossFeatureLookups {
+  isWorkspaceMember: (workspaceId: string, userId: string) => Promise<boolean>
   getUserPushPreferences: (workspaceId: string, userId: string) => Promise<PushPreferences>
   isNotificationPaused: (workspaceId: string, userId: string) => Promise<boolean>
   isOutsideWorkingHours: (
@@ -954,6 +955,9 @@ export class PushService {
     userId: string,
     activity: { activityType: string; streamId: string | null } | null
   ): Promise<{ eligible: true; prefs: PushPreferences } | { eligible: false; reason: PushSuppressionReason }> {
+    if (!(await this.lookups.isWorkspaceMember(workspaceId, userId))) {
+      return { eligible: false, reason: PUSH_SUPPRESSION_REASONS.ACCESS_LOST }
+    }
     const prefs = await this.lookups.getUserPushPreferences(workspaceId, userId)
     if (prefs.notificationLevel === PrefNotificationLevels.NONE) {
       return { eligible: false, reason: PUSH_SUPPRESSION_REASONS.PREF_NONE }

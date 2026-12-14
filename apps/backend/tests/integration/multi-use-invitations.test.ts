@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import type { Pool } from "pg"
 import { InvitationRepository } from "../../src/features/invitations/repository"
-import { InvitationService } from "../../src/features/invitations/service"
+import { InvitationService, hashInvitationToken } from "../../src/features/invitations/service"
 import { InvitationShadowSyncHandler } from "../../src/features/invitations/shadow-sync-outbox-handler"
 import type { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import type { OutboxEvent } from "../../src/lib/outbox"
@@ -229,6 +229,46 @@ describe("multi-use invitation lifecycle", () => {
       expect(parent?.useCount).toBe(0)
       expect(acceptedChild?.status).toBe("pending")
     }
+  })
+
+  test("should keep the token hash off link-created events and still shadow-sync it from the row", async () => {
+    const created = await fixture.service.createLink({
+      workspaceId: fixture.workspaceId,
+      invitedBy: fixture.inviterId,
+      role: "member",
+      note: null,
+      maxUses: 2,
+      expiresAt: null,
+    })
+    await fixture.service.updateLink({
+      workspaceId: fixture.workspaceId,
+      invitationId: created.invitation.id,
+      maxUses: 3,
+    })
+    const events = await fixture.pool.query<{ id: string; payload: Record<string, unknown> }>(
+      `SELECT id, payload FROM outbox
+       WHERE event_type = 'invitation:link-created' AND payload->>'invitationId' = $1 ORDER BY id`,
+      [created.invitation.id]
+    )
+    expect(events.rows).toHaveLength(2)
+    for (const row of events.rows) expect(row.payload).not.toHaveProperty("tokenHash")
+
+    const calls: Array<{ tokenHash: string | null }> = []
+    const handler = new TestShadowSyncHandler(
+      fixture.pool,
+      {
+        createInvitationShadow: async (params: { tokenHash: string | null }) => calls.push(params),
+      } as unknown as ControlPlaneClient,
+      "local"
+    )
+    await handler.process({
+      id: BigInt(events.rows[0].id),
+      eventType: "invitation:link-created",
+      createdAt: new Date(),
+      payload: events.rows[0].payload,
+    } as OutboxEvent)
+
+    expect(calls).toEqual([expect.objectContaining({ tokenHash: hashInvitationToken(created.token) })])
   })
 
   test("should send accepted identity with the current parent snapshot after reordered revocation", async () => {

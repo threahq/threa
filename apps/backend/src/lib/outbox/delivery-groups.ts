@@ -5,9 +5,7 @@ import {
   type AgentSessionCompletedPayload,
   type AgentSessionFailedPayload,
   WORKSPACE_PERMISSION_SCOPES,
-  permissionsForRole,
   type WorkspacePermissionSlug,
-  type WorkspaceRoleSlug,
 } from "@threahq/types"
 import {
   isStreamScopedEvent,
@@ -103,18 +101,17 @@ const PERMISSION_GROUP_BY_EVENT = new Map<string, string>(
   )
 )
 
-export function permissionGroupsForRole(role: WorkspaceRoleSlug): string[] {
-  const held = permissionsForRole(role)
-  return DELIVERED_PERMISSION_SCOPES.filter((slug) => held.includes(slug)).map(permissionGroup)
+export function permissionGroupsFor(permissions: readonly WorkspacePermissionSlug[]): string[] {
+  return DELIVERED_PERMISSION_SCOPES.filter((slug) => permissions.includes(slug)).map(permissionGroup)
 }
 
 export function syncPermissionRooms(
   io: Server,
   workspaceId: string,
   userId: string,
-  role: WorkspaceRoleSlug | null
+  permissions: readonly WorkspacePermissionSlug[]
 ): void {
-  const { held, stale } = permissionRoomsFor(workspaceId, role)
+  const { held, stale } = permissionRoomsFor(workspaceId, permissions)
   const sockets = io.in(groupToRoom(workspaceId, userGroup(userId)))
   if (stale.length > 0) sockets.socketsLeave(stale)
   if (held.length > 0) sockets.socketsJoin(held)
@@ -122,9 +119,9 @@ export function syncPermissionRooms(
 
 export function permissionRoomsFor(
   workspaceId: string,
-  role: WorkspaceRoleSlug | null
+  permissions: readonly WorkspacePermissionSlug[]
 ): { held: string[]; stale: string[] } {
-  const held = role ? permissionGroupsForRole(role) : []
+  const held = permissionGroupsFor(permissions)
   const toRoom = (group: string) => groupToRoom(workspaceId, group)
   return {
     held: held.map(toRoom),

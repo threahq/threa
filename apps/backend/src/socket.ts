@@ -17,7 +17,8 @@ import type { PushService } from "./features/push"
 import type { UserSocketRegistry } from "./lib/user-socket-registry"
 import { AgentSessionRepository, PersonaRepository } from "./features/agents"
 import type { SessionAbortRegistry } from "./features/agents"
-import { UserRepository, type WorkspaceService } from "./features/workspaces"
+import type { User, WorkspaceService } from "./features/workspaces"
+import { findWorkspaceMember } from "./features/workspace-authz"
 import { storeHeartbeatDevice } from "./features/device-context"
 import {
   enqueueVisiblePreviewRefreshes,
@@ -238,6 +239,16 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
 
     const userRooms = new Map<string, { userId: string; userRoom: string; appliedTimezone: string | null }>()
 
+    const joinEvictableUserRoom = (wsId: string, userId: string): string => {
+      const userRoom = `ws:${wsId}:user:${userId}`
+      socket.join(userRoom)
+      return userRoom
+    }
+
+    const pruneEvictedWorkspaces = (): void => {
+      for (const [wsId, entry] of userRooms) if (!socket.rooms.has(entry.userRoom)) userRooms.delete(wsId)
+    }
+
     let deviceTimezone: string | null = null
 
     const syncDeviceTimezone = (wsId: string, entry: { userId: string; appliedTimezone: string | null }) => {
@@ -274,11 +285,11 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
     }
 
     const flushStreamJoins = async (wsId: string, joins: PendingStreamJoin[]): Promise<void> => {
-      let workspaceUser: Awaited<ReturnType<typeof UserRepository.findByWorkosUserIdInWorkspace>> = null
+      let workspaceUser: User | null = null
       let accessible = new Set<string>()
       let grantOnly = new Set<string>()
       try {
-        workspaceUser = await UserRepository.findByWorkosUserIdInWorkspace(pool, wsId, workosUserId)
+        workspaceUser = (await findWorkspaceMember(pool, wsId, workosUserId))?.user ?? null
         if (workspaceUser) {
           const requested = joins.map((join) => join.streamId)
           accessible = await listAccessibleStreamIds(pool, wsId, workspaceUser.id, requested, { docGrants: false })
@@ -300,6 +311,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
         return
       }
       socket.data.userId ??= workspaceUser.id
+      joinEvictableUserRoom(wsId, workspaceUser.id)
 
       const joinedStreamIds: string[] = []
       for (const join of joins) {
@@ -365,8 +377,8 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
       const workspaceMatch = room.match(/^ws:([^:]+)$/)
       if (workspaceMatch) {
         const wsId = workspaceMatch[1]
-        const workspaceUser = await UserRepository.findByWorkosUserIdInWorkspace(pool, wsId, workosUserId)
-        if (!workspaceUser) {
+        const member = await findWorkspaceMember(pool, wsId, workosUserId)
+        if (!member) {
           recordSubscribe({
             workspaceId: wsId,
             actorUserId: workosUserId,
@@ -378,12 +390,12 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
           callback?.({ ok: false, error: "Not authorized to join this workspace" })
           return
         }
+        const workspaceUser = member.user
         socket.join(room)
 
-        const userRoom = `ws:${wsId}:user:${workspaceUser.id}`
-        socket.join(userRoom)
+        const userRoom = joinEvictableUserRoom(wsId, workspaceUser.id)
 
-        const permissionRooms = permissionRoomsFor(wsId, workspaceUser.role)
+        const permissionRooms = permissionRoomsFor(wsId, member.permissions)
         for (const stale of permissionRooms.stale) socket.leave(stale)
         for (const held of permissionRooms.held) socket.join(held)
         socket.data.userId ??= workspaceUser.id
@@ -435,7 +447,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
           callback?.({ ok: false, error: "Session not found" })
           return
         }
-        const workspaceUser = await UserRepository.findByWorkosUserIdInWorkspace(pool, wsId, workosUserId)
+        const workspaceUser = (await findWorkspaceMember(pool, wsId, workosUserId))?.user
         if (!workspaceUser) {
           recordSubscribe({
             workspaceId: wsId,
@@ -471,6 +483,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
           return
         }
         socket.join(room)
+        joinEvictableUserRoom(wsId, workspaceUser.id)
         wsConnectionsActive.inc({ workspace_id: wsId, room_pattern: roomPattern })
         trackJoin(
           room,
@@ -520,7 +533,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
         const entry = userRooms.get(wsId)
         if (entry) {
           socket.leave(entry.userRoom)
-          for (const permissionRoom of permissionRoomsFor(wsId, null).stale) socket.leave(permissionRoom)
+          for (const permissionRoom of permissionRoomsFor(wsId, []).stale) socket.leave(permissionRoom)
           userRooms.delete(wsId)
         }
       }
@@ -554,11 +567,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
             callback?.({ ok: false, error: "Session not found" })
             return
           }
-          const workspaceUser = await UserRepository.findByWorkosUserIdInWorkspace(
-            pool,
-            workspaceIdFromPayload,
-            workosUserId
-          )
+          const workspaceUser = (await findWorkspaceMember(pool, workspaceIdFromPayload, workosUserId))?.user
           if (!workspaceUser) {
             callback?.({ ok: false, error: "Not authorized" })
             return
@@ -596,6 +605,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
     let lastHeartbeatAt = 0
     let deviceStore = Promise.resolve()
     const onHeartbeat = (payload?: HeartbeatPayload) => {
+      pruneEvictedWorkspaces()
       if (
         typeof payload?.timezone === "string" &&
         payload.timezone !== deviceTimezone &&
@@ -630,6 +640,7 @@ export function registerSocketHandlers(io: Server, deps: Dependencies) {
     let lastVisibleReportAt = 0
     socket.on("previews:visible", (payload?: { workspaceId?: string; previewIds?: string[] }) => {
       const workspaceId = payload?.workspaceId
+      pruneEvictedWorkspaces()
       if (typeof workspaceId !== "string" || !userRooms.has(workspaceId)) return
       if (!Array.isArray(payload?.previewIds) || payload.previewIds.length === 0) return
 

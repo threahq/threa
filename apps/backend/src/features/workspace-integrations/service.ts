@@ -657,7 +657,7 @@ export class WorkspaceIntegrationService {
       workosUserId: params.workosUserId,
       role: access.user.role,
     })
-    if (!permissions.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
+    if (!permissions?.includes(WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN)) {
       throw new HttpError(`Only admins can connect ${providerLabel}`, { status: 403, code: "FORBIDDEN" })
     }
     return access.user.id

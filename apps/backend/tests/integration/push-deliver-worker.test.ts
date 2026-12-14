@@ -236,6 +236,7 @@ describe("durable push delivery", () => {
             }
           : null,
         lookups: {
+          isWorkspaceMember: async () => true,
           getUserPushPreferences: async () => {
             sources.onReadPreferences?.()
             return {
@@ -1162,6 +1163,7 @@ describe("durable push delivery", () => {
           subject: "mailto:test@threa.app",
         },
         lookups: {
+          isWorkspaceMember: async () => true,
           getUserPushPreferences: async () => ({
             notificationLevel: PrefNotificationLevels.ALL,
             pushActions: [...DEFAULT_PUSH_ACTIONS],

@@ -5,6 +5,7 @@ import { BroadcastHandler } from "./broadcast-handler"
 import * as syncModule from "../../features/sync"
 import * as workspacesModule from "../../features/workspaces"
 import { UserRepository } from "../../features/workspaces"
+import { WorkspaceUserPermissionsRepository } from "../../features/workspace-authz"
 import type { ProcessResult } from "@threahq/backend-common"
 import type { OutboxEvent } from "./repository"
 
@@ -83,6 +84,7 @@ describe("BroadcastHandler", () => {
   beforeEach(() => {
     spyOn(syncModule, "appendToSyncLog").mockResolvedValue(new Map())
     spyOn(workspacesModule, "listGuestViewers").mockResolvedValue(new Map())
+    spyOn(WorkspaceUserPermissionsRepository, "getByWorkspaceAndUser").mockResolvedValue(null)
   })
 
   afterEach(() => {

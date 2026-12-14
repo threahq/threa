@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { SyncCatchUpResponse } from "@threahq/types"
 import { HttpError } from "../../lib/errors"
 import { bigIntReplacer } from "@threahq/backend-common"
-import { permissionGroupsForRole } from "../../lib/outbox"
+import { permissionGroupsFor } from "../../lib/outbox"
 import { setAuditSubjects } from "../access-log"
 import {
   syncCatchupDurationSeconds,
@@ -26,7 +26,7 @@ export function createSyncHandlers({ syncService }: Dependencies) {
     async catchUp(req: Request, res: Response) {
       const userId = req.user!.id
       const workspaceId = req.workspaceId!
-      const permissionGroups = permissionGroupsForRole(req.user!.role)
+      const permissionGroups = permissionGroupsFor([...req.sessionPermissions!])
 
       const parsed = catchUpQuerySchema.safeParse(req.query)
       if (!parsed.success) {

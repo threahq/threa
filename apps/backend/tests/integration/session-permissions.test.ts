@@ -4,7 +4,16 @@ import type { Pool } from "pg"
 import { THREA_CLIENT_HEADER, THREA_WEB_CLIENT, WORKSPACE_PERMISSION_SCOPES } from "@threahq/types"
 import { createWorkspaceUserMiddleware } from "../../src/middleware/workspace"
 import { createRequireWorkspacePermission } from "../../src/middleware/workspace-permission"
-import { TestClient, createWorkspace, getUserId, joinWorkspace, loginAs } from "../client"
+import {
+  TestClient,
+  connectSocket,
+  createSocket,
+  createWorkspace,
+  getUserId,
+  joinAck,
+  joinWorkspace,
+  loginAs,
+} from "../client"
 import { createTestServerPool } from "./setup"
 
 const runId = Math.random().toString(36).slice(2, 8)
@@ -92,6 +101,41 @@ describe("browser session permissions", () => {
       ownerPending: 200,
       memberPending: 403,
       ownerInactive: 403,
+    })
+  })
+
+  test("a removed or inactive member is refused sync catch-up and the workspace socket room; an active member is not", async () => {
+    const owner = await person("owner")
+    const active = await person("active")
+    const removed = await person("removed")
+    const inactive = await person("inactive")
+    const ws = (await createWorkspace(owner.client, `Revoked ${runId}`)).id
+    for (const member of [active, removed, inactive]) await joinWorkspace(member.client, ws, "member")
+    await setMirror(ws, active.workosUserId, ["member"])
+    await setMirror(ws, removed.workosUserId, [], "removed")
+    await setMirror(ws, inactive.workosUserId, ["member"], "inactive")
+
+    const outcome = async ({ client }: { client: TestClient }) => {
+      const socket = createSocket(client)
+      try {
+        await connectSocket(socket)
+        return {
+          sync: (await client.get(`/api/workspaces/${ws}/sync`)).status,
+          join: await joinAck(socket, `ws:${ws}`),
+        }
+      } finally {
+        socket.disconnect()
+      }
+    }
+
+    expect({
+      active: await outcome(active),
+      removed: await outcome(removed),
+      inactive: await outcome(inactive),
+    }).toEqual({
+      active: { sync: 200, join: { ok: true } },
+      removed: { sync: 403, join: { ok: false, error: "Not authorized to join this workspace" } },
+      inactive: { sync: 403, join: { ok: false, error: "Not authorized to join this workspace" } },
     })
   })
 

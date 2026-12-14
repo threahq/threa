@@ -12,7 +12,7 @@ export {
   docReadersGroup,
   userGroup,
   permissionGroup,
-  permissionGroupsForRole,
+  permissionGroupsFor,
   permissionRoomsFor,
 } from "./delivery-groups"
 export {

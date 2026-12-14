@@ -8,7 +8,7 @@ import {
 } from "@threahq/types"
 import { validateRequest } from "@threahq/backend-common"
 import { HttpError } from "../../lib/errors"
-import type { Invitation, InvitationService } from "../invitations"
+import { toWireInvitation, type InvitationService } from "../invitations"
 import type { WorkspaceMemberService } from "../workspace-members"
 import type { ClaimedUser, WorkspaceService } from "../workspaces"
 import {
@@ -27,24 +27,6 @@ interface Dependencies {
   invitationService: InvitationService
   workspaceMemberService: WorkspaceMemberService
   approvalGate: ApprovalGate
-}
-
-function toWireInvitation(invitation: Invitation) {
-  return {
-    id: invitation.id,
-    workspaceId: invitation.workspaceId,
-    kind: invitation.kind,
-    email: invitation.email,
-    role: invitation.role,
-    invitedBy: invitation.invitedBy,
-    status: invitation.status,
-    note: invitation.note,
-    createdAt: invitation.createdAt.toISOString(),
-    expiresAt: invitation.expiresAt?.toISOString() ?? null,
-    acceptedAt: invitation.acceptedAt?.toISOString() ?? null,
-    maxUses: invitation.maxUses,
-    useCount: invitation.useCount,
-  }
 }
 
 function describeEmails(emails: string[]): string {

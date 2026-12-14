@@ -58,13 +58,14 @@ export function createWorkspaceUserMiddleware({ pool, workspaceService, controlP
       })
     }
 
-    if (!user || !isClaimedUser(user)) {
+    const permissions = user && isClaimedUser(user) ? await resolveSessionPermissions(pool, workspaceId, user) : null
+    if (!user || !isClaimedUser(user) || !permissions) {
       return res.status(403).json({ error: "Not a user in this workspace" })
     }
 
     req.workspaceId = workspaceId
     req.user = user
-    req.sessionPermissions = new Set(await resolveSessionPermissions(pool, workspaceId, user))
+    req.sessionPermissions = new Set(permissions)
     next()
   }
 }

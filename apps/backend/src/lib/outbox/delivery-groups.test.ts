@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test"
-import { WORKSPACE_PERMISSION_SCOPES, Visibilities, StreamTypes } from "@threahq/types"
+import { WORKSPACE_PERMISSION_SCOPES, Visibilities, StreamTypes, permissionsForRole } from "@threahq/types"
 import {
   resolveDeliveryGroups,
-  permissionGroupsForRole,
+  permissionGroupsFor,
   permissionGroup,
   streamGroup,
   docReadersGroup,
@@ -333,14 +333,22 @@ describe("resolveDeliveryGroups — call lifecycle (roadmap 1.4)", () => {
   }
 })
 
-describe("permissionGroupsForRole", () => {
+describe("permissionGroupsFor", () => {
   it("grants the members:write, admin and browse delivery groups to admins and owners", () => {
-    expect(permissionGroupsForRole("admin")).toEqual([MEMBERS_WRITE_GROUP, WORKSPACE_ADMIN_GROUP, BROWSE_GROUP])
-    expect(permissionGroupsForRole("owner")).toEqual([MEMBERS_WRITE_GROUP, WORKSPACE_ADMIN_GROUP, BROWSE_GROUP])
+    expect(permissionGroupsFor(permissionsForRole("admin"))).toEqual([
+      MEMBERS_WRITE_GROUP,
+      WORKSPACE_ADMIN_GROUP,
+      BROWSE_GROUP,
+    ])
+    expect(permissionGroupsFor(permissionsForRole("owner"))).toEqual([
+      MEMBERS_WRITE_GROUP,
+      WORKSPACE_ADMIN_GROUP,
+      BROWSE_GROUP,
+    ])
   })
 
   it("grants no permission delivery groups to guests", () => {
-    expect(permissionGroupsForRole("guest")).toEqual([])
+    expect(permissionGroupsFor(permissionsForRole("guest"))).toEqual([])
   })
 })
 

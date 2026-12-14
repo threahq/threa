@@ -333,7 +333,6 @@ export class InvitationService {
       await OutboxRepository.insert(client, "invitation:link-created", {
         workspaceId: params.workspaceId,
         invitationId: id,
-        tokenHash,
         role: params.role,
         ...linkState(created),
       })
@@ -352,7 +351,6 @@ export class InvitationService {
       await OutboxRepository.insert(client, "invitation:link-created", {
         workspaceId: invitation.workspaceId,
         invitationId: invitation.id,
-        tokenHash: invitation.tokenHash!,
         role: invitation.role,
         ...linkState(invitation),
       })

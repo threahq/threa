@@ -26,7 +26,8 @@ import {
 import { resolveDeliveryGroups, emitToGroups, syncPermissionRooms } from "./delivery-groups"
 import { logger } from "../logger"
 import { appendToSyncLog, type SyncLogEntryInput } from "../../features/sync"
-import { UserRepository } from "../../features/workspaces"
+import { UserRepository, isClaimedUser } from "../../features/workspaces"
+import { resolveSessionPermissions } from "../../features/workspace-authz"
 import { resolveAudiences } from "./audiences"
 import { CursorLock, ensureListenerFromLatest, DebounceWithMaxWait, type ProcessResult } from "@threahq/backend-common"
 import type { OutboxHandler } from "@threahq/backend-common"
@@ -194,11 +195,13 @@ export class BroadcastHandler implements OutboxHandler {
     if (isOutboxEventType(event, "workspace_user:updated")) {
       const { workspaceId, user } = event.payload as WorkspaceUserUpdatedOutboxPayload
       const current = await UserRepository.findById(this.db, workspaceId, user.id)
-      syncPermissionRooms(this.io, workspaceId, user.id, current?.role ?? null)
+      const permissions =
+        current && isClaimedUser(current) ? await resolveSessionPermissions(this.db, workspaceId, current) : null
+      syncPermissionRooms(this.io, workspaceId, user.id, permissions ?? [])
     }
     if (isOutboxEventType(event, "workspace_user:removed")) {
       const { workspaceId, removedUserId } = event.payload as WorkspaceUserRemovedOutboxPayload
-      syncPermissionRooms(this.io, workspaceId, removedUserId, null)
+      syncPermissionRooms(this.io, workspaceId, removedUserId, [])
     }
   }
 

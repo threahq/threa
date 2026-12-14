@@ -7,6 +7,7 @@ import { logger } from "../logger"
 import { AgentSessionRepository } from "../../features/agents"
 import { SharedDocRepository } from "../../features/messaging"
 import { UserRepository, findUserIdsWithoutBrowse } from "../../features/workspaces"
+import { resolveSessionPermissions } from "../../features/workspace-authz"
 import { listAccessibleStreamIds, StreamRepository } from "../../features/streams"
 
 const FETCH_SOCKETS_TIMEOUT_MS = 2000
@@ -129,7 +130,13 @@ async function leaveWorkspaceRooms(io: Server, workspaceId: string, userId: stri
 
 async function evictDemotedUser(io: Server, db: Pool, workspaceId: string, userId: string): Promise<void> {
   const user = await UserRepository.findById(db, workspaceId, userId)
-  if (!user?.workosUserId || !(await findUserIdsWithoutBrowse(db, workspaceId, [userId])).has(userId)) return
+  if (!user?.workosUserId) return
+  const permissions = await resolveSessionPermissions(db, workspaceId, {
+    workosUserId: user.workosUserId,
+    role: user.role,
+  })
+  if (!permissions) return leaveWorkspaceRooms(io, workspaceId, userId)
+  if (!(await findUserIdsWithoutBrowse(db, workspaceId, [userId])).has(userId)) return
   const from = [groupToRoom(workspaceId, userGroup(userId))]
   await evictUnreadableRooms(io, db, workspaceId, { from, rooms: "all", login: user.workosUserId })
 }
