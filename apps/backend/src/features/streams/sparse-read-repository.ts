@@ -14,13 +14,13 @@ export const SparseReadRepository = {
     if (params.messageIds.length === 0) return
     await db.query(sql`
       INSERT INTO stream_member_message_reads (workspace_id, stream_id, member_id, message_id, event_id, sequence)
-      SELECT ${params.workspaceId}, ${params.streamId}, ${params.memberId}, e.payload->>'messageId', e.id, e.sequence
+      SELECT ${params.workspaceId}, ${params.streamId}, ${params.memberId}, e.message_id, e.id, e.sequence
       FROM unnest(${params.messageIds}::text[]) AS ids(message_id)
       JOIN stream_events e
         ON e.workspace_id = ${params.workspaceId}
        AND e.stream_id = ${params.streamId}
        AND e.event_type = 'message_created'
-       AND e.payload->>'messageId' = ids.message_id
+       AND e.message_id = ids.message_id
       ON CONFLICT (workspace_id, stream_id, member_id, message_id) DO NOTHING
     `)
   },
@@ -130,10 +130,10 @@ export const SparseReadRepository = {
           ON r.workspace_id = ${workspaceId}
          AND r.stream_id = e.stream_id
          AND r.member_id = ${memberId}
-         AND r.message_id = e.payload->>'messageId'
+         AND r.message_id = e.message_id
         LEFT JOIN messages m
           ON m.workspace_id = ${workspaceId}
-         AND m.id = e.payload->>'messageId'
+         AND m.id = e.message_id
         WHERE e.workspace_id = ${workspaceId}
           AND e.stream_id = ${streamId}
           AND e.event_type = 'message_created'
@@ -167,7 +167,7 @@ export const SparseReadRepository = {
       WITH first_alive AS (
         SELECT MIN(e.sequence) AS seq
         FROM stream_events e
-        LEFT JOIN messages m ON m.id = e.payload->>'messageId' AND m.workspace_id = ${workspaceId}
+        LEFT JOIN messages m ON m.id = e.message_id AND m.workspace_id = ${workspaceId}
         WHERE e.workspace_id = ${workspaceId}
           AND e.stream_id = ${streamId}
           AND e.event_type = 'message_created'
@@ -211,7 +211,7 @@ export const SparseReadRepository = {
         AND e.workspace_id = ${params.workspaceId}
         AND e.stream_id = ${params.destinationStreamId}
         AND e.event_type = 'message_created'
-        AND e.payload->>'messageId' = r.message_id
+        AND e.message_id = r.message_id
     `)
   },
 }

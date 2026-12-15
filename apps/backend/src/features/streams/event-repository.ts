@@ -489,7 +489,7 @@ export const StreamEventRepository = {
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
-        AND payload->>'messageId' = ${messageId}
+        AND message_id = ${messageId}
       LIMIT 1
     `)
     return result.rows[0] ? mapRowToEvent(result.rows[0]) : null
@@ -507,7 +507,7 @@ export const StreamEventRepository = {
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type IN ('reaction_added', 'reaction_removed')
-        AND payload->>'messageId' = ${reaction.messageId}
+        AND message_id = ${reaction.messageId}
         AND payload->>'emoji' = ${reaction.emoji}
         AND payload->>'userId' = ${reaction.userId}
       ORDER BY sequence DESC
@@ -529,7 +529,7 @@ export const StreamEventRepository = {
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
-        AND payload->>'messageId' = ANY(${messageIds}::text[])
+        AND message_id = ANY(${messageIds}::text[])
       ORDER BY sequence ASC
       LIMIT 1
     `)
@@ -569,7 +569,7 @@ export const StreamEventRepository = {
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
-        AND payload->>'messageId' = ANY(${messageIds})
+        AND message_id = ANY(${messageIds})
       ORDER BY sequence ASC
       FOR UPDATE
     `)
@@ -621,7 +621,7 @@ export const StreamEventRepository = {
        WHERE e.workspace_id = $12
          AND e.stream_id = $5
          AND e.event_type = 'message_created'
-         AND e.payload->>'messageId' = updates.message_id
+         AND e.message_id = updates.message_id
        RETURNING id, stream_id, sequence, broadcast_sequence, event_type, payload, actor_id, actor_type, created_at`,
       [
         params.destinationStreamId,
@@ -706,14 +706,14 @@ export const StreamEventRepository = {
     afterSequence: bigint
   ): Promise<{ messageId: string; authorId: string; sequence: bigint } | null> {
     const result = await db.query<{ message_id: string; actor_id: string; sequence: string }>(sql`
-      SELECT payload->>'messageId' AS message_id, actor_id, sequence
+      SELECT message_id, actor_id, sequence
       FROM stream_events
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
         AND actor_type = 'user'
         AND sequence > ${afterSequence.toString()}
-        AND payload->>'messageId' IS NOT NULL
+        AND message_id IS NOT NULL
         AND actor_id IS NOT NULL
       ORDER BY sequence DESC
       LIMIT 1
@@ -733,7 +733,7 @@ export const StreamEventRepository = {
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
-        AND payload->>'messageId' = ${messageId}
+        AND message_id = ${messageId}
       LIMIT 1
     `)
     return result.rows[0] ? BigInt(result.rows[0].sequence) : null
@@ -746,13 +746,13 @@ export const StreamEventRepository = {
     sessionId: string
   ): Promise<string[]> {
     const result = await db.query<{ message_id: string }>(sql`
-      SELECT payload->>'messageId' AS message_id
+      SELECT message_id
       FROM stream_events
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
         AND event_type = 'message_created'
         AND payload->>'sessionId' = ${sessionId}
-        AND payload->>'messageId' IS NOT NULL
+        AND message_id IS NOT NULL
       ORDER BY sequence ASC
     `)
     return result.rows.map((row) => row.message_id)
