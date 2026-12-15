@@ -257,7 +257,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             <div
               ref={backdropRef}
               className={cn(
-                "fixed inset-0 z-30 bg-black/50",
+                "fixed inset-0 z-[35] bg-black/50",
                 !isSwiping && "transition-opacity duration-200",
                 backdropVisibility
               )}
