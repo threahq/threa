@@ -5,8 +5,8 @@ export interface RestoreWatcher {
 export interface DormantLinkOptions {
   runtimeSessionId: string
   /**
-   * Opens a socket that links nothing and holds no presence. `nudge` fires when it connects (without a session id),
-   * and on a restore or queued work naming a session.
+   * Opens a socket that links nothing and holds no presence. `nudge` fires each time it connects (without a session
+   * id), and on a restore or queued work naming a session.
    */
   watch: (nudge: (runtimeSessionId?: string) => void) => RestoreWatcher
   isArchived: (rootStreamId: string) => Promise<boolean>
@@ -38,7 +38,9 @@ function messageOf(error: unknown): string {
 /**
  * Relinks the session once the archived scratchpad is restored, or once a message or command arrives after an idle
  * wind-down. Each nudge rechecks the scratchpad: a missed restore push is caught on the next reconnect or message, a
- * failed wake retries every tick, and a failed presence hold relinks.
+ * failed wake retries every tick, and a failed presence hold relinks. A push missed while the watcher was down names
+ * no one afterwards, so an idle session links on the reconnect to claim what queued, and winds down on the next tick
+ * when nothing did.
  */
 export class DormantLink {
   private watcher: RestoreWatcher | undefined
@@ -47,6 +49,8 @@ export class DormantLink {
   private mode: "archived" | "pending" | "idle" | undefined
   private idleSince = 0
   private wanted = false
+  /** Whether any wake since the link went dormant was for use, not only a reconnect. */
+  private used = false
   /** The wind-down and held presence in flight; a revive waits for them, or their writes would land on the new link. */
   private settling: Promise<void> = Promise.resolve()
   private waking: Promise<void> | undefined
@@ -76,7 +80,7 @@ export class DormantLink {
   async tick(): Promise<void> {
     if (this.stopped) return
     if (this.rootStreamId) {
-      if (this.wanted && !this.waking) void this.wake()
+      if (this.wanted && !this.waking) void this.wake({ used: false })
       if (this.mode === "idle" && !this.waking) await this.holdUnlessArchived(this.rootStreamId)
       return
     }
@@ -115,11 +119,9 @@ export class DormantLink {
         if (runtimeSessionId === undefined) void this.windDown()
         return
       }
-      if (
-        runtimeSessionId === this.options.runtimeSessionId ||
-        (runtimeSessionId === undefined && this.mode === "archived")
-      ) {
-        void this.wake()
+      if (runtimeSessionId === undefined || runtimeSessionId === this.options.runtimeSessionId) {
+        const reconnectOnly = runtimeSessionId === undefined && this.mode === "idle"
+        void this.wake({ used: !reconnectOnly })
       }
     })
   }
@@ -143,6 +145,7 @@ export class DormantLink {
     this.rootStreamId = undefined
     this.mode = undefined
     this.wanted = false
+    this.used = false
   }
 
   private async holdUnlessArchived(rootStreamId: string): Promise<void> {
@@ -174,9 +177,11 @@ export class DormantLink {
     return this.settling
   }
 
-  private wake(): Promise<void> {
+  /** `used`: the scratchpad was asked for, which restarts the idle clock; a reconnect or a retry alone does not. */
+  private wake({ used } = { used: true }): Promise<void> {
     this.wanted = true
     this.nudged = true
+    if (used) this.used = true
     this.waking ??= (async () => {
       while (this.nudged && this.rootStreamId && !this.stopped) {
         this.nudged = false
@@ -206,7 +211,8 @@ export class DormantLink {
       this.options.log(`linking scratchpad ${rootStreamId} again failed: ${messageOf(error)}`)
       return
     }
+    const used = this.used
     this.leave()
-    this.touch()
+    if (used) this.touch()
   }
 }

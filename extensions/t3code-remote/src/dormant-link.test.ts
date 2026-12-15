@@ -144,7 +144,7 @@ describe("DormantLink", () => {
     })
   })
 
-  test("an idle session winds down holding its presence, and only work addressed to it links it again", async () => {
+  test("should hold an idle session's presence and link it again when work names it, not another session", async () => {
     const { link, state, nudge } = harness({ target: "stream_root" })
     state.archived = false
 
@@ -157,7 +157,6 @@ describe("DormantLink", () => {
     await nudge()
     state.now = 91 * MINUTE
     await link.tick()
-    await nudge()
     await nudge("rts_other")
     const beforeMessage = { events: [...state.events], open: state.open }
     await nudge("rts_ours")
@@ -169,6 +168,44 @@ describe("DormantLink", () => {
       beforeSubscribed: [],
       beforeMessage: { events: ["wound down", "held", "held"], open: 1 },
       events: ["wound down", "held", "held", "revived"],
+      open: 0,
+    })
+  })
+
+  test("should link an idle session when its watcher reconnects, and wind it down on the next tick when nothing was queued", async () => {
+    const { link, state, nudge } = harness({ target: "stream_root" })
+    state.archived = false
+    state.now = 90 * MINUTE
+    await link.tick()
+    await nudge()
+
+    await nudge()
+    const afterReconnect = { events: [...state.events], open: state.open }
+    state.now = 91 * MINUTE
+    await link.tick()
+    await nudge()
+
+    expect({ afterReconnect, events: state.events, open: state.open }).toEqual({
+      afterReconnect: { events: ["wound down", "held", "revived"], open: 0 },
+      events: ["wound down", "held", "revived", "wound down", "held"],
+      open: 1,
+    })
+  })
+
+  test("should stay linked after a watcher reconnect when the link claimed a turn", async () => {
+    const { link, state, nudge } = harness({ target: "stream_root" })
+    state.archived = false
+    state.now = 90 * MINUTE
+    await link.tick()
+    await nudge()
+
+    await nudge()
+    state.now = 91 * MINUTE
+    link.touch()
+    await link.tick()
+
+    expect({ events: state.events, open: state.open }).toEqual({
+      events: ["wound down", "held", "revived"],
       open: 0,
     })
   })
