@@ -19,7 +19,7 @@ import { FeatureFlagService } from "../../src/features/feature-flags"
 import { StreamConnectionService } from "../../src/features/stream-connections"
 import { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import { PushService, PushSubscriptionRepository, PushTelemetry, UserSessionRepository } from "../../src/features/push"
-import { StreamRepository } from "../../src/features/streams"
+import { ReadStateRepository, StreamEventRepository, StreamRepository } from "../../src/features/streams"
 import { WorkspaceRepository } from "../../src/features/workspaces"
 import { messageId, personaId, sessionId, stepId, streamId, workspaceId } from "../../src/lib/id"
 import { addTestMember, setupIsolatedTestDatabase, testContentJson, withTransaction } from "./setup"
@@ -284,6 +284,55 @@ describe("tenant isolation under row-level security", () => {
       usedIndex: true,
       direct: [],
       unbound: [],
+    })
+  })
+
+  test("inbox arrivals and message-event lookups reach their rows through an index under row-level security", async () => {
+    const { streamId: stream, messageId: seedMessage } = seeded[workspaceA]
+    await admin.query(
+      `WITH filler AS (
+         SELECT g, $1 || '_arrival_' || g AS message_id FROM generate_series(1, 3000) g
+       ), inserted AS (
+         INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json)
+         SELECT message_id, $2, $3, 5000 + g, 'filler', 'user', 'filler', '{}'::jsonb FROM filler
+       )
+       INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, payload, actor_id)
+       SELECT 'evt_' || message_id, $2, $3, 5000 + g, 'message_created', jsonb_build_object('messageId', message_id), 'filler'
+       FROM filler`,
+      [seedMessage, workspaceA, stream]
+    )
+    await admin.query("ANALYZE messages; ANALYZE stream_events")
+
+    const lookups = await withWorkspaceScope(workspaceA, () =>
+      withTransaction(pools.main, async (client) => {
+        const arrivals = await ReadStateRepository.listInboxArrivals(client, workspaceA, "usr_reader", [stream])
+        const event = await StreamEventRepository.findByMessageId(
+          client,
+          workspaceA,
+          stream,
+          `${seedMessage}_arrival_3000`
+        )
+        const scans = await client.query<{ messages: number; messages_pkey: number; event_message_index: number }>(`
+          SELECT pg_stat_get_xact_numscans('messages'::regclass)::int AS messages,
+            pg_stat_get_xact_numscans('messages_pkey'::regclass)::int AS messages_pkey,
+            pg_stat_get_xact_numscans('idx_stream_events_ws_message_id'::regclass)::int AS event_message_index
+        `)
+        return { arrived: Object.keys(arrivals), event: event?.id, ...scans.rows[0] }
+      })
+    )
+
+    expect({
+      arrived: lookups.arrived,
+      event: lookups.event,
+      scannedAllMessages: lookups.messages > 0,
+      messageByPrimaryKey: lookups.messages_pkey > 0,
+      eventByMessageIndex: lookups.event_message_index > 0,
+    }).toEqual({
+      arrived: [stream],
+      event: `evt_${seedMessage}_arrival_3000`,
+      scannedAllMessages: false,
+      messageByPrimaryKey: true,
+      eventByMessageIndex: true,
     })
   })
 

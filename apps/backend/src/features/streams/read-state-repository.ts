@@ -59,7 +59,7 @@ export const ReadStateRepository = {
       should_hold AS (
         SELECT $5::boolean AND EXISTS (
           SELECT 1 FROM stream_events e
-          LEFT JOIN messages m ON m.id = e.payload->>'messageId' AND m.workspace_id = $1
+          LEFT JOIN messages m ON m.id = e.message_id AND m.workspace_id = $1
           WHERE e.workspace_id = $1
             AND e.stream_id = $2
             AND e.event_type = 'message_created'
@@ -257,7 +257,7 @@ export const ReadStateRepository = {
       JOIN LATERAL (
         SELECT e.created_at
         FROM stream_events e
-        LEFT JOIN messages m ON m.id = e.payload->>'messageId' AND m.workspace_id = ${workspaceId}
+        LEFT JOIN messages m ON m.id = e.message_id AND m.workspace_id = ${workspaceId}
         WHERE e.workspace_id = ${workspaceId}
           AND e.stream_id = fs.stream_id
           AND e.event_type = 'message_created'
