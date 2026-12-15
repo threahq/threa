@@ -193,7 +193,6 @@ export function createT3Waker(deps: T3WakerDeps) {
   return { waker, starter, hibernation, refreshModels }
 }
 
-const WAKE_RECONNECT_MS = 60_000
 const WAKE_SWEEP_MS = 10 * 60_000
 const MODEL_REFRESH_MS = 10 * 60_000
 
@@ -230,7 +229,6 @@ export function createWakeService(config: T3RemoteConfig, deps: { log: (message:
     start(): void {
       log(`waking hibernating connectors (${hibernation.list().length} now) from ${dir}`)
       timers = [
-        setInterval(() => void transport.connect(), WAKE_RECONNECT_MS),
         setInterval(() => void waker.sweep(), WAKE_SWEEP_MS),
         setInterval(() => void refreshModels(), MODEL_REFRESH_MS),
       ]

@@ -18,6 +18,8 @@ afterEach(() => {
   mock.restore()
 })
 
+const wsHint = () => new Response(JSON.stringify({ wsUrl: "https://ws.example.test" }))
+
 function makeFakeSocket(): FakeSocket {
   const socket: FakeSocket = {
     handlers: {},
@@ -40,9 +42,7 @@ function makeFakeSocket(): FakeSocket {
 }
 
 test("supervisor subscribes without bot:hello and routes restored sessions", async () => {
-  global.fetch = mock(
-    async () => new Response(JSON.stringify({ wsUrl: "https://ws.example.test" }))
-  ) as unknown as typeof fetch
+  global.fetch = mock(async () => wsHint()) as unknown as typeof fetch
   const socket = makeFakeSocket()
   spyOn(socketIoClient, "io").mockReturnValue(socket as unknown as ReturnType<typeof socketIoClient.io>)
   const ready = mock(() => {})
@@ -75,26 +75,31 @@ test("supervisor subscribes without bot:hello and routes restored sessions", asy
   transport.disconnect()
 })
 
-test("supervisor drops a failed socket so the harness can redial", async () => {
-  global.fetch = mock(
-    async () => new Response(JSON.stringify({ wsUrl: "https://ws.example.test" }))
-  ) as unknown as typeof fetch
-  const first = makeFakeSocket()
-  const second = makeFakeSocket()
-  const ioSpy = spyOn(socketIoClient, "io")
-    .mockReturnValueOnce(first as unknown as ReturnType<typeof socketIoClient.io>)
-    .mockReturnValueOnce(second as unknown as ReturnType<typeof socketIoClient.io>)
-  const transport = new BotSupervisorTransport({
+const afterRedialDelay = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+function redialingTransport() {
+  return new BotSupervisorTransport({
     baseUrl: "https://app.example.test",
     workspaceId: "ws_1",
     apiKey: "threa_bk_test",
     onReady: () => {},
     onSessionRestored: () => {},
+    redialDelayMs: 1,
   })
+}
+
+test("should dial a fresh socket by itself when the socket fails to connect", async () => {
+  global.fetch = mock(async () => wsHint()) as unknown as typeof fetch
+  const first = makeFakeSocket()
+  const second = makeFakeSocket()
+  const ioSpy = spyOn(socketIoClient, "io")
+    .mockReturnValueOnce(first as unknown as ReturnType<typeof socketIoClient.io>)
+    .mockReturnValueOnce(second as unknown as ReturnType<typeof socketIoClient.io>)
+  const transport = redialingTransport()
 
   await transport.connect()
   first.handlers.connect_error!(new Error("backend moved"))
-  await transport.connect()
+  await afterRedialDelay()
 
   expect(first.removeAllListeners).toHaveBeenCalledTimes(1)
   expect(first.disconnect).toHaveBeenCalledTimes(1)
@@ -102,10 +107,41 @@ test("supervisor drops a failed socket so the harness can redial", async () => {
   transport.disconnect()
 })
 
+test("should keep dialing when the socket address cannot be resolved", async () => {
+  let fetches = 0
+  global.fetch = mock(async () => {
+    fetches += 1
+    if (fetches === 1) throw new Error("fetch failed")
+    return wsHint()
+  }) as unknown as typeof fetch
+  const socket = makeFakeSocket()
+  const ioSpy = spyOn(socketIoClient, "io").mockReturnValue(socket as unknown as ReturnType<typeof socketIoClient.io>)
+  const transport = redialingTransport()
+
+  await transport.connect()
+  const afterFailure = ioSpy.mock.calls.length
+  await afterRedialDelay()
+
+  expect({ afterFailure, dialed: ioSpy.mock.calls.length }).toEqual({ afterFailure: 0, dialed: 1 })
+  transport.disconnect()
+})
+
+test("should not dial again once disconnected", async () => {
+  global.fetch = mock(async () => wsHint()) as unknown as typeof fetch
+  const first = makeFakeSocket()
+  const ioSpy = spyOn(socketIoClient, "io").mockReturnValue(first as unknown as ReturnType<typeof socketIoClient.io>)
+  const transport = redialingTransport()
+
+  await transport.connect()
+  first.handlers.connect_error!(new Error("timeout"))
+  transport.disconnect()
+  await afterRedialDelay()
+
+  expect(ioSpy).toHaveBeenCalledTimes(1)
+})
+
 test("supervisor routes a session-targeted invocation and drops an untargeted one", async () => {
-  global.fetch = mock(
-    async () => new Response(JSON.stringify({ wsUrl: "https://ws.example.test" }))
-  ) as unknown as typeof fetch
+  global.fetch = mock(async () => wsHint()) as unknown as typeof fetch
   const socket = makeFakeSocket()
   spyOn(socketIoClient, "io").mockReturnValue(socket as unknown as ReturnType<typeof socketIoClient.io>)
   const available: unknown[] = []

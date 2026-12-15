@@ -4,6 +4,7 @@ import { buildBotSocketUrl, isObject, parseWsHint, type WsHint } from "@threahq/
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000
 const DEFAULT_RECONNECTION_DELAY_MAX_MS = 30_000
+const DEFAULT_REDIAL_DELAY_MS = 10_000
 
 export interface BotSessionRestoredPayload {
   botId: string
@@ -32,6 +33,8 @@ export interface BotSupervisorTransportOptions {
   log?: (message: string) => void
   fetchTimeoutMs?: number
   reconnectionDelayMaxMs?: number
+  /** Milliseconds before dialing again after the socket is lost or could not be opened. */
+  redialDelayMs?: number
 }
 
 /** A `/bot` subscriber that never sends `bot:hello`, writes presence, advertises capabilities or joins invocation rooms. */
@@ -41,12 +44,14 @@ export class BotSupervisorTransport {
   private socket: Socket | undefined
   private connecting = false
   private stopped = false
+  private redial: ReturnType<typeof setTimeout> | undefined
 
   constructor(opts: BotSupervisorTransportOptions) {
     this.base = opts.baseUrl.replace(/\/$/, "")
     this.opts = opts
   }
 
+  /** Dials, and from then on dials again whenever the socket is lost, until `disconnect`. */
   async connect(): Promise<void> {
     if (this.connecting || this.stopped || this.socket) return
     this.connecting = true
@@ -55,14 +60,16 @@ export class BotSupervisorTransport {
         this.log(`ws hint resolve failed: ${summarize(error)}`)
         return undefined
       })
-      if (hint) this.attachSocket(hint)
+      if (hint && !this.stopped) this.attachSocket(hint)
     } finally {
       this.connecting = false
+      if (!this.socket) this.scheduleRedial()
     }
   }
 
   disconnect(): void {
     this.stopped = true
+    clearTimeout(this.redial)
     const socket = this.socket
     this.socket = undefined
     if (!socket) return
@@ -119,6 +126,16 @@ export class BotSupervisorTransport {
     this.socket = undefined
     socket.removeAllListeners()
     socket.disconnect()
+    this.scheduleRedial()
+  }
+
+  /** A dropped socket is dialed afresh rather than left to socket.io, so the hint is resolved again: the backend may have moved. */
+  private scheduleRedial(): void {
+    if (this.stopped || this.redial) return
+    this.redial = setTimeout(() => {
+      this.redial = undefined
+      void this.connect()
+    }, this.opts.redialDelayMs ?? DEFAULT_REDIAL_DELAY_MS)
   }
 
   private async resolveWsHint(): Promise<WsHint | undefined> {

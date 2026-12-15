@@ -517,6 +517,7 @@ export async function watchUnarchived(options: ResumeOptions): Promise<void> {
       `harnessd: idle suspension is off (THREA_HARNESSD_IDLE_SUSPEND=${process.env.THREA_HARNESSD_IDLE_SUSPEND})`
     )
   }
+  await Promise.all(transports.map((transport) => transport.connect()))
   await runWatchLoop({
     runPass: async () => {
       if (sourceChanged()) {
@@ -525,7 +526,6 @@ export async function watchUnarchived(options: ResumeOptions): Promise<void> {
         await Promise.all(starters.map((starter) => starter.stop()))
         process.exit(0)
       }
-      await Promise.all(transports.map((transport) => transport.connect()))
       const pass = vanishedPanes.next()
       let kills: OomKill[] = []
       try {
