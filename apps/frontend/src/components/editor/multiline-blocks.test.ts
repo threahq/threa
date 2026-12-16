@@ -237,6 +237,24 @@ describe("multiline beforeinput enter handling", () => {
     editor.destroy()
   })
 
+  it("leaves a quote on a third newline, keeping no empty line inside it", () => {
+    const editor = createTestEditor("> Quote block")
+    editor.commands.setTextSelection(editor.state.doc.content.size - 2)
+
+    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
+    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
+    expect(serializeToMarkdown(editor.getJSON())).toBe("> Quote block\n>\n>")
+    expect(editor.isActive("blockquote")).toBe(true)
+
+    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
+    expect(editor.getJSON().content).toMatchObject([
+      { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Quote block" }] }] },
+      { type: "paragraph" },
+    ])
+    expect(editor.isActive("blockquote")).toBe(false)
+    editor.destroy()
+  })
+
   it("reads Gboard's same-batch autocorrect before splitting, even under ProseMirror's deferred flush", () => {
     const editor = createTestEditor("- Fish and chops")
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
