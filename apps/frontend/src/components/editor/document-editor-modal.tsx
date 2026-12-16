@@ -40,6 +40,7 @@ import { LinkEditor } from "./link-editor"
 import { insertPastedText, toggleMultilineBlock } from "./multiline-blocks"
 import { cn } from "@/lib/utils"
 import { usePreferences } from "@/contexts"
+import { useBlockExitModeRef } from "./use-block-exit-mode-ref"
 import { getEffectiveEditorBindings, formatKeyBinding } from "@/lib/keyboard-shortcuts"
 
 interface DocumentEditorModalProps {
@@ -92,6 +93,7 @@ export function DocumentEditorModal({
   const effectiveDocBindings = useMemo(() => getEffectiveEditorBindings(docCustomBindings), [docCustomBindings])
   const keyBindingsRef = useRef<Record<string, string>>({})
   keyBindingsRef.current = effectiveDocBindings
+  const blockExitModeRef = useBlockExitModeRef()
   const docShortcutHint = useCallback(
     (actionId: string): string | undefined => {
       const binding = effectiveDocBindings[actionId]
@@ -115,6 +117,7 @@ export function DocumentEditorModal({
         sendModeRef: { current: "cmdEnter" },
         onSubmitRef: handleSubmitRef,
         keyBindingsRef: keyBindingsRef,
+        blockExitModeRef,
       }),
     ],
     [mentionConfig, channelConfig, emojiConfig, toEmoji, emoticonToEmoji, workspaceId]

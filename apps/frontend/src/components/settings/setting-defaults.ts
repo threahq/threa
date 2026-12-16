@@ -95,6 +95,7 @@ const SETTING_DEFAULTS: Partial<Record<SettingId, SettingDefault>> = {
   "send-side": accessibility("composerActionSide"),
   "file-insert": preference("mobileInlineAttachments"),
   emoticons: preference("convertEmoticons"),
+  "block-exit": preference("blockExitMode"),
   shortcuts: {
     read: (preferences) =>
       SHORTCUT_ACTIONS.filter((action) => isCustomBinding(action, preferences.keyboardShortcuts)).map((action) => [

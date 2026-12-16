@@ -999,6 +999,8 @@ export {
   MESSAGE_SEND_MODE_OPTIONS,
   type MessageSendMode,
   MessageSendModes,
+  BLOCK_EXIT_MODE_OPTIONS,
+  type BlockExitMode,
   COMPOSER_ACTION_SIDE_OPTIONS,
   type ComposerActionSide,
   ComposerActionSides,

@@ -28,6 +28,7 @@ import {
 } from "@/lib/keyboard-shortcuts"
 import { cn } from "@/lib/utils"
 import {
+  BLOCK_EXIT_MODE_OPTIONS,
   COMPOSER_ACTION_SIDE_OPTIONS,
   DEFAULT_ACCESSIBILITY,
   DEFAULT_USER_PREFERENCES,
@@ -45,6 +46,7 @@ import {
 } from "./setting-primitives"
 import { SettingChangedMark } from "./setting-relations"
 import {
+  BLOCK_EXIT_CHOICE_DESCRIPTIONS,
   SEND_KEY_CHOICE_DESCRIPTIONS,
   SETTINGS,
   SETTING_CHOICE_LABELS,
@@ -338,6 +340,17 @@ export function KeyboardSettings({
           setting="emoticons"
           checked={preferences?.convertEmoticons ?? DEFAULT_USER_PREFERENCES.convertEmoticons}
           onCheckedChange={(checked) => updatePreference("convertEmoticons", checked)}
+        />
+        <ChoiceSetting
+          setting="block-exit"
+          value={preferences?.blockExitMode ?? DEFAULT_USER_PREFERENCES.blockExitMode}
+          options={BLOCK_EXIT_MODE_OPTIONS.map((value) => ({
+            value,
+            label: SETTING_CHOICE_LABELS["block-exit"][value],
+            description: BLOCK_EXIT_CHOICE_DESCRIPTIONS[value],
+          }))}
+          variant="segmented"
+          onValueChange={(value) => updatePreference("blockExitMode", value)}
         />
       </SettingsSection>
 

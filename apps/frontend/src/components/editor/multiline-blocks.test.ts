@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { Editor } from "@tiptap/core"
 import type { JSONContent } from "@tiptap/react"
+import type { BlockExitMode } from "@threahq/types"
 import { createEditorExtensions } from "./editor-extensions"
 import { EditorBehaviors } from "./editor-behaviors"
 import { serializeToMarkdown, parseMarkdown } from "./editor-markdown"
@@ -15,7 +16,7 @@ import {
   toggleMultilineBlock,
 } from "./multiline-blocks"
 
-function createTestEditor(content: string | JSONContent) {
+function createTestEditor(content: string | JSONContent, blockExitMode?: BlockExitMode) {
   const extensions = createEditorExtensions({
     placeholder: "Type a message...",
     mentionSuggestion: {
@@ -35,7 +36,10 @@ function createTestEditor(content: string | JSONContent) {
 
   return new Editor({
     element: document.createElement("div"),
-    extensions: [...extensions, EditorBehaviors],
+    extensions: [
+      ...extensions,
+      blockExitMode ? EditorBehaviors.configure({ blockExitModeRef: { current: blockExitMode } }) : EditorBehaviors,
+    ],
     content:
       typeof content === "string"
         ? parseMarkdown(
@@ -208,52 +212,44 @@ describe("multiline block paste handling", () => {
 })
 
 describe("multiline beforeinput enter handling", () => {
-  it("exits a code block after a third newline via beforeinput", () => {
-    const editor = createTestEditor("```\nconst x = 1\n```")
+  const blocks = [
+    {
+      name: "codeBlock",
+      markdown: "```\nconst x = 1\n```",
+      caretFromEnd: 1,
+      exited: [{ type: "codeBlock", content: [{ type: "text", text: "const x = 1" }] }, { type: "paragraph" }],
+    },
+    {
+      name: "blockquote",
+      markdown: "> Quote block",
+      caretFromEnd: 2,
+      exited: [
+        { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Quote block" }] }] },
+        { type: "paragraph" },
+      ],
+    },
+  ]
+  const modes = [
+    { mode: undefined, when: "by default", presses: 2 },
+    { mode: "tripleEnter" as const, when: "in tripleEnter mode", presses: 3 },
+  ]
 
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+  it.each(blocks.flatMap((block) => modes.map((mode) => ({ ...block, ...mode }))))(
+    "leaves a $name on Enter press $presses $when, keeping no empty line inside it",
+    ({ name, markdown, caretFromEnd, exited, mode, presses }) => {
+      const editor = createTestEditor(markdown, mode)
+      editor.commands.setTextSelection(editor.state.doc.content.size - caretFromEnd)
 
-    const firstEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, firstEvent)).toBe(true)
-    expect(firstEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock")
-    expect(editor.state.doc.firstChild?.textContent).toBe("const x = 1\n")
-
-    const secondEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, secondEvent)).toBe(true)
-    expect(secondEvent.prevented).toBe(true)
-    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock")
-    expect(editor.state.doc.firstChild?.textContent).toBe("const x = 1\n\n")
-    expect(editor.isActive("codeBlock")).toBe(true)
-
-    const thirdEvent = makeBeforeInput("insertParagraph")
-    expect(handleBeforeInputNewline(editor, thirdEvent)).toBe(true)
-    expect(thirdEvent.prevented).toBe(true)
-    expect(editor.state.doc).toMatchObject({
-      firstChild: { type: { name: "codeBlock" }, textContent: "const x = 1" },
-      lastChild: { type: { name: "paragraph" } },
-    })
-    expect(editor.isActive("codeBlock")).toBe(false)
-    editor.destroy()
-  })
-
-  it("leaves a quote on a third newline, keeping no empty line inside it", () => {
-    const editor = createTestEditor("> Quote block")
-    editor.commands.setTextSelection(editor.state.doc.content.size - 2)
-
-    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
-    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
-    expect(serializeToMarkdown(editor.getJSON())).toBe("> Quote block\n>\n>")
-    expect(editor.isActive("blockquote")).toBe(true)
-
-    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
-    expect(editor.getJSON().content).toMatchObject([
-      { type: "blockquote", content: [{ type: "paragraph", content: [{ type: "text", text: "Quote block" }] }] },
-      { type: "paragraph" },
-    ])
-    expect(editor.isActive("blockquote")).toBe(false)
-    editor.destroy()
-  })
+      for (let press = 1; press <= presses; press++) {
+        const event = makeBeforeInput("insertParagraph")
+        expect(handleBeforeInputNewline(editor, event)).toBe(true)
+        expect(event.prevented).toBe(true)
+        expect(editor.isActive(name)).toBe(press < presses)
+      }
+      expect(editor.getJSON().content).toMatchObject(exited)
+      editor.destroy()
+    }
+  )
 
   it("reads Gboard's same-batch autocorrect before splitting, even under ProseMirror's deferred flush", () => {
     const editor = createTestEditor("- Fish and chops")

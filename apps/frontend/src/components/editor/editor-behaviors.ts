@@ -3,7 +3,7 @@ import type { Mark as ProseMirrorMark } from "@tiptap/pm/model"
 import { TextSelection, type Transaction, Plugin } from "@tiptap/pm/state"
 import type { EditorState } from "@tiptap/pm/state"
 import type { EditorView } from "@tiptap/pm/view"
-import type { MessageSendMode } from "@threahq/types"
+import { DEFAULT_USER_PREFERENCES, type BlockExitMode, type MessageSendMode } from "@threahq/types"
 import {
   activeListItemType,
   deleteAdjacentInlineAtom,
@@ -22,6 +22,7 @@ export interface EditorBehaviorsOptions {
   sendModeRef: { current: MessageSendMode }
   onSubmitRef: { current: () => void }
   keyBindingsRef: { current: Record<string, string> }
+  blockExitModeRef: { current: BlockExitMode }
 }
 
 function createOptionRef<T>(initial: T): { current: T } {
@@ -697,6 +698,7 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
       sendModeRef: createOptionRef<MessageSendMode>("enter"),
       onSubmitRef: createOptionRef<() => void>(() => {}),
       keyBindingsRef: createOptionRef<Record<string, string>>({}),
+      blockExitModeRef: createOptionRef<BlockExitMode>(DEFAULT_USER_PREFERENCES.blockExitMode),
     }
   },
 
@@ -912,14 +914,14 @@ export const EditorBehaviors = Extension.create<EditorBehaviorsOptions>({
         if (isSuggestionActive(this.editor)) {
           return false
         }
-        return handleEnterTextBehavior(this.editor)
+        return handleEnterTextBehavior(this.editor, this.options.blockExitModeRef.current)
       },
 
       Enter: () => {
         if (isSuggestionActive(this.editor)) {
           return false
         }
-        return handleEnterTextBehavior(this.editor)
+        return handleEnterTextBehavior(this.editor, this.options.blockExitModeRef.current)
       },
 
       Backspace: () => {

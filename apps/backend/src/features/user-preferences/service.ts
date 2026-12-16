@@ -76,6 +76,7 @@ function flattenUpdates(updates: UpdateUserPreferencesInput): Array<{ key: strin
     "notificationLevel",
     "sidebarCollapsed",
     "messageSendMode",
+    "blockExitMode",
     "mobileInlineAttachments",
     "convertEmoticons",
     "linkPreviewDefault",

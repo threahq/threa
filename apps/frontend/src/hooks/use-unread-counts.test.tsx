@@ -107,6 +107,7 @@ function makeBootstrap(): WorkspaceBootstrap {
       userId: "member_1",
       theme: "system",
       messageSendMode: "enter",
+      blockExitMode: "doubleEnter",
       messageDisplay: "comfortable",
       dateFormat: "YYYY-MM-DD",
       timeFormat: "24h",

@@ -38,6 +38,7 @@ import { MediaGallery, type GalleryItem } from "@/components/image-gallery"
 import { attachmentContentUrl } from "@/api"
 import { useMediaGallery } from "@/contexts/media-gallery-context"
 import { usePreferences } from "@/contexts"
+import { useBlockExitModeRef } from "@/components/editor/use-block-exit-mode-ref"
 import { useRevealReady } from "@/contexts/coordinated-loading-context"
 import { useMentionables, useMarkdownTriggerLookups } from "@/hooks/use-mentionables"
 import { useEmoticonConversion, useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
@@ -176,6 +177,7 @@ function DocEditor({
   const customBindings = preferences?.keyboardShortcuts
   const keyBindingsRef = useRef<Record<string, string>>({})
   keyBindingsRef.current = useMemo(() => getEffectiveEditorBindings(customBindings ?? {}), [customBindings])
+  const blockExitModeRef = useBlockExitModeRef()
 
   const insertFiles = (files: File[]) => {
     const editor = editorRef.current
@@ -231,7 +233,12 @@ function DocEditor({
         emoticonToEmoji,
         workspaceId,
       }),
-      EditorBehaviors.configure({ sendModeRef: DOC_SEND_MODE, onSubmitRef: NO_SUBMIT, keyBindingsRef }),
+      EditorBehaviors.configure({
+        sendModeRef: DOC_SEND_MODE,
+        onSubmitRef: NO_SUBMIT,
+        keyBindingsRef,
+        blockExitModeRef,
+      }),
       FileDropCaret.configure({ takesFiles: () => true }),
     ],
     [

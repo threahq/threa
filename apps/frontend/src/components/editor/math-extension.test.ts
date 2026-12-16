@@ -129,7 +129,7 @@ describe("math node", () => {
     editor = createEditorWith([{ type: "text", text: "$$" }])
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)
 
-    expect(handleEnterTextBehavior(editor)).toBe(true)
+    expect(handleEnterTextBehavior(editor, "doubleEnter")).toBe(true)
     expect(inline(editor)).toEqual([{ type: "math", attrs: { tex: "", display: true } }])
     expect(mathEditingState(editor.state)).not.toBeNull()
   })
