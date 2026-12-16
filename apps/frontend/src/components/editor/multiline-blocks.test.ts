@@ -251,6 +251,28 @@ describe("multiline beforeinput enter handling", () => {
     }
   )
 
+  it("replaces a selection that starts on an empty quote line instead of leaving the quote", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [
+        {
+          type: "blockquote",
+          content: [{ type: "paragraph" }, { type: "paragraph", content: [{ type: "text", text: "selected kept" }] }],
+        },
+      ],
+    })
+    editor.commands.setTextSelection({ from: 2, to: findTextPosition(editor, "kept") })
+
+    expect(handleBeforeInputNewline(editor, makeBeforeInput("insertParagraph"))).toBe(true)
+    expect(editor.getJSON().content).toMatchObject([
+      {
+        type: "blockquote",
+        content: [{ type: "paragraph" }, { type: "paragraph", content: [{ type: "text", text: "kept" }] }],
+      },
+    ])
+    editor.destroy()
+  })
+
   it("reads Gboard's same-batch autocorrect before splitting, even under ProseMirror's deferred flush", () => {
     const editor = createTestEditor("- Fish and chops")
     editor.commands.setTextSelection(editor.state.doc.content.size - 1)

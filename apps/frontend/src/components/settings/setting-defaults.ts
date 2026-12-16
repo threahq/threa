@@ -19,7 +19,7 @@ function preference(...keys: PreferenceKey[]): Required<SettingDefault> {
   const reset: Record<string, unknown> = {}
   for (const key of keys) reset[key] = DEFAULT_USER_PREFERENCES[key]
   return {
-    read: (preferences) => keys.map((key) => preferences[key]),
+    read: (preferences) => keys.map((key) => preferences[key] ?? DEFAULT_USER_PREFERENCES[key]),
     reset: () => reset as UpdateUserPreferencesInput,
   }
 }

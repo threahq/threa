@@ -851,7 +851,12 @@ export function handleEnterTextBehavior(editor: Editor, blockExitMode: BlockExit
 
   if (editor.isActive("blockquote")) {
     const blockquote = findAncestor(editor, "blockquote")
-    if (blockquote && $from.depth === blockquote.depth + 1 && isEmptyParagraphNode($from.parent)) {
+    if (
+      blockquote &&
+      editor.state.selection.empty &&
+      $from.depth === blockquote.depth + 1 &&
+      isEmptyParagraphNode($from.parent)
+    ) {
       const lineIndex = $from.index(blockquote.depth)
       let emptyLinesAbove = 0
       while (
