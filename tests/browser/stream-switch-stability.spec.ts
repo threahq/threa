@@ -90,7 +90,6 @@ async function waitForConversationsSettled(
           settling: conversations.flatMap((c) => c.settlingMessageIds).length,
         }
       },
-      // Placement runs serially per channel, so a 31-message burst can take over 30s in CI.
       { timeout: 90_000, message: "boundary extraction should settle every seeded message" }
     )
     .toEqual({ assigned: messageCount, settling: 0 })
