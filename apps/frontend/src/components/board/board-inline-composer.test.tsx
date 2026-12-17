@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { InlineComposerForm } from "./board-inline-composer"
@@ -542,6 +542,22 @@ describe("InlineComposerForm send window", () => {
       type: "doc",
       content: [...typedDoc.content!, ...typedMeanwhile.content!],
     })
+  })
+
+  it("should leave a failed post out of a different reply armed while it was in flight", async () => {
+    vi.spyOn(toast, "error").mockReturnValue("t1")
+    let rejectPost!: (err: Error) => void
+    const onSubmit = vi.fn(() => new Promise<void>((_, reject) => (rejectPost = reject)))
+    const { rerender } = render(<Anchored>{form({ onSubmit })}</Anchored>)
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    rerender(<Anchored>{form({ onSubmit, draftKey: "board:other-reply" })}</Anchored>)
+    await act(async () => rejectPost(new Error("offline")))
+
+    await waitFor(() => expect(composerStub.setIsSending).toHaveBeenLastCalledWith(false))
+    expect(composerStub.setContent.mock.calls.map(([doc]) => doc)).toEqual([
+      { type: "doc", content: [{ type: "paragraph" }] },
+    ])
   })
 })
 

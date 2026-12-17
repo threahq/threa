@@ -155,6 +155,11 @@ export function InlineComposerForm({
   const composerControlRef = useRef<ComposerControlHandle | null>(null)
   const composerRef = useRef(composer)
   composerRef.current = composer
+  const draftKeyRef = useRef(draftKey)
+  draftKeyRef.current = draftKey
+  const restoreUnsentInto = (sentFrom: string, unsent: JSONContent) => {
+    if (draftKeyRef.current === sentFrom) composerRef.current.restoreUnsent([unsent])
+  }
   useComposerHandoffDrain({ workspaceId, target: draftKey, draftKey, composer, stash, controlRef: composerControlRef })
   useEffect(() => {
     if (!pendingQuote || !composer.isLoaded) return
@@ -285,16 +290,17 @@ export function InlineComposerForm({
     composerControlRef.current?.focus()
   }, [pane.open])
 
-  const resolveSent = async (content: JSONContent, attachmentIds: string[]) => {
+  const resolveSent = async (content: JSONContent, attachmentIds: string[], done = "Sent") => {
     try {
       await composer.resolveDraft({ content, attachmentIds })
     } catch {
-      toast.error("Sent, but the draft could not be updated.")
+      toast.error(`${done}, but the draft could not be updated.`)
     }
   }
 
   const handleSubmit = async (editorContent?: JSONContent) => {
     if (!composer.canSend) return
+    const sentFrom = draftKey
 
     if (rejectE2e && hostIsE2e) {
       toast.error(rejectE2e)
@@ -316,7 +322,7 @@ export function InlineComposerForm({
       try {
         await dispatchCommand(sendPlan, null)
       } catch {
-        composerRef.current.restoreUnsent([normalizedContent])
+        restoreUnsentInto(sentFrom, normalizedContent)
         toast.error("Failed to queue command. Please try again.")
         composer.setIsSending(false)
         return
@@ -345,7 +351,7 @@ export function InlineComposerForm({
         ...(enqueuePlan && { enqueue: true as const }),
       })
     } catch {
-      composerRef.current.restoreUnsent([normalizedContent])
+      restoreUnsentInto(sentFrom, normalizedContent)
       toast.error("Couldn't post. Please try again.")
       composer.setIsSending(false)
       return
@@ -357,6 +363,7 @@ export function InlineComposerForm({
 
   const handleSchedule = async (when: Date) => {
     if (!composer.canSend || !scheduleTarget) return
+    const sentFrom = draftKey
 
     if (rejectE2e && hostIsE2e) {
       toast.error(rejectE2e)
@@ -383,12 +390,12 @@ export function InlineComposerForm({
         conversation: { intent: "existing", conversationId: scheduleTarget.conversationId },
       })
     } catch {
-      composerRef.current.restoreUnsent([normalizedContent])
+      restoreUnsentInto(sentFrom, normalizedContent)
       toast.error("Couldn't schedule. Please try again.")
       composer.setIsSending(false)
       return
     }
-    await resolveSent(normalizedContent, attachmentIds)
+    await resolveSent(normalizedContent, attachmentIds, "Scheduled")
     finishSend()
     composer.setIsSending(false)
   }

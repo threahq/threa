@@ -98,6 +98,39 @@ describe("saveShareContent into a stream that already has a draft", () => {
   })
 })
 
+describe("a share after the draft was saved past what was staged", () => {
+  beforeEach(async () => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+    resetDraftStoreCache()
+    resetDraftResolutionGuard()
+    await db.drafts.clear()
+    await db.composerLoaded.clear()
+    await db.pendingOperations.clear()
+  })
+
+  it("should stash the newer saved draft rather than the older staged text", async () => {
+    stageDraftContent("ws_a", scope, {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "older staged" }] }],
+    })
+    const saved = { ...draft("draft_a", "ws_a", []), clientUpdatedAt: Date.now() + 60_000 }
+    await db.drafts.put(saved)
+    await db.composerLoaded.put({ scope, workspaceId: "ws_a", draftId: "draft_a" })
+    await seedDraftCacheFromIdb("ws_a")
+    const { result } = renderHook(() => useShareTarget())
+
+    await result.current.saveShareContent("ws_a", "stream_1", {
+      title: null,
+      text: "shared text",
+      url: null,
+      files: [],
+    })
+
+    expect(await db.drafts.get("draft_a")).toEqual({ ...saved, stashedAt: expect.any(Number) })
+  })
+})
+
 describe("a share whose account switches during the upload", () => {
   beforeEach(async () => {
     resetDraftStoreCache()

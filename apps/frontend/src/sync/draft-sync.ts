@@ -501,6 +501,7 @@ async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promis
   const existing = loadedId ? await db.drafts.get(loadedId) : undefined
 
   if (existing?.ciphertext != null) return
+  if (existing && existing.clientUpdatedAt >= entry.clientUpdatedAt) return
   if (existing && JSON.stringify(existing.contentJson) === JSON.stringify(entry.contentJson)) return
 
   const id = existing?.id ?? generateLocalDraftId()
