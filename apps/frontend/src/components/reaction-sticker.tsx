@@ -12,35 +12,50 @@ const GAP_AFTER_NAME_PX = 2
 interface ReactionStickerProps {
   workspaceId: string
   reaction: UnreadReactionSignal
-  className?: string
+  placement: "title" | "icon"
+  compact?: boolean
 }
 
-export function ReactionSticker({ workspaceId, reaction, className }: ReactionStickerProps) {
+export function ReactionSticker({ workspaceId, reaction, placement, compact = false }: ReactionStickerProps) {
   const { getActorName } = useActors(workspaceId)
   const actorName = getActorName(reaction.actorId, reaction.actorType)
   const label =
     reaction.count === 1 ? `${actorName} reacted` : `${reaction.count} new reactions, latest from ${actorName}`
-  const newestLast = reaction.emojis.slice(0, STACK_LIMIT).reverse()
-  const stackPx = GLYPH_PX + (newestLast.length - 1) * (GLYPH_PX - OVERLAP_PX)
+  const newestLast = reaction.emojis.slice(0, compact ? 1 : STACK_LIMIT).reverse()
 
+  const glyphs = (
+    <span
+      role="img"
+      aria-label={label}
+      className={cn(
+        "absolute flex animate-in zoom-in-50 duration-300",
+        placement === "icon" ? "-bottom-1 -right-1" : "-right-1 -top-1"
+      )}
+    >
+      {newestLast.map((emoji, index) => (
+        <span
+          key={emoji}
+          className={cn(
+            "flex items-center justify-center rounded-full bg-background leading-none ring-1 ring-border",
+            compact ? "h-3.5 w-3.5 text-[9px]" : "h-4 w-4 text-[10px]",
+            index > 0 && "-ml-1.5"
+          )}
+        >
+          <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
+        </span>
+      ))}
+    </span>
+  )
+
+  if (placement === "icon") return glyphs
+
+  const stackPx = GLYPH_PX + (newestLast.length - 1) * (GLYPH_PX - OVERLAP_PX)
   return (
     <span
-      className={cn("relative self-stretch", className)}
+      className="relative -ml-1.5 self-stretch"
       style={{ flex: "1 0 0px", maxWidth: stackPx - OVERHANG_PX + GAP_AFTER_NAME_PX }}
     >
-      <span role="img" aria-label={label} className="absolute -right-1 -top-1 flex animate-in zoom-in-50 duration-300">
-        {newestLast.map((emoji, index) => (
-          <span
-            key={emoji}
-            className={cn(
-              "flex h-4 w-4 items-center justify-center rounded-full bg-background text-[10px] leading-none ring-1 ring-border",
-              index > 0 && "-ml-1.5"
-            )}
-          >
-            <WorkspaceEmoji workspaceId={workspaceId} emoji={emoji} />
-          </span>
-        ))}
-      </span>
+      {glyphs}
     </span>
   )
 }

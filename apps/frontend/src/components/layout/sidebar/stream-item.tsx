@@ -24,6 +24,7 @@ import { SectionPicker } from "./section-picker"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
 import { ReactionSticker } from "@/components/reaction-sticker"
+import type { UnreadReactionSignal } from "@/sync/unread-counters"
 import { DraftIndicator } from "@/components/draft-indicator"
 import { RelativeTime } from "@/components/relative-time"
 import { isDraftId, useActors } from "@/hooks"
@@ -205,6 +206,8 @@ interface StreamItemAvatarProps {
   agentActive?: boolean
   callActive?: boolean
   dense?: boolean
+  workspaceId: string
+  reaction?: UnreadReactionSignal
 }
 
 export function AgentActivityDot() {
@@ -257,7 +260,12 @@ export function StreamItemAvatar({
   agentActive,
   callActive,
   dense = false,
+  workspaceId,
+  reaction,
 }: StreamItemAvatarProps) {
+  const sticker = reaction && (
+    <ReactionSticker workspaceId={workspaceId} reaction={reaction} placement="icon" compact={dense} />
+  )
   const tileSize = dense ? "w-5 h-5 rounded-md [&>svg]:h-3 [&>svg]:w-3" : "w-8 h-8 rounded-lg"
   let slot = null
   if (callActive) slot = <CallActivityDot />
@@ -274,6 +282,7 @@ export function StreamItemAvatar({
           </AvatarFallback>
         </Avatar>
         {slot}
+        {sticker}
       </div>
     )
   }
@@ -310,6 +319,7 @@ export function StreamItemAvatar({
         </div>
       )}
       {slot}
+      {sticker}
     </div>
   )
 }
@@ -706,6 +716,8 @@ export function StreamItem({
                   badge={threadBadge}
                   agentActive={agentActive}
                   callActive={callActive}
+                  workspaceId={workspaceId}
+                  reaction={boardScopable ? undefined : stream.unreadReaction}
                 />
 
                 <div
@@ -743,9 +755,6 @@ export function StreamItem({
                     )}
                     {boardMuted && (
                       <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
-                    )}
-                    {stream.unreadReaction && (
-                      <ReactionSticker workspaceId={workspaceId} reaction={stream.unreadReaction} className="-ml-2" />
                     )}
                     <StreamRowTrailing
                       streamId={stream.id}

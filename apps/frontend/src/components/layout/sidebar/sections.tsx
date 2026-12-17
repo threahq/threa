@@ -399,7 +399,7 @@ export function isRowActive(
 
 function collapsedReaction(workspaceId: string, items: StreamItemData[]): ReactNode {
   const reaction = items.find((stream) => stream.unreadReaction)?.unreadReaction
-  return reaction ? <ReactionSticker workspaceId={workspaceId} reaction={reaction} className="-ml-1.5" /> : null
+  return reaction ? <ReactionSticker workspaceId={workspaceId} reaction={reaction} placement="title" /> : null
 }
 
 function sumMentions(items: StreamItemData[], getMentionCount: (streamId: string) => number): number {

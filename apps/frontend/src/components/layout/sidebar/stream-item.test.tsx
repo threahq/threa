@@ -455,7 +455,7 @@ describe("StreamItemAvatar — decoration slot precedence (roadmap 1.4)", () => 
   const avatar = <Hash className="h-3.5 w-3.5" />
 
   it("a live call wins the slot over an agent-working signal", () => {
-    render(<StreamItemAvatar icon={avatar} className="bg-muted" callActive agentActive />)
+    render(<StreamItemAvatar workspaceId="workspace_1" icon={avatar} className="bg-muted" callActive agentActive />)
     expect(screen.getByRole("img", { name: "Call in progress" })).toBeInTheDocument()
     expect(screen.queryByRole("img", { name: "Agent working" })).not.toBeInTheDocument()
   })
