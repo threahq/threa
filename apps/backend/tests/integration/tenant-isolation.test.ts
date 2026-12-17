@@ -396,7 +396,8 @@ describe("tenant isolation under row-level security", () => {
         withTransaction(pools.main, async (client) => {
           const result = await run(client)
           const read = await client.query<{ n: number }>(`
-            SELECT COALESCE(SUM(pg_stat_get_xact_tuples_returned(indexrelid)), 0)::int AS n
+            SELECT (pg_stat_get_xact_tuples_returned('stream_events'::regclass)
+              + COALESCE(SUM(pg_stat_get_xact_tuples_returned(indexrelid)), 0))::int AS n
             FROM pg_index WHERE indrelid = 'stream_events'::regclass
           `)
           return { result, skippedReadEvents: read.rows[0].n > 0 && read.rows[0].n < readEvents }
