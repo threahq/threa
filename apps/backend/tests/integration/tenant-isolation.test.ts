@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test"
-import type { Pool } from "pg"
+import type { Pool, PoolClient } from "pg"
 import webpush from "web-push"
 import { randomBytes } from "node:crypto"
 import { AgentSessionStatuses, AgentStepTypes, AuthorTypes, StreamTypes, Visibilities } from "@threahq/types"
@@ -83,6 +83,22 @@ describe("tenant isolation under row-level security", () => {
   }
 
   beforeAll(async () => {
+    async function seedMessageEvents(stream: string, idStem: string, count: number, afterSequence: number) {
+      await admin.query(
+        `WITH filler AS (
+         SELECT $4::int + g AS sequence, $2 || '_' || g AS message_id FROM generate_series(1, $3::int) g
+       ), inserted AS (
+         INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json)
+         SELECT message_id, $5, $1, sequence, 'filler', 'user', 'filler', '{}'::jsonb FROM filler
+       )
+       INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, payload, actor_id)
+       SELECT 'evt_' || message_id, $5, $1, sequence, 'message_created', jsonb_build_object('messageId', message_id), 'filler'
+       FROM filler`,
+        [stream, idStem, count, afterSequence, workspaceA]
+      )
+      await admin.query("ANALYZE messages; ANALYZE stream_events")
+    }
+
     const isolated = await setupIsolatedTestDatabase("tenant_isolation")
     admin = isolated.pool
     cleanup = isolated.cleanup
@@ -289,19 +305,7 @@ describe("tenant isolation under row-level security", () => {
 
   test("inbox arrivals and message-event lookups reach their rows through an index under row-level security", async () => {
     const { streamId: stream, messageId: seedMessage } = seeded[workspaceA]
-    await admin.query(
-      `WITH filler AS (
-         SELECT g, $1 || '_arrival_' || g AS message_id FROM generate_series(1, 3000) g
-       ), inserted AS (
-         INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json)
-         SELECT message_id, $2, $3, 5000 + g, 'filler', 'user', 'filler', '{}'::jsonb FROM filler
-       )
-       INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, payload, actor_id)
-       SELECT 'evt_' || message_id, $2, $3, 5000 + g, 'message_created', jsonb_build_object('messageId', message_id), 'filler'
-       FROM filler`,
-      [seedMessage, workspaceA, stream]
-    )
-    await admin.query("ANALYZE messages; ANALYZE stream_events")
+    await seedMessageEvents(stream, `${seedMessage}_arrival`, 3000, 5000)
 
     const lookups = await withWorkspaceScope(workspaceA, () =>
       withTransaction(pools.main, async (client) => {
@@ -333,6 +337,62 @@ describe("tenant isolation under row-level security", () => {
       scannedAllMessages: false,
       messageByPrimaryKey: true,
       eventByMessageIndex: true,
+    })
+  })
+
+  test("unread counts, inbox arrivals and mark-as-read skip the events below the read position under row-level security", async () => {
+    const events = 3000
+    const readEvents = events - 10
+    const reader = "usr_reader"
+    const stream = streamId()
+    const eventAt = (position: number) => `evt_${stream}_${position}`
+    await withWorkspaceScope(workspaceA, async () => {
+      await StreamRepository.insert(pools.main, {
+        id: stream,
+        workspaceId: workspaceA,
+        type: StreamTypes.CHANNEL,
+        slug: `long-${stream.slice(-6).toLowerCase()}`,
+        visibility: Visibilities.PUBLIC,
+        createdBy: seeded[workspaceA].ownerId,
+      })
+    })
+    await seedMessageEvents(stream, stream, events, 0)
+    await withWorkspaceScope(workspaceA, () =>
+      ReadStateRepository.set(pools.main, workspaceA, stream, reader, eventAt(readEvents))
+    )
+
+    const countingEventsRead = <T>(run: (client: PoolClient) => Promise<T>) =>
+      withWorkspaceScope(workspaceA, () =>
+        withTransaction(pools.main, async (client) => {
+          const result = await run(client)
+          const read = await client.query<{ n: number }>(`
+            SELECT COALESCE(SUM(pg_stat_get_xact_tuples_returned(indexrelid)), 0)::int AS n
+            FROM pg_index WHERE indrelid = 'stream_events'::regclass
+          `)
+          return { result, skippedReadEvents: read.rows[0].n > 0 && read.rows[0].n < readEvents }
+        })
+      )
+
+    const unread = await countingEventsRead(async (client) => {
+      const counts = await StreamEventRepository.countUnreadByStreamBatch(client, workspaceA, [
+        { streamId: stream, memberId: reader, lastReadEventId: eventAt(readEvents) },
+      ])
+      return counts.get(stream)?.unreadCount
+    })
+    const arrivals = await countingEventsRead(async (client) =>
+      Object.keys(await ReadStateRepository.listInboxArrivals(client, workspaceA, reader, [stream]))
+    )
+    const advanced = await countingEventsRead(async (client) => {
+      const { held } = await ReadStateRepository.advance(client, workspaceA, stream, reader, eventAt(events), {
+        holdInInbox: true,
+      })
+      return held
+    })
+
+    expect({ unread, arrivals, advanced }).toEqual({
+      unread: { result: 10, skippedReadEvents: true },
+      arrivals: { result: [stream], skippedReadEvents: true },
+      advanced: { result: true, skippedReadEvents: true },
     })
   })
 
