@@ -8,7 +8,7 @@ import {
   openChannel,
 } from "./helpers"
 
-test.describe.configure({ timeout: 120_000 })
+test.describe.configure({ timeout: 180_000 })
 
 const TEST_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
@@ -90,7 +90,8 @@ async function waitForConversationsSettled(
           settling: conversations.flatMap((c) => c.settlingMessageIds).length,
         }
       },
-      { timeout: 30000, message: "boundary extraction should settle every seeded message" }
+      // Placement runs serially per channel, so a 31-message burst can take over 30s in CI.
+      { timeout: 90_000, message: "boundary extraction should settle every seeded message" }
     )
     .toEqual({ assigned: messageCount, settling: 0 })
 }
