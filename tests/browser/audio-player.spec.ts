@@ -119,7 +119,17 @@ test.describe("Audio player — desktop", () => {
     await expect.poll(() => position(card)).toBeGreaterThan(TONE_SECONDS * 0.75 - 0.5)
     await playButton(card).click()
     await expect(playButton(card)).toHaveAccessibleName("Play")
-    await expect.poll(async () => (await sessionState(page)).playbackState).toBe("paused")
+    await expect
+      .poll(() => sessionState(page), "pausing hands the system media controls back")
+      .toEqual({ playbackState: "none", title: null })
+    const pausedAt = await position(card)
+    expect(pausedAt, "the paused card keeps its place").toBeGreaterThan(TONE_SECONDS * 0.75 - 0.5)
+
+    await play(card)
+    expect(await sessionState(page)).toEqual({ playbackState: "playing", title: TONE })
+    await expect.poll(() => position(card), "play resumes where it paused").toBeGreaterThanOrEqual(pausedAt - 0.25)
+    await playButton(card).click()
+    await expect(playButton(card)).toHaveAccessibleName("Play")
 
     const downloadButton = card.getByRole("button", { name: `Download ${TONE}` })
     const offersBoth = (await downloadButton.getAttribute("aria-haspopup")) === "menu"

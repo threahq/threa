@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from "react"
+import { useEffect, useImperativeHandle, useRef, useState } from "react"
 import { AlertCircle, Download, Loader2, Maximize2, Pause, Play } from "lucide-react"
 import type { AttachmentAudioSummary, ProcessingStatus } from "@threahq/types"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,13 @@ import { formatFileSize } from "@/lib/file-size"
 import { clamp } from "@/lib/math-utils"
 import { cn } from "@/lib/utils"
 import { DownloadVariantsMenu } from "./download-variants-menu"
-import { audioSession, useAudioPlaybackRate, useAudioScopeId, useAudioSessionElement } from "./audio-session"
+import {
+  audioSession,
+  useAudioPlaybackRate,
+  useAudioScopeId,
+  useAudioSessionElement,
+  useParkedAudio,
+} from "./audio-session"
 import { mediaKeyAction, type MediaKeyEvent, type MediaKeyHandle } from "./media-keys"
 import { PLAYBACK_RATES, formatPlaybackRate } from "@/stores/media-prefs-store"
 import { useMediaPlayback } from "./use-media-playback"
@@ -125,6 +131,8 @@ export function AudioPlayer({
   ref,
 }: AudioPlayerProps) {
   const element = useAudioSessionElement(trackKey)
+  const parked = useParkedAudio(trackKey)
+  const scrubHold = useRef<(() => void) | null>(null)
   const playback = useMediaPlayback(element, { appliesPreferences: false })
   const playbackRate = useAudioPlaybackRate()
   const scope = useAudioScopeId()
@@ -137,14 +145,21 @@ export function AudioPlayer({
     return () => audioSession.stopUnscoped(trackKey)
   }, [scope, stage, trackKey])
 
+  useEffect(() => (stage ? audioSession.hold() : undefined), [stage])
+  const releaseScrubHold = () => {
+    scrubHold.current?.()
+    scrubHold.current = null
+  }
+  useEffect(() => () => scrubHold.current?.(), [])
+
   const active = element !== null
   const processing = audio?.status === "pending" || audio?.status === "processing"
   const failed = resolveFailed || (active && playback.failed)
   const playing = active && !playback.paused && !failed
   const waiting = processing || resolving || (active && playback.busy)
   const knownDuration = (audio?.durationMs ?? 0) / 1000
-  const duration = active && playback.duration > 0 ? playback.duration : knownDuration
-  const time = active ? playback.time : (idleScrubTime ?? 0)
+  const duration = active && playback.duration > 0 ? playback.duration : parked?.duration || knownDuration
+  const time = active ? playback.time : (idleScrubTime ?? parked?.time ?? 0)
   const durationLabel = formatClock(duration)
 
   const startPlayback = async (startAt?: number) => {
@@ -167,22 +182,29 @@ export function AudioPlayer({
   }
 
   const handlePlay = () => {
-    if (!active) return startPlayback()
-    if (playback.paused) audioSession.resume()
-    else playback.togglePlay()
+    if (active && !playback.paused) playback.togglePlay()
+    else if (active || parked) audioSession.resume()
+    else void startPlayback()
   }
 
-  const startFrom = (at: number) => {
+  const seekIdle = (at: number) => {
     setIdleScrubTime(null)
-    void startPlayback(at)
+    if (parked) audioSession.seekParked(at)
+    else void startPlayback(at)
   }
 
   const scrubHandlers = active
     ? {
         scrubbing: playback.scrubbing,
-        onScrubStart: playback.beginScrub,
+        onScrubStart: () => {
+          scrubHold.current ??= audioSession.hold()
+          playback.beginScrub()
+        },
         onScrub: playback.scrubTo,
-        onScrubEnd: playback.endScrub,
+        onScrubEnd: () => {
+          playback.endScrub()
+          releaseScrubHold()
+        },
         onSeek: playback.seek,
       }
     : {
@@ -190,15 +212,16 @@ export function AudioPlayer({
         onScrubStart: () => {},
         onScrub: setIdleScrubTime,
         onScrubEnd: () => {
-          if (idleScrubTime !== null) startFrom(idleScrubTime)
+          releaseScrubHold()
+          if (idleScrubTime !== null) seekIdle(idleScrubTime)
         },
-        onSeek: startFrom,
+        onSeek: seekIdle,
       }
 
   const playDisabled = processing || resolving || (active && playback.failed)
   const seekTo = (target: number) => {
     if (active) playback.seek(target)
-    else startFrom(target)
+    else seekIdle(target)
   }
   const handleKey = (e: MediaKeyEvent & Pick<KeyboardEvent, "preventDefault">): boolean => {
     const inMenu = e.target instanceof Element && !!e.target.closest('[role="menu"]')

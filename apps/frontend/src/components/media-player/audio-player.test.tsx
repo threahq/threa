@@ -355,6 +355,81 @@ describe("AudioPlayer card", () => {
     seeks.restore()
   })
 
+  it("hands the media controls back on pause, and resumes from where it was paused or seeked to", async () => {
+    const user = userEvent.setup()
+    renderCards([audioAttachment()])
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+    const element = playSpy.mock.contexts[0] as HTMLMediaElement
+    const seeks = trackSeeks(element, 83)
+    const slider = () => within(card("voice.m4a")).getByRole("slider", { name: "Seek" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Pause" }))
+    const paused = { loaded: element.hasAttribute("src"), parked: audioSession.getState().parked }
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    const seekedWhileParked = { loaded: element.hasAttribute("src"), plays: playSpy.mock.calls.length }
+
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+
+    expect({
+      paused,
+      seekedWhileParked,
+      resumed: { loaded: element.hasAttribute("src"), at: element.currentTime, plays: playSpy.mock.calls.length },
+      label: playLabel("voice.m4a"),
+    }).toEqual({
+      paused: { loaded: false, parked: { time: 10, duration: 83 } },
+      seekedWhileParked: { loaded: false, plays: 1 },
+      resumed: { loaded: true, at: 15, plays: 2 },
+      label: "Pause",
+    })
+    seeks.restore()
+  })
+
+  it("shows where a resumed track is, not a seek that was still in flight when it paused", async () => {
+    const user = userEvent.setup()
+    renderCards([audioAttachment()])
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+    const element = playSpy.mock.contexts[0] as HTMLMediaElement
+    const seeks = trackSeeks(element, 83)
+    Object.defineProperty(element, "seeking", { configurable: true, get: () => true })
+    const slider = () => within(card("voice.m4a")).getByRole("slider", { name: "Seek" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Pause" }))
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+
+    expect(slider().getAttribute("aria-valuenow")).toBe("15")
+    delete (element as { seeking?: boolean }).seeking
+    seeks.restore()
+  })
+
+  it("keeps a track paused in the gallery loaded, and hands the controls back when the gallery closes", async () => {
+    const user = userEvent.setup()
+    renderCards([audioAttachment()])
+    const voiceCard = card("voice.m4a")
+    await user.click(within(voiceCard).getByRole("button", { name: "Play" }))
+    const element = playSpy.mock.contexts[0] as HTMLMediaElement
+
+    await user.click(within(voiceCard).getByRole("button", { name: "Open voice.m4a" }))
+    const gallery = await screen.findByRole("dialog", { name: "voice.m4a" })
+    fireEvent.keyDown(gallery, { key: " " })
+    const pausedInGallery = { loaded: element.hasAttribute("src"), parked: audioSession.getState().parked }
+
+    fireEvent.keyDown(gallery, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+
+    expect({
+      pausedInGallery,
+      closed: { loaded: element.hasAttribute("src"), track: sessionTrack()?.key, label: playLabel("voice.m4a") },
+    }).toEqual({
+      pausedInGallery: { loaded: true, parked: null },
+      closed: { loaded: false, track: "att_voice", label: "Play" },
+    })
+  })
+
   it("opens in the gallery, where the same track keeps playing and takes the player keys", async () => {
     const user = userEvent.setup()
     renderCards([

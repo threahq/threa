@@ -161,6 +161,7 @@ export function useMediaPlayback(
       ["error", onError],
     ]
     for (const [type, fn] of listeners) media.addEventListener(type, fn)
+    setSeekTarget(null)
     setPaused(media.paused)
     setFailed(Boolean(media.error))
     onVolume()
