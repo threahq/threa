@@ -8,15 +8,17 @@ import {
   EMOJI_SECTION_HEADER_HEIGHT as HEADER_HEIGHT,
   buildGridLayout,
   buildPickerSections,
+  sectionAtOffset,
   moveSelection,
   rowOf,
+  type PickerSectionKey,
 } from "@/lib/emoji-picker"
 import { useEmojiListFit } from "@/hooks/use-emoji-list-fit"
 import type { EmojiEntry } from "@threahq/types"
 import { useParams } from "react-router-dom"
 import { EmojiGlyph } from "@/components/workspace-emoji"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
-import { EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-section-header"
+import { EmojiCategoryBar, EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-sections"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 import type { SuggestionListRef } from "./suggestion-list"
 
@@ -71,7 +73,8 @@ function EmojiGridInner(
   const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
 
   const [availableHeight, setAvailableHeight] = useState<number | null>(null)
-  const { recentRef, footerRef, listHeight, showRecent } = useEmojiListFit(
+  const [spiedKey, setSpiedKey] = useState<PickerSectionKey | null>(null)
+  const { recentRef, barRef, footerRef, listHeight, showRecent } = useEmojiListFit(
     availableHeight,
     !browsing && recent.length > 0
   )
@@ -95,9 +98,11 @@ function EmojiGridInner(
   const pinnedRowCount = sections ? 0 : layout.sectionRowCounts[0]
   const listRowCount = layout.rows.length - pinnedRowCount
   const stickyHeaderHeight = sections ? HEADER_HEIGHT : 0
+  const activeKey = sections?.find((section) => section.key === spiedKey)?.key ?? sections?.[0]?.key
 
   useEffect(() => {
     setSelectedIndex(0)
+    setSpiedKey(null)
     if (all.length > 0) {
       virtuosoRef.current?.scrollToIndex({ index: 0 })
     }
@@ -114,6 +119,24 @@ function EmojiGridInner(
         calculateViewLocation: revealBelowStickyHeader(stickyHeaderHeight),
       })
     }
+  }
+
+  const jumpToSection = (sectionIndex: number) => {
+    if (!sections) return
+    setSpiedKey(sections[sectionIndex].key)
+    setGridFor(all)
+    setSelectedIndex(layout.sectionStarts[sectionIndex])
+    virtuosoRef.current?.scrollToIndex({ groupIndex: sectionIndex, align: "start" })
+  }
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (!sections) return
+    const { scrollTop, clientHeight, scrollHeight } = event.currentTarget
+    const atBottom = scrollTop + clientHeight >= scrollHeight - 1
+    const index = atBottom
+      ? sections.length - 1
+      : sectionAtOffset(scrollTop + 1, layout.sectionRowCounts, ROW_HEIGHT, HEADER_HEIGHT)
+    setSpiedKey(sections[index].key)
   }
 
   const select = (index: number, force: boolean) => {
@@ -234,6 +257,18 @@ function EmojiGridInner(
       aria-label="Emoji picker"
       data-emoji-grid
     >
+      {sections && (
+        <div ref={barRef} className="shrink-0 pt-1">
+          <EmojiCategoryBar
+            sections={sections}
+            activeKey={activeKey}
+            disabled={false}
+            isMobile={false}
+            workspaceId={workspaceId ?? ""}
+            onJump={jumpToSection}
+          />
+        </div>
+      )}
       {showRecent && (
         <div ref={recentRef} className="shrink-0 px-2 pt-2 pb-1">
           <p className="text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider px-0.5 mb-1">
@@ -264,6 +299,7 @@ function EmojiGridInner(
             increaseViewportBy={ROW_HEIGHT * 3}
             style={{ height: "100%" }}
             components={{ Footer: VirtuosoPadding }}
+            onScroll={handleScroll}
             groupContent={(sectionIndex) => (
               <EmojiSectionHeader
                 sectionKey={sections[sectionIndex].key}
