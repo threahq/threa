@@ -47,6 +47,7 @@ export interface StreamTargetPickerProps {
   recents?: string[]
   disabled?: boolean
   placeholder: string
+  valueLabel?: string
 }
 
 export function StreamTargetPicker({
@@ -58,6 +59,7 @@ export function StreamTargetPicker({
   recents,
   disabled = false,
   placeholder,
+  valueLabel,
 }: StreamTargetPickerProps) {
   const isTouch = useInputMode() === "touch"
   const [open, setOpen] = useState(false)
@@ -68,8 +70,9 @@ export function StreamTargetPicker({
 
   const selectedLabel = useMemo(() => {
     if (!value) return null
+    if (valueLabel) return valueLabel
     return resolveStreamName(value, { streams, users, dmPeers }, "generic") ?? "Untitled stream"
-  }, [value, streams, users, dmPeers])
+  }, [value, valueLabel, streams, users, dmPeers])
 
   const handleSelect = (next: string) => {
     onChange(next)

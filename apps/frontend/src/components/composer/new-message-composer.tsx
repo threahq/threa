@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useNavigate } from "react-router-dom"
 import { PenSquare } from "lucide-react"
-import { draftStreamScope, type CompanionMode, type JSONContent } from "@threahq/types"
+import { CompanionModes, type JSONContent } from "@threahq/types"
 import {
   FloatingComposerShell,
   MessageComposer,
@@ -10,8 +10,8 @@ import {
   type ComposerSubmitOptions,
   type MessageComposerProps,
 } from "@/components/composer"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { InlinePicker } from "@/components/ui/inline-picker"
+import { EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InlinePicker, SENTENCE_LINE, SENTENCE_TITLE } from "@/components/ui/inline-picker"
 import { SelectContent, SelectItem } from "@/components/ui/select"
 import { usePanel, usePreferences } from "@/contexts"
 import {
@@ -20,6 +20,7 @@ import {
   useDraftComposer,
   useDraftScratchpads,
   useIsMobile,
+  isDraftId,
   useScheduleMessage,
   useStashComposer,
   useStashedDraftOrigins,
@@ -33,11 +34,17 @@ import {
 import { useConnectionState } from "@/components/layout/connection-status"
 import { referenceAudienceTargetFor, useReferenceAudience } from "@/hooks/use-reference-audience"
 import { useSharePrivacyConfirm } from "@/hooks/use-share-privacy-confirm"
-import { relocateLoadedDraft } from "@/hooks/use-draft-message"
 import { isPrivacyConfirmationError } from "@/lib/share-privacy-toast"
 import { GUEST_DM_CLOSED_REASON, isGuestDmPolicyError } from "@/lib/guest-dm-policy"
 import { useMentionStreamContext } from "@/hooks/use-mentionables"
 import { useWorkspaceStreams, type CachedStream } from "@/stores/workspace-store"
+import { hasSeededDraftCache } from "@/stores/draft-store"
+import { getPromotedStreamId } from "@/lib/draft-promotions"
+import {
+  DraftAgentInlinePicker,
+  DraftAgentTuning,
+  useDraftAgentSentence,
+} from "@/components/timeline/draft-empty-state"
 import { EMPTY_DOC } from "@/lib/prosemirror-utils"
 import { extractUploadedAttachments, materializePendingAttachmentReferences } from "@/components/timeline/message-input"
 import { isPostableStream, newScratchpadModeOf } from "@/lib/board-post-target"
@@ -54,8 +61,9 @@ import {
 import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 import { notifyComposePosted } from "@/stores/board-flash-store"
 import { useStableCallback } from "@/hooks/use-stable-callback"
-import { useOptionalSyncEngine } from "@/sync/sync-engine"
 import { cn } from "@/lib/utils"
+
+type DraftScratchpad = NonNullable<ReturnType<ReturnType<typeof useDraftScratchpads>["getScratchpad"]>>
 
 interface NewMessageDraft {
   targetValue: string
@@ -64,9 +72,14 @@ interface NewMessageDraft {
   changeType: (type: NewMessageType) => void
   recents: string[]
   selectedStream: CachedStream | undefined
+  newScratchpad: DraftScratchpad | undefined
+  targetId: string | undefined
 }
 
-function useNewMessageDraft(workspaceId: string): NewMessageDraft {
+function useNewMessageDraft(
+  workspaceId: string,
+  getScratchpad: (id: string) => DraftScratchpad | undefined
+): NewMessageDraft {
   const streams = useWorkspaceStreams(workspaceId)
   const recents = useMemo(() => readTargetMru(workspaceId), [workspaceId])
 
@@ -81,11 +94,15 @@ function useNewMessageDraft(workspaceId: string): NewMessageDraft {
     [streams, targetValue]
   )
 
-  useEffect(() => {
-    if (targetValue && streams.length > 0 && !selectedStream) changeTarget("")
-  }, [targetValue, selectedStream, streams.length, changeTarget])
+  const newScratchpad = isDraftId(targetValue) ? getScratchpad(targetValue) : undefined
+  const targetId = selectedStream?.id ?? newScratchpad?.id
+  const targetsLoaded = isDraftId(targetValue) ? hasSeededDraftCache(workspaceId) : streams.length > 0
 
-  return { targetValue, changeTarget, type, changeType, recents, selectedStream }
+  useEffect(() => {
+    if (targetValue && targetsLoaded && !targetId) changeTarget("")
+  }, [targetValue, targetsLoaded, targetId, changeTarget])
+
+  return { targetValue, changeTarget, type, changeType, recents, selectedStream, newScratchpad, targetId }
 }
 
 interface SentSnapshot {
@@ -100,6 +117,22 @@ function clearDraftSettings(workspaceId: string): void {
 
 const TYPE_LABELS: Record<NewMessageType, string> = { message: "a message", topic: "a new topic" }
 
+const isQuickNote = (scratchpad: DraftScratchpad) =>
+  scratchpad.companionMode === CompanionModes.OFF && !scratchpad.agentBotId
+
+function NewScratchpadLines({ workspaceId, draftId }: { workspaceId: string; draftId: string }) {
+  const sentence = useDraftAgentSentence(workspaceId, draftId)
+  if (!sentence.answeredBy) return <EmptyDescription className={SENTENCE_LINE}>just for you</EmptyDescription>
+  return (
+    <>
+      <EmptyDescription className={SENTENCE_LINE}>
+        with <DraftAgentInlinePicker sentence={sentence} />
+      </EmptyDescription>
+      <DraftAgentTuning sentence={sentence} />
+    </>
+  )
+}
+
 function NewMessageEmptyState({
   workspaceId,
   draft,
@@ -111,59 +144,67 @@ function NewMessageEmptyState({
   onPickTarget: (value: string) => void
   pickDisabled: boolean
 }) {
+  const { newScratchpad } = draft
+  const newScratchpadLabel = newScratchpad && (isQuickNote(newScratchpad) ? "a new quick note" : "a new scratchpad")
   return (
-    <Empty className="h-full border-0">
-      <EmptyHeader className="gap-3">
-        <EmptyMedia variant="icon">
-          <PenSquare />
-        </EmptyMedia>
-        <EmptyTitle>
-          Write to{" "}
-          <StreamTargetPicker
-            workspaceId={workspaceId}
-            value={draft.targetValue}
-            onChange={onPickTarget}
-            disabled={pickDisabled}
-            includeNewOptions
-            recents={draft.recents}
-            placeholder="pick a stream"
-          />
-        </EmptyTitle>
-        <EmptyDescription>
-          as{" "}
-          <InlinePicker
-            label="Message type"
-            value={draft.type}
-            shown={TYPE_LABELS[draft.type]}
-            onPick={(next) => {
-              if (next === "message" || next === "topic") draft.changeType(next)
-            }}
-          >
-            <SelectContent>
-              <SelectItem value="message">Message</SelectItem>
-              <SelectItem value="topic">New topic</SelectItem>
-            </SelectContent>
-          </InlinePicker>
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <div
+      data-slot="empty"
+      className="grid h-full grid-rows-[1fr_auto_1fr] justify-items-center gap-3 text-balance p-6 text-center md:p-12"
+    >
+      <EmptyMedia variant="icon" className="mb-0 self-end">
+        <PenSquare />
+      </EmptyMedia>
+      <EmptyTitle className={SENTENCE_TITLE}>
+        Write to{" "}
+        <StreamTargetPicker
+          workspaceId={workspaceId}
+          value={draft.targetValue}
+          valueLabel={newScratchpadLabel}
+          onChange={onPickTarget}
+          disabled={pickDisabled}
+          includeNewOptions
+          recents={draft.recents}
+          placeholder="pick a stream"
+        />
+      </EmptyTitle>
+      <div className="flex max-w-sm flex-col items-center gap-1 self-start">
+        {newScratchpad ? (
+          <NewScratchpadLines workspaceId={workspaceId} draftId={newScratchpad.id} />
+        ) : (
+          <EmptyDescription className={SENTENCE_LINE}>
+            as{" "}
+            <InlinePicker
+              label="Message type"
+              value={draft.type}
+              shown={TYPE_LABELS[draft.type]}
+              onPick={(next) => {
+                if (next === "message" || next === "topic") draft.changeType(next)
+              }}
+            >
+              <SelectContent>
+                <SelectItem value="message">Message</SelectItem>
+                <SelectItem value="topic">New topic</SelectItem>
+              </SelectContent>
+            </InlinePicker>
+          </EmptyDescription>
+        )}
+      </div>
+    </div>
   )
 }
 
 export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
-  const draft = useNewMessageDraft(workspaceId)
-  const { targetValue, selectedStream } = draft
+  const { createScratchpad, deleteScratchpad, getScratchpad } = useDraftScratchpads(workspaceId)
+  const draft = useNewMessageDraft(workspaceId, getScratchpad)
+  const { targetValue, selectedStream, newScratchpad, targetId } = draft
   const navigate = useNavigate()
   const { inFirstColumn } = usePanel()
   const isMobile = useIsMobile()
   const { preferences } = usePreferences()
   const isOffline = useConnectionState() === "offline"
-  const { createScratchpad, deleteScratchpad } = useDraftScratchpads(workspaceId)
-  const syncEngine = useOptionalSyncEngine()
   const scheduleMessage = useScheduleMessage(workspaceId)
-  const streamId = selectedStream?.id ?? ""
-  const { sendMessage } = useStreamOrDraft(workspaceId, streamId, !!selectedStream)
-  const { planSend, dispatchCommand } = useComposerCommandSend(workspaceId, selectedStream?.id)
+  const { sendMessage } = useStreamOrDraft(workspaceId, targetId ?? "", !!targetId)
+  const { planSend, dispatchCommand } = useComposerCommandSend(workspaceId, targetId)
   const streamContext = useMentionStreamContext(workspaceId, selectedStream)
   const composer = useDraftComposer({
     workspaceId,
@@ -200,8 +241,8 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     onConfirm: () => void handleSubmit(undefined, { confirmedPrivacyWarning: true }),
   })
 
-  const sendsMessage = draft.type === "message"
-  const canPost = composer.canSend && !!selectedStream
+  const sendsMessage = draft.type === "message" || !!newScratchpad
+  const canPost = composer.canSend && !!targetId
 
   const mountedRef = useRef(false)
   const postedTopicRef = useRef(false)
@@ -227,43 +268,27 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     }
     composer.clearAttachments()
     if (readDraftTarget(workspaceId) === sentTo) clearDraftSettings(workspaceId)
-    pushTargetMru(workspaceId, sentTo)
-    landIn(sentTo)
+    if (!isDraftId(sentTo)) pushTargetMru(workspaceId, sentTo)
+    landIn(getPromotedStreamId(workspaceId, sentTo) ?? sentTo)
   }
-
-  const startScratchpad = useStableCallback(async (companionMode: CompanionMode) => {
-    setError(null)
-    composer.setIsSending(true)
-    try {
-      await composer.flushDraft()
-      const draftId = await createScratchpad(companionMode)
-      try {
-        await relocateLoadedDraft(workspaceId, NEW_MESSAGE_DRAFT_KEY, draftStreamScope(draftId))
-      } catch (err) {
-        await deleteScratchpad(draftId)
-        throw err
-      }
-      syncEngine?.kickOperationQueue()
-      clearDraftSettings(workspaceId)
-      landIn(draftId)
-    } catch (err) {
-      console.error("Failed to move the New message draft into a new scratchpad", err)
-      setError("Couldn't start the scratchpad. Please try again.")
-    } finally {
-      composer.setIsSending(false)
-    }
-  })
 
   const composerBusy = composer.isUploading || composer.isSending
 
-  const pickTarget = (value: string) => {
+  const pickTarget = useStableCallback(async (value: string) => {
+    const replaced = newScratchpad?.id
     const companionMode = newScratchpadModeOf(value)
-    if (!companionMode) draft.changeTarget(value)
-    else if (!composerBusy) void startScratchpad(companionMode)
-  }
+    setError(null)
+    try {
+      draft.changeTarget(companionMode ? await createScratchpad(companionMode) : value)
+      if (replaced) await deleteScratchpad(replaced)
+    } catch (err) {
+      console.error("Failed to switch the New message target", err)
+      setError("Couldn't change where this goes. Please try again.")
+    }
+  })
 
   const handleSubmit = useStableCallback(async (editorContent?: JSONContent, options?: ComposerSubmitOptions) => {
-    if (!selectedStream || !composer.canSend) return
+    if (!targetId || !composer.canSend) return
     clearPrivacyBlock()
 
     const pendingAttachments = composer.getPendingAttachmentsSnapshot()
@@ -316,7 +341,7 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
         ? "Command queued, but the draft could not be updated."
         : "Message sent, but the draft could not be updated."
       if (!command && !sendsMessage) postedTopicRef.current = true
-      await settleAndLand(selectedStream.id, { content: liveContent, attachmentIds }, draftStuck)
+      await settleAndLand(targetId, { content: liveContent, attachmentIds }, draftStuck)
     } finally {
       composer.setIsSending(false)
     }
@@ -370,7 +395,7 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
       } as const)
     : null
 
-  const placeholder = isOffline ? "Type a message (sent when back online)" : placeholderFor(targetValue, sendsMessage)
+  const placeholder = isOffline ? "Type a message (sent when back online)" : placeholderFor(targetId, sendsMessage)
 
   const composerProps = {
     content: composer.content,
@@ -384,8 +409,8 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     onCancelAttachmentUpload: composer.handleCancelAttachmentUpload,
     contextRefs: composer.contextRefs,
     workspaceId,
-    streamId: selectedStream?.id,
-    commandStreamId: selectedStream?.id ?? null,
+    streamId: targetId,
+    commandStreamId: targetId ?? null,
     fileInputRef: composer.fileInputRef,
     onFileSelect: composer.handleFileSelect,
     onFileUpload: composer.uploadFile,
@@ -454,7 +479,7 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
 
 const TOPIC_ENQUEUE_ERROR = "New topics can't use /enqueue."
 
-function placeholderFor(targetValue: string, sendsMessage: boolean): string {
-  if (!targetValue) return "Pick where to post, then write…"
+function placeholderFor(targetId: string | undefined, sendsMessage: boolean): string {
+  if (!targetId) return "Pick where to post, then write…"
   return sendsMessage ? "Write a message…" : "Write a post…"
 }

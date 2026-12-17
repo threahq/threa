@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationTyp
 import { toast } from "sonner"
 import { accountStorageKey } from "@/lib/account-storage"
 import { render, renderHook, screen, userEvent, waitFor, spyOnExport, act } from "@/test"
-import { draftStreamScope, ShareErrorCodes, StreamTypes } from "@threahq/types"
+import { ShareErrorCodes, StreamTypes } from "@threahq/types"
 import { ApiError } from "@/api/client"
 // eslint-disable-next-line no-restricted-imports -- the real-data-layer tests reset and read the draft tables directly
 import { db } from "@/db"
@@ -22,6 +22,7 @@ import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-stor
 import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 import * as composePaneModule from "@/components/composer/compose-pane"
+import * as draftEmptyStateModule from "@/components/timeline/draft-empty-state"
 import * as hooksModule from "@/hooks"
 import * as mentionablesModule from "@/hooks/use-mentionables"
 import * as scopeDraftPreviewModule from "@/hooks/use-scope-draft-preview"
@@ -51,6 +52,7 @@ const channel = createMockStream({
   slug: "general",
 })
 const CHANNEL_PAGE = `/w/${WS}/s/${channel.id}`
+const NEW_SCRATCHPAD_ID = "draft_new"
 
 const EditorStub = (props: MessageComposerProps) => (
   <div data-testid={props.expanded ? "expanded-editor" : "docked-editor"}>
@@ -90,6 +92,8 @@ let scheduleMutateAsync: ReturnType<typeof vi.fn>
 let planSend: ReturnType<typeof vi.fn>
 let dispatchCommand: ReturnType<typeof vi.fn>
 let createScratchpad: ReturnType<typeof vi.fn>
+let deleteScratchpad: ReturnType<typeof vi.fn>
+let answeredBy: string | undefined
 let commandStreamIds: Array<string | undefined>
 let composer: ReturnType<typeof draftComposerStub>
 let composerProps: ReturnType<typeof vi.fn>
@@ -146,8 +150,25 @@ beforeEach(() => {
   spyOnExport(hooksModule, "useDraftComposer").mockReturnValue((() => composer) as never)
   spyOnExport(hooksModule, "useComposerHeightPublish").mockReturnValue((() => () => {}) as never)
   spyOnExport(hooksModule, "useIsMobile").mockReturnValue((() => false) as never)
-  createScratchpad = vi.fn().mockResolvedValue("draft_new")
-  spyOnExport(hooksModule, "useDraftScratchpads").mockReturnValue((() => ({ createScratchpad })) as never)
+  const draftScratchpads = new Map<string, { id: string; companionMode: string }>()
+  createScratchpad = vi.fn(async (companionMode: string) => {
+    draftScratchpads.set(NEW_SCRATCHPAD_ID, { id: NEW_SCRATCHPAD_ID, companionMode })
+    return NEW_SCRATCHPAD_ID
+  })
+  deleteScratchpad = vi.fn(async (id: string) => void draftScratchpads.delete(id))
+  spyOnExport(hooksModule, "useDraftScratchpads").mockReturnValue((() => ({
+    createScratchpad,
+    deleteScratchpad,
+    getScratchpad: (id: string) => draftScratchpads.get(id),
+  })) as never)
+  answeredBy = "Ariadne"
+  spyOnExport(draftEmptyStateModule, "useDraftAgentSentence").mockReturnValue((() => ({ answeredBy })) as never)
+  spyOnExport(draftEmptyStateModule, "DraftAgentInlinePicker").mockReturnValue((() => (
+    <span data-testid="agent-picker">{answeredBy}</span>
+  )) as never)
+  spyOnExport(draftEmptyStateModule, "DraftAgentTuning").mockReturnValue((() => (
+    <span data-testid="agent-tuning" />
+  )) as never)
   sendMessage = vi.fn().mockResolvedValue({})
   spyOnExport(hooksModule, "useStreamOrDraft").mockReturnValue((() => ({ sendMessage })) as never)
   vi.spyOn(mentionablesModule, "useMentionStreamContext").mockReturnValue(undefined as never)
@@ -456,43 +477,70 @@ describe("NewMessageComposer — real data layer", () => {
     await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
     expect(lastComposerProps().stashedDrafts!.drafts).toEqual([])
   })
+})
+
+describe("NewMessageComposer — new scratchpad target", () => {
+  async function pickDestination(option: string) {
+    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
+    await userEvent.click(await screen.findByText(option))
+  }
 
   it.each([
-    { option: "New scratchpad", companionMode: "on" },
-    { option: "New quick note", companionMode: "off" },
-  ])("turns into a $option draft page carrying the typed text", async (c) => {
-    const typed = await upsertLoadedDraft(WS, NEW_MESSAGE_DRAFT_KEY, { contentJson: BODY, attachments: [] })
-    await seedDraftCacheFromIdb(WS)
+    { option: "New scratchpad", companionMode: "on", shown: "a new scratchpad" },
+    { option: "New quick note", companionMode: "off", shown: "a new quick note" },
+  ])("stays on the page as $shown, with the agent lines in place of the type", async (c) => {
+    answeredBy = c.companionMode === "on" ? "Ariadne" : undefined
+    writeDraftTarget(WS, channel.id)
     writeDraftType(WS, "message")
     renderPage()
-    await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
-    await userEvent.click(await screen.findByText(c.option))
+    await pickDestination(c.option)
 
-    await expectLandedIn(`/w/${WS}/s/draft_new`)
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(c.shown))
+    expectStillOnPage()
     expect(createScratchpad).toHaveBeenCalledWith(c.companionMode)
     expect({
-      scope: (await db.drafts.get(typed.id))?.scope,
-      loaded: (await db.composerLoaded.get([WS, draftStreamScope("draft_new")]))?.draftId,
-      leftBehind: await db.composerLoaded.get([WS, NEW_MESSAGE_DRAFT_KEY]),
-    }).toEqual({ scope: draftStreamScope("draft_new"), loaded: typed.id, leftBehind: undefined })
-    expect(sendMessage).not.toHaveBeenCalled()
-    expect(readDraftType(WS)).toBe("topic")
-    expect(localStorage.getItem(accountStorageKey(`board:new-post:type:${WS}`)!)).toBeNull()
+      type: screen.queryByRole("combobox", { name: "Message type" }),
+      agent: screen.queryByTestId("agent-picker")?.textContent,
+      tuning: !!screen.queryByTestId("agent-tuning"),
+      sent: sendMessage.mock.calls.length,
+      canSend: !(screen.getByTestId("stub-send") as HTMLButtonElement).disabled,
+    }).toEqual({
+      type: null,
+      agent: c.companionMode === "on" ? "Ariadne" : undefined,
+      tuning: c.companionMode === "on",
+      sent: 0,
+      canSend: true,
+    })
   })
 
-  it("carries text still waiting on the draft save into the new scratchpad", async () => {
-    await seedDraftCacheFromIdb(WS)
+  it("goes back to a stream when another destination is picked, dropping the unused scratchpad and keeping the type", async () => {
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "message")
     renderPage()
-    act(() => lastComposerProps().onContentChange!(BODY))
+    await pickDestination("New scratchpad")
+    await waitFor(() => expect(readDraftTarget(WS)).toBe(NEW_SCRATCHPAD_ID))
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
-    await userEvent.click(await screen.findByText("New scratchpad"))
+    await pickDestination("#general")
 
-    await expectLandedIn(`/w/${WS}/s/draft_new`)
-    const loaded = await db.composerLoaded.get([WS, draftStreamScope("draft_new")])
-    expect((await db.drafts.get(loaded!.draftId!))?.contentJson).toEqual(BODY)
+    await waitFor(() => expect(deleteScratchpad).toHaveBeenCalledWith(NEW_SCRATCHPAD_ID))
+    expect(readDraftTarget(WS)).toBe(channel.id)
+    expect(screen.getByRole("combobox", { name: "Message type" })).toHaveTextContent("a message")
+    expect(screen.queryByTestId("agent-picker")).toBeNull()
+  })
+
+  it("sends the first message into the new scratchpad as a plain message and lands in it", async () => {
+    writeDraftType(WS, "topic")
+    renderPage()
+    await pickDestination("New scratchpad")
+    await waitFor(() => expect(readDraftTarget(WS)).toBe(NEW_SCRATCHPAD_ID))
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await expectLandedIn(`/w/${WS}/s/${NEW_SCRATCHPAD_ID}`)
+    expect(sendMessage.mock.calls[0][0]).not.toHaveProperty("conversation")
+    expect(deleteScratchpad).not.toHaveBeenCalled()
+    expect({ target: readDraftTarget(WS), recents: readTargetMru(WS) }).toEqual({ target: "", recents: [] })
   })
 })
 
