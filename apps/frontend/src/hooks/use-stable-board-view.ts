@@ -195,6 +195,7 @@ export interface StableBoardView {
   posts: CachedBoardPost[]
   activityById: Map<string, number>
   newCount: number
+  newIds: readonly string[]
   commit: () => void
   isLoading: boolean
   hasRawPosts: boolean
@@ -385,6 +386,7 @@ export function useStableBoardView(
     posts,
     activityById: committed.activityById,
     newCount: buffered.length,
+    newIds: buffered,
     commit,
     isLoading: live === undefined || holdingForSeed,
     hasRawPosts: (rawLive?.length ?? 0) > 0,

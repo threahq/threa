@@ -1,28 +1,73 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useParams, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
-import type { ConversationWithStaleness } from "@threahq/types"
+import { usePanel } from "@/contexts"
+import { primaryPanelOf } from "@/lib/panel-tabs"
+import { formatISODate } from "@/lib/dates"
+import { EVENT_PAGE_SIZE } from "@/lib/constants"
 import {
   useConversations,
+  useConversationsById,
   useReassignConversationMessage,
   useReassignMessagesToConversation,
 } from "@/hooks/use-conversations"
-import { buildConversationOverlayModel, type ConversationOverlayContext } from "./model"
+import { useConversationMap } from "@/hooks/use-conversation-map"
+import {
+  buildConversationOverlayModel,
+  conversationsActiveOn,
+  streamDays,
+  type ConversationOverlayContext,
+  type OverlayConversation,
+} from "./model"
+
+export interface LoadedTimelineMessage {
+  messageId: string
+  createdAt: string
+}
+
+export type ConversationListStatus = "pending" | "error" | "ready"
+
+export interface ConversationOverlayList {
+  status: ConversationListStatus
+  retry: () => void
+  inViewIds: ReadonlySet<string>
+  loadedConversationIds: ReadonlySet<string>
+}
 
 export interface ConversationOverlayState {
   context: ConversationOverlayContext | undefined
-  inViewConversations: ConversationWithStaleness[]
+  inViewConversations: OverlayConversation[]
+  list: ConversationOverlayList
+}
+
+const NO_LOADED_MESSAGES: readonly LoadedTimelineMessage[] = []
+
+export function useConversationOverlayRequested(streamId: string): boolean {
+  const [searchParams] = useSearchParams()
+  const { streamId: routeStreamId } = useParams<{ streamId: string }>()
+  const { layout: panelLayout } = usePanel()
+  const owns = routeStreamId === undefined || primaryPanelOf(panelLayout) === streamId
+  return owns && searchParams.get("convOverlay") === "on"
 }
 
 export function useConversationOverlay({
   workspaceId,
   streamId,
   enabled,
+  loadedMessages = NO_LOADED_MESSAGES,
 }: {
   workspaceId: string
   streamId: string
   enabled: boolean
+  loadedMessages?: readonly LoadedTimelineMessage[]
 }): ConversationOverlayState {
-  const { conversations } = useConversations(workspaceId, streamId, { enabled })
+  const { conversations: listed } = useConversations(workspaceId, streamId, { enabled })
+  const {
+    map,
+    mapPending,
+    error: mapError,
+    refetch: refetchMap,
+  } = useConversationMap(workspaceId, streamId, { enabled })
   const [focusedConversationId, setFocusedConversationId] = useState<string | null>(null)
   const reassign = useReassignConversationMessage(workspaceId, streamId)
   const reassignToNew = useReassignMessagesToConversation(workspaceId, streamId)
@@ -31,7 +76,37 @@ export function useConversationOverlay({
     setFocusedConversationId(null)
   }, [enabled, streamId])
 
-  const model = useMemo(() => buildConversationOverlayModel(conversations, streamId), [conversations, streamId])
+  const loadedDays = useMemo(
+    () => new Set(loadedMessages.map((message) => formatISODate(new Date(message.createdAt)))),
+    [loadedMessages]
+  )
+  const unresolvedIds = useMemo(
+    () => conversationsActiveOn(streamDays(map, streamId), loadedDays, new Set(listed.map((c) => c.id))),
+    [map, streamId, loadedDays, listed]
+  )
+  const resolved = useConversationsById(workspaceId, unresolvedIds, { enabled })
+
+  const model = useMemo(
+    () =>
+      buildConversationOverlayModel({
+        streamId,
+        map,
+        listed,
+        resolved,
+        mapPending,
+        recentMessageBudget: EVENT_PAGE_SIZE,
+      }),
+    [streamId, map, listed, resolved, mapPending]
+  )
+
+  const loadedConversationIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const message of loadedMessages) {
+      const conversationId = model.conversationIdByMessageId.get(message.messageId)
+      if (conversationId) ids.add(conversationId)
+    }
+    return ids
+  }, [loadedMessages, model])
 
   const observerRef = useRef<IntersectionObserver | null>(null)
   const conversationByElement = useRef(new Map<Element, string>())
@@ -136,5 +211,13 @@ export function useConversationOverlay({
     [enabled, model, inViewIds, focusedConversationId]
   )
 
-  return { context, inViewConversations }
+  let status: ConversationListStatus = "ready"
+  if (map === undefined) status = mapPending || !mapError ? "pending" : "error"
+  const retry = useCallback(() => void refetchMap(), [refetchMap])
+  const list = useMemo(
+    () => ({ status, retry, inViewIds, loadedConversationIds }),
+    [status, retry, inViewIds, loadedConversationIds]
+  )
+
+  return { context, inViewConversations, list }
 }

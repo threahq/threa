@@ -21,6 +21,7 @@ import {
 import { db } from "@/db"
 import { planBoardReply } from "@/lib/board/reply-plan"
 import { ApiError } from "@/api/client"
+import { buildConversationOverlayModel } from "@/components/timeline/conversation-overlay/model"
 
 const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_1"
@@ -523,14 +524,90 @@ describe("useUpdateConversation", () => {
     await db.conversations.clear()
   })
 
+  function renameInPanel(updateConversation: ReturnType<typeof vi.fn>) {
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      updateConversation,
+    } as unknown as contextsModule.ConversationService)
+    vi.spyOn(boardStoreModule, "mergeBoardConversation").mockResolvedValue(true)
+    const { queryClient, wrapper } = createWrapper()
+    const saved = {
+      id: "conv_1",
+      streamId: STREAM_ID,
+      topicSummary: "Old title",
+      topicSummaryRevision: 2,
+      status: "active",
+      createdAt: "2026-12-01T10:00:00.000Z",
+      lastActivityAt: "2026-12-01T10:00:00.000Z",
+      messageIds: ["m_1"],
+      settlingMessageIds: [],
+    } as unknown as StreamConversation
+    queryClient.setQueryData(listKey(), [saved])
+    queryClient.setQueryData(conversationKeys.byId(WORKSPACE_ID, "conv_1"), saved)
+    const { topicSummary, topicSummaryRevision, ...mapped } = saved
+    const map = {
+      conversations: [{ ...mapped, topicSummary, topicSummaryRevision, messageCount: 1 }],
+      days: [],
+    } as never
+    const panelTitle = () =>
+      buildConversationOverlayModel({
+        streamId: STREAM_ID,
+        map,
+        listed: queryClient.getQueryData<StreamConversation[]>(listKey()) ?? [],
+        resolved: [],
+        mapPending: false,
+        recentMessageBudget: 50,
+      }).conversationsById.get("conv_1")?.topicSummary
+    const byIdTitle = () =>
+      queryClient.getQueryData<ConversationWithStaleness>(conversationKeys.byId(WORKSPACE_ID, "conv_1"))?.topicSummary
+    const { result } = renderHook(() => useUpdateConversation(WORKSPACE_ID), { wrapper })
+    return { result, panelTitle, byIdTitle }
+  }
+
+  it("should show a person's own rename in the stream's conversations panel while it saves", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const updateConversation = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const { result, panelTitle, byIdTitle } = renameInPanel(updateConversation)
+
+    act(() => result.current.mutate({ conversationId: "conv_1", topicSummary: "New title" }))
+    await waitFor(() => expect(panelTitle()).toBe("New title"))
+    const saving = { panel: panelTitle(), byId: byIdTitle() }
+    await act(async () =>
+      answer({ conversation: { id: "conv_1", topicSummary: "New title", topicSummaryRevision: 3 } })
+    )
+
+    expect({ saving, saved: { panel: panelTitle(), byId: byIdTitle() } }).toEqual({
+      saving: { panel: "New title", byId: "New title" },
+      saved: { panel: "New title", byId: "New title" },
+    })
+  })
+
+  it("should put the old title and revision back in the panel when the rename fails", async () => {
+    let fail: (error: unknown) => void = () => {}
+    const updateConversation = vi.fn(() => new Promise((_resolve, reject) => (fail = reject)))
+    const { result, panelTitle, byIdTitle } = renameInPanel(updateConversation)
+
+    act(() => result.current.mutate({ conversationId: "conv_1", topicSummary: "New title" }))
+    await waitFor(() => expect(panelTitle()).toBe("New title"))
+    await act(async () => fail(new ApiError(500, "ERR", "failed")))
+
+    await waitFor(() =>
+      expect({ panel: panelTitle(), byId: byIdTitle() }).toEqual({ panel: "Old title", byId: "Old title" })
+    )
+  })
+
   it("should show a renamed topic on the by-id boardPost cache from the response when no conversation:updated arrives", async () => {
     vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
-      updateConversation: vi.fn().mockResolvedValue({ conversation: { id: "conv_1", topicSummary: "renamed" } }),
+      updateConversation: vi
+        .fn()
+        .mockResolvedValue({ conversation: { id: "conv_1", topicSummary: "renamed", topicSummaryRevision: 2 } }),
     } as unknown as contextsModule.ConversationService)
     vi.spyOn(boardStoreModule, "mergeBoardConversation").mockResolvedValue(true)
     const { queryClient, wrapper } = createWrapper()
     const boardPostKey = conversationKeys.boardPost(WORKSPACE_ID, "conv_1")
-    queryClient.setQueryData(boardPostKey, { conversation: { id: "conv_1", topicSummary: "old" }, recentMessages: [] })
+    queryClient.setQueryData(boardPostKey, {
+      conversation: { id: "conv_1", topicSummary: "old", topicSummaryRevision: 1 },
+      recentMessages: [],
+    })
 
     const { result } = renderHook(() => useUpdateConversation(WORKSPACE_ID), { wrapper })
     await act(async () => {
@@ -538,7 +615,7 @@ describe("useUpdateConversation", () => {
     })
 
     expect(queryClient.getQueryData(boardPostKey)).toEqual({
-      conversation: { id: "conv_1", topicSummary: "renamed" },
+      conversation: { id: "conv_1", topicSummary: "renamed", topicSummaryRevision: 2 },
       recentMessages: [],
     })
   })

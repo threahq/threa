@@ -127,8 +127,20 @@ function useCanonicalIds<T extends string>(ids: readonly T[]): { key: string; id
   return { key, ids: stable }
 }
 
+export type CardRevealResult = "shown" | "unreachable" | "superseded"
+
 export interface BoardFeedHandle {
   scrollToTop: () => void
+  revealCard: (conversationId: string) => Promise<CardRevealResult>
+}
+
+const REVEAL_MAX_PAGES = 20
+const REVEAL_SETTLE_MS = 10_000
+
+interface CardReveal {
+  conversationId: string
+  pagesRequested: number
+  resolve: (result: CardRevealResult) => void
 }
 
 interface BoardFeedProps {
@@ -137,10 +149,19 @@ interface BoardFeedProps {
   clearFiltersTo?: To
   surface?: BoardFeedSurface
   ref?: Ref<BoardFeedHandle>
+  observeCard?: (element: HTMLElement, conversationId: string) => () => void
   children?: ReactNode
 }
 
-export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "page", ref, children }: BoardFeedProps) {
+export function BoardFeed({
+  workspaceId,
+  selection,
+  clearFiltersTo,
+  surface = "page",
+  ref,
+  observeCard,
+  children,
+}: BoardFeedProps) {
   const { lens, showArchived, unreadOnly, draftsOnly } = selection
   const { key: scopeKey, ids: scopeStreamIds } = useCanonicalIds(selection.scopeStreamIds)
   const { key: excludeScopeKey, ids: excludeStreamIds } = useCanonicalIds(selection.excludeStreamIds)
@@ -332,6 +353,7 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "p
     posts,
     activityById,
     newCount,
+    newIds,
     commit,
     isLoading: viewLoading,
     hasRawPosts,
@@ -402,7 +424,19 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "p
     closeRevealWindows(scrollerRef)
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0
   }, [])
-  useImperativeHandle(ref, () => ({ scrollToTop }), [scrollToTop])
+  const cardRevealRef = useRef<CardReveal | null>(null)
+  const [cardRevealVersion, setCardRevealVersion] = useState(0)
+  const revealCard = useCallback(
+    (conversationId: string) =>
+      new Promise<CardRevealResult>((resolve) => {
+        cardRevealRef.current?.resolve("superseded")
+        cardRevealRef.current = { conversationId, pagesRequested: 0, resolve }
+        setCardRevealVersion((version) => version + 1)
+      }),
+    []
+  )
+  useEffect(() => () => cardRevealRef.current?.resolve("superseded"), [])
+  useImperativeHandle(ref, () => ({ scrollToTop, revealCard }), [scrollToTop, revealCard])
 
   const resetKey = `${lens}|${scopeKey}|${typeKey}|${excludeScopeKey}|${excludeTypeKey}|${labelKey}|${excludeLabelKey}|${showArchived ? "arch" : ""}|${unreadOnly ? "unread" : ""}|${draftsOnly ? "drafts" : ""}`
   useLayoutEffect(() => {
@@ -445,6 +479,57 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "p
     if (hasNextPage) rows.push({ kind: "load-more", key: "load-more" })
     return rows
   }, [showFeed, sections, hasNextPage])
+
+  useEffect(() => {
+    const pending = cardRevealRef.current
+    if (!pending) return
+    const finish = (result: CardRevealResult) => {
+      cardRevealRef.current = null
+      pending.resolve(result)
+    }
+    const index = feedRows.findIndex((row) => row.kind === "card" && row.key === pending.conversationId)
+    if (index >= 0) {
+      listRef.current?.scrollToIndex(index, { align: "start" })
+      finish("shown")
+      return
+    }
+    if (hidden.has(pending.conversationId)) {
+      finish("unreachable")
+      return
+    }
+    if (newIds.includes(pending.conversationId)) {
+      commit()
+      return
+    }
+    if (loading || isFetchingNextPage) return
+    const fetched = data?.pages.some((page) =>
+      page.posts.some((post) => post.conversation.id === pending.conversationId)
+    )
+    if (!fetched) {
+      if (!hasNextPage || isFetchNextPageError || pending.pagesRequested >= REVEAL_MAX_PAGES) {
+        finish("unreachable")
+        return
+      }
+      pending.pagesRequested += 1
+      void fetchNextPage()
+    }
+    const settle = setTimeout(() => {
+      if (cardRevealRef.current === pending) finish("unreachable")
+    }, REVEAL_SETTLE_MS)
+    return () => clearTimeout(settle)
+  }, [
+    cardRevealVersion,
+    feedRows,
+    hidden,
+    newIds,
+    commit,
+    loading,
+    isFetchingNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    data,
+    fetchNextPage,
+  ])
 
   const renderedRows = useMemo<ReactNode[]>(
     () =>
@@ -494,9 +579,13 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "p
             </div>
           )
         }
+        const conversationId = row.post.conversation.id
         return (
           <FeedRowKeyContext.Provider key={row.key} value={row.key}>
-            <div className="pb-3">
+            <div
+              className="pb-3"
+              ref={observeCard ? (element: HTMLDivElement) => observeCard(element, conversationId) : undefined}
+            >
               <BoardCard
                 workspaceId={workspaceId}
                 post={row.post}
@@ -524,6 +613,7 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "p
       workspaceId,
       unreadOnly,
       clearUnreadCard,
+      observeCard,
     ]
   )
 

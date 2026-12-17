@@ -91,8 +91,11 @@ describe("useConversationMap", () => {
     await waitFor(() => expect(getStreamMap).toHaveBeenCalledWith(WORKSPACE_ID, STREAM_ID, deviceTimezone()))
   })
 
-  it("shows a retitle from conversation:updated in place", async () => {
-    const getStreamMap = vi.fn().mockResolvedValue(streamMap([mapRow("conv_1")]))
+  it("should reload the map for a retitle and show the title the map serves, never the event's", async () => {
+    const getStreamMap = vi
+      .fn()
+      .mockResolvedValueOnce(streamMap([mapRow("conv_1", { topicSummary: "Scratchpad name" })]))
+      .mockResolvedValue(streamMap([mapRow("conv_1", { topicSummary: "Scratchpad name", topicSummaryRevision: 2 })]))
     const { result } = renderMap(getStreamMap)
     await waitFor(() => expect(result.current.map?.conversations).toHaveLength(1))
 
@@ -102,18 +105,50 @@ describe("useConversationMap", () => {
         streamId: STREAM_ID,
         conversationId: "conv_1",
         conversation: {
-          ...mapRow("conv_1", { topicSummary: "Renamed", topicSummaryRevision: 2, status: "resolved" }),
+          ...mapRow("conv_1", { topicSummary: "Stored summary", topicSummaryRevision: 2, status: "resolved" }),
           messageIds: ["msg_conv_1"],
         } as unknown as ConversationWithStaleness,
       })
     })
+    await waitFor(() => expect(result.current.map?.conversations[0]?.status).toBe("resolved"))
+    const beforeReload = result.current.map?.conversations[0]
 
+    await waitFor(() => expect(getStreamMap).toHaveBeenCalledTimes(2), { timeout: 3000 })
     await waitFor(() =>
-      expect(result.current.map?.conversations).toEqual([
-        mapRow("conv_1", { topicSummary: "Renamed", topicSummaryRevision: 2, status: "resolved" }),
-      ])
+      expect({ beforeReload, after: result.current.map?.conversations }).toEqual({
+        beforeReload: mapRow("conv_1", { topicSummary: "Scratchpad name", status: "resolved" }),
+        after: [mapRow("conv_1", { topicSummary: "Scratchpad name", topicSummaryRevision: 2 })],
+      })
     )
-    expect(getStreamMap).toHaveBeenCalledTimes(1)
+  })
+
+  it("should not reload the map for updates that leave a conversation's members alone", async () => {
+    const getStreamMap = vi.fn().mockResolvedValue(streamMap([mapRow("conv_1", { messageCount: 1 })]))
+    const { result } = renderMap(getStreamMap)
+    await waitFor(() => expect(result.current.map?.conversations).toHaveLength(1))
+    const update = (status: string) =>
+      act(() => {
+        emit("conversation:updated", {
+          workspaceId: WORKSPACE_ID,
+          streamId: STREAM_ID,
+          conversationId: "conv_1",
+          conversation: {
+            ...mapRow("conv_1", { status: status as ConversationMapConversation["status"] }),
+            messageIds: ["msg_conv_1", "msg_moved_to_thread"],
+          } as unknown as ConversationWithStaleness,
+        })
+      })
+
+    update("resolved")
+    await waitFor(() => expect(getStreamMap).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    update("active")
+    update("resolved")
+    await new Promise((resolve) => setTimeout(resolve, 1_200))
+
+    expect({ loads: getStreamMap.mock.calls.length, status: result.current.map?.conversations[0]?.status }).toEqual({
+      loads: 2,
+      status: "resolved",
+    })
   })
 
   it("keeps the served title when an update carries no newer title", async () => {
@@ -136,45 +171,6 @@ describe("useConversationMap", () => {
     await waitFor(() =>
       expect(result.current.map?.conversations).toEqual([
         mapRow("conv_1", { topicSummary: "Scratchpad name", status: "resolved" }),
-      ])
-    )
-  })
-
-  it("keeps a retitle that arrives while an older reload is still out", async () => {
-    let answerReload: (map: StreamConversationMap) => void = () => {}
-    const getStreamMap = vi
-      .fn()
-      .mockResolvedValueOnce(streamMap([mapRow("conv_1")]))
-      .mockReturnValueOnce(new Promise<StreamConversationMap>((resolve) => (answerReload = resolve)))
-    const { result } = renderMap(getStreamMap)
-    await waitFor(() => expect(result.current.map?.conversations).toHaveLength(1))
-
-    act(() => {
-      emit("conversation:created", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        conversation: { id: "conv_2" } as ConversationWithStaleness,
-      })
-    })
-    await waitFor(() => expect(getStreamMap).toHaveBeenCalledTimes(2), { timeout: 3000 })
-
-    act(() => {
-      emit("conversation:updated", {
-        workspaceId: WORKSPACE_ID,
-        streamId: STREAM_ID,
-        conversationId: "conv_1",
-        conversation: {
-          ...mapRow("conv_1", { topicSummary: "Renamed", topicSummaryRevision: 2 }),
-          messageIds: ["msg_conv_1"],
-        } as unknown as ConversationWithStaleness,
-      })
-    })
-    await act(async () => answerReload(streamMap([mapRow("conv_1"), mapRow("conv_2")])))
-
-    await waitFor(() =>
-      expect(result.current.map?.conversations).toEqual([
-        mapRow("conv_1", { topicSummary: "Renamed", topicSummaryRevision: 2 }),
-        mapRow("conv_2"),
       ])
     )
   })

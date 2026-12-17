@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { BoardFeed } from "./board-feed"
+import { BoardFeed, type BoardFeedHandle } from "./board-feed"
+import { ConversationOverlayPanel } from "@/components/timeline/conversation-overlay/conversation-overlay"
+import {
+  useConversationOverlay,
+  useConversationOverlayRequested,
+} from "@/components/timeline/conversation-overlay/use-conversation-overlay"
+import { useCoverClose } from "@/hooks/use-cover-close"
+import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
 import { useFloatingComposerAnchor } from "@/components/composer"
 import { StreamComposer, type StreamComposerStream } from "@/components/timeline/stream-composer"
 import { useEffectiveArchived, useLandJoinedMembership, useWorkspaceUserId } from "@/hooks"
@@ -33,11 +40,48 @@ interface StreamBoardViewProps {
 
 export function StreamBoardView({ workspaceId, streamId, autoFocus }: StreamBoardViewProps) {
   const selection = useMemo(() => streamBoardSelection(streamId), [streamId])
+  const feedRef = useRef<BoardFeedHandle | null>(null)
+  const overlayRequested = useConversationOverlayRequested(streamId)
+  const {
+    context: overlay,
+    inViewConversations,
+    list,
+  } = useConversationOverlay({
+    workspaceId,
+    streamId,
+    enabled: overlayRequested,
+  })
+  const closeOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
+  const reveal = useMemo(
+    () => ({
+      kind: "board" as const,
+      revealCard: (conversationId: string) =>
+        feedRef.current?.revealCard(conversationId) ?? Promise.resolve("unreachable" as const),
+    }),
+    []
+  )
   return (
-    <div className="flex h-full flex-col">
-      <BoardFeed workspaceId={workspaceId} selection={selection} surface="stream">
+    <div className="relative flex h-full flex-col">
+      <BoardFeed
+        ref={feedRef}
+        workspaceId={workspaceId}
+        selection={selection}
+        surface="stream"
+        observeCard={overlay?.observeRow}
+      >
         <BoardStreamComposer workspaceId={workspaceId} streamId={streamId} autoFocus={autoFocus} />
       </BoardFeed>
+      {overlay && (
+        <ConversationOverlayPanel
+          overlay={overlay}
+          list={list}
+          reveal={reveal}
+          workspaceId={workspaceId}
+          streamId={streamId}
+          inViewConversations={inViewConversations}
+          onClose={closeOverlay}
+        />
+      )}
     </div>
   )
 }

@@ -35,7 +35,7 @@ import {
 } from "@/hooks"
 import { useSubagentRun } from "@/hooks/use-subagent-run"
 import { useStableCallback } from "@/hooks/use-stable-callback"
-import { panelIdsOf, primaryPanelOf } from "@/lib/panel-tabs"
+import { panelIdsOf } from "@/lib/panel-tabs"
 import {
   useSocket,
   useCoordinatedLoading,
@@ -125,7 +125,11 @@ import {
   type BatchTimelineState,
 } from "./event-list"
 import { ConversationOverlayPanel } from "./conversation-overlay/conversation-overlay"
-import { useConversationOverlay } from "./conversation-overlay/use-conversation-overlay"
+import {
+  useConversationOverlay,
+  useConversationOverlayRequested,
+  type LoadedTimelineMessage,
+} from "./conversation-overlay/use-conversation-overlay"
 import { useOlderSkeletons } from "./use-older-skeletons"
 import { TimelineSkeleton } from "./timeline-skeleton"
 import { buildMessageConversationMap } from "./conversation-overlay/model"
@@ -450,11 +454,10 @@ export function StreamContent({
   autoFocus,
   emptyState,
 }: StreamContentProps) {
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [, setSearchParams] = useSearchParams()
   const { streamId: routeStreamId } = useParams<{ streamId: string }>()
   const isPageStream = routeStreamId === undefined || routeStreamId === streamId
   const { layout: panelLayout } = usePanel()
-  const ownsConversationOverlay = routeStreamId === undefined || primaryPanelOf(panelLayout) === streamId
   const currentPane = useCurrentPane()
   const isCurrentPane =
     currentPane === null || currentPane === streamId || (isPageStream && !isServerStreamId(currentPane))
@@ -544,13 +547,9 @@ export function StreamContent({
 
   const supportsConversationOverlay =
     !isDraft && (stream?.type === StreamTypes.CHANNEL || stream?.type === StreamTypes.DM)
-  const conversationOverlayActive =
-    supportsConversationOverlay && ownsConversationOverlay && searchParams.get("convOverlay") === "on"
-  const { context: conversationOverlay, inViewConversations } = useConversationOverlay({
-    workspaceId,
-    streamId,
-    enabled: conversationOverlayActive,
-  })
+  const conversationOverlayRequested = useConversationOverlayRequested(streamId)
+  const conversationOverlayActive = supportsConversationOverlay && conversationOverlayRequested
+
   const membershipStreamId = isDraft ? null : conversationMembershipStreamId(stream)
   const conversationMembershipEnabled = membershipStreamId !== null
   const {
@@ -567,7 +566,6 @@ export function StreamContent({
     [streamConversations]
   )
   const closeConversationOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
-  const activeConversationOverlay = batchMode && batchIntent === "moveToThread" ? undefined : conversationOverlay
   const parentStreamId = stream?.parentStreamId
   const threadAnchorId = stream ? (stream.parentAnchorId ?? idbStream?.parentMessageId ?? null) : null
   const { blockId: blockAnchorId, eventAnchorId: anchorId } = splitThreadAnchor(threadAnchorId)
@@ -664,6 +662,27 @@ export function StreamContent({
     currentJumpGeneration,
     isJumpMode,
   } = useEvents(workspaceId, streamId, { enabled: !isDraft, loadAll: isThread })
+
+  const loadedTimelineMessages = useMemo(() => {
+    const loaded: LoadedTimelineMessage[] = []
+    for (const event of events) {
+      if (event.eventType !== "message_created") continue
+      const messageId = (event.payload as { messageId?: string })?.messageId
+      if (messageId) loaded.push({ messageId, createdAt: event.createdAt })
+    }
+    return loaded
+  }, [events])
+  const {
+    context: conversationOverlay,
+    inViewConversations,
+    list: conversationOverlayList,
+  } = useConversationOverlay({
+    workspaceId,
+    streamId,
+    enabled: conversationOverlayActive,
+    loadedMessages: loadedTimelineMessages,
+  })
+  const activeConversationOverlay = batchMode && batchIntent === "moveToThread" ? undefined : conversationOverlay
 
   const holdForConversationList = useConversationListHold({
     streamId,
@@ -1384,8 +1403,8 @@ export function StreamContent({
   const pendingScrollRafRef = useRef(0)
   const [pendingScrollRequestVersion, setPendingScrollRequestVersion] = useState(0)
 
-  const handleSearchNavigate = useCallback(
-    (messageId: string) => {
+  const navigateToMessage = useCallback(
+    (messageId: string, failureMessage: string) => {
       userInteractedAtRef.current = 0
       const isInCurrentEvents = events.some((e) => matchesDeepLinkTarget(e, messageId))
 
@@ -1421,7 +1440,7 @@ export function StreamContent({
             searchNavPhaseRef.current = "idle"
             setIsSearchNavigating(false)
             if (pendingScrollTarget.current === messageId) pendingScrollTarget.current = null
-            toast.error("Couldn't load that search result")
+            toast.error(failureMessage)
             return
           }
           searchNavPhaseRef.current = "swapped"
@@ -1431,10 +1450,21 @@ export function StreamContent({
           searchNavPhaseRef.current = "idle"
           setIsSearchNavigating(false)
           if (pendingScrollTarget.current === messageId) pendingScrollTarget.current = null
-          toast.error("Couldn't load that search result")
+          toast.error(failureMessage)
         })
     },
     [events, jumpToEvent, cancelPendingJump, currentJumpGeneration, disableAutoScroll, scrollToMessage]
+  )
+  const handleSearchNavigate = useCallback(
+    (messageId: string) => navigateToMessage(messageId, "Couldn't load that search result"),
+    [navigateToMessage]
+  )
+  const conversationOverlayReveal = useMemo(
+    () => ({
+      kind: "timeline" as const,
+      jumpToMessage: (messageId: string) => navigateToMessage(messageId, "Couldn't load that conversation"),
+    }),
+    [navigateToMessage]
   )
 
   const handleJumpToDate = useCallback(
@@ -2075,7 +2105,7 @@ export function StreamContent({
                         <SplitSelectionBar
                           count={selectedMessageIds.size}
                           workspaceId={workspaceId}
-                          conversations={conversationOverlay?.model.conversations ?? streamConversations}
+                          conversations={conversationOverlay?.model.memberConversations ?? streamConversations}
                           colorIndexById={conversationOverlay?.model.colorIndexById}
                           busy={isSplitting}
                           onMoveToExisting={runSplit}
@@ -2088,6 +2118,8 @@ export function StreamContent({
                     {activeConversationOverlay && (
                       <ConversationOverlayPanel
                         overlay={activeConversationOverlay}
+                        list={conversationOverlayList}
+                        reveal={conversationOverlayReveal}
                         workspaceId={workspaceId}
                         streamId={streamId}
                         inViewConversations={inViewConversations}

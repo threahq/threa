@@ -52,15 +52,13 @@ export async function persistStreamByRevision(incoming: Stream): Promise<CachedS
   })
 }
 
+export function isOlderTitleRevision(incoming: number | undefined, known: number | undefined): boolean {
+  const knownRevision = known ?? 0
+  return incoming === undefined ? knownRevision > 0 : incoming < knownRevision
+}
+
 export function mergeConversationByTitleRevision<T extends ConversationWithStaleness>(cached: T, incoming: T): T {
-  const cachedRevision = cached.topicSummaryRevision ?? 0
-  const incomingRevision = incoming.topicSummaryRevision
-  if (
-    !(
-      (incomingRevision === undefined && cachedRevision > 0) ||
-      (incomingRevision !== undefined && incomingRevision < cachedRevision)
-    )
-  ) {
+  if (!isOlderTitleRevision(incoming.topicSummaryRevision, cached.topicSummaryRevision)) {
     return { ...cached, ...incoming }
   }
   return {

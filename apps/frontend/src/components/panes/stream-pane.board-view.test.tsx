@@ -1,9 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { StreamTypes, type StreamType } from "@threahq/types"
+import {
+  StreamTypes,
+  type BoardPost,
+  type ConversationWithStaleness,
+  type StreamConversationMap,
+  type StreamType,
+} from "@threahq/types"
+// eslint-disable-next-line no-restricted-imports -- each test starts from an empty board store, as board.test does
+import { db } from "@/db"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   SidebarProvider,
@@ -22,6 +30,7 @@ import { ReadCommitQueue, ReadCommitQueueContext } from "@/sync/read-commit-queu
 import { UserProfileProvider } from "@/components/user-profile"
 import { StreamPanel } from "@/components/thread/stream-panel"
 import { ComposeSlotsProvider } from "@/components/panes"
+import { PaneNavigation } from "@/components/panes/pane-navigation"
 import { clearStreams, seedStream } from "@/test/workspace-rows"
 import * as pointerModule from "@/hooks/use-pointer"
 import * as elementWidthModule from "@/hooks/use-element-width"
@@ -61,8 +70,22 @@ const callManager = {
   setCallTitle: vi.fn(),
 } satisfies CallController
 
-function renderPane(streamId: string, search = "") {
-  const listByWorkspace = vi.fn(async () => ({ posts: [], nextCursor: null }))
+function renderPane(
+  streamId: string,
+  search = "",
+  {
+    listByWorkspace = vi.fn(
+      async (): Promise<{ posts: BoardPost[]; nextCursor: string | null }> => ({
+        posts: [],
+        nextCursor: null,
+      })
+    ),
+    conversations = {},
+  }: {
+    listByWorkspace?: ReturnType<typeof vi.fn>
+    conversations?: Record<string, unknown>
+  } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <AuthContext.Provider
@@ -84,7 +107,9 @@ function renderPane(streamId: string, search = "") {
               <MemoryRouter initialEntries={[`/w/${workspaceId}/s/${streamId}${search}`]}>
                 <QueryClientProvider client={queryClient}>
                   <ServicesProvider
-                    services={{ conversations: { listByWorkspace, getBoardMessages: async () => [] } as never }}
+                    services={{
+                      conversations: { listByWorkspace, getBoardMessages: async () => [], ...conversations } as never,
+                    }}
                   >
                     <PendingMessagesProvider>
                       <PreferencesProvider workspaceId={workspaceId}>
@@ -105,7 +130,12 @@ function renderPane(streamId: string, search = "") {
                                                 section={{ ids: [streamId], active: streamId }}
                                                 splits={[]}
                                               >
-                                                <StreamPanel workspaceId={workspaceId} />
+                                                <PaneNavigation>
+                                                  <StreamPanel workspaceId={workspaceId} />
+                                                  <Link to={`/w/${workspaceId}/s/${streamId}`}>
+                                                    Link to this stream
+                                                  </Link>
+                                                </PaneNavigation>
                                               </PaneScope>
                                             }
                                           />
@@ -198,6 +228,19 @@ describe("StreamPane Timeline | Board", () => {
     })
   })
 
+  it("should keep Board view when a plain link to the same stream is followed inside the pane", async () => {
+    const user = userEvent.setup()
+    renderPane(channelId, `?board=${channelId}`)
+    await screen.findByText("No conversations yet")
+
+    await user.click(screen.getByRole("link", { name: "Link to this stream" }))
+
+    expect({ board: boardParam(), feed: !!screen.queryByText("No conversations yet") }).toEqual({
+      board: channelId,
+      feed: true,
+    })
+  })
+
   it("should offer the switch in the actions menu when the pane is too narrow", async () => {
     vi.spyOn(elementWidthModule, "useElementWidth").mockReturnValue(300)
     const user = userEvent.setup()
@@ -247,6 +290,22 @@ describe("StreamPane Timeline | Board", () => {
       timeline: screen.queryByTestId("stream-timeline") !== null,
       feed: screen.queryByText("No conversations yet"),
     }).toEqual({ board: null, timeline: true, feed: null })
+  })
+
+  it("should show Board and drop the deep link when Board is chosen after arriving from a message link", async () => {
+    const user = userEvent.setup()
+    renderPane(channelId, "?m=msg_1")
+    const control = await waitFor(() => {
+      const group = viewSwitch()
+      if (!group) throw new Error("no view switch")
+      return group
+    })
+
+    await user.click(within(control).getByRole("link", { name: "Board" }))
+
+    expect(await screen.findByText("No conversations yet")).toBeInTheDocument()
+    const params = new URLSearchParams(screen.getByTestId("location").textContent ?? "")
+    expect({ board: params.get("board"), m: params.get("m") }).toEqual({ board: channelId, m: null })
   })
 
   it("should offer the switch on a DM and scope its Board view to that DM", async () => {
@@ -325,5 +384,222 @@ describe("StreamPane Timeline | Board", () => {
     const sheet = await screen.findByRole("dialog")
 
     expect(within(sheet).queryByRole("group", { name: "Stream view" })).toBeNull()
+  })
+
+  describe("conversation panel in Board view", () => {
+    function boardConversation(n: number): ConversationWithStaleness {
+      const at = new Date(Date.UTC(2026, 10, 1 + n, 12)).toISOString()
+      return {
+        id: `conv_${n}`,
+        streamId: channelId,
+        workspaceId,
+        messageIds: [`msg_${n}`],
+        participantIds: [],
+        secondaryMessageIds: [],
+        topicSummary: `Topic ${n}`,
+        summary: null,
+        completenessScore: 1,
+        confidence: 0.5,
+        status: "active",
+        parentConversationId: null,
+        lastActivityAt: at,
+        createdAt: at,
+        updatedAt: at,
+        temporalStaleness: 0,
+        effectiveCompleteness: 1,
+      }
+    }
+
+    function post(n: number): BoardPost {
+      const conversation = boardConversation(n)
+      return {
+        conversation,
+        openingMessage: {
+          id: `msg_${n}`,
+          streamId: channelId,
+          authorId: "usr_me",
+          authorType: "user",
+          contentMarkdown: `Card body ${n}.`,
+          reactions: {},
+          attachments: [],
+          linkPreviews: [],
+          createdAt: conversation.createdAt,
+          editedAt: null,
+        },
+        recentMessages: [],
+        totalReplies: 0,
+        streamIds: [channelId],
+        settlingMessageIds: [],
+        isMine: false,
+      }
+    }
+
+    const map: StreamConversationMap = {
+      conversations: [1, 2, 3].map((n) => {
+        const { id, streamId, topicSummary, status, createdAt, lastActivityAt } = boardConversation(n)
+        return {
+          id,
+          streamId,
+          topicSummary,
+          topicSummaryRevision: 1,
+          status,
+          createdAt,
+          lastActivityAt,
+          messageCount: 1,
+        }
+      }),
+      days: [1, 2, 3].map((n) => ({
+        day: boardConversation(n).createdAt.slice(0, 10),
+        conversationId: `conv_${n}`,
+        count: 1,
+        firstMessageId: `msg_${n}`,
+      })),
+    }
+
+    const BOX_HEIGHT = 100
+    const layoutDescriptors = (["scrollTop", "offsetParent"] as const).map(
+      (key) => [key, Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)] as const
+    )
+    let feedScrolls: Mock<(top: number) => void>
+
+    beforeEach(async () => {
+      await db.conversations.clear()
+      feedScrolls = vi.fn()
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      )
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly callback: ResizeObserverCallback) {}
+          observe(target: Element) {
+            queueMicrotask(() =>
+              this.callback([{ target, contentRect: { height: BOX_HEIGHT, width: 300 } }] as never, this as never)
+            )
+          }
+          unobserve() {}
+          disconnect() {}
+        }
+      )
+      const scrollTops = new WeakMap<Element, number>()
+      Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+        configurable: true,
+        get(this: HTMLElement) {
+          return scrollTops.get(this) ?? 0
+        },
+        set(this: HTMLElement, top: number) {
+          scrollTops.set(this, top)
+          if (!this.closest('[aria-label="Conversations"]')) feedScrolls(top)
+        },
+      })
+      Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get: () => document.body })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      for (const [key, descriptor] of layoutDescriptors) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor)
+        else Reflect.deleteProperty(HTMLElement.prototype, key)
+      }
+    })
+
+    function renderBoardWithPanel() {
+      const listByWorkspace = vi.fn(async (_workspaceId: string, options: { cursor?: string }) =>
+        options.cursor === "page_2"
+          ? { posts: [post(1)], nextCursor: null }
+          : { posts: [post(3), post(2)], nextCursor: "page_2" }
+      )
+      const conversations = {
+        getStreamMap: vi.fn(async () => map),
+        listByStream: vi.fn(async () => []),
+      }
+      renderPane(channelId, `?board=${channelId}&convOverlay=on`, { listByWorkspace, conversations })
+      return { listByWorkspace }
+    }
+
+    it("should offer the panel in Board view and scroll the feed to a row's card, loading older cards to reach it", async () => {
+      const user = userEvent.setup()
+      const { listByWorkspace } = renderBoardWithPanel()
+
+      expect(await screen.findByRole("button", { name: "Conversation overlay" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      )
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      expect(await panel.findByRole("heading", { name: "#general · 3 conversations" })).toBeInTheDocument()
+      await screen.findByText("Card body 3.")
+
+      await user.click(panel.getByRole("button", { name: /^Topic 1/ }))
+      expect(await screen.findByText("Card body 1.")).toBeInTheDocument()
+      await waitFor(() => expect(feedScrolls.mock.lastCall?.[0]).toBe(3 * BOX_HEIGHT))
+
+      expect({
+        pages: listByWorkspace.mock.calls.map((call) => (call[1] as { cursor?: string }).cursor),
+        board: boardParam(),
+        timeline: screen.queryByTestId("stream-timeline"),
+      }).toEqual({
+        pages: [undefined, "page_2"],
+        board: channelId,
+        timeline: null,
+      })
+    })
+
+    it("should scroll the feed to a card that is already loaded without fetching more of the Board", async () => {
+      const user = userEvent.setup()
+      const { listByWorkspace } = renderBoardWithPanel()
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      await screen.findByText("Card body 3.")
+
+      await user.click(await panel.findByRole("button", { name: /^Topic 2/ }))
+
+      await waitFor(() => expect(feedScrolls.mock.lastCall?.[0]).toBe(2 * BOX_HEIGHT))
+      expect({
+        pages: listByWorkspace.mock.calls.map((call) => (call[1] as { cursor?: string }).cursor),
+        pressed: panel.getByRole("button", { name: /^Topic 2/ }).getAttribute("aria-pressed"),
+        busy: panel.getByRole("button", { name: /^Topic 2/ }).getAttribute("aria-busy"),
+      }).toEqual({ pages: [undefined], pressed: "true", busy: "false" })
+    })
+
+    it("should show an archived channel's conversations in its Board view", async () => {
+      await seedStream(workspaceId, channelId, {
+        type: StreamTypes.CHANNEL,
+        slug: "general",
+        displayName: "general",
+        visibility: "private",
+        archivedAt: "2026-11-20T10:00:00Z",
+      })
+      const listByWorkspace = vi.fn(async (_workspaceId: string, _options: unknown) => ({
+        posts: [{ ...post(1), rootArchived: true }],
+        nextCursor: null,
+      }))
+      renderPane(channelId, `?board=${channelId}`, { listByWorkspace })
+
+      expect(await screen.findByText("Card body 1.")).toBeInTheDocument()
+      expect(listByWorkspace.mock.lastCall?.[1]).toMatchObject({ streams: [channelId], showArchived: true })
+    })
+
+    it("should say in place when a conversation has no card on the Board, without switching view", async () => {
+      const user = userEvent.setup()
+      const listByWorkspace = vi.fn(async () => ({ posts: [post(3)], nextCursor: null }))
+      renderPane(channelId, `?board=${channelId}&convOverlay=on`, {
+        listByWorkspace,
+        conversations: { getStreamMap: vi.fn(async () => map), listByStream: vi.fn(async () => []) },
+      })
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      await screen.findByText("Card body 3.")
+
+      await user.click(await panel.findByRole("button", { name: /^Topic 1/ }))
+
+      expect(await panel.findByText("Not on the Board")).toBeInTheDocument()
+      expect({ feedTop: feedScrolls.mock.lastCall?.[0] ?? 0, board: boardParam() }).toEqual({
+        feedTop: 0,
+        board: channelId,
+      })
+    })
   })
 })

@@ -441,7 +441,7 @@ export function StreamPane({
         onSelect: toggleContext,
       })
     }
-    if ((isChannel || isDm) && ownsConversationOverlay && isTimelineView) {
+    if ((isChannel || isDm) && ownsConversationOverlay) {
       sheetViewActions.push({
         id: "conversation-overlay",
         label: "Conversation overlay",
@@ -484,7 +484,7 @@ export function StreamPane({
   const offersAside = asideAction !== null
   const offersSearch = !isDraft && hasTimeline && isTimelineView
   const offersContextIcon = !!stream && !isDraft && hasTimeline && offersContext
-  const offersOverlay = (isChannel || isDm) && ownsConversationOverlay && isTimelineView
+  const offersOverlay = (isChannel || isDm) && ownsConversationOverlay
   const offersGear = !!stream && !isDraft && offersStreamActions && offersSettings
   const foldable = [
     ...(offersGear ? [{ id: "settings", width: icon }] : []),

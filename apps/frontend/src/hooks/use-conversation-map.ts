@@ -11,32 +11,10 @@ import {
   type ConversationMessageReassignedPayload,
   type ConversationUpdatedPayload,
 } from "./use-conversations"
-import type { ConversationMapConversation, StreamConversationMap } from "@threahq/types"
+import { isOlderTitleRevision } from "@/lib/title-merge"
+import type { StreamConversationMap } from "@threahq/types"
 
 const CONVERSATION_MAP_REFRESH_DELAY_MS = 1_000
-
-function withNewerTitle(
-  row: ConversationMapConversation,
-  other: { topicSummary: string | null; topicSummaryRevision?: number }
-): ConversationMapConversation {
-  if (other.topicSummaryRevision === undefined || other.topicSummaryRevision <= row.topicSummaryRevision) return row
-  return { ...row, topicSummary: other.topicSummary, topicSummaryRevision: other.topicSummaryRevision }
-}
-
-function keepNewerTitles(
-  fetched: StreamConversationMap,
-  cached: StreamConversationMap | undefined
-): StreamConversationMap {
-  if (!cached) return fetched
-  const cachedById = new Map(cached.conversations.map((c) => [c.id, c]))
-  return {
-    ...fetched,
-    conversations: fetched.conversations.map((c) => {
-      const known = cachedById.get(c.id)
-      return known ? withNewerTitle(c, known) : c
-    }),
-  }
-}
 
 export function useConversationMap(workspaceId: string, streamId: string, options?: { enabled?: boolean }) {
   const { enabled = true } = options ?? {}
@@ -53,15 +31,12 @@ export function useConversationMap(workspaceId: string, streamId: string, option
   const {
     data: map,
     error,
+    refetch,
     status: queryStatus,
     fetchStatus,
   } = useQuery({
     queryKey,
-    queryFn: async () =>
-      keepNewerTitles(
-        await conversationService.getStreamMap(workspaceId, streamId, timezone),
-        queryClient.getQueryData<StreamConversationMap>(queryKey)
-      ),
+    queryFn: () => conversationService.getStreamMap(workspaceId, streamId, timezone),
     enabled: queryEnabled,
     refetchOnReconnect: false,
     meta: { storeAnswer: true },
@@ -79,6 +54,7 @@ export function useConversationMap(workspaceId: string, streamId: string, option
     if (!socket || !queryEnabled) return
     const mapKey = conversationKeys.streamMap(workspaceId, streamId, timezone)
     let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    const memberCounts = new Map<string, number>()
 
     const scheduleRefresh = () => {
       if (refreshTimer !== null) clearTimeout(refreshTimer)
@@ -104,20 +80,23 @@ export function useConversationMap(workspaceId: string, streamId: string, option
         scheduleRefresh()
         return
       }
-      const { status, lastActivityAt } = payload.conversation
+      const { status, lastActivityAt, messageIds, topicSummaryRevision } = payload.conversation
       queryClient.setQueryData<StreamConversationMap>(mapKey, (old) =>
         old
           ? {
               ...old,
               conversations: old.conversations.map((c) =>
-                c.id === payload.conversationId
-                  ? withNewerTitle({ ...c, status, lastActivityAt }, payload.conversation)
-                  : c
+                c.id === payload.conversationId ? { ...c, status, lastActivityAt } : c
               ),
             }
           : old
       )
-      if (payload.conversation.messageIds.length !== current.messageCount) scheduleRefresh()
+      const membersChanged = messageIds.length !== (memberCounts.get(current.id) ?? current.messageCount)
+      memberCounts.set(current.id, messageIds.length)
+      const retitled =
+        topicSummaryRevision !== current.topicSummaryRevision &&
+        !isOlderTitleRevision(topicSummaryRevision, current.topicSummaryRevision)
+      if (membersChanged || retitled) scheduleRefresh()
     }
 
     const handleMessageAssigned = (payload: ConversationMessageAssignedPayload) => {
@@ -146,5 +125,5 @@ export function useConversationMap(workspaceId: string, streamId: string, option
     }
   }, [socket, syncEngine, queryEnabled, queryClient, workspaceId, streamId, timezone])
 
-  return { map, mapPending, error }
+  return { map, mapPending, error, refetch }
 }

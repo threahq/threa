@@ -38,7 +38,7 @@ import {
   occupiedBindings,
   parseKeyBinding,
 } from "@/lib/keyboard-shortcuts"
-import { WORD_MATCH, withinTypoBudget, wordMatchQuality } from "@/lib/fuzzy"
+import { WORD_MATCH, foldForSearch, withinTypoBudget, wordMatchQuality } from "@/lib/fuzzy"
 import type { StreamSettingsTab } from "@/contexts/settings-context"
 import { streamHasMembers } from "@/components/stream-settings/use-stream-members"
 import { streamFallbackLabel } from "@/lib/streams"
@@ -1283,12 +1283,8 @@ interface SearchEntry {
   types?: readonly StreamType[]
 }
 
-function normalize(text: string): string {
-  return text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
-}
-
 function words(text: string): string[] {
-  return normalize(text).match(/[\p{L}\p{N}]+/gu) ?? []
+  return foldForSearch(text).match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
 function uniqueWords(texts: readonly string[]): string[] {
@@ -1360,8 +1356,8 @@ function searchEntry(
     result,
     section,
     order: renderOrder(result.target, section, row),
-    labelText: normalize(result.label),
-    keywordTexts: keywords.map(normalize),
+    labelText: foldForSearch(result.label),
+    keywordTexts: keywords.map(foldForSearch),
     phrases: [result.label, ...keywords].map(words),
     words: {
       label: uniqueWords([result.label]),
@@ -1460,7 +1456,7 @@ interface ParsedQuery {
 }
 
 function parseQuery(query: string): ParsedQuery | null {
-  const phrase = normalize(query.trim()).replace(/\s+/g, " ")
+  const phrase = foldForSearch(query.trim()).replace(/\s+/g, " ")
   if (!phrase) return null
   const queryWords: string[] = []
   const chords: Chord[] = []

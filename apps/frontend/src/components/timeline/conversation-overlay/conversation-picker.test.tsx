@@ -35,7 +35,14 @@ function makeOverlay(
   ]
 ): ConversationOverlayContext {
   return {
-    model: buildConversationOverlayModel(conversations, "stream_123"),
+    model: buildConversationOverlayModel({
+      streamId: "stream_123",
+      map: undefined,
+      listed: conversations,
+      resolved: [],
+      mapPending: false,
+      recentMessageBudget: 50,
+    }),
     focusedConversationId: null,
     onToggleFocus: vi.fn(),
     onReassignMessage,

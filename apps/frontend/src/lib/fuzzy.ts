@@ -4,6 +4,10 @@ function isSeparatorCode(code: number): boolean {
   return code === 32 || code === 95 || code === 45 || code === 58 || (code >= 9 && code <= 13) || code === 0xa0
 }
 
+export function foldForSearch(text: string): string {
+  return text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+}
+
 export function foldSeparators(text: string): string {
   return text.replace(FOLDED_SEPARATORS, "")
 }
