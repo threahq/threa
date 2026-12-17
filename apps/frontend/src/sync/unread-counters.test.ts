@@ -9,6 +9,7 @@ import {
   applyMovedSourceOrdinal,
   applyInboxHeld,
   deriveActivityCounts,
+  deriveUnreadReactions,
   upsertActivity,
   dropActivitiesById,
   dropMessageActivities,
@@ -223,6 +224,22 @@ describe("deriveActivityCounts", () => {
     expect(d.activityCounts).toEqual({ s1: 2, s2: 1 })
     expect(d.mentionCounts).toEqual({ s1: 1, s2: 1 })
     expect(d.unreadActivityCount).toBe(3)
+  })
+})
+
+describe("deriveUnreadReactions", () => {
+  it("counts others' reactions per stream, newest emoji first and each emoji once", () => {
+    const at = (minute: number) => `2026-01-01T00:0${minute}:00.000Z`
+    const signals = deriveUnreadReactions([
+      act("r1", "s1", "reaction", { emoji: ":+1:", actorId: "usr_cy", createdAt: at(1) }),
+      act("r2", "s1", "reaction", { emoji: ":fire:", actorId: "usr_ana", createdAt: at(4) }),
+      act("r3", "s1", "reaction", { emoji: ":+1:", actorId: "usr_ben", createdAt: at(2) }),
+      act("r4", "s1", "reaction", { emoji: ":eyes:", isSelf: true, createdAt: at(5) }),
+      act("m1", "s2", "mention"),
+    ])
+    expect(signals).toEqual({
+      s1: { emojis: [":fire:", ":+1:"], actorId: "usr_ana", actorType: "user", count: 3 },
+    })
   })
 })
 

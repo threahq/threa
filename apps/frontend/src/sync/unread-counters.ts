@@ -1,4 +1,10 @@
-import { isMentionActivityType, type Activity, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  ActivityTypes,
+  isMentionActivityType,
+  type Activity,
+  type AuthorType,
+  type WorkspaceBootstrap,
+} from "@threahq/types"
 
 export interface UnreadCounterState {
   unreadCounts: Record<string, number>
@@ -43,6 +49,33 @@ export function deriveActivityCounts(rows: Activity[]): {
     }
   }
   return { activityCounts, mentionCounts, unreadActivityCount: rows.length }
+}
+
+export interface UnreadReactionSignal {
+  emojis: string[]
+  actorId: string
+  actorType: AuthorType
+  count: number
+}
+
+export function deriveUnreadReactions(rows: readonly Activity[]): Record<string, UnreadReactionSignal> {
+  const byStream: Record<string, Activity[]> = {}
+  for (const row of rows) {
+    if (row.activityType !== ActivityTypes.REACTION || !row.streamId || !row.emoji || row.isSelf) continue
+    ;(byStream[row.streamId] ??= []).push(row)
+  }
+  const signals: Record<string, UnreadReactionSignal> = {}
+  for (const [streamId, reactions] of Object.entries(byStream)) {
+    reactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    const [latest] = reactions
+    signals[streamId] = {
+      emojis: [...new Set(reactions.map((reaction) => reaction.emoji as string))],
+      actorId: latest.actorId,
+      actorType: latest.actorType as AuthorType,
+      count: reactions.length,
+    }
+  }
+  return signals
 }
 
 function withActivities(state: UnreadCounterState, rows: Activity[]): UnreadCounterState {

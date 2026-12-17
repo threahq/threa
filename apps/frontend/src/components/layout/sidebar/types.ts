@@ -1,4 +1,5 @@
 import type { StreamWithPreview, SidebarSectionKey } from "@threahq/types"
+import type { UnreadReactionSignal } from "@/sync/unread-counters"
 
 export type UrgencyLevel = "mentions" | "ai" | "bot" | "activity" | "quiet"
 
@@ -14,4 +15,5 @@ export interface StreamItemData extends StreamWithPreview {
   hasLoadedDraft?: boolean
   treeParentId?: string
   held?: boolean
+  unreadReaction?: UnreadReactionSignal
 }

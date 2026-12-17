@@ -22,6 +22,7 @@ import {
 } from "@/hooks"
 import { useSyncStatus } from "@/sync/sync-status"
 import { useSyncEngine } from "@/sync/sync-engine"
+import { deriveUnreadReactions } from "@/sync/unread-counters"
 import {
   isPickableUser,
   useWorkspaceUsers,
@@ -110,6 +111,7 @@ const pickSidebarUnreadState = (state: CachedUnreadState) => ({
   mutedStreamIds: state.mutedStreamIds,
   inboxHeldStreamIds: state.inboxHeldStreamIds,
   inboxArrivedAt: state.inboxArrivedAt,
+  unreadReactions: deriveUnreadReactions(state.unreadActivities ?? []),
 })
 
 interface SidebarProps {
@@ -259,6 +261,7 @@ const SidebarBody = memo(function SidebarBody({
           dmPeerUserId,
           nameDecrypting: isSealedNamePending(streamWithPreview),
           hasLoadedDraft: streamsWithLoadedDraft.has(stream.id),
+          unreadReaction: isMuted ? undefined : unreadState?.unreadReactions[stream.id],
         }
       })
   }, [
@@ -386,7 +389,9 @@ const SidebarBody = memo(function SidebarBody({
       if (section.spec.kind === "unread") continue
       for (const item of items) {
         if (item.type !== StreamTypes.THREAD) continue
-        if (isUnreadStream(item, getUnreadCount(item.id)) || agentActiveStreamIds.has(item.id)) shown.push(item.id)
+        if (isUnreadStream(item, getUnreadCount(item.id)) || item.unreadReaction || agentActiveStreamIds.has(item.id)) {
+          shown.push(item.id)
+        }
       }
     }
     holdSidebarThreads(workspaceId, shown)

@@ -17,7 +17,7 @@ import { LabelChip } from "@/components/labels/label-chip"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { cn } from "@/lib/utils"
 import type { CachedLabel } from "@/hooks"
-import { StreamSection, TieredStreamSection, sectionVisibleItems } from "./sections"
+import { StreamSection, TieredStreamSection, sectionVisibleItems, isRowActive } from "./sections"
 import { StreamDropZone } from "./sidebar-dnd"
 import { defaultSectionOrder, sectionOrderOptions } from "@threahq/types"
 import { sectionPresentation, type SidebarSectionSpec } from "./sidebar-config"
@@ -371,7 +371,7 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         tiered: presentation.tiered,
         filter: viewOptions?.filter ?? "all",
         moreOpen: moreState === "open",
-        isActive: (streamId) => getUnreadCount(streamId) > 0 || getMentionCount(streamId) > 0,
+        isActive: (stream) => isRowActive(stream, getUnreadCount, getMentionCount),
       })
       for (const row of rows) quickJump.add(row.id)
     }

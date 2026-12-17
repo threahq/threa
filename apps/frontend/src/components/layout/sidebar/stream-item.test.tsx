@@ -189,6 +189,16 @@ describe("StreamItem", () => {
     expect(screen.getByLabelText("Agent working")).toBeInTheDocument()
   })
 
+  it("should flag an unseen reaction on the row with who reacted", () => {
+    const stream = createStream({ unreadReaction: { emojis: ["👍"], actorId: "usr_2", actorType: "user", count: 1 } })
+
+    renderWithRouter(
+      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />
+    )
+
+    expect(screen.getByRole("img", { name: "Ariadne reacted" })).toBeInTheDocument()
+  })
+
   it("should mark the row open to guests when the channel is guest_public", () => {
     const stream = createStream({ visibility: Visibilities.GUEST_PUBLIC })
 

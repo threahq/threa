@@ -23,6 +23,7 @@ import { LabelPicker } from "@/components/labels/label-picker"
 import { SectionPicker } from "./section-picker"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
+import { ReactionSticker } from "@/components/reaction-sticker"
 import { DraftIndicator } from "@/components/draft-indicator"
 import { RelativeTime } from "@/components/relative-time"
 import { isDraftId, useActors } from "@/hooks"
@@ -742,6 +743,9 @@ export function StreamItem({
                     )}
                     {boardMuted && (
                       <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
+                    )}
+                    {stream.unreadReaction && (
+                      <ReactionSticker workspaceId={workspaceId} reaction={stream.unreadReaction} className="-ml-2" />
                     )}
                     <StreamRowTrailing
                       streamId={stream.id}

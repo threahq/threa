@@ -251,6 +251,7 @@ function isReadUnkeptThread(stream: StreamItemData, input: ResolveSectionsInput)
   return (
     stream.type === StreamTypes.THREAD &&
     !input.keptThreadIds?.has(stream.id) &&
+    !stream.unreadReaction &&
     !isUnreadStream(stream, input.getUnreadCount(stream.id))
   )
 }
