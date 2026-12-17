@@ -212,7 +212,6 @@ export function AudioPlayer({
         onScrubStart: () => {},
         onScrub: setIdleScrubTime,
         onScrubEnd: () => {
-          // A track stopped mid-drag swaps in these handlers; the drag's hold must still be released.
           releaseScrubHold()
           if (idleScrubTime !== null) seekIdle(idleScrubTime)
         },

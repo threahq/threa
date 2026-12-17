@@ -12,7 +12,6 @@ export interface AudioTrack {
   title: string
 }
 
-/** Where a paused track stands once its element is unloaded to hand the system media controls back. */
 export interface ParkedPosition {
   time: number
   duration: number
@@ -169,16 +168,11 @@ export const audioSession = {
     play(audio)
   },
 
-  /** Moves a paused track's resume position without loading it, so seeking doesn't reclaim the media controls. */
   seekParked(time: number): void {
     const { parked } = getState()
     if (parked) setState({ parked: { ...parked, time } })
   },
 
-  /**
-   * Keeps the loaded track from parking while paused, for a scrub in progress or a gallery acting as a
-   * media player. Releasing the last hold parks a track that is still paused.
-   */
   hold(): () => void {
     holds += 1
     let released = false
