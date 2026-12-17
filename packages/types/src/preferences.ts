@@ -85,6 +85,9 @@ export const MessageSendModes = {
   CMD_ENTER: "cmdEnter",
 } as const satisfies Record<string, MessageSendMode>
 
+export const BLOCK_EXIT_MODE_OPTIONS = ["doubleEnter", "tripleEnter"] as const
+export type BlockExitMode = (typeof BLOCK_EXIT_MODE_OPTIONS)[number]
+
 export const COMPOSER_ACTION_SIDE_OPTIONS = ["right", "left"] as const
 export type ComposerActionSide = (typeof COMPOSER_ACTION_SIDE_OPTIONS)[number]
 
@@ -286,6 +289,7 @@ export interface UserPreferences {
   notificationLevel: PrefNotificationLevel
   sidebarCollapsed: boolean
   messageSendMode: MessageSendMode
+  blockExitMode: BlockExitMode
   mobileInlineAttachments: boolean
   convertEmoticons: boolean
   linkPreviewDefault: LinkPreviewDefault
@@ -352,6 +356,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   notificationLevel: "all",
   sidebarCollapsed: false,
   messageSendMode: "enter",
+  blockExitMode: "tripleEnter",
   mobileInlineAttachments: true,
   convertEmoticons: true,
   linkPreviewDefault: "open",
@@ -416,6 +421,7 @@ export interface UpdateUserPreferencesInput {
   notificationLevel?: PrefNotificationLevel
   sidebarCollapsed?: boolean
   messageSendMode?: MessageSendMode
+  blockExitMode?: BlockExitMode
   mobileInlineAttachments?: boolean
   convertEmoticons?: boolean
   linkPreviewDefault?: LinkPreviewDefault

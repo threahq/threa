@@ -24,6 +24,7 @@ import {
 import {
   StreamTypes,
   WORKSPACE_PERMISSION_SCOPES,
+  type BlockExitMode,
   type MessageSendMode,
   type NotificationLevel,
   type SettingsTab,
@@ -549,6 +550,24 @@ export const SETTINGS = {
     description: ":) becomes 🙂 when you finish the word. Press Escape on the word to keep it as text.",
     keywords: ["emoticon", "smiley", "text face", ":)", ":p", ":D", "<3", "auto convert", "autocorrect"],
   },
+  "block-exit": {
+    section: "composer",
+    label: "Leave quote and code blocks",
+    keywords: [
+      "blockquote",
+      "quote",
+      "code block",
+      "escape block",
+      "exit block",
+      "enter twice",
+      "enter three times",
+      "double enter",
+      "triple enter",
+      "empty line",
+      "blank line",
+      "newline",
+    ],
+  },
   shortcuts: {
     section: "shortcuts",
     label: "Key bindings",
@@ -928,6 +947,7 @@ export const SETTING_CHOICE_LABELS = {
   "notification-level": { all: "Push all", mentions: "Push mentions", none: "No push" },
   "send-key": { enter: "Send message", cmdEnter: "Start a new line" },
   "send-side": { right: "Send on the right", left: "Send on the left" },
+  "block-exit": { doubleEnter: "Enter twice", tripleEnter: "Enter three times" },
   "time-format": { "24h": "24-hour", "12h": "12-hour" },
   "font-size": { small: "Small text", medium: "Medium text", large: "Large text" },
   "font-family": { system: "Default font", monospace: "Monospace", dyslexic: "OpenDyslexic" },
@@ -963,6 +983,11 @@ export const SETTING_CHOICE_LABELS = {
 export const SEND_KEY_CHOICE_DESCRIPTIONS: Record<MessageSendMode, string> = {
   enter: "Shift+Enter starts a new line.",
   cmdEnter: `${isMac() ? "⌘" : "Ctrl"}+Enter sends.`,
+}
+
+export const BLOCK_EXIT_CHOICE_DESCRIPTIONS: Record<BlockExitMode, string> = {
+  doubleEnter: "Enter on an empty line leaves the block.",
+  tripleEnter: "Enter on a second empty line leaves the block.",
 }
 
 export const STREAM_SETTINGS_PAGE_CONFIG: Record<StreamSettingsTab, { label: string; icon: LucideIcon }> = {

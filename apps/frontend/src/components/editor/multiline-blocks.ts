@@ -4,6 +4,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from "@tip
 import { NodeSelection, Selection, type Transaction, type EditorState } from "@tiptap/pm/state"
 import { parseMarkdown, type EmojiLookup, type MentionTypeLookup, type ParseMarkdownOptions } from "./editor-markdown"
 import { openSelectedMath } from "./math-extension"
+import type { BlockExitMode } from "@threahq/types"
 
 export interface BeforeInputEventLike {
   inputType: string
@@ -769,7 +770,9 @@ export function activeListItemType(editor: Editor): "listItem" | "taskItem" | nu
   return null
 }
 
-export function handleEnterTextBehavior(editor: Editor): boolean {
+const EMPTY_LINES_KEPT: Record<BlockExitMode, number> = { doubleEnter: 0, tripleEnter: 1 }
+
+export function handleEnterTextBehavior(editor: Editor, blockExitMode: BlockExitMode): boolean {
   if (openSelectedMath(editor)) return true
 
   const { $from } = editor.state.selection
@@ -830,7 +833,7 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
     const atEnd = $from.pos === $from.end()
     const trailingNewlineMatch = text.match(/\n+$/u)
 
-    if (atEnd && trailingNewlineMatch && trailingNewlineMatch[0].length >= 2) {
+    if (atEnd && trailingNewlineMatch && trailingNewlineMatch[0].length > EMPTY_LINES_KEPT[blockExitMode]) {
       return editor
         .chain()
         .focus()
@@ -847,14 +850,34 @@ export function handleEnterTextBehavior(editor: Editor): boolean {
   }
 
   if (editor.isActive("blockquote")) {
-    const paragraph = $from.parent
-    if (isEmptyParagraphNode(paragraph)) {
-      const blockquote = findAncestor(editor, "blockquote")
-      const childIndex = blockquote ? $from.index(blockquote.depth) : -1
-      const previousChild = blockquote && childIndex > 0 ? blockquote.node.child(childIndex - 1) : null
+    const blockquote = findAncestor(editor, "blockquote")
+    if (
+      blockquote &&
+      editor.state.selection.empty &&
+      $from.depth === blockquote.depth + 1 &&
+      isEmptyParagraphNode($from.parent)
+    ) {
+      const lineIndex = $from.index(blockquote.depth)
+      let emptyLinesAbove = 0
+      while (
+        emptyLinesAbove < lineIndex &&
+        isEmptyParagraphNode(blockquote.node.child(lineIndex - emptyLinesAbove - 1))
+      ) {
+        emptyLinesAbove += 1
+      }
 
-      if (isEmptyParagraphNode(previousChild)) {
-        return editor.chain().focus().lift("blockquote").run()
+      if (emptyLinesAbove + 1 > EMPTY_LINES_KEPT[blockExitMode]) {
+        const lineStart = $from.before()
+        const emptyParagraphSize = $from.parent.nodeSize
+        return editor
+          .chain()
+          .focus()
+          .command(({ tr }) => {
+            tr.delete(lineStart - emptyLinesAbove * emptyParagraphSize, lineStart)
+            return true
+          })
+          .lift("blockquote")
+          .run()
       }
     }
     return editor.chain().focus().splitBlock().run()

@@ -29,6 +29,7 @@ import { ReferenceAudienceContext, NO_REFERENCE_AUDIENCE } from "./reference-aud
 import { ComposerPillActions } from "./composer-pill-actions"
 import { getDictationChunkPositions } from "./dictation-chunk-extension"
 import { EditorBehaviors, isSuggestionActive } from "./editor-behaviors"
+import { useBlockExitModeRef } from "./use-block-exit-mode-ref"
 import { openSelectedMath } from "./math-extension"
 import { EditorToolbar } from "./editor-toolbar"
 import { serializeToMarkdown, parseMarkdown, isProseMirrorClipboardEvent } from "./editor-markdown"
@@ -424,6 +425,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   const effectiveEditorBindings = useMemo(() => getEffectiveEditorBindings(customBindings), [customBindings])
   const keyBindingsRef = useRef<Record<string, string>>({})
   keyBindingsRef.current = effectiveEditorBindings
+  const blockExitModeRef = useBlockExitModeRef()
   const paneFocusBindingRef = useRef<string | undefined>(undefined)
   const paneFocus = useContext(PaneFocusContext)
   paneFocusBindingRef.current = paneFocus ? getEffectiveKeyBinding("togglePaneFocus", customBindings) : undefined
@@ -481,6 +483,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
         sendModeRef: messageSendModeRef,
         onSubmitRef: onSubmitRef,
         keyBindingsRef: keyBindingsRef,
+        blockExitModeRef,
       }),
     ],
     [
