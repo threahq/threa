@@ -97,7 +97,7 @@ function ComposerPillDragBridge({
   }, [host, listeners])
 
   useEffect(() => {
-    if (!editor) return
+    if (!editor || editor.isDestroyed) return
     if (!host.claimEditorSlot(ownerId)) return
     const view = editor.view
     const dom = view.dom

@@ -74,7 +74,7 @@ export const areas: Area[] = [
       `${fe}hooks/use-draft`,
       `${fe}hooks/use-message-queue`,
       `${fe}stores/draft-store`,
-      `${fe}stores/compose-overlay-store`,
+      `${fe}pages/new-message`,
       `${fe}stores/composer-handoff-store`,
       "packages/prosemirror/",
     ],

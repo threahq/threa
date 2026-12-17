@@ -1,11 +1,23 @@
 import { accountStorageKey } from "@/lib/account-storage"
 
-const MRU_CAP = 5
-const mruStorageKey = (workspaceId: string) => accountStorageKey(`board:post-target-mru:${workspaceId}`)
-const draftTargetKey = (workspaceId: string) => accountStorageKey(`board:new-post:target:${workspaceId}`)
+export type NewMessageType = "message" | "topic"
 
-export function readDraftTarget(workspaceId: string): string {
-  const key = draftTargetKey(workspaceId)
+const MRU_CAP = 5
+const PRE_RENAME_KEY_PREFIX = "board"
+const mruStorageKey = (workspaceId: string) =>
+  accountStorageKey(`${PRE_RENAME_KEY_PREFIX}:post-target-mru:${workspaceId}`)
+const draftTargetKey = (workspaceId: string) =>
+  accountStorageKey(`${PRE_RENAME_KEY_PREFIX}:new-post:target:${workspaceId}`)
+const draftTypeKey = (workspaceId: string) => accountStorageKey(`${PRE_RENAME_KEY_PREFIX}:new-post:type:${workspaceId}`)
+
+const draftListeners = new Set<() => void>()
+
+export function subscribeDraftSettings(listener: () => void): () => void {
+  draftListeners.add(listener)
+  return () => draftListeners.delete(listener)
+}
+
+function readKey(key: string | null): string {
   if (key === null) return ""
   try {
     return localStorage.getItem(key) ?? ""
@@ -14,13 +26,31 @@ export function readDraftTarget(workspaceId: string): string {
   }
 }
 
-export function writeDraftTarget(workspaceId: string, value: string): void {
-  const key = draftTargetKey(workspaceId)
+function writeKey(key: string | null, value: string): void {
   if (key === null) return
   try {
     if (value) localStorage.setItem(key, value)
     else localStorage.removeItem(key)
   } catch {}
+  for (const listener of draftListeners) listener()
+}
+
+export function readDraftTarget(workspaceId: string): string {
+  return readKey(draftTargetKey(workspaceId))
+}
+
+export function writeDraftTarget(workspaceId: string, value: string): void {
+  writeKey(draftTargetKey(workspaceId), value)
+}
+
+const TYPE_OF_DRAFTS_SAVED_BEFORE_TYPES: NewMessageType = "topic"
+
+export function readDraftType(workspaceId: string): NewMessageType {
+  return readKey(draftTypeKey(workspaceId)) === "message" ? "message" : TYPE_OF_DRAFTS_SAVED_BEFORE_TYPES
+}
+
+export function writeDraftType(workspaceId: string, type: NewMessageType | null): void {
+  writeKey(draftTypeKey(workspaceId), type ?? "")
 }
 
 export function readTargetMru(workspaceId: string): string[] {

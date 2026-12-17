@@ -13,6 +13,7 @@ const toggleVariants = cva(
       variant: {
         default: "bg-transparent",
         outline: "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
+        segmented: "bg-transparent",
       },
       size: {
         default: "h-10 px-3 min-w-10",
@@ -20,6 +21,13 @@ const toggleVariants = cva(
         lg: "h-11 px-5 min-w-11",
       },
     },
+    compoundVariants: [
+      {
+        variant: "segmented",
+        className:
+          "min-w-0 gap-1.5 rounded-[0.3125rem] px-2.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm [&_svg]:size-3.5",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

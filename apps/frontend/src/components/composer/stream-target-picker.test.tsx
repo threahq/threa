@@ -33,7 +33,15 @@ beforeEach(() => {
 describe("StreamTargetPicker", () => {
   it("opens to the New options + channel group and selects a target", async () => {
     const onChange = vi.fn()
-    render(<StreamTargetPicker workspaceId="workspace_1" value="" onChange={onChange} includeNewOptions />)
+    render(
+      <StreamTargetPicker
+        workspaceId="workspace_1"
+        placeholder="pick a stream"
+        value=""
+        onChange={onChange}
+        includeNewOptions
+      />
+    )
 
     await userEvent.click(screen.getByRole("combobox"))
 
@@ -46,7 +54,15 @@ describe("StreamTargetPicker", () => {
   })
 
   it("shows a recent stream only in Recent, not doubled in its type group", async () => {
-    render(<StreamTargetPicker workspaceId="workspace_1" value="" onChange={vi.fn()} recents={[general.id]} />)
+    render(
+      <StreamTargetPicker
+        workspaceId="workspace_1"
+        placeholder="pick a stream"
+        value=""
+        onChange={vi.fn()}
+        recents={[general.id]}
+      />
+    )
     await userEvent.click(screen.getByRole("combobox"))
     expect(await screen.findByText("Recent")).toBeInTheDocument()
     expect(screen.getAllByText("#general")).toHaveLength(1)

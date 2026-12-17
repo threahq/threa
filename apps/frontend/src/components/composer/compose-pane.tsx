@@ -34,17 +34,16 @@ export function useComposePaneDraftKeys(): ReadonlySet<string> {
   return useMemo(() => new Set<string>(JSON.parse(keys)), [keys])
 }
 
-export function useComposePaneLinks(
-  draftKey: string,
+export function usePaneLinks(
+  panelId: string,
   offer: boolean
 ): { expandHref: string | undefined; sideHref: string | undefined } {
   const { hasTabs, getPanelUrl, getFocusedPanelUrl } = usePanel()
   const asideCoversPanes = useContext(AsideCoversPanesContext)
-  const id = createComposePanelId(draftKey)
   const offered = offer && hasTabs && !asideCoversPanes
   return {
-    expandHref: offered ? getFocusedPanelUrl(id) : undefined,
-    sideHref: offered ? getPanelUrl(id) : undefined,
+    expandHref: offered ? getFocusedPanelUrl(panelId) : undefined,
+    sideHref: offered ? getPanelUrl(panelId) : undefined,
   }
 }
 
@@ -61,7 +60,7 @@ export function useComposePane(draftKey: string, { claim, offer }: { claim: bool
     setCurrentPane(id)
     landFocus(paneLanding, id)
   })
-  return { id, open, slot, close, goTo, ...useComposePaneLinks(draftKey, offer) }
+  return { id, open, slot, close, goTo, ...usePaneLinks(id, offer) }
 }
 
 export function ComposePanePortal({ id, slot, children }: { id: string; slot: ComposeSlot; children: ReactNode }) {

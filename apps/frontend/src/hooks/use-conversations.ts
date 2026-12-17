@@ -2,25 +2,14 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import {
-  useConversationService,
-  useMessageService,
-  useSocket,
-  useSocketReconnectCount,
-  createDraftPanelId,
-} from "@/contexts"
+import { useConversationService, useSocket, useSocketReconnectCount, createDraftPanelId } from "@/contexts"
 import { db } from "@/db"
-import { useWorkspaceStreams } from "@/stores/workspace-store"
 import { useOptionalSyncEngine } from "@/sync/sync-engine"
-import { seedBoardPosts, useBoardPost, mergeBoardConversation, putOptimisticBoardPost } from "@/stores/board-store"
+import { seedBoardPosts, useBoardPost, mergeBoardConversation } from "@/stores/board-store"
 import { seedBoardExclusions, putHidden, deleteHidden, putMuted, deleteMuted } from "@/stores/board-exclusions-store"
 import type { BoardViewPost } from "./use-stable-board-view"
-import { useDraftScratchpads } from "./use-draft-scratchpads"
 import { useQueueDraftMessage } from "./use-queue-draft-message"
-import { generateClientId } from "./use-stream-or-draft"
-import { generateConversationId } from "@/lib/ids"
 import { mergeConversationByTitleRevision } from "@/lib/title-merge"
-import { serializeToMarkdown } from "@threahq/prosemirror"
 import { type AttachmentSummary } from "./create-optimistic-bootstrap"
 import type { SplitGroupInput } from "@/api/conversations"
 import { ApiError } from "@/api/client"
@@ -30,23 +19,11 @@ import type {
   BoardLens,
   BoardPost,
   BoardScopeStreamType,
-  CompanionMode,
   ConversationWithStaleness,
   ConversationStatus,
   JSONContent,
   StreamConversation,
 } from "@threahq/types"
-
-export type BoardPostTarget =
-  | { type: "stream"; streamId: string }
-  | { type: "newScratchpad"; companionMode: CompanionMode }
-
-export interface CreateBoardPostInput {
-  target: BoardPostTarget
-  contentJson: JSONContent
-  attachmentIds?: string[]
-  attachments?: AttachmentSummary[]
-}
 
 const EMPTY_CONVERSATIONS: StreamConversation[] = []
 
@@ -197,84 +174,6 @@ export function useWorkspaceConversations(
   }, [data, workspaceId])
 
   return query
-}
-
-export function useCreateBoardPost(workspaceId: string) {
-  const messageService = useMessageService()
-  const { createScratchpad } = useDraftScratchpads(workspaceId)
-  const { queueDraftMessage, currentUserId } = useQueueDraftMessage(workspaceId)
-  const queryClient = useQueryClient()
-  const streams = useWorkspaceStreams(workspaceId)
-
-  return useActionMutation({
-    mutationFn: async ({ target, contentJson, attachmentIds, attachments }: CreateBoardPostInput) => {
-      if (target.type === "newScratchpad") {
-        const draftId = await createScratchpad(target.companionMode)
-        const conversationId = generateConversationId()
-        const { clientId } = await queueDraftMessage(
-          { contentJson, attachmentIds, attachments },
-          {
-            workspaceId,
-            streamId: draftId,
-            streamCreation: { type: StreamTypes.SCRATCHPAD, companionMode: target.companionMode },
-            draftId,
-            conversation: { intent: "new", conversationId },
-          }
-        )
-
-        if (currentUserId) {
-          try {
-            await putOptimisticBoardPost(workspaceId, {
-              conversationId,
-              messageId: clientId,
-              streamId: draftId,
-              authorId: currentUserId,
-              contentMarkdown: serializeToMarkdown(contentJson),
-              rootStreamId: draftId,
-              rootStreamType: StreamTypes.SCRATCHPAD,
-              createdAt: new Date().toISOString(),
-              attachments,
-            })
-          } catch (err) {
-            console.error("Failed to seed optimistic board post at composer-clear", err)
-          }
-        }
-        return conversationId
-      }
-
-      const { message, conversationId } = await messageService.create(workspaceId, target.streamId, {
-        streamId: target.streamId,
-        contentJson,
-        attachmentIds,
-        clientMessageId: generateClientId(),
-        conversation: { intent: "new" },
-      })
-
-      const stream = streams.find((s) => s.id === target.streamId)
-      if (conversationId && currentUserId && stream) {
-        try {
-          await putOptimisticBoardPost(workspaceId, {
-            conversationId,
-            messageId: message.id,
-            streamId: target.streamId,
-            authorId: currentUserId,
-            contentMarkdown: message.contentMarkdown,
-            rootStreamId: stream.rootStreamId ?? stream.id,
-            rootStreamType: stream.type as BoardScopeStreamType,
-            createdAt: message.createdAt,
-            attachments,
-          })
-        } catch (err) {
-          console.error("Failed to seed optimistic board post", err)
-        }
-      }
-      return conversationId
-    },
-    resultShownBy: "mutationFn writes the optimistic board post to IndexedDB; onSuccess invalidates the board feed",
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [...conversationKeys.all, "workspaceList", workspaceId] })
-    },
-  })
 }
 
 export interface ReplyToBoardPostInput {

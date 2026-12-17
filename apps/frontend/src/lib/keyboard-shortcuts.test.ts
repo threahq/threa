@@ -280,3 +280,31 @@ describe("pane shortcuts", () => {
     expect(formatKeyBinding("ctrl+shift+tab")).toBe("Ctrl+Shift+Tab")
   })
 })
+
+describe("newMessage shortcut", () => {
+  function installed(value: boolean) {
+    vi.spyOn(deviceModule, "isStandaloneApp").mockReturnValue(value)
+  }
+
+  it("should bind mod+n once installed and stay unbound in a browser tab", () => {
+    installed(true)
+    const installedKey = getEffectiveKeyBinding("newMessage")
+    installed(false)
+    expect({ installedKey, browserKey: getEffectiveKeyBinding("newMessage") }).toEqual({
+      installedKey: "mod+n",
+      browserKey: undefined,
+    })
+  })
+
+  it("should respect a custom binding in a browser tab", () => {
+    installed(false)
+    expect(getEffectiveKeyBinding("newMessage", { newMessage: "mod+shift+m" })).toBe("mod+shift+m")
+  })
+
+  it("should report a conflict when another action takes its key", () => {
+    installed(true)
+    expect(detectConflicts({ toggleSidebar: "mod+n" }).get("mod+n")).toEqual(
+      expect.arrayContaining(["newMessage", "toggleSidebar"])
+    )
+  })
+})

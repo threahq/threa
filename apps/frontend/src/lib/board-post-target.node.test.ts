@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest"
 import { StreamTypes } from "@threahq/types"
-import { isPostableStream, targetForValue, NEW_SCRATCHPAD } from "./board-post-target"
+import { isPostableStream, newScratchpadModeOf, NEW_QUICK_NOTE, NEW_SCRATCHPAD } from "./board-post-target"
 
-describe("targetForValue", () => {
-  it("maps the New-scratchpad sentinel to a companion-on scratchpad target", () => {
-    expect(targetForValue(NEW_SCRATCHPAD)).toEqual({ type: "newScratchpad", companionMode: "on" })
+describe("newScratchpadModeOf", () => {
+  it("maps New scratchpad to a companion-on scratchpad and New quick note to a companion-off one", () => {
+    expect([newScratchpadModeOf(NEW_SCRATCHPAD), newScratchpadModeOf(NEW_QUICK_NOTE)]).toEqual(["on", "off"])
   })
 
-  it("maps a stream id to a stream target", () => {
-    expect(targetForValue("stream_abc")).toEqual({ type: "stream", streamId: "stream_abc" })
+  it("does not treat a stream id as a new scratchpad", () => {
+    expect(newScratchpadModeOf("stream_abc")).toBeNull()
   })
 })
 

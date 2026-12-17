@@ -46,7 +46,7 @@ export interface CommandContext {
   createDraftScratchpad: (companionMode: "on" | "off") => Promise<string>
   createEncryptedScratchpad: (withAriadne: boolean) => Promise<string>
   openCreateChannel: () => void
-  openNewPost: () => void
+  openNewMessage: () => void
   setMode?: (mode: "stream" | "command") => void
   openSearch: () => void
   requestInput: (request: InputRequest) => void
@@ -94,12 +94,12 @@ function page(path: string): Pick<Command, "path" | "action"> {
 export const commands: Command[] = [
   {
     id: "new-post",
-    label: "New Post",
+    label: "New Message",
     icon: PenSquare,
-    keywords: ["compose", "write", "board", "post", "topic"],
-    action: ({ closeDialog, openNewPost }) => {
+    keywords: ["compose", "write", "message", "board", "post", "topic"],
+    action: ({ closeDialog, openNewMessage }) => {
       closeDialog()
-      openNewPost()
+      openNewMessage()
     },
   },
   {

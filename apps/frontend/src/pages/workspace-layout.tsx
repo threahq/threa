@@ -83,7 +83,6 @@ import { useUnreadCounts } from "@/hooks/use-unread-counts"
 import { useOpenAside } from "@/hooks/use-open-aside"
 import { draftsApi, messagesApi, syncApi } from "@/api"
 import { QuickSwitcher, type QuickSwitcherMode } from "@/components/quick-switcher"
-import { ComposeOverlayMount } from "@/components/board/compose-overlay-mount"
 import { SettingsDialog } from "@/components/settings"
 import { AccountSwitcherDialog, LogoutScopeDialog } from "@/components/account-switcher"
 import { StreamMembersDialog } from "@/components/stream-settings/stream-members-dialog"
@@ -104,6 +103,7 @@ import { PerfCaptureConsentGate } from "@/lib/perf/consent"
 import { AnalyticsConsentGate } from "@/lib/analytics/gate"
 import { AnalyticsConsentBanner } from "@/components/analytics-consent-banner"
 import { useResolveOrBounce } from "./use-resolve-or-bounce"
+import { NewMessageKeyboardHandler } from "./new-message-keyboard-handler"
 import { useNotificationAccountSwitch } from "./use-notification-account-switch"
 import { useNotificationActionFailure } from "./use-notification-action-failure"
 import { PANEL_PARAM, panelIdsOf, parsePanelLayout } from "@/lib/panel-tabs"
@@ -588,6 +588,7 @@ function WorkspaceLayoutContent() {
                                         <AnalyticsConsentGate workspaceId={workspaceId} />
                                         <AnalyticsConsentBanner workspaceId={workspaceId} />
                                         <StreamLinkKeyboardHandler workspaceId={workspaceId} mainStreamId={streamId} />
+                                        <NewMessageKeyboardHandler workspaceId={workspaceId} />
                                         <RewrapNudgeListener workspaceId={workspaceId} />
                                         <MediaGalleryProvider>
                                           <CodeViewerProvider>
@@ -611,7 +612,6 @@ function WorkspaceLayoutContent() {
                                                       initialMode={switcherMode}
                                                       currentStreamId={streamId}
                                                     />
-                                                    <ComposeOverlayMount workspaceId={workspaceId} />
                                                   </StreamPickProvider>
                                                 </SearchPanelProvider>
                                               </SidebarProvider>
