@@ -10,7 +10,7 @@ export function newScratchpadModeOf(value: string): CompanionMode | null {
   return null
 }
 
-const POSTABLE_TYPES = new Set<string>([StreamTypes.CHANNEL, StreamTypes.DM])
+const POSTABLE_TYPES = new Set<string>([StreamTypes.CHANNEL, StreamTypes.DM, StreamTypes.SCRATCHPAD])
 
 export function isPostableStream(stream: Pick<CachedStream, "type" | "archivedAt" | "e2eEnabled">): boolean {
   return POSTABLE_TYPES.has(stream.type) && !stream.archivedAt && stream.e2eEnabled !== true

@@ -52,6 +52,12 @@ export async function newScratchpadAgent(
   return bot ? { companionMode: CompanionModes.OFF, ...bot } : { companionMode }
 }
 
+export async function deleteDraftScratchpad(workspaceId: string, id: string): Promise<void> {
+  await db.draftScratchpads.delete(id)
+  deleteDraftScratchpadFromCache(workspaceId, id)
+  await purgeScopeDrafts(workspaceId, `stream:${id}`)
+}
+
 export function useDraftScratchpads(workspaceId: string) {
   const scratchpads = useDraftScratchpadsFromStore(workspaceId)
 
@@ -92,14 +98,7 @@ export function useDraftScratchpads(workspaceId: string) {
     [scratchpads, workspaceId]
   )
 
-  const deleteScratchpad = useCallback(
-    async (id: string) => {
-      await db.draftScratchpads.delete(id)
-      deleteDraftScratchpadFromCache(workspaceId, id)
-      await purgeScopeDrafts(workspaceId, `stream:${id}`)
-    },
-    [workspaceId]
-  )
+  const deleteScratchpad = useCallback((id: string) => deleteDraftScratchpad(workspaceId, id), [workspaceId])
 
   const getScratchpad = useCallback(
     (id: string): DraftScratchpad | undefined => {

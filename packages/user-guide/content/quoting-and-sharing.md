@@ -43,4 +43,4 @@ Sharing a message from an [encrypted scratchpad](/guide/encrypted-scratchpads) a
 
 **Copy link to message** puts a link to the message on your clipboard. Opening the link takes the reader to that message in its stream, provided they have access to the stream.
 
-Sharing from your phone's other apps into Threa is covered in [Share to Threa](/guide/share-to-threa).
+Sharing from your phone's other apps into Threa is covered in [Sharing into Threa from your phone](/guide/share-to-threa).

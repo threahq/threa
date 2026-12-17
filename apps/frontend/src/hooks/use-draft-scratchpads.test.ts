@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { db, type CachedBot } from "@/db"
 import { makeAgentBot } from "@/test/workspace-rows"
 import { useDraftScratchpads } from "./use-draft-scratchpads"
-import { useShareTarget } from "./use-share-target"
 
 const WS = "ws_1"
 const ME = "member_1"
@@ -95,19 +94,6 @@ describe("useDraftScratchpads createScratchpad", () => {
     vi.spyOn(db.userPreferences, "get").mockRejectedValueOnce(new Error("IDB read failed"))
 
     expect(await createDraft("on")).toEqual({ companionMode: "on", agentBotId: undefined })
-  })
-
-  it("should seed a shared-content scratchpad with the default bot like any new scratchpad", async () => {
-    await seedPreferences("bot_default", "bot_last")
-    const { result } = renderHook(() => useShareTarget())
-
-    const { draftId } = await result.current.createShareDraft(WS, { title: null, text: "hi", url: null, files: [] })
-    const draft = await db.draftScratchpads.get(draftId)
-
-    expect({ companionMode: draft?.companionMode, agentBotId: draft?.agentBotId }).toEqual({
-      companionMode: "off",
-      agentBotId: "bot_default",
-    })
   })
 
   it("should start a quiet scratchpad with no agent even when a default bot is set", async () => {

@@ -120,7 +120,7 @@ export const router = createBrowserRouter([
           {
             path: "share",
             HydrateFallback: FallbackLoader,
-            lazy: async () => ({ Component: (await import("@/pages/share-picker")).SharePickerPage }),
+            lazy: async () => ({ Component: (await import("@/pages/share-receive")).ShareReceivePage }),
           },
           {
             path: "admin/ai-usage",
