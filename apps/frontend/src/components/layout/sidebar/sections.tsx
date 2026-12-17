@@ -101,7 +101,7 @@ export const SectionHeader = memo(function SectionHeader({
   )
 
   const headingContent = (
-    <div className="flex flex-1 items-center gap-1.5 min-w-0">
+    <div className="flex flex-1 items-center gap-1.5 min-w-0 pr-1">
       {isInteractive && <Chevron className="h-3 w-3 text-muted-foreground/70 shrink-0" aria-hidden />}
       {titleContent ? (
         <h3 className="m-0 min-w-0 truncate">{titleContent}</h3>
