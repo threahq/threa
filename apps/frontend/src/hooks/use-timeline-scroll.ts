@@ -11,7 +11,7 @@ export const TOUCH_DIRECTION_HYSTERESIS_PX = 8
 
 export const STREAM_COMPOSER_HEIGHT_VAR = "--composer-height"
 
-function readComposerHeight(el: HTMLElement, varName: string): number {
+export function readComposerHeight(el: HTMLElement, varName: string): number {
   const raw = getComputedStyle(el).getPropertyValue(varName)
   const px = Number.parseFloat(raw)
   return Number.isFinite(px) ? px : 0

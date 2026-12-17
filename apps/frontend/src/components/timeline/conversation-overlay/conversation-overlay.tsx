@@ -33,6 +33,8 @@ import {
 } from "./model"
 import type { ConversationListStatus, ConversationOverlayList } from "./use-conversation-overlay"
 import { ConversationOverlayRowProvider } from "./row-context"
+import { ConversationStrip, type TimelineStripSource } from "./conversation-strip"
+import { buildStripModel } from "./strip-model"
 import { useWorkspaceDmPeers, useWorkspaceStreams, useWorkspaceUsers } from "@/stores/workspace-store"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
 import { resolveStreamName } from "@/lib/streams"
@@ -40,10 +42,12 @@ import { formatMonthYear } from "@/lib/dates"
 import { foldForSearch } from "@/lib/fuzzy"
 
 export type ConversationReveal =
-  | { kind: "timeline"; jumpToMessage: (messageId: string) => void }
+  | { kind: "timeline"; jumpToMessage: (messageId: string) => void; strip?: TimelineStripSource }
   | { kind: "board"; revealCard: (conversationId: string) => Promise<CardRevealResult> }
 
 type RowSeek = { conversationId: string; state: "seeking" | "unreachable" }
+
+const NO_CONVERSATIONS: ReadonlySet<string> = new Set()
 
 const FIND_THRESHOLD = 8
 const FIND_ROW_LIMIT = 50
@@ -115,6 +119,27 @@ export function ConversationOverlayPanel({
     [focusedConversationId, onToggleFocus, reveal, loadedConversationIds, model]
   )
 
+  const strip = reveal.kind === "timeline" ? reveal.strip : undefined
+  const stripItems = strip?.items
+  const stripModel = useMemo(
+    () =>
+      stripItems ? buildStripModel({ items: stripItems, days: model.days, listed: model.conversationsById }) : null,
+    [stripItems, model.days, model.conversationsById]
+  )
+  const [stripHotIds, setStripHotIds] = useState<ReadonlySet<string>>(NO_CONVERSATIONS)
+  const highlightFromStrip = useCallback(
+    (conversationIds: readonly string[]) =>
+      setStripHotIds(conversationIds.length === 0 ? NO_CONVERSATIONS : new Set(conversationIds)),
+    []
+  )
+  const stripTitleFor = useCallback(
+    (conversationId: string) => {
+      const conversation = model.conversationsById.get(conversationId)
+      return conversation ? titleFor(conversation) : "Untitled conversation"
+    },
+    [model, titleFor]
+  )
+
   const autoMonthsKey = [...inViewIds, ...(focusedConversationId ? [focusedConversationId] : [])]
     .map((id) => foldedMonthOf(model, id))
     .filter((month): month is string => month !== null)
@@ -133,13 +158,14 @@ export function ConversationOverlayPanel({
       model,
       focusedConversationId,
       inViewIds,
+      stripHotIds,
       seek,
       isMobile,
       titleFor,
       onSelect: selectConversation,
       onSplit: setSplitConversationId,
     }),
-    [model, focusedConversationId, inViewIds, seek, isMobile, titleFor, selectConversation]
+    [model, focusedConversationId, inViewIds, stripHotIds, seek, isMobile, titleFor, selectConversation]
   )
 
   return (
@@ -195,7 +221,17 @@ export function ConversationOverlayPanel({
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
-          <div className="flex">
+          <div className="relative flex">
+            {strip && stripModel && stripModel.segments.length > 0 && (
+              <ConversationStrip
+                model={stripModel}
+                source={strip}
+                workspaceId={workspaceId}
+                colorIndexById={model.colorIndexById}
+                titleFor={stripTitleFor}
+                onHighlight={highlightFromStrip}
+              />
+            )}
             <div className="min-w-0 flex-1">
               {list.status === "ready" ? (
                 <WholeStreamList
@@ -234,6 +270,7 @@ interface RowProps {
   model: ConversationOverlayModel
   focusedConversationId: string | null
   inViewIds: ReadonlySet<string>
+  stripHotIds: ReadonlySet<string>
   seek: RowSeek | null
   isMobile: boolean
   titleFor: (conversation: OverlayConversation) => string
@@ -293,7 +330,7 @@ function WholeStreamList({
   openMonths: ReadonlySet<string>
   onToggleMonth: (month: string) => void
 }) {
-  const { model, inViewIds, titleFor } = rowProps
+  const { model, inViewIds, stripHotIds, titleFor } = rowProps
   const deferredQuery = useDeferredValue(query)
   const finding = deferredQuery.trim() !== ""
 
@@ -377,6 +414,7 @@ function WholeStreamList({
           }
           const open = finding || openMonths.has(entry.month)
           const holdsInView = entry.conversations.some((conversation) => inViewIds.has(conversation.id))
+          const holdsHot = !open && entry.conversations.some((conversation) => stripHotIds.has(conversation.id))
           return (
             <div key={entry.month} role="group" aria-label={formatMonthYear(entry.month)}>
               <button
@@ -384,7 +422,11 @@ function WholeStreamList({
                 aria-expanded={open}
                 disabled={finding}
                 onClick={() => onToggleMonth(entry.month)}
-                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-10"
+                data-strip-hot={holdsHot || undefined}
+                className={cn(
+                  "flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-10",
+                  holdsHot && "bg-accent"
+                )}
               >
                 <ChevronRight
                   aria-hidden
@@ -412,6 +454,7 @@ const ConversationRow = memo(function ConversationRow({
   model,
   focusedConversationId,
   inViewIds,
+  stripHotIds,
   seek,
   isMobile,
   titleFor,
@@ -421,13 +464,16 @@ const ConversationRow = memo(function ConversationRow({
   const colorIndex = model.colorIndexById.get(conversation.id)
   const isFocused = focusedConversationId === conversation.id
   const inView = inViewIds.has(conversation.id)
+  const stripHot = stripHotIds.has(conversation.id)
   const rowSeek = seek?.conversationId === conversation.id ? seek.state : null
   const title = titleFor(conversation)
   return (
     <div
       data-in-view={inView}
+      data-strip-hot={stripHot || undefined}
       className={cn(
         "group/row flex w-full items-center rounded-md pr-1 transition-colors hover:bg-accent",
+        stripHot && "bg-accent",
         focusedConversationId != null && !isFocused && "opacity-50"
       )}
       style={isFocused ? { backgroundColor: conversationColor(colorIndex, 0.12) } : undefined}

@@ -28,6 +28,7 @@ export interface ConversationOverlayModel {
   firstDayById: Map<string, string>
   firstMessageIdById: Map<string, string>
   recentFromDay: string | null
+  days: ConversationMapDay[]
 }
 
 export interface ConversationOverlaySources {
@@ -148,6 +149,7 @@ export function buildConversationOverlayModel({
     firstDayById,
     firstMessageIdById,
     recentFromDay: recentWindowStart(days, recentMessageBudget),
+    days,
   }
 }
 

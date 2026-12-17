@@ -69,6 +69,14 @@ export function formatMonthYear(month: string): string {
   )
 }
 
+export function formatShortMonth(month: string, withYear: boolean): string {
+  const [year, monthNumber] = month.split("-").map(Number)
+  return cachedFormatter(
+    undefined,
+    withYear ? { month: "short", year: "2-digit", timeZone: "UTC" } : { month: "short", timeZone: "UTC" }
+  ).format(new Date(Date.UTC(year, monthNumber - 1, 1)))
+}
+
 export function formatISODate(date: Date): string {
   return format(date, "yyyy-MM-dd")
 }
