@@ -43,7 +43,6 @@ import { SidebarShell } from "./sidebar-shell"
 import { SidebarSearchPanel, useSearchPanel } from "@/components/search"
 import { SidebarHeader } from "./sidebar-header"
 import { SidebarQuickLinks } from "./quick-links"
-import { buildQuickLinksSlot } from "./quick-links-slot"
 import { SidebarStreamList } from "./sidebar-stream-list"
 import { streamOfPane } from "./stream-pick"
 import { HeaderSkeleton, QuickLinksSkeleton, StreamListSkeleton } from "./skeletons"
@@ -73,24 +72,9 @@ import {
   streamLabel,
 } from "@/lib/streams"
 import type { CachedLabel } from "@/hooks"
-import { useMuteStream, useUnmuteStream } from "@/hooks/use-conversations"
-import { useBoardMutedStreamIds } from "@/stores/board-exclusions-store"
-import {
-  BOARD_SCOPE_PARAM,
-  BOARD_EXCLUDE_SCOPE_PARAM,
-  focusScopeSearch,
-  labelFocusSearch,
-  parseIdListParam,
-  scopeAllSearch,
-  toggleExcludeSearch,
-  toggleIncludeSearch,
-  typeFocusSearch,
-  unreadFocusSearch,
-  clearAxisSearch,
-} from "@/components/board/board-filter-params"
-import { isBoardPath, type SidebarBoardMode } from "./board-sidebar-mode"
+import { useUnreadStreamCount } from "@/components/board/use-unread-stream-count"
+import { useLastBoardHref } from "@/hooks/use-last-location"
 import { isClearInboxShortcutEvent, resolveClearInboxTargetStreamId } from "./inbox-clear-shortcut"
-import { useBoardSidebarStats, ZERO_BOARD_STREAM_STATS } from "@/hooks/use-board-sidebar-stats"
 import { useStreamWarmup } from "@/hooks/use-stream-warmup"
 import { useStableCallback } from "@/hooks/use-stable-callback"
 import { useAgentActiveStreamIds } from "@/stores/agent-activity-store"
@@ -196,10 +180,9 @@ const SidebarBody = memo(function SidebarBody({
   const isSavedPage = splat === "saved" || window.location.pathname.endsWith("/saved")
   const isScheduledPage = splat === "scheduled" || window.location.pathname.includes("/scheduled")
   const isActivityPage = splat === "activity" || window.location.pathname.endsWith("/activity")
-  const isBoardPage = isBoardPath(location.pathname)
-  const boardMutedStreamIds = useBoardMutedStreamIds(workspaceId)
-  const { mutate: muteStream } = useMuteStream(workspaceId)
-  const { mutate: unmuteStream } = useUnmuteStream(workspaceId)
+  const isBoardPage = /^\/w\/[^/]+\/board$/.test(location.pathname)
+  const boardHref = useLastBoardHref(workspaceId)
+  const boardUnreadStreamCount = useUnreadStreamCount(workspaceId)
   const isMemoryPage = splat === "memory" || location.pathname.endsWith("/memory")
   const isFilesPage = splat === "files" || location.pathname.endsWith("/files")
   const isDocsPage = splat === "docs" || location.pathname.endsWith("/docs")
@@ -289,14 +272,13 @@ const SidebarBody = memo(function SidebarBody({
   const virtualDmStreams = useMemo(
     () =>
       buildVirtualDmDrafts({
-        isBoardMode: isBoardPage,
         workspaceId,
         currentUserId: currentUser?.id ?? null,
         workspaceUsers,
         dmPeerUserIds: idbDmPeers.map((peer) => peer.userId),
         isDmOpen: (peerUserId) => guestDmOpen([peerUserId]),
       }),
-    [workspaceUsers, idbDmPeers, currentUser, workspaceId, isBoardPage, guestDmOpen]
+    [workspaceUsers, idbDmPeers, currentUser, workspaceId, guestDmOpen]
   )
 
   const hasUserStreams = hasUserStreamsFromStreams || virtualDmStreams.length > 0
@@ -331,11 +313,6 @@ const SidebarBody = memo(function SidebarBody({
     }
     return ids
   }, [hasUnreadSection, processedStreams, isInInbox])
-
-  const unreadStreamCount = useMemo(
-    () => processedStreams.filter((stream) => isUnreadStream(stream, getUnreadCount(stream.id))).length,
-    [processedStreams, getUnreadCount]
-  )
 
   const homeHintById = useMemo(() => {
     const map = new Map<string, string>()
@@ -410,58 +387,16 @@ const SidebarBody = memo(function SidebarBody({
   )
   useStreamWarmup(hoverCardStreamIds)
 
-  const boardSearch = location.search
-  const boardIncludedStreamIds = useMemo(
-    () => new Set(parseIdListParam(new URLSearchParams(boardSearch).get(BOARD_SCOPE_PARAM))),
-    [boardSearch]
-  )
-  const boardExcludedStreamIds = useMemo(
-    () => new Set(parseIdListParam(new URLSearchParams(boardSearch).get(BOARD_EXCLUDE_SCOPE_PARAM))),
-    [boardSearch]
-  )
-  const boardSidebarStats = useBoardSidebarStats(workspaceId, isBoardPage, sealedStreamIds)
-  const boardMode = useMemo<SidebarBoardMode | null>(() => {
-    if (!isBoardPage) return null
-    return {
-      workspaceId,
-      includedStreamIds: boardIncludedStreamIds,
-      excludedStreamIds: boardExcludedStreamIds,
-      mutedStreamIds: boardMutedStreamIds,
-      focusHref: (streamId) => `${location.pathname}${focusScopeSearch(boardSearch, streamId)}`,
-      applyInclude: (streamId) => navigate(`${location.pathname}${toggleIncludeSearch(boardSearch, streamId)}`),
-      applyExclude: (streamId) => navigate(`${location.pathname}${toggleExcludeSearch(boardSearch, streamId)}`),
-      scopeAllHref: (streamIds) => `${location.pathname}${scopeAllSearch(boardSearch, streamIds)}`,
-      labelFocusHref: (labelId) => `${location.pathname}${labelFocusSearch(boardSearch, labelId)}`,
-      typeFocusHref: (type) => `${location.pathname}${typeFocusSearch(boardSearch, type)}`,
-      unreadFocusHref: () => `${location.pathname}${unreadFocusSearch(boardSearch)}`,
-      clearAxisHref: (param) => `${location.pathname}${clearAxisSearch(boardSearch, param)}`,
-      setMuted: (streamId, mute) => (mute ? muteStream(streamId) : unmuteStream(streamId)),
-      statsForStream: (streamId) =>
-        boardSidebarStats ? (boardSidebarStats.byStream.get(streamId) ?? ZERO_BOARD_STREAM_STATS) : null,
-      lensTotals: boardSidebarStats?.lensTotals ?? null,
-    }
-  }, [
-    isBoardPage,
-    workspaceId,
-    boardIncludedStreamIds,
-    boardExcludedStreamIds,
-    boardMutedStreamIds,
-    boardSearch,
-    location.pathname,
-    navigate,
-    muteStream,
-    unmuteStream,
-    boardSidebarStats,
-  ])
-
   const hasQuickLinksSection = sidebarConfig.sections.some((s) => s.spec.kind === "quicklinks")
-  const userId = user?.id ?? null
-  const lensTotals = boardMode?.lensTotals ?? null
   const quickLinksSlot = useMemo<ReactNode>(() => {
-    const quickLinks = hasQuickLinksSection ? (
+    if (!hasQuickLinksSection) return undefined
+    return (
       <SidebarQuickLinks
         workspaceId={workspaceId}
         quickLinks={sidebarConfig.quickLinks}
+        boardHref={boardHref}
+        isBoardPage={isBoardPage}
+        boardUnreadStreamCount={boardUnreadStreamCount}
         isDraftsPage={isDraftsPage}
         draftCount={draftCount}
         isSavedPage={isSavedPage}
@@ -477,12 +412,14 @@ const SidebarBody = memo(function SidebarBody({
         isStreamsPage={isStreamsPage}
         unreadActivityCount={unreadActivityCount}
       />
-    ) : null
-    return buildQuickLinksSlot({ isBoardPage, quickLinks, workspaceId, userId, lensTotals, unreadStreamCount })
+    )
   }, [
     hasQuickLinksSection,
     workspaceId,
     sidebarConfig.quickLinks,
+    boardHref,
+    isBoardPage,
+    boardUnreadStreamCount,
     isDraftsPage,
     draftCount,
     isSavedPage,
@@ -497,10 +434,6 @@ const SidebarBody = memo(function SidebarBody({
     isLabelsPage,
     isStreamsPage,
     unreadActivityCount,
-    isBoardPage,
-    userId,
-    lensTotals,
-    unreadStreamCount,
   ])
 
   const handleCreateScratchpad = useStableCallback(async () => {
@@ -751,7 +684,6 @@ const SidebarBody = memo(function SidebarBody({
             onSectionViewChange={handleSectionViewChange}
             homeHintFor={homeHintFor}
             quickLinksSlot={quickLinksSlot}
-            boardMode={boardMode}
             onClearInbox={clearInbox}
             clearInboxKeyHint={clearInboxKeyHint}
             onInboxRowHoverChange={handleInboxRowHoverChange}
@@ -767,7 +699,7 @@ const SidebarBody = memo(function SidebarBody({
               onCreateChannel={canManageChannels ? handleCreateChannel : undefined}
               onCreateDoc={canCreateTopLevelDoc ? handleCreateDoc : undefined}
               scratchpadAddMenuActions={scratchpadAddMenuActions}
-              onEditLayout={hasUserStreams && !isBoardPage ? openLayoutEditor : undefined}
+              onEditLayout={hasUserStreams ? openLayoutEditor : undefined}
               onShowGettingStarted={gettingStarted.canRestore ? gettingStarted.restore : undefined}
             />
           </>

@@ -1,16 +1,6 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react"
-import { useLocation } from "react-router-dom"
 import { CheckCheck, Inbox, ListX } from "lucide-react"
-import { BOARD_SCOPE_STREAM_TYPES, MAX_BOARD_SCOPE_STREAMS } from "@threahq/types"
 import { useSidebarControls, type CollapseState } from "@/contexts"
-import { useBoardSelection } from "@/hooks/use-board-selection"
-import {
-  BOARD_LABEL_PARAM,
-  BOARD_SCOPE_PARAM,
-  BOARD_TYPE_PARAM,
-  BOARD_UNREAD_PARAM,
-  BOARD_UNREAD_ON,
-} from "@/components/board/board-filter-params"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { LabelChip } from "@/components/labels/label-chip"
@@ -28,23 +18,12 @@ import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
 import { SidebarQuickJumpProvider, createQuickJumpCollector } from "./quick-jump"
 import { SidebarStreamStepShortcuts } from "./stream-step"
 import { browseStreamsAction, type SidebarActionItem } from "./sidebar-actions"
-import { boardScopeStreamId, type SidebarBoardMode } from "./board-sidebar-mode"
 import type { StreamItemData } from "./types"
 
 const MORE_DEFAULT: CollapseState = "collapsed"
 
 function moreKey(parent: string): string {
   return `${parent}:more`
-}
-
-function isSoleValue<T>(selected: readonly T[], value: T): boolean {
-  return selected.length === 1 && selected[0] === value
-}
-
-function sameMembers(selected: readonly string[], ids: readonly string[]): boolean {
-  const wanted = new Set(ids)
-  if (selected.length !== wanted.size || wanted.size === 0) return false
-  return selected.every((id) => wanted.has(id))
 }
 
 interface AddWiring {
@@ -163,7 +142,6 @@ interface SidebarStreamListProps {
   onStreamMovedFromLabel: (streamId: string, sourceLabelId: string) => void
   onSectionViewChange: (sectionId: string, change: SectionViewChange) => void
   homeHintFor: (streamId: string) => string | null
-  boardMode?: SidebarBoardMode | null
   onClearInbox: (streamIds: string[]) => void
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
   clearInboxKeyHint?: string
@@ -191,15 +169,12 @@ export const SidebarStreamList = memo(function SidebarStreamList({
   onStreamMovedFromLabel,
   onSectionViewChange,
   homeHintFor,
-  boardMode,
   onClearInbox,
   onInboxRowHoverChange,
   clearInboxKeyHint,
 }: SidebarStreamListProps) {
   const streamDragEnabled = useInputMode() !== "touch"
   const { collapseOnMobile } = useSidebarControls()
-  const { selection } = useBoardSelection()
-  const unreadFilterOn = new URLSearchParams(useLocation().search).get(BOARD_UNREAD_PARAM) === BOARD_UNREAD_ON
   const handleDropIntoSection = (streamId: string, sectionId: string) => {
     const sourceLabelId = findSourceLabelId(streamId, resolvedSections)
     onFileStreamToSection(streamId, sectionId)
@@ -299,45 +274,8 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         <UnreadSectionTitle label={presentation.label} quiet={isEmptyUnread} />
       ))
     }
-    let titleHref = label ? `/w/${workspaceId}/labels/${label.id}` : undefined
-    let titleActionLabel: string | undefined = undefined
-    let filterActive = false
-    if (label && boardMode) {
-      filterActive = isSoleValue(selection.scopeLabelIds, label.id)
-      titleHref = filterActive ? boardMode.clearAxisHref(BOARD_LABEL_PARAM) : boardMode.labelFocusHref(label.id)
-      titleActionLabel = filterActive ? `Clear board filter ${label.name}` : `Filter board by ${label.name}`
-    }
-    const boardType = BOARD_SCOPE_STREAM_TYPES.find(
-      (type) => section.spec.kind === "type" && type === section.spec.streamType
-    )
-    if (boardMode && boardType) {
-      filterActive = isSoleValue(selection.scopeStreamTypes, boardType)
-      titleHref = filterActive ? boardMode.clearAxisHref(BOARD_TYPE_PARAM) : boardMode.typeFocusHref(boardType)
-      titleActionLabel = filterActive
-        ? `Clear board filter ${presentation.label}`
-        : `Filter board by ${presentation.label}`
-    } else if (boardMode && section.spec.kind === "unread") {
-      filterActive = unreadFilterOn
-      titleHref = filterActive ? boardMode.clearAxisHref(BOARD_UNREAD_PARAM) : boardMode.unreadFocusHref()
-      titleActionLabel = filterActive ? "Clear board unread filter" : "Filter board by unread"
-    }
+    const titleHref = label ? `/w/${workspaceId}/labels/${label.id}` : undefined
     const headerLabel = label ? label.name : presentation.label
-
-    const canScopeAll =
-      !!boardMode && (section.spec.kind === "smart" || section.spec.kind === "custom") && items.length > 0
-    const dedupedScopeIds = canScopeAll ? Array.from(new Set(items.map(boardScopeStreamId).filter(Boolean))) : []
-    const dedupedScopeIdCount = dedupedScopeIds.length
-    const scopeIds = dedupedScopeIds.slice(0, MAX_BOARD_SCOPE_STREAMS)
-    const scopeAllActive = canScopeAll && sameMembers(selection.scopeStreamIds, scopeIds)
-    if (scopeAllActive) filterActive = true
-    let scopeAllHref: string | undefined = undefined
-    if (canScopeAll) {
-      scopeAllHref = scopeAllActive ? boardMode.clearAxisHref(BOARD_SCOPE_PARAM) : boardMode.scopeAllHref(scopeIds)
-    }
-    let scopeAllTitle: string | undefined = undefined
-    if (scopeAllActive) scopeAllTitle = `Clear board scope ${headerLabel}`
-    else if (canScopeAll && dedupedScopeIdCount > MAX_BOARD_SCOPE_STREAMS)
-      scopeAllTitle = `Scope board to the first ${MAX_BOARD_SCOPE_STREAMS} of ${dedupedScopeIdCount} streams`
 
     const state = getSectionState(section.id, presentation.defaultCollapse)
     const onToggle = slotted(
@@ -356,20 +294,23 @@ export const SidebarStreamList = memo(function SidebarStreamList({
     const viewFilter = section.spec.kind === "unread" ? undefined : (section.filter ?? "all")
     const viewOrder = section.order ?? defaultSectionOrder(section.spec)
     const viewReverse = section.reverse ?? false
-    const viewOptions: SectionViewOptions | undefined = boardMode
-      ? undefined
-      : slotted(headerProps, `${section.id}:view`, `${viewFilter}|${viewOrder}|${viewReverse}`, () => ({
-          filter: viewFilter,
-          order: viewOrder,
-          orderOptions: sectionOrderOptions(section.spec),
-          reverse: viewReverse,
-          onChange: (change) => onSectionViewChange(section.id, change),
-          settings: SECTION_SETTINGS[section.spec.kind],
-        }))
+    const viewOptions: SectionViewOptions = slotted(
+      headerProps,
+      `${section.id}:view`,
+      `${viewFilter}|${viewOrder}|${viewReverse}`,
+      () => ({
+        filter: viewFilter,
+        order: viewOrder,
+        orderOptions: sectionOrderOptions(section.spec),
+        reverse: viewReverse,
+        onChange: (change) => onSectionViewChange(section.id, change),
+        settings: SECTION_SETTINGS[section.spec.kind],
+      })
+    )
     if (state !== "collapsed") {
       const { visible: rows } = sectionVisibleItems(items, {
         tiered: presentation.tiered,
-        filter: viewOptions?.filter ?? "all",
+        filter: viewOptions.filter ?? "all",
         moreOpen: moreState === "open",
         isActive: (stream) => isRowActive(stream, getUnreadCount, getMentionCount),
       })
@@ -400,12 +341,7 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         label={headerLabel}
         titleContent={titleContent}
         titleHref={titleHref}
-        titleActionLabel={titleActionLabel}
         onTitleNavigate={collapseOnMobile}
-        scopeAllHref={scopeAllHref}
-        scopeAllTitle={scopeAllTitle}
-        filterAffordance={!!boardMode}
-        filterActive={filterActive}
         viewOptions={viewOptions}
         icon={presentation.icon}
         items={items}
@@ -424,19 +360,13 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         addTooltip={add?.addTooltip}
         addMenuActions={add?.addMenuActions}
         streamDragEnabled={streamDragEnabled}
-        boardMode={boardMode}
       />
     ) : (
       <StreamSection
         label={headerLabel}
         titleContent={titleContent}
         titleHref={titleHref}
-        titleActionLabel={titleActionLabel}
         onTitleNavigate={collapseOnMobile}
-        scopeAllHref={scopeAllHref}
-        scopeAllTitle={scopeAllTitle}
-        filterAffordance={!!boardMode}
-        filterActive={filterActive}
         viewOptions={viewOptions}
         icon={presentation.icon}
         items={items}
@@ -454,7 +384,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
         showPreviewOnHover={presentation.showPreviewOnHover}
         streamDragEnabled={streamDragEnabled}
         homeHintFor={isUnread ? homeHintFor : undefined}
-        boardMode={boardMode}
         isInboxSection={isInboxSection}
         onClearInbox={isInboxSection ? onClearInbox : undefined}
         onInboxRowHoverChange={isInboxSection ? onInboxRowHoverChange : undefined}
@@ -500,9 +429,6 @@ export const SidebarStreamList = memo(function SidebarStreamList({
             order={quickJump.order}
             activeStreamId={activeStreamId}
           />
-          {quickLinksSlot && !resolvedSections.some(({ section }) => section.spec.kind === "quicklinks")
-            ? quickLinksSlot
-            : null}
           {sectionElements}
         </SidebarQuickJumpProvider>
       </SidebarRowOpenersProvider>

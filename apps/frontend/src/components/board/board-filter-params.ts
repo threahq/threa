@@ -2,7 +2,6 @@ import {
   degradeBoardLens,
   BOARD_SCOPE_STREAM_TYPES,
   DEFAULT_BOARD_LENS,
-  MAX_BOARD_SCOPE_STREAMS,
   type BoardLens,
   type BoardScopeStreamType,
 } from "@threahq/types"
@@ -86,71 +85,6 @@ function toSearch(params: URLSearchParams): string {
 function writeIdList(params: URLSearchParams, param: string, ids: string[]): void {
   if (ids.length > 0) params.set(param, ids.join(","))
   else params.delete(param)
-}
-
-export function isSoleInclude(search: string, streamId: string): boolean {
-  const ids = parseIdListParam(new URLSearchParams(search).get(BOARD_SCOPE_PARAM))
-  return ids.length === 1 && ids[0] === streamId
-}
-
-export function focusScopeSearch(search: string, streamId: string): string {
-  const params = new URLSearchParams(search)
-  if (isSoleInclude(search, streamId)) {
-    params.delete(BOARD_SCOPE_PARAM)
-    return toSearch(params)
-  }
-  writeIdList(params, BOARD_SCOPE_PARAM, [streamId])
-  const excluded = parseIdListParam(params.get(BOARD_EXCLUDE_SCOPE_PARAM)).filter((id) => id !== streamId)
-  writeIdList(params, BOARD_EXCLUDE_SCOPE_PARAM, excluded)
-  return toSearch(params)
-}
-
-export function toggleIncludeSearch(search: string, streamId: string): string {
-  const params = new URLSearchParams(search)
-  const include = parseIdListParam(params.get(BOARD_SCOPE_PARAM))
-  const exclude = parseIdListParam(params.get(BOARD_EXCLUDE_SCOPE_PARAM))
-  if (!include.includes(streamId) && include.length >= MAX_BOARD_SCOPE_STREAMS) return toSearch(params)
-  const next = toggleInclude(streamId, include, exclude)
-  writeIdList(params, BOARD_SCOPE_PARAM, next.include)
-  writeIdList(params, BOARD_EXCLUDE_SCOPE_PARAM, next.exclude)
-  return toSearch(params)
-}
-
-export function toggleExcludeSearch(search: string, streamId: string): string {
-  const params = new URLSearchParams(search)
-  const include = parseIdListParam(params.get(BOARD_SCOPE_PARAM))
-  const exclude = parseIdListParam(params.get(BOARD_EXCLUDE_SCOPE_PARAM))
-  if (!exclude.includes(streamId) && exclude.length >= MAX_BOARD_SCOPE_STREAMS) return toSearch(params)
-  const next = toggleExclude(streamId, include, exclude)
-  writeIdList(params, BOARD_SCOPE_PARAM, next.include)
-  writeIdList(params, BOARD_EXCLUDE_SCOPE_PARAM, next.exclude)
-  return toSearch(params)
-}
-
-export function scopeAllSearch(search: string, streamIds: string[]): string {
-  const params = new URLSearchParams(search)
-  const ids = Array.from(new Set(streamIds.filter(Boolean))).slice(0, MAX_BOARD_SCOPE_STREAMS)
-  writeIdList(params, BOARD_SCOPE_PARAM, ids)
-  const included = new Set(ids)
-  const excluded = parseIdListParam(params.get(BOARD_EXCLUDE_SCOPE_PARAM)).filter((id) => !included.has(id))
-  writeIdList(params, BOARD_EXCLUDE_SCOPE_PARAM, excluded)
-  return toSearch(params)
-}
-
-export function labelFocusSearch(search: string, labelId: string): string {
-  const params = new URLSearchParams(search)
-  writeIdList(params, BOARD_LABEL_PARAM, [labelId])
-  const excluded = parseIdListParam(params.get(BOARD_EXCLUDE_LABEL_PARAM)).filter((id) => id !== labelId)
-  writeIdList(params, BOARD_EXCLUDE_LABEL_PARAM, excluded)
-  return toSearch(params)
-}
-
-export function typeFocusSearch(search: string, type: BoardScopeStreamType): string {
-  const params = new URLSearchParams(search)
-  writeIdList(params, BOARD_TYPE_PARAM, [type])
-  const excluded = parseTypeListParam(params.get(BOARD_EXCLUDE_TYPE_PARAM)).filter((t) => t !== type)
-  writeIdList(params, BOARD_EXCLUDE_TYPE_PARAM, excluded)
-  return toSearch(params)
 }
 
 export function unreadFocusSearch(search: string): string {

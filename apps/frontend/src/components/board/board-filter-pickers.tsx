@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Ban, Bell, BellOff, ChevronDown, Hash, Layers, Tag, X } from "lucide-react"
+import { useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { Ban, Bell, BellOff, Check, Layers, X } from "lucide-react"
 import {
   BOARD_SCOPE_STREAM_TYPES,
   MAX_BOARD_SCOPE_STREAMS,
@@ -8,8 +8,7 @@ import {
 } from "@threahq/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
+import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useInputMode } from "@/hooks/use-input-mode"
@@ -23,6 +22,9 @@ import { cn } from "@/lib/utils"
 import { SlotEmoji } from "@/components/workspace-emoji"
 
 const SCOPE_STREAM_TYPES = new Set<string>(BOARD_SCOPE_STREAM_TYPES)
+
+export const FILTER_MENU_SECTION_LABEL_CLASS =
+  "m-0 px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
 
 export type FilterChange<T> = (include: T[], exclude: T[]) => void
 
@@ -57,7 +59,7 @@ export function FilterChip({
       <span className="max-w-[140px] truncate">{label}</span>
       <button
         type="button"
-        className="rounded-full p-0.5 transition-colors hover:bg-foreground/10 hover:text-foreground"
+        className="relative rounded-full p-0.5 transition-colors hover:bg-foreground/10 hover:text-foreground [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3"
         onClick={onRemove}
         aria-label={removeLabel}
       >
@@ -86,9 +88,16 @@ export function FilterMenuShell({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent className="pb-[env(safe-area-inset-bottom)]">
-          <DrawerTitle className="sr-only">{title}</DrawerTitle>
-          {children}
+        <DrawerContent className="max-h-[85dvh] pb-[env(safe-area-inset-bottom)]">
+          <div className="flex items-center justify-between gap-2 px-4 pt-2">
+            <DrawerTitle className="text-base">{title}</DrawerTitle>
+            <DrawerClose asChild>
+              <Button variant="ghost" className="h-10 px-3">
+                Done
+              </Button>
+            </DrawerClose>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
         </DrawerContent>
       </Drawer>
     )
@@ -97,10 +106,28 @@ export function FilterMenuShell({
   return (
     <Popover open={open} onOpenChange={onOpenChange} modal={false}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align="start">
+      <PopoverContent
+        className="max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto p-0"
+        align="start"
+      >
         {children}
       </PopoverContent>
     </Popover>
+  )
+}
+
+const ICON_TOGGLE_CLASS =
+  "flex shrink-0 items-center justify-center rounded p-1 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+
+function CheckMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      data-state={checked ? "checked" : "unchecked"}
+      className="grid h-4 w-4 shrink-0 place-content-center rounded-sm border border-[hsl(var(--control))] data-[state=checked]:bg-[hsl(var(--control))] data-[state=checked]:text-[hsl(var(--control-foreground))]"
+    >
+      {checked && <Check className="h-4 w-4" />}
+    </span>
   )
 }
 
@@ -112,7 +139,7 @@ function ExcludeToggle({ excluded, onToggle, subject }: { excluded: boolean; onT
       aria-pressed={excluded}
       aria-label={excluded ? `Stop excluding ${subject} from the board` : `Exclude ${subject} from the board`}
       className={cn(
-        "shrink-0 rounded p-1 transition-colors",
+        ICON_TOGGLE_CLASS,
         excluded ? "text-destructive" : "text-muted-foreground/60 hover:text-foreground"
       )}
     >
@@ -121,15 +148,7 @@ function ExcludeToggle({ excluded, onToggle, subject }: { excluded: boolean; onT
   )
 }
 
-export function BoardScopePicker({
-  workspaceId,
-  scopeStreamIds,
-  excludeStreamIds,
-  onStreamFilterChange,
-  labelFor,
-  mutedStreamIds,
-  onToggleMute,
-}: {
+interface BoardScopeOptionsProps {
   workspaceId: string
   scopeStreamIds: string[]
   excludeStreamIds: string[]
@@ -137,19 +156,24 @@ export function BoardScopePicker({
   labelFor: (streamId: string) => string
   mutedStreamIds?: ReadonlySet<string>
   onToggleMute?: (streamId: string, mute: boolean) => void
-}) {
+}
+
+export function BoardScopeOptions({
+  workspaceId,
+  scopeStreamIds,
+  excludeStreamIds,
+  onStreamFilterChange,
+  labelFor,
+  mutedStreamIds,
+  onToggleMute,
+}: BoardScopeOptionsProps) {
   const isTouch = useInputMode() === "touch"
-  const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const streams = useWorkspaceStreams(workspaceId)
   const included = useMemo(() => new Set(scopeStreamIds), [scopeStreamIds])
   const excluded = useMemo(() => new Set(excludeStreamIds), [excludeStreamIds])
   const atIncludeCap = scopeStreamIds.length >= MAX_BOARD_SCOPE_STREAMS
   const atExcludeCap = excludeStreamIds.length >= MAX_BOARD_SCOPE_STREAMS
-
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
 
   const entries = useMemo(() => {
     const lower = search.trim().toLowerCase()
@@ -176,7 +200,7 @@ export function BoardScopePicker({
     onStreamFilterChange(next.include, next.exclude)
   }
 
-  const content = (
+  return (
     <>
       <div className="border-b p-2">
         <Input
@@ -184,7 +208,7 @@ export function BoardScopePicker({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Find a stream"
-          className="h-8"
+          className="h-8 [@media(pointer:coarse)]:h-10"
           aria-label="Find a stream to filter the board by"
         />
       </div>
@@ -207,9 +231,9 @@ export function BoardScopePicker({
                   onClick={() => toggle(stream.id)}
                   aria-pressed={checked}
                   disabled={!checked && atIncludeCap}
-                  className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm disabled:opacity-50"
+                  className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm disabled:opacity-50 [@media(pointer:coarse)]:min-h-10"
                 >
-                  <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
+                  <CheckMark checked={checked} />
                   <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className={cn("flex-1 truncate", vetoed && "text-muted-foreground line-through")}>{label}</span>
                 </button>
@@ -221,7 +245,7 @@ export function BoardScopePicker({
                     aria-pressed={isMuted}
                     aria-label={isMuted ? `Unmute ${label} on the board` : `Mute ${label} from the board`}
                     className={cn(
-                      "shrink-0 rounded p-1 transition-colors",
+                      ICON_TOGGLE_CLASS,
                       isMuted ? "text-foreground" : "text-muted-foreground/60 hover:text-foreground"
                     )}
                   >
@@ -240,44 +264,27 @@ export function BoardScopePicker({
       </div>
       {(scopeStreamIds.length > 0 || excludeStreamIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button size="sm" variant="ghost" onClick={() => onStreamFilterChange([], [])}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="[@media(pointer:coarse)]:h-10"
+            onClick={() => onStreamFilterChange([], [])}
+          >
             Clear streams
           </Button>
         </div>
       )}
     </>
   )
-
-  const trigger = (
-    <Button
-      variant={scopeStreamIds.length > 0 || excludeStreamIds.length > 0 ? "secondary" : "outline"}
-      size="sm"
-      className="h-7 shrink-0 gap-1.5 rounded-full px-2.5 text-xs font-normal"
-      aria-label="Filter the board by streams"
-    >
-      <Hash className="h-3.5 w-3.5" />
-      Streams
-      <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-    </Button>
-  )
-
-  return (
-    <FilterMenuShell title="Filter the board by streams" open={open} onOpenChange={setOpen} trigger={trigger}>
-      {content}
-    </FilterMenuShell>
-  )
 }
 
-export function BoardTypePicker({
-  scopeStreamTypes,
-  excludeStreamTypes,
-  onTypeFilterChange,
-}: {
+interface BoardTypeOptionsProps {
   scopeStreamTypes: BoardScopeStreamType[]
   excludeStreamTypes: BoardScopeStreamType[]
   onTypeFilterChange: FilterChange<BoardScopeStreamType>
-}) {
-  const [open, setOpen] = useState(false)
+}
+
+export function BoardTypeOptions({ scopeStreamTypes, excludeStreamTypes, onTypeFilterChange }: BoardTypeOptionsProps) {
   const included = useMemo(() => new Set(scopeStreamTypes), [scopeStreamTypes])
   const excluded = useMemo(() => new Set(excludeStreamTypes), [excludeStreamTypes])
 
@@ -290,7 +297,7 @@ export function BoardTypePicker({
     onTypeFilterChange(next.include, next.exclude)
   }
 
-  const content = (
+  return (
     <div className="py-1">
       {BOARD_SCOPE_STREAM_TYPES.map((type) => {
         const checked = included.has(type)
@@ -305,9 +312,9 @@ export function BoardTypePicker({
               type="button"
               onClick={() => toggle(type)}
               aria-pressed={checked}
-              className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
+              className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm [@media(pointer:coarse)]:min-h-10"
             >
-              <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
+              <CheckMark checked={checked} />
               <Icon className="h-3.5 w-3.5 text-muted-foreground" />
               <span className={cn("flex-1 truncate", vetoed && "text-muted-foreground line-through")}>
                 {TYPE_LABELS[type]}
@@ -319,49 +326,26 @@ export function BoardTypePicker({
       })}
     </div>
   )
-
-  const trigger = (
-    <Button
-      variant={scopeStreamTypes.length > 0 || excludeStreamTypes.length > 0 ? "secondary" : "outline"}
-      size="sm"
-      className="h-7 shrink-0 gap-1.5 rounded-full px-2.5 text-xs font-normal"
-      aria-label="Filter the board by stream types"
-    >
-      <Layers className="h-3.5 w-3.5" />
-      Type
-      <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-    </Button>
-  )
-
-  return (
-    <FilterMenuShell title="Filter the board by stream types" open={open} onOpenChange={setOpen} trigger={trigger}>
-      {content}
-    </FilterMenuShell>
-  )
 }
 
-export function BoardLabelPicker({
-  myLabels,
-  scopeLabelIds,
-  excludeLabelIds,
-  onLabelFilterChange,
-}: {
+interface BoardLabelOptionsProps {
   myLabels: CachedLabel[]
   scopeLabelIds: string[]
   excludeLabelIds: string[]
   onLabelFilterChange: FilterChange<string>
-}) {
-  const isTouch = useInputMode() === "touch"
-  const [open, setOpen] = useState(false)
+}
+
+export function BoardLabelOptions({
+  myLabels,
+  scopeLabelIds,
+  excludeLabelIds,
+  onLabelFilterChange,
+}: BoardLabelOptionsProps) {
   const [search, setSearch] = useState("")
   const included = useMemo(() => new Set(scopeLabelIds), [scopeLabelIds])
   const excluded = useMemo(() => new Set(excludeLabelIds), [excludeLabelIds])
   const atIncludeCap = scopeLabelIds.length >= MAX_BOARD_SCOPE_LABELS
   const atExcludeCap = excludeLabelIds.length >= MAX_BOARD_SCOPE_LABELS
-
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
 
   const entries = useMemo(() => {
     const lower = search.trim().toLowerCase()
@@ -385,15 +369,14 @@ export function BoardLabelPicker({
     onLabelFilterChange(next.include, next.exclude)
   }
 
-  const content = (
+  return (
     <>
       <div className="border-b p-2">
         <Input
-          autoFocus={!isTouch}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Find a label"
-          className="h-8"
+          className="h-8 [@media(pointer:coarse)]:h-10"
           aria-label="Find a label to filter the board by"
         />
       </div>
@@ -414,9 +397,9 @@ export function BoardLabelPicker({
                   onClick={() => toggle(label.id)}
                   aria-pressed={checked}
                   disabled={!checked && atIncludeCap}
-                  className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm disabled:opacity-50"
+                  className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm disabled:opacity-50 [@media(pointer:coarse)]:min-h-10"
                 >
-                  <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
+                  <CheckMark checked={checked} />
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ backgroundColor: label.color }}
@@ -444,30 +427,16 @@ export function BoardLabelPicker({
       </div>
       {(scopeLabelIds.length > 0 || excludeLabelIds.length > 0) && (
         <div className="flex justify-end border-t p-2">
-          <Button size="sm" variant="ghost" onClick={() => onLabelFilterChange([], [])}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="[@media(pointer:coarse)]:h-10"
+            onClick={() => onLabelFilterChange([], [])}
+          >
             Clear labels
           </Button>
         </div>
       )}
     </>
-  )
-
-  const trigger = (
-    <Button
-      variant={scopeLabelIds.length > 0 || excludeLabelIds.length > 0 ? "secondary" : "outline"}
-      size="sm"
-      className="h-7 shrink-0 gap-1.5 rounded-full px-2.5 text-xs font-normal"
-      aria-label="Filter the board by labels"
-    >
-      <Tag className="h-3.5 w-3.5" />
-      Labels
-      <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-    </Button>
-  )
-
-  return (
-    <FilterMenuShell title="Filter the board by labels" open={open} onOpenChange={setOpen} trigger={trigger}>
-      {content}
-    </FilterMenuShell>
   )
 }

@@ -51,6 +51,18 @@ describe("SidebarConfigService.getConfig", () => {
     expect(config.quickLinks.find((l) => l.key === "drafts")?.visibility).toBe("hidden")
     expect(config.quickLinks.find((l) => l.key === "saved")?.visibility).toBe("show")
   })
+
+  it("should load a stored config without the board link with Board first in quick links", async () => {
+    const service = setupService()
+    spyOn(SidebarConfigRepository, "find").mockResolvedValue({
+      ...DEFAULT_SIDEBAR_CONFIG,
+      quickLinks: DEFAULT_QUICK_LINKS.filter((link) => link.key !== "board"),
+    })
+
+    const config = await service.getConfig(WORKSPACE_ID, USER_ID)
+
+    expect(config.quickLinks).toEqual(DEFAULT_QUICK_LINKS)
+  })
 })
 
 describe("SidebarConfigService.updateConfig", () => {
@@ -69,7 +81,11 @@ describe("SidebarConfigService.updateConfig", () => {
         { id: QUICK_LINKS_SECTION_ID, spec: { kind: "quicklinks" } },
         { id: "channels", spec: { kind: "type", streamType: "channel" } },
       ],
-      quickLinks: DEFAULT_QUICK_LINKS,
+      quickLinks: [
+        { key: "drafts", visibility: "show" },
+        { key: "board", visibility: "hidden" },
+        ...DEFAULT_QUICK_LINKS.filter((link) => link.key !== "drafts" && link.key !== "board"),
+      ],
     }
     const result = await service.updateConfig(WORKSPACE_ID, USER_ID, next)
 
@@ -89,7 +105,7 @@ describe("updateSidebarConfigSchema", () => {
       basePreset: "smart",
       sections: [{ id: QUICK_LINKS_SECTION_ID, spec: { kind: "quicklinks" } }],
       quickLinks: [
-        { key: "board", visibility: "show" },
+        { key: "legacy", visibility: "show" },
         { key: "drafts", visibility: "show" },
       ],
     })

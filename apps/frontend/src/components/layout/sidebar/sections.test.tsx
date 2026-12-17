@@ -105,39 +105,6 @@ describe("SectionHeader open link", () => {
   })
 })
 
-describe("SectionHeader board-mode Scope all", () => {
-  it("does not toggle the section and collapses on mobile when scoping", async () => {
-    const onTitleNavigate = vi.fn()
-    const { onToggle } = renderHeader({
-      label: "Reading list",
-      scopeAllHref: "/w/ws_1/board?in=a",
-      onTitleNavigate,
-    })
-
-    await userEvent.click(screen.getByRole("link", { name: "Scope board to Reading list streams" }))
-
-    expect(onTitleNavigate).toHaveBeenCalledTimes(1)
-    expect(onToggle).not.toHaveBeenCalled()
-  })
-})
-
-describe("SectionHeader board-mode filter affordance", () => {
-  it("tints the active filter and points it at the clearing URL", () => {
-    renderHeader({
-      label: "Design",
-      titleHref: "/w/ws_1/board?lens=all",
-      titleActionLabel: "Clear board filter Design",
-      filterAffordance: true,
-      filterActive: true,
-    })
-
-    const link = screen.getByRole("link", { name: "Clear board filter Design" })
-    expect(link).toHaveAttribute("href", "/w/ws_1/board?lens=all")
-    expect(link).toHaveAttribute("aria-current", "true")
-    expect(link.className).toContain("bg-primary/10")
-  })
-})
-
 function makeViewOptions(over: Partial<SectionViewOptions> = {}): SectionViewOptions {
   return {
     filter: "all",

@@ -2,7 +2,7 @@ import { useRef, type ComponentProps, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { ArrowLeft } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
-import { useInPaneDrawer, usePanel, useSidebar } from "@/contexts"
+import { usePanel, useSidebar } from "@/contexts"
 import { useElementWidth } from "@/hooks/use-element-width"
 import { hasHistoryBeneath } from "@/hooks/use-launch-ancestors"
 import { pageTitleOf } from "@/lib/page-panes"
@@ -10,6 +10,7 @@ import { foldHeaderControls, PANE_TITLE_MIN_WIDTH } from "@/lib/pane-header-fold
 import { TAB_ACTIONS_WIDTH, tabRowReserve } from "@/lib/panel-tab-fit"
 import { cn } from "@/lib/utils"
 import { PaneHeader } from "./pane-header"
+import { useHeaderTabbed } from "./use-header-tabbed"
 
 type MeasureRefs = NonNullable<ComponentProps<typeof PaneHeader>["measureRefs"]>
 
@@ -48,9 +49,8 @@ export function usePageHeaderFit(
   controlsWidth: number,
   titleWidth = PANE_TITLE_MIN_WIDTH
 ): { fits: boolean; tabbed: boolean; measureRefs: MeasureRefs } {
-  const { tabbed: inTabbedSection, section, splits } = usePanel()
-  const inDrawer = useInPaneDrawer()
-  const tabbed = inTabbedSection && !inDrawer
+  const { section, splits } = usePanel()
+  const tabbed = useHeaderTabbed()
   const keepsBack = useKeepsBack()
   const headerRef = useRef<HTMLElement>(null)
   const headerWidth = useElementWidth(headerRef)
@@ -82,6 +82,7 @@ interface PagePaneHeaderProps {
   back?: { to: string; label: string }
   icon?: ReactNode
   title?: ReactNode
+  titleAccessory?: ReactNode
   measureRefs?: MeasureRefs
   canFoldControls?: boolean
   className?: string
@@ -93,12 +94,14 @@ export function PagePaneHeader({
   back,
   icon,
   title,
+  titleAccessory,
   measureRefs,
   canFoldControls,
   className,
   children,
 }: PagePaneHeaderProps) {
   const { panelId } = usePanel()
+  const tabbed = useHeaderTabbed()
   const keepsBack = useKeepsBack()
   const backLink = keepsBack && back && <PageBackLink to={back.to} label={back.label} />
 
@@ -112,6 +115,7 @@ export function PagePaneHeader({
             {backLink}
             {icon}
             {title !== undefined && <h1 className="truncate font-semibold">{title}</h1>}
+            {titleAccessory}
           </>
         ) : undefined
       }
@@ -120,6 +124,7 @@ export function PagePaneHeader({
       canFoldControls={canFoldControls}
       className={className}
     >
+      {tabbed && titleAccessory}
       {children}
     </PaneHeader>
   )

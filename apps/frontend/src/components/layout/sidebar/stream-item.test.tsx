@@ -8,7 +8,6 @@ import { Hash } from "lucide-react"
 import { StreamItem, StreamItemAvatar } from "./stream-item"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
 import type { StreamItemData } from "./types"
-import type { SidebarBoardMode } from "./board-sidebar-mode"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as inputModeModule from "@/hooks/use-input-mode"
@@ -344,124 +343,6 @@ describe("StreamItem", () => {
       settled: onClearFromInbox.mock.calls.length,
       drawerSettle: screen.queryByRole("button", { name: "Settle" }) !== null,
     }).toEqual({ settled: 0, drawerSettle: true })
-  })
-})
-
-function makeBoardMode(over: Partial<SidebarBoardMode> = {}): SidebarBoardMode {
-  return {
-    workspaceId: "workspace_1",
-    includedStreamIds: new Set<string>(),
-    excludedStreamIds: new Set<string>(),
-    mutedStreamIds: new Set<string>(),
-    focusHref: (id) => `/w/workspace_1/board?in=${id}`,
-    applyInclude: vi.fn(),
-    applyExclude: vi.fn(),
-    scopeAllHref: (ids) => `/w/workspace_1/board?in=${ids.join(",")}`,
-    labelFocusHref: (labelId) => `/w/workspace_1/board?label=${labelId}`,
-    typeFocusHref: (type) => `/w/workspace_1/board?is=${type}`,
-    unreadFocusHref: () => `/w/workspace_1/board?unread=true`,
-    clearAxisHref: (param: string) => `/w/workspace_1/board?cleared=${param}`,
-    setMuted: vi.fn(),
-    statsForStream: () => null,
-    lensTotals: null,
-    ...over,
-  }
-}
-
-function renderBoardRow(stream: StreamItemData, boardMode: SidebarBoardMode) {
-  return renderWithRouter(
-    <StreamItem
-      workspaceId="workspace_1"
-      stream={stream}
-      isActive={false}
-      unreadCount={0}
-      mentionCount={0}
-      boardMode={boardMode}
-    />
-  )
-}
-
-describe("StreamItem — board mode", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    vi.useFakeTimers()
-    touchState.inputMode = "touch"
-    touchState.touchCapable = true
-    vi.spyOn(contextsModule, "useSidebarControls").mockReturnValue({ collapseOnMobile, registerOpenMenu })
-    vi.spyOn(hooksModule, "isDraftId").mockImplementation(() => false)
-    vi.spyOn(hooksModule, "useActors").mockReturnValue({
-      getActorName: () => "Ariadne",
-      getActorAvatar: () => null,
-    } as unknown as ReturnType<typeof hooksModule.useActors>)
-    vi.spyOn(inputModeModule, "useInputMode").mockImplementation(() => touchState.inputMode)
-    vi.spyOn(touchCapableModule, "useTouchCapable").mockImplementation(() => touchState.touchCapable)
-    spyOnExport(relativeTimeModule, "RelativeTime").mockReturnValue(
-      (() => null) as unknown as typeof relativeTimeModule.RelativeTime
-    )
-    spyOnExport(drawerModule, "Drawer").mockReturnValue((({
-      open,
-      children,
-    }: {
-      open: boolean
-      children: ReactNode
-    }) => (open ? <div>{children}</div> : null)) as unknown as typeof drawerModule.Drawer)
-    spyOnExport(drawerModule, "DrawerContent").mockReturnValue((({ children }: { children: ReactNode }) => (
-      <div>{children}</div>
-    )) as unknown as typeof drawerModule.DrawerContent)
-    spyOnExport(drawerModule, "DrawerDescription").mockReturnValue((({ children }: { children: ReactNode }) => (
-      <div>{children}</div>
-    )) as unknown as typeof drawerModule.DrawerDescription)
-    spyOnExport(drawerModule, "DrawerTitle").mockReturnValue((({ children }: { children: ReactNode }) => (
-      <div>{children}</div>
-    )) as unknown as typeof drawerModule.DrawerTitle)
-    vi.spyOn(streamSettingsModule, "useStreamSettings").mockReturnValue({
-      openStreamSettings,
-    } as unknown as ReturnType<typeof streamSettingsModule.useStreamSettings>)
-  })
-
-  afterEach(() => vi.useRealTimers())
-
-  it("cmd/ctrl-click applies an additive include instead of navigating", () => {
-    const stream = createStream()
-    const applyInclude = vi.fn()
-    renderBoardRow(stream, makeBoardMode({ applyInclude }))
-    const link = screen.getByRole("link", { name: /general/i })
-    fireEvent.click(link, { metaKey: true })
-    expect(applyInclude).toHaveBeenCalledWith("stream_general")
-  })
-
-  it("dims an excluded row and offers 'Include again' in the drawer", async () => {
-    const stream = createStream()
-    const applyExclude = vi.fn()
-    renderBoardRow(stream, makeBoardMode({ excludedStreamIds: new Set(["stream_general"]), applyExclude }))
-    expect(screen.getByRole("link", { name: /general/i })).toHaveClass("opacity-50")
-
-    fireEvent.touchStart(screen.getByRole("link", { name: /general/i }), { touches: [{ clientX: 16, clientY: 16 }] })
-    await act(async () => vi.advanceTimersByTime(500))
-    fireEvent.click(screen.getByRole("button", { name: "Include again" }))
-    expect(applyExclude).toHaveBeenCalledWith("stream_general")
-  })
-
-  it("renders an E2E row as 'Not on the board' with no filter toggle", () => {
-    const stream = createStream({ e2eEnabled: true })
-    renderBoardRow(stream, makeBoardMode())
-    expect(screen.getByText("Not on the board")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /board filter/ })).not.toBeInTheDocument()
-  })
-
-  it("lets an active include override the muted rendering (mute-skip rule)", () => {
-    const stream = createStream()
-    renderBoardRow(
-      stream,
-      makeBoardMode({
-        includedStreamIds: new Set(["stream_general"]),
-        mutedStreamIds: new Set(["stream_general"]),
-        statsForStream: () => ({ topics: 14 }),
-      })
-    )
-    expect(screen.queryByText("Muted on the board")).not.toBeInTheDocument()
-    expect(screen.getByText("14 topics")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: /general/i })).not.toHaveClass("opacity-50")
   })
 })
 

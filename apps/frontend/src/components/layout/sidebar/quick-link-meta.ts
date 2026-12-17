@@ -6,6 +6,7 @@ import {
   Compass,
   File,
   FileEdit,
+  LayoutGrid,
   ListChecks,
   Paperclip,
   Tag,
@@ -14,6 +15,7 @@ import {
 import type { SidebarQuickLinkKey } from "@threahq/types"
 
 export const QUICK_LINK_META: Record<SidebarQuickLinkKey, { label: string; icon: LucideIcon }> = {
+  board: { label: "Board", icon: LayoutGrid },
   drafts: { label: "Drafts", icon: FileEdit },
   saved: { label: "Saved", icon: Bookmark },
   streams: { label: "Streams", icon: Compass },

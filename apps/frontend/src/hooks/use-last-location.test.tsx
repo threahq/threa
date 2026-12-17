@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom"
 import { StreamTypes } from "@threahq/types"
 import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
-import { useLastLocation, usePersistLastLocation, resetColdLaunchForTests } from "./use-last-location"
+import { useLastBoardHref, useLastLocation, usePersistLastLocation, resetColdLaunchForTests } from "./use-last-location"
 import { setLastLocation, getLastLocation } from "@/lib/last-location"
 import type { CachedStream } from "@/db"
 
@@ -79,6 +79,29 @@ describe("useLastLocation — board arm", () => {
       boardHref: "/w/ws_1/board?lens=mine&in=stream_a",
       redirectStreamId: null,
     })
+  })
+})
+
+describe("useLastBoardHref", () => {
+  it("should point at the bare board when no board location is stored", () => {
+    setup({ streams: [stream("stream_a")] })
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsSelect").mockImplementation(
+      (_ws, select) => select([stream("stream_a")]) as never
+    )
+    expect(renderHook(() => useLastBoardHref(WS)).result.current).toBe("/w/ws_1/board")
+  })
+
+  it("should point at the last board location, sweeping scope for streams that no longer exist", () => {
+    setup({ streams: [stream("stream_a")] })
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsSelect").mockImplementation(
+      (_ws, select) => select([stream("stream_a")]) as never
+    )
+    setLastLocation(USER, WS, {
+      surface: "stream",
+      streamId: "stream_a",
+      board: { search: "?lens=mine&in=stream_a,stream_gone" },
+    })
+    expect(renderHook(() => useLastBoardHref(WS)).result.current).toBe("/w/ws_1/board?lens=mine&in=stream_a")
   })
 })
 

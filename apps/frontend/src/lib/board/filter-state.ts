@@ -10,6 +10,17 @@ export interface BoardViewSelection {
   excludeLabelIds: string[]
 }
 
+export function hasBoardAxisFilters(selection: BoardViewSelection): boolean {
+  return (
+    selection.scopeStreamIds.length > 0 ||
+    selection.scopeStreamTypes.length > 0 ||
+    selection.scopeLabelIds.length > 0 ||
+    selection.excludeStreamIds.length > 0 ||
+    selection.excludeStreamTypes.length > 0 ||
+    selection.excludeLabelIds.length > 0
+  )
+}
+
 export function isBoardFiltered(selection: BoardViewSelection): boolean {
   return (
     selection.lens !== DEFAULT_BOARD_LENS ||

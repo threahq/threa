@@ -1,18 +1,13 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import {
   Archive,
-  Ban,
-  Bell,
-  BellOff,
   Check,
   FileEdit,
   FolderPlus,
   Link2,
   ListChecks,
   Lock,
-  MessageSquareText,
   Paperclip,
-  Plus,
   Settings,
   Sparkles,
   Tag,
@@ -44,15 +39,11 @@ import {
 import {
   StreamItemAvatar,
   StreamItemPreview,
-  BoardTileToggle,
-  BoardStatsLine,
-  BoardTopicCount,
   AgentActivityPreviewLine,
   agentActivityLabel,
   InboxRowClearButton,
   InboxRowSwipeReveal,
   StreamRowTrailing,
-  type BoardTileState,
 } from "./stream-item"
 import { useAgentActivityForStream } from "@/stores/agent-activity-store"
 import { QuickJumpCap, useQuickJumpSlot } from "./quick-jump"
@@ -60,7 +51,6 @@ import { useSidebarItemDrawer } from "./use-sidebar-item-drawer"
 import { useInboxRowHover } from "./use-inbox-row-hover"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import { truncateContent } from "./utils"
-import type { SidebarBoardMode } from "./board-sidebar-mode"
 import type { StreamItemData } from "./types"
 import { useStreamRowPick } from "./stream-pick"
 
@@ -73,7 +63,6 @@ interface ScratchpadItemProps {
   compact?: boolean
   showPreviewOnHover?: boolean
   homeHint?: string
-  boardMode?: SidebarBoardMode | null
   isInboxRow?: boolean
   onClearFromInbox?: () => void
   onInboxHoverChange?: (hovering: boolean) => void
@@ -89,7 +78,6 @@ export function ScratchpadItem({
   compact = false,
   showPreviewOnHover = false,
   homeHint,
-  boardMode,
   isInboxRow,
   onClearFromInbox,
   onInboxHoverChange,
@@ -117,15 +105,6 @@ export function ScratchpadItem({
   const nameDecrypting = streamWithPreview.nameDecrypting ?? false
   const preview = streamWithPreview.lastMessagePreview
 
-  const isE2e = !!streamWithPreview.e2eEnabled
-  const boardScopable = !!boardMode && !isDraft && !isE2e
-  const boardIncluded = boardScopable && boardMode.includedStreamIds.has(streamWithPreview.id)
-  const boardExcluded = boardScopable && boardMode.excludedStreamIds.has(streamWithPreview.id)
-  const boardMuted = boardScopable && boardMode.mutedStreamIds.has(streamWithPreview.id)
-  let boardTileState: BoardTileState = "neutral"
-  if (boardIncluded) boardTileState = "included"
-  else if (boardExcluded) boardTileState = "excluded"
-
   const handleArchive = useCallback(async () => {
     if (isDraft) {
       await deleteScratchpad(streamWithPreview.id)
@@ -137,40 +116,6 @@ export function ScratchpadItem({
     }
   }, [archiveStream, deleteScratchpad, isActive, isDraft, navigate, streamWithPreview.id, workspaceId])
 
-  const boardActions = useMemo<SidebarActionItem[]>(() => {
-    if (!boardMode) return []
-    const items: SidebarActionItem[] = []
-    if (boardScopable) {
-      items.push(
-        {
-          id: "board-filter",
-          label: boardIncluded ? "Remove from filter" : "Add to filter",
-          icon: Plus,
-          onSelect: () => boardMode.applyInclude(streamWithPreview.id),
-        },
-        {
-          id: "board-exclude",
-          label: boardExcluded ? "Include again" : "Exclude from board",
-          icon: Ban,
-          onSelect: () => boardMode.applyExclude(streamWithPreview.id),
-        },
-        {
-          id: "board-mute",
-          label: boardMuted ? "Unmute on board" : "Mute on board",
-          icon: boardMuted ? Bell : BellOff,
-          onSelect: () => boardMode.setMuted(streamWithPreview.id, !boardMuted),
-        }
-      )
-    }
-    items.push({
-      id: "board-open-timeline",
-      label: "Open timeline",
-      icon: MessageSquareText,
-      href: `/w/${workspaceId}/s/${streamWithPreview.id}`,
-    })
-    return items
-  }, [boardMode, boardScopable, boardIncluded, boardExcluded, boardMuted, streamWithPreview.id, workspaceId])
-
   const actions = useMemo<SidebarActionItem[]>(() => {
     const clearInbox: SidebarActionItem[] =
       isInboxRow && onClearFromInbox
@@ -178,7 +123,6 @@ export function ScratchpadItem({
         : []
     return [
       ...clearInbox,
-      ...boardActions,
       ...(!isDraft
         ? [
             {
@@ -186,7 +130,7 @@ export function ScratchpadItem({
               label: "Settings",
               icon: Settings,
               onSelect: () => openStreamSettings(streamWithPreview.id),
-              separatorBefore: boardActions.length > 0 || clearInbox.length > 0,
+              separatorBefore: clearInbox.length > 0,
             } satisfies SidebarActionItem,
             ...(streamHasMembers(streamWithPreview)
               ? [
@@ -232,7 +176,7 @@ export function ScratchpadItem({
         : []),
       {
         ...browseStreamsAction(workspaceId, collapseOnMobile),
-        separatorBefore: !isDraft || boardActions.length > 0 || clearInbox.length > 0,
+        separatorBefore: !isDraft || clearInbox.length > 0,
       },
       {
         id: "archive",
@@ -252,7 +196,6 @@ export function ScratchpadItem({
     openOutcomes,
     streamWithPreview.id,
     workspaceId,
-    boardActions,
     isInboxRow,
     onClearFromInbox,
     collapseOnMobile,
@@ -288,31 +231,13 @@ export function ScratchpadItem({
   }
 
   const pickRow = useStreamRowPick()
-  const timelineHref = `/w/${workspaceId}/s/${streamWithPreview.id}`
-  const rowTo = boardMode && !isE2e ? boardMode.focusHref(streamWithPreview.id) : timelineHref
   const handleRowClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (boardScopable && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault()
-      boardMode.applyInclude(streamWithPreview.id)
-      return
-    }
     hover.close()
     handleClick(e)
     pickRow(e, streamWithPreview.id)
   }
-  let boardStatusLine: string | null = null
-  if (isE2e && boardMode) boardStatusLine = "Not on the board"
-  else if (boardMuted && !boardIncluded) boardStatusLine = "Muted on the board"
-  const boardDimmed = boardExcluded || (boardMuted && !boardIncluded) || (isE2e && !!boardMode)
-
   let previewNode: ReactNode
-  if (dense && boardMode) {
-    previewNode = null
-  } else if (boardStatusLine) {
-    previewNode = <div className="text-xs text-muted-foreground">{boardStatusLine}</div>
-  } else if (boardMode) {
-    previewNode = <BoardStatsLine stats={boardMode.statsForStream(streamWithPreview.id)} />
-  } else if (agentActive && !compact) {
+  if (agentActive && !compact) {
     previewNode = (
       <AgentActivityPreviewLine label={agentActivityLabel(agentSessions[0]?.personaName, agentSessions.length)} />
     )
@@ -355,7 +280,7 @@ export function ScratchpadItem({
           >
             <Link
               ref={itemRef}
-              to={rowTo}
+              to={`/w/${workspaceId}/s/${streamWithPreview.id}`}
               aria-current={isActive ? "page" : undefined}
               aria-keyshortcuts={quickJump?.keyshortcut}
               onClick={handleRowClick}
@@ -364,8 +289,7 @@ export function ScratchpadItem({
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
                 "flex items-stretch rounded-lg text-sm transition-colors",
-                isActive || boardIncluded ? "bg-primary/10" : "hover:bg-muted/50",
-                boardDimmed && "opacity-50",
+                isActive ? "bg-primary/10" : "hover:bg-muted/50",
                 isTouchInput && actions.length > 0 && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"
               )}
@@ -384,7 +308,7 @@ export function ScratchpadItem({
                   decoration={decoration}
                   agentActive={agentActive}
                   workspaceId={workspaceId}
-                  reaction={boardScopable ? undefined : streamWithPreview.unreadReaction}
+                  reaction={streamWithPreview.unreadReaction}
                 />
 
                 <div
@@ -403,32 +327,18 @@ export function ScratchpadItem({
                         {homeHint && <span className="text-xs text-muted-foreground font-normal"> · {homeHint}</span>}
                       </span>
                     )}
-                    {boardMuted && (
-                      <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
-                    )}
                     <StreamRowTrailing
                       streamId={streamWithPreview.id}
                       mentionCount={mentionCount}
                       hasDraft={!!streamWithPreview.hasLoadedDraft}
                       isActive={isActive}
-                    >
-                      {dense && boardMode && <BoardTopicCount stats={boardMode.statsForStream(streamWithPreview.id)} />}
-                    </StreamRowTrailing>
+                    />
                   </div>
                   {previewNode}
                 </div>
               </div>
             </Link>
           </StreamHoverCard>
-
-          {boardScopable && (
-            <BoardTileToggle
-              state={boardTileState}
-              streamName={name}
-              onToggle={() => boardMode.applyInclude(streamWithPreview.id)}
-              className={dense ? "left-5 top-[calc(50%+0.125rem)]" : "left-7 top-[calc(50%+0.25rem)]"}
-            />
-          )}
 
           {quickJump ? (
             <QuickJumpCap slot={quickJump.slot} />

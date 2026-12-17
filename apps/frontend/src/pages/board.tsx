@@ -47,6 +47,8 @@ import { registerComposeOnPosted, setBoardFlash } from "@/stores/board-flash-sto
 import { useBoardBackfillPrimed } from "@/stores/conversation-messages-store"
 import { resetBoardUnreadLatches } from "@/stores/board-unread-latch-store"
 import { boardHomeHref } from "@/components/board/board-saved-views"
+import { BoardViewSwitcher } from "@/components/board/board-view-switcher"
+import { BoardFilterRow } from "@/components/board/board-filter-row"
 import { useBoardViews } from "@/hooks/use-board-views"
 import { isBoardFiltered } from "@/lib/board/filter-state"
 import {
@@ -686,7 +688,9 @@ function BoardPageInner({ workspaceId, lens }: { workspaceId: string; lens: Boar
         workspaceId={workspaceId}
         icon={<LayoutGrid className="h-5 w-5 shrink-0 text-muted-foreground" />}
         title="Board"
+        titleAccessory={<BoardViewSwitcher workspaceId={workspaceId} />}
       />
+      <BoardFilterRow workspaceId={workspaceId} />
       <span className="sr-only" role="status" aria-live="polite">
         {newCount > 0 ? `${newCount} ${newCount === 1 ? "update" : "updates"} available` : ""}
       </span>

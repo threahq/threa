@@ -1,8 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import {
-  Ban,
-  Bell,
-  BellOff,
   Check,
   FolderPlus,
   Hash,
@@ -12,7 +9,6 @@ import {
   Lock,
   MessageSquareText,
   Paperclip,
-  Plus,
   Settings,
   Tag,
   Users,
@@ -64,48 +60,10 @@ import {
   type StreamWithPreview,
 } from "@threahq/types"
 import type { StreamItemData } from "./types"
-import { boardScopeStreamId, type SidebarBoardMode } from "./board-sidebar-mode"
-import type { BoardStreamStats } from "@/hooks/use-board-sidebar-stats"
 import { ScratchpadItem } from "./scratchpad-item"
 import { useStreamRowPick } from "./stream-pick"
 import { StreamHoverCard, useSidebarHoverIntent } from "./stream-hover-card"
 import type { UnreadReactionSignal } from "@/sync/unread-counters"
-
-export type BoardTileState = "included" | "excluded" | "neutral"
-
-export function BoardTileToggle({
-  state,
-  streamName,
-  onToggle,
-  className,
-}: {
-  state: BoardTileState
-  streamName: string
-  onToggle: () => void
-  className?: string
-}) {
-  const included = state === "included"
-  const excluded = state === "excluded"
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={included}
-      aria-label={included ? `Remove ${streamName} from board filter` : `Add ${streamName} to board filter`}
-      className={cn(
-        "absolute z-10 flex h-4 w-4 items-center justify-center rounded-full border ring-2 ring-sidebar transition-colors",
-        included && "border-primary bg-primary text-primary-foreground",
-        excluded && "border-destructive bg-background text-destructive",
-        !included && !excluded && "reveal-actions border-border bg-background text-muted-foreground",
-        className
-      )}
-    >
-      {included && <Check className="h-2.5 w-2.5" />}
-      {excluded && <Ban className="h-2.5 w-2.5" />}
-      {!included && !excluded && <Plus className="h-2.5 w-2.5" />}
-    </button>
-  )
-}
 
 export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void; keyHint?: string }) {
   return (
@@ -140,17 +98,14 @@ export function StreamRowTrailing({
   mentionCount,
   hasDraft,
   isActive,
-  children,
 }: {
   streamId: string
   mentionCount: number
   hasDraft: boolean
   isActive: boolean
-  children?: ReactNode
 }) {
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
-      {children}
       {hasDraft && !isActive && <DraftIndicator />}
       <MentionIndicator count={mentionCount} />
       <span className="reveal-yield flex min-w-3.5 justify-end">
@@ -171,28 +126,6 @@ export function InboxRowSwipeReveal({ active, locked }: { active: boolean; locke
     >
       <Check className={cn("h-5 w-5 shrink-0 transition-colors", locked ? "text-primary" : "text-muted-foreground")} />
     </div>
-  )
-}
-
-export function BoardStatsLine({ stats }: { stats: BoardStreamStats | null }) {
-  if (!stats) return null
-  if (stats.topics === 0) {
-    return <div className="truncate text-xs text-muted-foreground">No topics yet</div>
-  }
-  return (
-    <div className="truncate text-xs text-muted-foreground">
-      {stats.topics} {stats.topics === 1 ? "topic" : "topics"}
-    </div>
-  )
-}
-
-export function BoardTopicCount({ stats }: { stats: BoardStreamStats | null }) {
-  if (!stats || stats.topics === 0) return null
-  const label = `${stats.topics} ${stats.topics === 1 ? "topic" : "topics"}`
-  return (
-    <span className="text-[11px] tabular-nums text-muted-foreground/70" title={label} aria-label={label}>
-      {stats.topics}
-    </span>
   )
 }
 
@@ -393,7 +326,6 @@ interface StreamItemProps {
   compact?: boolean
   showPreviewOnHover?: boolean
   homeHint?: string
-  boardMode?: SidebarBoardMode | null
   isInboxRow?: boolean
   onClearFromInbox?: () => void
   onInboxHoverChange?: (hovering: boolean) => void
@@ -410,7 +342,6 @@ export function StreamItem({
   compact = false,
   showPreviewOnHover = false,
   homeHint,
-  boardMode,
   isInboxRow,
   onClearFromInbox,
   onInboxHoverChange,
@@ -428,8 +359,8 @@ export function StreamItem({
     useInboxRowHover(onInboxHoverChange)
   const hasUnread = unreadCount > 0
   const onClearHeldThread = useMemo(
-    () => (stream.held && !boardMode ? () => releaseSidebarThread(workspaceId, stream.id) : undefined),
-    [stream.held, boardMode, workspaceId, stream.id]
+    () => (stream.held ? () => releaseSidebarThread(workspaceId, stream.id) : undefined),
+    [stream.held, workspaceId, stream.id]
   )
   const onClearRow = isInboxRow ? onClearFromInbox : onClearHeldThread
   const isHeld = (!!isInboxRow && !hasUnread) || !!onClearHeldThread
@@ -453,50 +384,6 @@ export function StreamItem({
     const config = BADGE_CONFIG[threadRoot.type]
     return config ?? null
   })()
-
-  const isE2e = !!stream.e2eEnabled
-  const boardScopeId = boardScopeStreamId(stream)
-  const boardScopable = !!boardMode && stream.type !== StreamTypes.THREAD && !isE2e
-  const boardIncluded = boardScopable && boardMode.includedStreamIds.has(boardScopeId)
-  const boardExcluded = boardScopable && boardMode.excludedStreamIds.has(boardScopeId)
-  const boardMuted = boardScopable && boardMode.mutedStreamIds.has(boardScopeId)
-  let boardTileState: BoardTileState = "neutral"
-  if (boardIncluded) boardTileState = "included"
-  else if (boardExcluded) boardTileState = "excluded"
-
-  const boardActions = useMemo<SidebarActionItem[]>(() => {
-    if (!boardMode) return []
-    const items: SidebarActionItem[] = []
-    if (boardScopable) {
-      items.push(
-        {
-          id: "board-filter",
-          label: boardIncluded ? "Remove from filter" : "Add to filter",
-          icon: Plus,
-          onSelect: () => boardMode.applyInclude(boardScopeId),
-        },
-        {
-          id: "board-exclude",
-          label: boardExcluded ? "Include again" : "Exclude from board",
-          icon: Ban,
-          onSelect: () => boardMode.applyExclude(boardScopeId),
-        },
-        {
-          id: "board-mute",
-          label: boardMuted ? "Unmute on board" : "Mute on board",
-          icon: boardMuted ? Bell : BellOff,
-          onSelect: () => boardMode.setMuted(boardScopeId, !boardMuted),
-        }
-      )
-    }
-    items.push({
-      id: "board-open-timeline",
-      label: "Open timeline",
-      icon: MessageSquareText,
-      href: `/w/${workspaceId}/s/${stream.id}`,
-    })
-    return items
-  }, [boardMode, boardScopable, boardIncluded, boardExcluded, boardMuted, boardScopeId, workspaceId, stream.id])
 
   const actions = useMemo<SidebarActionItem[]>(() => {
     const base: SidebarActionItem[] = isVirtualDraft
@@ -550,10 +437,9 @@ export function StreamItem({
       : base
     const browse = {
       ...browseStreamsAction(workspaceId, collapseOnMobile),
-      separatorBefore: withClear.length > 0 || boardActions.length > 0,
+      separatorBefore: withClear.length > 0,
     }
-    if (boardActions.length === 0) return [...withClear, browse]
-    return [...boardActions, ...withClear.map((a, i) => (i === 0 ? { ...a, separatorBefore: true } : a)), browse]
+    return [...withClear, browse]
   }, [
     isVirtualDraft,
     openStreamSettings,
@@ -564,7 +450,6 @@ export function StreamItem({
     stream.id,
     stream.type,
     workspaceId,
-    boardActions,
     onClearRow,
     collapseOnMobile,
   ])
@@ -609,7 +494,6 @@ export function StreamItem({
         compact={compact}
         showPreviewOnHover={showPreviewOnHover}
         homeHint={homeHint}
-        boardMode={boardMode}
         isInboxRow={isInboxRow}
         onClearFromInbox={onClearFromInbox}
         onInboxHoverChange={onInboxHoverChange}
@@ -618,31 +502,13 @@ export function StreamItem({
     )
   }
 
-  const timelineHref = `/w/${workspaceId}/s/${stream.id}`
-  const rowTo = boardMode && !isE2e ? boardMode.focusHref(boardScopeId) : timelineHref
   const handleRowClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (boardScopable && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault()
-      boardMode.applyInclude(boardScopeId)
-      return
-    }
     hover.close()
     handleClick(e)
     pickRow(e, stream.id)
   }
-  let boardStatusLine: string | null = null
-  if (isE2e && boardMode) boardStatusLine = "Not on the board"
-  else if (boardMuted && !boardIncluded) boardStatusLine = "Muted on the board"
-  const boardDimmed = boardExcluded || (boardMuted && !boardIncluded) || (isE2e && !!boardMode)
-
   let previewNode: ReactNode
-  if (dense && boardMode) {
-    previewNode = null
-  } else if (boardStatusLine) {
-    previewNode = <div className="text-xs text-muted-foreground">{boardStatusLine}</div>
-  } else if (boardMode) {
-    previewNode = <BoardStatsLine stats={boardMode.statsForStream(boardScopeId)} />
-  } else if (agentActive && !compact) {
+  if (agentActive && !compact) {
     previewNode = (
       <AgentActivityPreviewLine label={agentActivityLabel(agentSessions[0]?.personaName, agentSessions.length)} />
     )
@@ -685,7 +551,7 @@ export function StreamItem({
           >
             <Link
               ref={itemRef}
-              to={rowTo}
+              to={`/w/${workspaceId}/s/${stream.id}`}
               aria-current={isActive ? "page" : undefined}
               aria-keyshortcuts={quickJump?.keyshortcut}
               onClick={handleRowClick}
@@ -694,8 +560,7 @@ export function StreamItem({
               style={swipe.isSwiping ? { transform: "translateX(var(--swipe-x))" } : undefined}
               className={cn(
                 "flex items-stretch rounded-lg text-sm transition-colors",
-                isActive || boardIncluded ? "bg-primary/10" : "hover:bg-muted/50",
-                boardDimmed && "opacity-50",
+                isActive ? "bg-primary/10" : "hover:bg-muted/50",
                 isTouchInput && canOpenDrawer && "select-none",
                 longPress.isPressed && "opacity-70 transition-opacity duration-100"
               )}
@@ -717,7 +582,7 @@ export function StreamItem({
                   agentActive={agentActive}
                   callActive={callActive}
                   workspaceId={workspaceId}
-                  reaction={boardScopable ? undefined : stream.unreadReaction}
+                  reaction={stream.unreadReaction}
                 />
 
                 <div
@@ -753,34 +618,18 @@ export function StreamItem({
                         aria-label={VISIBILITY_LABELS.guest_public}
                       />
                     )}
-                    {boardMuted && (
-                      <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
-                    )}
                     <StreamRowTrailing
                       streamId={stream.id}
                       mentionCount={mentionCount}
                       hasDraft={!!stream.hasLoadedDraft}
                       isActive={isActive}
-                    >
-                      {dense && boardMode && boardScopeId === stream.id && (
-                        <BoardTopicCount stats={boardMode.statsForStream(boardScopeId)} />
-                      )}
-                    </StreamRowTrailing>
+                    />
                   </div>
                   {previewNode}
                 </div>
               </div>
             </Link>
           </StreamHoverCard>
-
-          {boardScopable && (
-            <BoardTileToggle
-              state={boardTileState}
-              streamName={name}
-              onToggle={() => boardMode.applyInclude(boardScopeId)}
-              className={dense ? "left-5 top-[calc(50%+0.125rem)]" : "left-7 top-[calc(50%+0.25rem)]"}
-            />
-          )}
 
           {quickJump ? (
             <QuickJumpCap slot={quickJump.slot} />
