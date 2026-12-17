@@ -233,14 +233,18 @@ test.describe("Timeline auto-read", () => {
       })
       .toBeGreaterThan(0)
     expect(await serverUnreadCount(page, workspaceId, streamId)).toBe(0)
+    const sidebarReaction = page.getByRole("img", { name: `HealReact B ${testId} reacted` })
+    await expect(sidebarReaction).toBeVisible({ timeout: 10000 })
 
-    await page.goto(`/w/${workspaceId}/s/${streamId}`)
+    await page.locator("a", { has: sidebarReaction }).click()
+    await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/s/${streamId}`))
     await expect(
       page
         .getByRole("main")
         .locator(".message-item")
         .filter({ hasText: `${prefix} target msg-005` })
     ).toBeVisible({ timeout: 20000 })
+    await expect(sidebarReaction).toBeHidden({ timeout: 15000 })
 
     await expect
       .poll(() => serverActivityCount(page, workspaceId, streamId), {

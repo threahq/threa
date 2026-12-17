@@ -6,6 +6,7 @@ import type { CollapseState } from "@/contexts"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
 import { UnreadBadge } from "@/components/unread-badge"
+import { ReactionIndicator } from "@/components/reaction-indicator"
 import { isDraftId } from "@/hooks"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -37,6 +38,7 @@ interface SectionHeaderProps {
   onToggle?: () => void
   unreadAggregate?: number
   mentionAggregate?: number
+  reactionAggregate?: ReactNode
   onAdd?: () => void
   addTooltip?: string
   addMenuActions?: SidebarActionItem[] | null
@@ -60,6 +62,7 @@ export const SectionHeader = memo(function SectionHeader({
   onToggle,
   unreadAggregate = 0,
   mentionAggregate = 0,
+  reactionAggregate,
   onAdd,
   addTooltip,
   addMenuActions,
@@ -173,6 +176,7 @@ export const SectionHeader = memo(function SectionHeader({
     >
       {headerAccessory}
       {!filterAffordance && titleLink}
+      {reactionAggregate}
       {hasAggregate && (
         <UnreadBadge
           count={unreadAggregate}
@@ -385,6 +389,19 @@ function sumUnread(items: StreamItemData[], getUnreadCount: (streamId: string) =
   return total
 }
 
+export function isRowActive(
+  stream: StreamItemData,
+  getUnreadCount: (streamId: string) => number,
+  getMentionCount: (streamId: string) => number
+): boolean {
+  return getUnreadCount(stream.id) > 0 || getMentionCount(stream.id) > 0 || !!stream.unreadReaction
+}
+
+function collapsedReaction(workspaceId: string, items: StreamItemData[]): ReactNode {
+  const reaction = items.find((stream) => stream.unreadReaction)?.unreadReaction
+  return reaction ? <ReactionIndicator workspaceId={workspaceId} reaction={reaction} /> : null
+}
+
 function sumMentions(items: StreamItemData[], getMentionCount: (streamId: string) => number): number {
   let total = 0
   for (const stream of items) total += getMentionCount(stream.id)
@@ -477,7 +494,7 @@ export function StreamSection({
     tiered: false,
     filter: viewOptions?.filter ?? "all",
     moreOpen: isMoreOpen,
-    isActive: (streamId) => getUnreadCount(streamId) > 0 || getMentionCount(streamId) > 0,
+    isActive: (stream) => isRowActive(stream, getUnreadCount, getMentionCount),
   })
   const hasMore = hiddenCount > 0
 
@@ -517,6 +534,7 @@ export function StreamSection({
         onToggle={onToggle}
         unreadAggregate={unreadAggregate}
         mentionAggregate={mentionAggregate}
+        reactionAggregate={isCollapsed ? collapsedReaction(workspaceId, items) : null}
         onAdd={onAdd}
         addTooltip={addTooltip}
         addMenuActions={addMenuActions}
@@ -548,7 +566,7 @@ interface SectionVisibleItemsOptions {
   tiered: boolean
   filter: SidebarSectionFilter
   moreOpen: boolean
-  isActive: (streamId: string) => boolean
+  isActive: (stream: StreamItemData) => boolean
 }
 
 export function sectionVisibleItems(
@@ -565,13 +583,13 @@ export function sectionVisibleItems(
     while (end < items.length && items[end].treeParentId === head.id) end++
     const kids = items.slice(headIndex + 1, end)
 
-    const headActive = isActive(head.id)
+    const headActive = isActive(head)
     const wholeGroup = filter !== "unread" && (headIndex < TIER_VISIBLE_LIMIT || headActive)
     if (wholeGroup) {
       visible.push(head, ...kids)
       continue
     }
-    const activeKids = kids.filter((kid) => isActive(kid.id))
+    const activeKids = kids.filter(isActive)
     if (!headActive && activeKids.length === 0) continue
     if (!headActive) contextIds.add(head.id)
     visible.push(head, ...activeKids)
@@ -707,7 +725,7 @@ export function TieredStreamSection({
     tiered: true,
     filter: viewOptions?.filter ?? "all",
     moreOpen: isMoreOpen,
-    isActive: (streamId) => getUnreadCount(streamId) > 0 || getMentionCount(streamId) > 0,
+    isActive: (stream) => isRowActive(stream, getUnreadCount, getMentionCount),
   })
   const hasMore = hiddenCount > 0
 
@@ -743,6 +761,7 @@ export function TieredStreamSection({
         onToggle={onToggle}
         unreadAggregate={unreadAggregate}
         mentionAggregate={mentionAggregate}
+        reactionAggregate={isCollapsed ? collapsedReaction(workspaceId, items) : null}
         onAdd={onAdd}
         addTooltip={addTooltip}
         addMenuActions={addMenuActions}

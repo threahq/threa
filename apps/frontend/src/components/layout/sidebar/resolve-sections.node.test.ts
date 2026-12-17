@@ -505,6 +505,21 @@ describe("resolveSections thread tree", () => {
     ])
   })
 
+  it("should keep a read thread with an unseen reaction under its root", () => {
+    const reaction = { emoji: ":+1:", actorId: "usr_2", actorType: "user" as const, count: 1 }
+    const processedStreams = [
+      makeItem({ id: "c_1", type: StreamTypes.CHANNEL, section: "other", slug: "general" }),
+      { ...thread("t_reacted", "c_1", "recent"), unreadReaction: reaction },
+      thread("t_read", "c_1", "recent"),
+    ]
+
+    expect(tree({ processedStreams })).toEqual([
+      { id: "important", items: [] },
+      { id: "recent", items: [] },
+      { id: "other", items: ["c_1", "c_1>t_reacted"] },
+    ])
+  })
+
   it("should keep a muted thread out even while it has unreads", () => {
     const processedStreams = [
       makeItem({ id: "c_1", type: StreamTypes.CHANNEL, section: "other", slug: "general" }),

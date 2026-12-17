@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import * as useMobileModule from "@/hooks/use-mobile"
+import * as hooksModule from "@/hooks"
+import { render as renderWithProviders } from "@/test"
 import { createDmDraftId } from "@/hooks"
 import { spyOnExport } from "@/test/spy"
 import * as streamItemModule from "./stream-item"
@@ -33,7 +35,7 @@ describe("sectionVisibleItems", () => {
       tiered: true,
       filter: "all",
       moreOpen: false,
-      isActive: (id) => id === "s11",
+      isActive: (stream) => stream.id === "s11",
     })
     expect(visible.map((i) => i.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s11"])
     expect(hiddenCount).toBe(1)
@@ -44,7 +46,7 @@ describe("sectionVisibleItems", () => {
       tiered: false,
       filter: "unread",
       moreOpen: false,
-      isActive: (id) => id === "b",
+      isActive: (stream) => stream.id === "b",
     })
     expect(visible.map((i) => i.id)).toEqual(["b"])
     expect(hiddenCount).toBe(2)
@@ -55,7 +57,7 @@ describe("sectionVisibleItems", () => {
       tiered: false,
       filter: "all",
       moreOpen: false,
-      isActive: (id) => id === "a",
+      isActive: (stream) => stream.id === "a",
     })
     expect(visible.map((i) => i.id)).toEqual(["a", "b", "c"])
   })
@@ -69,7 +71,7 @@ describe("sectionVisibleItems", () => {
         tiered: false,
         filter: "unread",
         moreOpen: false,
-        isActive: (id) => id === "t_live",
+        isActive: (stream) => stream.id === "t_live",
       })
       expect({
         ids: result.visible.map((i) => i.id),
@@ -84,7 +86,7 @@ describe("sectionVisibleItems", () => {
         tiered: true,
         filter: "all",
         moreOpen: false,
-        isActive: (id) => id === "t_live",
+        isActive: (stream) => stream.id === "t_live",
       })
       expect({ ids: result.visible.slice(10).map((i) => i.id), context: [...result.contextIds] }).toEqual({
         ids: ["root", "t_live"],
@@ -216,5 +218,36 @@ describe("StreamSection drag sources", () => {
         items.map(({ id }) => [id, screen.getByText(id).closest("[draggable]")?.getAttribute("draggable") ?? null])
       )
     ).toEqual({ stream_1: "true", draft_abc: null, draft_dm_user_2: null })
+  })
+})
+
+describe("StreamSection collapsed reaction", () => {
+  it("should carry an unseen reaction up to the collapsed header", () => {
+    vi.spyOn(hooksModule, "useActors").mockReturnValue({
+      getActorName: () => "Ana",
+    } as unknown as ReturnType<typeof hooksModule.useActors>)
+    const items = [
+      { id: "stream_1", type: "channel" },
+      {
+        id: "stream_2",
+        type: "channel",
+        unreadReaction: { emoji: "👍", actorId: "usr_ana", actorType: "user", count: 1 },
+      },
+    ] as unknown as StreamItemData[]
+    renderWithProviders(
+      <MemoryRouter>
+        <StreamSection
+          label="Everything else"
+          items={items}
+          streamsById={new Map(items.map((item) => [item.id, item]))}
+          workspaceId="ws_1"
+          getUnreadCount={() => 0}
+          getMentionCount={() => 0}
+          state="collapsed"
+        />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole("img", { name: "Ana reacted" })).toBeInTheDocument()
   })
 })

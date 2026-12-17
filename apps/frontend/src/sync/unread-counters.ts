@@ -1,4 +1,10 @@
-import { isMentionActivityType, type Activity, type WorkspaceBootstrap } from "@threahq/types"
+import {
+  ActivityTypes,
+  isMentionActivityType,
+  type Activity,
+  type AuthorType,
+  type WorkspaceBootstrap,
+} from "@threahq/types"
 
 export interface UnreadCounterState {
   unreadCounts: Record<string, number>
@@ -43,6 +49,28 @@ export function deriveActivityCounts(rows: Activity[]): {
     }
   }
   return { activityCounts, mentionCounts, unreadActivityCount: rows.length }
+}
+
+export interface UnreadReactionSignal {
+  emoji: string
+  actorId: string
+  actorType: AuthorType
+  count: number
+}
+
+export function deriveUnreadReactions(rows: readonly Activity[]): Record<string, UnreadReactionSignal> {
+  const signals: Record<string, UnreadReactionSignal> = {}
+  const latestAt: Record<string, string> = {}
+  for (const { activityType, streamId, emoji, isSelf, actorId, actorType, createdAt } of rows) {
+    if (activityType !== ActivityTypes.REACTION || !streamId || !emoji || isSelf) continue
+    const count = (signals[streamId]?.count ?? 0) + 1
+    const isLatest = !(streamId in latestAt) || createdAt >= latestAt[streamId]
+    if (isLatest) latestAt[streamId] = createdAt
+    signals[streamId] = isLatest
+      ? { emoji, actorId, actorType: actorType as AuthorType, count }
+      : { ...signals[streamId], count }
+  }
+  return signals
 }
 
 function withActivities(state: UnreadCounterState, rows: Activity[]): UnreadCounterState {

@@ -405,8 +405,10 @@ export function ScratchpadItem({
                       <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
                     )}
                     <StreamRowTrailing
+                      workspaceId={workspaceId}
                       streamId={streamWithPreview.id}
                       mentionCount={mentionCount}
+                      reaction={streamWithPreview.unreadReaction}
                       hasDraft={!!streamWithPreview.hasLoadedDraft}
                       isActive={isActive}
                     >
