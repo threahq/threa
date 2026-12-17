@@ -569,6 +569,30 @@ describe("NewMessageComposer — new scratchpad target", () => {
   })
 })
 
+describe("NewMessageComposer — existing scratchpad target", () => {
+  const scratchpad = createMockStream({ id: "stream_pad", type: StreamTypes.SCRATCHPAD, displayName: "Ideas" })
+
+  it("lists the scratchpad and sends into it as a plain message, with no type to pick", async () => {
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([channel, scratchpad] as never)
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamMemberships").mockReturnValue([
+      { streamId: channel.id },
+      { streamId: scratchpad.id },
+    ] as never)
+    writeDraftType(WS, "topic")
+    renderPage()
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Destination" }))
+    await userEvent.click(await screen.findByText("Ideas"))
+    await waitFor(() => expect(readDraftTarget(WS)).toBe(scratchpad.id))
+    expect(screen.queryByRole("combobox", { name: "Message type" })).toBeNull()
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+
+    await expectLandedIn(`/w/${WS}/s/${scratchpad.id}`)
+    expect(sendMessage.mock.calls[0][0]).not.toHaveProperty("conversation")
+  })
+})
+
 describe("useNewMessage", () => {
   function setup({ hasDraft, sideHref }: { hasDraft: boolean; sideHref?: string }) {
     vi.spyOn(scopeDraftPreviewModule, "useBoardDraftsReady").mockReturnValue(true)

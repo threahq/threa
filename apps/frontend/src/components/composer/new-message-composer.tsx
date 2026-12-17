@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useNavigate } from "react-router-dom"
 import { PenSquare } from "lucide-react"
-import { CompanionModes, type JSONContent } from "@threahq/types"
+import { CompanionModes, StreamTypes, type JSONContent } from "@threahq/types"
 import {
   FloatingComposerShell,
   MessageComposer,
@@ -74,6 +74,7 @@ interface NewMessageDraft {
   selectedStream: CachedStream | undefined
   newScratchpad: DraftScratchpad | undefined
   targetId: string | undefined
+  typeFixed: boolean
 }
 
 function useNewMessageDraft(
@@ -102,7 +103,9 @@ function useNewMessageDraft(
     if (targetValue && targetsLoaded && !targetId) changeTarget("")
   }, [targetValue, targetsLoaded, targetId, changeTarget])
 
-  return { targetValue, changeTarget, type, changeType, recents, selectedStream, newScratchpad, targetId }
+  const typeFixed = !!newScratchpad || selectedStream?.type === StreamTypes.SCRATCHPAD
+
+  return { targetValue, changeTarget, type, changeType, recents, selectedStream, newScratchpad, targetId, typeFixed }
 }
 
 interface SentSnapshot {
@@ -168,9 +171,8 @@ function NewMessageEmptyState({
         />
       </EmptyTitle>
       <div className="flex max-w-sm flex-col items-center gap-1 self-start">
-        {newScratchpad ? (
-          <NewScratchpadLines workspaceId={workspaceId} draftId={newScratchpad.id} />
-        ) : (
+        {newScratchpad && <NewScratchpadLines workspaceId={workspaceId} draftId={newScratchpad.id} />}
+        {!draft.typeFixed && (
           <EmptyDescription className={SENTENCE_LINE}>
             as{" "}
             <InlinePicker
@@ -241,7 +243,7 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
     onConfirm: () => void handleSubmit(undefined, { confirmedPrivacyWarning: true }),
   })
 
-  const sendsMessage = draft.type === "message" || !!newScratchpad
+  const sendsMessage = draft.type === "message" || draft.typeFixed
   const canPost = composer.canSend && !!targetId
 
   const mountedRef = useRef(false)
@@ -265,7 +267,6 @@ export function NewMessageComposer({ workspaceId }: { workspaceId: string }) {
       setError(draftStuck)
       return
     }
-    composer.clearAttachments()
     if (readDraftTarget(workspaceId) === sentTo) clearDraftSettings(workspaceId)
     if (!isDraftId(sentTo)) pushTargetMru(workspaceId, sentTo)
     landIn(getPromotedStreamId(workspaceId, sentTo) ?? sentTo)

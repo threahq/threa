@@ -13,8 +13,15 @@ describe("newScratchpadModeOf", () => {
 })
 
 describe("isPostableStream", () => {
-  it("rejects scratchpads, threads, and system streams (not authored-into surfaces)", () => {
-    expect(isPostableStream({ type: StreamTypes.SCRATCHPAD, archivedAt: null, e2eEnabled: false })).toBe(false)
+  it("accepts scratchpads unless encrypted or archived", () => {
+    expect([
+      isPostableStream({ type: StreamTypes.SCRATCHPAD, archivedAt: null, e2eEnabled: false }),
+      isPostableStream({ type: StreamTypes.SCRATCHPAD, archivedAt: null, e2eEnabled: true }),
+      isPostableStream({ type: StreamTypes.SCRATCHPAD, archivedAt: "2026-01-01T00:00:00.000Z", e2eEnabled: false }),
+    ]).toEqual([true, false, false])
+  })
+
+  it("rejects threads and system streams", () => {
     expect(isPostableStream({ type: StreamTypes.THREAD, archivedAt: null, e2eEnabled: false })).toBe(false)
     expect(isPostableStream({ type: StreamTypes.SYSTEM, archivedAt: null, e2eEnabled: false })).toBe(false)
   })
