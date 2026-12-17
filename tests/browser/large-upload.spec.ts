@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from "@playwright/test"
+import { test, expect, type Page, type Route, type Frame } from "@playwright/test"
 import * as fs from "fs"
 import { randomBytes } from "crypto"
 import { createChannel, loginAndCreateWorkspace } from "./helpers"
@@ -85,11 +85,13 @@ function uploadRowHasCopy(page: Page): Promise<boolean> {
   })
 }
 
-async function attachWithPartsHeld(page: Page, attach: () => Promise<void>): Promise<void> {
+async function attachWithPartsHeld(page: Page, attach: () => Promise<void>): Promise<() => Promise<void>> {
   let passed = 0
+  let navigated = false
+  const heldRoutes = new Set<Route>()
   const holdParts = async (route: Route) => {
-    if (route.request().method() !== "PUT") return route.continue()
-    if (passed++ === 0) return route.continue()
+    if (navigated || route.request().method() !== "PUT" || passed++ === 0) return route.continue()
+    heldRoutes.add(route)
   }
   await page.route(isPartUrl, holdParts)
   const firstPart = page.waitForResponse((r) => isPartUrl(r.url()) && r.request().method() === "PUT")
@@ -97,14 +99,24 @@ async function attachWithPartsHeld(page: Page, attach: () => Promise<void>): Pro
   await attach()
   expect((await firstPart).ok()).toBe(true)
   await draftSaved
-  await page.unroute(isPartUrl, holdParts)
+  const markNavigated = (frame: Frame) => {
+    if (frame === page.mainFrame()) navigated = true
+  }
+  page.on("framenavigated", markNavigated)
+  return async () => {
+    navigated = true
+    page.off("framenavigated", markNavigated)
+    await page.unroute(isPartUrl, holdParts)
+    await Promise.all([...heldRoutes].map((route) => route.abort().catch(() => undefined)))
+  }
 }
 
-async function expectContinuesByItselfAfterReload(page: Page): Promise<void> {
+async function expectContinuesByItselfAfterReload(page: Page, releaseParts: () => Promise<void>): Promise<void> {
   let choosers = 0
   page.on("filechooser", () => choosers++)
   const completed = page.waitForResponse((r) => r.url().endsWith("/complete") && r.request().method() === "POST")
   await page.reload()
+  await releaseParts()
   expect((await completed).status()).toBe(201)
   await expect(composer(page).getByRole("button", { name: "Remove big.bin" })).toBeVisible()
   expect({
@@ -146,8 +158,9 @@ for (const viewport of ["desktop", "mobile"] as const) {
       await page.reload()
     }
 
-    await attachWithPartsHeld(page, () => pickInComposer(page, right))
+    const releaseParts = await attachWithPartsHeld(page, () => pickInComposer(page, right))
     await page.reload()
+    await releaseParts()
 
     const resumeInComposer = async () => {
       if (viewport === "desktop") {
@@ -196,8 +209,10 @@ test("a file picked with a handle continues by itself after a reload", async ({ 
     Object.assign(window, { showOpenFilePicker: async () => [handle] })
   }, 33 * MIB)
 
-  await attachWithPartsHeld(page, () => composer(page).getByRole("button", { name: "Attach files" }).click())
-  await expectContinuesByItselfAfterReload(page)
+  const releaseParts = await attachWithPartsHeld(page, () =>
+    composer(page).getByRole("button", { name: "Attach files" }).click()
+  )
+  await expectContinuesByItselfAfterReload(page, releaseParts)
 })
 
 test("a file picked without a handle continues by itself from its device copy after a reload", async ({ page }) => {
@@ -205,9 +220,9 @@ test("a file picked without a handle continues by itself from its device copy af
   fs.writeFileSync(right, randomBytes(33 * MIB))
   await openChannel(page, "copy-upload")
 
-  await attachWithPartsHeld(page, () => pickInComposer(page, right))
+  const releaseParts = await attachWithPartsHeld(page, () => pickInComposer(page, right))
   await expect.poll(() => uploadRowHasCopy(page), { timeout: 30_000 }).toBe(true)
-  await expectContinuesByItselfAfterReload(page)
+  await expectContinuesByItselfAfterReload(page, releaseParts)
 })
 
 test("a file over the limit is refused before any bytes move", async ({ page }) => {
