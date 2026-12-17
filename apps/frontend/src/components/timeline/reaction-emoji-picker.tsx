@@ -1,13 +1,12 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from "react"
 import { Search, SmilePlus } from "lucide-react"
-import { GroupedVirtuoso, Virtuoso, type CalculateViewLocation, type GroupedVirtuosoHandle } from "react-virtuoso"
+import { GroupedVirtuoso, Virtuoso, type GroupedVirtuosoHandle } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
 import { LazyPopover } from "@/components/ui/lazy-overlay"
 import { PopoverContent } from "@/components/ui/popover"
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { useWorkspaceEmoji } from "@/hooks/use-workspace-emoji"
 import { useInputMode } from "@/hooks/use-input-mode"
-import { useWorkspaceFromStore } from "@/stores/workspace-store"
 import { cn } from "@/lib/utils"
 import {
   DESKTOP_GRID_COLUMNS,
@@ -15,6 +14,7 @@ import {
   EMOJI_LIST_MIN_HEIGHT,
   EMOJI_POPOVER_MIN_HEIGHT,
   EMOJI_ROW_HEIGHT,
+  EMOJI_SECTION_HEADER_HEIGHT,
   MAX_RECENTLY_USED_ROWS,
   buildGridLayout,
   buildPickerSections,
@@ -24,49 +24,20 @@ import {
   rowOf,
   sectionAtOffset,
   sortByDefaultOrder,
-  type PickerSection,
   type PickerSectionKey,
 } from "@/lib/emoji-picker"
 import type { EmojiEntry } from "@threahq/types"
-import { EmojiGlyph, answersTo, deletedEmojiEntries, withEmojiImages } from "@/components/workspace-emoji"
-import { WorkspaceIcon } from "@/components/workspace-icon"
+import { EmojiGlyph, answersTo, deletedEmojiEntries } from "@/components/workspace-emoji"
 import { AddCustomEmojiLink } from "@/components/add-custom-emoji-link"
+import { EmojiCategoryBar, EmojiSectionHeader, revealBelowStickyHeader } from "@/components/emoji-sections"
 import { useAddCustomEmojiHref } from "@/hooks/use-custom-emoji"
 
 const MOBILE_EMOJI_SIZE = 44
 const MOBILE_ROW_HEIGHT = 46
-const DESKTOP_HEADER_HEIGHT = 24
 const MOBILE_HEADER_HEIGHT = 28
 const MobileVirtuosoPadding = () => <div className="h-1" />
 const DesktopVirtuosoPadding = () => <div className="h-2" />
 const MAX_MOBILE_COLUMNS = 8
-
-const SECTION_LABELS: Record<PickerSectionKey, string> = {
-  recent: "Recently used",
-  smileys: "Smileys & emotion",
-  people: "People & body",
-  animals: "Animals & nature",
-  food: "Food & drink",
-  travel: "Travel & places",
-  activities: "Activities",
-  objects: "Objects",
-  symbols: "Symbols",
-  flags: "Flags",
-  custom: "Custom",
-}
-
-const SECTION_GLYPHS: Record<Exclude<PickerSectionKey, "custom">, string> = {
-  recent: "🕘",
-  smileys: "😀",
-  people: "👋",
-  animals: "🐶",
-  food: "🍔",
-  travel: "✈️",
-  activities: "⚽",
-  objects: "💡",
-  symbols: "❤️",
-  flags: "🏳️",
-}
 
 interface ReactionEmojiPickerProps {
   workspaceId: string
@@ -121,73 +92,6 @@ const EmojiButton = memo(function EmojiButton({
   )
 })
 
-function CategoryBar({
-  sections,
-  activeKey,
-  disabled,
-  isMobile,
-  workspaceId,
-  onJump,
-}: {
-  sections: PickerSection[]
-  activeKey: PickerSectionKey | undefined
-  disabled: boolean
-  isMobile: boolean
-  workspaceId: string
-  onJump: (sectionIndex: number) => void
-}) {
-  const iconKey = useWorkspaceFromStore(workspaceId)?.iconKey
-  return (
-    <div
-      role="group"
-      aria-label="Emoji categories"
-      className={cn(
-        "flex shrink-0 transition-opacity",
-        isMobile ? "border-t px-2" : "border-b px-1.5 pb-1",
-        disabled && "opacity-40"
-      )}
-    >
-      {sections.map(({ key }, index) => {
-        const active = !disabled && key === activeKey
-        return (
-          <button
-            key={key}
-            type="button"
-            aria-label={SECTION_LABELS[key]}
-            title={SECTION_LABELS[key]}
-            aria-current={active ? "true" : undefined}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onJump(index)}
-            className={cn(
-              "group relative flex flex-1 items-center justify-center rounded-md outline-none",
-              "hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none",
-              "after:absolute after:inset-x-1.5 after:h-0.5 after:rounded-full",
-              isMobile ? "h-10 text-xl after:top-0" : "h-7 text-[15px] after:bottom-0",
-              active && "after:bg-primary"
-            )}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                "flex transition",
-                !active &&
-                  "grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 group-focus-visible:grayscale-0 group-focus-visible:opacity-100"
-              )}
-            >
-              {key === "custom" ? (
-                <WorkspaceIcon workspaceId={workspaceId} iconKey={iconKey} size={isMobile ? 22 : 16} />
-              ) : (
-                withEmojiImages(SECTION_GLYPHS[key])
-              )}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 function EmojiGridContent({
   workspaceId,
   emojis,
@@ -226,7 +130,7 @@ function EmojiGridContent({
   const addHref = useAddCustomEmojiHref(addEmojiFor ?? "")
   const addEmojiHref = addEmojiFor === null ? null : addHref
   const rowHeight = isMobile ? MOBILE_ROW_HEIGHT : EMOJI_ROW_HEIGHT
-  const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : DESKTOP_HEADER_HEIGHT
+  const headerHeight = isMobile ? MOBILE_HEADER_HEIGHT : EMOJI_SECTION_HEADER_HEIGHT
   const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
   const mobileContainerRef = useRef<HTMLDivElement>(null)
 
@@ -280,20 +184,11 @@ function EmojiGridContent({
   }, [total, open, setSelectedIndex])
 
   const stickyHeaderHeight = searching ? 0 : headerHeight
-  const calculateViewLocation: CalculateViewLocation = ({
-    itemTop,
-    itemBottom,
-    viewportTop,
-    viewportBottom,
-    locationParams,
-  }) => {
-    if (itemTop < viewportTop + stickyHeaderHeight) return { ...locationParams, align: "start" }
-    if (itemBottom > viewportBottom) return { ...locationParams, align: "end" }
-    return null
-  }
-
   const revealSelection = (index: number) => {
-    virtuosoRef.current?.scrollIntoView({ index: rowOf(index, layout), calculateViewLocation })
+    virtuosoRef.current?.scrollIntoView({
+      index: rowOf(index, layout),
+      calculateViewLocation: revealBelowStickyHeader(stickyHeaderHeight),
+    })
   }
 
   const jumpToSection = (sectionIndex: number) => {
@@ -402,15 +297,11 @@ function EmojiGridContent({
       aria-label="Emoji picker"
       onScroll={handleScroll}
       groupContent={(sectionIndex) => (
-        <div
-          className={cn(
-            "flex items-end pb-1 text-xs font-medium text-muted-foreground",
-            isMobile ? "bg-background px-4" : "bg-popover px-2.5"
-          )}
-          style={{ height: headerHeight }}
-        >
-          {SECTION_LABELS[sections[sectionIndex].key]}
-        </div>
+        <EmojiSectionHeader
+          sectionKey={sections[sectionIndex].key}
+          height={headerHeight}
+          className={isMobile ? "bg-background px-4" : "bg-popover px-2.5"}
+        />
       )}
       itemContent={renderRow}
     />
@@ -421,7 +312,7 @@ function EmojiGridContent({
   )
 
   const categoryBar = sections.length > 0 && (
-    <CategoryBar
+    <EmojiCategoryBar
       sections={sections}
       activeKey={activeKey}
       disabled={searching}

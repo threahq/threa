@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest"
-import { act, render } from "@testing-library/react"
+import { act, fireEvent, render } from "@testing-library/react"
+import { VirtuosoMockContext } from "react-virtuoso"
 import { Editor } from "@tiptap/core"
 import Document from "@tiptap/extension-document"
 import Paragraph from "@tiptap/extension-paragraph"
@@ -186,6 +187,52 @@ describe("emoji suggestion lifecycle", () => {
         { type: "emoji", attrs: { shortcode: "party_parrot", emoji: null } },
         { type: "text", text: " E0 " },
       ],
+    })
+  })
+
+  it("sections a bare colon by category with custom last and tabs to jump, and lists a typed query flat", async () => {
+    render(
+      <VirtuosoMockContext.Provider value={{ viewportHeight: 400, itemHeight: 34 }}>
+        <Harness />
+      </VirtuosoMockContext.Provider>
+    )
+    const grid = () => document.querySelector("[data-emoji-grid]")
+    const shown = () => ({
+      headers: ["Smileys & emotion", "Custom"].filter((label) => grid()?.textContent?.includes(label)),
+      options: [...(grid()?.querySelectorAll('[role="option"]') ?? [])].map((o) => o.getAttribute("aria-label")),
+      tabs: [...(grid()?.querySelectorAll('[aria-label="Emoji categories"] button') ?? [])].map((b) =>
+        b.getAttribute("aria-label")
+      ),
+    })
+    const selected = () => grid()?.querySelector('[data-selected="true"]')?.getAttribute("aria-label")
+
+    await act(async () => {
+      editor!.commands.insertContent(":")
+    })
+    await settle()
+    const browsing = shown()
+
+    await act(async () => {
+      fireEvent.click(grid()!.querySelector('[aria-label="Emoji categories"] button[aria-label="Custom"]')!)
+    })
+    const afterJump = {
+      selected: selected(),
+      current: grid()?.querySelector('[aria-current="true"]')?.getAttribute("aria-label"),
+    }
+
+    await act(async () => {
+      editor!.commands.insertContent("s")
+    })
+    await settle()
+
+    expect({ browsing, afterJump, searching: shown() }).toEqual({
+      browsing: {
+        headers: ["Smileys & emotion", "Custom"],
+        options: [":smile:", ":smiley:", ":smirk:", ":party_parrot:"],
+        tabs: ["Smileys & emotion", "Custom"],
+      },
+      afterJump: { selected: ":party_parrot:", current: "Custom" },
+      searching: { headers: [], options: [":smile:", ":smiley:", ":smirk:"], tabs: [] },
     })
   })
 })
