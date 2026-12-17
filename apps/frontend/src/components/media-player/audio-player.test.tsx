@@ -386,6 +386,26 @@ describe("AudioPlayer card", () => {
     seeks.restore()
   })
 
+  it("shows where a resumed track is, not a seek that was still in flight when it paused", async () => {
+    const user = userEvent.setup()
+    renderCards([audioAttachment()])
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+    const element = playSpy.mock.contexts[0] as HTMLMediaElement
+    const seeks = trackSeeks(element, 83)
+    Object.defineProperty(element, "seeking", { configurable: true, get: () => true })
+    const slider = () => within(card("voice.m4a")).getByRole("slider", { name: "Seek" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Pause" }))
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    fireEvent.keyDown(slider(), { key: "ArrowRight" })
+    await user.click(within(card("voice.m4a")).getByRole("button", { name: "Play" }))
+
+    expect(slider().getAttribute("aria-valuenow")).toBe("15")
+    delete (element as { seeking?: boolean }).seeking
+    seeks.restore()
+  })
+
   it("keeps a track paused in the gallery loaded, and hands the controls back when the gallery closes", async () => {
     const user = userEvent.setup()
     renderCards([audioAttachment()])
