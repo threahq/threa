@@ -383,6 +383,18 @@ describe("useDraftComposer", () => {
         saved: [restored],
       })
     })
+
+    it("should restore the failed send once when it fails before the cleared editor renders", () => {
+      const { result } = renderHook(() => useDraftComposer({ workspaceId, draftKey, scopeId }))
+      act(() => result.current.handleContentChange(makeDoc("failed send")))
+
+      act(() => {
+        result.current.setContent({ type: "doc", content: [] })
+        result.current.restoreUnsent([makeDoc("failed send")])
+      })
+
+      expect(result.current.content).toEqual(makeDoc("failed send"))
+    })
   })
 
   describe("flushDraft (safe flush — never deletes)", () => {

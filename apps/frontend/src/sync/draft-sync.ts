@@ -504,7 +504,6 @@ async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promis
   if (existing && JSON.stringify(existing.contentJson) === JSON.stringify(entry.contentJson)) return
 
   const id = existing?.id ?? generateLocalDraftId()
-  await enqueueDraftUpsert(workspaceId, id)
   const row: CachedDraft = existing
     ? { ...existing, contentJson: entry.contentJson, clientUpdatedAt: entry.clientUpdatedAt }
     : {
@@ -516,9 +515,10 @@ async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promis
         clientUpdatedAt: entry.clientUpdatedAt,
       }
 
-  await db.transaction("rw", db.drafts, db.composerLoaded, async () => {
+  await db.transaction("rw", db.drafts, db.composerLoaded, db.pendingOperations, async () => {
     await db.drafts.put(row)
     if (!existing) await db.composerLoaded.put({ scope: entry.scope, workspaceId, draftId: id })
+    await enqueueDraftUpsert(workspaceId, id)
   })
 }
 

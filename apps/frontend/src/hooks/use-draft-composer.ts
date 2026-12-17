@@ -197,7 +197,7 @@ export function useDraftComposer({
     imageCount,
   } = useAttachments(workspaceId, { e2eEnabled: !!e2eStreamId })
 
-  const [content, setContent] = useState<JSONContent>(initialContent)
+  const [content, setContentState] = useState<JSONContent>(initialContent)
   const [isSending, setIsSending] = useState(false)
   const hasInitialized = useRef(false)
   const userEngagedRef = useRef(false)
@@ -212,6 +212,10 @@ export function useDraftComposer({
   pendingAttachmentsRef.current = pendingAttachments
   const contentRef = useRef(content)
   contentRef.current = content
+  const setContent = useCallback((next: JSONContent) => {
+    contentRef.current = next
+    setContentState(next)
+  }, [])
   const savedAttachmentsRef = useRef(savedAttachments)
   savedAttachmentsRef.current = savedAttachments
 
