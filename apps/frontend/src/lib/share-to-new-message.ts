@@ -1,14 +1,14 @@
-import { useCallback } from "react"
-import { getActiveDb, type AccountWriteContext } from "@/db"
 import { getAccountGeneration } from "@/db/event-writes"
 import type { DraftAttachment } from "@/db/database"
-import { CompanionModes, type JSONContent } from "@threahq/types"
-import { generateDraftId, newScratchpadAgent } from "@/hooks/use-draft-scratchpads"
-import { getDraftMessageKey, stashLoadedDraft, upsertLoadedDraft } from "@/hooks/use-draft-message"
+import type { JSONContent } from "@threahq/types"
+import { deleteDraftScratchpad } from "@/hooks/use-draft-scratchpads"
+import { stashLoadedDraft, upsertLoadedDraft } from "@/hooks/use-draft-message"
+import { isDraftId } from "@/hooks/use-stream-or-draft"
 import { attachmentsApi } from "@/api/attachments"
-import { upsertDraftScratchpadInCache } from "@/stores/draft-store"
+import { readDraftTarget, writeDraftTarget, writeDraftType } from "@/lib/board-target-store"
+import { NEW_MESSAGE_DRAFT_KEY } from "@/lib/board/draft-keys"
 
-export interface ShareData {
+interface ShareData {
   title: string | null
   text: string | null
   url: string | null
@@ -22,12 +22,8 @@ export class ShareAccountChangedError extends Error {
   }
 }
 
-function captureAccount(): AccountWriteContext {
-  return { generation: getAccountGeneration(), database: getActiveDb() }
-}
-
-function assertSameAccount(account: AccountWriteContext): void {
-  if (getAccountGeneration() !== account.generation) throw new ShareAccountChangedError()
+function assertSameAccount(generation: number): void {
+  if (getAccountGeneration() !== generation) throw new ShareAccountChangedError()
 }
 
 function buildSharedContent(title: string | null, text: string | null, url: string | null): JSONContent {
@@ -74,7 +70,10 @@ function buildSharedContent(title: string | null, text: string | null, url: stri
   return { type: "doc", content: nodes }
 }
 
-async function uploadSharedFiles(workspaceId: string, files: File[]): Promise<DraftAttachment[]> {
+async function uploadSharedFiles(
+  workspaceId: string,
+  files: File[]
+): Promise<{ attachments: DraftAttachment[]; failedFiles: string[] }> {
   const settled = await Promise.allSettled(
     files.map(async (file) => {
       const attachment = await attachmentsApi.upload(workspaceId, file)
@@ -86,58 +85,37 @@ async function uploadSharedFiles(workspaceId: string, files: File[]): Promise<Dr
       } satisfies DraftAttachment
     })
   )
-  return settled
-    .filter((r): r is PromiseFulfilledResult<DraftAttachment> => r.status === "fulfilled")
-    .map((r) => r.value)
+  const attachments: DraftAttachment[] = []
+  const failedFiles: string[] = []
+  settled.forEach((result, i) => {
+    if (result.status === "fulfilled") attachments.push(result.value)
+    else failedFiles.push(files[i].name)
+  })
+  return { attachments, failedFiles }
 }
 
-export function useShareTarget() {
-  const createShareDraft = useCallback(
-    async (workspaceId: string, shared: ShareData): Promise<{ draftId: string; path: string }> => {
-      const account = captureAccount()
-      const draftId = generateDraftId()
-      const content = buildSharedContent(shared.title, shared.text, shared.url)
-      const attachments = shared.files.length > 0 ? await uploadSharedFiles(workspaceId, shared.files) : undefined
-      assertSameAccount(account)
-      const agent = await newScratchpadAgent(account.database, workspaceId, CompanionModes.ON)
-      assertSameAccount(account)
+export async function saveShareToNewMessage(
+  workspaceId: string,
+  shared: ShareData
+): Promise<{ failedFiles: string[] }> {
+  const account = getAccountGeneration()
+  const content = buildSharedContent(shared.title, shared.text, shared.url)
+  const { attachments, failedFiles } = await uploadSharedFiles(workspaceId, shared.files)
+  assertSameAccount(account)
+  if (!shared.title && !shared.text && !shared.url && attachments.length === 0) return { failedFiles }
 
-      const scratchpad = {
-        id: draftId,
-        workspaceId,
-        displayName: shared.title || null,
-        ...agent,
-        createdAt: Date.now(),
-      }
+  await stashLoadedDraft(workspaceId, NEW_MESSAGE_DRAFT_KEY)
+  assertSameAccount(account)
+  await upsertLoadedDraft(workspaceId, NEW_MESSAGE_DRAFT_KEY, { contentJson: content, attachments })
+  assertSameAccount(account)
 
-      await account.database.draftScratchpads.add(scratchpad)
-      assertSameAccount(account)
-      upsertDraftScratchpadInCache(workspaceId, scratchpad)
-
-      await upsertLoadedDraft(workspaceId, getDraftMessageKey({ type: "stream", streamId: draftId }), {
-        contentJson: content,
-        attachments: attachments ?? [],
-      })
-
-      return { draftId, path: `/w/${workspaceId}/s/${draftId}` }
-    },
-    []
-  )
-
-  const saveShareContent = useCallback(
-    async (workspaceId: string, streamId: string, shared: ShareData): Promise<void> => {
-      const account = captureAccount()
-      const content = buildSharedContent(shared.title, shared.text, shared.url)
-      const uploadedAttachments = shared.files.length > 0 ? await uploadSharedFiles(workspaceId, shared.files) : []
-      assertSameAccount(account)
-
-      const scope = getDraftMessageKey({ type: "stream", streamId })
-      await stashLoadedDraft(workspaceId, scope)
-      assertSameAccount(account)
-      await upsertLoadedDraft(workspaceId, scope, { contentJson: content, attachments: uploadedAttachments })
-    },
-    []
-  )
-
-  return { createShareDraft, saveShareContent }
+  const previousTarget = readDraftTarget(workspaceId)
+  writeDraftTarget(workspaceId, "")
+  writeDraftType(workspaceId, "message")
+  if (isDraftId(previousTarget)) {
+    await deleteDraftScratchpad(workspaceId, previousTarget).catch((err: unknown) =>
+      console.error("Failed to drop the new scratchpad the stashed draft was headed for", err)
+    )
+  }
+  return { failedFiles }
 }

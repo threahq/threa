@@ -470,7 +470,7 @@ Workspace-scoped (`/w/:workspaceId`):
 - `/memory` — `MemoryPage`.
 - `/files` — `FilesPage`.
 - `/memos/:memoId` — `LegacyMemoRedirect` → `/memory?memo=…`.
-- `/share` — `SharePickerPage` (in-app share picker).
+- `/share` — `ShareReceivePage` (puts shared content into New message as its draft).
 - `/admin/ai-usage` — `AIUsageAdminPage`.
 - `/app-status` — `AppStatusPage` (build metadata, device readiness, and manual PWA update checks).
 
