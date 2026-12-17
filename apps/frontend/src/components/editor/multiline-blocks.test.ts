@@ -230,8 +230,8 @@ describe("multiline beforeinput enter handling", () => {
     },
   ]
   const modes = [
-    { mode: undefined, when: "by default", presses: 2 },
-    { mode: "tripleEnter" as const, when: "in tripleEnter mode", presses: 3 },
+    { mode: undefined, when: "by default", presses: 3 },
+    { mode: "doubleEnter" as const, when: "in doubleEnter mode", presses: 2 },
   ]
 
   it.each(blocks.flatMap((block) => modes.map((mode) => ({ ...block, ...mode }))))(

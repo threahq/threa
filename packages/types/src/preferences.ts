@@ -356,7 +356,7 @@ export const DEFAULT_USER_PREFERENCES: Omit<UserPreferences, "workspaceId" | "us
   notificationLevel: "all",
   sidebarCollapsed: false,
   messageSendMode: "enter",
-  blockExitMode: "doubleEnter",
+  blockExitMode: "tripleEnter",
   mobileInlineAttachments: true,
   convertEmoticons: true,
   linkPreviewDefault: "open",

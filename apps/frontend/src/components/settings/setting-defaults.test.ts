@@ -7,6 +7,6 @@ describe("isSettingChanged", () => {
     const { blockExitMode: _missing, ...cachedBeforeTheKeyExisted } = DEFAULT_USER_PREFERENCES
 
     expect(isSettingChanged("block-exit", cachedBeforeTheKeyExisted as typeof DEFAULT_USER_PREFERENCES)).toBe(false)
-    expect(isSettingChanged("block-exit", { ...DEFAULT_USER_PREFERENCES, blockExitMode: "tripleEnter" })).toBe(true)
+    expect(isSettingChanged("block-exit", { ...DEFAULT_USER_PREFERENCES, blockExitMode: "doubleEnter" })).toBe(true)
   })
 })
