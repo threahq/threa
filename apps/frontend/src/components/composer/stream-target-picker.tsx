@@ -27,7 +27,7 @@ interface NewOption {
 }
 
 const NEW_OPTIONS: NewOption[] = [
-  { value: NEW_SCRATCHPAD, label: "New scratchpad", hint: "with Ariadne", icon: <PenSquare className="h-4 w-4" /> },
+  { value: NEW_SCRATCHPAD, label: "New scratchpad", hint: "talk to an agent", icon: <PenSquare className="h-4 w-4" /> },
   { value: NEW_QUICK_NOTE, label: "New quick note", hint: "just you", icon: <StickyNote className="h-4 w-4" /> },
 ]
 
