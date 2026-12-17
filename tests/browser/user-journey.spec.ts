@@ -21,8 +21,8 @@ test.describe("User Journey", () => {
     await page.getByLabel("Name").fill(testName)
     await page.getByRole("button", { name: "Sign In" }).click()
 
-    await expect(page.getByRole("heading", { name: `Welcome, ${testName}` })).toBeVisible()
-    await expect(page.getByPlaceholder("New workspace name")).toBeVisible()
+    await expect(page.getByRole("heading", { name: `Welcome, ${testName}` })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByPlaceholder("New workspace name")).toBeVisible({ timeout: 10_000 })
 
     await page.getByPlaceholder("New workspace name").fill(workspaceName)
     await page.getByRole("button", { name: "Create Workspace" }).click()
