@@ -41,6 +41,7 @@ import { SCRUB_SELECTOR } from "./use-scrub"
 import { useFullscreen } from "./use-fullscreen"
 import { useMediaPlayback } from "./use-media-playback"
 import { useRecoverableSrc } from "./use-recoverable-src"
+import { useUnloadOnUnmount } from "./release-media"
 import { SliderRoot, SliderTrack, SliderRange, SliderThumb } from "@/components/ui/slider"
 
 const NUDGE_SECONDS = 10
@@ -242,12 +243,7 @@ export function VideoPlayer({
 
   useEffect(() => () => onActivityRef.current(false), [])
 
-  useEffect(
-    () => () => {
-      if (video && !video.paused) video.pause()
-    },
-    [video]
-  )
+  useUnloadOnUnmount(video)
 
   useImperativeHandle(
     ref,

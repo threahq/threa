@@ -1,6 +1,7 @@
 import { createContext, createElement, useContext, useEffect, useId, useSyncExternalStore } from "react"
 import { registerDecryptedCache } from "@/lib/crypto/decrypted-cache"
 import { clampPlaybackRate, loadMediaPreferences, saveMediaPreferences } from "@/stores/media-prefs-store"
+import { unloadMedia } from "./release-media"
 
 const SEEK_OFFSET_SECONDS = 10
 
@@ -11,18 +12,26 @@ export interface AudioTrack {
   title: string
 }
 
+/** Where a paused track stands once its element is unloaded to hand the system media controls back. */
+export interface ParkedPosition {
+  time: number
+  duration: number
+}
+
 interface AudioSessionState {
   track: AudioTrack | null
+  parked: ParkedPosition | null
   playbackRate: number
 }
 
 let element: HTMLAudioElement | null = null
 let state: AudioSessionState | null = null
 let pending: Pick<AudioTrack, "key" | "scope"> | null = null
+let holds = 0
 const listeners = new Set<() => void>()
 
 function getState(): AudioSessionState {
-  state ??= { track: null, playbackRate: loadMediaPreferences().playbackRate }
+  state ??= { track: null, parked: null, playbackRate: loadMediaPreferences().playbackRate }
   return state
 }
 
@@ -61,6 +70,7 @@ function getElement(): HTMLAudioElement {
     audio.addEventListener("play", () => (session.playbackState = "playing"))
     audio.addEventListener("pause", () => (session.playbackState = "paused"))
   }
+  audio.addEventListener("pause", () => park(audio))
   element = audio
   return audio
 }
@@ -70,6 +80,25 @@ function play(audio: HTMLAudioElement) {
     if (media !== audio && !media.paused && !isLiveStream(media)) media.pause()
   }
   void audio.play().catch(() => {})
+}
+
+function attach(audio: HTMLAudioElement, track: AudioTrack, startAt: number | undefined) {
+  const { playbackRate } = loadMediaPreferences()
+  audio.src = track.src
+  audio.defaultPlaybackRate = playbackRate
+  audio.playbackRate = playbackRate
+  if (startAt !== undefined) audio.currentTime = startAt
+  setState({ track, parked: null, playbackRate })
+  bindMediaSession(audio, track)
+}
+
+function park(audio: HTMLAudioElement) {
+  const { track, parked } = getState()
+  if (!track || parked || !audio.paused || holds > 0) return
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0
+  setState({ parked: { time: audio.ended ? 0 : audio.currentTime, duration } })
+  unloadMedia(audio)
+  bindMediaSession(audio, null)
 }
 
 function releaseSrc(src: string) {
@@ -108,22 +137,17 @@ export const audioSession = {
   start(track: AudioTrack, startAt?: number): void {
     pending = null
     const audio = getElement()
-    const current = getState().track
+    const { track: current, parked } = getState()
     if (current?.key === track.key) {
       if (track.src !== current.src) releaseSrc(track.src)
-      if (startAt !== undefined) audio.currentTime = startAt
+      if (parked) attach(audio, current, startAt ?? parked.time)
+      else if (startAt !== undefined) audio.currentTime = startAt
       play(audio)
       return
     }
     audio.pause()
-    const { playbackRate } = loadMediaPreferences()
-    audio.src = track.src
-    audio.defaultPlaybackRate = playbackRate
-    audio.playbackRate = playbackRate
-    if (startAt !== undefined) audio.currentTime = startAt
-    setState({ track, playbackRate })
+    attach(audio, track, startAt)
     if (current) releaseSrc(current.src)
-    bindMediaSession(audio, track)
     play(audio)
   },
 
@@ -137,19 +161,41 @@ export const audioSession = {
   },
 
   resume(): void {
-    if (!getState().track) return
+    const { track, parked } = getState()
+    if (!track) return
     pending = null
-    play(getElement())
+    const audio = getElement()
+    if (parked) attach(audio, track, parked.time)
+    play(audio)
+  },
+
+  /** Moves a paused track's resume position without loading it, so seeking doesn't reclaim the media controls. */
+  seekParked(time: number): void {
+    const { parked } = getState()
+    if (parked) setState({ parked: { ...parked, time } })
+  },
+
+  /**
+   * Keeps the loaded track from parking while paused, for a scrub in progress or a gallery acting as a
+   * media player. Releasing the last hold parks a track that is still paused.
+   */
+  hold(): () => void {
+    holds += 1
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      holds -= 1
+      if (element) park(element)
+    }
   },
 
   stop(): void {
     const current = getState().track
     if (!current) return
     const audio = getElement()
-    audio.pause()
-    audio.removeAttribute("src")
-    audio.load()
-    setState({ track: null })
+    setState({ track: null, parked: null })
+    unloadMedia(audio)
     releaseSrc(current.src)
     bindMediaSession(audio, null)
   },
@@ -181,12 +227,20 @@ registerDecryptedCache(() => {
 })
 
 export function useAudioSessionElement(key: string): HTMLAudioElement | null {
-  const active = useSyncExternalStore(
+  const loaded = useSyncExternalStore(
     subscribe,
-    () => getState().track?.key === key,
+    () => getState().track?.key === key && !getState().parked,
     () => false
   )
-  return active ? getElement() : null
+  return loaded ? getElement() : null
+}
+
+export function useParkedAudio(key: string): ParkedPosition | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => (getState().track?.key === key ? getState().parked : null),
+    () => null
+  )
 }
 
 export function useAudioPlaybackRate(): number {

@@ -13,6 +13,7 @@ import { AudioPlayer, playableAudioVariant } from "@/components/media-player/aud
 import { AudioScope } from "@/components/media-player/audio-session"
 import { EmojiText } from "@/components/workspace-emoji"
 import { useRecoverableSrc } from "@/components/media-player/use-recoverable-src"
+import { useUnloadOnUnmount } from "@/components/media-player/release-media"
 import { resolveVideoUrl } from "@/components/gallery/use-gallery-attachment-urls"
 import { Button } from "@/components/ui/button"
 import { HtmlViewer } from "@/components/gallery/html-viewer"
@@ -34,8 +35,11 @@ interface ExplorerPreviewProps {
 
 function ExplorerVideo({ src, refreshSrc }: { src: string; refreshSrc: () => Promise<string> }) {
   const source = useRecoverableSrc(src, refreshSrc)
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  useUnloadOnUnmount(video)
   return (
     <video
+      ref={setVideo}
       src={source.src}
       controls
       className="block max-h-[50vh] min-w-0 max-w-full"

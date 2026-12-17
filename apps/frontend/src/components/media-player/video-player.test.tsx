@@ -63,6 +63,7 @@ function stubMedia(video: HTMLVideoElement) {
   })
   video.play = vi.fn(() => Promise.resolve())
   video.pause = vi.fn()
+  video.load = vi.fn()
   fireEvent(video, new Event("durationchange"))
 }
 
@@ -131,6 +132,20 @@ describe("VideoPlayer in the gallery (mouse)", () => {
     await waitFor(() => expect(position()).toBe("1 / 2"))
     fireEvent.keyDown(dialog(), { key: "ArrowDown" })
     await waitFor(() => expect(position()).toBe("2 / 2"))
+  })
+
+  it("unloads the video when the gallery closes, handing the system media controls back", async () => {
+    const { user, video } = await openVideo()
+    const open = video.hasAttribute("src")
+
+    await user.click(closeButton())
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+
+    expect({ open, closed: video.hasAttribute("src"), unloaded: vi.mocked(video.load).mock.calls.length }).toEqual({
+      open: true,
+      closed: false,
+      unloaded: 1,
+    })
   })
 
   it("toggles playback with Space when the player has focus", async () => {
