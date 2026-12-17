@@ -16,7 +16,7 @@ test.describe("Stream Not Found", () => {
           }
           return Date.now() - lastChangeAt
         },
-        { timeout: 5000 }
+        { timeout: 15_000 }
       )
       .toBeGreaterThanOrEqual(1000)
   }

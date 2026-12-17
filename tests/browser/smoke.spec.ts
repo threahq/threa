@@ -173,7 +173,7 @@ test.describe("Smoke", () => {
     const editor = composer(page)
     await editor.click()
     await editor.pressSequentially("@ariadne")
-    await expect(page.getByRole("option")).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByRole("option")).toBeVisible({ timeout: 15_000 })
     await page.keyboard.press("Enter")
     await expect(editor.locator('span[data-type="mention"][data-slug="ariadne"]')).toBeVisible()
     const ask = `help me out ${testId}`

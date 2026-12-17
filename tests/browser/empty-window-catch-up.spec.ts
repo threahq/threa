@@ -49,10 +49,21 @@ test("a catch-up page never hides a message sent into a window that opened empty
   expect(returned.data.events.length).toBeGreaterThan(0)
   await expect(timeline).toContainText("stub response from the companion")
 
-  const samples: boolean[] = []
-  for (let sample = 0; sample < 8; sample++) {
-    await page.waitForTimeout(250)
-    samples.push(((await timeline.textContent()) ?? "").includes(MESSAGE))
-  }
+  const samples = await page.evaluate(
+    (message) =>
+      new Promise<boolean[]>((resolve) => {
+        const timeline = document.querySelector('[data-testid="stream-timeline"]')
+        const samples: boolean[] = []
+        const start = performance.now()
+        const tick = () => {
+          samples.push((timeline?.textContent ?? "").includes(message))
+          if (performance.now() - start >= 2000) resolve(samples)
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    MESSAGE
+  )
+  expect(samples.length).toBeGreaterThan(0)
   expect(samples).toEqual(samples.map(() => true))
 })

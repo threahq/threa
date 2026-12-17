@@ -157,6 +157,7 @@ export interface Config {
   calls: { sweepIntervalMs: number | undefined; emptyGraceMs: number | undefined }
   streamConnectionSweepIntervalSeconds: number | undefined
   fastShutdown: boolean
+  skipBackgroundMaintenance: boolean
   workspaceCreationRequiresInvite: boolean
   useStubAuth: boolean
   useStubCompanion: boolean
@@ -233,6 +234,7 @@ export function loadConfig(): Config {
   const useStubBoundaryExtraction = process.env.USE_STUB_BOUNDARY_EXTRACTION === "true"
   const useStubAI = process.env.USE_STUB_AI === "true"
   const fastShutdown = process.env.FAST_SHUTDOWN === "true"
+  const skipBackgroundMaintenance = process.env.SKIP_BACKGROUND_MAINTENANCE === "true"
 
   const corsAllowedOrigins = readCorsAllowedOrigins(env)
   const mainPoolMax = readPositiveInt(env, "DATABASE_POOL_MAX", 30)
@@ -265,6 +267,7 @@ export function loadConfig(): Config {
     },
     streamConnectionSweepIntervalSeconds: readPositiveInt(env, "STREAM_CONNECTION_SWEEP_INTERVAL_SECONDS"),
     fastShutdown,
+    skipBackgroundMaintenance,
     workspaceCreationRequiresInvite: process.env.WORKSPACE_CREATION_SKIP_INVITE !== "true",
     useStubAuth,
     useStubCompanion,

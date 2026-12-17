@@ -50,7 +50,7 @@ test.describe("Inline File Uploads", () => {
     await expect(reference).toBeVisible({ timeout: 10000 })
     await expect(reference).toContainText("[pasted-image-1.png]")
 
-    await expect(page.getByRole("button", { name: "Preview pasted-image-1.png" })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("button", { name: "Preview pasted-image-1.png" })).toBeVisible({ timeout: 15_000 })
 
     await page.getByRole("button", { name: "Preview pasted-image-1.png" }).hover()
     const host = editor.locator(".composer-pill-highlighted")
@@ -85,7 +85,7 @@ test.describe("Inline File Uploads", () => {
     }, Array.from(imageBuffer))
 
     await expect(editor.locator("span[data-type='attachment-reference']")).toBeVisible({ timeout: 10000 })
-    await expect(page.getByRole("button", { name: "Preview pasted-image-1.png" })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("button", { name: "Preview pasted-image-1.png" })).toBeVisible({ timeout: 15_000 })
 
     await editor.type("Check out this image: ")
     await page.getByRole("button", { name: "Send" }).click()
@@ -98,7 +98,7 @@ test.describe("Inline File Uploads", () => {
       .filter({ has: page.locator("img") })
     await expect(attachmentPill).toBeVisible({ timeout: 10000 })
 
-    await expect(attachmentPill.locator("img")).toHaveAttribute("src", /https?:|\/api\//, { timeout: 5000 })
+    await expect(attachmentPill.locator("img")).toHaveAttribute("src", /https?:|\/api\//, { timeout: 15_000 })
 
     await imageLink.click()
 

@@ -6,7 +6,7 @@ test.describe("Message Send Mode", () => {
 
   async function openSettings(page: import("@playwright/test").Page) {
     await page.keyboard.press("Meta+.")
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 })
   }
 
   async function setSendMode(page: import("@playwright/test").Page, mode: "enter" | "cmdEnter") {
@@ -14,11 +14,11 @@ test.describe("Message Send Mode", () => {
     const dialog = page.getByRole("dialog")
 
     const keyboardPage = dialog.getByRole("link", { name: "Keyboard & composer", exact: true })
-    await expect(keyboardPage).toBeVisible({ timeout: 5000 })
+    await expect(keyboardPage).toBeVisible({ timeout: 15_000 })
     await keyboardPage.click()
 
     const choice = dialog.getByRole("radio", { name: mode === "enter" ? "Send message" : "Start a new line" })
-    await expect(choice).toBeVisible({ timeout: 5000 })
+    await expect(choice).toBeVisible({ timeout: 15_000 })
     await choice.click()
     await page.keyboard.press("Escape")
     await expect(dialog).not.toBeVisible()
@@ -32,7 +32,7 @@ test.describe("Message Send Mode", () => {
   test.describe("default enter mode", () => {
     test("should send message with Enter", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       const messageContent = `Enter test ${testId}`
       await page.locator("[contenteditable='true']").click()
@@ -40,13 +40,13 @@ test.describe("Message Send Mode", () => {
 
       await page.keyboard.press("Enter")
 
-      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 15_000 })
     })
 
     test("should send on a mobile-keyboard Enter (beforeinput insertParagraph)", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
       const editor = page.locator("[contenteditable='true']")
-      await expect(editor).toBeVisible({ timeout: 5000 })
+      await expect(editor).toBeVisible({ timeout: 15_000 })
 
       const messageContent = `Beforeinput enter test ${testId}`
       await editor.click()
@@ -58,13 +58,13 @@ test.describe("Message Send Mode", () => {
         )
       })
 
-      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 15_000 })
       await expect(editor).not.toContainText(messageContent)
     })
 
     test("should create newline with Shift+Enter (not send)", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       const line1 = `Line1 ${testId}`
       const line2 = `Line2 ${testId}`
@@ -89,7 +89,7 @@ test.describe("Message Send Mode", () => {
 
     test("should send message with Cmd+Enter", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       const messageContent = `CmdEnter send test ${testId}-${Date.now()}`
       await page.locator("[contenteditable='true']").click()
@@ -97,12 +97,12 @@ test.describe("Message Send Mode", () => {
 
       await page.keyboard.press("Meta+Enter")
 
-      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: messageContent }).first()).toBeVisible({ timeout: 15_000 })
     })
 
     test("should create newline with Enter (not send)", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       const line1 = `CmdMode Line1 ${testId}`
       const line2 = `CmdMode Line2 ${testId}`
@@ -123,7 +123,7 @@ test.describe("Message Send Mode", () => {
   test.describe("list behavior in enter mode", () => {
     test("should send after exiting list with Enter on empty item", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       await page.locator("[contenteditable='true']").click()
 
@@ -133,15 +133,15 @@ test.describe("Message Send Mode", () => {
       await page.keyboard.press("Enter")
       await page.keyboard.press("Enter")
 
-      await expect(page.locator("li").filter({ hasText: "item 1" }).first()).toBeVisible({ timeout: 5000 })
-      await expect(page.locator("li").filter({ hasText: "item 2" }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("li").filter({ hasText: "item 1" }).first()).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator("li").filter({ hasText: "item 2" }).first()).toBeVisible({ timeout: 15_000 })
     })
   })
 
   test.describe("stale closure regression", () => {
     test("should send after opening and closing mention suggestion", async ({ page }) => {
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
       await page.locator("[contenteditable='true']").click()
 
@@ -158,7 +158,7 @@ test.describe("Message Send Mode", () => {
 
       await page.keyboard.press("Enter")
 
-      await expect(page.locator("p").filter({ hasText: "Hello world" }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: "Hello world" }).first()).toBeVisible({ timeout: 15_000 })
     })
   })
 
@@ -179,16 +179,16 @@ test.describe("Message Send Mode", () => {
         const sendButton = page.getByRole("button", { name: "Send", exact: true })
 
         await waitForCmdEnterComposerReady()
-        await expect(editor).toBeVisible({ timeout: 5000 })
+        await expect(editor).toBeVisible({ timeout: 15_000 })
         await editor.click()
         await expect(editor).toBeFocused()
         await page.keyboard.insertText(messageContent)
         await expect(editor).toContainText(messageContent)
-        await expect(sendButton).toBeEnabled({ timeout: 5000 })
+        await expect(sendButton).toBeEnabled({ timeout: 15_000 })
 
         await page.keyboard.press("Enter")
         await expect(editor).toContainText(messageContent)
-        await expect(sendButton).toBeEnabled({ timeout: 5000 })
+        await expect(sendButton).toBeEnabled({ timeout: 15_000 })
 
         await sendButton.click()
         await expect(

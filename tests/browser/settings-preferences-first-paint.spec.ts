@@ -18,7 +18,12 @@ async function paintedValues(page: Page) {
   await expect(page.getByRole("dialog").locator(`#${JUMBO_SWITCH_ID}`)).toHaveAttribute("aria-checked", "false", {
     timeout: 30_000,
   })
-  await page.waitForTimeout(500)
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __switchFrames?: string[] }).__switchFrames?.length ?? 0), {
+      timeout: 10000,
+      message: "the settings switch sampler should record the painted frames",
+    })
+    .toBeGreaterThanOrEqual(30)
   const frames = await page.evaluate(() => (window as unknown as { __switchFrames: string[] }).__switchFrames)
   return [...new Set(frames)]
 }

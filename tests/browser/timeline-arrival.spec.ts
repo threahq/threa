@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId } from "./helpers"
+import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId, waitForScrollIdle } from "./helpers"
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -80,7 +80,18 @@ async function openSeededChannel(page: Page) {
 
 async function waitForSettledTail(page: Page) {
   await expect(page.getByTestId("stream-timeline").getByText("seed msg-040")).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(2000)
+  await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 30000 })
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const el = document.querySelector("main [data-suppress-pull-refresh]")
+          return el instanceof HTMLElement ? Math.round(el.scrollHeight - el.scrollTop - el.clientHeight) : -1
+        }),
+      { timeout: 15000, message: "the seeded timeline should settle at the tail" }
+    )
+    .toBeLessThanOrEqual(AT_BOTTOM_PX)
+  await waitForScrollIdle(page, "main [data-suppress-pull-refresh]")
 }
 
 async function readFrames(page: Page): Promise<Frame[]> {
@@ -103,6 +114,15 @@ async function arrivalGapNow(page: Page, text: string): Promise<number> {
 }
 
 async function expectAppearedPinned(page: Page, text: string) {
+  await expect
+    .poll(
+      async () => {
+        const [frames, laterGaps] = [await readFrames(page), await readLaterGaps(page)]
+        return frames.length > 0 && laterGaps.length >= 30
+      },
+      { timeout: 15000, message: "the arrival sampler should record the settled layout" }
+    )
+    .toBe(true)
   const [frames, laterGaps, finalGap] = [
     await readFrames(page),
     await readLaterGaps(page),
@@ -119,7 +139,6 @@ async function expectPinnedArrival(page: Page, workspaceId: string, streamId: st
   await page.evaluate(sampleArrival, { anchorText: "seed msg-040", arrivalText })
   await postMessage(page, workspaceId, streamId, arrivalText)
   await expect(page.getByRole("main").getByText(arrivalText).first()).toBeVisible({ timeout: 10000 })
-  await page.waitForTimeout(1000)
 
   await expectAppearedPinned(page, arrivalText)
 }
@@ -140,7 +159,7 @@ test("an arrival while reading history moves nothing on screen", async ({ page }
   const scroller = page.locator("main [data-suppress-pull-refresh]")
   await scroller.hover()
   await page.mouse.wheel(0, -600)
-  await page.waitForTimeout(1000)
+  await waitForScrollIdle(page, "main [data-suppress-pull-refresh]")
 
   const anchorText = await page.evaluate(() => {
     const el = document.querySelector("main [data-suppress-pull-refresh]")!
@@ -163,7 +182,15 @@ test("an arrival while reading history moves nothing on screen", async ({ page }
   await expect(page.locator("main [data-suppress-pull-refresh]").getByText(arrivalText)).toBeAttached({
     timeout: 10000,
   })
-  await page.waitForTimeout(1000)
+  await expect
+    .poll(
+      async () => {
+        const frames = await readFrames(page)
+        return frames.length > 0 && frames[frames.length - 1]!.arrivalGap !== null
+      },
+      { timeout: 10000, message: "the history arrival should lay out its row" }
+    )
+    .toBe(true)
   const frames = await readFrames(page)
 
   expect(frames.length, "the arrival never laid out").toBeGreaterThan(0)
@@ -201,7 +228,12 @@ test("your own send leaves the composer at once and appears pinned, keeping what
 
   await expect(page.getByRole("main").getByText(text).first()).toBeVisible({ timeout: 10000 })
   await expect(editor).toHaveText("still typing")
-  await page.waitForTimeout(1000)
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as { __composerInNextFrame: boolean | null }).__composerInNextFrame),
+      { timeout: 10000, message: "the composer should record its first frame after send" }
+    )
+    .not.toBeNull()
   expect(
     await page.evaluate(() => (window as unknown as { __composerInNextFrame: boolean | null }).__composerInNextFrame)
   ).toBe(false)

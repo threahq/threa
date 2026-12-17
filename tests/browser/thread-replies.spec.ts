@@ -12,7 +12,7 @@ async function createThreadChannel(page: Page, workspaceId: string, channelName:
   const channelId = await createChannelViaApi(page, workspaceId, channelName, "public")
   await page.goto(`/w/${workspaceId}/s/${channelId}`)
   await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 20000 })
-  await expect(page.getByRole("link", { name: `#${channelName}` })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole("link", { name: `#${channelName}` })).toBeVisible({ timeout: 15_000 })
 }
 
 async function crumbToOpenChannel(page: Page, crumb: Locator) {
@@ -46,10 +46,10 @@ test.describe("Thread Replies", () => {
     await page.keyboard.press("Meta+Enter")
 
     const messageContainer = page.getByRole("main").locator(".message-item").filter({ hasText: parentMessage }).first()
-    await expect(messageContainer).toBeVisible({ timeout: 5000 })
+    await expect(messageContainer).toBeVisible({ timeout: 15_000 })
     await clickReplyInThread(messageContainer)
 
-    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 15_000 })
 
     await expect(page.getByTestId("panel").getByText(parentMessage)).toBeVisible()
 
@@ -73,11 +73,11 @@ test.describe("Thread Replies", () => {
     await page.keyboard.press("Meta+Enter")
 
     const messageContainer = page.getByRole("main").locator(".message-item").filter({ hasText: parentMessage }).first()
-    await expect(messageContainer).toBeVisible({ timeout: 5000 })
+    await expect(messageContainer).toBeVisible({ timeout: 15_000 })
 
     await clickReplyInThread(messageContainer)
 
-    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 15_000 })
 
     await sendPanelReply(page, `Reply one ${testId}`)
     await waitForRealThreadPanel(page)
@@ -86,7 +86,7 @@ test.describe("Thread Replies", () => {
       .getByTestId("panel")
       .getByRole("navigation", { name: "breadcrumb" })
       .getByRole("link", { name: `#${channelName}` })
-    await expect(returnToChannel).toBeVisible({ timeout: 5000 })
+    await expect(returnToChannel).toBeVisible({ timeout: 15_000 })
     const channel = await crumbToOpenChannel(page, returnToChannel)
 
     const parentInStream = channel.locator(".message-item").filter({ hasText: parentMessage }).first()

@@ -1,5 +1,12 @@
 import { test, expect, type Page, type Browser } from "@playwright/test"
-import { loginAndCreateWorkspace, loginInNewContext, createChannel, expectApiOk, sendApiOk } from "./helpers"
+import {
+  loginAndCreateWorkspace,
+  loginInNewContext,
+  createChannel,
+  expectApiOk,
+  sendApiOk,
+  waitForScrollIdle,
+} from "./helpers"
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -140,7 +147,7 @@ test.describe("Timeline auto-read", () => {
       .poll(
         async () => {
           await page.mouse.wheel(0, 300)
-          await page.waitForTimeout(120)
+          await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 3)
           return await distanceFromBottom(page)
         },
         { timeout: 20000, message: "should reach the tail by scrolling" }

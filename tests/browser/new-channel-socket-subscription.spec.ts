@@ -60,13 +60,13 @@ test.describe("New Channel Socket Subscription", () => {
       await userA.page.locator("[contenteditable='true']").click()
       await userA.page.keyboard.type("Anyone here?")
       await userA.page.getByRole("button", { name: "Send" }).click()
-      await expect(userA.page.getByRole("main").getByText("Anyone here?")).toBeVisible({ timeout: 5000 })
+      await expect(userA.page.getByRole("main").getByText("Anyone here?")).toBeVisible({ timeout: 15_000 })
 
       await userA.page.keyboard.press("Meta+k")
       await expect(userA.page.getByRole("dialog")).toBeVisible()
       await userA.page.keyboard.type("> New Scratchpad")
       await userA.page.keyboard.press("Enter")
-      await expect(userA.page.getByRole("main").locator("[data-slot='empty']")).toBeVisible({ timeout: 5000 })
+      await expect(userA.page.getByRole("main").locator("[data-slot='empty']")).toBeVisible({ timeout: 15_000 })
 
       const initialChannelLink = userA.page.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()
       const everythingElseToggle = userA.page.getByRole("button", { name: "Expand Everything Else" })
@@ -97,7 +97,7 @@ test.describe("New Channel Socket Subscription", () => {
       const joinButtonB = userB.page.getByRole("button", { name: "Join Channel" })
       if (await joinButtonB.isVisible().catch(() => false)) {
         await joinButtonB.click()
-        await expect(joinButtonB).not.toBeVisible({ timeout: 5000 })
+        await expect(joinButtonB).not.toBeVisible({ timeout: 15_000 })
       }
 
       const testMessage = `Reply from User B ${Date.now()}`

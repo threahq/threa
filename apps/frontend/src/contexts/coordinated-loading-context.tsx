@@ -96,7 +96,9 @@ export const LOADING_DELAY_MS = 300
 
 export const SKELETON_DELAY_MS = 600
 
-export const REVEAL_CAP_MS = 3000
+const configuredRevealCapMs = Number(import.meta.env.VITE_COORDINATED_REVEAL_CAP_MS)
+export const REVEAL_CAP_MS =
+  Number.isFinite(configuredRevealCapMs) && configuredRevealCapMs > 0 ? configuredRevealCapMs : 3000
 
 export function useCoordinatedPhase({
   isLoading,

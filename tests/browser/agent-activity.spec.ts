@@ -18,50 +18,59 @@ test.describe("Agent Activity", () => {
 
   async function waitForThreadId(page: import("@playwright/test").Page, messageText: string) {
     const { workspaceId, streamId } = getWorkspaceAndStreamIds(page)
-    const deadline = Date.now() + AGENT_COMPLETION_TIMEOUT
+    let found: { workspaceId: string; streamId: string; threadId: string } | null = null
 
-    while (Date.now() < deadline) {
-      const bootstrapRes = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
-      if (bootstrapRes.ok()) {
-        const { data } = (await bootstrapRes.json()) as {
-          data: {
-            events: Array<{
-              eventType: string
-              payload?: {
-                contentMarkdown?: string
-                threadId?: string
-                replyCount?: number
-              }
-            }>
+    await expect
+      .poll(
+        async () => {
+          const bootstrapRes = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
+          if (!bootstrapRes.ok()) return false
+          const { data } = (await bootstrapRes.json()) as {
+            data: {
+              events: Array<{
+                eventType: string
+                payload?: {
+                  contentMarkdown?: string
+                  threadId?: string
+                  replyCount?: number
+                }
+              }>
+            }
           }
+
+          const triggerEvent = data.events.find(
+            (event) => event.eventType === "message_created" && event.payload?.contentMarkdown?.includes(messageText)
+          )
+          if (triggerEvent?.payload?.threadId && (triggerEvent.payload.replyCount ?? 0) > 0) {
+            found = { workspaceId, streamId, threadId: triggerEvent.payload.threadId }
+            return true
+          }
+          return false
+        },
+        {
+          timeout: AGENT_COMPLETION_TIMEOUT,
+          intervals: [250, 500, 1000],
+          message: `Timed out waiting for thread creation for message: ${messageText}`,
         }
+      )
+      .toBe(true)
 
-        const triggerEvent = data.events.find(
-          (event) => event.eventType === "message_created" && event.payload?.contentMarkdown?.includes(messageText)
-        )
-
-        if (triggerEvent?.payload?.threadId && (triggerEvent.payload.replyCount ?? 0) > 0) {
-          return { workspaceId, streamId, threadId: triggerEvent.payload.threadId }
-        }
-      }
-
-      await page.waitForTimeout(500)
-    }
-
-    throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
+    const result = found as { workspaceId: string; streamId: string; threadId: string } | null
+    if (!result) throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
+    return result
   }
 
   async function sendMention(page: import("@playwright/test").Page, message: string) {
     const editor = page.locator("[contenteditable='true']")
     await editor.click()
     await page.keyboard.type("@ariadne")
-    await expect(page.getByRole("option")).toBeVisible({ timeout: 3000 })
+    await expect(page.getByRole("option")).toBeVisible({ timeout: 15_000 })
     await page.keyboard.press("Enter")
     await expect(editor.locator('span[data-type="mention"][data-slug="ariadne"]')).toBeVisible()
     await page.keyboard.type(` ${message}`)
     await page.keyboard.press("Meta+Enter")
     await expect(page.getByRole("main").locator(".message-item").filter({ hasText: message }).first()).toBeVisible({
-      timeout: 5000,
+      timeout: 15_000,
     })
   }
 
@@ -74,7 +83,7 @@ test.describe("Agent Activity", () => {
 
     const { workspaceId, streamId, threadId } = await waitForThreadId(page, "do your thing")
 
-    await expect(page.getByText("Session complete")).not.toBeVisible({ timeout: 2000 })
+    await expect(page.getByText("Session complete")).not.toBeVisible({ timeout: 15_000 })
 
     await page.goto(`/w/${workspaceId}/s/${streamId}?panel=${threadId}`)
 

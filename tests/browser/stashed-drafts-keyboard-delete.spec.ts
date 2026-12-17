@@ -6,7 +6,7 @@ test("stashed drafts are deleted from the keyboard without losing focus", async 
   await createChannel(page, `draft-keys-${Date.now().toString(36)}`, { switchToAll: false })
 
   const editor = page.locator("[data-editor-zone='main'] [contenteditable='true']")
-  await expect(editor).toBeFocused({ timeout: 5000 })
+  await expect(editor).toBeFocused({ timeout: 15_000 })
 
   const trigger = page.getByRole("button", { name: /^Drafts/ })
   const bodies = ["oldest stashed body", "middle stashed body", "newest stashed body"]

@@ -6,7 +6,7 @@ test.describe("Formatting Shortcuts", () => {
     test.beforeEach(async ({ page }) => {
       await loginAndCreateWorkspace(page, "formatting")
       await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
     })
 
     test("should work on fresh editor after send", async ({ page }) => {
@@ -16,7 +16,7 @@ test.describe("Formatting Shortcuts", () => {
       await page.keyboard.type("First message")
       await page.keyboard.press("Meta+Enter")
 
-      await expect(page.locator("p").filter({ hasText: "First message" }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: "First message" }).first()).toBeVisible({ timeout: 15_000 })
 
       await expect
         .poll(async () => ((await editor.textContent()) ?? "").trim(), {

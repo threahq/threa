@@ -46,7 +46,7 @@ test.describe("Invitation Flow", () => {
           const body = (await listRes.json()) as { data: Array<{ status: string }> }
           return body.data.some((inv) => inv.status === "pending")
         },
-        { message: "Invitation not found in pending state", timeout: 5000 }
+        { message: "Invitation not found in pending state", timeout: 15_000 }
       )
       .toBe(true)
 

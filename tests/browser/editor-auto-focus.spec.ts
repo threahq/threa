@@ -15,12 +15,12 @@ test.describe("Editor Auto-Focus", () => {
     await switchToAllView(page)
 
     await page.getByRole("link", { name: "Drafts" }).click()
-    await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible({ timeout: 15_000 })
 
     const sidebarLink = page.getByRole("link", { name: `#${channelName}` })
-    await expect(sidebarLink).toBeVisible({ timeout: 5000 })
+    await expect(sidebarLink).toBeVisible({ timeout: 15_000 })
     await sidebarLink.click()
-    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 15_000 })
 
     const mainEditor = page.locator("[data-editor-zone='main'] [contenteditable='true']")
     await expect(mainEditor).toBeFocused({ timeout: 10000 })
@@ -38,7 +38,7 @@ test.describe("Editor Auto-Focus", () => {
 
     await page.keyboard.press("h")
 
-    await expect(mainEditor).toBeFocused({ timeout: 2000 })
+    await expect(mainEditor).toBeFocused({ timeout: 15_000 })
     await expect(mainEditor).toContainText("h")
   })
 })

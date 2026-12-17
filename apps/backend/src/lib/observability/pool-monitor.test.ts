@@ -110,4 +110,23 @@ describe("PoolMonitor high-utilization holder detail", () => {
     expect(warnings[0]!.data.held).toBeUndefined()
     expect(warnings[0]!.data.holder0).toBeUndefined()
   })
+
+  test("should skip checkout instrumentation when tracking is disabled", () => {
+    const warnings = captureWarnings()
+    const pool = fakePool(30, 30, 3)
+    const connect = pool.connect
+    const monitor = new PoolMonitor({ main: pool }, { disableLogging: true, trackCheckouts: false })
+
+    monitor["logAllPoolStats"]()
+
+    expect({
+      connectUnchanged: pool.connect === connect,
+      held: warnings[0]?.data.held,
+      msg: warnings[0]?.msg,
+    }).toEqual({
+      connectUnchanged: true,
+      held: 0,
+      msg: "Pool 'main' utilization at 90%",
+    })
+  })
 })

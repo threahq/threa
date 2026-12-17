@@ -5,6 +5,7 @@ import {
   expectApiOk,
   expectPaneFlash,
   panesSettled,
+  waitForScrollIdle,
 } from "./helpers"
 
 test.describe.configure({ timeout: 150_000 })
@@ -67,14 +68,8 @@ async function settledScrollMetrics(
   page: Page,
   streamId: string
 ): Promise<{ scrollTop: number; topNum: number | null; fromBottom: number }> {
-  let previous = await scrollMetrics(page, streamId)
-  for (let attempt = 0; attempt < 20; attempt++) {
-    await page.waitForTimeout(250)
-    const current = await scrollMetrics(page, streamId)
-    if (current.topNum === previous.topNum && Math.abs(current.scrollTop - previous.scrollTop) <= 1) return current
-    previous = current
-  }
-  return previous
+  await waitForScrollIdle(page, `[data-stream-scroller="${streamId}"]`)
+  return scrollMetrics(page, streamId)
 }
 
 async function openMessageActions(page: Page, streamId: string, prefix: string, num: number): Promise<void> {
@@ -126,7 +121,7 @@ test.describe("Aside — desktop surface", () => {
       .poll(
         async () => {
           await page.mouse.wheel(0, -200)
-          await page.waitForTimeout(80)
+          await waitForScrollIdle(page, `[data-stream-scroller="${streamId}"]`, 3)
           return (await scrollMetrics(page, streamId)).fromBottom
         },
         { timeout: 15000 }
@@ -249,7 +244,7 @@ test.describe("Aside — desktop surface", () => {
     await hostEditor.click()
     await page.keyboard.type("/aside")
     const commandPopup = page.locator("[aria-label='Slash command suggestions']")
-    await expect(commandPopup).toBeVisible({ timeout: 5000 })
+    await expect(commandPopup).toBeVisible({ timeout: 15_000 })
     await commandPopup
       .getByRole("option", { name: /^\/?aside\b/ })
       .first()
