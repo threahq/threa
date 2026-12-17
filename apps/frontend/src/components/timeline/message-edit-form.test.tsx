@@ -18,6 +18,8 @@ import { ApiError } from "@/api"
 import { db } from "@/db"
 import type { MentionStreamContext } from "@/hooks/use-mentionables"
 import { MessageEditForm } from "./message-edit-form"
+import * as streamStoreModule from "@/stores/stream-store"
+import { setStorageAccount } from "@/lib/account-storage"
 import { ShareErrorCodes, StreamConnectionErrorCodes, type JSONContent } from "@threahq/types"
 import { SHARE_PRIVACY_WARNING_MESSAGE } from "@/lib/share-privacy-toast"
 
@@ -82,7 +84,7 @@ beforeEach(() => {
     return (
       <textarea
         data-testid="rich-editor"
-        defaultValue={JSON.stringify(value)}
+        value={JSON.stringify(value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
         aria-describedby={ariaDescribedBy}
@@ -406,6 +408,130 @@ describe("MessageEditForm audience question", () => {
     expect({ asked, update: update.mock.calls }).toEqual({
       asked: { question: true, updates: 0 },
       update: [["ws_1", "msg_1", { contentJson: expect.anything(), confirmedPrivacyWarning: true }]],
+    })
+  })
+})
+
+describe("MessageEditForm keeps an unsaved edit", () => {
+  const editedContent: JSONContent = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Edited" }] }],
+  }
+
+  function typeEdit() {
+    fireEvent.change(screen.getByTestId("rich-editor"), { target: { value: JSON.stringify(editedContent) } })
+  }
+
+  function shownText(): string {
+    return (screen.getByTestId("rich-editor") as HTMLTextAreaElement).value
+  }
+
+  function streamIsEncrypted(e2eEnabled: boolean) {
+    vi.spyOn(streamStoreModule, "useStreamFromStore").mockReturnValue({
+      id: "stream_1",
+      e2eEnabled,
+    } as unknown as ReturnType<typeof streamStoreModule.useStreamFromStore>)
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+    streamIsEncrypted(false)
+  })
+
+  it("should bring the edit back marked as restored, and put the message's text back when it is discarded", async () => {
+    const user = userEvent.setup()
+    const first = renderForm()
+    expect(screen.queryByText("Unsaved changes restored")).toBeNull()
+    typeEdit()
+    first.unmount()
+
+    const second = renderForm()
+    const restored = { text: shownText(), marked: screen.queryByText("Unsaved changes restored") !== null }
+    await user.click(screen.getByRole("button", { name: "Discard restored changes" }))
+    const discarded = { text: shownText(), marked: screen.queryByText("Unsaved changes restored") !== null }
+    second.unmount()
+    renderForm()
+
+    expect({ restored, discarded, reopened: shownText() }).toEqual({
+      restored: { text: expect.stringContaining("Edited"), marked: true },
+      discarded: { text: expect.stringContaining("Hello world"), marked: false },
+      reopened: expect.stringContaining("Hello world"),
+    })
+  })
+
+  it("should ask before Escape throws away a changed edit, and forget it once discarded", async () => {
+    const user = userEvent.setup()
+    const onCancel = vi.fn()
+    const { unmount } = renderForm({ onCancel })
+    typeEdit()
+
+    fireEvent.keyDown(document, { key: "Escape" })
+    const asked = {
+      question: screen.getByText("Discard your changes?") !== null,
+      cancelled: onCancel.mock.calls.length,
+    }
+    await user.click(screen.getByRole("button", { name: "Discard" }))
+    unmount()
+    renderForm()
+
+    expect({ asked, cancelled: onCancel.mock.calls.length, reopened: shownText() }).toEqual({
+      asked: { question: true, cancelled: 0 },
+      cancelled: 1,
+      reopened: expect.stringContaining("Hello world"),
+    })
+  })
+
+  it("should forget the edit once it is saved", async () => {
+    const onSave = vi.fn()
+    const { unmount } = renderForm({ onSave })
+    typeEdit()
+    fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter" })
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    unmount()
+
+    renderForm()
+
+    expect(shownText()).toContain("Hello world")
+  })
+
+  it("should keep text typed while the save was in flight once the save lands", async () => {
+    let land = () => {}
+    vi.spyOn(contextsModule, "useMessageService").mockReturnValue({
+      update: vi.fn(() => new Promise<void>((resolve) => (land = resolve))),
+    } as unknown as ReturnType<typeof contextsModule.useMessageService>)
+    const onSave = vi.fn()
+    const { unmount } = renderForm({ onSave })
+    typeEdit()
+    fireEvent.keyDown(screen.getByTestId("rich-editor"), { key: "Enter" })
+    fireEvent.change(screen.getByTestId("rich-editor"), {
+      target: {
+        value: JSON.stringify({
+          type: "doc",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Edited again" }] }],
+        }),
+      },
+    })
+    land()
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    unmount()
+
+    renderForm()
+
+    expect(shownText()).toContain("Edited again")
+  })
+
+  it("should not keep an edit to an encrypted stream on the device", () => {
+    streamIsEncrypted(true)
+    const { unmount } = renderForm()
+    typeEdit()
+    unmount()
+
+    renderForm()
+
+    expect({ shown: shownText(), stored: localStorage.length }).toEqual({
+      shown: expect.stringContaining("Hello world"),
+      stored: 0,
     })
   })
 })

@@ -2,9 +2,10 @@ import { forwardRef, type ReactNode } from "react"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { ShareErrorCodes, type ScheduledMessageView } from "@threahq/types"
 import { toast } from "sonner"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/api/client"
 import { spyOnExport } from "@/test/spy"
+import { setStorageAccount } from "@/lib/account-storage"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as useAttachmentsModule from "@/hooks/use-attachments"
@@ -18,9 +19,15 @@ import { ScheduledEditDialog } from "./scheduled-edit-dialog"
 
 const TYPED_DOC = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "typed draft" }] }] }
 
-const MockRichEditor = forwardRef(function MockRichEditor({ onChange }: { onChange: (doc: typeof TYPED_DOC) => void }) {
+const MockRichEditor = forwardRef(function MockRichEditor({
+  value,
+  onChange,
+}: {
+  value: unknown
+  onChange: (doc: typeof TYPED_DOC) => void
+}) {
   return (
-    <div data-testid="scheduled-rich-editor">
+    <div data-testid="scheduled-rich-editor" data-value={JSON.stringify(value)}>
       <button type="button" onClick={() => onChange(TYPED_DOC)}>
         Type draft
       </button>
@@ -285,5 +292,66 @@ describe("ScheduledEditDialog concurrent update", () => {
       expectedVersion: 1,
       contentJson: TYPED_DOC,
     })
+  })
+})
+
+describe("ScheduledEditDialog keeps an unsaved edit", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  function openDialog(update = vi.fn().mockResolvedValue({ ...scheduledMessage(), status: "pending" })) {
+    vi.spyOn(useMobileModule, "useIsMobile").mockReturnValue(false)
+    mockDialogDeps({ update })
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
+      { id: "stream-1", e2eEnabled: false },
+    ] as never)
+    const onClose = vi.fn()
+    const view = render(
+      <ScheduledEditDialog
+        workspaceId="workspace-1"
+        scheduled={{ ...scheduledMessage(), id: "sched_server_test" }}
+        onClose={onClose}
+      />
+    )
+    return { ...view, update, onClose }
+  }
+
+  async function savedContent(update: ReturnType<typeof vi.fn>) {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    return update.mock.calls[0][0].input.contentJson
+  }
+
+  it("should restore an edit closed without saving and ask before Escape drops it", async () => {
+    const first = openDialog()
+    fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    expect(await screen.findByText("Discard your changes?")).toBeInTheDocument()
+    expect(first.onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }))
+    await waitFor(() => expect(screen.queryByText("Discard your changes?")).not.toBeInTheDocument())
+    expect(first.onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId("scheduled-rich-editor")).toHaveAttribute(
+      "data-value",
+      expect.stringContaining("typed draft")
+    )
+    first.unmount()
+
+    const reopened = openDialog()
+    expect(screen.getByText("Unsaved changes restored")).toBeInTheDocument()
+    expect(await savedContent(reopened.update)).toEqual(TYPED_DOC)
+  })
+
+  it("should forget the edit once it is saved", async () => {
+    const first = openDialog()
+    fireEvent.click(screen.getByRole("button", { name: "Type draft" }))
+    await savedContent(first.update)
+    first.unmount()
+
+    const reopened = openDialog()
+    expect(await savedContent(reopened.update)).toEqual(scheduledMessage().contentJson)
   })
 })

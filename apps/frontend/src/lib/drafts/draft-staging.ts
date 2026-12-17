@@ -23,10 +23,8 @@ function storageAvailable(): boolean {
   return typeof localStorage !== "undefined"
 }
 
-export function stageDraftContent(workspaceId: string, scope: string, contentJson: JSONContent): void {
-  if (!storageAvailable()) return
-  const key = keyFor(workspaceId, scope)
-  if (key === null) return
+function writeStage(key: string | null, contentJson: JSONContent): void {
+  if (!storageAvailable() || key === null) return
   const capture = getPerfCapture()
   const stopStaging = capture.time("draft.staging")
   try {
@@ -47,17 +45,14 @@ export function stageDraftContent(workspaceId: string, scope: string, contentJso
   }
 }
 
-export function readStagedDraft(workspaceId: string, scope: string): StagedDraft | null {
-  if (!storageAvailable()) return null
-  const key = keyFor(workspaceId, scope)
-  if (key === null) return null
+function readStage(key: string | null): { contentJson: JSONContent; clientUpdatedAt: number } | null {
+  if (!storageAvailable() || key === null) return null
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as { contentJson?: unknown; clientUpdatedAt?: unknown }
     if (!parsed || typeof parsed !== "object" || !parsed.contentJson) return null
     return {
-      scope,
       contentJson: parsed.contentJson as JSONContent,
       clientUpdatedAt: typeof parsed.clientUpdatedAt === "number" ? parsed.clientUpdatedAt : Date.now(),
     }
@@ -66,13 +61,40 @@ export function readStagedDraft(workspaceId: string, scope: string): StagedDraft
   }
 }
 
-export function clearStagedDraft(workspaceId: string, scope: string): void {
-  if (!storageAvailable()) return
-  const key = keyFor(workspaceId, scope)
-  if (key === null) return
+function removeStage(key: string | null): void {
+  if (!storageAvailable() || key === null) return
   try {
     localStorage.removeItem(key)
   } catch {}
+}
+
+export function stageDraftContent(workspaceId: string, scope: string, contentJson: JSONContent): void {
+  writeStage(keyFor(workspaceId, scope), contentJson)
+}
+
+export function readStagedDraft(workspaceId: string, scope: string): StagedDraft | null {
+  const staged = readStage(keyFor(workspaceId, scope))
+  return staged ? { scope, ...staged } : null
+}
+
+export function clearStagedDraft(workspaceId: string, scope: string): void {
+  removeStage(keyFor(workspaceId, scope))
+}
+
+function editKeyFor(workspaceId: string, editKey: string): string | null {
+  return accountStorageKey(`edit-stage:${workspaceId}:${editKey}`)
+}
+
+export function stageEditContent(workspaceId: string, editKey: string, contentJson: JSONContent): void {
+  writeStage(editKeyFor(workspaceId, editKey), contentJson)
+}
+
+export function readStagedEdit(workspaceId: string, editKey: string): JSONContent | null {
+  return readStage(editKeyFor(workspaceId, editKey))?.contentJson ?? null
+}
+
+export function clearStagedEdit(workspaceId: string, editKey: string): void {
+  removeStage(editKeyFor(workspaceId, editKey))
 }
 
 export function listStagedDrafts(workspaceId: string): StagedDraft[] {
