@@ -1,5 +1,5 @@
 import { RollingNumber } from "@/components/rolling-number"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { RefObject } from "react"
 import { Link } from "react-router-dom"
 import type { VirtualizerHandle } from "virtua"
@@ -58,7 +58,7 @@ import { useStreamFromStore } from "@/stores/stream-store"
 import { conversationArchivedReason } from "@/components/composer/composer-disabled-notice"
 import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { useBoardFlash } from "@/stores/board-flash-store"
-import { boardUnreadLatchStorage } from "@/stores/board-unread-latch-store"
+import { BoardUnreadLatchContext } from "@/stores/board-unread-latch-store"
 import { usePanel, createConversationPanelId, usePreferences } from "@/contexts"
 import { useBoardCardCollapse } from "@/hooks/use-board-card-collapse"
 import { useSplitThread } from "@/hooks/use-conversations"
@@ -107,6 +107,7 @@ export function BoardCard({
   const { conversation } = post
   const conversationTitle = useConversationTitle(workspaceId, conversation)
   const flash = useBoardFlash(conversation.id)
+  const unreadLatchStorage = useContext(BoardUnreadLatchContext)
   const { getActorName, getActorAvatar } = useActors(workspaceId)
   const currentUserId = useWorkspaceUserId(workspaceId)
   const { getPanelUrl } = usePanel()
@@ -446,7 +447,7 @@ export function BoardCard({
     currentUserId,
     readStateResolved,
     renderedMessageIds,
-    latchStorage: boardUnreadLatchStorage,
+    latchStorage: unreadLatchStorage,
   })
   const ledgerBranchRows = (messages: RenderableMessage[]) =>
     injectUnreadDivider(foldedBranchRows(messages), markerMessageId, isDimmed)

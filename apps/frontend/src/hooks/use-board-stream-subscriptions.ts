@@ -1,9 +1,25 @@
-import { useEffect, useMemo } from "react"
-import { useSyncEngine } from "@/sync/sync-engine"
+import { useEffect, useMemo, useState } from "react"
+import { useSyncEngine, type SyncEngine } from "@/sync/sync-engine"
 import type { BoardViewPost } from "./use-stable-board-view"
+
+const declarationsByEngine = new WeakMap<SyncEngine, Map<object, string[]>>()
+
+function declareBoardStreams(syncEngine: SyncEngine, owner: object, streamIds: string[] | null): void {
+  let declarations = declarationsByEngine.get(syncEngine)
+  if (!declarations) {
+    declarations = new Map()
+    declarationsByEngine.set(syncEngine, declarations)
+  }
+  if (streamIds === null) declarations.delete(owner)
+  else declarations.set(owner, streamIds)
+  const union = new Set<string>()
+  for (const ids of declarations.values()) for (const id of ids) union.add(id)
+  syncEngine.setBoardStreamIds([...union].sort())
+}
 
 export function useBoardStreamSubscriptions(posts: BoardViewPost[]): void {
   const syncEngine = useSyncEngine()
+  const [owner] = useState(() => ({}))
 
   const streamSetKey = useMemo(() => {
     const seen = new Set<string>()
@@ -24,10 +40,10 @@ export function useBoardStreamSubscriptions(posts: BoardViewPost[]): void {
   const streamIds = useMemo(() => (streamSetKey ? streamSetKey.split(",") : []), [streamSetKey])
 
   useEffect(() => {
-    syncEngine.setBoardStreamIds(streamIds)
-  }, [syncEngine, streamIds])
+    declareBoardStreams(syncEngine, owner, streamIds)
+  }, [syncEngine, owner, streamIds])
 
   useEffect(() => {
-    return () => syncEngine.setBoardStreamIds([])
-  }, [syncEngine])
+    return () => declareBoardStreams(syncEngine, owner, null)
+  }, [syncEngine, owner])
 }

@@ -42,4 +42,16 @@ describe("useBoardStreamSubscriptions", () => {
 
     expect(setBoardStreamIds.mock.calls).toEqual([[["stream_root", "stream_thread"]]])
   })
+
+  it("should keep one feed's streams declared when another feed on the same engine unmounts", () => {
+    const { setBoardStreamIds, wrapper } = harness()
+    const pagePosts = [makePost("conv_1", "stream_a")]
+    const panePosts = [makePost("conv_2", "stream_b")]
+
+    renderHook(() => useBoardStreamSubscriptions(pagePosts), { wrapper })
+    const pane = renderHook(() => useBoardStreamSubscriptions(panePosts), { wrapper })
+    pane.unmount()
+
+    expect(setBoardStreamIds.mock.calls).toEqual([[["stream_a"]], [["stream_a", "stream_b"]], [["stream_a"]]])
+  })
 })
