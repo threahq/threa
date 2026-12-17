@@ -158,8 +158,30 @@ test("an arrival while reading history moves nothing on screen", async ({ page }
 
   const scroller = page.locator("main [data-suppress-pull-refresh]")
   await scroller.hover()
+  const scrollStartedAt = await page.evaluate(() => Date.now())
   await page.mouse.wheel(0, -600)
   await waitForScrollIdle(page, "main [data-suppress-pull-refresh]")
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ workspaceId, streamId }) => {
+            for (let index = 0; index < localStorage.length; index++) {
+              const key = localStorage.key(index)
+              if (!key?.endsWith(":timeline-anchors")) continue
+              try {
+                const anchors = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, { at?: unknown }>
+                const anchor = anchors[`${workspaceId}/${streamId}`]
+                if (typeof anchor?.at === "number") return anchor.at
+              } catch {}
+            }
+            return 0
+          },
+          { workspaceId, streamId }
+        ),
+      { timeout: 10000, message: "the detached reading anchor should be saved after scrolling" }
+    )
+    .toBeGreaterThanOrEqual(scrollStartedAt)
 
   const anchorText = await page.evaluate(() => {
     const el = document.querySelector("main [data-suppress-pull-refresh]")!
