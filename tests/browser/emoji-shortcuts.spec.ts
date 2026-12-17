@@ -64,7 +64,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.type(":")
     await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
-    const buttons = page.locator("[data-emoji-grid] button")
+    const buttons = page.locator("[data-emoji-grid] [role='option']")
     const first = await gridEmoji(buttons.first())
 
     await page.keyboard.press("ArrowDown")
