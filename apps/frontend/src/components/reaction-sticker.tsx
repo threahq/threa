@@ -9,12 +9,10 @@ const OVERLAP_PX = 6
 const OVERHANG_PX = 4
 const GAP_AFTER_NAME_PX = 2
 
-interface ReactionStickerProps {
+type ReactionStickerProps = {
   workspaceId: string
   reaction: UnreadReactionSignal
-  placement: "title" | "icon"
-  compact?: boolean
-}
+} & ({ placement: "title"; compact?: never } | { placement: "icon"; compact: boolean })
 
 export function ReactionSticker({ workspaceId, reaction, placement, compact = false }: ReactionStickerProps) {
   const { getActorName } = useActors(workspaceId)

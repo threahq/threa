@@ -199,6 +199,20 @@ describe("StreamItem", () => {
     expect(screen.getByRole("img", { name: "Ariadne reacted" })).toBeInTheDocument()
   })
 
+  it("should show only the newest reaction on a compact row", () => {
+    touchState.inputMode = "mouse"
+    const stream = createStream({
+      unreadReaction: { emojis: ["🎉", "👍"], actorId: "usr_2", actorType: "user", count: 2 },
+    })
+
+    renderWithRouter(
+      <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} compact />
+    )
+
+    const sticker = screen.getByRole("img", { name: "2 new reactions, latest from Ariadne" })
+    expect(sticker.children).toHaveLength(1)
+  })
+
   it("should mark the row open to guests when the channel is guest_public", () => {
     const stream = createStream({ visibility: Visibilities.GUEST_PUBLIC })
 
