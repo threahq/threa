@@ -6,8 +6,6 @@ import { useLocation, useNavigationType, useParams, useSearchParams } from "reac
 import { type VirtualizerHandle } from "virtua"
 import { ArrowDown, X, Move, Loader2, Check, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useCoverClose } from "@/hooks/use-cover-close"
-import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
 import { isServerStreamId } from "@/lib/stream-ids"
 import { resolveSubagentThreadRun, type SubagentThreadRun } from "@/lib/subagent-display"
 import { useQueryClient } from "@tanstack/react-query"
@@ -17,7 +15,8 @@ import {
   useStreamSocket,
   useTimelineScroll,
   STREAM_COMPOSER_HEIGHT_VAR,
-  readComposerHeight,
+  readVirtualViewport,
+  scrollByScreen,
   useScrollBehavior,
   useStreamBootstrap,
   useWorkspaceUserId,
@@ -55,7 +54,9 @@ import {
   useWorkspaceStreamsSelect,
   useWorkspaceStreamMembership,
   useWorkspaceStreamReadState,
+  useWorkspaceUnreadState,
   type CachedStream,
+  type CachedUnreadState,
 } from "@/stores/workspace-store"
 import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { createStableSelect } from "@/lib/structural-sharing"
@@ -127,10 +128,16 @@ import {
 } from "./event-list"
 import { ConversationOverlayPanel } from "./conversation-overlay/conversation-overlay"
 import type { StripItemDetail, TimelineStripSource } from "./conversation-overlay/conversation-strip"
-import { localDayDate, stripItemsFromTimeline, type StripItem } from "./conversation-overlay/strip-model"
+import {
+  localDayDate,
+  mentionMessageKey,
+  stripItemsFromTimeline,
+  type StripItem,
+  type StripMarkSources,
+} from "./conversation-overlay/strip-model"
 import {
   useConversationOverlay,
-  useConversationOverlayRequested,
+  useConversationOverlayParam,
   type LoadedTimelineMessage,
 } from "./conversation-overlay/use-conversation-overlay"
 import { useOlderSkeletons } from "./use-older-skeletons"
@@ -192,6 +199,7 @@ import {
   takeHold,
   UNREAD_MARKER_TOP_GAP_PX,
 } from "@/hooks/use-scroll-to-message"
+import type { JumpResult } from "@/components/timeline/conversation-overlay/jump"
 
 const THREAD_HIDDEN_EVENT_TYPES = new Set<StreamEvent["eventType"]>(["member_joined", "member_added", "member_left"])
 
@@ -288,6 +296,30 @@ export function useConversationListHold(args: {
   return holding
 }
 
+export function useOwnedNavigationCancel(readMark: () => number | string, abandon: () => void) {
+  const ownedRef = useRef<{ mark: number | string; supersede: () => void } | null>(null)
+  const own = useStableCallback((start: () => Promise<JumpResult>): Promise<JumpResult> => {
+    const started = start()
+    let supersede = () => {}
+    const superseded = new Promise<JumpResult>((resolve) => (supersede = () => resolve("superseded")))
+    const owned = { mark: readMark(), supersede }
+    ownedRef.current = owned
+    const settle = () => {
+      if (ownedRef.current === owned) ownedRef.current = null
+    }
+    started.then(settle, settle)
+    return Promise.race([started, superseded])
+  })
+  const cancel = useStableCallback(() => {
+    const owned = ownedRef.current
+    ownedRef.current = null
+    if (!owned || owned.mark !== readMark()) return
+    abandon()
+    owned.supersede()
+  })
+  return { own, cancel }
+}
+
 const STREAM_HEADER_SPACER_PX = 12
 const STREAM_HEADER_SPACER_SM_PX = 24
 const BAR_TOP_SPACER_PX = 44
@@ -320,22 +352,6 @@ export function canActOnDeepLinkNavigation<T extends string>(args: {
 export const EDGE_PREFETCH_PX = 1500
 
 const NO_STRIP_ITEMS: readonly StripItem[] = []
-
-function readVirtualViewport(
-  list: VirtualizerHandle | null,
-  scroller: HTMLElement | null
-): { first: number; last: number } | null {
-  if (!list || !scroller) return null
-  const composerHeight = readComposerHeight(scroller, STREAM_COMPOSER_HEIGHT_VAR)
-  try {
-    return {
-      first: list.findItemIndex(list.scrollOffset),
-      last: list.findItemIndex(Math.max(list.scrollOffset, list.scrollOffset + list.viewportSize - composerHeight - 1)),
-    }
-  } catch {
-    return null
-  }
-}
 
 function describeTimelineRow(item: TimelineItem | undefined): StripItemDetail | null {
   if (item?.type !== "event") return null
@@ -579,7 +595,7 @@ export function StreamContent({
 
   const supportsConversationOverlay =
     !isDraft && (stream?.type === StreamTypes.CHANNEL || stream?.type === StreamTypes.DM)
-  const conversationOverlayRequested = useConversationOverlayRequested(streamId)
+  const { on: conversationOverlayRequested, setOn: setConversationOverlayOn } = useConversationOverlayParam(streamId)
   const conversationOverlayActive = supportsConversationOverlay && conversationOverlayRequested
 
   const membershipStreamId = isDraft ? null : conversationMembershipStreamId(stream)
@@ -597,7 +613,6 @@ export function StreamContent({
     () => new Set(streamConversations.flatMap((conversation) => conversation.settlingMessageIds)),
     [streamConversations]
   )
-  const closeConversationOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
   const parentStreamId = stream?.parentStreamId
   const threadAnchorId = stream ? (stream.parentAnchorId ?? idbStream?.parentMessageId ?? null) : null
   const { blockId: blockAnchorId, eventAnchorId: anchorId } = splitThreadAnchor(threadAnchorId)
@@ -696,6 +711,7 @@ export function StreamContent({
   } = useEvents(workspaceId, streamId, { enabled: !isDraft, loadAll: isThread })
 
   const loadedTimelineMessages = useMemo(() => {
+    if (!conversationOverlayActive) return undefined
     const loaded: LoadedTimelineMessage[] = []
     for (const event of events) {
       if (event.eventType !== "message_created") continue
@@ -703,7 +719,7 @@ export function StreamContent({
       if (messageId) loaded.push({ messageId, createdAt: event.createdAt })
     }
     return loaded
-  }, [events])
+  }, [events, conversationOverlayActive])
   const {
     context: conversationOverlay,
     inViewConversations,
@@ -1287,6 +1303,7 @@ export function StreamContent({
   const programmaticScrollAtRef = useRef(0)
   const sweepOriginRef = useRef<string | null>(null)
   const detachedResizeRef = useRef<(() => void) | null>(null)
+  const userInteractRef = useRef<(() => void) | null>(null)
 
   const {
     listRef,
@@ -1314,6 +1331,7 @@ export function StreamContent({
     landingPendingRef,
     programmaticScrollAtRef,
     onDetachedResizeRef: detachedResizeRef,
+    onUserInteractRef: userInteractRef,
     composerHeightVar: STREAM_COMPOSER_HEIGHT_VAR,
   })
 
@@ -1444,7 +1462,7 @@ export function StreamContent({
   }, [cancelPendingJump])
 
   const navigateToMessage = useCallback(
-    (messageId: string, failureMessage: string) => {
+    (messageId: string): Promise<JumpResult> => {
       userInteractedAtRef.current = 0
       const isInCurrentEvents = events.some((e) => matchesDeepLinkTarget(e, messageId))
 
@@ -1457,7 +1475,7 @@ export function StreamContent({
         searchNavVersionRef.current++
         setIsSearchNavigating(false)
         scrollToMessage(messageId)
-        return
+        return Promise.resolve("shown")
       }
 
       disableAutoScroll()
@@ -1468,40 +1486,37 @@ export function StreamContent({
       setIsSearchNavigating(true)
       const navPromise = jumpToEvent(messageId)
       searchNavGenRef.current = currentJumpGeneration()
-      navPromise
-        .then((result) => {
-          if (searchNavVersionRef.current !== version) return
-          if (result === "superseded") {
-            searchNavPhaseRef.current = "idle"
-            setIsSearchNavigating(false)
-            return
-          }
-          if (!result) {
-            searchNavPhaseRef.current = "idle"
-            setIsSearchNavigating(false)
-            if (pendingScrollTarget.current === messageId) pendingScrollTarget.current = null
-            toast.error(failureMessage)
-            return
-          }
-          searchNavPhaseRef.current = "swapped"
-        })
-        .catch(() => {
-          if (searchNavVersionRef.current !== version) return
+      const giveUp = (): JumpResult => {
+        if (searchNavVersionRef.current !== version) return "superseded"
+        searchNavPhaseRef.current = "idle"
+        setIsSearchNavigating(false)
+        if (pendingScrollTarget.current === messageId) pendingScrollTarget.current = null
+        return "unreachable"
+      }
+      return navPromise.then((result): JumpResult => {
+        if (searchNavVersionRef.current !== version) return "superseded"
+        if (result === "superseded") {
           searchNavPhaseRef.current = "idle"
           setIsSearchNavigating(false)
-          if (pendingScrollTarget.current === messageId) pendingScrollTarget.current = null
-          toast.error(failureMessage)
-        })
+          return "superseded"
+        }
+        if (!result) return giveUp()
+        searchNavPhaseRef.current = "swapped"
+        return "shown"
+      }, giveUp)
     },
     [events, jumpToEvent, cancelPendingJump, currentJumpGeneration, disableAutoScroll, scrollToMessage]
   )
   const handleSearchNavigate = useCallback(
-    (messageId: string) => navigateToMessage(messageId, "Couldn't load that search result"),
+    (messageId: string) =>
+      void navigateToMessage(messageId).then((result) => {
+        if (result === "unreachable") toast.error("Couldn't load that search result")
+      }),
     [navigateToMessage]
   )
 
-  const handleJumpToDate = useCallback(
-    async (date: Date) => {
+  const jumpToDay = useCallback(
+    async (date: Date): Promise<JumpResult> => {
       userInteractedAtRef.current = 0
       const targetDayMs = localStartOfDayMs(date)
       disableAutoScroll()
@@ -1509,18 +1524,18 @@ export function StreamContent({
       if (inWindowMessageId) {
         abandonPendingNavigation()
         scrollToMessage(inWindowMessageId)
-        return
+        return "shown"
       }
       resetShiftBaseline()
       const anchorId = await jumpToEventByDate(new Date(targetDayMs).toISOString())
-      if (anchorId === "superseded") return
+      if (anchorId === "superseded") return "superseded"
       if (anchorId) {
         pendingScrollTarget.current = anchorId
         setPendingScrollRequestVersion((version) => version + 1)
-      } else {
-        pendingScrollTarget.current = null
-        toast.info("No messages to jump to")
+        return "shown"
       }
+      pendingScrollTarget.current = null
+      return "unreachable"
     },
     [
       events,
@@ -1532,6 +1547,12 @@ export function StreamContent({
       jumpToEventByDate,
       resetShiftBaseline,
     ]
+  )
+  const handleJumpToDate = useCallback(
+    async (date: Date) => {
+      if ((await jumpToDay(date)) === "unreachable") toast.info("No messages to jump to")
+    },
+    [jumpToDay]
   )
 
   useSearchHighlight(
@@ -1824,60 +1845,6 @@ export function StreamContent({
     }
   }, [isJumpMode, exitJumpMode, abandonPendingNavigation, resetShiftBaseline, scrollToBottom])
 
-  const stripActive = !!activeConversationOverlay && useVirtualized
-  const stripItems = useMemo(
-    () => (stripActive ? stripItemsFromTimeline(visibleItems) : NO_STRIP_ITEMS),
-    [stripActive, visibleItems]
-  )
-  const takeOverFromStrip = useCallback(() => {
-    abandonPendingNavigation()
-    scrollAbortRef.current?.()
-    userInteractedAtRef.current = performance.now()
-    disableAutoScroll()
-  }, [abandonPendingNavigation, disableAutoScroll])
-  const conversationOverlayReveal = useMemo(() => {
-    const strip: TimelineStripSource | undefined = stripActive
-      ? {
-          items: stripItems,
-          readViewport: () => readVirtualViewport(listRef.current, virtualScrollerRef.current),
-          subscribeViewport: (onChange) => {
-            if (!virtualScrollerEl) return () => {}
-            virtualScrollerEl.addEventListener("scroll", onChange, { passive: true })
-            return () => virtualScrollerEl.removeEventListener("scroll", onChange)
-          },
-          scrollToItem: (index) => {
-            takeOverFromStrip()
-            try {
-              listRef.current?.scrollToIndex(index, { align: "center" })
-            } catch {}
-          },
-          scrollByScreen: (direction) => {
-            takeOverFromStrip()
-            const scroller = virtualScrollerRef.current
-            scroller?.scrollBy({ top: direction * scroller.clientHeight * 0.85 })
-          },
-          goToDay: (day) => void handleJumpToDate(localDayDate(day)),
-          goToPresent: handleJumpToLatest,
-          describeItem: (index) => describeTimelineRow(visibleItemsRef.current[index]),
-        }
-      : undefined
-    return {
-      kind: "timeline" as const,
-      jumpToMessage: (messageId: string) => navigateToMessage(messageId, "Couldn't load that conversation"),
-      strip,
-    }
-  }, [
-    navigateToMessage,
-    stripActive,
-    stripItems,
-    listRef,
-    virtualScrollerEl,
-    virtualScrollerRef,
-    takeOverFromStrip,
-    handleJumpToDate,
-    handleJumpToLatest,
-  ])
-
   const scrollToFirstUnread = useCallback(() => {
     if (!dividerEventId) return
     disableAutoScroll()
@@ -2150,6 +2117,81 @@ export function StreamContent({
     () => ({ sequence: readFrontierSequence, overlay: readOverlay }),
     [readFrontierSequence, readOverlay]
   )
+  const stripActive = !!activeConversationOverlay && useVirtualized
+  const pickMentionKey = useCallback((state: CachedUnreadState) => mentionMessageKey(state, streamId), [streamId])
+  const mentionKey = useWorkspaceUnreadState(stripActive ? workspaceId : undefined, pickMentionKey) ?? ""
+  const unreadBeginsBeforeWindow = readFrontierSequence === "0" && (hasOlderEvents || !hasOlderEventsKnown)
+  const stripMarks = useMemo<StripMarkSources>(
+    () => ({
+      frontier: unreadBeginsBeforeWindow ? { sequence: null, overlay: readOverlay } : readFrontier,
+      viewerId: currentWorkspaceUserId ?? null,
+      mentionMessageIds: new Set(mentionKey ? mentionKey.split(",") : []),
+    }),
+    [unreadBeginsBeforeWindow, readOverlay, readFrontier, currentWorkspaceUserId, mentionKey]
+  )
+  const stripItems = useMemo(
+    () => (stripActive ? stripItemsFromTimeline(visibleItems, stripMarks) : NO_STRIP_ITEMS),
+    [stripActive, visibleItems, stripMarks]
+  )
+  const takeOverFromStrip = useStableCallback(() => {
+    abandonPendingNavigation()
+    scrollAbortRef.current?.()
+    userInteractedAtRef.current = performance.now()
+    disableAutoScroll()
+  })
+  const readNavigationMark = useStableCallback(() => `${currentJumpGeneration()}:${searchNavVersionRef.current}`)
+  const panelNavigation = useOwnedNavigationCancel(readNavigationMark, abandonPendingNavigation)
+  userInteractRef.current = panelNavigation.cancel
+  const stripGoToDay = useStableCallback((day: string) => panelNavigation.own(() => jumpToDay(localDayDate(day))))
+  const stripGoToEnd = useStableCallback(handleJumpToLatest)
+  const jumpToConversationMessage = useStableCallback((messageId: string) =>
+    panelNavigation.own(() => navigateToMessage(messageId))
+  )
+  const conversationOverlayReveal = useMemo(() => {
+    const strip: TimelineStripSource | undefined = stripActive
+      ? {
+          items: stripItems,
+          readViewport: () => readVirtualViewport(listRef.current, virtualScrollerRef.current),
+          subscribeViewport: (onChange) => {
+            if (!virtualScrollerEl) return () => {}
+            virtualScrollerEl.addEventListener("scroll", onChange, { passive: true })
+            return () => virtualScrollerEl.removeEventListener("scroll", onChange)
+          },
+          scrollToItem: (index) => {
+            takeOverFromStrip()
+            try {
+              listRef.current?.scrollToIndex(index, { align: "center" })
+            } catch {}
+          },
+          scrollByScreen: (direction) => {
+            takeOverFromStrip()
+            scrollByScreen(virtualScrollerRef.current, direction)
+          },
+          goToDay: stripGoToDay,
+          goToEnd: stripGoToEnd,
+          describeItem: (index) => describeTimelineRow(visibleItemsRef.current[index]),
+          navigationMark: readNavigationMark,
+        }
+      : undefined
+    return {
+      kind: "timeline" as const,
+      jumpToMessage: jumpToConversationMessage,
+      cancelJump: panelNavigation.cancel,
+      strip,
+    }
+  }, [
+    jumpToConversationMessage,
+    panelNavigation.cancel,
+    stripActive,
+    stripItems,
+    listRef,
+    virtualScrollerEl,
+    virtualScrollerRef,
+    takeOverFromStrip,
+    stripGoToDay,
+    stripGoToEnd,
+    readNavigationMark,
+  ])
 
   if (error && !isDraft && events.length === 0 && !idbStream) {
     return (
@@ -2202,7 +2244,7 @@ export function StreamContent({
                         workspaceId={workspaceId}
                         streamId={streamId}
                         inViewConversations={inViewConversations}
-                        onClose={closeConversationOverlay}
+                        onClose={() => setConversationOverlayOn(false)}
                         topBarOpen={isSearchOpen || (batchMode && batchIntent === "splitConversation")}
                       />
                     )}
@@ -2375,7 +2417,7 @@ export function StreamContent({
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="pointer-events-auto shadow-lg gap-1.5"
+                        className="pointer-events-auto shadow-lg gap-1.5 [@media(pointer:coarse)]:h-10"
                         onClick={handleJumpToLatest}
                       >
                         <ArrowDown className="h-3.5 w-3.5" />

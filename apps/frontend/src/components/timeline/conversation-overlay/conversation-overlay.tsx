@@ -1,4 +1,16 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+  type UIEvent,
+} from "react"
 import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -14,8 +26,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useStableCallback } from "@/hooks/use-stable-callback"
+import { MentionIndicator } from "@/components/mention-indicator"
 import type { ConversationWithStaleness } from "@threahq/types"
-import type { CardRevealResult } from "@/components/board/board-feed"
 import {
   FOLDED_MONTHS,
   conversationColor,
@@ -33,27 +46,166 @@ import {
 } from "./model"
 import type { ConversationListStatus, ConversationOverlayList } from "./use-conversation-overlay"
 import { ConversationOverlayRowProvider } from "./row-context"
-import { ConversationStrip, type TimelineStripSource } from "./conversation-strip"
-import { buildStripModel } from "./strip-model"
+import {
+  ConversationStrip,
+  type FeedStripSource,
+  type StripSource,
+  type TimelineStripSource,
+} from "./conversation-strip"
+import { buildFeedStripModel, buildStripModel, marksByConversation, type ConversationMarks } from "./strip-model"
+import { conversationParts, type ConversationPart } from "./parts-model"
+import { PartStepper, usePartStepper } from "./part-stepper"
 import { useWorkspaceDmPeers, useWorkspaceStreams, useWorkspaceUsers } from "@/stores/workspace-store"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
 import { resolveStreamName } from "@/lib/streams"
 import { formatMonthYear } from "@/lib/dates"
 import { foldForSearch } from "@/lib/fuzzy"
+import type { JumpResult, JumpState } from "./jump"
 
 export type ConversationReveal =
-  | { kind: "timeline"; jumpToMessage: (messageId: string) => void; strip?: TimelineStripSource }
-  | { kind: "board"; revealCard: (conversationId: string) => Promise<CardRevealResult> }
+  | {
+      kind: "timeline"
+      jumpToMessage: (messageId: string) => Promise<JumpResult>
+      cancelJump: () => void
+      strip?: TimelineStripSource
+    }
+  | {
+      kind: "board"
+      revealCard: (conversationId: string) => Promise<JumpResult>
+      cancelJump: () => void
+      strip?: FeedStripSource
+    }
 
-type RowSeek = { conversationId: string; state: "seeking" | "unreachable" }
+type PanelJump = { origin: "row" | "strip" | "stepper"; key: string; conversationId: string | null; state: JumpState }
 
 const NO_CONVERSATIONS: ReadonlySet<string> = new Set()
+const NO_MARKS: ReadonlyMap<string, ConversationMarks> = new Map()
 
 const FIND_THRESHOLD = 8
 const FIND_ROW_LIMIT = 50
+const READER_GESTURE_MS = 600
+const LIST_IN_USE_MS = 1500
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "])
+const READER_GESTURES = ["wheel", "touchmove", "pointerdown", "keydown"] as const
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select"))
+}
+
+function isScrollInput(event: Event): boolean {
+  return !(event instanceof KeyboardEvent) || (SCROLL_KEYS.has(event.key) && !isTyping(event.target))
+}
+
+function useReaderScroll(source: StripSource | undefined, onReaderScroll: () => void): () => boolean {
+  const gestureAtRef = useRef(-Infinity)
+  const notify = useStableCallback(onReaderScroll)
+  useEffect(() => {
+    const onGesture = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("[data-panel-control]")) {
+        gestureAtRef.current = -Infinity
+        return
+      }
+      if (!isTyping(event.target) && isScrollInput(event)) gestureAtRef.current = performance.now()
+    }
+    for (const type of READER_GESTURES) document.addEventListener(type, onGesture, { capture: true, passive: true })
+    const unsubscribe = source?.subscribeViewport(() => {
+      const now = performance.now()
+      if (now - gestureAtRef.current >= READER_GESTURE_MS) return
+      gestureAtRef.current = now
+      notify()
+    })
+    return () => {
+      for (const type of READER_GESTURES) document.removeEventListener(type, onGesture, { capture: true })
+      unsubscribe?.()
+    }
+  }, [source, notify])
+  return useCallback(() => performance.now() - gestureAtRef.current < READER_GESTURE_MS, [])
+}
+
+function useListFollowGate(listRef: RefObject<HTMLElement | null>, readerScrolling: () => boolean) {
+  const listUsedAtRef = useRef(-Infinity)
+  const hoveredRef = useRef(false)
+  const followedTopRef = useRef<number | null>(null)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const onUse = (event: Event) => {
+      if (isScrollInput(event)) listUsedAtRef.current = performance.now()
+    }
+    for (const type of READER_GESTURES) list.addEventListener(type, onUse, { passive: true })
+    return () => {
+      for (const type of READER_GESTURES) list.removeEventListener(type, onUse)
+    }
+  }, [listRef])
+  const listHandlers = useMemo(
+    () => ({
+      onPointerEnter: (event: ReactPointerEvent) => {
+        if (event.pointerType !== "touch") hoveredRef.current = true
+      },
+      onPointerLeave: () => {
+        hoveredRef.current = false
+      },
+      onScroll: (event: UIEvent<HTMLElement>) => {
+        if (event.currentTarget.scrollTop === followedTopRef.current) return
+        followedTopRef.current = null
+        listUsedAtRef.current = performance.now()
+      },
+    }),
+    []
+  )
+  const mayFollow = useCallback(() => {
+    const list = listRef.current
+    return (
+      list !== null &&
+      readerScrolling() &&
+      performance.now() - listUsedAtRef.current >= LIST_IN_USE_MS &&
+      !hoveredRef.current &&
+      !list.contains(document.activeElement)
+    )
+  }, [listRef, readerScrolling])
+  const followedTo = useCallback((top: number) => {
+    followedTopRef.current = top
+  }, [])
+  return { listHandlers, mayFollow, followedTo }
+}
 
 function conversationCountLabel(count: number): string {
   return count === 1 ? "1 conversation" : `${count} conversations`
+}
+
+function usePanelJump(cancelJump: () => void) {
+  const [jump, setJump] = useState<PanelJump | null>(null)
+  const tokenRef = useRef(0)
+  const pendingRef = useRef(false)
+  const stop = useStableCallback(() => {
+    tokenRef.current++
+    if (!pendingRef.current) return
+    pendingRef.current = false
+    cancelJump()
+  })
+  useEffect(() => stop, [stop])
+  const track = useCallback(
+    (target: Omit<PanelJump, "state">, run: () => Promise<JumpResult>) => {
+      stop()
+      const token = tokenRef.current
+      pendingRef.current = true
+      setJump({ ...target, state: "pending" })
+      return run()
+        .catch(() => "unreachable" as const)
+        .then((result) => {
+          if (tokenRef.current !== token) return result
+          pendingRef.current = false
+          setJump(result === "unreachable" ? { ...target, state: "failed" } : null)
+          return result
+        })
+    },
+    [stop]
+  )
+  const clear = useCallback(() => {
+    stop()
+    setJump(null)
+  }, [stop])
+  return { jump, track, clear }
 }
 
 export function ConversationOverlayPanel({
@@ -91,41 +243,46 @@ export function ConversationOverlayPanel({
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
   const collapsed = userCollapsed ?? isMobile
   const [splitConversationId, setSplitConversationId] = useState<string | null>(null)
-  const [seek, setSeek] = useState<RowSeek | null>(null)
+  const { jump, track, clear: clearJump } = usePanelJump(reveal.cancelJump)
   const [query, setQuery] = useState("")
   const [folds, setFolds] = useState(FOLDED_MONTHS)
   const { model, focusedConversationId, onToggleFocus } = overlay
   const listed = list.status === "ready"
-
   const { loadedConversationIds, inViewIds } = list
-  const selectConversation = useCallback(
-    (conversationId: string) => {
-      const focusing = focusedConversationId !== conversationId
-      onToggleFocus(conversationId)
-      if (reveal.kind === "board") {
-        setSeek({ conversationId, state: "seeking" })
-        void reveal.revealCard(conversationId).then((result) =>
-          setSeek((current) => {
-            if (current?.conversationId !== conversationId) return current
-            return result === "unreachable" ? { conversationId, state: "unreachable" } : null
-          })
-        )
-        return
-      }
-      if (!focusing || loadedConversationIds.has(conversationId)) return
-      const firstMessageId = model.firstMessageIdById.get(conversationId)
-      if (firstMessageId) reveal.jumpToMessage(firstMessageId)
-    },
-    [focusedConversationId, onToggleFocus, reveal, loadedConversationIds, model]
-  )
 
-  const strip = reveal.kind === "timeline" ? reveal.strip : undefined
-  const stripItems = strip?.items
-  const stripModel = useMemo(
-    () =>
-      stripItems ? buildStripModel({ items: stripItems, days: model.days, listed: model.conversationsById }) : null,
-    [stripItems, model.days, model.conversationsById]
-  )
+  const selectConversation = useStableCallback((conversationId: string) => {
+    const focusing = focusedConversationId !== conversationId
+    onToggleFocus(conversationId)
+    if (!focusing) {
+      clearJump()
+      return
+    }
+    if (reveal.kind === "board") {
+      void track({ origin: "row", key: conversationId, conversationId }, () => reveal.revealCard(conversationId))
+      return
+    }
+    const firstMessageId = model.firstMessageIdById.get(conversationId)
+    if (loadedConversationIds.has(conversationId) || !firstMessageId) {
+      clearJump()
+      return
+    }
+    void track({ origin: "row", key: conversationId, conversationId }, () => reveal.jumpToMessage(firstMessageId))
+  })
+  const jumpConversationId = jump?.conversationId ?? null
+  useEffect(() => {
+    if (jumpConversationId !== null && jumpConversationId !== focusedConversationId) clearJump()
+  }, [jumpConversationId, focusedConversationId, clearJump])
+
+  const timelineStrip = reveal.kind === "timeline" ? reveal.strip : undefined
+  const feedStrip = reveal.kind === "board" ? reveal.strip : undefined
+  const strip: StripSource | undefined = timelineStrip ?? feedStrip
+  const stripItems = timelineStrip?.items
+  const feedRows = feedStrip?.rows
+  const stripModel = useMemo(() => {
+    if (stripItems) return buildStripModel({ items: stripItems, days: model.days, listed: model.conversationsById })
+    return feedRows ? buildFeedStripModel(feedRows) : null
+  }, [stripItems, feedRows, model.days, model.conversationsById])
+  const marks = useMemo(() => (stripItems ? marksByConversation(stripItems) : NO_MARKS), [stripItems])
   const [stripHotIds, setStripHotIds] = useState<ReadonlySet<string>>(NO_CONVERSATIONS)
   const highlightFromStrip = useCallback(
     (conversationIds: readonly string[]) =>
@@ -139,6 +296,42 @@ export function ConversationOverlayPanel({
     },
     [model, titleFor]
   )
+  const goToDay = useStableCallback((day: string) => {
+    if (!timelineStrip) return
+    releaseStepper()
+    void track({ origin: "strip", key: day, conversationId: null }, () => timelineStrip.goToDay(day))
+  })
+  const dayJump = jump?.origin === "strip" ? { day: jump.key, state: jump.state } : null
+
+  const focusedParts = useMemo(
+    () =>
+      stripItems && focusedConversationId ? conversationParts(stripItems, model.days, focusedConversationId) : null,
+    [stripItems, model.days, focusedConversationId]
+  )
+  const stepTo = useStableCallback((part: ConversationPart): Promise<JumpResult> => {
+    if (part.kind === "loaded") {
+      clearJump()
+      timelineStrip?.scrollToItem(part.firstIndex)
+      return Promise.resolve("shown")
+    }
+    if (reveal.kind !== "timeline") return Promise.resolve("unreachable")
+    return track({ origin: "stepper", key: part.key, conversationId: focusedConversationId }, () =>
+      reveal.jumpToMessage(part.key)
+    )
+  })
+  const { stepper, release: releaseStepper } = usePartStepper({
+    conversationId: focusedConversationId,
+    parts: focusedParts,
+    source: timelineStrip,
+    onStep: stepTo,
+  })
+  const stepperJump = jump?.origin === "stepper" ? jump.state : null
+  const readerScrolling = useReaderScroll(strip, releaseStepper)
+  const focusedConversation = focusedConversationId ? model.conversationsById.get(focusedConversationId) : undefined
+  const stepperNode =
+    stepper && focusedConversation ? (
+      <PartStepper stepper={stepper} jump={stepperJump} title={titleFor(focusedConversation)} />
+    ) : null
 
   const autoMonthsKey = [...inViewIds, ...(focusedConversationId ? [focusedConversationId] : [])]
     .map((id) => foldedMonthOf(model, id))
@@ -153,48 +346,99 @@ export function ConversationOverlayPanel({
     [autoMonths]
   )
 
-  const rowProps = useMemo(
+  const sharedRowProps = useMemo<SharedRowProps>(
     () => ({
-      model,
-      focusedConversationId,
-      inViewIds,
-      stripHotIds,
-      seek,
+      colorIndexById: model.colorIndexById,
       isMobile,
       titleFor,
+      unreachableLabel: reveal.kind === "board" ? "Not on the Board" : "Couldn't load this conversation",
+      seekingLabel: reveal.kind === "board" ? "Finding its card" : "Loading its first message",
       onSelect: selectConversation,
       onSplit: setSplitConversationId,
     }),
-    [model, focusedConversationId, inViewIds, stripHotIds, seek, isMobile, titleFor, selectConversation]
+    [model.colorIndexById, isMobile, titleFor, reveal.kind, selectConversation]
   )
+  const rowJump = jump?.origin === "row" ? jump : null
+  const renderRow = (conversation: OverlayConversation) => {
+    const focused = focusedConversationId === conversation.id
+    const rowMarks = marks.get(conversation.id)
+    return (
+      <ConversationRow
+        key={conversation.id}
+        conversation={conversation}
+        shared={sharedRowProps}
+        focused={focused}
+        dimmed={focusedConversationId !== null && !focused}
+        inView={inViewIds.has(conversation.id)}
+        stripHot={stripHotIds.has(conversation.id)}
+        seek={rowJump?.key === conversation.id ? rowJump.state : null}
+        newCount={rowMarks?.newCount ?? 0}
+        mentions={rowMarks?.mentions ?? 0}
+        stepper={focused ? stepperNode : null}
+      />
+    )
+  }
+
+  const showStrip = strip !== undefined && stripModel !== null && stripModel.segments.length > 0
 
   return (
     <div
       data-testid="conversation-overlay-panel"
       className={cn("absolute right-2 z-20 flex justify-end", !isMobile && (topBarOpen ? "top-14" : "top-2"))}
-      style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 2.5rem)" } : undefined}
+      style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 3.5rem)" } : undefined}
     >
       {collapsed ? (
-        <button
-          type="button"
-          aria-label="Show conversations in view"
-          onClick={() => setUserCollapsed(false)}
-          className="flex items-center gap-1.5 rounded-full border border-border/60 bg-background/95 px-2.5 py-1.5 shadow-md backdrop-blur-sm transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
-        >
-          <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-          {inViewConversations.slice(0, 6).map((conversation) => (
-            <span
-              key={conversation.id}
-              aria-hidden
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: conversationColor(model.colorIndexById.get(conversation.id)) }}
-            />
-          ))}
-        </button>
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-border/60 bg-background/95 shadow-md backdrop-blur-sm">
+          <button
+            type="button"
+            aria-label="Show conversations in view"
+            onClick={() => setUserCollapsed(false)}
+            className="flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
+          >
+            {focusedConversation ? (
+              <>
+                <span
+                  aria-hidden
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: conversationColor(model.colorIndexById.get(focusedConversation.id)) }}
+                />
+                <span className="max-w-[9rem] truncate text-xs font-medium">{titleFor(focusedConversation)}</span>
+              </>
+            ) : (
+              <>
+                <Layers className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                {inViewConversations.slice(0, 6).map((conversation) => (
+                  <span
+                    key={conversation.id}
+                    aria-hidden
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: conversationColor(model.colorIndexById.get(conversation.id)) }}
+                  />
+                ))}
+              </>
+            )}
+          </button>
+          {focusedConversation && stepper && (
+            <PartStepper stepper={stepper} jump={stepperJump} title={titleFor(focusedConversation)} compact />
+          )}
+          {focusedConversation && (
+            <button
+              type="button"
+              aria-label={`Clear focus on ${titleFor(focusedConversation)}`}
+              onClick={() => onToggleFocus(focusedConversation.id)}
+              className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
       ) : (
         <section
           aria-label="Conversations"
-          className="w-64 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border/60 bg-popover/95 shadow-lg backdrop-blur-sm"
+          className={cn(
+            "max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border/60 bg-popover/95 shadow-lg backdrop-blur-sm",
+            showStrip ? "w-[18.5rem]" : "w-64"
+          )}
         >
           <div className="flex items-center gap-0.5 border-b border-border/40 py-1 pl-3 pr-1">
             <h2 className="flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -216,13 +460,13 @@ export function ConversationOverlayPanel({
               size="icon"
               className="h-6 w-6 shrink-0 rounded-full [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
               onClick={onClose}
-              aria-label="Hide conversation overlay"
+              aria-label="Hide conversations panel"
             >
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
           <div className="relative flex">
-            {strip && stripModel && stripModel.segments.length > 0 && (
+            {showStrip && (
               <ConversationStrip
                 model={stripModel}
                 source={strip}
@@ -230,12 +474,21 @@ export function ConversationOverlayPanel({
                 colorIndexById={model.colorIndexById}
                 titleFor={stripTitleFor}
                 onHighlight={highlightFromStrip}
+                focusedConversationId={focusedConversationId}
+                dayJump={dayJump}
+                onGoToDay={goToDay}
+                onDismissJump={clearJump}
               />
             )}
             <div className="min-w-0 flex-1">
               {list.status === "ready" ? (
                 <WholeStreamList
-                  rowProps={rowProps}
+                  model={model}
+                  readerScrolling={readerScrolling}
+                  inViewIds={inViewIds}
+                  stripHotIds={stripHotIds}
+                  titleFor={titleFor}
+                  renderRow={renderRow}
                   query={query}
                   onQueryChange={setQuery}
                   openMonths={followed.open}
@@ -243,7 +496,7 @@ export function ConversationOverlayPanel({
                 />
               ) : (
                 <InViewList
-                  rowProps={rowProps}
+                  renderRow={renderRow}
                   inViewConversations={inViewConversations}
                   status={list.status}
                   onRetry={list.retry}
@@ -266,37 +519,35 @@ export function ConversationOverlayPanel({
   )
 }
 
-interface RowProps {
-  model: ConversationOverlayModel
-  focusedConversationId: string | null
-  inViewIds: ReadonlySet<string>
-  stripHotIds: ReadonlySet<string>
-  seek: RowSeek | null
+interface SharedRowProps {
+  colorIndexById: ReadonlyMap<string, number>
   isMobile: boolean
   titleFor: (conversation: OverlayConversation) => string
+  unreachableLabel: string
+  seekingLabel: string
   onSelect: (conversationId: string) => void
   onSplit: (conversationId: string) => void
 }
 
+type RenderRow = (conversation: OverlayConversation) => ReactNode
+
 function InViewList({
-  rowProps,
+  renderRow,
   inViewConversations,
   status,
   onRetry,
 }: {
-  rowProps: RowProps
+  renderRow: RenderRow
   inViewConversations: OverlayConversation[]
   status: Exclude<ConversationListStatus, "ready">
   onRetry: () => void
 }) {
   return (
-    <div className="max-h-64 overflow-y-auto p-1 scrollbar-thin">
+    <div data-panel-control="" className="max-h-64 overflow-y-auto p-1 scrollbar-thin">
       {inViewConversations.length === 0 ? (
         <p className="px-2 py-1.5 text-xs text-muted-foreground">No conversations in view</p>
       ) : (
-        inViewConversations.map((conversation) => (
-          <ConversationRow key={conversation.id} conversation={conversation} {...rowProps} />
-        ))
+        inViewConversations.map(renderRow)
       )}
       {status === "pending" ? (
         <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading all conversations…</p>
@@ -318,19 +569,28 @@ function InViewList({
 }
 
 function WholeStreamList({
-  rowProps,
+  model,
+  readerScrolling,
+  inViewIds,
+  stripHotIds,
+  titleFor,
+  renderRow,
   query,
   onQueryChange,
   openMonths,
   onToggleMonth,
 }: {
-  rowProps: RowProps
+  model: ConversationOverlayModel
+  readerScrolling: () => boolean
+  inViewIds: ReadonlySet<string>
+  stripHotIds: ReadonlySet<string>
+  titleFor: (conversation: OverlayConversation) => string
+  renderRow: RenderRow
   query: string
   onQueryChange: (query: string) => void
   openMonths: ReadonlySet<string>
   onToggleMonth: (month: string) => void
 }) {
-  const { model, inViewIds, stripHotIds, titleFor } = rowProps
   const deferredQuery = useDeferredValue(query)
   const finding = deferredQuery.trim() !== ""
 
@@ -346,31 +606,29 @@ function WholeStreamList({
     return keepNewestRows(groupConversationList(model, matching), FIND_ROW_LIMIT)
   }, [model, finding, deferredQuery, foldedTitles])
 
+  const listRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
-  const pointerInsideRef = useRef(false)
-  const [findFocused, setFindFocused] = useState(false)
+  const { listHandlers, mayFollow, followedTo } = useListFollowGate(listRef, readerScrolling)
   const inViewKey = [...inViewIds].sort().join(",")
-  const listFollowsReader = !finding && !findFocused
   useEffect(() => {
     const scroller = scrollerRef.current
-    if (!scroller || !listFollowsReader || pointerInsideRef.current) return
+    if (!scroller || finding || !mayFollow()) return
     const row = scroller.querySelector<HTMLElement>('[data-in-view="true"]')
     if (!row) return
     const rowTop = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
     if (rowTop >= scroller.scrollTop && rowTop + row.offsetHeight <= scroller.scrollTop + scroller.clientHeight) return
     scroller.scrollTop = rowTop
-  }, [inViewKey, listFollowsReader])
+    followedTo(scroller.scrollTop)
+  }, [inViewKey, finding, mayFollow, followedTo])
 
   return (
-    <>
+    <div ref={listRef} data-panel-control="">
       {model.conversations.length > FIND_THRESHOLD && (
         <div className="border-b border-border/40 p-1.5">
           <Input
             type="search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            onFocus={() => setFindFocused(true)}
-            onBlur={() => setFindFocused(false)}
             onKeyDown={(event) => {
               if (event.key !== "Escape") return
               if (query !== "") {
@@ -387,16 +645,7 @@ function WholeStreamList({
           />
         </div>
       )}
-      <div
-        ref={scrollerRef}
-        onPointerEnter={() => {
-          pointerInsideRef.current = true
-        }}
-        onPointerLeave={() => {
-          pointerInsideRef.current = false
-        }}
-        className="max-h-[min(20rem,45dvh)] overflow-y-auto p-1 scrollbar-thin"
-      >
+      <div ref={scrollerRef} {...listHandlers} className="max-h-[min(20rem,45dvh)] overflow-y-auto p-1 scrollbar-thin">
         {model.conversations.length === 0 && (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">No conversations detected yet</p>
         )}
@@ -409,9 +658,7 @@ function WholeStreamList({
           </p>
         )}
         {entries.map((entry) => {
-          if (entry.kind === "conversation") {
-            return <ConversationRow key={entry.conversation.id} conversation={entry.conversation} {...rowProps} />
-          }
+          if (entry.kind === "conversation") return renderRow(entry.conversation)
           const open = finding || openMonths.has(entry.month)
           const holdsInView = entry.conversations.some((conversation) => inViewIds.has(conversation.id))
           const holdsHot = !open && entry.conversations.some((conversation) => stripHotIds.has(conversation.id))
@@ -437,91 +684,109 @@ function WholeStreamList({
                 </span>
                 <span className="shrink-0 tabular-nums">{entry.count}</span>
               </button>
-              {open &&
-                entry.conversations.map((conversation) => (
-                  <ConversationRow key={conversation.id} conversation={conversation} {...rowProps} />
-                ))}
+              {open && entry.conversations.map(renderRow)}
             </div>
           )
         })}
       </div>
-    </>
+    </div>
   )
+}
+
+function newLabel(count: number): string {
+  return count === 1 ? "1 new message" : `${count} new messages`
 }
 
 const ConversationRow = memo(function ConversationRow({
   conversation,
-  model,
-  focusedConversationId,
-  inViewIds,
-  stripHotIds,
+  shared,
+  focused,
+  dimmed,
+  inView,
+  stripHot,
   seek,
-  isMobile,
-  titleFor,
-  onSelect,
-  onSplit,
-}: RowProps & { conversation: OverlayConversation }) {
-  const colorIndex = model.colorIndexById.get(conversation.id)
-  const isFocused = focusedConversationId === conversation.id
-  const inView = inViewIds.has(conversation.id)
-  const stripHot = stripHotIds.has(conversation.id)
-  const rowSeek = seek?.conversationId === conversation.id ? seek.state : null
+  newCount,
+  mentions,
+  stepper,
+}: {
+  conversation: OverlayConversation
+  shared: SharedRowProps
+  focused: boolean
+  dimmed: boolean
+  inView: boolean
+  stripHot: boolean
+  seek: JumpState | null
+  newCount: number
+  mentions: number
+  stepper: ReactNode
+}) {
+  const { colorIndexById, isMobile, titleFor, unreachableLabel, seekingLabel, onSelect, onSplit } = shared
+  const colorIndex = colorIndexById.get(conversation.id)
   const title = titleFor(conversation)
   return (
-    <div
-      data-in-view={inView}
-      data-strip-hot={stripHot || undefined}
-      className={cn(
-        "group/row flex w-full items-center rounded-md pr-1 transition-colors hover:bg-accent",
-        stripHot && "bg-accent",
-        focusedConversationId != null && !isFocused && "opacity-50"
-      )}
-      style={isFocused ? { backgroundColor: conversationColor(colorIndex, 0.12) } : undefined}
-    >
-      <button
-        type="button"
-        onClick={() => onSelect(conversation.id)}
-        aria-pressed={isFocused}
-        aria-busy={rowSeek === "seeking"}
-        title={title}
+    <div data-in-view={inView} data-strip-hot={stripHot || undefined}>
+      <div
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs [@media(pointer:coarse)]:min-h-10",
-          isFocused && "font-medium",
-          !inView && !isFocused && "text-muted-foreground"
+          "group/row flex w-full items-center rounded-md pr-1 transition-colors hover:bg-accent",
+          stripHot && "bg-accent",
+          dimmed && "opacity-50"
         )}
+        style={focused ? { backgroundColor: conversationColor(colorIndex, 0.12) } : undefined}
       >
-        <span
-          aria-hidden
-          className="h-2 w-2 shrink-0 rounded-full"
-          style={{ backgroundColor: conversationColor(colorIndex, inView || isFocused ? undefined : 0.45) }}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{title}</span>
-          {inView && <span className="sr-only">On screen</span>}
-          {rowSeek === "unreachable" && (
-            <span role="status" className="block truncate text-[11px] font-normal text-muted-foreground">
-              Not on the Board
+        <button
+          type="button"
+          onClick={() => onSelect(conversation.id)}
+          aria-pressed={focused}
+          aria-busy={seek === "pending"}
+          title={title}
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs [@media(pointer:coarse)]:min-h-10",
+            focused && "font-medium",
+            !inView && !focused && "text-muted-foreground"
+          )}
+        >
+          <span
+            aria-hidden
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: conversationColor(colorIndex, inView || focused ? undefined : 0.45) }}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{title}</span>
+            {inView && <span className="sr-only">On screen</span>}
+            {newCount > 0 && <span className="sr-only">{newLabel(newCount)}</span>}
+            {mentions > 0 && <span className="sr-only">Mentions you</span>}
+            {seek === "failed" && (
+              <span role="status" className="block truncate text-[11px] font-normal text-muted-foreground">
+                {unreachableLabel}
+              </span>
+            )}
+          </span>
+          <MentionIndicator count={mentions} />
+          {seek === "pending" ? (
+            <Loader2 aria-label={seekingLabel} className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+          ) : (
+            <span
+              aria-hidden={newCount > 0}
+              className={cn("shrink-0 tabular-nums", newCount > 0 ? "text-primary" : "text-muted-foreground")}
+            >
+              {newCount > 0 ? `${newCount} new` : conversation.messageCount}
             </span>
           )}
-        </span>
-        {rowSeek === "seeking" ? (
-          <Loader2 aria-label="Finding its card" className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
-        ) : (
-          <span className="shrink-0 tabular-nums text-muted-foreground">{conversation.messageCount}</span>
-        )}
-      </button>
-      <button
-        type="button"
-        onClick={() => onSplit(conversation.id)}
-        title="Split with AI"
-        aria-label="Split this conversation with AI"
-        className={cn(
-          "ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10",
-          isMobile ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
-        )}
-      >
-        <Sparkles className="h-3.5 w-3.5" aria-hidden />
-      </button>
+        </button>
+        <button
+          type="button"
+          onClick={() => onSplit(conversation.id)}
+          title="Split with AI"
+          aria-label="Split this conversation with AI"
+          className={cn(
+            "ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10",
+            isMobile ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
+          )}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      </div>
+      {stepper}
     </div>
   )
 })

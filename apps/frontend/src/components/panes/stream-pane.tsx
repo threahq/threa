@@ -74,12 +74,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { CallStartMenu, RejoinBar, useCallStart } from "@/components/call"
 import { ThreadHeader } from "@/components/thread"
 import { StreamTitlePreview } from "@/components/layout"
+import { useConversationOverlayParam } from "@/components/timeline/conversation-overlay/use-conversation-overlay"
 import { AsideHeaderChip, useAsideHeaderAction } from "@/components/aside/aside-header-chip"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useCreateDoc } from "@/hooks/use-create-doc"
-import { useCoverClose } from "@/hooks/use-cover-close"
-import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
-import { PANEL_PARAM, primaryPanelOf, soleFirstPanelOf } from "@/lib/panel-tabs"
+import { PANEL_PARAM, soleFirstPanelOf } from "@/lib/panel-tabs"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
 import {
   LabelableResourceTypes,
@@ -158,27 +157,16 @@ export function StreamPane({
   const callStart = useCallStart(workspaceId, streamId)
   const trailingRef = useRef<HTMLDivElement>(null)
   const trailingWidth = useElementWidth(trailingRef)
-  const ownsConversationOverlay = routeStreamId !== undefined && primaryPanelOf(layout) === streamId
+  const {
+    owned: ownsConversationOverlay,
+    on: isConversationOverlayOn,
+    setOn: setConversationOverlayOn,
+  } = useConversationOverlayParam(streamId)
   const currentPane = useCurrentPane()
   const isCurrentPane = currentPane === null || currentPane === streamId
   const zone = inFirstColumn ? "main" : "panel"
 
   const splitActions = usePaneSplitActions()
-
-  const isConversationOverlayOn = searchParams.get("convOverlay") === "on"
-
-  const closeConversationOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
-  const setConversationOverlayOn = (on: boolean) => {
-    if (!on) {
-      closeConversationOverlay()
-      return
-    }
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev)
-      newParams.set("convOverlay", "on")
-      return newParams
-    })
-  }
 
   const { openUserProfile } = useUserProfile()
   const { openStreamSettings } = useStreamSettings()
@@ -444,7 +432,7 @@ export function StreamPane({
     if ((isChannel || isDm) && ownsConversationOverlay) {
       sheetViewActions.push({
         id: "conversation-overlay",
-        label: "Conversation overlay",
+        label: "Conversations",
         description: isConversationOverlayOn ? "On — tap to turn off" : null,
         icon: Layers,
         onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
@@ -550,7 +538,7 @@ export function StreamPane({
       ? [
           {
             id: "conversation-overlay",
-            label: "Conversation overlay",
+            label: "Conversations",
             description: isConversationOverlayOn ? "On" : null,
             icon: Layers,
             onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
@@ -854,8 +842,8 @@ export function StreamPane({
               variant="ghost"
               size="icon"
               className={cn("h-8 w-8", isConversationOverlayOn && "bg-accent text-accent-foreground")}
-              title="Conversation overlay"
-              aria-label="Conversation overlay"
+              title="Conversations"
+              aria-label="Conversations"
               aria-pressed={isConversationOverlayOn}
               onClick={() => setConversationOverlayOn(!isConversationOverlayOn)}
             >

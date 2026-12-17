@@ -11,10 +11,38 @@ export const TOUCH_DIRECTION_HYSTERESIS_PX = 8
 
 export const STREAM_COMPOSER_HEIGHT_VAR = "--composer-height"
 
-export function readComposerHeight(el: HTMLElement, varName: string): number {
+function readComposerHeight(el: HTMLElement, varName: string): number {
   const raw = getComputedStyle(el).getPropertyValue(varName)
   const px = Number.parseFloat(raw)
   return Number.isFinite(px) ? px : 0
+}
+
+export interface ViewportReading {
+  first: number
+  top: number
+  last: number
+}
+
+export function readVirtualViewport(
+  list: VirtualizerHandle | null,
+  scroller: HTMLElement | null
+): ViewportReading | null {
+  if (!list || !scroller) return null
+  const composerHeight = readComposerHeight(scroller, STREAM_COMPOSER_HEIGHT_VAR)
+  try {
+    const first = list.findItemIndex(list.scrollOffset)
+    return {
+      first,
+      top: list.getItemOffset(first) < list.scrollOffset - 0.5 ? first + 1 : first,
+      last: list.findItemIndex(Math.max(list.scrollOffset, list.scrollOffset + list.viewportSize - composerHeight - 1)),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function scrollByScreen(scroller: HTMLElement | null, direction: -1 | 1): void {
+  scroller?.scrollBy({ top: direction * scroller.clientHeight * 0.85 })
 }
 
 function strandsRowHeight(prev: readonly string[], next: readonly string[]): boolean {
@@ -35,6 +63,7 @@ interface UseTimelineScrollOptions {
   userInteractedAtRef?: React.MutableRefObject<number>
   programmaticScrollAtRef?: React.MutableRefObject<number>
   onDetachedResizeRef?: React.RefObject<(() => void) | null>
+  onUserInteractRef?: React.RefObject<(() => void) | null>
   composerHeightVar: string
 }
 
@@ -67,6 +96,7 @@ export function useTimelineScroll({
   landingTargetMissingRef,
   programmaticScrollAtRef,
   onDetachedResizeRef,
+  onUserInteractRef,
   composerHeightVar,
 }: UseTimelineScrollOptions): UseTimelineScrollReturn {
   const listRef = useRef<VirtualizerHandle>(null)
@@ -449,6 +479,7 @@ export function useTimelineScroll({
     if (!el || !userInteractedAtRef) return
     const mark = () => {
       userInteractedAtRef.current = performance.now()
+      onUserInteractRef?.current?.()
     }
     let lastTouchY: number | null = null
     const onWheel = (e: WheelEvent) => {
@@ -486,7 +517,7 @@ export function useTimelineScroll({
       el.removeEventListener("pointerdown", mark)
       el.removeEventListener("keydown", mark)
     }
-  }, [scrollerEl, userInteractedAtRef])
+  }, [scrollerEl, userInteractedAtRef, onUserInteractRef])
 
   useEffect(
     () => () => {

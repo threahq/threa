@@ -81,9 +81,11 @@ function renderPane(
       })
     ),
     conversations = {},
+    page,
   }: {
     listByWorkspace?: ReturnType<typeof vi.fn>
     conversations?: Record<string, unknown>
+    page?: string
   } = {}
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -104,7 +106,7 @@ function renderPane(
         <ReadCommitQueueContext.Provider value={queue}>
           <CallManagerProvider manager={callManager}>
             <CallLaunchProvider>
-              <MemoryRouter initialEntries={[`/w/${workspaceId}/s/${streamId}${search}`]}>
+              <MemoryRouter initialEntries={[`/w/${workspaceId}/${page ?? `s/${streamId}`}${search}`]}>
                 <QueryClientProvider client={queryClient}>
                   <ServicesProvider
                     services={{
@@ -123,7 +125,7 @@ function renderPane(
                                       <CoordinatedLoadingProvider workspaceId={workspaceId} streamIds={[]}>
                                         <Routes>
                                           <Route
-                                            path="/w/:workspaceId/s/:streamId"
+                                            path={page ? `/w/:workspaceId/${page}` : "/w/:workspaceId/s/:streamId"}
                                             element={
                                               <PaneScope
                                                 panelId={streamId}
@@ -386,6 +388,49 @@ describe("StreamPane Timeline | Board", () => {
     expect(within(sheet).queryByRole("group", { name: "Stream view" })).toBeNull()
   })
 
+  describe("conversation panel beside a page", () => {
+    beforeEach(() => {
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it("should give the conversation panel to the first column's stream when a page beside it is the current pane", async () => {
+      const user = userEvent.setup()
+      renderPane(channelId, `?panel=${channelId}-page:activity*&convOverlay=on`, { page: "activity" })
+
+      expect(await screen.findByRole("button", { name: "Conversations" })).toHaveAttribute("aria-pressed", "true")
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+
+      await user.click(panel.getByRole("button", { name: "Hide conversations panel" }))
+
+      expect({
+        pressed: screen.getByRole("button", { name: "Conversations" }).getAttribute("aria-pressed"),
+        panel: screen.queryByRole("region", { name: "Conversations" }),
+      }).toEqual({ pressed: "false", panel: null })
+    })
+
+    it("should not show the conversation panel in a stream beside a page in the first column", async () => {
+      renderPane(channelId, `?panel=page:activity-${channelId}*&convOverlay=on`, { page: "activity" })
+      await screen.findByRole("heading", { name: "#general" })
+      await act(async () => {})
+
+      expect({
+        toggle: screen.queryByRole("button", { name: "Conversations" }),
+        panel: screen.queryByRole("region", { name: "Conversations" }),
+      }).toEqual({ toggle: null, panel: null })
+    })
+  })
+
   describe("conversation panel in Board view", () => {
     function boardConversation(n: number): ConversationWithStaleness {
       const at = new Date(Date.UTC(2026, 10, 1 + n, 12)).toISOString()
@@ -526,10 +571,7 @@ describe("StreamPane Timeline | Board", () => {
       const user = userEvent.setup()
       const { listByWorkspace } = renderBoardWithPanel()
 
-      expect(await screen.findByRole("button", { name: "Conversation overlay" })).toHaveAttribute(
-        "aria-pressed",
-        "true"
-      )
+      expect(await screen.findByRole("button", { name: "Conversations" })).toHaveAttribute("aria-pressed", "true")
       const panel = within(await screen.findByRole("region", { name: "Conversations" }))
       expect(await panel.findByRole("heading", { name: "#general · 3 conversations" })).toBeInTheDocument()
       await screen.findByText("Card body 3.")
@@ -563,6 +605,51 @@ describe("StreamPane Timeline | Board", () => {
         pressed: panel.getByRole("button", { name: /^Topic 2/ }).getAttribute("aria-pressed"),
         busy: panel.getByRole("button", { name: /^Topic 2/ }).getAttribute("aria-busy"),
       }).toEqual({ pages: [undefined], pressed: "true", busy: "false" })
+    })
+
+    it("should never scroll the feed for a reveal the person cancelled by pressing the row again", async () => {
+      const user = userEvent.setup()
+      let answerSecondPage: () => void = () => {}
+      const listByWorkspace = vi.fn((_workspaceId: string, options: { cursor?: string }) =>
+        options.cursor === "page_2"
+          ? new Promise((resolve) => (answerSecondPage = () => resolve({ posts: [post(1)], nextCursor: null })))
+          : Promise.resolve({ posts: [post(3), post(2)], nextCursor: "page_2" })
+      )
+      renderPane(channelId, `?board=${channelId}&convOverlay=on`, {
+        listByWorkspace,
+        conversations: { getStreamMap: vi.fn(async () => map), listByStream: vi.fn(async () => []) },
+      })
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      await screen.findByText("Card body 3.")
+
+      await user.click(await panel.findByRole("button", { name: /^Topic 1/ }))
+      await waitFor(() => expect(listByWorkspace).toHaveBeenCalledTimes(2))
+      await user.click(panel.getByRole("button", { name: /^Topic 1/ }))
+      feedScrolls.mockClear()
+      await act(async () => answerSecondPage())
+
+      expect(await screen.findByText("Card body 1.")).toBeInTheDocument()
+      expect({
+        scrolls: feedScrolls.mock.calls,
+        busy: panel.getByRole("button", { name: /^Topic 1/ }).getAttribute("aria-busy"),
+      }).toEqual({ scrolls: [], busy: "false" })
+    })
+
+    it("should leave the feed where it is when a focused row is pressed to unfocus it", async () => {
+      const user = userEvent.setup()
+      renderBoardWithPanel()
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      await screen.findByText("Card body 3.")
+      await user.click(await panel.findByRole("button", { name: /^Topic 2/ }))
+      await waitFor(() => expect(feedScrolls.mock.lastCall?.[0]).toBe(2 * BOX_HEIGHT))
+      feedScrolls.mockClear()
+
+      await user.click(panel.getByRole("button", { name: /^Topic 2/ }))
+
+      expect({
+        scrolls: feedScrolls.mock.calls,
+        pressed: panel.getByRole("button", { name: /^Topic 2/ }).getAttribute("aria-pressed"),
+      }).toEqual({ scrolls: [], pressed: "false" })
     })
 
     it("should show an archived channel's conversations in its Board view", async () => {
@@ -600,6 +687,26 @@ describe("StreamPane Timeline | Board", () => {
         feedTop: 0,
         board: channelId,
       })
+    })
+
+    it("should unfocus a conversation that has no card on the Board when its row is pressed again", async () => {
+      const user = userEvent.setup()
+      const listByWorkspace = vi.fn(async () => ({ posts: [post(3)], nextCursor: null }))
+      renderPane(channelId, `?board=${channelId}&convOverlay=on`, {
+        listByWorkspace,
+        conversations: { getStreamMap: vi.fn(async () => map), listByStream: vi.fn(async () => []) },
+      })
+      const panel = within(await screen.findByRole("region", { name: "Conversations" }))
+      await screen.findByText("Card body 3.")
+      await user.click(await panel.findByRole("button", { name: /^Topic 1/ }))
+      await panel.findByText("Not on the Board")
+
+      await user.click(panel.getByRole("button", { name: /^Topic 1/ }))
+
+      expect({
+        pressed: panel.getByRole("button", { name: /^Topic 1/ }).getAttribute("aria-pressed"),
+        said: panel.queryByText("Not on the Board"),
+      }).toEqual({ pressed: "false", said: null })
     })
   })
 })

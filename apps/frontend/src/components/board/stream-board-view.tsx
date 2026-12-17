@@ -4,10 +4,8 @@ import { BoardFeed, type BoardFeedHandle } from "./board-feed"
 import { ConversationOverlayPanel } from "@/components/timeline/conversation-overlay/conversation-overlay"
 import {
   useConversationOverlay,
-  useConversationOverlayRequested,
+  useConversationOverlayParam,
 } from "@/components/timeline/conversation-overlay/use-conversation-overlay"
-import { useCoverClose } from "@/hooks/use-cover-close"
-import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
 import { useFloatingComposerAnchor } from "@/components/composer"
 import { StreamComposer, type StreamComposerStream } from "@/components/timeline/stream-composer"
 import { useEffectiveArchived, useLandJoinedMembership, useWorkspaceUserId } from "@/hooks"
@@ -41,7 +39,7 @@ interface StreamBoardViewProps {
 export function StreamBoardView({ workspaceId, streamId, autoFocus }: StreamBoardViewProps) {
   const selection = useMemo(() => streamBoardSelection(streamId), [streamId])
   const feedRef = useRef<BoardFeedHandle | null>(null)
-  const overlayRequested = useConversationOverlayRequested(streamId)
+  const { on: overlayRequested, setOn: setOverlayOn } = useConversationOverlayParam(streamId)
   const {
     context: overlay,
     inViewConversations,
@@ -51,15 +49,11 @@ export function StreamBoardView({ workspaceId, streamId, autoFocus }: StreamBoar
     streamId,
     enabled: overlayRequested,
   })
-  const closeOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
-  const reveal = useMemo(
-    () => ({
-      kind: "board" as const,
-      revealCard: (conversationId: string) =>
-        feedRef.current?.revealCard(conversationId) ?? Promise.resolve("unreachable" as const),
-    }),
+  const revealCard = useCallback(
+    (conversationId: string) => feedRef.current?.revealCard(conversationId) ?? Promise.resolve("unreachable" as const),
     []
   )
+  const cancelJump = useCallback(() => feedRef.current?.cancelReveal(), [])
   return (
     <div className="relative flex h-full flex-col">
       <BoardFeed
@@ -68,20 +62,24 @@ export function StreamBoardView({ workspaceId, streamId, autoFocus }: StreamBoar
         selection={selection}
         surface="stream"
         observeCard={overlay?.observeRow}
+        renderStrip={
+          overlay
+            ? (strip) => (
+                <ConversationOverlayPanel
+                  overlay={overlay}
+                  list={list}
+                  reveal={{ kind: "board", revealCard, cancelJump, strip }}
+                  workspaceId={workspaceId}
+                  streamId={streamId}
+                  inViewConversations={inViewConversations}
+                  onClose={() => setOverlayOn(false)}
+                />
+              )
+            : undefined
+        }
       >
         <BoardStreamComposer workspaceId={workspaceId} streamId={streamId} autoFocus={autoFocus} />
       </BoardFeed>
-      {overlay && (
-        <ConversationOverlayPanel
-          overlay={overlay}
-          list={list}
-          reveal={reveal}
-          workspaceId={workspaceId}
-          streamId={streamId}
-          inViewConversations={inViewConversations}
-          onClose={closeOverlay}
-        />
-      )}
     </div>
   )
 }

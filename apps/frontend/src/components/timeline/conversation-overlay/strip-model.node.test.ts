@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest"
-import type { ConversationMapDay } from "@threahq/types"
+import type { Activity, ConversationMapDay, StreamEvent } from "@threahq/types"
+import type { TimelineItem } from "../event-list"
 import {
   bandBox,
+  buildFeedStripModel,
   buildStripModel,
+  marksByConversation,
+  mentionMessageKey,
+  strongestMark,
+  stripItemsFromTimeline,
   itemShift,
   layoutStrip,
   segmentAt,
@@ -11,7 +17,9 @@ import {
   STRIP_BAR_PITCH,
   STRIP_LABEL_PX,
   STRIP_TICK_PITCH,
+  type FeedStripRow,
   type StripItem,
+  type StripMark,
   type StripModel,
 } from "./strip-model"
 
@@ -37,10 +45,14 @@ function shape(model: StripModel): string[] {
     switch (segment.kind) {
       case "day":
         return `d ${segment.day} → item ${segment.target.index}`
+      case "unread":
+        return `u ${segment.day} → item ${segment.target.index}`
+      case "heading":
+        return `h ${segment.label} → item ${segment.target.index}`
       case "month":
         return `m ${segment.month} → ${segment.target.day}`
       case "tick":
-        return `t ${segment.messageId} ${segment.conversationId ?? "-"} → item ${segment.target.index}`
+        return `t ${segment.anchorId} ${segment.conversationId ?? "-"}${segment.mark ? ` ${segment.mark}` : ""} → item ${segment.target.index}`
       case "bar":
         return `b ${segment.day} ${segment.shares.map((share) => `${share.conversationId}:${share.count}`).join(",")} → ${segment.target.day}`
     }
@@ -303,5 +315,198 @@ describe("stepByDay", () => {
     { from: 8, direction: 1 as const, to: 8, name: "staying at the newest day" },
   ])("should step $name", ({ from, direction, to }) => {
     expect(stepByDay(model.segments, from, direction)).toBe(to)
+  })
+})
+
+const marked = (messageId: string, mark: StripMark, conversationId: string | null = "conv_a"): StripItem => ({
+  kind: "message",
+  messageId,
+  day: "2026-12-12",
+  conversationId,
+  length: 0,
+  mark,
+})
+
+describe("marks", () => {
+  it("should label where unread begins once, before the first marked message, and carry each message's mark", () => {
+    const model = buildStripModel({
+      items: [marked("m1", null), marked("m2", "new", "conv_b"), marked("m3", "mention"), marked("m4", "new")],
+      days: [],
+      listed,
+    })
+    expect(shape(model)).toEqual([
+      "d 2026-12-12 → item 0",
+      "t m1 conv_a → item 0",
+      "u 2026-12-12 → item 1",
+      "t m2 conv_b new → item 1",
+      "t m3 conv_a mention → item 2",
+      "t m4 conv_a new → item 3",
+    ])
+  })
+
+  it.each([
+    { name: "no mark", marks: [null, null] as StripMark[], strongest: null },
+    { name: "new", marks: [null, "new"] as StripMark[], strongest: "new" },
+    { name: "a mention over new", marks: ["new", "mention"] as StripMark[], strongest: "mention" },
+  ])("should draw a row of ticks with $name", ({ marks, strongest }) => {
+    const model = buildStripModel({
+      items: marks.map((mark, i) => marked(`m${i}`, mark)),
+      days: [],
+      listed,
+    })
+    expect(strongestMark(model.segments, 0, model.segments.length)).toBe(strongest)
+  })
+
+  it("should count new messages and mentions per conversation, leaving out unlisted messages", () => {
+    const counts = marksByConversation([
+      marked("m1", "new"),
+      marked("m2", "mention"),
+      marked("m3", null),
+      marked("m4", "new", "conv_b"),
+      marked("m5", "mention", null),
+      other("2026-12-12"),
+    ])
+    expect(Object.fromEntries(counts)).toEqual({
+      conv_a: { newCount: 2, mentions: 1 },
+      conv_b: { newCount: 1, mentions: 0 },
+    })
+  })
+})
+
+describe("stripItemsFromTimeline", () => {
+  const event = (messageId: string, sequence: string, actorId: string): TimelineItem => {
+    const streamEvent: StreamEvent = {
+      id: `evt_${messageId}`,
+      streamId: "stream_1",
+      sequence,
+      eventType: "message_created",
+      payload: { messageId, contentMarkdown: "hi" },
+      actorId,
+      actorType: "user",
+      createdAt: new Date(2026, 11, 12, 10).toISOString(),
+    }
+    return { type: "event", event: streamEvent, conversationRow: { conversationId: "conv_a", blockStart: false } }
+  }
+  const items = [event("m1", "10", "user_other"), event("m2", "11", "user_other"), event("m3", "12", "user_me")]
+  const marksOf = (strip: StripItem[]) => strip.map((item) => (item.kind === "message" ? item.mark : undefined))
+
+  it.each([
+    {
+      name: "past the read frontier, but never the viewer's own",
+      sources: { frontier: { sequence: "10", overlay: new Set<string>() }, mentions: [] },
+      marks: [null, "new", null],
+    },
+    {
+      name: "read in this session through the overlay",
+      sources: { frontier: { sequence: "10", overlay: new Set(["m2"]) }, mentions: [] },
+      marks: [null, null, null],
+    },
+    {
+      name: "as mentions when new and mentioning the viewer",
+      sources: { frontier: { sequence: "9", overlay: new Set<string>() }, mentions: ["m2"] },
+      marks: ["new", "mention", null],
+    },
+    {
+      name: "without a mention once the mentioning message is read",
+      sources: { frontier: { sequence: "11", overlay: new Set<string>() }, mentions: ["m1"] },
+      marks: [null, null, null],
+    },
+    {
+      name: "nothing, not even mentions, while the read frontier is unknown",
+      sources: { frontier: { sequence: null, overlay: new Set<string>() }, mentions: ["m1"] },
+      marks: [null, null, null],
+    },
+  ])("should mark messages $name", ({ sources, marks }) => {
+    const strip = stripItemsFromTimeline(items, {
+      frontier: sources.frontier,
+      viewerId: "user_me",
+      mentionMessageIds: new Set(sources.mentions),
+    })
+    expect(marksOf(strip)).toEqual(marks)
+  })
+
+  it("should mark nothing without mark sources", () => {
+    expect(marksOf(stripItemsFromTimeline(items))).toEqual([null, null, null])
+  })
+})
+
+describe("mentionMessageKey", () => {
+  const activity = (overrides: Partial<Activity>): Activity => ({
+    id: "act",
+    workspaceId: "ws_1",
+    userId: "user_me",
+    activityType: "mention",
+    streamId: "stream_1",
+    messageId: "m1",
+    actorId: "user_other",
+    actorType: "user",
+    context: {},
+    readAt: null,
+    createdAt: "2026-12-12T10:00:00.000Z",
+    isSelf: false,
+    emoji: null,
+    ...overrides,
+  })
+
+  it("should key the stream's unread mentions by message, stably and without other streams or activity", () => {
+    expect(
+      mentionMessageKey(
+        {
+          unreadActivities: [
+            activity({ messageId: "m9" }),
+            activity({ messageId: "m1" }),
+            activity({ id: "dup", messageId: "m9" }),
+            activity({ messageId: "m5", streamId: "stream_2" }),
+            activity({ messageId: "m6", activityType: "reaction" }),
+            activity({ messageId: null }),
+          ],
+        },
+        "stream_1"
+      )
+    ).toBe("m1,m9")
+  })
+
+  it("should be empty before unread state has loaded", () => {
+    expect(mentionMessageKey({}, "stream_1")).toBe("")
+  })
+})
+
+describe("buildFeedStripModel", () => {
+  it("should mirror the feed's cards in order under its headings, with other rows following the row above", () => {
+    const rows: FeedStripRow[] = [
+      { kind: "other" },
+      { kind: "heading", label: "Today", day: "2026-12-12" },
+      { kind: "card", conversationId: "conv_b", day: "2026-12-12" },
+      { kind: "card", conversationId: "conv_a", day: "2026-12-12" },
+      { kind: "heading", label: "Earlier this week", day: "2026-12-09" },
+      { kind: "card", conversationId: "conv_c", day: "2026-12-09" },
+      { kind: "other" },
+    ]
+    const model = buildFeedStripModel(rows)
+    expect({
+      segments: shape(model),
+      loaded: [model.loadedFrom, model.loadedTo],
+      segmentOfItem: [...model.segmentOfItem],
+    }).toEqual({
+      segments: [
+        "h Today → item 1",
+        "t conv_b conv_b → item 2",
+        "t conv_a conv_a → item 3",
+        "h Earlier this week → item 4",
+        "t conv_c conv_c → item 5",
+      ],
+      loaded: [0, 5],
+      segmentOfItem: [0, 0, 1, 2, 3, 4, 4],
+    })
+  })
+
+  it("should step by heading in a feed", () => {
+    const model = buildFeedStripModel([
+      { kind: "heading", label: "Today", day: "2026-12-12" },
+      { kind: "card", conversationId: "conv_a", day: "2026-12-12" },
+      { kind: "heading", label: "Earlier", day: "2026-12-09" },
+      { kind: "card", conversationId: "conv_b", day: "2026-12-09" },
+    ])
+    expect([stepByDay(model.segments, 3, -1), stepByDay(model.segments, 1, 1)]).toEqual([0, 2])
   })
 })

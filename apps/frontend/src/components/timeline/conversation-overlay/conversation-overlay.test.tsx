@@ -3,11 +3,12 @@ import { useMemo } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ConversationMapConversation, ConversationWithStaleness, StreamConversationMap } from "@threahq/types"
 import { StreamTypes } from "@threahq/types"
-import { act, cleanup, render, screen, userEvent, waitFor, within } from "@/test"
+import { act, cleanup, fireEvent, render, screen, userEvent, waitFor, within } from "@/test"
 import { ServicesProvider } from "@/contexts"
 import { clearStreams, seedStream } from "@/test/workspace-rows"
 import { ConversationOverlayPanel, ConversationOverlayRow } from "./conversation-overlay"
 import { useConversationOverlay, type LoadedTimelineMessage } from "./use-conversation-overlay"
+import type { JumpResult } from "./jump"
 
 const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_design"
@@ -121,9 +122,11 @@ function scrollTimelineTo(...numbers: number[]) {
 function Timeline({
   loadedMessages,
   jumpToMessage,
+  cancelJump,
 }: {
   loadedMessages: LoadedTimelineMessage[]
-  jumpToMessage: (messageId: string) => void
+  jumpToMessage: (messageId: string) => Promise<JumpResult>
+  cancelJump: () => void
 }) {
   const { context, inViewConversations, list } = useConversationOverlay({
     workspaceId: WORKSPACE_ID,
@@ -131,7 +134,7 @@ function Timeline({
     enabled: true,
     loadedMessages,
   })
-  const reveal = useMemo(() => ({ kind: "timeline" as const, jumpToMessage }), [jumpToMessage])
+  const reveal = useMemo(() => ({ kind: "timeline" as const, jumpToMessage, cancelJump }), [jumpToMessage, cancelJump])
   if (!context) return null
   return (
     <>
@@ -169,22 +172,24 @@ function renderTimeline({
   loadedMessages = loaded(56, 57, 58, 59),
   getStreamMap = vi.fn(async () => streamMap),
   getById = vi.fn(readMember),
+  jumpToMessage = vi.fn(async (_messageId: string): Promise<JumpResult> => "shown"),
 }: {
   loadedMessages?: LoadedTimelineMessage[]
   getStreamMap?: ReturnType<typeof vi.fn>
   getById?: ReturnType<typeof vi.fn>
+  jumpToMessage?: (messageId: string) => Promise<JumpResult>
 } = {}) {
-  const jumpToMessage = vi.fn<(messageId: string) => void>()
   const listByStream = vi.fn(async () => recentlyActive)
+  const cancelJump = vi.fn<() => void>()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
       <ServicesProvider services={{ conversations: { listByStream, getStreamMap, getById } as never }}>
-        <Timeline loadedMessages={loadedMessages} jumpToMessage={jumpToMessage} />
+        <Timeline loadedMessages={loadedMessages} jumpToMessage={jumpToMessage} cancelJump={cancelJump} />
       </ServicesProvider>
     </QueryClientProvider>
   )
-  return { jumpToMessage, getById, getStreamMap }
+  return { jumpToMessage, cancelJump, getById, getStreamMap }
 }
 
 function panel() {
@@ -202,7 +207,7 @@ function litTitles() {
 }
 
 function monthButton(name: string) {
-  return panel().getByRole("button", { name: new RegExp(`^${name}`) })
+  return within(panel().getByRole("group", { name })).getAllByRole("button")[0]!
 }
 
 beforeEach(async () => {
@@ -386,8 +391,92 @@ describe("ConversationOverlayPanel on the Timeline", () => {
     expect(jumpToMessage).not.toHaveBeenCalled()
 
     await user.click(conversationRow(5))
-    expect(jumpToMessage.mock.calls).toEqual([[memberIds(5)[0]]])
+    expect(vi.mocked(jumpToMessage).mock.calls).toEqual([[memberIds(5)[0]]])
     expect(conversationRow(5)).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("should show progress on the row while its first message loads and say in place when it cannot", async () => {
+    const user = userEvent.setup()
+    let settle: (result: JumpResult) => void = () => {}
+    renderTimeline({ jumpToMessage: () => new Promise<JumpResult>((resolve) => (settle = resolve)) })
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await user.click(monthButton("July 2026"))
+
+    await user.click(conversationRow(5))
+    const pending = {
+      busy: conversationRow(5).getAttribute("aria-busy"),
+      progress: within(conversationRow(5)).queryByLabelText("Loading its first message") !== null,
+    }
+    await act(async () => settle("unreachable"))
+
+    expect({
+      pending,
+      busy: conversationRow(5).getAttribute("aria-busy"),
+      said: within(conversationRow(5)).getByRole("status").textContent,
+    }).toEqual({
+      pending: { busy: "true", progress: true },
+      busy: "false",
+      said: "Couldn't load this conversation",
+    })
+  })
+
+  it("should cancel a row's pending jump when the row is pressed again", async () => {
+    const user = userEvent.setup()
+    const { cancelJump } = renderTimeline({ jumpToMessage: () => new Promise<JumpResult>(() => {}) })
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await user.click(monthButton("July 2026"))
+
+    await user.click(conversationRow(5))
+    const pending = cancelJump.mock.calls.length
+    await user.click(conversationRow(5))
+
+    expect({
+      pending,
+      cancelled: cancelJump.mock.calls.length,
+      busy: conversationRow(5).getAttribute("aria-busy"),
+    }).toEqual({ pending: 0, cancelled: 1, busy: "false" })
+  })
+
+  it("should cancel a row's pending jump when another conversation is focused", async () => {
+    const user = userEvent.setup()
+    const { cancelJump } = renderTimeline({ jumpToMessage: () => new Promise<JumpResult>(() => {}) })
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await user.click(monthButton("July 2026"))
+
+    await user.click(conversationRow(5))
+    await user.click(conversationRow(58))
+
+    expect({ cancelled: cancelJump.mock.calls.length, busy: conversationRow(5).getAttribute("aria-busy") }).toEqual({
+      cancelled: 1,
+      busy: "false",
+    })
+  })
+
+  it("should unfocus a row whose jump failed when it is pressed, and try again when it is pressed once more", async () => {
+    const user = userEvent.setup()
+    const jumpToMessage = vi.fn<(messageId: string) => Promise<JumpResult>>().mockResolvedValue("unreachable")
+    renderTimeline({ jumpToMessage })
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await user.click(monthButton("July 2026"))
+    await user.click(conversationRow(5))
+    await within(conversationRow(5)).findByRole("status")
+
+    await user.click(conversationRow(5))
+    const unfocused = {
+      pressed: conversationRow(5).getAttribute("aria-pressed"),
+      said: within(conversationRow(5)).queryByRole("status"),
+    }
+    await user.click(conversationRow(5))
+
+    expect({
+      unfocused,
+      pressed: conversationRow(5).getAttribute("aria-pressed"),
+      jumps: jumpToMessage.mock.calls,
+    }).toEqual({
+      unfocused: { pressed: "false", said: null },
+      pressed: "true",
+      jumps: [[memberIds(5)[0]], [memberIds(5)[0]]],
+    })
   })
 
   it("should show the conversations on screen while the whole list loads", async () => {
@@ -423,5 +512,72 @@ describe("ConversationOverlayPanel on the Timeline", () => {
 
     await user.click(within(alert).getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("heading", { name: "#design · 60 conversations" })).toBeInTheDocument()
+  })
+})
+
+describe("Following the reader in the list", () => {
+  function trackListScroll() {
+    const scroller = conversationRow(59).closest<HTMLElement>(".overflow-y-auto")!
+    const tops: number[] = []
+    let top = 0
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value
+        tops.push(value)
+      },
+    })
+    return { scroller, tops }
+  }
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return DOMRect.fromRect({ y: this.dataset.inView === "true" ? 600 : 0, height: 20 })
+    })
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300)
+  })
+
+  async function renderScrolledAway() {
+    renderTimeline({ loadedMessages: loaded(3, 59) })
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    await rowsObserved(6)
+    scrollTimelineTo(59)
+    return trackListScroll()
+  }
+
+  it("should bring the conversation on screen into the list when the person scrolls the timeline", async () => {
+    const { tops } = await renderScrolledAway()
+
+    fireEvent.wheel(document.body)
+    scrollTimelineTo(3)
+
+    expect(tops).toEqual([600])
+  })
+
+  it("should leave the list where it is when what is on screen changes without the person scrolling", async () => {
+    const { tops } = await renderScrolledAway()
+
+    scrollTimelineTo(3)
+
+    expect(tops).toEqual([])
+  })
+
+  it.each([
+    ["the pointer rests on the list", (scroller: HTMLElement) => fireEvent.pointerEnter(scroller)],
+    ["the list was just touched", (scroller: HTMLElement) => fireEvent.touchMove(scroller)],
+    ["the list was just scrolled", (scroller: HTMLElement) => fireEvent.scroll(scroller)],
+    [
+      "the find box has focus",
+      () => act(() => panel().getByRole("searchbox", { name: "Find a conversation" }).focus()),
+    ],
+  ])("should leave the list where it is while %s", async (_case, use) => {
+    const { scroller, tops } = await renderScrolledAway()
+
+    use(scroller)
+    fireEvent.wheel(document.body)
+    scrollTimelineTo(3)
+
+    expect(tops).toEqual([])
   })
 })

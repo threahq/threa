@@ -15,7 +15,7 @@ import { Link, type To } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useRevealReady } from "@/contexts"
 import { resolveStreamName } from "@/lib/streams"
-import { localStartOfDayMs } from "@/lib/dates"
+import { formatISODate, localStartOfDayMs } from "@/lib/dates"
 import {
   useWorkspaceStreams,
   useWorkspaceUsers,
@@ -46,7 +46,9 @@ import {
 import { parseBoardDraftKey } from "@/lib/board/draft-keys"
 import { SKELETON_DELAY_MS, useCoordinatedPhase } from "@/contexts/coordinated-loading-context"
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
-import { STREAM_COMPOSER_HEIGHT_VAR } from "@/hooks/use-timeline-scroll"
+import { STREAM_COMPOSER_HEIGHT_VAR, readVirtualViewport, scrollByScreen } from "@/hooks/use-timeline-scroll"
+import type { FeedStripRow } from "@/components/timeline/conversation-overlay/strip-model"
+import type { FeedStripSource } from "@/components/timeline/conversation-overlay/conversation-strip"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import { BoardFeedList } from "@/components/board/board-feed-list"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
@@ -58,6 +60,7 @@ import { isBoardFiltered, narrowsBoardFeed, type BoardFeedSelection } from "@/li
 import { BOARD_UNREAD_ON, BOARD_DRAFTS_ON } from "@/components/board/board-filter-params"
 import { cn } from "@/lib/utils"
 import type { BoardLens, ConversationWithStaleness } from "@threahq/types"
+import type { JumpResult } from "@/components/timeline/conversation-overlay/jump"
 
 const EMPTY_CLEARED_UNREAD: ReadonlySet<string> = new Set()
 
@@ -127,11 +130,10 @@ function useCanonicalIds<T extends string>(ids: readonly T[]): { key: string; id
   return { key, ids: stable }
 }
 
-export type CardRevealResult = "shown" | "unreachable" | "superseded"
-
 export interface BoardFeedHandle {
   scrollToTop: () => void
-  revealCard: (conversationId: string) => Promise<CardRevealResult>
+  revealCard: (conversationId: string) => Promise<JumpResult>
+  cancelReveal: () => void
 }
 
 const REVEAL_MAX_PAGES = 20
@@ -140,7 +142,7 @@ const REVEAL_SETTLE_MS = 10_000
 interface CardReveal {
   conversationId: string
   pagesRequested: number
-  resolve: (result: CardRevealResult) => void
+  resolve: (result: JumpResult) => void
 }
 
 interface BoardFeedProps {
@@ -150,6 +152,7 @@ interface BoardFeedProps {
   surface?: BoardFeedSurface
   ref?: Ref<BoardFeedHandle>
   observeCard?: (element: HTMLElement, conversationId: string) => () => void
+  renderStrip?: (strip: FeedStripSource) => ReactNode
   children?: ReactNode
 }
 
@@ -160,6 +163,7 @@ export function BoardFeed({
   surface = "page",
   ref,
   observeCard,
+  renderStrip,
   children,
 }: BoardFeedProps) {
   const { lens, showArchived, unreadOnly, draftsOnly } = selection
@@ -428,15 +432,32 @@ export function BoardFeed({
   const [cardRevealVersion, setCardRevealVersion] = useState(0)
   const revealCard = useCallback(
     (conversationId: string) =>
-      new Promise<CardRevealResult>((resolve) => {
+      new Promise<JumpResult>((resolve) => {
         cardRevealRef.current?.resolve("superseded")
         cardRevealRef.current = { conversationId, pagesRequested: 0, resolve }
         setCardRevealVersion((version) => version + 1)
       }),
     []
   )
-  useEffect(() => () => cardRevealRef.current?.resolve("superseded"), [])
-  useImperativeHandle(ref, () => ({ scrollToTop, revealCard }), [scrollToTop, revealCard])
+  const cancelReveal = useCallback(() => {
+    const pending = cardRevealRef.current
+    cardRevealRef.current = null
+    pending?.resolve("superseded")
+  }, [])
+  useEffect(() => cancelReveal, [cancelReveal])
+  const scrollToRow = useCallback((index: number) => {
+    closeRevealWindows(scrollerRef)
+    listRef.current?.scrollToIndex(index, { align: "center" })
+  }, [])
+  const scrollFeedByScreen = useCallback((direction: -1 | 1) => scrollByScreen(scrollerRef.current, direction), [])
+  const readViewport = useCallback(() => readVirtualViewport(listRef.current, scrollerRef.current), [])
+  const subscribeViewport = useCallback((onChange: () => void) => {
+    const scroller = scrollerRef.current
+    if (!scroller) return () => {}
+    scroller.addEventListener("scroll", onChange, { passive: true })
+    return () => scroller.removeEventListener("scroll", onChange)
+  }, [])
+  useImperativeHandle(ref, () => ({ scrollToTop, revealCard, cancelReveal }), [scrollToTop, revealCard, cancelReveal])
 
   const resetKey = `${lens}|${scopeKey}|${typeKey}|${excludeScopeKey}|${excludeTypeKey}|${labelKey}|${excludeLabelKey}|${showArchived ? "arch" : ""}|${unreadOnly ? "unread" : ""}|${draftsOnly ? "drafts" : ""}`
   useLayoutEffect(() => {
@@ -480,10 +501,37 @@ export function BoardFeed({
     return rows
   }, [showFeed, sections, hasNextPage])
 
+  const offersStrip = renderStrip !== undefined
+  const stripRows = useMemo<FeedStripRow[] | null>(() => {
+    if (!offersStrip) return null
+    const dayOf = (post: BoardViewPost) =>
+      formatISODate(new Date(activityById.get(post.conversation.id) ?? Date.parse(post.conversation.lastActivityAt)))
+    return feedRows.map((row, index): FeedStripRow => {
+      if (row.kind === "card") return { kind: "card", conversationId: row.post.conversation.id, day: dayOf(row.post) }
+      const next = feedRows[index + 1]
+      if (row.kind === "header" && next?.kind === "card")
+        return { kind: "heading", label: row.label, day: dayOf(next.post) }
+      return { kind: "other" }
+    })
+  }, [offersStrip, feedRows, activityById])
+  const strip = useMemo<FeedStripSource | null>(
+    () =>
+      stripRows && {
+        rows: stripRows,
+        readViewport,
+        subscribeViewport,
+        scrollToItem: scrollToRow,
+        scrollByScreen: scrollFeedByScreen,
+        goToEnd: () => scrollToRow(Math.max(0, stripRows.length - 1)),
+        describeItem: () => null,
+      },
+    [stripRows, readViewport, subscribeViewport, scrollToRow, scrollFeedByScreen]
+  )
+
   useEffect(() => {
     const pending = cardRevealRef.current
     if (!pending) return
-    const finish = (result: CardRevealResult) => {
+    const finish = (result: JumpResult) => {
       cardRevealRef.current = null
       pending.resolve(result)
     }
@@ -717,6 +765,7 @@ export function BoardFeed({
           {children}
         </FloatingComposerAnchorProvider>
       </div>
+      {strip && renderStrip?.(strip)}
     </BoardUnreadLatchContext.Provider>
   )
 }

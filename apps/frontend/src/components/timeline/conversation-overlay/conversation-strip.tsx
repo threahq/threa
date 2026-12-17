@@ -11,8 +11,10 @@ import {
   type ReactNode,
 } from "react"
 import type { AuthorType } from "@threahq/types"
+import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useActors } from "@/hooks/use-actors"
+import type { ViewportReading } from "@/hooks/use-timeline-scroll"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import {
   formatDayDivider,
@@ -34,11 +36,15 @@ import {
   segmentAt,
   segmentDay,
   stepByDay,
+  strongestMark,
+  type FeedStripRow,
   type StripItem,
   type StripLayout,
+  type StripMark,
   type StripModel,
   type StripSegment,
 } from "./strip-model"
+import type { JumpResult, JumpState } from "./jump"
 
 export interface StripItemDetail {
   actorId: string | null
@@ -48,18 +54,25 @@ export interface StripItemDetail {
 }
 
 export interface StripSource {
-  readViewport: () => { first: number; last: number } | null
+  readViewport: () => ViewportReading | null
   subscribeViewport: (onChange: () => void) => () => void
   scrollToItem: (index: number) => void
   scrollByScreen: (direction: -1 | 1) => void
-  goToDay: (day: string) => void
-  goToPresent: () => void
+  goToEnd: () => void
   describeItem: (index: number) => StripItemDetail | null
 }
 
 export interface TimelineStripSource extends StripSource {
   items: readonly StripItem[]
+  goToDay: (day: string) => Promise<JumpResult>
+  navigationMark: () => number | string
 }
+
+export interface FeedStripSource extends StripSource {
+  rows: readonly FeedStripRow[]
+}
+
+export type StripDayJump = { day: string; state: JumpState }
 
 export const STRIP_KEY_SETTLE_MS = 450
 const TIP_CONVERSATION_LIMIT = 4
@@ -67,6 +80,25 @@ const ROW_SHARE_LIMIT = 6
 
 type Probe = { segment: number; y: number }
 type StripFrame = { model: StripModel; layout: StripLayout }
+
+export function useViewportFrames(source: StripSource | undefined, onFrame: (scrolled: boolean) => void): void {
+  useLayoutEffect(() => {
+    if (!source) return
+    onFrame(false)
+    let frame = 0
+    const unsubscribe = source.subscribeViewport(() => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        onFrame(true)
+      })
+    })
+    return () => {
+      unsubscribe()
+      cancelAnimationFrame(frame)
+    }
+  }, [source, onFrame])
+}
 
 function dayWords(day: string): string {
   return formatDayDivider(localDayDate(day))
@@ -82,7 +114,13 @@ function describeSegments(model: StripModel, from: number, to: number): string {
   return conversations === 0 ? day : `${day}, ${countLabel(conversations, "conversation", "conversations")}`
 }
 
+function sliderValueAt(y: number, height: number): number {
+  return height > 0 ? Math.round((1 - y / height) * 100) : 0
+}
+
 function stripLabel(segment: StripSegment, now: Date): string {
+  if (segment.kind === "unread") return "New"
+  if (segment.kind === "heading") return segment.label
   if (segment.kind === "month")
     return formatShortMonth(segment.month, segment.month.slice(0, 4) !== String(now.getFullYear()))
   const date = localDayDate(segmentDay(segment))
@@ -96,6 +134,10 @@ export function ConversationStrip({
   colorIndexById,
   titleFor,
   onHighlight,
+  focusedConversationId,
+  dayJump,
+  onGoToDay,
+  onDismissJump,
 }: {
   model: StripModel
   source: StripSource
@@ -103,6 +145,10 @@ export function ConversationStrip({
   colorIndexById: ReadonlyMap<string, number>
   titleFor: (conversationId: string) => string
   onHighlight: (conversationIds: readonly string[]) => void
+  focusedConversationId: string | null
+  dayJump: StripDayJump | null
+  onGoToDay: (day: string) => void
+  onDismissJump: () => void
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const bandRef = useRef<HTMLDivElement>(null)
@@ -145,25 +191,11 @@ export function ConversationStrip({
     const from = model.segmentOfItem[Math.max(0, Math.min(range.first, model.segmentOfItem.length - 1))]
     const to = model.segmentOfItem[Math.max(0, Math.min(range.last, model.segmentOfItem.length - 1))]
     const text = describeSegments(model, Math.min(from, to), Math.max(from, to))
-    const now = layout.height > 0 ? Math.round(((box.top + box.height / 2) / layout.height) * 100) : 0
+    const now = sliderValueAt(box.top + box.height / 2, layout.height)
     setView((current) => (current.text === text && current.now === now ? current : { text, now }))
   }, [readRange, model, layout])
 
-  useLayoutEffect(() => {
-    placeBand()
-    let frame = 0
-    const unsubscribe = source.subscribeViewport(() => {
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        placeBand()
-      })
-    })
-    return () => {
-      unsubscribe()
-      cancelAnimationFrame(frame)
-    }
-  }, [source, placeBand])
+  useViewportFrames(source, placeBand)
 
   const [probe, setProbe] = useState<Probe | null>(null)
   const [cursor, setCursor] = useState<number | null>(null)
@@ -223,6 +255,7 @@ export function ConversationStrip({
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     const hit = probeAt(event.clientY)
     if (!hit) return
+    if (dayJump?.state === "failed") onDismissJump()
     event.currentTarget.setPointerCapture(event.pointerId)
     dragRef.current = event.pointerId
     setHeld(live)
@@ -253,7 +286,7 @@ export function ConversationStrip({
     }
     const hit = commit ? probeAt(event.clientY) : null
     const target = hit ? model.segments[hit.segment].target : null
-    if (target?.kind === "day") source.goToDay(target.day)
+    if (target?.kind === "day") onGoToDay(target.day)
     setProbe(commit && event.pointerType === "mouse" ? probeAt(event.clientY, live) : null)
   }
 
@@ -272,7 +305,7 @@ export function ConversationStrip({
       keyJumpRef.current = null
       setCursor(null)
       setProbe(null)
-      source.goToDay(target.day)
+      onGoToDay(target.day)
     }, STRIP_KEY_SETTLE_MS)
   }
 
@@ -314,7 +347,7 @@ export function ConversationStrip({
         cancelKeyJump()
         setCursor(null)
         setProbe(null)
-        source.goToPresent()
+        source.goToEnd()
         break
       default:
         return
@@ -323,6 +356,10 @@ export function ConversationStrip({
   }
 
   const valueText = cursor !== null ? describeSegments(model, cursor, cursor) : view.text
+  const failure = dayJump?.state === "failed" ? `Couldn't load ${dayWords(dayJump.day)}` : null
+  const jumpSegment = dayJump
+    ? model.segments.findIndex((segment) => segment.kind === "bar" && segment.day === dayJump.day)
+    : -1
 
   return (
     <div
@@ -332,10 +369,9 @@ export function ConversationStrip({
       aria-orientation="vertical"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={
-        cursor !== null && layout.height > 0 ? Math.round((layout.tops[cursor] / layout.height) * 100) : view.now
-      }
+      aria-valuenow={cursor !== null ? sliderValueAt(layout.tops[cursor], layout.height) : view.now}
       aria-valuetext={valueText || undefined}
+      aria-busy={dayJump?.state === "pending"}
       data-testid="conversation-strip"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -355,7 +391,12 @@ export function ConversationStrip({
       )}
     >
       <div ref={trackRef} className="relative h-full">
-        <StripRows model={model} layout={layout} colorIndexById={colorIndexById} />
+        <StripRows
+          model={model}
+          layout={layout}
+          colorIndexById={colorIndexById}
+          focusedConversationId={focusedConversationId}
+        />
         <div
           ref={bandRef}
           aria-hidden
@@ -370,7 +411,36 @@ export function ConversationStrip({
             style={{ top: layout.tops[probe.segment] - 1, height: Math.max(3, layout.heights[probe.segment] + 2) }}
           />
         )}
+        {dayJump?.state === "pending" && jumpSegment >= 0 && (
+          <span
+            aria-hidden
+            data-testid="conversation-strip-pending"
+            className="pointer-events-none absolute inset-x-[-3px] animate-pulse rounded-[3px] ring-2 ring-primary/60"
+            style={{ top: layout.tops[jumpSegment] - 2, height: Math.max(5, layout.heights[jumpSegment] + 4) }}
+          />
+        )}
       </div>
+      <span role="status" className="sr-only">
+        {dayJump?.state === "pending" ? `Loading ${dayWords(dayJump.day)}` : ""}
+      </span>
+      <span role="alert" className="sr-only">
+        {failure}
+      </span>
+      {failure && !probe && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-full z-30 ml-1 flex w-48 items-center gap-1.5 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+          style={{ top: jumpSegment >= 0 ? Math.max(0, layout.tops[jumpSegment] - 4) : 0 }}
+        >
+          {failure}
+        </div>
+      )}
+      {dayJump?.state === "pending" && jumpSegment < 0 && (
+        <Loader2
+          aria-hidden
+          className="pointer-events-none absolute bottom-1 left-1/2 h-3 w-3 -translate-x-1/2 animate-spin text-muted-foreground"
+        />
+      )}
       {probe && (
         <StripTip
           model={model}
@@ -382,9 +452,26 @@ export function ConversationStrip({
           workspaceId={workspaceId}
           colorIndexById={colorIndexById}
           titleFor={titleFor}
+          failure={failure}
         />
       )}
     </div>
+  )
+}
+
+const DIMMED = 0.18
+
+function MarkDot({ mark }: { mark: StripMark }) {
+  if (mark === null) return null
+  return (
+    <span
+      aria-hidden
+      data-mark={mark}
+      className={cn(
+        "absolute -left-[5px] top-1/2 h-1 w-1 -translate-y-1/2 rounded-full",
+        mark === "mention" ? "bg-destructive" : "bg-primary"
+      )}
+    />
   )
 }
 
@@ -392,46 +479,61 @@ const StripRows = memo(function StripRows({
   model,
   layout,
   colorIndexById,
+  focusedConversationId,
 }: {
   model: StripModel
   layout: StripLayout
   colorIndexById: ReadonlyMap<string, number>
+  focusedConversationId: string | null
 }) {
   const now = new Date()
+  const dims = (conversationId: string | null) =>
+    focusedConversationId !== null && conversationId !== focusedConversationId ? DIMMED : undefined
   return (
     <>
       {layout.rows.map((row) => {
         if (row.kind === "label") {
+          const segment = model.segments[row.segment]
           return (
             <span
               key={`label:${row.segment}`}
               aria-hidden
-              className="absolute left-0 whitespace-nowrap font-mono text-[9px] leading-[14px] text-muted-foreground"
+              data-strip-label={segment.kind}
+              className={cn(
+                "absolute left-0 whitespace-nowrap font-mono text-[9px] leading-[14px]",
+                segment.kind === "unread" ? "font-medium uppercase text-primary" : "text-muted-foreground",
+                segment.kind === "heading" && "max-w-full overflow-hidden text-ellipsis"
+              )}
               style={{ top: row.top }}
             >
-              {stripLabel(model.segments[row.segment], now)}
+              {stripLabel(segment, now)}
             </span>
           )
         }
         const pitch = row.kind === "ticks" ? STRIP_TICK_PITCH : STRIP_BAR_PITCH
         const thickness = Math.max(1, Math.min(row.height, pitch) - 1)
         const first = model.segments[row.from]
+        const mark = row.kind === "ticks" ? strongestMark(model.segments, row.from, row.to) : null
         if (row.to - row.from === 1 && first.kind === "tick") {
           return (
             <span
               key={`row:${row.from}`}
               aria-hidden
+              data-strip-tick={first.conversationId ?? ""}
               className="absolute left-0 rounded-full"
               style={{
                 top: row.top,
                 height: thickness,
                 width: `${Math.round(first.weight * 100)}%`,
+                opacity: dims(first.conversationId),
                 backgroundColor:
                   first.conversationId === null
                     ? conversationColor(undefined, 0.5)
                     : conversationColor(colorIndexById.get(first.conversationId)),
               }}
-            />
+            >
+              <MarkDot mark={mark} />
+            </span>
           )
         }
         const shares = conversationsIn(model.segments, row.from, row.to).sort((a, b) => b.count - a.count)
@@ -442,28 +544,33 @@ const StripRows = memo(function StripRows({
           <span
             key={`row:${row.from}`}
             aria-hidden
-            className="absolute left-0 flex gap-px overflow-hidden rounded-[2px]"
+            className="absolute left-0"
             style={{ top: row.top, height: thickness, width: `${Math.min(100, 40 + total * 6)}%` }}
           >
-            {shown.map((share) => (
-              <span
-                key={share.conversationId}
-                className="min-w-[2px]"
-                style={{
-                  flex: share.count,
-                  backgroundColor: conversationColor(
-                    colorIndexById.get(share.conversationId),
-                    row.kind === "bars" ? 0.8 : undefined
-                  ),
-                }}
-              />
-            ))}
-            {rest > 0 && (
-              <span
-                className="min-w-[2px]"
-                style={{ flex: rest, backgroundColor: conversationColor(undefined, 0.5) }}
-              />
-            )}
+            <span className="flex h-full gap-px overflow-hidden rounded-[2px]">
+              {shown.map((share) => (
+                <span
+                  key={share.conversationId}
+                  data-strip-share={share.conversationId}
+                  className="min-w-[2px]"
+                  style={{
+                    flex: share.count,
+                    opacity: dims(share.conversationId),
+                    backgroundColor: conversationColor(
+                      colorIndexById.get(share.conversationId),
+                      row.kind === "bars" ? 0.8 : undefined
+                    ),
+                  }}
+                />
+              ))}
+              {rest > 0 && (
+                <span
+                  className="min-w-[2px]"
+                  style={{ flex: rest, opacity: dims(null), backgroundColor: conversationColor(undefined, 0.5) }}
+                />
+              )}
+            </span>
+            <MarkDot mark={mark} />
           </span>
         )
       })}
@@ -491,6 +598,7 @@ function StripTip({
   workspaceId,
   colorIndexById,
   titleFor,
+  failure,
 }: {
   model: StripModel
   segment: number
@@ -501,6 +609,7 @@ function StripTip({
   workspaceId: string
   colorIndexById: ReadonlyMap<string, number>
   titleFor: (conversationId: string) => string
+  failure: string | null
 }) {
   const { getActorName } = useActors(workspaceId)
   const tipRef = useRef<HTMLDivElement>(null)
@@ -565,11 +674,9 @@ function StripTip({
       </>
     )
   } else {
-    body = (
-      <span className="font-medium">
-        {target.kind === "month" ? formatMonthYear(target.month) : dayWords(target.day)}
-      </span>
-    )
+    let heading = target.kind === "heading" ? target.label : dayWords(segmentDay(target))
+    if (target.kind === "month") heading = formatMonthYear(target.month)
+    body = <span className="font-medium">{heading}</span>
   }
 
   return (
@@ -579,6 +686,7 @@ function StripTip({
       data-testid="conversation-strip-tip"
       className="pointer-events-none absolute left-full top-0 z-30 ml-1 flex w-48 flex-col gap-0.5 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
     >
+      {failure && <span className="border-b border-border/60 pb-1">{failure}</span>}
       {body}
     </div>
   )

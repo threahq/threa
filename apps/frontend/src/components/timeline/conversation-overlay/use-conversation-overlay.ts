@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useParams, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { usePanel } from "@/contexts"
 import { primaryPanelOf } from "@/lib/panel-tabs"
+import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
+import { useCoverClose } from "@/hooks/use-cover-close"
 import { formatISODate } from "@/lib/dates"
 import { EVENT_PAGE_SIZE } from "@/lib/constants"
 import {
@@ -42,12 +44,32 @@ export interface ConversationOverlayState {
 
 const NO_LOADED_MESSAGES: readonly LoadedTimelineMessage[] = []
 
-export function useConversationOverlayRequested(streamId: string): boolean {
-  const [searchParams] = useSearchParams()
-  const { streamId: routeStreamId } = useParams<{ streamId: string }>()
+const [CONVERSATION_OVERLAY_PARAM] = CONVERSATION_OVERLAY_COVER
+
+export function useConversationOverlayParam(streamId: string): {
+  owned: boolean
+  on: boolean
+  setOn: (on: boolean) => void
+} {
+  const [searchParams, setSearchParams] = useSearchParams()
   const { layout: panelLayout } = usePanel()
-  const owns = routeStreamId === undefined || primaryPanelOf(panelLayout) === streamId
-  return owns && searchParams.get("convOverlay") === "on"
+  const close = useCoverClose(CONVERSATION_OVERLAY_COVER)
+  const owned = primaryPanelOf(panelLayout) === streamId
+  const setOn = useCallback(
+    (on: boolean) => {
+      if (!on) {
+        close()
+        return
+      }
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set(CONVERSATION_OVERLAY_PARAM, "on")
+        return next
+      })
+    },
+    [close, setSearchParams]
+  )
+  return { owned, on: owned && searchParams.get(CONVERSATION_OVERLAY_PARAM) === "on", setOn }
 }
 
 export function useConversationOverlay({
@@ -99,14 +121,18 @@ export function useConversationOverlay({
     [streamId, map, listed, resolved, mapPending]
   )
 
-  const loadedConversationIds = useMemo(() => {
+  const loadedConversationKey = useMemo(() => {
     const ids = new Set<string>()
     for (const message of loadedMessages) {
       const conversationId = model.conversationIdByMessageId.get(message.messageId)
       if (conversationId) ids.add(conversationId)
     }
-    return ids
+    return [...ids].sort().join(",")
   }, [loadedMessages, model])
+  const loadedConversationIds = useMemo<ReadonlySet<string>>(
+    () => new Set(loadedConversationKey ? loadedConversationKey.split(",") : []),
+    [loadedConversationKey]
+  )
 
   const observerRef = useRef<IntersectionObserver | null>(null)
   const conversationByElement = useRef(new Map<Element, string>())

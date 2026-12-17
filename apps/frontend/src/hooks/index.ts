@@ -74,7 +74,12 @@ export { useDraftComposer, hasDocContent, useMountedComposerCount } from "./use-
 
 export { useScrollBehavior } from "./use-scroll-behavior"
 
-export { STREAM_COMPOSER_HEIGHT_VAR, readComposerHeight, useTimelineScroll } from "./use-timeline-scroll"
+export {
+  STREAM_COMPOSER_HEIGHT_VAR,
+  readVirtualViewport,
+  scrollByScreen,
+  useTimelineScroll,
+} from "./use-timeline-scroll"
 
 export {
   useMemoSearch,

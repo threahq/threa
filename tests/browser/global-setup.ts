@@ -36,7 +36,7 @@ function getContainerNames(): { postgres: string; minio: string } {
   return { postgres, minio }
 }
 
-function deriveTestDatabaseName(): string {
+export function deriveTestDatabaseName(): string {
   const explicitName = process.env.PLAYWRIGHT_TEST_DB_NAME?.trim()
   if (explicitName) {
     return explicitName
@@ -51,6 +51,10 @@ function deriveTestDatabaseName(): string {
     .replace(/^_|_$/g, "")
 
   return `${sanitized || "threa"}_browser_test`
+}
+
+export function testDatabaseUrl(): string {
+  return `postgresql://threa:threa@localhost:${DB_PORT}/${deriveTestDatabaseName()}`
 }
 
 function startTestContainers(): void {
