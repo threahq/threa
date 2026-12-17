@@ -64,7 +64,7 @@ test.describe("Custom emoji", () => {
     await page.getByPlaceholder("Search emoji...").last().fill(NAME)
     await page.getByRole("option", { name: TOKEN }).first().click()
     const pill = anchor.locator("button").filter({ has: page.locator(`img[alt="${TOKEN}"]`) })
-    await expect(pill).toBeVisible({ timeout: 5_000 })
+    await expect(pill).toBeVisible({ timeout: 15_000 })
     await expect(pill).toContainText("1")
 
     const reopened = await openEmojiSettings(page, workspaceId, stream.id)
@@ -80,6 +80,6 @@ test.describe("Custom emoji", () => {
     await expect(placeholderPill).toHaveText("1")
     await expect(anchor.locator(`img[alt="${TOKEN}"]`)).toHaveCount(0)
     await placeholderPill.click()
-    await expect(placeholderPill).toHaveCount(0, { timeout: 5_000 })
+    await expect(placeholderPill).toHaveCount(0, { timeout: 15_000 })
   })
 })

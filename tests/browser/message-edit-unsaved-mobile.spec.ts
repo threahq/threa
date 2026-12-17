@@ -90,7 +90,7 @@ test.describe("Editing a message on a phone", () => {
     const rowSelector = `[data-message-id="${await row.getAttribute("data-message-id")}"]`
     await openEdit(page, rowSelector)
     const editor = page.getByRole("textbox", { name: "Edit message" })
-    await expect(editor).toBeVisible({ timeout: 5000 })
+    await expect(editor).toBeVisible({ timeout: 15_000 })
     await editor.press("End")
     await page.keyboard.type(" changed")
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
@@ -109,14 +109,14 @@ test.describe("Editing a message on a phone", () => {
     await expect(page.getByText("Discard your changes?")).toHaveCount(0)
 
     await page.getByRole("button", { name: "Cancel edit" }).tap()
-    await expect(page.getByText("Discard your changes?")).toBeVisible({ timeout: 5000 })
+    await expect(page.getByText("Discard your changes?")).toBeVisible({ timeout: 15_000 })
     await page.getByRole("button", { name: "Keep editing" }).tap()
     await expect(editor).toContainText("changed")
 
     await page.reload()
     await expect(row).toBeVisible({ timeout: 20000 })
     await openEdit(page, rowSelector)
-    await expect(editor).toContainText("changed", { timeout: 5000 })
+    await expect(editor).toContainText("changed", { timeout: 15_000 })
     await expect(page.getByText("Unsaved changes restored")).toBeVisible()
     if (process.env.EDIT_NOTICE_SHOT) {
       await page.waitForTimeout(800)

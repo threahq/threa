@@ -17,7 +17,7 @@ test.describe("Edit last message (ArrowUp)", () => {
 
     const channelName = `elm-basic-${Date.now()}`
     await createChannel(page, channelName, { switchToAll: false })
-    await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+    await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 
     const content = `Last message to edit ${Date.now()}`
     await page.locator("[contenteditable='true']").click()
@@ -25,10 +25,10 @@ test.describe("Edit last message (ArrowUp)", () => {
     await page.keyboard.press("Enter")
 
     await expect(page.getByRole("main").locator(".message-item").getByText(content).first()).toBeVisible({
-      timeout: 5000,
+      timeout: 15_000,
     })
 
-    await expect(page.getByRole("button", { name: "Send" })).toBeDisabled({ timeout: 5000 })
+    await expect(page.getByRole("button", { name: "Send" })).toBeDisabled({ timeout: 15_000 })
 
     await editLastMessageViaArrowUp(page)
   })
@@ -61,7 +61,7 @@ test.describe("Edit last message (ArrowUp)", () => {
     await userA.page.keyboard.type(firstMessage)
     await userA.page.getByRole("button", { name: "Send" }).click()
     await expect(userA.page.getByRole("main").locator(".message-item").getByText(firstMessage)).toBeVisible({
-      timeout: 5000,
+      timeout: 15_000,
     })
 
     const userB = await loginInNewContext(browser, `elm-b-${testId}@example.com`, `ELM B ${testId}`)

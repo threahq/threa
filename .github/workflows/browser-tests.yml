@@ -52,7 +52,7 @@ jobs:
           (( chromium + calls > 0 )) || { echo "No browser cases selected" >&2; exit 1; }
           max=8
           (( calls > 0 )) && max=7
-          shards=$(( (chromium + 39) / 40 ))
+          shards=$(( (chromium + 24) / 25 ))
           (( shards > max )) && shards=$max
           echo "shards=$(jq -cn --argjson n "$shards" --argjson calls "$calls" '
             [range(1; $n + 1) | {label: "\(.)/\($n)", project: "chromium", shard: "\(.)/\($n)"}]
@@ -70,6 +70,7 @@ jobs:
         env:
           VITE_BACKEND_PORT: "1"
           VITE_DRAFT_DEBOUNCE_MS: "5"
+          VITE_COORDINATED_REVEAL_CAP_MS: "30000"
 
       - name: Upload frontend build
         uses: actions/upload-artifact@v4

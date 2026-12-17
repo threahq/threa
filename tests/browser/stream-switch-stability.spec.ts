@@ -339,7 +339,16 @@ test.describe("Stream switch stability", () => {
       )
       .toBe(true)
     const cutRowId = position.cutRowId!
-    await page.waitForTimeout(600)
+    await expect
+      .poll(
+        async () => {
+          const first = await readPosition()
+          const second = await readPosition()
+          return first.cutRowId === second.cutRowId && first.distFromBottom === second.distFromBottom
+        },
+        { timeout: 10000, message: "the parked history position should stop moving" }
+      )
+      .toBe(true)
 
     await startSampler(page)
     await reassign(messageIds.slice(messageIds.indexOf(cutRowId)), null)
@@ -347,7 +356,17 @@ test.describe("Stream switch stability", () => {
       page.locator(`[data-author-id][data-message-id="${cutRowId}"]`),
       "the cut row should head a new run"
     ).not.toHaveAttribute("data-group-continuation", "true", { timeout: 15000 })
-    await page.waitForTimeout(1000)
+    const sampleCountAtChange = (await readSamples(page)).length
+    await expect
+      .poll(
+        async () => {
+          const samples = await readSamples(page)
+          const after = samples.slice(sampleCountAtChange)
+          return after.length > 0 ? after[after.length - 1]!.t - after[0]!.t : -1
+        },
+        { timeout: 15000, message: "the regroup sampler should cover one second after the regroup" }
+      )
+      .toBeGreaterThanOrEqual(1000)
 
     const samples = (await readSamples(page)).filter((s) => Object.keys(s.onScreen).length > 0)
     expect(rowsSlidDown(samples).slice(0, 6), `rows moved under the reader after regrouping ${cutRowId}`).toEqual([])

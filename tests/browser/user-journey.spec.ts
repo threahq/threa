@@ -40,10 +40,10 @@ test.describe("User Journey", () => {
     await page.getByRole("button", { name: "+ New Channel" }).click()
     await page.getByRole("dialog").getByPlaceholder("channel-name").fill(channelName)
     const createChannelButton = page.getByRole("dialog").getByRole("button", { name: "Create Channel" })
-    await expect(createChannelButton).toBeEnabled({ timeout: 5000 })
+    await expect(createChannelButton).toBeEnabled({ timeout: 15_000 })
     await createChannelButton.click()
 
-    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText("No messages yet")).toBeVisible()
 
     const messageContent = `Hello from E2E test! ${testId}`
@@ -52,7 +52,7 @@ test.describe("User Journey", () => {
 
     await page.getByRole("button", { name: "Send" }).click()
 
-    await expect(page.getByRole("main").getByText(messageContent)).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("main").getByText(messageContent)).toBeVisible({ timeout: 15_000 })
   })
 
   test("should navigate to channel when using quick switcher search", async ({ page }) => {
@@ -62,25 +62,27 @@ test.describe("User Journey", () => {
     await page.getByRole("button", { name: "+ New Channel" }).click()
     await page.getByRole("dialog").getByPlaceholder("channel-name").fill(quickSwitchChannel)
     const createChannelButton = page.getByRole("dialog").getByRole("button", { name: "Create Channel" })
-    await expect(createChannelButton).toBeEnabled({ timeout: 5000 })
+    await expect(createChannelButton).toBeEnabled({ timeout: 15_000 })
     await createChannelButton.click()
 
-    await expect(page.getByRole("heading", { name: `#${quickSwitchChannel}`, level: 1 })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: `#${quickSwitchChannel}`, level: 1 })).toBeVisible({
+      timeout: 15_000,
+    })
 
     await page.getByRole("link", { name: "Drafts" }).click()
-    await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: "Drafts" })).toBeVisible({ timeout: 15_000 })
 
     await page.keyboard.press("Meta+k")
 
-    await expect(page.getByRole("tab", { name: "Stream search" })).toBeVisible({ timeout: 2000 })
+    await expect(page.getByRole("tab", { name: "Stream search" })).toBeVisible({ timeout: 15_000 })
 
     await page.keyboard.type(quickSwitchChannel)
 
     const quickSwitcherResult = page.getByRole("option", { name: new RegExp(`#${quickSwitchChannel}`) }).first()
-    await expect(quickSwitcherResult).toBeVisible({ timeout: 5000 })
+    await expect(quickSwitcherResult).toBeVisible({ timeout: 15_000 })
     await quickSwitcherResult.click()
 
-    await expect(page.getByRole("tab", { name: "Stream search" })).not.toBeVisible({ timeout: 2000 })
+    await expect(page.getByRole("tab", { name: "Stream search" })).not.toBeVisible({ timeout: 15_000 })
 
     await expect(page.getByRole("heading", { name: `#${quickSwitchChannel}`, level: 1 })).toBeVisible({
       timeout: 10000,

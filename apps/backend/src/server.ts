@@ -394,9 +394,10 @@ export async function startServer(): Promise<ServerInstance> {
       logIntervalMs: 30000,
       warnThreshold: 80,
       disableLogging: true,
+      trackCheckouts: !config.skipBackgroundMaintenance,
     }
   )
-  withSystemScope(() => poolMonitor.start())
+  if (!config.skipBackgroundMaintenance) withSystemScope(() => poolMonitor.start())
 
   await runMigrations(pools.owner)
 
@@ -1789,7 +1790,7 @@ export async function startServer(): Promise<ServerInstance> {
     await jobQueue.start()
 
     scheduleManager.start()
-    cleanupWorker.start()
+    if (!config.skipBackgroundMaintenance) cleanupWorker.start()
     agentSessionMetrics.start()
     callSweeper.start()
 
@@ -1798,14 +1799,16 @@ export async function startServer(): Promise<ServerInstance> {
         await jobQueue.schedule(queue, intervalSeconds, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
       }
     }
-    await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
-    await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
-    await jobQueue.schedule(
-      JobQueues.PUBLIC_API_IDEMPOTENCY_SWEEP,
-      3600,
-      { workspaceId: SYSTEM_JOB_WORKSPACE_ID },
-      null
-    )
+    if (!config.skipBackgroundMaintenance) {
+      await jobQueue.schedule(JobQueues.ATTACHMENT_UPLOAD_SWEEP, 900, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+      await jobQueue.schedule(JobQueues.EMOJI_IMPORT_SWEEP, 3600, { workspaceId: SYSTEM_JOB_WORKSPACE_ID }, null)
+      await jobQueue.schedule(
+        JobQueues.PUBLIC_API_IDEMPOTENCY_SWEEP,
+        3600,
+        { workspaceId: SYSTEM_JOB_WORKSPACE_ID },
+        null
+      )
+    }
     if (bridgeClient) {
       await jobQueue.schedule(
         JobQueues.STREAM_CONNECTION_SWEEP,
@@ -1911,9 +1914,11 @@ export async function startServer(): Promise<ServerInstance> {
 
   await withSystemScope(async () => {
     await outboxDispatcher.start()
-    outboxRetentionWorker.start()
-    queueRetentionWorker.start()
-    accessLogPartitionWorker.start()
+    if (!config.skipBackgroundMaintenance) {
+      outboxRetentionWorker.start()
+      queueRetentionWorker.start()
+      accessLogPartitionWorker.start()
+    }
     await enclaveClaimNudge?.start()
   })
 
@@ -1924,13 +1929,13 @@ export async function startServer(): Promise<ServerInstance> {
   withSystemScope(() => syncHeartbeatWorker.start())
 
   const syncLogRetentionWorker = new SyncLogRetentionWorker({ pool })
-  withSystemScope(() => syncLogRetentionWorker.start())
+  if (!config.skipBackgroundMaintenance) withSystemScope(() => syncLogRetentionWorker.start())
 
   const perfCaptureRetentionWorker = new PerfCaptureRetentionWorker({ pool })
-  withSystemScope(() => perfCaptureRetentionWorker.start())
+  if (!config.skipBackgroundMaintenance) withSystemScope(() => perfCaptureRetentionWorker.start())
 
   const queueDepthSampler = new QueueDepthSampler({ pool, metrics: queueDepthMetrics })
-  withSystemScope(() => queueDepthSampler.start())
+  if (!config.skipBackgroundMaintenance) withSystemScope(() => queueDepthSampler.start())
 
   const orphanSessionCleanup = createOrphanSessionCleanup(pools.main, io, {
     onSessionFailed: (tx, session) =>

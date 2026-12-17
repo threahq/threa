@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { loginAndCreateWorkspaceViaApi, createChannelViaApi, sendApiOk } from "./helpers"
+import { loginAndCreateWorkspaceViaApi, createChannelViaApi, sendApiOk, waitForScrollIdle } from "./helpers"
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -125,7 +125,7 @@ test.describe("Timeline anchor restore", () => {
       )
       .toBeGreaterThan(600)
 
-    await page.waitForTimeout(500)
+    await waitForScrollIdle(page, "[data-suppress-pull-refresh]")
     const anchorNum = await topVisibleMessageNum(page)
     expect(anchorNum, "should have a message row at the top of the detached viewport").not.toBeNull()
 
@@ -193,7 +193,7 @@ test.describe("Timeline anchor restore", () => {
       )
     })
     expect(readerRow, "should have a message row starting inside the scrolled viewport").not.toBeNull()
-    await page.waitForTimeout(400)
+    await waitForScrollIdle(page, "[data-suppress-pull-refresh]")
     const readerBox = await messageLocator(page, prefix, readerRow!.num).boundingBox()
     expect(readerBox).not.toBeNull()
     expect(
@@ -213,8 +213,11 @@ test.describe("Timeline anchor restore", () => {
 
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
     await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
-
-    await page.waitForTimeout(500)
+    await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 20000 })
+    await expect
+      .poll(() => distanceFromBottom(page), { timeout: 15000, message: "initial load should land at the tail" })
+      .toBeLessThan(150)
+    await waitForScrollIdle(page, "[data-suppress-pull-refresh]")
     await page.reload()
     await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 20000 })
     await expect

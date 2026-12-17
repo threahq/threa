@@ -92,6 +92,7 @@ export interface PoolMonitorOptions {
   logLevel?: "debug" | "info" | "warn"
   warnThreshold?: number
   disableLogging?: boolean
+  trackCheckouts?: boolean
 }
 
 export class PoolMonitor {
@@ -103,12 +104,15 @@ export class PoolMonitor {
 
   constructor(pools: Record<string, Pool>, options: PoolMonitorOptions = {}) {
     this.pools = new Map(Object.entries(pools))
-    for (const [name, pool] of this.pools) this.checkouts.set(name, trackCheckouts(pool))
+    if (options.trackCheckouts ?? true) {
+      for (const [name, pool] of this.pools) this.checkouts.set(name, trackCheckouts(pool))
+    }
     this.options = {
       logIntervalMs: options.logIntervalMs ?? 30000,
       logLevel: options.logLevel ?? "debug",
       warnThreshold: options.warnThreshold ?? 80,
       disableLogging: options.disableLogging ?? false,
+      trackCheckouts: options.trackCheckouts ?? true,
     }
   }
 
@@ -212,7 +216,7 @@ export class PoolMonitor {
       const wantsHolderDetail = hasWaiting || stats.utilizationPercent >= HOLDER_DETAIL_THRESHOLD_PERCENT
       const holderData = wantsHolderDetail
         ? (() => {
-            const checkouts = this.checkouts.get(stats.poolName)!
+            const checkouts = this.checkouts.get(stats.poolName) ?? new Map<PoolClient, Checkout>()
             const holders = Object.fromEntries(
               describeHolders(checkouts, Date.now()).map((holder, index) => [`holder${index}`, holder])
             )

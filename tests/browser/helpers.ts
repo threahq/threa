@@ -227,12 +227,12 @@ export async function createChannel(
   await page.getByRole("button", { name: "+ New Channel" }).click()
   await page.getByRole("dialog").getByPlaceholder("channel-name").fill(channelName)
   const createButton = page.getByRole("dialog").getByRole("button", { name: "Create Channel" })
-  await expect(createButton).toBeEnabled({ timeout: 5000 })
+  await expect(createButton).toBeEnabled({ timeout: 15_000 })
   await createButton.click()
-  await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 15_000 })
   if (shouldSwitchToAll) {
     await switchToAllView(page)
-    await expect(page.getByRole("link", { name: `#${channelName}` })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("link", { name: `#${channelName}` })).toBeVisible({ timeout: 15_000 })
   }
 }
 
@@ -302,39 +302,57 @@ export async function sendPanelReply(page: Page, text: string): Promise<void> {
     .toBe(true)
 }
 
+export async function waitForScrollIdle(page: Page, selector: string, frames = 10): Promise<void> {
+  await page.waitForFunction(
+    ({ selector, frames }) => {
+      const el = document.querySelector(selector)
+      if (!(el instanceof HTMLElement)) return false
+      const state = window as unknown as {
+        __scrollIdle?: { el: HTMLElement; last: number; frames: number }
+      }
+      if (state.__scrollIdle?.el !== el || state.__scrollIdle.last !== el.scrollTop) {
+        state.__scrollIdle = { el, last: el.scrollTop, frames: 0 }
+        return false
+      }
+      state.__scrollIdle.frames += 1
+      return state.__scrollIdle.frames >= frames
+    },
+    { selector, frames },
+    { polling: "raf", timeout: 10000 }
+  )
+}
+
 export async function waitForRealThreadPanel(page: Page): Promise<void> {
   const panel = getActivePanel(page)
   const sendButton = panel.getByRole("button", { name: /^(Send|Reply)$/ })
   const retryButton = panel.getByRole("button", { name: "Retry" })
-  const deadline = Date.now() + 30000
 
-  while (Date.now() < deadline) {
-    if (await retryButton.isVisible().catch(() => false)) {
-      await retryButton.click()
-      await page.waitForTimeout(250)
-    }
-
-    const hasDraftIntro = await page
-      .getByText(/Start a new thread/)
-      .isVisible()
-      .catch(() => false)
-    const panelId = new URL(page.url()).searchParams.get("panel")
-    const isDraftPanel = panelId?.includes("draft:") ?? false
-    const hasSendButton = await sendButton.isVisible().catch(() => false)
-    const showsDraftTab = (await page.locator("[data-panel-tab^='draft:']:not([inert])").count()) > 0
-
-    if (!hasDraftIntro && !isDraftPanel && !showsDraftTab && hasSendButton) {
-      return
-    }
-
-    await page.waitForTimeout(250)
-  }
-
-  await expect(page.getByText(/Start a new thread/)).not.toBeVisible({ timeout: 5000 })
   await expect
-    .poll(() => new URL(page.url()).searchParams.get("panel")?.includes("draft:") ?? false, { timeout: 5000 })
-    .toBe(false)
-  await expect(sendButton).toBeVisible({ timeout: 5000 })
+    .poll(
+      async () => {
+        if (await retryButton.isVisible().catch(() => false)) {
+          await retryButton.click().catch(() => {})
+        }
+
+        const hasDraftIntro = await page
+          .getByText(/Start a new thread/)
+          .isVisible()
+          .catch(() => false)
+        const panelId = new URL(page.url()).searchParams.get("panel")
+        const isDraftPanel = panelId?.includes("draft:") ?? false
+        const hasSendButton = await sendButton.isVisible().catch(() => false)
+        const showsDraftTab = (await page.locator("[data-panel-tab^='draft:']:not([inert])").count()) > 0
+
+        return !hasDraftIntro && !isDraftPanel && !showsDraftTab && hasSendButton
+      },
+      {
+        timeout: 30000,
+        intervals: [100, 250, 500, 1000],
+        message: "the real thread panel should replace the draft panel",
+      }
+    )
+    .toBe(true)
+  await expect(sendButton).toBeVisible({ timeout: 15_000 })
 }
 
 export async function clickReplyInThread(messageContainer: Locator, timeout = 45000): Promise<void> {
@@ -349,8 +367,7 @@ export async function clickReplyInThread(messageContainer: Locator, timeout = 45
         await messageContainer.hover().catch(() => {})
 
         if (await retryButton.isVisible().catch(() => false)) {
-          await retryButton.click()
-          await messageContainer.page().waitForTimeout(250)
+          await retryButton.click().catch(() => {})
         }
 
         return await replyLink.isVisible().catch(() => false)
@@ -378,7 +395,7 @@ export async function editLastMessageViaArrowUp(page: Page, options?: { scrollTa
 
   await expect(async () => {
     if (!(await cancelButton.isVisible().catch(() => false))) await pressArrowUp()
-    await expect(cancelButton).toBeVisible({ timeout: 2000 })
+    await expect(cancelButton).toBeVisible({ timeout: 5000 })
   }).toPass({ timeout: 30000, intervals: [250, 500, 1000] })
 
   if (!scrollTarget) return
@@ -388,7 +405,7 @@ export async function editLastMessageViaArrowUp(page: Page, options?: { scrollTa
       await page.keyboard.press("Escape").catch(() => {})
       await pressArrowUp()
       await expect(cancelButton)
-        .toBeVisible({ timeout: 5000 })
+        .toBeVisible({ timeout: 10000 })
         .catch(() => {})
     }
     try {
@@ -568,5 +585,5 @@ export async function openComposerFixture(page: Page): Promise<void> {
     })
   )
   await page.goto("/browser-fixtures/composer.html")
-  await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+  await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 }

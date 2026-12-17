@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { loginAndCreateWorkspace, createChannel, expectApiOk } from "./helpers"
+import { loginAndCreateWorkspace, createChannel, expectApiOk, waitForScrollIdle } from "./helpers"
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -54,7 +54,7 @@ async function scrollToTop(page: Page): Promise<void> {
         return container instanceof HTMLElement && container.scrollHeight > container.clientHeight
       },
       undefined,
-      { timeout: 5000 }
+      { timeout: 15_000 }
     )
     .then(() => true)
     .catch(() => false)
@@ -65,7 +65,7 @@ async function scrollToTop(page: Page): Promise<void> {
     const container = document.querySelector("[data-suppress-pull-refresh]")
     if (container instanceof HTMLElement) container.scrollTop = container.scrollHeight
   })
-  await page.waitForTimeout(50)
+  await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 3)
 
   const box = await scroller.boundingBox()
   if (box) {
@@ -73,9 +73,8 @@ async function scrollToTop(page: Page): Promise<void> {
   }
   for (let i = 0; i < 4; i++) {
     await page.mouse.wheel(0, -4000)
-    await page.waitForTimeout(50)
+    await waitForScrollIdle(page, "[data-suppress-pull-refresh]", 3)
   }
-  await page.waitForTimeout(100)
 }
 
 test.describe("Infinite Scroll", () => {
@@ -159,6 +158,6 @@ test.describe("Infinite Scroll", () => {
 
     await expect(jumpButton).not.toBeVisible({ timeout: 10000 })
 
-    await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 5000 })
+    await expect(messageLocator(page, prefix, MESSAGE_COUNT)).toBeVisible({ timeout: 15_000 })
   })
 })

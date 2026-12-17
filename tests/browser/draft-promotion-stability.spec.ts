@@ -55,7 +55,17 @@ test("promoting a draft scratchpad never blanks or re-skeletons the timeline", a
   await startSampler(page)
   await page.getByRole("button", { name: "Send", exact: true }).first().click()
   await expect(page).toHaveURL(/\/s\/stream_/, { timeout: 20000 })
-  await page.waitForTimeout(4000)
+  await expect
+    .poll(
+      async () => {
+        const samples = await readSamples(page)
+        const switchIdx = samples.findIndex((s) => /\/s\/stream_/.test(s.path))
+        if (switchIdx < 0 || samples.length <= 20) return false
+        return samples[samples.length - 1]!.t >= samples[switchIdx]!.t + 4000
+      },
+      { timeout: 20000, message: "the promotion sampler should cover the post-switch settle window" }
+    )
+    .toBe(true)
 
   const samples = await readSamples(page)
   expect(samples.length).toBeGreaterThan(20)

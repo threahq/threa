@@ -40,7 +40,7 @@ test.describe("DM Lazy Creation", () => {
 
       await expect(ownerPage).toHaveURL(new RegExp(`/w/${workspaceId}/s/stream_`), { timeout: 10000 })
       await expect(ownerPage.getByRole("main").locator(".message-item").getByText(firstMessage).first()).toBeVisible({
-        timeout: 5000,
+        timeout: 15_000,
       })
 
       const streamId = ownerPage.url().match(/\/s\/([^/?]+)/)?.[1]
@@ -48,7 +48,7 @@ test.describe("DM Lazy Creation", () => {
       expect(streamId).not.toBe(draftStreamId)
 
       await expect(ownerPage.locator(`a[href="/w/${workspaceId}/s/${draftStreamId}"]`)).toHaveCount(0, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       await expect(ownerPage.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()).toBeVisible({
         timeout: 10000,

@@ -136,7 +136,16 @@ test.describe("Conversation panel landing", () => {
     expect(distance, "deep link should not park at the tail").toBeGreaterThan(400)
 
     const posA = (await targetRow.boundingBox())!.y
-    await page.waitForTimeout(1000)
+    await expect
+      .poll(
+        async () => {
+          const revealed = await revealedFrames(page)
+          if (revealed.length === 0) return -1
+          return revealed[revealed.length - 1]!.t - revealed[0]!.t
+        },
+        { timeout: 10000, message: "the panel sampler should cover one second after reveal" }
+      )
+      .toBeGreaterThanOrEqual(1000)
     const posB = (await targetRow.boundingBox())!.y
     expect(Math.abs(posB - posA)).toBeLessThanOrEqual(3)
 

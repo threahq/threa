@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId } from "./helpers"
+import { loginAndCreateWorkspace, createChannel, sendApiOk, generateTestId, waitForScrollIdle } from "./helpers"
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -61,8 +61,19 @@ test("sending a message never displaces the settled tail", async ({ page }) => {
   await seedMessages(page, workspaceId, streamId, 40)
 
   await page.reload()
-  await expect(page.getByRole("main").locator(".message-item").first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(3000)
+  await expect(page.getByRole("main").getByText("seed msg-040")).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId("settle-mask")).toHaveCount(0, { timeout: 30000 })
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const el = document.querySelector("[data-suppress-pull-refresh]")
+          return el instanceof HTMLElement ? Math.round(el.scrollHeight - el.scrollTop - el.clientHeight) : -1
+        }),
+      { timeout: 20000, message: "the initial timeline should settle at the tail" }
+    )
+    .toBeLessThanOrEqual(AT_BOTTOM_PX)
+  await waitForScrollIdle(page, "[data-suppress-pull-refresh]")
 
   const editor = page.locator("[contenteditable='true']").first()
   await editor.click()
@@ -71,7 +82,16 @@ test("sending a message never displaces the settled tail", async ({ page }) => {
 
   await startSampler(page, 6000, MESSAGE)
   await page.getByRole("button", { name: "Send", exact: true }).first().click()
-  await page.waitForTimeout(6500)
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const samples = (window as unknown as { __tailSamples?: Sample[] }).__tailSamples ?? []
+          return samples.at(-1)?.elapsedMs ?? 0
+        }),
+      { timeout: 20000, message: "the tail sampler should cover the post-send window" }
+    )
+    .toBeGreaterThanOrEqual(5_500)
 
   const samples: Sample[] = await page.evaluate(
     () => (window as unknown as { __tailSamples: Sample[] }).__tailSamples ?? []

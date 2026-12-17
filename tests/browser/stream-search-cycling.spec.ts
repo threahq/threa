@@ -97,9 +97,13 @@ test("cycles through matches in both directions, and a scroll away is never over
   await page.mouse.move(640, 400)
   for (let i = 0; i < 10; i++) {
     await page.mouse.wheel(0, -400)
-    await page.waitForTimeout(80)
   }
-  expect(await activeMatchInView(page)).toBe(false)
+  await expect
+    .poll(() => activeMatchInView(page), {
+      timeout: 10000,
+      message: "scrolling away should leave the active match out of view",
+    })
+    .toBe(false)
   await page.waitForTimeout(4000)
   expect(await activeMatchInView(page)).toBe(false)
 })

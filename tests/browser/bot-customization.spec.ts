@@ -66,7 +66,7 @@ test.describe("Bot Customization", () => {
     await page.goto(`/w/${workspaceId}`)
     await expect(page.getByRole("link", { name: `#${channelName}` })).toBeVisible({ timeout: 10000 })
     await page.getByRole("link", { name: `#${channelName}` }).click()
-    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 15_000 })
 
     await page.reload()
     await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 10000 })

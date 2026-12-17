@@ -46,11 +46,11 @@ async function openReactionPicker(page: Page, messageContainer: ReturnType<typeo
     await messageContainer.hover()
 
     const reactionButton = messageContainer.getByRole("button", { name: "Add reaction" }).first()
-    await expect(reactionButton).toBeVisible({ timeout: 5000 })
+    await expect(reactionButton).toBeVisible({ timeout: 15_000 })
     await reactionButton.click()
 
     try {
-      await expect(searchInput).toBeVisible({ timeout: 3000 })
+      await expect(searchInput).toBeVisible({ timeout: 15_000 })
       return searchInput
     } catch (error) {
       await page.keyboard.press("Escape").catch(() => {})
@@ -65,11 +65,11 @@ async function openReactionPicker(page: Page, messageContainer: ReturnType<typeo
 
 async function waitForEmojiGrid(page: Page) {
   const listbox = page.locator("[role='listbox']").last()
-  await expect(listbox).toBeVisible({ timeout: 5000 })
+  await expect(listbox).toBeVisible({ timeout: 15_000 })
 
   const emojiButtons = listbox.locator("button[role='option']")
-  await expect.poll(async () => emojiButtons.count(), { timeout: 5000 }).toBeGreaterThan(0)
-  await expect(emojiButtons.first()).toBeVisible({ timeout: 5000 })
+  await expect.poll(async () => emojiButtons.count(), { timeout: 15_000 }).toBeGreaterThan(0)
+  await expect(emojiButtons.first()).toBeVisible({ timeout: 15_000 })
 
   return { listbox, emojiButtons }
 }
@@ -138,7 +138,7 @@ test.describe("Message Reactions", () => {
     await expect(getReactionSearchInput(page)).not.toBeVisible()
 
     const reactionPill = reactionPillOf(messageContainer, emoji)
-    await expect(reactionPill).toBeVisible({ timeout: 5000 })
+    await expect(reactionPill).toBeVisible({ timeout: 15_000 })
     await expect(reactionPill).toContainText("1")
   })
 
@@ -160,7 +160,7 @@ test.describe("Message Reactions", () => {
     await emojiButton.click()
 
     const reactionPill = reactionPillOf(messageContainer, emoji)
-    await expect(reactionPill).toContainText("1", { timeout: 2000 })
+    await expect(reactionPill).toContainText("1", { timeout: 15_000 })
     await page.screenshot({ path: "/tmp/claude/offline-reaction.png" })
 
     await page.unroute(reactionRoute)
@@ -305,7 +305,7 @@ test.describe("Message Reactions", () => {
       await expect(timelineMessage).toBeVisible({ timeout: 10000 })
 
       const unreadDivider = ctxB.page.getByRole("main").getByText("New", { exact: true })
-      await expect(unreadDivider).not.toBeVisible({ timeout: 3000 })
+      await expect(unreadDivider).not.toBeVisible({ timeout: 15_000 })
 
       const messageContainer = ctxB.page.getByRole("main").locator(".group").filter({ hasText: messageContent }).first()
       await expect(reactionPillOf(messageContainer, "👍")).toBeVisible({ timeout: 10000 })

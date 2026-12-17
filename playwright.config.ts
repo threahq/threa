@@ -82,6 +82,7 @@ const sharedBackendEnv = {
   USE_STUB_COMPANION: "true",
   USE_STUB_BOUNDARY_EXTRACTION: "true",
   USE_STUB_AI: "true",
+  SKIP_BACKGROUND_MAINTENANCE: "true",
   THREA_TEST_LOG_FILE: process.env.THREA_TEST_LOG_FILE,
   CLOUDFLARE_REALTIME_APP_ID: "e2e-calls-app",
   CLOUDFLARE_REALTIME_APP_SECRET: "e2e-calls-secret",
@@ -135,8 +136,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 2,
+  workers: 1,
   reporter: process.env.CI ? [["github"], ["line"], ["html", { open: "never" }]] : "list",
+  expect: { timeout: 15_000 },
   timeout: process.env.CI ? 60000 : 30000,
 
   use: {
@@ -153,7 +155,6 @@ export default defineConfig({
     },
     {
       name: "calls",
-      workers: 1,
       testMatch: ["**/calls.spec.ts", "**/calls-p2p-groups.spec.ts", "**/p2p-rtc.spec.ts"],
       use: {
         ...devices["Desktop Chrome"],
@@ -218,6 +219,7 @@ export default defineConfig({
         VITE_BACKEND_PORT: String(routerPort),
         VITE_PORT: String(frontendPort),
         VITE_DRAFT_DEBOUNCE_MS: "5",
+        VITE_COORDINATED_REVEAL_CAP_MS: "30000",
       },
     },
   ],

@@ -278,7 +278,17 @@ test.describe("Unread marker open", () => {
       )
       .toBeLessThan(200)
 
-    await page.waitForTimeout(500)
+    await expect
+      .poll(
+        async () => {
+          const frames = await page.evaluate(
+            () => (window as unknown as { __landingFrames?: { revealed: number; atTail: number } }).__landingFrames
+          )
+          return frames?.revealed ?? 0
+        },
+        { timeout: 10000, message: "the landing sampler should record revealed frames" }
+      )
+      .toBeGreaterThanOrEqual(30)
     const frames = await page.evaluate(
       () => (window as unknown as { __landingFrames: { revealed: number; atTail: number } }).__landingFrames
     )

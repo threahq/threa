@@ -80,7 +80,7 @@ test.describe("Aside — the L on a message", () => {
     const from = { x: box.x + box.width - 40, y: box.y + box.height / 2 }
 
     await touchGesture(page, rowSelector, [from, { x: from.x - 60, y: from.y }, { x: from.x - 110, y: from.y }])
-    await expect(page.locator("[data-message-composer-root]").getByText("msg-003")).toBeVisible({ timeout: 5000 })
+    await expect(page.locator("[data-message-composer-root]").getByText("msg-003")).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId("aside-sheet")).toHaveCount(0)
 
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())

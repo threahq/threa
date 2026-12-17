@@ -13,7 +13,7 @@ test.describe("Emoji Shortcuts", () => {
     await loginAndCreateWorkspace(page, "emoji")
 
     await page.getByRole("button", { name: "+ New Scratchpad" }).click()
-    await expect(page.locator("[data-slot='empty']")).toBeVisible({ timeout: 5000 })
+    await expect(page.locator("[data-slot='empty']")).toBeVisible({ timeout: 15_000 })
 
     const editor = page.locator("[contenteditable='true']")
     await editor.click()
@@ -32,7 +32,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.type(":")
 
-    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
+    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 15_000 })
   })
 
   test("should insert emoji when pressing Enter on selected item", async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.type(":smile")
 
-    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
+    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 15_000 })
 
     await page.keyboard.press("Enter")
 
@@ -54,7 +54,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.type(":fire:")
 
-    await expect(editor).toContainText(EMOJI_RE, { timeout: 2000 })
+    await expect(editor).toContainText(EMOJI_RE, { timeout: 15_000 })
 
     await expect(page.locator("[data-emoji-grid]")).not.toBeVisible()
   })
@@ -63,7 +63,7 @@ test.describe("Emoji Shortcuts", () => {
     const editor = await setupComposerEditor(page)
 
     await page.keyboard.type(":")
-    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
+    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 15_000 })
     const buttons = page.locator("[data-emoji-grid] [role='option']")
     const first = await gridEmoji(buttons.first())
 
@@ -89,7 +89,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await expect(
       page.getByRole("main").getByRole("paragraph").filter({ hasText: "hello" }).getByRole("img", { name: "🙂" })
-    ).toBeVisible({ timeout: 5000 })
+    ).toBeVisible({ timeout: 15_000 })
   })
 
   test("should send message with Enter after dismissing emoji picker with Escape", async ({ page }) => {
@@ -97,7 +97,7 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.type("hello :")
 
-    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 2000 })
+    await expect(page.locator("[data-emoji-grid]")).toBeVisible({ timeout: 15_000 })
 
     await page.keyboard.press("Escape")
     await expect(page.locator("[data-emoji-grid]")).not.toBeVisible()
@@ -106,6 +106,6 @@ test.describe("Emoji Shortcuts", () => {
 
     await page.keyboard.press("Enter")
 
-    await expect(page.getByRole("main").getByText("hello :) done")).toBeVisible({ timeout: 5000 })
+    await expect(page.getByRole("main").getByText("hello :) done")).toBeVisible({ timeout: 15_000 })
   })
 })

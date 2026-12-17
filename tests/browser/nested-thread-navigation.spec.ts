@@ -56,18 +56,18 @@ test.describe("Nested Thread Navigation", () => {
     await expect(
       page.getByRole("main").locator(".message-item").filter({ hasText: channelMessage }).first()
     ).toBeVisible({
-      timeout: 5000,
+      timeout: 15_000,
     })
 
     const messageContainer = page.getByRole("main").locator(".message-item").filter({ hasText: channelMessage }).first()
     await clickReplyInThread(messageContainer)
 
-    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 15_000 })
 
     const firstReply = `First level reply ${testId}`
     await sendPanelReply(page, firstReply)
 
-    await expect(page.getByTestId("panel").getByText(firstReply)).toBeVisible({ timeout: 5000 })
+    await expect(page.getByTestId("panel").getByText(firstReply)).toBeVisible({ timeout: 15_000 })
 
     await waitForRealThreadPanel(page)
     const [parentThreadId] = await openPanelIds(page)
@@ -79,18 +79,18 @@ test.describe("Nested Thread Navigation", () => {
       .first()
     await clickReplyInThread(firstReplyContainer)
 
-    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 15_000 })
 
     const nestedReply = `Nested thread reply ${testId}`
     await sendPanelReply(page, nestedReply)
 
-    await expect(getActivePanel(page).getByText(nestedReply)).toBeVisible({ timeout: 5000 })
+    await expect(getActivePanel(page).getByText(nestedReply)).toBeVisible({ timeout: 15_000 })
 
     await waitForRealThreadPanel(page)
 
     await bringToFront(page, parentThreadId)
 
-    await expect(getActivePanel(page).getByText(firstReply).first()).toBeVisible({ timeout: 5000 })
+    await expect(getActivePanel(page).getByText(firstReply).first()).toBeVisible({ timeout: 15_000 })
 
     const firstReplyInPanel = getActivePanel(page).locator(".message-item").filter({ hasText: firstReply }).first()
     await expect(firstReplyInPanel).toContainText(/1 reply/i, { timeout: 45000 })

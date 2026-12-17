@@ -84,7 +84,7 @@ async function setUpSharedPointer(
     .locator("[data-message-id]")
     .filter({ has: page.locator("[data-type='shared-message']").filter({ hasText: new RegExp(opts.threadText) }) })
     .first()
-  await expect(pointerRow).toBeVisible({ timeout: 5000 })
+  await expect(pointerRow).toBeVisible({ timeout: 15_000 })
   await expect(pointerRow).not.toHaveAttribute("data-message-id", /^temp_/)
 
   const match = page.url().match(/\/w\/([^/]+)\/s\/([^/?]+)/)

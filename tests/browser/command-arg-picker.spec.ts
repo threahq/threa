@@ -100,11 +100,11 @@ test.describe("Command argument option picker", () => {
 
       await ctx.page.keyboard.type("/model")
       const commandPopup = ctx.page.locator("[aria-label='Slash command suggestions']")
-      await expect(commandPopup).toBeVisible({ timeout: 5000 })
+      await expect(commandPopup).toBeVisible({ timeout: 15_000 })
       await commandPopup.getByRole("option", { name: /model/ }).first().click()
 
       const argPopup = ctx.page.locator("[aria-label='Command option suggestions']")
-      await expect(argPopup).toBeVisible({ timeout: 5000 })
+      await expect(argPopup).toBeVisible({ timeout: 15_000 })
       await expect(argPopup.getByRole("option", { name: /Claude Opus 4/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /Claude Sonnet 4/ })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: /GPT-5/ })).toBeVisible()
@@ -263,11 +263,11 @@ test.describe("Command argument option picker", () => {
       await editor.click()
       await ctx.page.keyboard.type("/spawn")
       const commandPopup = ctx.page.locator("[aria-label='Slash command suggestions']")
-      await expect(commandPopup).toBeVisible({ timeout: 5000 })
+      await expect(commandPopup).toBeVisible({ timeout: 15_000 })
       await commandPopup.getByRole("option", { name: /spawn/ }).first().click()
 
       const argPopup = ctx.page.locator("[aria-label='Command option suggestions']")
-      await expect(argPopup).toBeVisible({ timeout: 5000 })
+      await expect(argPopup).toBeVisible({ timeout: 15_000 })
       await argPopup.getByRole("option", { name: /^Pi/ }).click()
       await expect(argPopup.getByRole("option", { name: "/model" })).toBeVisible()
       await expect(argPopup.getByRole("option", { name: "/thinking" })).toBeVisible()

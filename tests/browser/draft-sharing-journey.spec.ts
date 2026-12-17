@@ -26,14 +26,25 @@ test.describe("draft sharing across surfaces", () => {
     await expect(composer).toBeVisible({ timeout: 15_000 })
     await composer.click()
     await composer.pressSequentially("Should we ship the new onboarding this week?", { delay: 3 })
+    const sent = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && /\/messages$/.test(response.url()) && response.status() === 201
+    )
     await page.keyboard.press("Enter")
-    await page.waitForTimeout(700)
+    await sent
+    await expect(page.getByRole("main").getByText("Should we ship the new onboarding this week?").first()).toBeVisible()
   })
 
   test("a half-typed timeline reply is picked up from the board and continues there", async ({ page }) => {
     const composer = page.locator("[data-editor-zone='main'] [contenteditable='true']").last()
     await typeInto(page, composer, "I think we should wait until the")
-    await page.waitForTimeout(900)
+    await page.waitForFunction((text) => {
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index)
+        if (key?.includes("draft-stage:") && (localStorage.getItem(key) ?? "").includes(text)) return true
+      }
+      return false
+    }, "I think we should wait until the")
 
     await page.goto(`/w/${workspaceId}/board?lens=all`)
     await page

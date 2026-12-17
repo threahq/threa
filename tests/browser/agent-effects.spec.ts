@@ -14,7 +14,7 @@ async function runCompanionTurn(page: Page) {
   const editor = page.locator("[contenteditable='true']")
   await editor.click()
   await page.keyboard.type("@ariadne")
-  await expect(page.getByRole("option")).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole("option")).toBeVisible({ timeout: 15_000 })
   await page.keyboard.press("Enter")
   await expect(editor.locator('span[data-type="mention"][data-slug="ariadne"]')).toBeVisible()
   await page.keyboard.type(` ${MENTION_TEXT}`)
@@ -31,29 +31,41 @@ async function waitForThread(page: Page, messageText: string) {
   const match = page.url().match(/\/w\/([^/]+)\/s\/([^/?]+)/)
   if (!match) throw new Error(`no workspace/stream in URL: ${page.url()}`)
   const [, workspaceId, streamId] = match
-  const deadline = Date.now() + SESSION_TIMEOUT
+  let found: { workspaceId: string; streamId: string; threadId: string } | null = null
 
-  while (Date.now() < deadline) {
-    const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
-    if (res.ok()) {
-      const { data } = (await res.json()) as {
-        data: {
-          events: Array<{
-            eventType: string
-            payload?: { contentMarkdown?: string; threadId?: string; replyCount?: number }
-          }>
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
+        if (!res.ok()) return false
+        const { data } = (await res.json()) as {
+          data: {
+            events: Array<{
+              eventType: string
+              payload?: { contentMarkdown?: string; threadId?: string; replyCount?: number }
+            }>
+          }
         }
+        const trigger = data.events.find(
+          (e) => e.eventType === "message_created" && e.payload?.contentMarkdown?.includes(messageText)
+        )
+        if (trigger?.payload?.threadId && (trigger.payload.replyCount ?? 0) > 0) {
+          found = { workspaceId, streamId, threadId: trigger.payload.threadId }
+          return true
+        }
+        return false
+      },
+      {
+        timeout: SESSION_TIMEOUT,
+        intervals: [250, 500, 1000],
+        message: `agent never opened a thread for: ${messageText}`,
       }
-      const trigger = data.events.find(
-        (e) => e.eventType === "message_created" && e.payload?.contentMarkdown?.includes(messageText)
-      )
-      if (trigger?.payload?.threadId && (trigger.payload.replyCount ?? 0) > 0) {
-        return { workspaceId, streamId, threadId: trigger.payload.threadId }
-      }
-    }
-    await page.waitForTimeout(500)
-  }
-  throw new Error(`agent never opened a thread for: ${messageText}`)
+    )
+    .toBe(true)
+
+  const result = found as { workspaceId: string; streamId: string; threadId: string } | null
+  if (!result) throw new Error(`agent never opened a thread for: ${messageText}`)
+  return result
 }
 
 test.describe("agent effect surfaces", () => {

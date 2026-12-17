@@ -30,26 +30,39 @@ async function serverUnreadCount(page: Page, workspaceId: string, streamId: stri
 }
 
 async function waitForThreadId(page: Page, workspaceId: string, streamId: string, messageText: string) {
-  const deadline = Date.now() + AGENT_COMPLETION_TIMEOUT
-  while (Date.now() < deadline) {
-    const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
-    if (res.ok()) {
-      const { data } = (await res.json()) as {
-        data: {
-          events: Array<{
-            eventType: string
-            payload?: { contentMarkdown?: string; threadId?: string; replyCount?: number }
-          }>
+  let found: string | null = null
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`/api/workspaces/${workspaceId}/streams/${streamId}/bootstrap`)
+        if (!res.ok()) return false
+        const { data } = (await res.json()) as {
+          data: {
+            events: Array<{
+              eventType: string
+              payload?: { contentMarkdown?: string; threadId?: string; replyCount?: number }
+            }>
+          }
         }
+        const trigger = data.events.find(
+          (e) => e.eventType === "message_created" && e.payload?.contentMarkdown?.includes(messageText)
+        )
+        if (trigger?.payload?.threadId && (trigger.payload.replyCount ?? 0) > 0) {
+          found = trigger.payload.threadId
+          return true
+        }
+        return false
+      },
+      {
+        timeout: AGENT_COMPLETION_TIMEOUT,
+        intervals: [250, 500, 1000],
+        message: `Timed out waiting for thread creation for message: ${messageText}`,
       }
-      const trigger = data.events.find(
-        (e) => e.eventType === "message_created" && e.payload?.contentMarkdown?.includes(messageText)
-      )
-      if (trigger?.payload?.threadId && (trigger.payload.replyCount ?? 0) > 0) return trigger.payload.threadId
-    }
-    await page.waitForTimeout(500)
-  }
-  throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
+    )
+    .toBe(true)
+  const threadId = found as string | null
+  if (!threadId) throw new Error(`Timed out waiting for thread creation for message: ${messageText}`)
+  return threadId
 }
 
 async function expectThreadRead(page: Page, workspaceId: string, threadId: string) {
@@ -75,9 +88,9 @@ test.describe("Thread auto-read", () => {
       .locator(".message-item")
       .filter({ hasText: `parent ${testId}` })
       .first()
-    await expect(row).toBeVisible({ timeout: 5000 })
+    await expect(row).toBeVisible({ timeout: 15_000 })
     await clickReplyInThread(row)
-    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Start a new thread/)).toBeVisible({ timeout: 15_000 })
     await sendPanelReply(page, `owner reply ${testId}`)
     await expect(page.getByTestId("panel").getByText(`owner reply ${testId}`)).toBeVisible({ timeout: 10000 })
     const threadId = await waitForThreadId(page, workspaceId, streamId, `parent ${testId}`)

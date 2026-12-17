@@ -86,10 +86,28 @@ async function freshPage(browser: Browser, page: Page): Promise<Page> {
   return context.newPage()
 }
 
-async function coldLoad(page: Page, url: string): Promise<{ paints: FirstPaints; onShow: string[] }> {
+async function coldLoad(
+  page: Page,
+  url: string,
+  expectedPanes: number
+): Promise<{ paints: FirstPaints; onShow: string[] }> {
   await page.goto(url, { waitUntil: "commit" })
   await expect(page.locator("[data-panel-tab]").first()).toBeVisible({ timeout: 30_000 })
-  await page.waitForTimeout(4_000)
+  await page.waitForFunction(
+    (expected) => {
+      const paints = (window as unknown as { __firstPaints?: Record<string, number> }).__firstPaints ?? {}
+      if (paints.sidebar === undefined) return false
+      const visiblePanes = [...document.querySelectorAll("[data-panel-tab]")].filter((pane) =>
+        pane.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      )
+      return (
+        visiblePanes.length === expected &&
+        visiblePanes.every((pane) => paints[pane.getAttribute("data-panel-tab")!] !== undefined)
+      )
+    },
+    expectedPanes,
+    { timeout: 30_000, polling: "raf" }
+  )
   return page.evaluate(() => ({
     paints: (window as unknown as { __firstPaints: Record<string, number> }).__firstPaints,
     onShow: [...document.querySelectorAll("[data-panel-tab]")]
@@ -127,7 +145,7 @@ test("should paint the sidebar and every pane on show in the same frame on a col
   const origin = new URL(page.url()).origin
   const results: Record<string, { paints: FirstPaints; spread: number }> = {}
   for (const [name, layout] of Object.entries(layouts)) {
-    const { paints, onShow } = await coldLoad(layout.page, `${origin}/w/${workspaceId}/${layout.path}`)
+    const { paints, onShow } = await coldLoad(layout.page, `${origin}/w/${workspaceId}/${layout.path}`, layout.panes)
     expect(onShow, `${name}: panes on show`).toHaveLength(layout.panes)
     const times = ["sidebar", ...onShow].map((surface) => paints[surface])
     results[name] = { paints, spread: Math.max(...times) - Math.min(...times) }

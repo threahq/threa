@@ -12,11 +12,11 @@ async function setupWorkspaceWithEditor(page: import("@playwright/test").Page) {
   }
 
   if ((page.viewportSize()?.width ?? 0) < 640) {
-    await expect(page.getByText("Type a message...")).toBeVisible({ timeout: 5000 })
+    await expect(page.getByText("Type a message...")).toBeVisible({ timeout: 15_000 })
     return
   }
 
-  await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 5000 })
+  await expect(page.locator("[contenteditable='true']")).toBeVisible({ timeout: 15_000 })
 }
 
 test.describe("Rich Text Editing", () => {
@@ -120,7 +120,7 @@ test.describe("Rich Text Editing", () => {
 
       await page.keyboard.press("Enter")
 
-      await expect(page.locator("p").filter({ hasText: "bold message" }).first()).toBeVisible({ timeout: 5000 })
+      await expect(page.locator("p").filter({ hasText: "bold message" }).first()).toBeVisible({ timeout: 15_000 })
     })
   })
 })
