@@ -32,6 +32,7 @@ import {
   getDraftMessageKey,
   purgeScopeDrafts,
   rescopeScopeDrafts,
+  stashLoadedDraft,
   upsertLoadedDraft,
 } from "./use-draft-message"
 import { resolveDmDisplayName } from "@/lib/streams"
@@ -323,22 +324,18 @@ function useDraftDmStream(workspaceId: string, streamId: string, enabled: boolea
         recordScopeResolved(workspaceId, draftKey)
         const fromLoadedId = (await db.composerLoaded.get([workspaceId, draftKey]))?.draftId ?? null
         const fromDraft = fromLoadedId ? await db.drafts.get(fromLoadedId) : undefined
-        const toLoadedId = (await db.composerLoaded.get([workspaceId, realStreamKey]))?.draftId ?? null
-        const toDraft = toLoadedId ? await db.drafts.get(toLoadedId) : undefined
-        const realScopeHasContent = !!toDraft || readStagedDraft(workspaceId, realStreamKey) !== null
-        if (fromDraft) {
-          if (!toDraft || toDraft.clientUpdatedAt < fromDraft.clientUpdatedAt) {
-            await upsertLoadedDraft(workspaceId, realStreamKey, {
-              contentJson: fromDraft.contentJson,
-              attachments: fromDraft.attachments,
-              contextRefs: fromDraft.contextRefs,
-            })
-          }
-          await clearLoadedDraft(workspaceId, draftKey, fromDraft.id)
+        const fromStaged = readStagedDraft(workspaceId, draftKey)
+        const fromContent = fromStaged?.contentJson ?? fromDraft?.contentJson
+        if (fromContent) {
+          await stashLoadedDraft(workspaceId, realStreamKey)
+          await upsertLoadedDraft(workspaceId, realStreamKey, {
+            contentJson: fromContent,
+            attachments: fromDraft?.attachments ?? [],
+            contextRefs: fromDraft?.contextRefs,
+          })
+          if (fromDraft) await clearLoadedDraft(workspaceId, draftKey, fromDraft.id)
         }
-        await rescopeScopeDrafts(workspaceId, draftKey, realStreamKey, getActiveDb(), {
-          moveStaged: !realScopeHasContent,
-        })
+        await rescopeScopeDrafts(workspaceId, draftKey, realStreamKey, getActiveDb(), { moveStaged: false })
       }
 
       if (!cancelled) {

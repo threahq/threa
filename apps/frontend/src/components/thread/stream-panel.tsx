@@ -346,12 +346,12 @@ function DraftThreadPanel({ workspaceId, panelId, onPromoted, className }: Draft
         )
 
         try {
-          await composer.resolveDraft()
+          await composer.resolveDraft({ content: contentJson, attachmentIds })
         } catch (err) {
           console.error("Failed to resolve draft after queueing thread reply", err)
         }
       } catch {
-        composer.setContent(contentJson)
+        composer.restoreUnsent([contentJson])
         setOwnReplyQueued(false)
       } finally {
         composer.setIsSending(false)

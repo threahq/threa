@@ -29,7 +29,7 @@ import {
   type UpsertDraftResponse,
 } from "@threahq/types"
 import { EMPTY_DOC, isEmptyContent } from "@/lib/prosemirror-utils"
-import { clearStagedDraft, listStagedDrafts, type StagedDraft } from "@/lib/drafts/draft-staging"
+import { clearStagedDraft, listStagedDrafts, readStagedDraft, type StagedDraft } from "@/lib/drafts/draft-staging"
 import { getAccountAssertionGeneration } from "@/api/account-assertion"
 import { isResolvedDraftEcho, markDraftMigrated } from "./draft-resolution-guard"
 import { newOperationStamp } from "./operation-stamp"
@@ -488,6 +488,13 @@ export async function reconcileStagedDrafts(workspaceId: string): Promise<void> 
   }
 }
 
+export async function recoverStagedDraft(workspaceId: string, scope: string): Promise<void> {
+  const entry = readStagedDraft(workspaceId, scope)
+  if (!entry) return
+  await applyStagedDraft(workspaceId, entry)
+  clearStagedDraft(workspaceId, scope)
+}
+
 async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promise<void> {
   if (isEmptyContent(entry.contentJson)) return
   const loadedId = (await db.composerLoaded.get([workspaceId, entry.scope]))?.draftId ?? null
@@ -497,7 +504,6 @@ async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promis
   if (existing && JSON.stringify(existing.contentJson) === JSON.stringify(entry.contentJson)) return
 
   const id = existing?.id ?? generateLocalDraftId()
-  await enqueueDraftUpsert(workspaceId, id)
   const row: CachedDraft = existing
     ? { ...existing, contentJson: entry.contentJson, clientUpdatedAt: entry.clientUpdatedAt }
     : {
@@ -509,9 +515,10 @@ async function applyStagedDraft(workspaceId: string, entry: StagedDraft): Promis
         clientUpdatedAt: entry.clientUpdatedAt,
       }
 
-  await db.transaction("rw", db.drafts, db.composerLoaded, async () => {
+  await db.transaction("rw", db.drafts, db.composerLoaded, db.pendingOperations, async () => {
     await db.drafts.put(row)
     if (!existing) await db.composerLoaded.put({ scope: entry.scope, workspaceId, draftId: id })
+    await enqueueDraftUpsert(workspaceId, id)
   })
 }
 

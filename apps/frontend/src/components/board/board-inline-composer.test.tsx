@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { InlineComposerForm } from "./board-inline-composer"
@@ -24,7 +24,7 @@ import * as workspaceStoreModule from "@/stores/workspace-store"
 import * as streamStoreModule from "@/stores/stream-store"
 import * as draftMessageModule from "@/hooks/use-draft-message"
 import * as attachmentsModule from "@/hooks/use-attachments"
-import { useDraftComposer as realUseDraftComposer } from "@/hooks/use-draft-composer"
+import { useDraftComposer as realUseDraftComposer, unsentAheadOfTyped } from "@/hooks/use-draft-composer"
 import type { MessageComposerProps } from "@/components/composer"
 import { ENQUEUE_COMMAND, type JSONContent } from "@threahq/types"
 
@@ -74,7 +74,7 @@ const EditorStub = (props: MessageComposerProps) => {
 const EMPTY_DOC: JSONContent = { type: "doc", content: [] }
 
 function draftComposerStub() {
-  return {
+  const stub = {
     content: EMPTY_DOC,
     isLoaded: true,
     setContent: vi.fn(),
@@ -93,7 +93,16 @@ function draftComposerStub() {
     isSending: false,
     hasFailed: false,
     flushDraft: vi.fn().mockResolvedValue(undefined),
+    restoreUnsent(unsent: JSONContent[]): JSONContent {
+      const restored = unsentAheadOfTyped(unsent, this.content)
+      this.setContent(restored)
+      return restored
+    },
   }
+  stub.setContent.mockImplementation((doc: JSONContent) => {
+    stub.content = doc
+  })
+  return stub
 }
 
 function stashComposerStub() {
@@ -502,6 +511,53 @@ describe("InlineComposerForm send window", () => {
       lastContent: [typedDoc],
       closed: 0,
     })
+  })
+
+  it("should resolve a successful post against what was sent, so text typed meanwhile stays a draft", async () => {
+    render(<Anchored>{form({ onSubmit: vi.fn().mockResolvedValue(undefined) })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() =>
+      expect(composerStub.resolveDraft).toHaveBeenCalledWith({ content: typedDoc, attachmentIds: [] })
+    )
+  })
+
+  it("should restore a failed post ahead of what was typed while it was in flight", async () => {
+    vi.spyOn(toast, "error").mockReturnValue("t1")
+    const typedMeanwhile: JSONContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "typed meanwhile" }] }],
+    }
+    const onSubmit = vi.fn(async () => {
+      composerStub.content = typedMeanwhile
+      throw new Error("offline")
+    })
+    render(<Anchored>{form({ onSubmit })}</Anchored>)
+
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(composerStub.setIsSending).toHaveBeenLastCalledWith(false))
+    expect(composerStub.content).toEqual({
+      type: "doc",
+      content: [...typedDoc.content!, ...typedMeanwhile.content!],
+    })
+  })
+
+  it("should leave a failed post out of a different reply armed while it was in flight", async () => {
+    vi.spyOn(toast, "error").mockReturnValue("t1")
+    let rejectPost!: (err: Error) => void
+    const onSubmit = vi.fn(() => new Promise<void>((_, reject) => (rejectPost = reject)))
+    const { rerender } = render(<Anchored>{form({ onSubmit })}</Anchored>)
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    rerender(<Anchored>{form({ onSubmit, draftKey: "board:other-reply" })}</Anchored>)
+    await act(async () => rejectPost(new Error("offline")))
+
+    await waitFor(() => expect(composerStub.setIsSending).toHaveBeenLastCalledWith(false))
+    expect(composerStub.setContent.mock.calls.map(([doc]) => doc)).toEqual([
+      { type: "doc", content: [{ type: "paragraph" }] },
+    ])
   })
 })
 

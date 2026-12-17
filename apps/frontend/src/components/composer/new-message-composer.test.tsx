@@ -68,6 +68,7 @@ function draftComposerStub() {
     content: EMPTY_DOC,
     isLoaded: true,
     setContent: vi.fn(),
+    restoreUnsent: vi.fn((unsent: unknown[]) => unsent[0]),
     canSend: true,
     pendingAttachments: [],
     getPendingAttachmentsSnapshot: () => [],
@@ -355,7 +356,7 @@ describe("NewMessageComposer — Message", () => {
     await userEvent.click(screen.getByTestId("stub-send"))
 
     expect(await screen.findByText("Couldn't send the message. Please try again.")).toBeInTheDocument()
-    expect(composer.setContent).not.toHaveBeenCalled()
+    expect(composer.restoreUnsent).toHaveBeenCalledWith([EMPTY_DOC])
     expectStillOnPage()
     expect(readDraftTarget(WS)).toBe(channel.id)
     expect(readDraftType(WS)).toBe("message")
@@ -431,7 +432,7 @@ describe("NewMessageComposer — stream composer parity", () => {
 
     await waitFor(() => expect(warning).toHaveBeenCalled())
     expectStillOnPage()
-    expect(composer.setContent).not.toHaveBeenCalled()
+    expect(composer.restoreUnsent).toHaveBeenCalledWith([EMPTY_DOC])
     const options = warning.mock.calls.at(-1)![1] as unknown as { action: { onClick: () => void } }
 
     act(() => options.action.onClick())
@@ -476,6 +477,30 @@ describe("NewMessageComposer — real data layer", () => {
 
     await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
     expect(lastComposerProps().stashedDrafts!.drafts).toEqual([])
+  })
+
+  it("keeps text typed while the send is in flight as the next draft", async () => {
+    const later = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "and then" }] }] }
+    writeDraftTarget(WS, channel.id)
+    writeDraftType(WS, "message")
+    let land = () => {}
+    sendMessage.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+    await upsertLoadedDraft(WS, NEW_MESSAGE_DRAFT_KEY, { contentJson: BODY, attachments: [] })
+    await seedDraftCacheFromIdb(WS)
+    renderPage()
+    await waitFor(() => expect(lastComposerProps().content).toEqual(BODY))
+
+    await userEvent.click(screen.getByTestId("stub-send"))
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
+    act(() => lastComposerProps().onContentChange(later))
+    await act(async () => land())
+    await expectLandedIn(CHANNEL_PAGE)
+
+    await waitFor(async () => {
+      const loaded = await db.composerLoaded.get([WS, NEW_MESSAGE_DRAFT_KEY])
+      const draft = loaded?.draftId ? await db.drafts.get(loaded.draftId) : undefined
+      expect(draft?.contentJson).toEqual(later)
+    })
   })
 })
 

@@ -103,10 +103,16 @@ export function hasDocContent(doc: JSONContent | undefined): boolean {
   })
 }
 
+export function unsentAheadOfTyped(unsent: JSONContent[], typed: JSONContent): JSONContent {
+  const parts = hasDocContent(typed) ? [...unsent, typed] : unsent
+  return { type: "doc", content: parts.flatMap((doc) => doc.content ?? []) }
+}
+
 export interface DraftComposerState {
   content: JSONContent
   setContent: (content: JSONContent) => void
   handleContentChange: (newContent: JSONContent) => void
+  restoreUnsent: (unsent: JSONContent[]) => JSONContent
 
   pendingAttachments: PendingAttachment[]
   getPendingAttachmentsSnapshot: () => PendingAttachment[]
@@ -191,7 +197,7 @@ export function useDraftComposer({
     imageCount,
   } = useAttachments(workspaceId, { e2eEnabled: !!e2eStreamId })
 
-  const [content, setContent] = useState<JSONContent>(initialContent)
+  const [content, setContentState] = useState<JSONContent>(initialContent)
   const [isSending, setIsSending] = useState(false)
   const hasInitialized = useRef(false)
   const userEngagedRef = useRef(false)
@@ -206,6 +212,10 @@ export function useDraftComposer({
   pendingAttachmentsRef.current = pendingAttachments
   const contentRef = useRef(content)
   contentRef.current = content
+  const setContent = useCallback((next: JSONContent) => {
+    contentRef.current = next
+    setContentState(next)
+  }, [])
   const savedAttachmentsRef = useRef(savedAttachments)
   savedAttachmentsRef.current = savedAttachments
 
@@ -456,6 +466,15 @@ export function useDraftComposer({
     [saveDraftDebounced]
   )
 
+  const restoreUnsent = useCallback(
+    (unsent: JSONContent[]) => {
+      const restored = unsentAheadOfTyped(unsent, contentRef.current)
+      handleContentChange(restored)
+      return restored
+    },
+    [handleContentChange]
+  )
+
   const handleRemoveAttachment = useCallback(
     (id: string) => {
       removeAttachment(id)
@@ -504,6 +523,7 @@ export function useDraftComposer({
     content,
     setContent,
     handleContentChange,
+    restoreUnsent,
 
     pendingAttachments,
     getPendingAttachmentsSnapshot,

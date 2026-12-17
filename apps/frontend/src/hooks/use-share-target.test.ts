@@ -6,6 +6,8 @@ import { resetDraftResolutionGuard } from "@/sync/draft-resolution-guard"
 import { resetDraftStoreCache, seedDraftCacheFromIdb } from "@/stores/draft-store"
 import { attachmentsApi } from "@/api/attachments"
 import { bumpAccountGeneration } from "@/db/event-writes"
+import { setStorageAccount } from "@/lib/account-storage"
+import { stageDraftContent } from "@/lib/drafts/draft-staging"
 import { ShareAccountChangedError, useShareTarget } from "./use-share-target"
 
 const scope = "stream:stream_1"
@@ -29,7 +31,7 @@ const sharedContent: JSONContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "shared text" }] }],
 }
 
-describe("saveShareContent keeps the shared attachments per workspace", () => {
+describe("saveShareContent into a stream that already has a draft", () => {
   beforeEach(async () => {
     resetDraftStoreCache()
     resetDraftResolutionGuard()
@@ -38,9 +40,10 @@ describe("saveShareContent keeps the shared attachments per workspace", () => {
     await db.pendingOperations.clear()
   })
 
-  it("should merge into its own workspace's loaded draft when another workspace has one at the same scope", async () => {
+  it("should stash the unsent draft whole and load the shared content as a new draft, leaving other workspaces alone", async () => {
+    const draftA = draft("draft_a", "ws_a", [attachmentA])
     const draftB = draft("draft_b", "ws_b", [attachmentB])
-    await db.drafts.bulkPut([draft("draft_a", "ws_a", [attachmentA]), draftB])
+    await db.drafts.bulkPut([draftA, draftB])
     await db.composerLoaded.bulkPut([
       { scope, workspaceId: "ws_a", draftId: "draft_a" },
       { scope, workspaceId: "ws_b", draftId: "draft_b" },
@@ -55,15 +58,43 @@ describe("saveShareContent keeps the shared attachments per workspace", () => {
       files: [],
     })
 
-    expect(await db.drafts.orderBy("id").toArray()).toEqual([
-      expect.objectContaining({
-        id: "draft_a",
-        workspaceId: "ws_a",
-        contentJson: sharedContent,
-        attachments: [attachmentA],
-      }),
-      draftB,
-    ])
+    const loadedId = (await db.composerLoaded.get(["ws_a", scope]))?.draftId
+    expect({
+      stashed: await db.drafts.get("draft_a"),
+      loaded: loadedId ? await db.drafts.get(loadedId) : undefined,
+      otherWorkspace: await db.drafts.get("draft_b"),
+      otherPointer: await db.composerLoaded.get(["ws_b", scope]),
+    }).toEqual({
+      stashed: { ...draftA, stashedAt: expect.any(Number) },
+      loaded: expect.objectContaining({ workspaceId: "ws_a", scope, contentJson: sharedContent, attachments: [] }),
+      otherWorkspace: draftB,
+      otherPointer: { scope, workspaceId: "ws_b", draftId: "draft_b" },
+    })
+  })
+  it("should keep text typed after the last save in the stashed draft", async () => {
+    localStorage.clear()
+    setStorageAccount("workos_usr_1")
+    const draftA = draft("draft_a", "ws_a", [attachmentA])
+    await db.drafts.put(draftA)
+    await db.composerLoaded.put({ scope, workspaceId: "ws_a", draftId: "draft_a" })
+    await seedDraftCacheFromIdb("ws_a")
+    const typed: JSONContent = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "typed after the save" }] }],
+    }
+    stageDraftContent("ws_a", scope, typed)
+    const { result } = renderHook(() => useShareTarget())
+
+    await result.current.saveShareContent("ws_a", "stream_1", {
+      title: null,
+      text: "shared text",
+      url: null,
+      files: [],
+    })
+
+    expect(await db.drafts.get("draft_a")).toEqual(
+      expect.objectContaining({ contentJson: typed, attachments: [attachmentA], stashedAt: expect.any(Number) })
+    )
   })
 })
 

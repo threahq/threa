@@ -11,7 +11,13 @@ import {
   useComposerLoadedFromStore,
   useDraftsFromStore,
 } from "@/stores/draft-store"
-import { enqueueDraftUpsert, migrateLocalDraftScope, syncDraftRemoval, syncDraftResolution } from "@/sync/draft-sync"
+import {
+  enqueueDraftUpsert,
+  migrateLocalDraftScope,
+  recoverStagedDraft,
+  syncDraftRemoval,
+  syncDraftResolution,
+} from "@/sync/draft-sync"
 import { clearStagedDraft, readStagedDraft, stageDraftContent } from "@/lib/drafts/draft-staging"
 import {
   getScopeResolveSeq,
@@ -380,7 +386,7 @@ export async function stashLoadedDraft(
   opts?: { putAway?: boolean }
 ): Promise<string | null> {
   const putAway = opts?.putAway ?? true
-  clearStagedDraft(workspaceId, scope)
+  await recoverStagedDraft(workspaceId, scope)
   let stashed: CachedDraft | null = null
   const draftId = await db.transaction("rw", db.drafts, db.composerLoaded, db.pendingOperations, async () => {
     const id = await getLoadedDraftId(workspaceId, scope)

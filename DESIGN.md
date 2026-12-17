@@ -63,6 +63,15 @@ view". When you add a new list-like surface, ask which density it belongs
 to and respect that choice. Hints and tooltips must not cause layout shift
 (INV-21); a hover affordance that re-flows the row is a bug, not a feature.
 
+**Never lose what someone wrote.** Text a person typed is the most expensive
+thing in the app; it cannot be refetched or regenerated. Every way into a
+composer must save to a draft that survives reload, navigation and going
+offline. Secondary entry points, such as the share sheet, a dialog or a side
+panel, are not lesser composers. When new content lands where a draft
+already exists, keep or stash the old text; never silently replace it.
+Slack loses a half-written message composed from its share sheet. That is
+the failure this rule exists to prevent.
+
 **Build with the system, not around it.** Tokens live in `index.css`.
 Sidebar urgency colors live in `sidebar/config.ts`. Step colors live in
 `step-config.ts`. Actor theming lives in `ACTOR_ROW_THEME`. When you need a
