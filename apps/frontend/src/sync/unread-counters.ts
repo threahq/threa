@@ -52,23 +52,28 @@ export function deriveActivityCounts(rows: Activity[]): {
 }
 
 export interface UnreadReactionSignal {
-  emoji: string
+  emojis: string[]
   actorId: string
   actorType: AuthorType
   count: number
 }
 
 export function deriveUnreadReactions(rows: readonly Activity[]): Record<string, UnreadReactionSignal> {
+  const byStream: Record<string, Activity[]> = {}
+  for (const row of rows) {
+    if (row.activityType !== ActivityTypes.REACTION || !row.streamId || !row.emoji || row.isSelf) continue
+    ;(byStream[row.streamId] ??= []).push(row)
+  }
   const signals: Record<string, UnreadReactionSignal> = {}
-  const latestAt: Record<string, string> = {}
-  for (const { activityType, streamId, emoji, isSelf, actorId, actorType, createdAt } of rows) {
-    if (activityType !== ActivityTypes.REACTION || !streamId || !emoji || isSelf) continue
-    const count = (signals[streamId]?.count ?? 0) + 1
-    const isLatest = !(streamId in latestAt) || createdAt >= latestAt[streamId]
-    if (isLatest) latestAt[streamId] = createdAt
-    signals[streamId] = isLatest
-      ? { emoji, actorId, actorType: actorType as AuthorType, count }
-      : { ...signals[streamId], count }
+  for (const [streamId, reactions] of Object.entries(byStream)) {
+    reactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    const [latest] = reactions
+    signals[streamId] = {
+      emojis: [...new Set(reactions.map((reaction) => reaction.emoji as string))],
+      actorId: latest.actorId,
+      actorType: latest.actorType as AuthorType,
+      count: reactions.length,
+    }
   }
   return signals
 }

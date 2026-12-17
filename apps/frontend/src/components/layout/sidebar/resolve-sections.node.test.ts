@@ -506,7 +506,7 @@ describe("resolveSections thread tree", () => {
   })
 
   it("should keep a read thread with an unseen reaction under its root", () => {
-    const reaction = { emoji: ":+1:", actorId: "usr_2", actorType: "user" as const, count: 1 }
+    const reaction = { emojis: [":+1:"], actorId: "usr_2", actorType: "user" as const, count: 1 }
     const processedStreams = [
       makeItem({ id: "c_1", type: StreamTypes.CHANNEL, section: "other", slug: "general" }),
       { ...thread("t_reacted", "c_1", "recent"), unreadReaction: reaction },

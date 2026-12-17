@@ -190,7 +190,7 @@ describe("StreamItem", () => {
   })
 
   it("should flag an unseen reaction on the row with who reacted", () => {
-    const stream = createStream({ unreadReaction: { emoji: "👍", actorId: "usr_2", actorType: "user", count: 1 } })
+    const stream = createStream({ unreadReaction: { emojis: ["👍"], actorId: "usr_2", actorType: "user", count: 1 } })
 
     renderWithRouter(
       <StreamItem workspaceId="workspace_1" stream={stream} isActive={false} unreadCount={0} mentionCount={0} />

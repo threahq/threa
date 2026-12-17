@@ -29,6 +29,7 @@ import { streamHasMembers } from "@/components/stream-settings/use-stream-member
 import { useSidebarRowOpeners } from "./sidebar-row-openers"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmojiText } from "@/components/workspace-emoji"
+import { ReactionSticker } from "@/components/reaction-sticker"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
 import { copyStreamLink } from "@/lib/stream-links"
@@ -404,11 +405,16 @@ export function ScratchpadItem({
                     {boardMuted && (
                       <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
                     )}
+                    {streamWithPreview.unreadReaction && (
+                      <ReactionSticker
+                        workspaceId={workspaceId}
+                        reaction={streamWithPreview.unreadReaction}
+                        className="-ml-2"
+                      />
+                    )}
                     <StreamRowTrailing
-                      workspaceId={workspaceId}
                       streamId={streamWithPreview.id}
                       mentionCount={mentionCount}
-                      reaction={streamWithPreview.unreadReaction}
                       hasDraft={!!streamWithPreview.hasLoadedDraft}
                       isActive={isActive}
                     >

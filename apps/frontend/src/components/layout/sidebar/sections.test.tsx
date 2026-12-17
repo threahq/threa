@@ -231,7 +231,7 @@ describe("StreamSection collapsed reaction", () => {
       {
         id: "stream_2",
         type: "channel",
-        unreadReaction: { emoji: "👍", actorId: "usr_ana", actorType: "user", count: 1 },
+        unreadReaction: { emojis: ["👍"], actorId: "usr_ana", actorType: "user", count: 1 },
       },
     ] as unknown as StreamItemData[]
     renderWithProviders(

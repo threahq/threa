@@ -23,8 +23,7 @@ import { LabelPicker } from "@/components/labels/label-picker"
 import { SectionPicker } from "./section-picker"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
-import { ReactionIndicator } from "@/components/reaction-indicator"
-import type { UnreadReactionSignal } from "@/sync/unread-counters"
+import { ReactionSticker } from "@/components/reaction-sticker"
 import { DraftIndicator } from "@/components/draft-indicator"
 import { RelativeTime } from "@/components/relative-time"
 import { isDraftId, useActors } from "@/hooks"
@@ -136,18 +135,14 @@ export function InboxRowClearButton({ onClear, keyHint }: { onClear: () => void;
 }
 
 export function StreamRowTrailing({
-  workspaceId,
   streamId,
   mentionCount,
-  reaction,
   hasDraft,
   isActive,
   children,
 }: {
-  workspaceId: string
   streamId: string
   mentionCount: number
-  reaction: UnreadReactionSignal | undefined
   hasDraft: boolean
   isActive: boolean
   children?: ReactNode
@@ -156,7 +151,6 @@ export function StreamRowTrailing({
     <div className="ml-auto flex shrink-0 items-center gap-1.5">
       {children}
       {hasDraft && !isActive && <DraftIndicator />}
-      {reaction && <ReactionIndicator workspaceId={workspaceId} reaction={reaction} />}
       <MentionIndicator count={mentionCount} />
       <span className="reveal-yield flex min-w-3.5 justify-end">
         <StreamLabelDots streamId={streamId} />
@@ -750,11 +744,12 @@ export function StreamItem({
                     {boardMuted && (
                       <BellOff className="h-3 w-3 shrink-0 text-muted-foreground/60" aria-label="Muted on the board" />
                     )}
+                    {stream.unreadReaction && (
+                      <ReactionSticker workspaceId={workspaceId} reaction={stream.unreadReaction} className="-ml-2" />
+                    )}
                     <StreamRowTrailing
-                      workspaceId={workspaceId}
                       streamId={stream.id}
                       mentionCount={mentionCount}
-                      reaction={stream.unreadReaction}
                       hasDraft={!!stream.hasLoadedDraft}
                       isActive={isActive}
                     >

@@ -6,7 +6,7 @@ import type { CollapseState } from "@/contexts"
 import { cn } from "@/lib/utils"
 import { streamLabel } from "@/lib/streams"
 import { UnreadBadge } from "@/components/unread-badge"
-import { ReactionIndicator } from "@/components/reaction-indicator"
+import { ReactionSticker } from "@/components/reaction-sticker"
 import { isDraftId } from "@/hooks"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -101,7 +101,7 @@ export const SectionHeader = memo(function SectionHeader({
   )
 
   const headingContent = (
-    <div className="flex items-center gap-1.5 min-w-0">
+    <div className="flex flex-1 items-center gap-1.5 min-w-0">
       {isInteractive && <Chevron className="h-3 w-3 text-muted-foreground/70 shrink-0" aria-hidden />}
       {titleContent ? (
         <h3 className="m-0 min-w-0 truncate">{titleContent}</h3>
@@ -117,6 +117,7 @@ export const SectionHeader = memo(function SectionHeader({
           {label}
         </h3>
       )}
+      {reactionAggregate}
     </div>
   )
 
@@ -176,7 +177,6 @@ export const SectionHeader = memo(function SectionHeader({
     >
       {headerAccessory}
       {!filterAffordance && titleLink}
-      {reactionAggregate}
       {hasAggregate && (
         <UnreadBadge
           count={unreadAggregate}
@@ -399,7 +399,7 @@ export function isRowActive(
 
 function collapsedReaction(workspaceId: string, items: StreamItemData[]): ReactNode {
   const reaction = items.find((stream) => stream.unreadReaction)?.unreadReaction
-  return reaction ? <ReactionIndicator workspaceId={workspaceId} reaction={reaction} /> : null
+  return reaction ? <ReactionSticker workspaceId={workspaceId} reaction={reaction} className="-ml-1.5" /> : null
 }
 
 function sumMentions(items: StreamItemData[], getMentionCount: (streamId: string) => number): number {

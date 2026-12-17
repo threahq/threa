@@ -213,6 +213,12 @@ test.describe("Timeline auto-read", () => {
 
     await page.goto(`/w/${workspaceId}/drafts`)
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/drafts`))
+    const sidebarName = page
+      .locator("a", { hasText: `healreact-${testId}` })
+      .locator("span.truncate")
+      .first()
+    await expect(sidebarName).toBeVisible({ timeout: 15000 })
+    const nameBefore = await sidebarName.boundingBox()
 
     await expect
       .poll(
@@ -235,6 +241,9 @@ test.describe("Timeline auto-read", () => {
     expect(await serverUnreadCount(page, workspaceId, streamId)).toBe(0)
     const sidebarReaction = page.getByRole("img", { name: `HealReact B ${testId} reacted` })
     await expect(sidebarReaction).toBeVisible({ timeout: 10000 })
+    expect(await sidebarName.boundingBox(), "the reaction must not shift or shorten the stream name").toEqual(
+      nameBefore
+    )
 
     await page.locator("a", { has: sidebarReaction }).click()
     await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/s/${streamId}`))
