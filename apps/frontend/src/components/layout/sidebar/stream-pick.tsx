@@ -5,7 +5,6 @@ import {
   parseAsidePanel,
   parseComposePanel,
   parseComposeDraft,
-  parseConversationsPanel,
   parsePersonaTestPanel,
   parseContextPanel,
   parseDraftPanel,
@@ -40,7 +39,6 @@ function openedFrom(id: string, parentOf: ParentOf): string | null {
   return (
     parseComposePanel(id) ??
     parseAsidePanel(id) ??
-    parseConversationsPanel(id) ??
     parseContextPanel(id)?.streamId ??
     parseDraftPanel(id)?.parentStreamId ??
     parentOf(id)
@@ -50,13 +48,7 @@ function openedFrom(id: string, parentOf: ParentOf): string | null {
 export function streamOfPane(id: string): string | null {
   if (isConversationPanel(id) || isPagePane(id) || parsePersonaTestPanel(id)) return null
   if (parseComposeDraft(id) !== null) return parseComposePanel(id)
-  return (
-    parseAsidePanel(id) ??
-    parseConversationsPanel(id) ??
-    parseContextPanel(id)?.streamId ??
-    parseDraftPanel(id)?.parentStreamId ??
-    id
-  )
+  return parseAsidePanel(id) ?? parseContextPanel(id)?.streamId ?? parseDraftPanel(id)?.parentStreamId ?? id
 }
 
 function pageOfPane({ current, layout }: StreamPage): string {
@@ -97,7 +89,7 @@ function useStreamPicker(workspaceId: string): (streamId: string) => boolean {
   const { layout, hasTabs, phone, setCurrentPane, markCurrentPane, showPanes } = usePanel()
   const current = useCurrentPane()
   return useStableCallback((streamId: string) => {
-    if (phone) return false
+    if (phone && (streamId !== path || !isServerStreamId(streamId) || panelIdsOf(layout).length > 1)) return false
     const streams = indexStreams(getCachedWorkspaceTables(workspaceId).streams ?? [])
     const parentOf = (id: string) => streams.get(id)?.parentStreamId ?? null
     if (!path || !isServerStreamId(streamId)) {

@@ -46,6 +46,7 @@ import {
 import { parseBoardDraftKey } from "@/lib/board/draft-keys"
 import { SKELETON_DELAY_MS, useCoordinatedPhase } from "@/contexts/coordinated-loading-context"
 import { FloatingComposerAnchorProvider, FLOATING_COMPOSER_HEIGHT_VAR } from "@/components/composer"
+import { STREAM_COMPOSER_HEIGHT_VAR } from "@/hooks/use-timeline-scroll"
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import { BoardFeedList } from "@/components/board/board-feed-list"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
@@ -79,6 +80,13 @@ const SCOPED_EMPTY_COPY = {
   title: "Nothing here right now",
   body: "No conversations match the current filters.",
 }
+
+const STREAM_EMPTY_COPY = {
+  title: "No conversations yet",
+  body: "Conversations in this stream show up here as cards.",
+}
+
+type BoardFeedSurface = "page" | "stream"
 
 function recencyBucket(activityMs: number, nowMs: number): string {
   const daysAgo = Math.round(
@@ -127,11 +135,12 @@ interface BoardFeedProps {
   workspaceId: string
   selection: BoardFeedSelection
   clearFiltersTo?: To
+  surface?: BoardFeedSurface
   ref?: Ref<BoardFeedHandle>
   children?: ReactNode
 }
 
-export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, children }: BoardFeedProps) {
+export function BoardFeed({ workspaceId, selection, clearFiltersTo, surface = "page", ref, children }: BoardFeedProps) {
   const { lens, showArchived, unreadOnly, draftsOnly } = selection
   const { key: scopeKey, ids: scopeStreamIds } = useCanonicalIds(selection.scopeStreamIds)
   const { key: excludeScopeKey, ids: excludeStreamIds } = useCanonicalIds(selection.excludeStreamIds)
@@ -424,6 +433,8 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
   else if (isFetchNextPageError) loadMoreLabel = "Retry"
 
   const showFeed = posts.length > 0 && revealReady
+  const [rowShown, setRowShown] = useState(false)
+  const markRowShown = useCallback(() => setRowShown(true), [])
   const feedRows = useMemo<FeedRow[]>(() => {
     if (!showFeed) return []
     const rows: FeedRow[] = []
@@ -528,7 +539,9 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
           <AlertCircle className="h-8 w-8 text-destructive" />
-          <p className="text-sm font-medium">Couldn't load the board</p>
+          <p className="text-sm font-medium">
+            {surface === "stream" ? "Couldn't load conversations" : "Couldn't load the board"}
+          </p>
           <p className="max-w-sm text-sm text-muted-foreground">Something went wrong fetching your conversations.</p>
           <Button variant="outline" onClick={() => refetch()} className="min-h-11">
             Try again
@@ -545,7 +558,8 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
       ) : null
     } else {
       const isFiltered = isBoardFiltered(selection) || unreadOnly || draftsOnly
-      const copy = narrowsBoardFeed(selection) ? SCOPED_EMPTY_COPY : LENS_EMPTY_COPY[lens]
+      let copy = narrowsBoardFeed(selection) ? SCOPED_EMPTY_COPY : LENS_EMPTY_COPY[lens]
+      if (surface === "stream") copy = STREAM_EMPTY_COPY
       stateContent = (
         <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
           <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary dark:bg-primary/15">
@@ -565,7 +579,12 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
 
   const [floatingAnchorEl, setFloatingAnchorEl] = useState<HTMLElement | null>(null)
 
-  useRevealReady(!loading)
+  useRevealReady(!loading && (!showFeed || rowShown))
+  const Content = surface === "page" ? "main" : "div"
+  const composerHeight =
+    surface === "page"
+      ? `var(${FLOATING_COMPOSER_HEIGHT_VAR}, 0px)`
+      : `var(${FLOATING_COMPOSER_HEIGHT_VAR}, var(${STREAM_COMPOSER_HEIGHT_VAR}, 0px))`
   return (
     <BoardUnreadLatchContext.Provider value={unreadLatchStorage}>
       <div ref={setFloatingAnchorEl} className="relative flex-1 overflow-hidden">
@@ -582,10 +601,10 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
             className="h-full [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain outline-none"
             style={{ overflowAnchor: "none" }}
           >
-            <main
-              data-editor-zone="main"
+            <Content
+              data-editor-zone={surface === "page" ? "main" : undefined}
               className="mx-auto w-full max-w-[800px] px-2 sm:px-4"
-              style={{ paddingBottom: `var(${FLOATING_COMPOSER_HEIGHT_VAR}, 0px)` }}
+              style={{ paddingBottom: composerHeight }}
             >
               <div ref={setComposerEl} className="pt-3" />
               {showFeed ? (
@@ -595,6 +614,7 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
                     listRef={listRef}
                     startMargin={startMargin}
                     keepMounted={keepMounted}
+                    onRowShown={markRowShown}
                   >
                     {renderedRows}
                   </BoardFeedList>
@@ -602,10 +622,10 @@ export function BoardFeed({ workspaceId, selection, clearFiltersTo, ref, childre
               ) : (
                 stateContent
               )}
-            </main>
+            </Content>
           </div>
+          {children}
         </FloatingComposerAnchorProvider>
-        {children}
       </div>
     </BoardUnreadLatchContext.Provider>
   )

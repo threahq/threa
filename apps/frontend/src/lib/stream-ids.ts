@@ -2,7 +2,6 @@ export const NON_SERVER_STREAM_ID_PREFIXES = [
   "draft_",
   "draft:",
   "conv:",
-  "convs:",
   "compose:",
   "aside:",
   "context:",

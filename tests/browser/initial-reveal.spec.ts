@@ -12,7 +12,7 @@ function installRevealObserver(): void {
   const firstPaints: Record<string, number> = {}
   ;(window as unknown as { __firstPaints: Record<string, number> }).__firstPaints = firstPaints
   const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
-  const hasTimeline = (id: string) => !/^(convs|context|compose|page):/.test(id)
+  const hasTimeline = (id: string) => !/^(context|compose|page):/.test(id)
   const showsContent = (id: string, root: Element) =>
     visible(root) &&
     !root.querySelector('[data-testid="settle-mask"], .animate-pulse') &&
@@ -135,10 +135,10 @@ test("should paint the sidebar and every pane on show in the same frame on a col
     "channel and thread": { page: cachedPage, path: `s/${streamId}?panel=${threadId}`, panes: 2 },
     "four kinds side by side": { page: cachedPage, path: fourKinds, panes: 4 },
     "an empty stream": { page: cachedPage, path: `s/${empty}?panel=${streamId}`, panes: 2 },
-    "list panes": {
+    "a board view beside list panes": {
       page: cachedPage,
-      path: `s/${streamId}?panel=convs:${streamId}-context:${streamId}-compose:${other}`,
-      panes: 4,
+      path: `s/${streamId}?panel=context:${streamId}-compose:${other}&board=${streamId}`,
+      panes: 3,
     },
     "a page beside a stream": { page: cachedPage, path: `board?panel=${streamId}`, panes: 2 },
   }

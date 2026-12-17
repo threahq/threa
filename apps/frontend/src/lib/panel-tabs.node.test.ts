@@ -49,6 +49,13 @@ describe("parsePanelLayout", () => {
     })
   })
 
+  it("should drop a retired Conversations list pane when an old link or journal entry still names one", () => {
+    expect(at("stream_1*.convs:stream_1-conv:conv_1")).toEqual({
+      columns: [[{ ids: ["stream_1"], active: "stream_1" }], [{ ids: ["conv:conv_1"], active: "conv:conv_1" }]],
+    })
+    expect(at("convs:stream_1")).toEqual(NO_PANELS)
+  })
+
   it("should read no panels when the param is missing or empty", () => {
     expect([at(null), at(""), at("*"), at("-.--")]).toEqual([NO_PANELS, NO_PANELS, NO_PANELS, NO_PANELS])
   })

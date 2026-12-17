@@ -50,7 +50,6 @@ import { useMessageService } from "@/contexts"
 import { orderStreamEvents, useStreamEvents } from "@/stores/stream-store"
 import { getAsideState } from "@/stores/aside-store"
 import {
-  useWorkspaceDmPeers,
   useWorkspaceStreams,
   useWorkspaceStreamsSelect,
   useWorkspaceStreamMembership,
@@ -59,9 +58,6 @@ import {
 } from "@/stores/workspace-store"
 import { streamHydrationFallback, type CacheReadableStreamBootstrap } from "@/sync/bootstrap-contract"
 import { createStableSelect } from "@/lib/structural-sharing"
-import { GUEST_DM_READ_ONLY_REASON } from "@/lib/guest-dm-policy"
-import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
-import { findDmPeerUserId, streamBareName } from "@/lib/streams"
 import { resolveFrontierEventId, resolveFrontierSequence } from "@/lib/read-frontier"
 import { useReadCommitQueue } from "@/sync/read-commit-queue"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
@@ -80,9 +76,7 @@ import {
 import { DraftEmptyState } from "./draft-empty-state"
 import { ErrorView } from "@/components/error-view"
 import {
-  StreamReadOnlyReasons,
   StreamTypes,
-  streamTypeCapabilities,
   type Stream,
   type StreamEvent,
   type StreamMember,
@@ -96,7 +90,6 @@ import {
   type DecisionResolvedEventPayload,
   type CallEndedEventPayload,
   type UnreadOpenPosition,
-  isOpenVisibility,
 } from "@threahq/types"
 import {
   EventList,
@@ -152,9 +145,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { MessageInput } from "./message-input"
+import { StreamComposer } from "./stream-composer"
 import { StreamDateHeader } from "./stream-date-header"
-import { JoinChannelBar } from "./join-channel-bar"
 import { ThreadParentEvent } from "../thread/thread-parent-event"
 import { DocBlockQuote } from "../docs/doc-block-quote"
 import { EditLastMessageContext } from "./edit-last-message-context"
@@ -543,12 +535,7 @@ export function StreamContent({
 
   const stream = streamFromProps ?? idbStream ?? bootstrap?.stream
   const isThread = stream?.type === StreamTypes.THREAD
-  const typeReadOnlyReason = stream ? streamTypeCapabilities(stream.type).messagesReadOnly : null
   const isSharedCopy = !!stream?.originWorkspaceId
-  const dmPeers = useWorkspaceDmPeers(workspaceId)
-  const guestDmOpen = useGuestDmOpen(workspaceId)
-  const dmPeerUserId = findDmPeerUserId(stream?.rootStreamId ?? streamId, dmPeers)
-  const isGuestDmClosed = dmPeerUserId !== undefined && !guestDmOpen([dmPeerUserId])
   const { ancestorArchived, isArchived } = useEffectiveArchived({
     workspaceId,
     stream,
@@ -1742,21 +1729,8 @@ export function StreamContent({
   }, [lastReadEventId, readCommitQueue, streamId])
 
   const queryClient = useQueryClient()
-  const isOpenChannel = !!stream && stream.type === StreamTypes.CHANNEL && isOpenVisibility(stream.visibility)
   const isMember = !!membership
   const membershipResolved = currentWorkspaceUserId !== null || bootstrap !== undefined
-  let disabledReason: string | undefined
-  if (typeReadOnlyReason === StreamReadOnlyReasons.SYSTEM_STREAM) {
-    disabledReason = "System notifications are read-only."
-  } else if (stream?.archivedAt) {
-    disabledReason = "This thread has been sealed in the labyrinth. It can be read but not extended."
-  } else if (ancestorArchived) {
-    disabledReason = "The stream this thread belongs to has been archived. It can be read but not extended."
-  } else if (stream?.disconnectedAt) {
-    disabledReason = "This conversation is no longer shared with your workspace. It can be read but not extended."
-  } else if (isGuestDmClosed) {
-    disabledReason = GUEST_DM_READ_ONLY_REASON
-  }
 
   const handleJoined = useCallback(
     (membership: StreamMember) => {
@@ -1928,6 +1902,8 @@ export function StreamContent({
     applyDetachedHold,
   ])
 
+  const flushAnchorSnapshotRef = useRef(() => {})
+  useLayoutEffect(() => () => flushAnchorSnapshotRef.current(), [])
   useEffect(() => {
     if (!useVirtualized) return
     const el = virtualScrollerEl
@@ -1970,10 +1946,14 @@ export function StreamContent({
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") onPageHide()
     }
+    flushAnchorSnapshotRef.current = () => {
+      if (timer) onPageHide()
+    }
     el.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("pagehide", onPageHide)
     document.addEventListener("visibilitychange", onVisibilityChange)
     return () => {
+      flushAnchorSnapshotRef.current = () => {}
       if (timer) window.clearTimeout(timer)
       el.removeEventListener("scroll", onScroll)
       window.removeEventListener("pagehide", onPageHide)
@@ -2364,29 +2344,18 @@ export function StreamContent({
                       </AlertDialogContent>
                     </AlertDialog>
                   )}
-                  {membershipResolved && !isMember && isOpenChannel && (
-                    <div className="absolute inset-x-0 bottom-0 z-10">
-                      <JoinChannelBar
-                        workspaceId={workspaceId}
-                        streamId={streamId}
-                        streamName={(stream && streamBareName(stream)) ?? ""}
-                        onJoined={handleJoined}
-                        onHeightChange={handleComposerHeightChange}
-                      />
-                    </div>
-                  )}
-                  {(isMember || !isOpenChannel || !membershipResolved) && (
-                    <MessageInput
-                      workspaceId={workspaceId}
-                      streamId={streamId}
-                      disabled={disabledReason !== undefined}
-                      disabledReason={disabledReason}
-                      sharedCopy={isSharedCopy}
-                      autoFocus={autoFocus}
-                      onComposerHeightChange={handleComposerHeightChange}
-                      onMobileTypingChange={setMobileComposerTyping}
-                    />
-                  )}
+                  <StreamComposer
+                    workspaceId={workspaceId}
+                    streamId={streamId}
+                    stream={stream}
+                    isMember={isMember}
+                    membershipResolved={membershipResolved}
+                    ancestorArchived={ancestorArchived}
+                    onJoined={handleJoined}
+                    autoFocus={autoFocus}
+                    onComposerHeightChange={handleComposerHeightChange}
+                    onMobileTypingChange={setMobileComposerTyping}
+                  />
                 </div>
               </MessageConversationProvider>
             </SlotsProvider>

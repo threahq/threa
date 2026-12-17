@@ -51,14 +51,22 @@ When Threa is unsure where a new message belongs, it places the message provisio
 
 A provisional placement also settles when you react to or save the message, and it settles by itself once it has been provisional for about 30 minutes.
 
-## The overlay and the list
+## The overlay
 
-In channels and DMs on desktop, the **Conversation overlay** button in the stream header turns the overlay on and off. The chevron beside it opens a menu with **Conversation overlay** and **Conversations list**. On mobile, the same two items are in the stream actions sheet.
+In channels and DMs on desktop, the **Conversation overlay** button in the stream header turns the overlay on and off. On mobile, **Conversation overlay** is in the stream actions sheet.
 
 - The overlay marks each conversation with a coloured dot and lists them in a **Conversations in view** panel with message counts. Click one to focus it.
 - On desktop, hover a message and use the **Correct conversation** button beside it. It opens a picker headed "This message belongs to…", with a **New conversation** option. On touch, use **Move to conversation…** from the message menu.
-- The list shows conversations by last activity. Each row has a title, a message count and a relative time, and expands to show its messages. **Open in panel** opens the conversation in the side panel.
 
 Before any conversation is detected, the panel says "No conversations detected yet".
+
+## Timeline and Board
+
+A channel or DM can be shown two ways: **Timeline**, the messages in order, or **Board**, its conversations as [board](/guide/board) cards. On desktop, switch with the **Timeline** and **Board** control in the stream header. In a narrow pane it moves into the stream actions menu. On mobile, tap the stream title and pick **Timeline** or **Board** at the top of the sheet. While a stream is shown as Board, a small "Board" tag sits beside its title.
+
+- Each pane keeps its own view, and the choice is kept in the page address, so a reload keeps it. Switching back to Timeline returns you to where you were reading.
+- A link to a message always opens the Timeline.
+- The composer stays at the bottom in Board view. A message you send there goes into the stream's timeline and reaches a card once Threa files it into a conversation. A notice says "Sent to the timeline" with a **View in Timeline** link.
+- Search, the overlay and **Move messages…** need the Timeline, so they are hidden in Board view.
 
 The **Settle** keyboard shortcut (E) is a different feature. It acts on an Inbox row or the open stream, and it does not change a conversation's status. See [Keyboard shortcuts](/guide/keyboard-shortcuts).

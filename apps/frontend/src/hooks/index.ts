@@ -94,8 +94,6 @@ export { useWorkspaceEmoji } from "./use-workspace-emoji"
 
 export { useMessageReactions, reactionShortcodes } from "./use-message-reactions"
 
-export { useConversations } from "./use-conversations"
-
 export { useUnreadCounts } from "./use-unread-counts"
 
 export { useActivityCounts } from "./use-activity-counts"
