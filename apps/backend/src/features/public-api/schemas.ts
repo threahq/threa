@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { isValidIanaTimezone } from "@threahq/backend-common"
 import { DOC_PUBLIC_MARKDOWN_MAX_CHARS, DOC_REASON_MAX_CHARS } from "../docs"
 import {
   DECISION_BODY_MAX_CHARS,
@@ -589,6 +590,16 @@ export const listConversationsSchema = z.object({
   after: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
   includeArchived: z.enum(["true", "false"]).optional(),
+})
+
+export const getStreamConversationMapSchema = z.object({
+  tz: z
+    .string()
+    .refine((tz) => isValidIanaTimezone(tz) && !/^[+-]/.test(tz))
+    .describe(
+      "Required IANA timezone (e.g. `Europe/Stockholm`) whose local midnights divide the days in `days`. " +
+        "A missing or unknown zone, or a UTC offset such as `+05:30`, is a 400 `INVALID_TIMEZONE`."
+    ),
 })
 
 export const listConversationMessagesSchema = z.object({

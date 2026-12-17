@@ -108,7 +108,7 @@ import {
   parseRuntimeCommandInvocationMetadata,
 } from "../commands"
 import { decodeCursor, encodeCursor, HttpError, isUniqueViolation, validateRequest } from "@threahq/backend-common"
-import { invocationClaimNotFound, invocationInputStale } from "./errors"
+import { invalidTimezone, invocationClaimNotFound, invocationInputStale } from "./errors"
 import {
   EmojiUsageRepository,
   getEmojiList,
@@ -173,6 +173,7 @@ import {
   listStreamsSchema,
   listMessagesSchema,
   listConversationsSchema,
+  getStreamConversationMapSchema,
   listConversationMessagesSchema,
   sendMessageSchema,
   updateMessageSchema,
@@ -383,21 +384,22 @@ export async function createMessageAsKey(
   throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
 }
 
+function publicTopicSummary(topicSummary: string | null, anchorStream: Stream | undefined): string | null {
+  if (anchorStream?.type !== StreamTypes.SCRATCHPAD) return topicSummary
+  return anchorStream.e2eEnabled ? null : anchorStream.displayName
+}
+
 function serializeConversation(
   conversation: Conversation,
   stream: Stream | undefined,
   archived: boolean
 ): WireConversation {
   const rootStreamId = stream?.rootStreamId ?? stream?.id ?? conversation.streamId
-  let topicSummary = conversation.topicSummary
-  if (stream?.type === StreamTypes.SCRATCHPAD) {
-    topicSummary = stream.e2eEnabled ? null : stream.displayName
-  }
   return {
     id: conversation.id,
     streamId: conversation.streamId,
     rootStreamId,
-    topicSummary,
+    topicSummary: publicTopicSummary(conversation.topicSummary, stream),
     summary: conversation.summary,
     status: conversation.status,
     messageCount: conversation.messageIds.length,
@@ -867,33 +869,20 @@ export function createPublicApiHandlers({
     return slots
   }
 
-  async function assertStreamAccessible(req: Request, streamId: string): Promise<void> {
-    if (req.sandboxSession) {
-      if (!(await isSandboxStreamReadable(pool, req.sandboxSession, streamId))) {
-        throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
-      }
-      return
-    }
+  async function canReadStream(req: Request, streamId: string): Promise<boolean> {
+    if (req.sandboxSession) return isSandboxStreamReadable(pool, req.sandboxSession, streamId)
     const user = actingUser(req)
-    if (user) {
-      const stream = await streamService.tryAccess(streamId, req.workspaceId!, user.id)
-      if (!stream) {
-        throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
-      }
-      return
-    }
+    if (user) return (await streamService.tryAccess(streamId, req.workspaceId!, user.id)) !== null
     if (req.botApiKey) {
-      const accessible = await botChannelService.isStreamAccessibleForBot(
-        req.workspaceId!,
-        req.botApiKey.botId,
-        streamId
-      )
-      if (!accessible) {
-        throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
-      }
-      return
+      return botChannelService.isStreamAccessibleForBot(req.workspaceId!, req.botApiKey.botId, streamId)
     }
     throw new HttpError("No API key context", { status: 401, code: "UNAUTHORIZED" })
+  }
+
+  async function assertStreamAccessible(req: Request, streamId: string): Promise<void> {
+    if (!(await canReadStream(req, streamId))) {
+      throw new HttpError("Stream not accessible", { status: 403, code: "FORBIDDEN" })
+    }
   }
 
   async function isEffectivelyArchived(stream: Stream): Promise<boolean> {
@@ -3379,6 +3368,37 @@ export function createPublicApiHandlers({
         ),
         hasMore,
         cursor: last ? encodeCursor(last.lastActivityAt, last.id) : null,
+      })
+    },
+
+    async getStreamConversationMap(req: Request, res: Response) {
+      const workspaceId = req.workspaceId!
+      const streamId = req.params.streamId
+      const { tz } = validateRequest(getStreamConversationMapSchema, req.query, invalidTimezone)
+      await assertStreamAccessible(req, streamId)
+      const stream = await streamService.getStreamById(workspaceId, streamId)
+      if (!stream) throw new HttpError("Stream not found", { status: 404, code: "NOT_FOUND" })
+
+      const map = await conversationService.getStreamMap(workspaceId, streamId, tz)
+      const threadIds =
+        stream.type === StreamTypes.DOC
+          ? [...new Set(map.conversations.map((c) => c.streamId))].filter((id) => id !== stream.id)
+          : []
+      const readable = await Promise.all(threadIds.map((id) => canReadStream(req, id)))
+      const unreadableThreadIds = new Set(threadIds.filter((_, index) => !readable[index]))
+      const conversations = map.conversations.filter((c) => !unreadableThreadIds.has(c.streamId))
+      const shownIds = new Set(conversations.map((c) => c.id))
+      res.json({
+        data: {
+          conversations: conversations.map((conversation) => ({
+            ...conversation,
+            topicSummary: publicTopicSummary(
+              conversation.topicSummary,
+              conversation.streamId === stream.id ? stream : undefined
+            ),
+          })),
+          days: map.days.filter((day) => shownIds.has(day.conversationId)),
+        },
       })
     },
 

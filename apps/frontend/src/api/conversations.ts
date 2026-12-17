@@ -1,4 +1,5 @@
 import { api } from "./client"
+import { v1 } from "./v1"
 import type {
   ConversationWithStaleness,
   ConversationStatus,
@@ -8,6 +9,7 @@ import type {
   BoardPost,
   BoardPostMessage,
   StreamConversation,
+  StreamConversationMap,
 } from "@threahq/types"
 import type { ReadStateSnapshot } from "@/sync/read-state"
 
@@ -91,6 +93,13 @@ export const conversationsApi = {
       `/api/workspaces/${workspaceId}/streams/${streamId}/conversations${query ? `?${query}` : ""}`
     )
     return res.conversations
+  },
+
+  getStreamMap(workspaceId: string, streamId: string, timezone: string): Promise<StreamConversationMap> {
+    return v1.get<StreamConversationMap>(
+      workspaceId,
+      `/streams/${streamId}/conversation-map?${new URLSearchParams({ tz: timezone })}`
+    )
   },
 
   async getById(workspaceId: string, conversationId: string): Promise<ConversationWithStaleness> {

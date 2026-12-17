@@ -43,6 +43,7 @@ import {
   type ConversationStatus,
   type LinkPreviewSummary,
   type MemoEmbedSummary,
+  type StreamConversationMap,
   TitleSources,
 } from "@threahq/types"
 
@@ -196,6 +197,10 @@ export class ConversationService {
       ...addStalenessFields(conversation),
       settlingMessageIds: settlingByConversation.get(conversation.id) ?? [],
     }))
+  }
+
+  async getStreamMap(workspaceId: string, streamId: string, timezone: string): Promise<StreamConversationMap> {
+    return ConversationRepository.findMapByStreamIncludingThreads(this.pool, workspaceId, streamId, timezone)
   }
 
   async listByWorkspace(

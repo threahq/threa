@@ -632,6 +632,26 @@ export interface StreamConversation extends ConversationWithStaleness {
   settlingMessageIds: string[]
 }
 
+export type ConversationMapConversation = Pick<
+  Conversation,
+  "id" | "streamId" | "topicSummary" | "status" | "createdAt" | "lastActivityAt"
+> & {
+  topicSummaryRevision: number
+  messageCount: number
+}
+
+export interface ConversationMapDay {
+  day: string
+  conversationId: string
+  count: number
+  firstMessageId: string
+}
+
+export interface StreamConversationMap {
+  conversations: ConversationMapConversation[]
+  days: ConversationMapDay[]
+}
+
 export interface BoardPostMessage {
   id: string
   streamId: string

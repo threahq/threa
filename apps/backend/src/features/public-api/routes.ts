@@ -33,7 +33,7 @@ import {
   MODEL_TIERS,
   signUploadPartsSchema,
 } from "@threahq/types"
-import type { WorkspacePermissionSlug } from "@threahq/types"
+import type { StreamConversationMap, WorkspacePermissionSlug } from "@threahq/types"
 import {
   memoDetailSchema,
   memoRecallSchema,
@@ -47,6 +47,7 @@ import {
   listStreamsSchema,
   listMessagesSchema,
   listConversationsSchema,
+  getStreamConversationMapSchema,
   listConversationMessagesSchema,
   sendMessageSchema,
   updateMessageSchema,
@@ -217,6 +218,55 @@ const conversationSchema = z.object({
       "Present (true) when the anchor stream is archived or sealed by an archived ancestor. The conversation is read-only; writes are refused with STREAM_READ_ONLY."
     ),
 })
+
+const streamConversationMapSchema = z.object({
+  conversations: z
+    .array(
+      z.object({
+        id: z.string(),
+        streamId: z
+          .string()
+          .describe("Anchor stream the conversation lives in: the requested stream, or one of its threads"),
+        topicSummary: z.string().nullable(),
+        topicSummaryRevision: z
+          .number()
+          .int()
+          .describe("Increases each time the title changes; of two copies of a conversation, the higher one is newer"),
+        status: z.enum(CONVERSATION_STATUSES),
+        createdAt: z.string().datetime(),
+        lastActivityAt: z.string().datetime(),
+        messageCount: z
+          .number()
+          .int()
+          .describe(
+            "Number of primary member messages posted in the conversation's `streamId`, deleted ones included; equals the sum of the conversation's `count` in `days`. Secondary (referenced) messages are not counted."
+          ),
+      })
+    )
+    .describe(
+      "Every conversation of the stream and of its threads with at least one message there, oldest first, without a page limit"
+    ),
+  days: z
+    .array(
+      z.object({
+        day: z.string().describe("Local date `YYYY-MM-DD` in the requested `tz`"),
+        conversationId: z.string(),
+        count: z
+          .number()
+          .int()
+          .positive()
+          .describe("Primary member messages of the conversation posted that day, deleted ones included"),
+        firstMessageId: z
+          .string()
+          .describe(
+            "The conversation's earliest message that day, preferring one that is not deleted; a target to jump to"
+          ),
+      })
+    )
+    .describe(
+      "One entry per local day and conversation that has messages that day, ordered by day, then as in `conversations`"
+    ),
+}) satisfies z.ZodType<StreamConversationMap>
 
 const contentRangeSchema = z.object({
   from: z.number().int().nonnegative(),
@@ -1217,6 +1267,7 @@ export type OperationId =
   | "listMessages"
   | "sendMessage"
   | "listConversations"
+  | "getStreamConversationMap"
   | "getConversation"
   | "listConversationMessages"
   | "findMessagesByMetadata"
@@ -2245,6 +2296,24 @@ export const PUBLIC_API_ROUTES: PublicApiRoute[] = [
     requestSchema: listConversationsSchema,
     requestIn: "query",
     responseSchema: paginated(conversationSchema),
+    canReturn404: true,
+  },
+  {
+    method: "get",
+    path: "/api/v1/workspaces/{workspaceId}/streams/{streamId}/conversation-map",
+    operationId: "getStreamConversationMap",
+    summary: "Map a stream's conversations by day",
+    description:
+      "Every conversation of the stream and of its threads in one response, with no page limit, and for each local " +
+      "day in `tz` how many of each conversation's messages were posted that day and which one to jump to. " +
+      "Thread conversations the caller can read are included with their own `streamId`. Archived streams are mapped like any other. " +
+      "403 `FORBIDDEN` when the caller cannot read the stream.",
+    tags: ["Conversations"],
+    scopes: [WORKSPACE_PERMISSION_SCOPES.MESSAGES_READ],
+    parameters: [workspaceIdParam, streamIdParam],
+    requestSchema: getStreamConversationMapSchema,
+    requestIn: "query",
+    responseSchema: dataEnvelope(streamConversationMapSchema),
     canReturn404: true,
   },
   {

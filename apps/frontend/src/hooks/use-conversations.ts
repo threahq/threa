@@ -57,9 +57,11 @@ export const conversationKeys = {
     [...conversationKeysRoot, workspaceId, conversationId, "board-messages"] as const,
   boardPost: (workspaceId: string, conversationId: string) =>
     [...conversationKeysRoot, workspaceId, conversationId, "board-post"] as const,
+  streamMap: (workspaceId: string, streamId: string, timezone: string) =>
+    [...conversationKeysRoot, workspaceId, streamId, "stream-map", timezone] as const,
 }
 
-interface ConversationCreatedPayload {
+export interface ConversationCreatedPayload {
   workspaceId: string
   streamId: string
   conversation: ConversationWithStaleness
@@ -67,7 +69,7 @@ interface ConversationCreatedPayload {
   settlingMessageIds?: string[]
 }
 
-interface ConversationUpdatedPayload {
+export interface ConversationUpdatedPayload {
   workspaceId: string
   streamId: string
   conversationId: string
@@ -76,7 +78,7 @@ interface ConversationUpdatedPayload {
   settlingMessageIds?: string[]
 }
 
-interface ConversationMessageAssignedPayload {
+export interface ConversationMessageAssignedPayload {
   workspaceId: string
   streamId: string
   messageId: string
@@ -87,7 +89,7 @@ interface ConversationMessageAssignedPayload {
   settling?: boolean
 }
 
-interface ConversationMessageReassignedPayload {
+export interface ConversationMessageReassignedPayload {
   workspaceId: string
   streamId: string
   messageId: string
