@@ -6,6 +6,7 @@ import { AgentSessionStatuses, AgentStepTypes, AuthorTypes, StreamTypes, Visibil
 import {
   DisabledAnalyticsReporter,
   MissingDbScopeError,
+  createDatabasePool,
   createDatabasePools,
   streamConnectionId,
   withSystemScope,
@@ -82,10 +83,9 @@ describe("tenant isolation under row-level security", () => {
     return result.rows.map((row) => row.table)
   }
 
-  beforeAll(async () => {
-    async function seedMessageEvents(stream: string, idStem: string, count: number, afterSequence: number) {
-      await admin.query(
-        `WITH filler AS (
+  async function seedMessageEvents(stream: string, idStem: string, count: number, afterSequence: number) {
+    await admin.query(
+      `WITH filler AS (
          SELECT $4::int + g AS sequence, $2 || '_' || g AS message_id FROM generate_series(1, $3::int) g
        ), inserted AS (
          INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json)
@@ -94,11 +94,12 @@ describe("tenant isolation under row-level security", () => {
        INSERT INTO stream_events (id, workspace_id, stream_id, sequence, event_type, payload, actor_id)
        SELECT 'evt_' || message_id, $5, $1, sequence, 'message_created', jsonb_build_object('messageId', message_id), 'filler'
        FROM filler`,
-        [stream, idStem, count, afterSequence, workspaceA]
-      )
-      await admin.query("ANALYZE messages; ANALYZE stream_events")
-    }
+      [stream, idStem, count, afterSequence, workspaceA]
+    )
+    await admin.query("ANALYZE messages; ANALYZE stream_events")
+  }
 
+  beforeAll(async () => {
     const isolated = await setupIsolatedTestDatabase("tenant_isolation")
     admin = isolated.pool
     cleanup = isolated.cleanup
@@ -253,6 +254,35 @@ describe("tenant isolation under row-level security", () => {
       unscoped: "refused",
       reported: [],
     })
+  })
+
+  test("every pool connection runs with JIT off, also when the caller sets its own connection options", async () => {
+    const jit = async (pool: Pool) => (await pool.query<{ jit: string }>("SHOW jit")).rows[0].jit
+    const withOptions = createDatabasePool(admin.options.connectionString!, {
+      max: 1,
+      options: "-c statement_timeout=30000",
+    })
+
+    try {
+      expect({
+        workspace: await withWorkspaceScope(workspaceA, () => jit(pools.main)),
+        system: await withSystemScope(() => jit(pools.realtime)),
+        listen: await jit(pools.listen),
+        owner: await jit(pools.owner),
+        withOptions: await jit(withOptions),
+        callerOption: (await withOptions.query<{ statement_timeout: string }>("SHOW statement_timeout")).rows[0]
+          .statement_timeout,
+      }).toEqual({
+        workspace: "off",
+        system: "off",
+        listen: "off",
+        owner: "off",
+        withOptions: "off",
+        callerOption: "30s",
+      })
+    } finally {
+      await withOptions.end()
+    }
   })
 
   test("message search finds through the full-text index under row-level security, and only in its own workspace", async () => {

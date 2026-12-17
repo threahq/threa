@@ -19,6 +19,7 @@ const DEFAULT_POOL_CONFIG: Partial<PoolConfig> = {
   max: 30,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
+  options: "-c jit=off",
 }
 
 export function createDatabasePool(connectionString: string, config?: Partial<PoolConfig>): Pool {
@@ -27,6 +28,7 @@ export function createDatabasePool(connectionString: string, config?: Partial<Po
       connectionString,
       ...DEFAULT_POOL_CONFIG,
       ...config,
+      options: [DEFAULT_POOL_CONFIG.options, config?.options].filter(Boolean).join(" "),
     })
   )
 }
