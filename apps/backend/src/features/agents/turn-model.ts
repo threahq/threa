@@ -1,4 +1,4 @@
-import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
+import { parseModelId, type ModelRegistry, type AIResidencyPolicy } from "@threahq/agent-runtime"
 import type { FeatureFlagValue, ModelAccess, ModelTier, WorkspaceSettings } from "@threahq/types"
 import type { TurnPurpose } from "./turn-purpose"
 
@@ -67,8 +67,15 @@ export function resolveTurnModel(
   const routes = turnContext.routesFor(placed.model)
   const failed = turnContext.providerFailedRoute
   if (!failed || !routes.includes(failed)) return { ...placed, route: routes[0]! }
+  const nextRoute = routes[routes.indexOf(failed) + 1]
+  if (nextRoute) return { ...placed, route: nextRoute }
   const fallback = switchedFrom(placed.model, fallbackModelFor(placed.model), "provider_failed")
-  return { ...fallback, route: turnContext.routesFor(fallback.model)[0]! }
+  const fallbackRoutes = turnContext.routesFor(fallback.model)
+  const failedProvider = parseModelId(failed).provider
+  return {
+    ...fallback,
+    route: fallbackRoutes.find((route) => parseModelId(route).provider !== failedProvider) ?? fallbackRoutes[0]!,
+  }
 }
 
 export function modelBlockCause(model: string, placement: ModelPlacement): ModelBlockCause | null {

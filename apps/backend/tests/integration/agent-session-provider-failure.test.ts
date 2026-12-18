@@ -83,7 +83,7 @@ describe("a session attempt that fails on a model provider", () => {
     expect(third.received?.providerFailedRoute).toBeNull()
   })
 
-  test("should give a non-retryable provider failure one more attempt, then be terminal", async () => {
+  test("should retry a non-retryable provider failure while each attempt runs a new route, then stop when a route fails again", async () => {
     const attempt = sessionAttempts()
 
     const first = await attempt(0, (_session, report) => {
@@ -98,7 +98,14 @@ describe("a session attempt that fails on a model provider", () => {
       throw providerError(false)
     })
     expect(second.received?.providerFailedRoute).toBe(SONNET)
-    expect(second.outcome).toMatchObject({ status: "failed", willRetry: false, retryable: false })
+    expect(second.outcome).toMatchObject({ status: "failed", willRetry: true, retryable: true })
     expect(await recordedModel(first.outcome.sessionId!)).toBe(HAIKU)
+
+    const third = await attempt(2, (_session, report) => {
+      report(HAIKU)
+      throw providerError(false)
+    })
+    expect(third.received?.providerFailedRoute).toBe(HAIKU)
+    expect(third.outcome).toMatchObject({ status: "failed", willRetry: false, retryable: false })
   })
 })

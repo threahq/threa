@@ -280,6 +280,72 @@ describe("resolveTurnModel provider failure", () => {
   })
 })
 
+describe("resolveTurnModel when a model has more than one route", () => {
+  const DIRECT_HAIKU = "anthropic:claude-haiku-5-5"
+  const routesFor = (model: string) => (model === HAIKU ? [DIRECT_HAIKU, via(HAIKU)] : oneRoute(model))
+  const run = (providerFailedRoute: string | null) =>
+    resolveTurnModel(
+      { model: HAIKU, escalationModel: null },
+      {
+        purpose: { kind: "mention" },
+        supersededSession: null,
+        residencyPinned: false,
+        isSingleRegion: () => false,
+        routesFor,
+        ...standardModels,
+        providerFailedRoute,
+      }
+    )
+
+  it("should take the first route, retry the same model on its next route, then fall back to another model", () => {
+    expect({
+      fresh: run(null),
+      directFailed: run(DIRECT_HAIKU),
+      everyRouteFailed: run(via(HAIKU)),
+    }).toEqual({
+      fresh: { model: HAIKU, escalated: false, route: DIRECT_HAIKU },
+      directFailed: { model: HAIKU, escalated: false, route: via(HAIKU) },
+      everyRouteFailed: { model: LUNA, escalated: true, fromModel: HAIKU, cause: "provider_failed", route: via(LUNA) },
+    })
+  })
+})
+
+describe("resolveTurnModel when every route of the model failed", () => {
+  const direct = (model: string) => `anthropic:${model.slice("anthropic/".length)}`
+  const routesFor = (model: string) => (model.startsWith("anthropic/") ? [direct(model), via(model)] : oneRoute(model))
+
+  it("should run the fallback model away from the provider that failed last", () => {
+    expect(
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor,
+          ...standardModels,
+          providerFailedRoute: direct(SONNET),
+        }
+      )
+    ).toEqual({ model: SONNET, escalated: false, route: via(SONNET) })
+    expect(
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor: (model) => (model === SONNET ? [via(SONNET), direct(SONNET)] : routesFor(model)),
+          ...standardModels,
+          providerFailedRoute: direct(SONNET),
+        }
+      )
+    ).toEqual({ model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed", route: via(HAIKU) })
+  })
+})
+
 describe("resolveTurnModel on a deployment without the model's provider", () => {
   const routesFor = (model: string) => (model === SAVANT ? [] : oneRoute(model))
   const context = { purpose: { kind: "mention" } as TurnPurpose, supersededSession: null, isSingleRegion: () => false }

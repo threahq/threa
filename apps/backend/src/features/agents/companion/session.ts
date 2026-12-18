@@ -262,7 +262,7 @@ export async function withCompanionSession(
       typeof err === "object" && err !== null && "code" in err && typeof err.code === "string" ? err.code : null
     const authorityDenial = errorCode === "STREAM_READ_ONLY" || errorCode === "STREAM_NOT_FOUND"
     const providerFailedRoute = isProviderCallError(err) ? attemptRoute : null
-    const nextAttemptSwitchesRoute = providerFailedRoute !== null && session.providerFailedRoute === null
+    const nextAttemptSwitchesRoute = providerFailedRoute !== null && providerFailedRoute !== session.providerFailedRoute
     const retryable =
       !authorityDenial &&
       !(err instanceof AISpendDeniedError) &&
