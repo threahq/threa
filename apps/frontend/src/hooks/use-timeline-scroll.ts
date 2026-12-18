@@ -42,7 +42,9 @@ export function readVirtualViewport(
 }
 
 export function scrollByScreen(scroller: HTMLElement | null, direction: -1 | 1): void {
-  scroller?.scrollBy({ top: direction * scroller.clientHeight * 0.85 })
+  if (!scroller) return
+  const readable = scroller.clientHeight - readComposerHeight(scroller, STREAM_COMPOSER_HEIGHT_VAR)
+  scroller.scrollBy({ top: direction * readable * 0.85 })
 }
 
 function strandsRowHeight(prev: readonly string[], next: readonly string[]): boolean {

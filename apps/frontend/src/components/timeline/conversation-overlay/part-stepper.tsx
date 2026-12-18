@@ -103,8 +103,9 @@ export function usePartStepper({
         memory.heldSince = source.navigationMark()
         return
       }
-      memory.held = result === "unreachable" ? memory.settled : null
-      showLatest(false)
+      const failed = result === "unreachable"
+      memory.held = failed ? memory.settled : null
+      showLatest(!failed)
     })
   }
   return {

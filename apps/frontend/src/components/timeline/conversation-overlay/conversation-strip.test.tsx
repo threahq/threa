@@ -518,6 +518,47 @@ describe("ConversationStrip gestures", () => {
 
     expect({ jumped: timeline.goToDay.mock.calls, tip: tip() }).toEqual({ jumped: [], tip: null })
   })
+
+  it("should not scroll to a message the drag passed over after it is released on an older day", async () => {
+    const timeline = renderPanel()
+    const slider = await strip()
+
+    fireEvent.pointerDown(slider, { clientY: tickY(1), pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientY: tickY(3), pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientY: BAR_1_NOV_Y, pointerId: 1 })
+    fireEvent.pointerUp(slider, { clientY: BAR_1_NOV_Y, pointerId: 1 })
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+
+    expect({ scrolled: timeline.scrollToItem.mock.calls, jumped: timeline.goToDay.mock.calls }).toEqual({
+      scrolled: [[1]],
+      jumped: [["2026-11-01"]],
+    })
+  })
+
+  it("should not ask for a day stepped to by key once focus leaves the strip before the keys settle", async () => {
+    const timeline = renderPanel()
+    const slider = await strip()
+    slider.focus()
+
+    fireEvent.keyDown(slider, { key: "ArrowDown" })
+    vi.useFakeTimers()
+    fireEvent.keyDown(slider, { key: "ArrowUp" })
+    const stepped = slider.getAttribute("aria-valuetext")
+    act(() => slider.blur())
+    act(() => vi.advanceTimersByTime(STRIP_KEY_SETTLE_MS))
+
+    expect({
+      stepped,
+      left: slider.getAttribute("aria-valuetext"),
+      jumped: timeline.goToDay.mock.calls,
+      tip: tip(),
+    }).toEqual({
+      stepped: "Monday, November 2, 1 conversation",
+      left: expect.not.stringContaining("November"),
+      jumped: [],
+      tip: null,
+    })
+  })
 })
 
 function ticks() {
@@ -679,6 +720,21 @@ describe("Following one conversation", () => {
       failure: stepperOf("Cabin weekend").queryByText(/Couldn't load/),
       cancelled: timeline.cancelJump.mock.calls.length,
     }).toEqual({ pending: "true", busy: "false", at: "Part 3 of 3", failure: null, cancelled: 0 })
+  })
+
+  it("should follow the screen when another navigation gives up a pending step after the timeline already moved", async () => {
+    const timeline = renderPanel()
+    const load = deferred()
+    timeline.jumpToMessage.mockReturnValueOnce(load.promise)
+    const user = await focusCabinWeekend()
+
+    await user.click(stepperOf("Cabin weekend").getByRole("button", { name: "Previous part" }))
+    timeline.navigation++
+    timeline.scrollTo(3, 4)
+    await nextFrame()
+    await load.settle("superseded")
+
+    expect(position("Cabin weekend")).toBe("Part 3 of 3")
   })
 
   it("should follow the screen once a day the strip loads moves the timeline after a step landed, however long it took", async () => {
@@ -908,6 +964,17 @@ describe("New and mention marks", () => {
         concert: "Concert tickets1",
       },
     })
+  })
+  it("should drop the preview when marks clear under a pointer resting on the last tick", async () => {
+    const timeline = renderPanel()
+    const slider = await strip()
+    timeline.setMarks({ m2: "new" })
+    fireEvent.pointerMove(slider, { clientY: 10_000, pointerId: 1, pointerType: "mouse" })
+    expect(tip()).not.toBeNull()
+
+    timeline.setMarks({})
+
+    expect({ tip: tip(), labels: stripLabels() }).toEqual({ tip: null, labels: ["Nov", "Dec 12"] })
   })
 })
 

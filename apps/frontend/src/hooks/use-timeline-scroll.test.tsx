@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { StrictMode, type ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
 import { act, render } from "@testing-library/react"
-import { STREAM_COMPOSER_HEIGHT_VAR, USER_SCROLL_GRACE_MS, useTimelineScroll } from "./use-timeline-scroll"
+import {
+  STREAM_COMPOSER_HEIGHT_VAR,
+  USER_SCROLL_GRACE_MS,
+  scrollByScreen,
+  useTimelineScroll,
+} from "./use-timeline-scroll"
 
 type Options = Parameters<typeof useTimelineScroll>[0]
 type HookApi = ReturnType<typeof useTimelineScroll>
@@ -584,5 +589,21 @@ describe("useTimelineScroll — observer and viewport pins", () => {
     el.dispatchEvent(new Event("wheel"))
 
     expect(userInteractedAtRef.current).toBeGreaterThan(0)
+  })
+})
+
+describe("scrollByScreen", () => {
+  it("should step by most of the part of the screen the composer does not cover", () => {
+    const scroller = document.body.appendChild(document.createElement("div"))
+    vi.spyOn(scroller, "clientHeight", "get").mockReturnValue(600)
+    const scrollBy = vi.fn()
+    scroller.scrollBy = scrollBy as typeof scroller.scrollBy
+    scrollByScreen(scroller, 1)
+    scroller.style.setProperty(STREAM_COMPOSER_HEIGHT_VAR, "200px")
+    scrollByScreen(scroller, -1)
+
+    scroller.remove()
+
+    expect(scrollBy.mock.calls).toEqual([[{ top: 510 }], [{ top: -340 }]])
   })
 })

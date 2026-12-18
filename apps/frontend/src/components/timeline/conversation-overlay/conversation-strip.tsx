@@ -78,7 +78,8 @@ export const STRIP_KEY_SETTLE_MS = 450
 const TIP_CONVERSATION_LIMIT = 4
 const ROW_SHARE_LIMIT = 6
 
-type Probe = { segment: number; y: number }
+type Probe = { segment: number; y: number; model: StripModel }
+type Cursor = { segment: number; model: StripModel }
 type StripFrame = { model: StripModel; layout: StripLayout }
 
 export function useViewportFrames(source: StripSource | undefined, onFrame: (scrolled: boolean) => void): void {
@@ -197,8 +198,10 @@ export function ConversationStrip({
 
   useViewportFrames(source, placeBand)
 
-  const [probe, setProbe] = useState<Probe | null>(null)
-  const [cursor, setCursor] = useState<number | null>(null)
+  const [probeState, setProbe] = useState<Probe | null>(null)
+  const [cursorState, setCursor] = useState<Cursor | null>(null)
+  const probe = probeState?.model === model ? probeState : null
+  const cursor = cursorState?.model === model ? cursorState.segment : null
   const dragRef = useRef<number | null>(null)
   const scrubRef = useRef({ frame: 0, pending: -1, last: -1 })
   const keyJumpRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -228,7 +231,7 @@ export function ConversationStrip({
     const track = trackRef.current
     if (!track || frame.model.segments.length === 0) return null
     const y = Math.max(0, Math.min(frame.layout.height, clientY - track.getBoundingClientRect().top))
-    return { segment: segmentAt(frame.layout, y), y }
+    return { segment: segmentAt(frame.layout, y), y, model: frame.model }
   }
 
   const scrub = (index: number, now: boolean) => {
@@ -280,12 +283,12 @@ export function ConversationStrip({
     if (dragRef.current !== event.pointerId) return
     dragRef.current = null
     setHeld(null)
-    if (!commit) {
+    const hit = commit ? probeAt(event.clientY) : null
+    const target = hit ? model.segments[hit.segment].target : null
+    if (target?.kind !== "item") {
       cancelAnimationFrame(scrubRef.current.frame)
       scrubRef.current.frame = 0
     }
-    const hit = commit ? probeAt(event.clientY) : null
-    const target = hit ? model.segments[hit.segment].target : null
     if (target?.kind === "day") onGoToDay(target.day)
     setProbe(commit && event.pointerType === "mouse" ? probeAt(event.clientY, live) : null)
   }
@@ -299,8 +302,8 @@ export function ConversationStrip({
       source.scrollToItem(target.index + shift)
       return
     }
-    setCursor(segment)
-    setProbe({ segment, y: layout.tops[segment] + layout.heights[segment] / 2 })
+    setCursor({ segment, model })
+    setProbe({ segment, y: layout.tops[segment] + layout.heights[segment] / 2, model })
     keyJumpRef.current = setTimeout(() => {
       keyJumpRef.current = null
       setCursor(null)
@@ -383,7 +386,9 @@ export function ConversationStrip({
       }}
       onKeyDown={onKeyDown}
       onBlur={() => {
-        if (dragRef.current === null && cursor === null) setProbe(null)
+        cancelKeyJump()
+        setCursor(null)
+        if (dragRef.current === null) setProbe(null)
       }}
       className={cn(
         "relative w-10 shrink-0 cursor-pointer touch-none select-none self-stretch border-r border-border/40 py-2 pl-1.5 pr-1 outline-none",
