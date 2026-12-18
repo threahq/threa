@@ -161,7 +161,7 @@ const RECEIPTS_SQL = `
         ) THEN 'consent'
         WHEN r.stream_id IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM streams s
-            JOIN streams root ON root.workspace_id = s.workspace_id AND root.id = COALESCE(s.root_stream_id, s.id)
+            JOIN streams root ON root.workspace_id = s.workspace_id AND root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END
            WHERE s.workspace_id = r.workspace_id AND s.id = r.stream_id
              AND NOT EXISTS (
                SELECT 1 FROM e2e_streams e WHERE e.workspace_id = root.workspace_id AND e.stream_id = root.id

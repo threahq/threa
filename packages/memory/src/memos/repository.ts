@@ -443,7 +443,7 @@ export const MemoRepository = {
       LEFT JOIN messages first_msg ON first_msg.id = m.source_message_ids[1] AND first_msg.workspace_id = m.workspace_id
       LEFT JOIN streams s ON s.id = COALESCE(src_msg.stream_id, src_conv.stream_id, first_msg.stream_id)
         AND s.workspace_id = ${workspaceId}
-      LEFT JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id)
+      LEFT JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END
         AND root.workspace_id = ${workspaceId}
       WHERE m.workspace_id = ${workspaceId}
         AND m.scope <> 'user'
@@ -1154,7 +1154,7 @@ export const MemoRepository = {
       LEFT JOIN messages first_msg ON first_msg.id = m.source_message_ids[1] AND first_msg.workspace_id = m.workspace_id
       LEFT JOIN streams s ON s.id = COALESCE(src_msg.stream_id, src_conv.stream_id, first_msg.stream_id)
         AND s.workspace_id = m.workspace_id
-      LEFT JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+      LEFT JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
       WHERE m.workspace_id = ${workspaceId} AND m.status = 'active'
         ${capturedWhileSharedSql(scope.sharedRootStreamId, "m")}
         AND (
@@ -1196,7 +1196,7 @@ export const MemoRepository = {
           LEFT JOIN streams msg_stream ON msg.stream_id = msg_stream.id AND msg_stream.workspace_id = m.workspace_id
           LEFT JOIN conversations conv ON m.source_conversation_id = conv.id AND conv.workspace_id = m.workspace_id
           LEFT JOIN streams conv_stream ON conv.stream_id = conv_stream.id AND conv_stream.workspace_id = m.workspace_id
-          LEFT JOIN streams root_stream ON root_stream.id = COALESCE(msg_stream.root_stream_id, conv_stream.root_stream_id)
+          LEFT JOIN streams root_stream ON root_stream.id = CASE WHEN msg_stream.root_stream_id IS NULL THEN conv_stream.root_stream_id ELSE msg_stream.root_stream_id END
             AND root_stream.workspace_id = m.workspace_id
           WHERE m.workspace_id = ${workspaceId}
             AND m.status = ANY(${statuses})
@@ -1235,7 +1235,7 @@ export const MemoRepository = {
         LEFT JOIN streams msg_stream ON msg.stream_id = msg_stream.id AND msg_stream.workspace_id = m.workspace_id
         LEFT JOIN conversations conv ON m.source_conversation_id = conv.id AND conv.workspace_id = m.workspace_id
         LEFT JOIN streams conv_stream ON conv.stream_id = conv_stream.id AND conv_stream.workspace_id = m.workspace_id
-        LEFT JOIN streams root_stream ON root_stream.id = COALESCE(msg_stream.root_stream_id, conv_stream.root_stream_id)
+        LEFT JOIN streams root_stream ON root_stream.id = CASE WHEN msg_stream.root_stream_id IS NULL THEN conv_stream.root_stream_id ELSE msg_stream.root_stream_id END
           AND root_stream.workspace_id = m.workspace_id
         WHERE m.workspace_id = ${workspaceId}
           AND m.status = ANY(${statuses})
@@ -1290,7 +1290,7 @@ export const MemoRepository = {
       LEFT JOIN streams msg_stream ON msg.stream_id = msg_stream.id AND msg_stream.workspace_id = m.workspace_id
       LEFT JOIN conversations conv ON m.source_conversation_id = conv.id AND conv.workspace_id = m.workspace_id
       LEFT JOIN streams conv_stream ON conv.stream_id = conv_stream.id AND conv_stream.workspace_id = m.workspace_id
-      LEFT JOIN streams root_stream ON root_stream.id = COALESCE(msg_stream.root_stream_id, conv_stream.root_stream_id)
+      LEFT JOIN streams root_stream ON root_stream.id = CASE WHEN msg_stream.root_stream_id IS NULL THEN conv_stream.root_stream_id ELSE msg_stream.root_stream_id END
         AND root_stream.workspace_id = m.workspace_id
     `)
 
@@ -1411,7 +1411,7 @@ export const MemoRepository = {
         LEFT JOIN streams msg_stream ON msg.stream_id = msg_stream.id AND msg_stream.workspace_id = m.workspace_id
         LEFT JOIN conversations conv ON m.source_conversation_id = conv.id AND conv.workspace_id = m.workspace_id
         LEFT JOIN streams conv_stream ON conv.stream_id = conv_stream.id AND conv_stream.workspace_id = m.workspace_id
-        LEFT JOIN streams root_stream ON root_stream.id = COALESCE(msg_stream.root_stream_id, conv_stream.root_stream_id)
+        LEFT JOIN streams root_stream ON root_stream.id = CASE WHEN msg_stream.root_stream_id IS NULL THEN conv_stream.root_stream_id ELSE msg_stream.root_stream_id END
           AND root_stream.workspace_id = m.workspace_id
         WHERE m.workspace_id = ${workspaceId}
           AND m.status = ANY(${statuses})

@@ -108,7 +108,7 @@ export function sealedStreamSql(workspaceId: string, streamIdColumn: string): Qu
   return composeSql`NOT EXISTS (
     SELECT 1 FROM streams sealed_s
     LEFT JOIN ingest_refs sealed_ref ON sealed_ref.workspace_id = sealed_s.workspace_id
-      AND sealed_ref.record_id = COALESCE(sealed_s.root_stream_id, sealed_s.id)
+      AND sealed_ref.record_id = CASE WHEN sealed_s.root_stream_id IS NULL THEN sealed_s.id ELSE sealed_s.root_stream_id END
       AND sealed_ref.hidden_at IS NOT NULL
     WHERE sealed_s.workspace_id = ${workspaceId}
       AND sealed_s.id = ${sql`${sql.raw(streamIdColumn)}`}

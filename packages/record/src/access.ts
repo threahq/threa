@@ -122,7 +122,7 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     return composeSql`EXISTS (
     SELECT 1
     FROM streams eff_s
-    JOIN streams eff_root ON eff_root.id = COALESCE(eff_s.root_stream_id, eff_s.id)
+    JOIN streams eff_root ON eff_root.id = CASE WHEN eff_s.root_stream_id IS NULL THEN eff_s.id ELSE eff_s.root_stream_id END
       AND eff_root.workspace_id = eff_s.workspace_id
     WHERE ${sql`eff_s.id = ${sql.raw(streamIdColumn)}`}
       AND eff_s.workspace_id = ${workspaceId}
@@ -139,7 +139,7 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     return composeSql`EXISTS (
     SELECT 1
     FROM streams room
-    JOIN streams room_root ON room_root.id = COALESCE(room.root_stream_id, room.id)
+    JOIN streams room_root ON room_root.id = CASE WHEN room.root_stream_id IS NULL THEN room.id ELSE room.root_stream_id END
       AND room_root.workspace_id = room.workspace_id
     WHERE room.workspace_id = ${workspaceId}
       AND room.id = ${roomStreamId}
@@ -176,7 +176,7 @@ export function createStreamAccess<S extends AccessResolvable, O = never>(policy
     const result = await db.query<{ id: string }>(composeSql`
     SELECT s.id
     FROM streams s
-    JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+    JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
     WHERE s.workspace_id = ${workspaceId}
       AND s.id = ANY(${candidateStreamIds as string[]})
       AND (s.id = ${roomStreamId} OR ${roomReadableWithoutMembershipSql(workspaceId, roomStreamId, "root")})

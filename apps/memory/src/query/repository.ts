@@ -16,7 +16,7 @@ export const QueryRepository = {
       SELECT s.id FROM streams s
       WHERE s.workspace_id = ${workspaceId}
         AND (${streamTypes.length === 0} OR s.type = ANY(${streamTypes}))
-        AND (${rootStreamId}::text IS NULL OR COALESCE(s.root_stream_id, s.id) = ${rootStreamId})
+        AND (${rootStreamId}::text IS NULL OR CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END = ${rootStreamId})
         AND ${access.streamAccessPredicateSql(workspaceId, userId, "s.id")}
     `)
     return result.rows.map((row) => row.id)

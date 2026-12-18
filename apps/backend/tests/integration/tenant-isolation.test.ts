@@ -13,10 +13,11 @@ import {
   withWorkspaceScope,
   type DatabasePools,
 } from "@threahq/backend-common"
-import { MessageSearchRepository } from "@threahq/memory"
+import { MemoRepository, MessageSearchRepository } from "@threahq/memory"
 import { AgentSessionRepository } from "../../src/features/agents"
 import { EventService } from "../../src/features/messaging"
 import { FeatureFlagService } from "../../src/features/feature-flags"
+import { threaMemoryQueries } from "../../src/features/memos"
 import { StreamConnectionService } from "../../src/features/stream-connections"
 import { ControlPlaneClient } from "../../src/lib/control-plane-client"
 import { PushService, PushSubscriptionRepository, PushTelemetry, UserSessionRepository } from "../../src/features/push"
@@ -425,6 +426,57 @@ describe("tenant isolation under row-level security", () => {
       arrivals: { result: [stream], skippedReadEvents: true },
       advanced: { result: true, skippedReadEvents: true },
     })
+  })
+
+  test("the per-stream memo list reaches each memo's root stream through an index", async () => {
+    const memos = 40
+    const stream = streamId()
+    await admin.query(
+      `INSERT INTO streams (id, workspace_id, type, visibility, created_by)
+       SELECT 'filler_' || $1 || '_' || g, $2, 'channel', 'public', $3 FROM generate_series(1, 1000) g`,
+      [stream, workspaceA, seeded[workspaceA].ownerId]
+    )
+    await withWorkspaceScope(workspaceA, async () => {
+      await StreamRepository.insert(pools.main, {
+        id: stream,
+        workspaceId: workspaceA,
+        type: StreamTypes.CHANNEL,
+        slug: `memos-${stream.slice(-6).toLowerCase()}`,
+        visibility: Visibilities.PUBLIC,
+        createdBy: seeded[workspaceA].ownerId,
+      })
+    })
+    await seedMessageEvents(stream, stream, memos, 0)
+    await admin.query(
+      `INSERT INTO memos (id, workspace_id, memo_type, source_message_id, title, abstract,
+                          source_message_ids, participant_ids, knowledge_type, source_stream_ids)
+       SELECT 'memo_' || $1 || '_' || g, $2, 'message', $1 || '_' || g, 'memo', 'abstract',
+              ARRAY[$1 || '_' || g], ARRAY[$3], 'decision', ARRAY[$1]
+       FROM generate_series(1, $4::int) g`,
+      [stream, workspaceA, seeded[workspaceA].ownerId, memos]
+    )
+    await admin.query("ANALYZE streams; ANALYZE memos")
+
+    const listed = await withWorkspaceScope(workspaceA, () =>
+      withTransaction(pools.main, async (client) => {
+        await client.query(
+          "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off; SET LOCAL enable_material = off; SET LOCAL enable_memoize = off"
+        )
+        const found = await MemoRepository.findByStream(client, threaMemoryQueries, workspaceA, stream, {
+          scopeUserId: null,
+          audiences: [{ kind: "room", roomStreamId: stream }],
+          limit: memos,
+        })
+        const read = await client.query<{ n: number }>(`
+          SELECT (pg_stat_get_xact_tuples_returned('streams'::regclass)
+            + COALESCE(SUM(pg_stat_get_xact_tuples_returned(indexrelid)), 0))::int AS n
+          FROM pg_index WHERE indrelid = 'streams'::regclass
+        `)
+        return { found: found.length, rootsReachedThroughIndex: read.rows[0].n > 0 && read.rows[0].n < memos * 10 }
+      })
+    )
+
+    expect(listed).toEqual({ found: memos, rootsReachedThroughIndex: true })
   })
 
   test("a browser active in another workspace keeps its push subscription in this one alive", async () => {

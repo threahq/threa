@@ -268,7 +268,7 @@ export const StreamConnectionRepository = {
         AS ref(workspace_id, stream_id)
       JOIN streams s ON s.workspace_id = ref.workspace_id AND s.id = ref.stream_id
       JOIN stream_connections sc
-        ON sc.workspace_id = s.workspace_id AND sc.stream_id = COALESCE(s.root_stream_id, s.id)
+        ON sc.workspace_id = s.workspace_id AND sc.stream_id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END
       WHERE sc.role = 'host' AND sc.state = 'active' AND sc.remote_workspace_id IS NOT NULL
     `)
     return result.rows.map((row) => ({

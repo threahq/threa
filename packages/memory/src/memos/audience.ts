@@ -75,7 +75,7 @@ function audienceVisibleSql(
         SELECT 1
         FROM unnest(${memo}.source_stream_ids) AS prov(id)
         LEFT JOIN streams ps ON ps.id = prov.id AND ps.workspace_id = ${workspaceId}
-        LEFT JOIN streams pr ON pr.id = COALESCE(ps.root_stream_id, ps.id) AND pr.workspace_id = ${workspaceId}
+        LEFT JOIN streams pr ON pr.id = CASE WHEN ps.root_stream_id IS NULL THEN ps.id ELSE ps.root_stream_id END AND pr.workspace_id = ${workspaceId}
         WHERE NOT COALESCE(${sourceReadableSql(host, workspaceId, audience)}, FALSE)
       )
     END

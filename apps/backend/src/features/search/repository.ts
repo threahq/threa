@@ -83,7 +83,7 @@ export const SearchRepository = {
 
     const result = await db.query<{ id: string }>(sql`
       SELECT s.id FROM streams s
-      JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+      JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
       WHERE s.workspace_id = ${workspaceId}
         AND root.visibility = ANY(${[...OPEN_VISIBILITIES]})
         AND (${!hasTypeFilter} OR s.type = ANY(${options?.streamTypes ?? []}))
@@ -96,7 +96,7 @@ export const SearchRepository = {
   async getRoomReadableStreams(db: Querier, workspaceId: string, roomStreamId: string): Promise<string[]> {
     const result = await db.query<{ id: string }>(composeSql`
       SELECT s.id FROM streams s
-      JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+      JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
       WHERE s.workspace_id = ${workspaceId}
         AND (
           root.id = ${roomStreamId}
