@@ -3,6 +3,8 @@ import type { SourceItem, TraceSource } from "@threahq/types"
 import {
   AGENT_TOOL_NAMES,
   AgentToolNames,
+  PI_TOOL_TRACE_FORMAT,
+  PiToolTraceSectionLabels,
   TOOL_CATEGORIES_BY_NAME,
   ToolPrivacyCategories,
   ToolVerificationStatuses,
@@ -154,12 +156,28 @@ function buildRevisionPrompt(reason: string, pendingMessages: PendingMessage[]):
 
 function denialResult(toolName: string, reason: string): Record<string, unknown> {
   return {
-    status: "not_taken_pending_user_approval",
+    status: "refused",
     tool: toolName,
     reason,
     whatToDoNext:
-      "Do NOT call this tool again in this turn. Tell the user plainly what you were about to do, with the specific values, say why you wanted to do it, and ask them to confirm. If they confirm, you may act on their answer.",
+      "This call was not run, and nothing is waiting on it: no approval is pending anywhere. " +
+      "Keep working: you may use other tools, and other calls of this tool that avoid the reason above. " +
+      "Do not repeat this call, or the same action written another way, unless the reason says the approval check could not complete; then you may try it once more. " +
+      "If you still need this step, tell the user exactly what this call would have done, with the specific values, and why it was refused, and ask whether to go ahead. If they say yes, you may make the call after their answer; it will be checked again against what they said.",
   }
+}
+
+const DENIED_TRACE_ARGUMENTS_MAX_CHARS = 8000
+
+function deniedTraceContent(reason: string, input: unknown): string {
+  const args = JSON.stringify(input, null, 2) ?? String(input)
+  const body =
+    args.length > DENIED_TRACE_ARGUMENTS_MAX_CHARS ? `${args.slice(0, DENIED_TRACE_ARGUMENTS_MAX_CHARS)}\n…` : args
+  return JSON.stringify({
+    format: PI_TOOL_TRACE_FORMAT,
+    headline: `Not taken. ${reason}`,
+    sections: [{ label: PiToolTraceSectionLabels.ARGUMENTS, body, lang: "json" }],
+  })
 }
 
 const MAX_PARALLEL_READS = 4
@@ -682,7 +700,7 @@ export class AgentRuntime {
         durationMs,
         trace: {
           stepType: agentTool.config.trace.stepType,
-          content: `Not taken — waiting for your approval. ${verdict.reason}`,
+          content: deniedTraceContent(verdict.reason, tc.input),
         },
       })
     }

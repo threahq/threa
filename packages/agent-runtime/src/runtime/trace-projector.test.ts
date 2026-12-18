@@ -320,7 +320,7 @@ describe("TraceProjector tool effects", () => {
       reason: "Not what you asked for.",
       durationMs: 5,
     })
-    await projector.handle(complete({ content: "Not taken — waiting for your approval." }))
+    await projector.handle(complete({ content: "Not taken. Not what you asked for." }))
 
     expect(effected).toHaveLength(0)
     expect(completed).toHaveLength(1)
