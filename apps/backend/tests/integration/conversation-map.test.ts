@@ -200,6 +200,49 @@ describe("public API stream conversation map", () => {
     expect(map.days).toEqual(sorted)
   })
 
+  test("should include conversations of threads nested under its threads, but none from a doc's threads", async () => {
+    const { channelId, threadId } = await createChannelWithThread("nested")
+    const insertStream = async (type: "thread" | "doc", parentStreamId: string) => {
+      const id = streamId()
+      await StreamRepository.insert(pool, {
+        id,
+        workspaceId: ws,
+        type,
+        visibility: "private",
+        companionMode: "off",
+        createdBy: ownerId,
+        parentStreamId,
+        rootStreamId: channelId,
+      })
+      return id
+    }
+    const nestedThreadId = await insertStream("thread", threadId)
+    const docId = await insertStream("doc", channelId)
+    const docThreadId = await insertStream("thread", docId)
+    const inStream = async (id: string) => insertConversation(id, [await insertMessage(id, "2026-03-12T12:00:00Z")])
+    const inChannel = await inStream(channelId)
+    const inThread = await inStream(threadId)
+    const inNestedThread = await inStream(nestedThreadId)
+    await inStream(docId)
+    await inStream(docThreadId)
+
+    const { status, data } = await asSession(owner, channelId, "UTC")
+
+    expect({
+      status,
+      conversations: data.data.conversations.map((c) => [c.id, c.streamId]),
+      days: data.data.days.map((d) => d.conversationId),
+    }).toEqual({
+      status: 200,
+      conversations: [
+        [inChannel, channelId],
+        [inThread, threadId],
+        [inNestedThread, nestedThreadId],
+      ],
+      days: [inChannel, inThread, inNestedThread],
+    })
+  })
+
   test("should bucket days in the requested timezone and jump to a day's earliest live message for a user key", async () => {
     const { channelId } = await createChannelWithThread("tz")
     const deletedFirst = await insertMessage(channelId, "2026-03-10T09:00:00Z", { deleted: true })

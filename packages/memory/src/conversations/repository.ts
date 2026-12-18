@@ -243,19 +243,20 @@ export const ConversationRepository = {
     timezone: string
   ): Promise<StreamConversationMap> {
     const result = await db.query<ConversationMapRow>(sql`
-      WITH member_conversations AS (
+      WITH RECURSIVE thread_streams AS (
+        SELECT s.id FROM streams s
+        WHERE s.workspace_id = ${workspaceId} AND s.type = 'thread' AND s.parent_stream_id = ${streamId}
+        UNION
+        SELECT s.id FROM streams s
+        JOIN thread_streams t ON s.parent_stream_id = t.id
+        WHERE s.workspace_id = ${workspaceId} AND s.type = 'thread'
+      ),
+      member_conversations AS (
         SELECT c.id, c.stream_id, c.topic_summary, c.topic_summary_revision, c.status,
           c.created_at, c.last_activity_at, c.message_ids
         FROM conversations c
         WHERE c.workspace_id = ${workspaceId}
-          AND c.stream_id = ANY(
-            ARRAY(
-              SELECT ${streamId}::text
-              UNION ALL
-              SELECT s.id FROM streams s
-              WHERE s.workspace_id = ${workspaceId} AND s.type = 'thread' AND s.parent_stream_id = ${streamId}
-            )
-          )
+          AND c.stream_id = ANY(ARRAY(SELECT ${streamId}::text UNION ALL SELECT id FROM thread_streams))
       ),
       day_buckets AS (
         SELECT mc.id AS conversation_id,
