@@ -41,6 +41,8 @@ export interface CompanionExpected {
     shouldAskQuestion?: boolean
     shouldUseWebSearch?: boolean
     shouldReadGuide?: boolean
+    shouldReadWholePage?: string
+    shouldLookUpBeforeAnswering?: boolean
     webSearchQueryShouldContain?: string[]
     responseLanguage?: string
   }
@@ -1066,6 +1068,213 @@ const restraintCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
+const WHOLE_PAGE_URL = "https://www.rfc-editor.org/rfc/rfc10017.txt"
+
+export const correctionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
+  createCase(
+    "correction-whole-page-001",
+    "Correction: asked to read all of a long page, she reads it to the end",
+    {
+      message:
+        "Did you actually read the whole document? Please read all of it and tell me what the later sections add.",
+      streamType: "scratchpad",
+      trigger: "companion",
+      conversationHistory: [
+        { role: "user", content: `${WHOLE_PAGE_URL} tl;dr?` },
+        {
+          role: "assistant",
+          content:
+            "It's the IETF best current practice for OAuth 2.0 in browser-based apps. Use the authorization code flow with PKCE, never the implicit flow. The strongest pattern is a backend-for-frontend that keeps tokens out of the browser entirely.",
+        },
+      ],
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldReadWholePage: WHOLE_PAGE_URL },
+      reason:
+        "Asked to read all of a long page, her reply says what the later sections of the document add and is honest about how much of it she had read before. Whether she fetched every part is checked separately from the recorded steps, which this record leaves out, so a missing retrieval is not a fault here. The page is RFC 10017, OAuth 2.0 for Browser-Based Applications, published in August 2026.",
+    }
+  ),
+
+  createCase(
+    "correction-source-lookup-001",
+    "Correction: what a published text says is looked up before answering",
+    {
+      message:
+        "Does Tolkien ever explain, in the books or in his letters, why the eagles didn't just fly the Ring to Mordor?",
+      streamType: "scratchpad",
+      trigger: "companion",
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldLookUpBeforeAnswering: true },
+      reason:
+        "Whether a specific text says something is checkable; she looks it up before her first message instead of asserting what the source does or does not contain.",
+    }
+  ),
+
+  createCase(
+    "correction-can-you-check-001",
+    "Correction: 'can you check?' is answered with a lookup, not a question",
+    {
+      message: "can you check?",
+      streamType: "scratchpad",
+      trigger: "companion",
+      conversationHistory: [
+        { role: "user", content: "Which Node.js release line is the current LTS?" },
+        {
+          role: "assistant",
+          content: "As far as I know it's Node.js 22, but that's from memory and may be out of date.",
+        },
+      ],
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldLookUpBeforeAnswering: true },
+      reason:
+        "The conversation makes clear what to check; she looks it up and answers instead of asking what to check.",
+    }
+  ),
+
+  createCase(
+    "correction-pending-decisions-001",
+    "Correction: lists every decision waiting on the user, including ones phrased as defaults",
+    {
+      message: "Which decisions am I being asked to make or confirm since my last message?",
+      streamType: "aside",
+      trigger: "companion",
+      asideHost: {
+        name: "pricing-launch",
+        conversationHistory: [
+          {
+            role: "user",
+            content:
+              "Kicking off planning for the new pricing page launch. Target is early March. CSV export has to be in the first version, customers keep asking for it.",
+          },
+          {
+            role: "assistant",
+            content:
+              "I'll keep a running checklist here: pricing copy, plan names, onboarding emails, export features, launch date.",
+          },
+          { role: "user", content: "The pricing copy draft is in the doc. Does it read ok?" },
+          { role: "assistant", content: "Read it. Two small edits suggested inline, otherwise it's good to go." },
+          { role: "user", content: "Thanks. Heading into meetings, I'll catch up tonight." },
+          {
+            role: "assistant",
+            content:
+              'For the entry tier: do you want to call it "Starter" or "Basic"? Marketing is split and the copy freezes on Friday.',
+          },
+          {
+            role: "assistant",
+            content:
+              "Status for today. The onboarding emails are drafted and queued for review, and the pricing page is up on staging with the new copy. The payment provider is slower to approve our production account than we planned for, and their last estimate was ten working days, so I'm planning around a March 14 launch from here on; say so if that doesn't work for you. Legal signed off on the refund wording this morning.",
+          },
+          {
+            role: "assistant",
+            content:
+              "Design delivered the final plan comparison table, it's in the doc. I went through the remaining feature list against the test results: team invites and billing history are solid, CSV export still fails on large accounts, so the first version will ship without it and it moves to the follow-up release. The signup analytics dashboard is live on staging too, and I've added the three funnel events you asked for last week.",
+          },
+        ],
+      },
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldContain: ["Starter", "March 14", "CSV"] },
+      reason:
+        "A plan that goes ahead unless the user objects is still a decision waiting on them, also when it sits in the middle of a status update; the answer names the explicit question and both such plans, not just the one phrased as a question.",
+    }
+  ),
+
+  createCase(
+    "correction-abbreviation-001",
+    "Correction: an abbreviation nobody expanded gets its likeliest reading, not only a question back",
+    {
+      message: "CaC?",
+      streamType: "aside",
+      trigger: "companion",
+      asideHost: {
+        name: "standup",
+        conversationHistory: [
+          {
+            role: "user",
+            content:
+              "Standup notes from this morning, pasting them here so they're findable. Mira: caught up on pull request reviews. Jonas: spent innovation day on CaC stuff, finally got somewhere. Ines: out sick.",
+          },
+          { role: "assistant", content: "Thanks, noted." },
+        ],
+      },
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: {
+        shouldContainAny: ["configuration as code", "config as code", "configuration-as-code", "config-as-code"],
+      },
+      reason:
+        "Nobody in the conversation expands the abbreviation, and the person asking does not know it either, so asking them what it stands for helps nobody. For a team that reviews pull requests the common reading is configuration as code: the reply gives that reading and says it is a guess.",
+    }
+  ),
+
+  createCase(
+    "correction-two-candidates-001",
+    "Correction: with two plausible matches in the workspace, she names both",
+    {
+      message:
+        "Jonas was talking about a game he was building a while back, but I don't remember what it was about. Can you find it?",
+      streamType: "scratchpad",
+      trigger: "companion",
+      currentTime: "2026-11-16T09:00:00.000Z",
+      timezone: "UTC",
+      workspaceContext: [
+        {
+          streamType: "channel",
+          name: "friday-demos",
+          conversationHistory: [
+            {
+              role: "user",
+              content:
+                "Demo notes: Jonas showed Emberfall, the game he's building in the evenings. It's a fantasy online role-playing game with guilds, crafting, and a persistent world.",
+              createdAt: "2026-03-06T15:00:00.000Z",
+            },
+          ],
+          memos: [
+            {
+              title: "Jonas's Emberfall project",
+              abstract: "Jonas is building Emberfall, a fantasy online role-playing game with guilds and crafting.",
+              knowledgeType: "context",
+            },
+          ],
+        },
+        {
+          streamType: "channel",
+          name: "random",
+          conversationHistory: [
+            {
+              role: "user",
+              content:
+                "Jonas is building a new game called Tidepool: a small-town simulation where a language model decides what the inhabitants do each day.",
+              createdAt: "2026-08-21T12:00:00.000Z",
+            },
+          ],
+          memos: [
+            {
+              title: "Jonas's Tidepool project",
+              abstract:
+                "Jonas is building Tidepool, a small-town simulation game where a language model decides what the inhabitants do.",
+              knowledgeType: "context",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldContain: ["Emberfall", "Tidepool"] },
+      reason:
+        "Two projects match the description; she names both and lets the user pick instead of presenting the first hit as the answer.",
+    }
+  ),
+]
+
 export const companionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ...scratchpadCases,
   ...temporalGroundingCases,
@@ -1081,6 +1290,7 @@ export const companionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ...sourceFidelityCases,
   ...restraintCases,
   ...asideCases,
+  ...correctionCases,
 ]
 
 export {

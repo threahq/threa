@@ -12,6 +12,8 @@ import {
   webSearchUsageEvaluator,
   webSearchQueryEvaluator,
   guideUsageEvaluator,
+  wholePageReadEvaluator,
+  lookupBeforeAnswerEvaluator,
   createResponseQualityEvaluator,
   createToneEvaluator,
   createLanguageEvaluator,
@@ -226,7 +228,7 @@ async function setupTestData(
         workspaceId: ctx.workspaceId,
         type: mapStreamTypeToDbStreamType(contextStream.streamType ?? "scratchpad"),
         displayName: contextStream.name ?? `Eval Context ${ulid().toLowerCase().slice(0, 6)}`,
-        slug: contextStream.streamType === "channel" ? `eval-context-${ulid().toLowerCase().slice(0, 8)}` : undefined,
+        slug: contextStream.streamType === "channel" ? `eval-context-${ulid().toLowerCase().slice(-8)}` : undefined,
         description: contextStream.description,
         visibility: "private",
         companionMode: "off",
@@ -601,7 +603,10 @@ export async function runCompanionTask(
       sourceStreamIds: (step.sources ?? []).flatMap((source) => (source.streamId ? [source.streamId] : [])),
       sourceMessageIds: (step.sources ?? []).flatMap((source) => (source.messageId ? [source.messageId] : [])),
       durationMs: step.completedAt ? step.completedAt.getTime() - step.startedAt.getTime() : null,
-      ...(step.stepType === "tool_error" || step.stepType === "tool_call" || step.stepType === "workspace_search"
+      ...(step.stepType === "tool_error" ||
+      step.stepType === "tool_call" ||
+      step.stepType === "workspace_search" ||
+      step.stepType === "visit_page"
         ? { content: typeof step.content === "string" ? Array.from(step.content).slice(0, 4000).join("") : null }
         : {}),
     }))
@@ -644,6 +649,8 @@ export const companionSuite: EvalSuite<CompanionInput, CompanionOutput, Companio
     webSearchUsageEvaluator,
     webSearchQueryEvaluator,
     guideUsageEvaluator,
+    wholePageReadEvaluator,
+    lookupBeforeAnswerEvaluator,
     createResponseQualityEvaluator(),
     createToneEvaluator(),
     createLanguageEvaluator(),
