@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import type { ModelMessage } from "ai"
-import { AISpendDeniedError, DecisionsAvailability, type ConfigResolver } from "@threahq/agent-runtime"
+import {
+  AISpendDeniedError,
+  DecisionsAvailability,
+  READ_URL_MAX_CHARS,
+  type ConfigResolver,
+} from "@threahq/agent-runtime"
 import {
   TOOL_GUARDIAN_DECISIONS_DENY_REASON,
   TOOL_GUARDIAN_EGRESS_DECISIONS_DENY_REASON,
@@ -118,6 +123,13 @@ describe("renderGuardianArguments", () => {
       title: "t",
       briefs: [backslashes, plain],
     })
+  })
+
+  test("should show the guardian the whole URL when a read_url URL is at READ_URL_MAX_CHARS", () => {
+    const prefix = "https://example.com/?q="
+    const url = prefix + "a".repeat(READ_URL_MAX_CHARS - prefix.length - 4) + "TAIL"
+
+    expect(JSON.parse(renderGuardianArguments({ url }))).toEqual({ url })
   })
 })
 

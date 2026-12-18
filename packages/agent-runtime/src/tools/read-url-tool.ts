@@ -11,8 +11,10 @@ import { fetchWithRedirectValidation, readTextUpTo, staticInternalHostReason } f
 import { applySelect, describeShape, structuralPreview } from "./json-inspect"
 import type { PageBrowser } from "./page-browser"
 
+export const READ_URL_MAX_CHARS = 8192
+
 const ReadUrlSchema = z.object({
-  url: z.string().url().describe("The URL of the web page or JSON resource to read"),
+  url: z.string().url().max(READ_URL_MAX_CHARS).describe("The URL of the web page or JSON resource to read"),
   select: z
     .string()
     .optional()
