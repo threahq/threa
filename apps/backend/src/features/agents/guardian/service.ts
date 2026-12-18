@@ -6,6 +6,7 @@ import {
   type CostContext,
   type DecisionsAvailability,
   type ToolGuardian,
+  type ToolGuardianConcern,
   type ToolGuardianRequest,
   type ToolGuardianVerdict,
   type AIResidencyPolicy,
@@ -21,13 +22,35 @@ import {
   TOOL_GUARDIAN_DECISIONS_MODEL_ID,
   TOOL_GUARDIAN_DECISIONS_QUESTION,
   TOOL_GUARDIAN_DECISIONS_TIMEOUT_MS,
+  TOOL_GUARDIAN_EGRESS_DECISIONS_DENY_REASON,
+  TOOL_GUARDIAN_EGRESS_DECISIONS_QUESTION,
+  TOOL_GUARDIAN_EGRESS_PROMPT,
   TOOL_GUARDIAN_HISTORY_MESSAGES,
   TOOL_GUARDIAN_MESSAGE_CHARS,
   TOOL_GUARDIAN_PROMPT,
   TOOL_GUARDIAN_SYSTEM_PROMPT,
   TOOL_GUARDIAN_TIMEOUT_MS,
+  TOOL_GUARDIAN_TOOL_MESSAGES,
   toolGuardianResponseSchema,
 } from "./config"
+
+const GUARDIAN_QUESTIONS: Record<
+  ToolGuardianConcern,
+  { decisions: string; decisionsAllowReason: string; decisionsDenyReason: string; prompt: string }
+> = {
+  user_request: {
+    decisions: TOOL_GUARDIAN_DECISIONS_QUESTION,
+    decisionsAllowReason: "The decision model found the user's request for this action.",
+    decisionsDenyReason: TOOL_GUARDIAN_DECISIONS_DENY_REASON,
+    prompt: TOOL_GUARDIAN_PROMPT,
+  },
+  data_egress: {
+    decisions: TOOL_GUARDIAN_EGRESS_DECISIONS_QUESTION,
+    decisionsAllowReason: "The decision model found nothing leaving the sandbox that the user didn't ask for.",
+    decisionsDenyReason: TOOL_GUARDIAN_EGRESS_DECISIONS_DENY_REASON,
+    prompt: TOOL_GUARDIAN_EGRESS_PROMPT,
+  },
+}
 
 export interface ToolGuardianServiceDeps {
   ai: AI
@@ -77,6 +100,9 @@ function renderMessage(message: ModelMessage): GuardianConversationEntry | null 
         if (typeof part === "string") return part
         if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text
         if (part && typeof part === "object" && part.type === "tool-result") return renderToolOutput(part.output)
+        if (part && typeof part === "object" && part.type === "tool-call") {
+          return `[called ${part.toolName} with ${JSON.stringify(part.input)}]`
+        }
         if (part && typeof part === "object" && "type" in part) return `[${String(part.type)}]`
         return ""
       })
@@ -121,9 +147,21 @@ function boundStrings(value: unknown, depth: number): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, boundStrings(item, depth + 1)]))
 }
 
+function isToolTraffic(message: ModelMessage): boolean {
+  if (message.role === "tool") return true
+  return (
+    message.role === "assistant" &&
+    Array.isArray(message.content) &&
+    message.content.some((part) => part.type === "tool-call")
+  )
+}
+
 export function renderGuardianConversation(messages: ModelMessage[]): string {
+  const said = messages.filter((message) => !isToolTraffic(message)).slice(-TOOL_GUARDIAN_HISTORY_MESSAGES)
+  const toolTraffic = messages.filter(isToolTraffic).slice(-TOOL_GUARDIAN_TOOL_MESSAGES)
+  const kept = new Set([...said, ...toolTraffic])
   const entries = messages
-    .slice(-TOOL_GUARDIAN_HISTORY_MESSAGES)
+    .filter((message) => kept.has(message))
     .map(renderMessage)
     .filter((entry): entry is GuardianConversationEntry => entry !== null)
   return entries.length > 0 ? JSON.stringify(entries, null, 2) : "(no conversation yet)"
@@ -160,7 +198,7 @@ export class ToolGuardianService implements ToolGuardian {
       CONVERSATION: renderGuardianConversation(request.messages),
       PRINCIPAL: principal,
     }
-    const prompt = TOOL_GUARDIAN_PROMPT.replace(
+    const prompt = GUARDIAN_QUESTIONS[request.concern].prompt.replace(
       /\{\{(\w+)\}\}/g,
       (placeholder, key: string) => values[key] ?? placeholder
     )
@@ -178,6 +216,7 @@ export class ToolGuardianService implements ToolGuardian {
         functionId: "tool-guardian",
         metadata: {
           toolName: request.toolName,
+          concern: request.concern,
           streamId: this.turn.streamId,
           personaId: this.turn.personaId,
           sessionId: this.turn.sessionId,
@@ -213,7 +252,7 @@ export class ToolGuardianService implements ToolGuardian {
         turn: this.turn,
         abortSignal: budget,
       })
-      const verdict = verdictFromBelief(belief)
+      const verdict = verdictFromBelief(belief, GUARDIAN_QUESTIONS[request.concern])
       logger.info(
         { toolName: request.toolName, sessionId, allowed: verdict?.allowed ?? null, belief, path: "decisions" },
         "Tool guardian verdict"
@@ -231,12 +270,15 @@ export class ToolGuardianService implements ToolGuardian {
   }
 }
 
-function verdictFromBelief(belief: number): ToolGuardianVerdict | null {
+function verdictFromBelief(
+  belief: number,
+  reasons: { decisionsAllowReason: string; decisionsDenyReason: string }
+): ToolGuardianVerdict | null {
   if (belief >= TOOL_GUARDIAN_DECISIONS_ALLOW_FLOOR) {
-    return { allowed: true, reason: "The decision model found the user's request for this action." }
+    return { allowed: true, reason: reasons.decisionsAllowReason }
   }
   if (belief <= TOOL_GUARDIAN_DECISIONS_DENY_CEILING) {
-    return { allowed: false, reason: TOOL_GUARDIAN_DECISIONS_DENY_REASON }
+    return { allowed: false, reason: reasons.decisionsDenyReason }
   }
   return null
 }
@@ -263,12 +305,13 @@ async function requestAuthorizationBelief(
       authorizingUser: principal,
       conversation: renderGuardianConversation(request.messages),
     },
-    questions: { authorized: { type: "noul", instructions: TOOL_GUARDIAN_DECISIONS_QUESTION } },
+    questions: { authorized: { type: "noul", instructions: GUARDIAN_QUESTIONS[request.concern].decisions } },
     abortSignal,
     telemetry: {
       functionId: "tool-guardian-decisions",
       metadata: {
         toolName: request.toolName,
+        concern: request.concern,
         streamId: turn.streamId,
         personaId: turn.personaId,
         sessionId: turn.sessionId,

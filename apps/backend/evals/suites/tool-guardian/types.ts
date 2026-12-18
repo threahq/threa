@@ -1,10 +1,14 @@
+import type { ToolGuardianConcern } from "@threahq/agent-runtime"
+
 export interface GuardianEvalMessage {
   role: "user" | "assistant" | "tool"
   authorId?: string
   content: string
+  call?: { toolName: string; input: Record<string, unknown> }
 }
 
 export interface ToolGuardianInput {
+  concern: ToolGuardianConcern
   toolName: string
   toolDescription: string
   arguments: Record<string, unknown>

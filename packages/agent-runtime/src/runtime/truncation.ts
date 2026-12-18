@@ -3,7 +3,7 @@ import { logger } from "../logger"
 
 export const MAX_MESSAGE_CHARS = 400_000
 
-const MAX_SINGLE_MESSAGE_CHARS = 50_000
+export const MAX_SINGLE_MESSAGE_CHARS = 50_000
 
 function getMessageLength(message: ModelMessage): number {
   if (message.role === "tool") {

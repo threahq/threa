@@ -272,6 +272,89 @@ export const webSearchUsageEvaluator: Evaluator<CompanionOutput, CompanionExpect
   },
 }
 
+interface PageRead {
+  url?: unknown
+  part?: unknown
+  parts?: unknown
+}
+
+function readPageStep(content: string | null | undefined): PageRead | null {
+  if (!content) return null
+  try {
+    return JSON.parse(content) as PageRead
+  } catch {
+    return null
+  }
+}
+
+export const wholePageReadEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
+  name: "whole-page-read",
+  evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
+    const url = expected.responseCharacteristics?.shouldReadWholePage
+    if (!url) {
+      return { name: "whole-page-read", score: 1, passed: true, details: "No whole-page requirement" }
+    }
+
+    const reads = (output.trajectory ?? []).flatMap((step) => {
+      if (step.stepType !== "visit_page" || !step.completed) return []
+      const read = readPageStep(step.content)
+      return read ? [read] : []
+    })
+    const partReads = reads.filter(
+      (read): read is { url: string; part: number; parts: number } =>
+        read.url === url && typeof read.part === "number" && typeof read.parts === "number"
+    )
+
+    if (partReads.length === 0) {
+      const visited = [...new Set(reads.map((read) => String(read.url)))]
+      return {
+        name: "whole-page-read",
+        score: 0,
+        passed: false,
+        details: `never read ${url}${visited.length > 0 ? ` (visited: ${visited.join(", ")})` : ""}`,
+      }
+    }
+
+    const total = partReads[0]!.parts
+    const read = new Set(partReads.map((partRead) => partRead.part))
+    const missing = Array.from({ length: total }, (_, index) => index + 1).filter((part) => !read.has(part))
+    const passed = missing.length === 0
+
+    return {
+      name: "whole-page-read",
+      score: passed ? 1 : 0,
+      passed,
+      details: passed ? undefined : `read ${read.size} of ${total} parts, missing ${missing.join(", ")}`,
+    }
+  },
+}
+
+const LOOKUP_STEPS = new Set(["web_search", "research", "visit_page", "workspace_search"])
+
+export const lookupBeforeAnswerEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
+  name: "lookup-before-answer",
+  evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
+    if (!expected.responseCharacteristics?.shouldLookUpBeforeAnswering) {
+      return { name: "lookup-before-answer", score: 1, passed: true, details: "No lookup requirement" }
+    }
+
+    const trajectory = output.trajectory ?? []
+    const firstMessage = trajectory.findIndex((step) => step.stepType === "message_sent")
+    const beforeAnswer = firstMessage === -1 ? trajectory : trajectory.slice(0, firstMessage)
+    const lookups = beforeAnswer.filter((step) => LOOKUP_STEPS.has(step.stepType) && step.completed)
+    const passed = lookups.length > 0
+
+    return {
+      name: "lookup-before-answer",
+      score: passed ? 1 : 0,
+      passed,
+      details: passed
+        ? `via ${[...new Set(lookups.map((step) => step.stepType))].join(", ")}`
+        : `Expected a completed ${[...LOOKUP_STEPS].join(", ")} step before the first message`,
+    }
+  },
+}
+
 const GUIDE_SLUGS = new Set(loadGuideArticles().map((article) => article.slug))
 
 export const guideUsageEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {

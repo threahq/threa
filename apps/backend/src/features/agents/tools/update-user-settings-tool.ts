@@ -38,7 +38,7 @@ Rules that matter:
 - **Only change what they asked for.** A request to switch theme is not permission to also fix their timezone, however obviously wrong it looks. Mention the other thing instead and let them decide.
 - **A statement is not a request.** "it's midnight here" is information; "put me on CET" is a request.
 - **Say what you changed**, with the values, so it is never a surprise.
-- If a change is refused pending their approval, do not retry it — tell them what you wanted to do and why, and ask.
+- If a change is refused, do not retry it — tell them what you wanted to do and why, and ask.
 - Anything not listed above — your own scratchpad instructions, which companion runs, keyboard shortcuts, voice settings — you cannot change. Point them at Settings.`
 
 export function canOfferUserSettings(params: {

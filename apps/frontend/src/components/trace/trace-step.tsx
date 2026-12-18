@@ -626,11 +626,23 @@ function renderStepContent(
     }
 
     case "visit_page": {
+      const range = structured ? pageRangeLabel(structured) : null
+      const rangeNote = range && <span className="text-muted-foreground"> ({range})</span>
       if (structured && "title" in structured) {
-        return <span>{structured.title as string}</span>
+        return (
+          <span>
+            {structured.title as string}
+            {rangeNote}
+          </span>
+        )
       }
       if (structured && "url" in structured) {
-        return <span className="text-muted-foreground">{structured.url as string}</span>
+        return (
+          <span>
+            <span className="text-muted-foreground">{structured.url as string}</span>
+            {rangeNote}
+          </span>
+        )
       }
       return <span>{content}</span>
     }
@@ -1328,4 +1340,10 @@ function AttachedContextMessage({ message }: { message: AttachedContextRefInfo["
       </p>
     </div>
   )
+}
+
+function pageRangeLabel(structured: Record<string, unknown>): string | null {
+  const { part, parts } = structured
+  if (typeof part !== "number" || typeof parts !== "number") return null
+  return `part ${part} of ${parts}`
 }

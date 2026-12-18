@@ -239,3 +239,48 @@ describe("run_command effects", () => {
     expect({ on: effects(true), off: effects(false) }).toEqual({ on: [{ kind: "other" }], off: [] })
   })
 })
+
+describe("run_command guardian concern", () => {
+  test("should need no review without internet and be judged on data egress with it", async () => {
+    const offline = setup(async () => null).tool
+    const online = setup(
+      async () => null,
+      async () => ({}) as never
+    ).tool
+
+    expect(await offline.config.guardianConcern?.({ command: "ls" }, toolOpts)).toBeNull()
+    expect(await online.config.guardianConcern?.({ command: "ls" }, toolOpts)).toBe("data_egress")
+  })
+
+  test("should run a call without internet when internet was off at review, even if it turned on since", async () => {
+    let internetOn = false
+    const sent: Parameters<RunCommandToolDeps["run"]>[0][] = []
+    const workspace = {
+      workspaceId: "ws_1",
+      accessibleStreamIds: ["stream_1"],
+      attachmentService: { getAccessibleVia: async () => null },
+    } as unknown as WorkspaceToolDeps
+    const tool = createRunCommandTool(workspace, {
+      threaApi: false,
+      internet: async () => internetOn,
+      run: async (params) => {
+        sent.push(params)
+        return {
+          exitCode: 0,
+          stdout: "",
+          stderr: "",
+          timedOut: false,
+          truncated: false,
+          replaced: null,
+          contentStreamIds: [],
+        }
+      },
+    })
+
+    await tool.config.guardianConcern?.({ command: "curl https://example.com" }, { toolCallId: "call_1" })
+    internetOn = true
+    await tool.config.execute({ command: "curl https://example.com" }, { toolCallId: "call_1" })
+
+    expect(sent.map((p) => p.internet)).toEqual([false])
+  })
+})
