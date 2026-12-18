@@ -87,11 +87,17 @@ describe("pinned model", () => {
         activeSubagentModel: kickoffRun?.model ?? null,
         residencyPinned: false,
         isSingleRegion: () => false,
-        canRunModel: () => true,
+        routesFor: (model) => [`openrouter:${model}`],
         tierOf: () => "standard",
         entitlements: { premiumModels: false, lockedModels: false },
       })
-    ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
+    ).toEqual({
+      model: DELEGATED_MODEL,
+      route: `openrouter:${DELEGATED_MODEL}`,
+      escalated: true,
+      fromModel: PERSONA_MODEL,
+      cause: "subagent",
+    })
 
     const replyRun = await loadActiveSubagentRun(threadStreamId)
     expect(
@@ -101,11 +107,17 @@ describe("pinned model", () => {
         activeSubagentModel: replyRun?.model ?? null,
         residencyPinned: false,
         isSingleRegion: () => false,
-        canRunModel: () => true,
+        routesFor: (model) => [`openrouter:${model}`],
         tierOf: () => "standard",
         entitlements: { premiumModels: false, lockedModels: false },
       })
-    ).toEqual({ model: DELEGATED_MODEL, escalated: true, fromModel: PERSONA_MODEL, cause: "subagent" })
+    ).toEqual({
+      model: DELEGATED_MODEL,
+      route: `openrouter:${DELEGATED_MODEL}`,
+      escalated: true,
+      fromModel: PERSONA_MODEL,
+      cause: "subagent",
+    })
   })
 })
 

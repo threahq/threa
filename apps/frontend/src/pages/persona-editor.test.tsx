@@ -31,7 +31,7 @@ function cachedPersona(overrides: Partial<CachedPersona>): CachedPersona {
     avatarEmoji: null,
     avatarUrl: null,
     systemPrompt: null,
-    model: "openrouter:anthropic/claude-haiku-4.5",
+    model: "anthropic/claude-haiku-4.5",
     temperature: null,
     maxTokens: null,
     enabledTools: null,

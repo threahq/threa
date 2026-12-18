@@ -71,9 +71,9 @@ export async function createSubagentTestContext(pool: Pool, label: string): Prom
   }
 }
 
-export const PERSONA_MODEL = "openrouter:anthropic/claude-sonnet-5"
+export const PERSONA_MODEL = "anthropic/claude-sonnet-5"
 
-export const DELEGATED_MODEL = "openrouter:openai/gpt-5.6-terra"
+export const DELEGATED_MODEL = "openai/gpt-5.6-terra"
 
 export function createParams(
   ctx: SubagentTestContext,

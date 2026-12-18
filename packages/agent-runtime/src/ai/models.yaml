@@ -1,186 +1,255 @@
 models:
-  openrouter:anthropic/claude-fable-5.2:
+  anthropic/claude-fable-5.2:
     name: Claude Fable 5.2
     tier: locked
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: anthropic/claude-fable-5.2
 
-  openrouter:anthropic/claude-opus-5.5:
+  anthropic/claude-opus-5.5:
     name: Claude Opus 5.5
     tier: premium
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-opus-5-5
+      openrouter: anthropic/claude-opus-5.5
 
-  openrouter:anthropic/claude-opus-5:
+  anthropic/claude-opus-5:
     name: Claude Opus 5
     tier: premium
-    supersededBy: openrouter:anthropic/claude-opus-5.5
+    supersededBy: anthropic/claude-opus-5.5
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-opus-5
+      openrouter: anthropic/claude-opus-5
 
-  openrouter:anthropic/claude-sonnet-5.5:
+  anthropic/claude-sonnet-5.5:
     name: Claude Sonnet 5.5
     recommended: 2
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-sonnet-5-5
+      openrouter: anthropic/claude-sonnet-5.5
 
-  openrouter:anthropic/claude-sonnet-5:
+  anthropic/claude-sonnet-5:
     name: Claude Sonnet 5
-    supersededBy: openrouter:anthropic/claude-sonnet-5.5
+    supersededBy: anthropic/claude-sonnet-5.5
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-sonnet-5
+      openrouter: anthropic/claude-sonnet-5
 
-  openrouter:anthropic/claude-sonnet-4.6:
+  anthropic/claude-sonnet-4.6:
     name: Claude Sonnet 4.6
-    supersededBy: openrouter:anthropic/claude-sonnet-5.5
+    supersededBy: anthropic/claude-sonnet-5.5
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-sonnet-4-6
+      openrouter: anthropic/claude-sonnet-4.6
 
-  openrouter:anthropic/claude-haiku-5.5:
+  anthropic/claude-haiku-5.5:
     name: Claude Haiku 5.5
     recommended: 1
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-haiku-5-5
+      openrouter: anthropic/claude-haiku-5.5
 
-  openrouter:anthropic/claude-haiku-4.5:
+  anthropic/claude-haiku-4.5:
     name: Claude Haiku 4.5
-    supersededBy: openrouter:anthropic/claude-haiku-5.5
+    supersededBy: anthropic/claude-haiku-5.5
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      anthropic: claude-haiku-4-5
+      openrouter: anthropic/claude-haiku-4.5
 
-  openrouter:google/gemini-4-argon:
+  google/gemini-4-argon:
     name: Gemini 4 Argon
     tier: locked
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-4-argon
 
-  openrouter:google/gemini-4-carbon:
+  google/gemini-4-carbon:
     name: Gemini 4 Carbon
     tier: premium
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-4-carbon
 
-  openrouter:google/gemini-4-neon:
+  google/gemini-4-neon:
     name: Gemini 4 Neon
     recommended: 7
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-4-neon
 
-  openrouter:google/gemini-4-hydrogen:
+  google/gemini-4-hydrogen:
     name: Gemini 4 Hydrogen
     recommended: 6
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-4-hydrogen
 
-  openrouter:google/gemini-3.8-flash:
+  google/gemini-3.8-flash:
     name: Gemini 3.8 Flash
     recommended: 5
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-3.8-flash
 
-  openrouter:google/gemini-3.6-flash:
+  google/gemini-3.6-flash:
     name: Gemini 3.6 Flash
-    supersededBy: openrouter:google/gemini-3.8-flash
+    supersededBy: google/gemini-3.8-flash
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-3.6-flash
 
-  openrouter:google/gemini-3.5-flash-lite:
+  google/gemini-3.5-flash-lite:
     name: Gemini 3.5 Flash Lite
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-3.5-flash-lite
 
-  openrouter:google/gemini-3.1-flash-lite:
+  google/gemini-3.1-flash-lite:
     name: Gemini 3.1 Flash Lite
-    supersededBy: openrouter:google/gemini-3.5-flash-lite
+    supersededBy: google/gemini-3.5-flash-lite
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-3.1-flash-lite
 
-  openrouter:google/gemini-2.5-flash-lite:
+  google/gemini-2.5-flash-lite:
     name: Gemini 2.5 Flash Lite
-    supersededBy: openrouter:google/gemini-3.5-flash-lite
+    supersededBy: google/gemini-3.5-flash-lite
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: google/gemini-2.5-flash-lite
 
-  openrouter:openai/gpt-6.3-astra:
+  openai/gpt-6.3-astra:
     name: GPT-6.3 Astra
     tier: locked
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-6.3-astra
 
-  openrouter:openai/gpt-6.2-sol:
+  openai/gpt-6.2-sol:
     name: GPT-6.2 Sol
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-6.2-sol
 
-  openrouter:openai/gpt-6.1-terra:
+  openai/gpt-6.1-terra:
     name: GPT-6.1 Terra
     recommended: 4
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-6.1-terra
 
-  openrouter:openai/gpt-5.6-sol:
+  openai/gpt-5.6-sol:
     name: GPT-5.6 Sol
     tier: premium
-    supersededBy: openrouter:openai/gpt-6.2-sol
+    supersededBy: openai/gpt-6.2-sol
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-5.6-sol
 
-  openrouter:openai/gpt-5.6-terra:
+  openai/gpt-5.6-terra:
     name: GPT-5.6 Terra
-    supersededBy: openrouter:openai/gpt-6.1-terra
+    supersededBy: openai/gpt-6.1-terra
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-5.6-terra
 
-  openrouter:openai/gpt-6-luna:
+  openai/gpt-6-luna:
     name: GPT-6 Luna
     recommended: 3
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-6-luna
 
-  openrouter:openai/gpt-6-luna-pro:
+  openai/gpt-6-luna-pro:
     name: GPT-6 Luna Pro
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-6-luna-pro
 
-  openrouter:openai/gpt-5.6-luna:
+  openai/gpt-5.6-luna:
     name: GPT-5.6 Luna
-    supersededBy: openrouter:openai/gpt-6-luna
+    supersededBy: openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-5.6-luna
 
-  openrouter:openai/gpt-5.4-mini:
+  openai/gpt-5.4-mini:
     name: GPT-5.4 Mini
-    supersededBy: openrouter:openai/gpt-6-luna
+    supersededBy: openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-5.4-mini
 
-  openrouter:openai/gpt-5.4-nano:
+  openai/gpt-5.4-nano:
     name: GPT-5.4 Nano
-    supersededBy: openrouter:openai/gpt-6-luna
+    supersededBy: openai/gpt-6-luna
     inputModalities: [text, image]
     outputModalities: [text]
+    routes:
+      openrouter: openai/gpt-5.4-nano
 
-  subq:subq-savant-1.4:
+  subq/subq-savant-1.4:
     name: SubQ Savant 1.4
     inputModalities: [text]
     outputModalities: [text]
     singleRegion: true
+    routes:
+      subq: subq-savant-1.4
 
-  openrouter:openai/text-embedding-3-small:
+  openai/text-embedding-3-small:
     name: Text Embedding 3 Small
     inputModalities: [text]
     outputModalities: [embedding]
+    routes:
+      openrouter: openai/text-embedding-3-small
 
-  elevenlabs:scribe-v2-realtime:
+  elevenlabs/scribe-v2-realtime:
     name: ElevenLabs Scribe v2 Realtime
     inputModalities: [audio]
     outputModalities: [text]
     streaming: realtime
     audioPricePerHour: 0.39
+    routes:
+      elevenlabs: scribe-v2-realtime
 
-  deepgram:nova-3:
+  deepgram/nova-3:
     name: Deepgram Nova-3
     inputModalities: [audio]
     outputModalities: [text]
     streaming: realtime
     audioPricePerHour: 0.46
+    routes:
+      deepgram: nova-3

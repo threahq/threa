@@ -55,7 +55,7 @@ import { createBoardViewHandlers, BoardViewService } from "./features/board-view
 import { createUserE2eKeysHandlers } from "./features/user-e2e-keys"
 import { createAIUsageHandlers } from "./features/ai-usage"
 import type { AICostServiceLike } from "./features/ai-usage"
-import type { AI } from "@threahq/agent-runtime"
+import type { AI, ModelRegistry } from "@threahq/agent-runtime"
 import { createInvitationHandlers } from "./features/invitations"
 import { createActivityHandlers } from "./features/activity"
 import { createSyncHandlers } from "./features/sync"
@@ -273,6 +273,7 @@ interface Dependencies {
   storage: StorageProvider
   emojiImportService: EmojiImportService
   ai: AI
+  modelRegistry: ModelRegistry
   controlPlaneClient: ControlPlaneClient | null
   region: string | null
   costService: AICostServiceLike
@@ -469,7 +470,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       eventService,
     }),
   })
-  const preferences = createUserPreferencesHandlers({ userPreferencesService })
+  const preferences = createUserPreferencesHandlers({ userPreferencesService, modelRegistry: deps.modelRegistry })
   const workspaceSettings = createWorkspaceSettingsHandlers({ workspaceSettingsService })
   const sidebarConfig = createSidebarConfigHandlers({ sidebarConfigService })
   const boardView = createBoardViewHandlers({ boardViewService })
@@ -551,6 +552,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
       eventService,
       io: deps.io,
       costService: deps.costService,
+      modelRegistry: deps.modelRegistry,
     })
     app.post("/internal/enclave-runtimes/sessions/:id/heartbeat", enclaveAuth, enclaveSession.heartbeat)
     app.post("/internal/enclave-runtimes/sessions/:id/messages", enclaveAuth, enclaveSession.message)

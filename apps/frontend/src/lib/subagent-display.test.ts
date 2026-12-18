@@ -46,7 +46,7 @@ describe("resolveSubagentCardState", () => {
 describe("isSubagentAuthoredMessage", () => {
   const run = {
     subagentId: "subagent_1",
-    model: "openrouter:anthropic/claude-opus-5",
+    model: "anthropic/claude-opus-5",
     personaId: "persona_ariadne",
     startedAt: "2026-09-01T10:00:00.000Z",
     endedAt: null as string | null,
@@ -78,7 +78,7 @@ describe("resolveSubagentThreadRun", () => {
     payload: {
       subagentId: "subagent_1",
       title: "Second opinion",
-      model: "openrouter:anthropic/claude-opus-5",
+      model: "anthropic/claude-opus-5",
       personaId: "persona_ariadne",
       threadStreamId: "stream_thread",
       createdBy: "usr_kris",

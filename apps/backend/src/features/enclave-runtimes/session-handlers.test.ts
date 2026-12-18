@@ -19,6 +19,7 @@ import { E2eStreamsRepository } from "../e2e-streams"
 import { OutboxRepository } from "../../lib/outbox"
 import { MessageRepository, type EventService } from "../messaging"
 import { DynamicNamingStateRepository } from "../dynamic-naming"
+import { createModelRegistry } from "@threahq/agent-runtime"
 import type { AICostServiceLike } from "../ai-usage"
 import { createEnclaveSessionHandlers } from "./session-handlers"
 import { ENCLAVE_CLAIM_TTL_SECONDS, EnclaveInvocationsRepository } from "./invocations-repository"
@@ -139,7 +140,13 @@ function makeHandlers(createMessage = mock(async (_input: Record<string, unknown
   const failClaim = spyOn(EnclaveInvocationsRepository, "failBySession").mockResolvedValue(undefined)
   const enqueueCatchUp = spyOn(EnclaveInvocationsRepository, "insertOrReopen").mockResolvedValue(true)
   return {
-    handlers: createEnclaveSessionHandlers({ pool, eventService, io, costService }),
+    handlers: createEnclaveSessionHandlers({
+      pool,
+      eventService,
+      io,
+      costService,
+      modelRegistry: createModelRegistry(),
+    }),
     createMessage,
     createMessageForPrincipalInTransaction,
     io,

@@ -18,7 +18,6 @@ const SKIPPED = [/\.(test|spec)\.tsx?$/, /(^|\/)tests?\//, /(^|\/)fixtures\//, /
 const REGISTRY_FILE = "packages/agent-runtime/src/ai/ai.ts"
 const DOC_FILE = "docs/model-reference.md"
 const DECISION_SECTION = "Decision Models"
-const DIRECT_PROVIDERS_OFFERED_BY_REGISTRY = new Set(["subq"])
 
 export interface ModelIdUse {
   file: string
@@ -27,21 +26,29 @@ export interface ModelIdUse {
 }
 
 export interface KnownModels {
-  registryIds: string[]
+  modelIds: string[]
+  routes: string[]
   directIds: string[]
   decisionsModelId: string
 }
 
 const providerOf = (id: string) => id.slice(0, id.indexOf(":"))
+const labOf = (id: string) => id.slice(0, id.indexOf("/"))
+
+const routeIds = (known: KnownModels) => [...known.routes, ...known.directIds, known.decisionsModelId]
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 export function modelIdPattern(known: KnownModels): RegExp {
-  const providers = new Set([...known.registryIds, ...known.directIds, known.decisionsModelId].map(providerOf))
-  const alternation = [...providers].sort().map(escapeRegExp).join("|")
-  return new RegExp(`(?<![\\w:/.@-])(?:${alternation}):[a-z0-9][a-z0-9./_-]*(?![\\w./-])`, "g")
+  const alternation = (ids: string[]) => [...new Set(ids)].sort().map(escapeRegExp).join("|")
+  const providers = alternation(routeIds(known).map(providerOf))
+  const labs = alternation(known.modelIds.map(labOf))
+  return new RegExp(
+    `(?<![\\w:/.@-])(?:(?:${providers}):[a-z0-9][a-z0-9./_-]*|(?:${labs})/[a-z0-9][a-z0-9._-]*)(?![\\w./-])`,
+    "g"
+  )
 }
 
 export function sourceModelIds(file: string, source: string, pattern: RegExp): ModelIdUse[] {
@@ -68,12 +75,12 @@ export function yamlModelIds(file: string, text: string, pattern: RegExp): Model
 }
 
 export function unknownModelIds(uses: ModelIdUse[], known: KnownModels): string[] {
-  const allowed = new Set([...known.registryIds, ...known.directIds, known.decisionsModelId])
+  const allowed = new Set([...known.modelIds, ...routeIds(known)])
   return uses
     .filter(({ id }) => !allowed.has(id))
     .map(
       ({ file, line, id }) =>
-        `${file}:${line} uses ${id}, which is neither in packages/agent-runtime/src/ai/models.yaml nor a direct price-table id in ${REGISTRY_FILE}`
+        `${file}:${line} uses ${id}, which is neither a model id or route in packages/agent-runtime/src/ai/models.yaml nor a direct price-table id in ${REGISTRY_FILE}`
     )
 }
 
@@ -91,20 +98,10 @@ function headingsBySection(doc: string): Map<string, string[]> {
 
 export function registryProblems(known: KnownModels, doc: string): string[] {
   const problems: string[] = []
-  const directProviders = new Set(known.directIds.map(providerOf))
-  for (const id of known.registryIds) {
-    const provider = providerOf(id)
-    if (directProviders.has(provider) && !DIRECT_PROVIDERS_OFFERED_BY_REGISTRY.has(provider)) {
-      problems.push(
-        `models.yaml offers ${id}, a direct-provider id: the persona picker would offer a model production cannot run. Use its openrouter: id.`
-      )
-    }
-  }
-
   const sections = headingsBySection(doc)
   const decisionHeadings = sections.get(DECISION_SECTION) ?? []
   const modelHeadings = new Set([...sections].flatMap(([name, ids]) => (name === DECISION_SECTION ? [] : ids)))
-  const registry = new Set(known.registryIds)
+  const registry = new Set(known.modelIds)
   for (const id of registry) {
     if (!modelHeadings.has(id)) problems.push(`${DOC_FILE} has no "### ${id}" heading for this models.yaml entry`)
   }
@@ -128,8 +125,11 @@ async function scan(globs: string[]): Promise<string[]> {
 }
 
 async function main(): Promise<void> {
+  const registry = createModelRegistry()
+  const modelIds = registry.getModelIds()
   const known: KnownModels = {
-    registryIds: createModelRegistry().getModelIds(),
+    modelIds,
+    routes: modelIds.flatMap((id) => registry.getRoutes(id).map(({ route }) => route)),
     directIds: directModelIds(),
     decisionsModelId: DECISIONS_MODEL_ID,
   }

@@ -1,6 +1,6 @@
 import type { ModelRegistry } from "@threahq/agent-runtime"
 import { logger } from "../../../lib/logger"
-import { parseModelProvider } from "../config"
+import { resolveVoiceRoute } from "../config"
 import { RealtimeDeepgramStrategy } from "./realtime-deepgram"
 import { RealtimeElevenLabsStrategy } from "./realtime-elevenlabs"
 
@@ -61,19 +61,16 @@ export function createTranscription(config: TranscriptionFactoryConfig): Transcr
 
   return {
     async open(opts: TranscriptionOpenOptions): Promise<TranscriptionSession> {
-      if (!modelRegistry.supportsAudioInput(opts.model)) {
+      const route = resolveVoiceRoute(modelRegistry, opts.model)
+      if (!route) {
         throw new Error(`Model does not support audio input: ${opts.model}`)
       }
-      const provider = parseModelProvider(opts.model)
-      if (!provider) {
-        throw new Error(`Voice model must include a provider prefix: ${opts.model}`)
-      }
-      const strategy = strategies.get(provider)
+      const strategy = strategies.get(route.provider)
       if (!strategy) {
-        throw new Error(`No transcription strategy available for provider: ${provider}`)
+        throw new Error(`No transcription strategy available for provider: ${route.provider}`)
       }
-      logger.debug({ model: opts.model, provider }, "Opening upstream transcription session")
-      return strategy.open(opts)
+      logger.debug({ model: opts.model, provider: route.provider }, "Opening upstream transcription session")
+      return strategy.open({ ...opts, model: route.providerModelId })
     },
   }
 }

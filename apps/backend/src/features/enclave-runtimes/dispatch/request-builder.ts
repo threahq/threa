@@ -76,7 +76,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     },
     system: persona.systemPrompt,
     ...(persona.systemVolatilePrompt ? { systemVolatile: persona.systemVolatilePrompt } : {}),
-    model: persona.model.replace(/^openrouter:/, ""),
+    model: persona.model,
     ...(persona.temperature !== null ? { temperature: persona.temperature } : {}),
     ...(persona.maxTokens !== null ? { maxTokens: persona.maxTokens } : {}),
     ...(inputs.allowedToolCategories ? { allowedToolCategories: inputs.allowedToolCategories } : {}),

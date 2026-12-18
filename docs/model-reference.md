@@ -1,6 +1,6 @@
 # AI Model Reference
 
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-18
 
 The models Threa may use (INV-16), their prices, and why each is or isn't used.
 
@@ -43,7 +43,7 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 | `google/gemini-4-carbon`        | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
 | `google/gemini-4-argon`         | $4.00  | $20.00 | $0.20      | $0.375      | 1M      |
 | `openai/text-embedding-3-small` | $0.02  | —      | —          | —           | —       |
-| `subq:subq-savant-1.4`          | $0.10  | $0.50  | $0.01      | $0.10       | 4M      |
+| `subq/subq-savant-1.4`          | $0.10  | $0.50  | $0.01      | $0.10       | 4M      |
 
 `packages/agent-runtime/src/ai/models.yaml` is the inference registry (capabilities, single-region models); its header owns the scope. [Decision Models](#decision-models) sit outside it.
 
@@ -66,16 +66,24 @@ curl -s https://openrouter.ai/api/v1/models -H "Authorization: Bearer $OPENROUTE
 
 ## Model Format
 
-All models use `provider:modelPath` format:
+A **model id** names a model, not a provider: `lab/model`, for example `anthropic/claude-haiku-5.5`, `subq/subq-savant-1.4` or `elevenlabs/scribe-v2-realtime`. Stored data (persona models, overrides, workspace and user preferences, voice sessions, usage records) and every user choice hold model ids.
 
-- `openrouter:anthropic/claude-sonnet-5`
-- `openrouter:openai/gpt-5.4-mini`
-- `anthropic:claude-haiku-5-5` — the Anthropic API directly, language models only. Optional: `ANTHROPIC_API_KEY` enables it for evals and local runs, prod leaves it unset and offers Claude models as `openrouter:anthropic/...`. These ids never go in `models.yaml` (the picker would offer a model prod cannot run; `bun run check:model-ids` enforces it), so they are reachable only by explicit per-call model id. Anthropic returns no dollar cost, so `createAI` prices these from `ANTHROPIC_PRICES` (`packages/agent-runtime/src/ai/ai.ts`) and refuses a model that table does not list. Anthropic ids use hyphens where OpenRouter uses dots: `claude-haiku-5-5`, not `claude-haiku-5.5`.
-- `typesafe:jev-1.13.0`: Jev from TypeSafe directly (`POST https://api.typesafe.ai/v1/systemone`), decisions only, through `ai.generateDecisions()`. Needs `TYPESAFE_API_KEY`. TypeSafe returns token counts and no cost, so `createAI` prices it from `TYPESAFE_PRICES`: $0.042 per 1M input tokens, output free. The direct id carries the patch version: `jev-1.13.0`, not `jev-1.13`.
+A **route** says where to run a model: `provider:providerModelId`, for example `anthropic:claude-haiku-5-5` or `openrouter:anthropic/claude-haiku-5.5`. `models.yaml` keys each model by its model id and lists its routes. A model's OpenRouter route equals its model id (`openrouter:anthropic/claude-haiku-5.5` runs `anthropic/claude-haiku-5.5`); the registry rejects a file that breaks this. Provider ids can differ from the model id in spelling: Anthropic uses hyphens where OpenRouter uses dots (`claude-haiku-5-5`, not `claude-haiku-5.5`).
+
+The backend runs a model id on the first route whose provider is configured, in the order: the lab's own API, then OpenRouter (`ROUTE_PRIORITY`, `packages/agent-runtime/src/ai/ai.ts`). A model with no configured route is unavailable and not offered. When a turn fails on a provider, the next attempt runs the same model on its next route before falling back to another model. Prod has keys for OpenRouter and SubQ; `ANTHROPIC_API_KEY` is optional and unset in prod, so Claude models run through OpenRouter there.
+
+A `provider:model` string passed where a model is expected is an **explicit route pin**: it runs exactly as named, with no route choice. The standalone memory service (`apps/memory`, `packages/memory`), the enclave, evals and decision models use pins. Direct routes are priced from the price tables in `packages/agent-runtime/src/ai/ai.ts`, which are also the list of direct models that can run; `modelKind` reads a model's kind (language, embedding or decisions) from which table lists it. Direct providers return no dollar cost, so a direct route whose model those tables do not list is refused.
+
+Direct routes in use:
+
+- `anthropic:*`: the Anthropic API, language models only. Needs `ANTHROPIC_API_KEY`. Priced from `ANTHROPIC_PRICES`.
+- `typesafe:jev-1.13.0`: Jev from TypeSafe directly (`POST https://api.typesafe.ai/v1/systemone`), decisions only, through `ai.generateDecisions()`. Needs `TYPESAFE_API_KEY`. Priced from `TYPESAFE_PRICES`: $0.042 per 1M input tokens, output free. The direct id carries the patch version: `jev-1.13.0`, not `jev-1.13`.
 - `openai:text-embedding-3-small`: OpenAI directly. Needs `OPENAI_API_KEY`. Priced from `OPENAI_EMBEDDING_PRICES` at $0.02 per 1M tokens. Same model and 1536 dimensions as `openrouter:openai/text-embedding-3-small`.
 - `openai:gpt-6-luna`: OpenAI directly, through Chat Completions. Needs `OPENAI_API_KEY`. Priced from `OPENAI_LANGUAGE_PRICES`: $0.125 per 1M uncached input tokens, $0.50 output, $0.01 cache read. Past 1024 prompt tokens OpenAI bills uncached input as a cache write at $0.125 (observed 2026-12-07: a 4022-token prompt reported 4019 `cache_write_tokens`), and the SDK drops that count, so all uncached input is priced at the write rate. A prompt under 1024 tokens bills $0.10 and is over-counted by a quarter. `gpt-6-luna` rejects any temperature but the default on Chat Completions (HTTP 400 `unsupported_value`), so `createAI` sends none to `openai:` models.
 
-Like the `anthropic:` ids, the `typesafe:` and `openai:` ids stay out of `models.yaml`. Their price tables in `packages/agent-runtime/src/ai/ai.ts` are the list of direct models that can run, and `modelKind` reads a model's kind (language, embedding or decisions) from which table lists it. Today only the standalone memory service (`apps/memory`) uses them, by override. Its `decisions` path also takes a language model, which then does the decision model's work: see "Without a decision model" in `docs/memory/runbook.md`.
+The memory service's `decisions` path also takes a language model, which then does the decision model's work: see "Without a decision model" in `docs/memory/runbook.md`.
+
+`bun run check:model-ids` checks that every model id and route literal in source and eval config names a registered model, one of its routes, a direct price-table model, or the decision model.
 
 **Note:** OpenRouter uses version numbers (e.g., `claude-sonnet-5`), not date-suffixed versions (e.g., `claude-sonnet-4-20250514`). Don't use date suffixes - they don't exist on OpenRouter.
 
@@ -84,7 +92,7 @@ Like the `anthropic:` ids, the `typesafe:` and `openai:` ids stay out of `models
 Everything listed here is also in `models.yaml`, so it is offered in the persona
 model picker. The two lists are meant to stay identical — an entry is an offer.
 
-### openrouter:anthropic/claude-fable-5.2
+### anthropic/claude-fable-5.2
 
 **Name:** Claude Fable 5.2
 
@@ -94,7 +102,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
-### openrouter:anthropic/claude-opus-5.5
+### anthropic/claude-opus-5.5
 
 **Name:** Claude Opus 5.5
 
@@ -104,7 +112,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
-### openrouter:anthropic/claude-opus-5
+### anthropic/claude-opus-5
 
 **Name:** Claude Opus 5
 
@@ -119,7 +127,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
-### openrouter:anthropic/claude-sonnet-5.5
+### anthropic/claude-sonnet-5.5
 
 **Name:** Claude Sonnet 5.5
 
@@ -129,7 +137,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
-### openrouter:anthropic/claude-sonnet-5
+### anthropic/claude-sonnet-5
 
 **Name:** Claude Sonnet 5
 
@@ -146,7 +154,7 @@ model picker. The two lists are meant to stay identical — an entry is an offer
 
 ---
 
-### openrouter:anthropic/claude-sonnet-4.6
+### anthropic/claude-sonnet-4.6
 
 **Name:** Claude Sonnet 4.6
 
@@ -160,7 +168,7 @@ Research cost now follows the turn: a persona pinned to Opus 5 researches at Opu
 
 ---
 
-### openrouter:anthropic/claude-haiku-5.5
+### anthropic/claude-haiku-5.5
 
 **Name:** Claude Haiku 5.5
 
@@ -187,7 +195,7 @@ An Ariadne turn above 100K prompt tokens bills at the 5× rate above. The defaul
 
 ---
 
-### openrouter:anthropic/claude-haiku-4.5
+### anthropic/claude-haiku-4.5
 
 **Name:** Claude Haiku 4.5
 
@@ -201,7 +209,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 ---
 
-### openrouter:openai/gpt-5.4-nano
+### openai/gpt-5.4-nano
 
 **Name:** GPT-5.4 Nano
 
@@ -213,7 +221,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 ---
 
-### openrouter:openai/gpt-5.4-mini
+### openai/gpt-5.4-mini
 
 **Name:** GPT-5.4 Mini
 
@@ -223,7 +231,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 ---
 
-### openrouter:openai/gpt-6-luna
+### openai/gpt-6-luna
 
 **Name:** GPT-6 Luna
 
@@ -233,7 +241,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 ---
 
-### openrouter:openai/gpt-6-luna-pro
+### openai/gpt-6-luna-pro
 
 **Name:** GPT-6 Luna Pro
 
@@ -245,7 +253,7 @@ This entry read `$0.25/$1.25` until 2026-07-27 — 4× under the real price. On 
 
 ---
 
-### openrouter:openai/gpt-5.6-luna
+### openai/gpt-5.6-luna
 
 **Name:** GPT-5.6 Luna
 
@@ -282,7 +290,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:openai/gpt-5.6-terra
+### openai/gpt-5.6-terra
 
 **Name:** GPT-5.6 Terra
 
@@ -292,7 +300,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:openai/gpt-5.6-sol
+### openai/gpt-5.6-sol
 
 **Name:** GPT-5.6 Sol
 
@@ -302,7 +310,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:openai/gpt-6.1-terra
+### openai/gpt-6.1-terra
 
 **Name:** GPT-6.1 Terra
 
@@ -314,7 +322,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:openai/gpt-6.2-sol
+### openai/gpt-6.2-sol
 
 **Name:** GPT-6.2 Sol
 
@@ -326,7 +334,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:openai/gpt-6.3-astra
+### openai/gpt-6.3-astra
 
 **Name:** GPT-6.3 Astra
 
@@ -336,7 +344,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-2.5-flash-lite
+### google/gemini-2.5-flash-lite
 
 **Name:** Gemini 2.5 Flash Lite
 
@@ -346,7 +354,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-3.1-flash-lite
+### google/gemini-3.1-flash-lite
 
 **Name:** Gemini 3.1 Flash Lite
 
@@ -356,7 +364,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-3.5-flash-lite
+### google/gemini-3.5-flash-lite
 
 **Name:** Gemini 3.5 Flash Lite
 
@@ -366,7 +374,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-3.6-flash
+### google/gemini-3.6-flash
 
 **Name:** Gemini 3.6 Flash
 
@@ -376,7 +384,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-3.8-flash
+### google/gemini-3.8-flash
 
 **Name:** Gemini 3.8 Flash
 
@@ -388,7 +396,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-4-neon
+### google/gemini-4-neon
 
 **Name:** Gemini 4 Neon
 
@@ -398,7 +406,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-4-hydrogen
+### google/gemini-4-hydrogen
 
 **Name:** Gemini 4 Hydrogen
 
@@ -408,7 +416,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-4-argon
+### google/gemini-4-argon
 
 **Name:** Gemini 4 Argon
 
@@ -418,7 +426,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### openrouter:google/gemini-4-carbon
+### google/gemini-4-carbon
 
 **Name:** Gemini 4 Carbon
 
@@ -428,7 +436,7 @@ runs the comparison; finish it before this entry claims anything about quality.
 
 ---
 
-### subq:subq-savant-1.4
+### subq/subq-savant-1.4
 
 **Name:** SubQ Savant 1.4
 
@@ -481,7 +489,7 @@ The boundary figure for Jev includes 19 `gpt-5.6-luna` calls to name new convers
 
 ## Embedding Models
 
-### openrouter:openai/text-embedding-3-small
+### openai/text-embedding-3-small
 
 **Name:** Text Embedding 3 Small
 
@@ -509,7 +517,7 @@ relay open time (INV-11).
 Users pick which provider to use via the `voiceTranscriptionModel` preference;
 omitted → server-configured default (`voiceConfig.defaultModel`).
 
-### elevenlabs:scribe-v2-realtime
+### elevenlabs/scribe-v2-realtime
 
 **Name:** ElevenLabs Scribe v2 Realtime
 
@@ -524,7 +532,7 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 - Default voice dictation provider
 - Multilingual workspaces (auto-detects language by default)
 
-### deepgram:nova-3
+### deepgram/nova-3
 
 **Name:** Deepgram Nova-3
 
@@ -537,7 +545,7 @@ omitted → server-configured default (`voiceConfig.defaultModel`).
 **When to use:**
 
 - Alternative when ElevenLabs is unavailable or a workspace prefers Deepgram for accuracy/latency on specific languages
-- Opt in per user via `voiceTranscriptionModel: "deepgram:nova-3"` preference
+- Opt in per user via `voiceTranscriptionModel: "deepgram/nova-3"` preference
 
 ---
 

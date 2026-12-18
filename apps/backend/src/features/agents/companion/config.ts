@@ -10,11 +10,11 @@ if (ariadneTemperature == null) {
 }
 export const COMPANION_TEMPERATURE = ariadneTemperature
 
-export const COMPANION_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const COMPANION_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 
 export const COMPANION_SUMMARY_TEMPERATURE = 0.1
 
-export const EPISODE_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const EPISODE_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 export const EPISODE_SUMMARY_TEMPERATURE = 0.1
 export const EPISODE_SUMMARY_MAX_TOKENS = 256
 

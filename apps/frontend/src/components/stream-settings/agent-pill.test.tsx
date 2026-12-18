@@ -69,7 +69,7 @@ function persona(id: string, slug: string, name: string): CachedPersona {
     avatarEmoji: null,
     avatarUrl: null,
     systemPrompt: null,
-    model: "openrouter:anthropic/claude-sonnet-5",
+    model: "anthropic/claude-sonnet-5",
     temperature: null,
     maxTokens: null,
     enabledTools: null,

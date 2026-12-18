@@ -41,7 +41,7 @@ function msg(id: string, authorType: "user" | "persona", text: string, gen = 1):
 const PERSONA = {
   systemPrompt: "You are Ariadne.",
   systemVolatilePrompt: "",
-  model: "openrouter:anthropic/claude-sonnet-4.6",
+  model: "anthropic/claude-sonnet-4.6",
   temperature: 0.7,
   maxTokens: null,
 }
@@ -65,7 +65,7 @@ function inputs(over: Partial<BuildInvokeInputs> = {}): BuildInvokeInputs {
 }
 
 describe("buildEnclaveSessionAssignment", () => {
-  it("builds the assignment for the claiming EIK, stripping the model prefix", () => {
+  it("builds the assignment for the claiming EIK, sending the persona model id", () => {
     const assignment = buildEnclaveSessionAssignment(inputs())
     expect(assignment).toMatchObject({
       sessionId: "session_test",

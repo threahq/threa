@@ -25,8 +25,9 @@ import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prom
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { SearchRepository } from "../search"
 
-const SONNET = "openrouter:anthropic/claude-sonnet-4.6"
-const OPUS = "openrouter:anthropic/claude-opus-4.8"
+const SONNET = "anthropic/claude-sonnet-4.6"
+const OPUS = "anthropic/claude-opus-4.8"
+const via = (model: string) => `openrouter:${model}`
 
 const WORKSPACE_ID = "ws_1"
 const STREAM_ID = "stream_1"
@@ -122,7 +123,7 @@ function makeSession(overrides?: Partial<AgentSession>): AgentSession {
     contextMessageIds: [],
     episodeSummary: null,
     responseValidationFailed: false,
-    providerFailedModel: null,
+    providerFailedRoute: null,
     reflectiveCapturedAt: null,
     createdAt: new Date("2026-02-19T12:00:00Z"),
     completedAt: null,
@@ -186,7 +187,7 @@ async function runSupersedeRerun(params: {
   subagentRun?: SubagentRun
   finalText?: string
   extraDeps?: Partial<PersonaAgentDeps>
-  providerFailedModel?: string
+  providerFailedRoute?: string
 }) {
   const supersededSession = makeSession({
     id: SUPERSEDED_SESSION_ID,
@@ -196,7 +197,7 @@ async function runSupersedeRerun(params: {
   })
   const runningSession = makeSession({
     supersedesSessionId: SUPERSEDED_SESSION_ID,
-    providerFailedModel: params.providerFailedModel ?? null,
+    providerFailedRoute: params.providerFailedRoute ?? null,
   })
 
   spyOn(dbModule, "withClient").mockImplementation(async (_pool, callback: any) => callback(emptyDb))
@@ -266,7 +267,7 @@ async function runSupersedeRerun(params: {
   const capturedToolNames: string[][] = []
   const preferenceUserIds: string[] = []
   const ai = {
-    canRunModel: () => true,
+    routesFor: (model: string) => [via(model)],
     getLanguageModel: (id: string) => ({ id }),
     parseModel: (id: string) => ({ modelId: id, modelProvider: "openrouter", modelName: id }),
     generateTextWithTools: async (opts: {
@@ -453,7 +454,7 @@ describe("PersonaAgent subagent kickoff", () => {
     })
 
     expect(result.status).toBe("completed")
-    expect(capturedModelStrings).toEqual([OPUS])
+    expect(capturedModelStrings).toEqual([via(OPUS)])
     const first = capturedMessages[0]?.[0]
     expect(first?.role).toBe("user")
     expect(String(first?.content)).toContain("Plan the identification search")
@@ -506,7 +507,7 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
     expect(findPersona).toHaveBeenCalledWith(expect.anything(), WORKSPACE_ID, PERSONA_ID)
     expect(getCurrentRevision).toHaveBeenCalledWith(emptyDb, WORKSPACE_ID, TRIGGER_MESSAGE_ID)
     expect(result.messagesSent).toBe(1)
-    expect(capturedModelStrings).toEqual([OPUS])
+    expect(capturedModelStrings).toEqual([via(OPUS)])
     expect(escalationSteps).toHaveLength(1)
     expect(JSON.parse((escalationSteps[0][2] as { content: string }).content)).toEqual({
       fromModel: SONNET,
@@ -539,7 +540,7 @@ describe("PersonaAgent per-turn model resolution (roadmap 2.3)", () => {
       AgentSessionStatuses.FAILED,
       {
         error: "HttpError: read only",
-        providerFailedModel: null,
+        providerFailedRoute: null,
       }
     )
     expect(result).toMatchObject({ status: "failed", retryable: false, messagesSent: 0, sentMessageIds: [] })
@@ -729,8 +730,8 @@ describe("PersonaAgent subagent run binding", () => {
     }
 
     expect({ runPersona: await answer(PERSONA_ID), otherPersona: await answer("persona_other") }).toEqual({
-      runPersona: { model: OPUS, reportBack: true },
-      otherPersona: { model: SONNET, reportBack: false },
+      runPersona: { model: via(OPUS), reportBack: true },
+      otherPersona: { model: via(SONNET), reportBack: false },
     })
   })
 })

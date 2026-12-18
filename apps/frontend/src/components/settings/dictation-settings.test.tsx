@@ -45,11 +45,11 @@ describe("DictationSettings", () => {
     await user.click(screen.getByRole("combobox"))
     await user.click(await screen.findByRole("option", { name: /Deepgram Nova-3/i }))
 
-    expect(updatePreferenceMock).toHaveBeenCalledWith("voiceTranscriptionModel", "deepgram:nova-3")
+    expect(updatePreferenceMock).toHaveBeenCalledWith("voiceTranscriptionModel", "deepgram/nova-3")
   })
 
   it("clears the voice transcription override when Automatic is picked", async () => {
-    mockPreferences.voiceTranscriptionModel = "deepgram:nova-3"
+    mockPreferences.voiceTranscriptionModel = "deepgram/nova-3"
     const user = userEvent.setup()
     mount()
 

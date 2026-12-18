@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { TEXT_FORMATS } from "@threahq/types"
 
-export const TEXT_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const TEXT_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 
 export const TEXT_SUMMARY_TEMPERATURE = 0.3
 

@@ -61,7 +61,7 @@ afterEach(() => {
 
 async function openSession() {
   const strategy = new RealtimeDeepgramStrategy({ apiKey: "secret-key" })
-  const openPromise = strategy.open({ model: "deepgram:nova-3" })
+  const openPromise = strategy.open({ model: "nova-3" })
   await Promise.resolve()
   lastSocket!.simulateOpen()
   return { session: await openPromise, socket: lastSocket! }
@@ -89,7 +89,7 @@ describe("RealtimeDeepgramStrategy connect", () => {
 
   test("appends a keyterm param per steering word (Nova-3 keyterm prompting)", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
-    const p = strategy.open({ model: "deepgram:nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
+    const p = strategy.open({ model: "nova-3", vocabulary: ["Threa", "Ariadne", "  ", "Langfuse"] })
     await Promise.resolve()
     lastSocket!.simulateOpen()
     await p
@@ -99,7 +99,7 @@ describe("RealtimeDeepgramStrategy connect", () => {
 
   test("rejects if the socket closes before opening", async () => {
     const strategy = new RealtimeDeepgramStrategy({ apiKey: "k" })
-    const p = strategy.open({ model: "deepgram:nova-3" })
+    const p = strategy.open({ model: "nova-3" })
     await Promise.resolve()
     lastSocket!.dispatch("close", { code: 1006 })
     await expect(p).rejects.toThrow(/closed before open/)

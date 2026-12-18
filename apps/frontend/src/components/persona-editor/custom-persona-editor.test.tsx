@@ -149,7 +149,7 @@ function resolved(): PersonaResolvedConfig {
     avatarEmoji: null,
     avatarUrl: null,
     systemPrompt: "You research.",
-    model: "openrouter:anthropic/claude-sonnet-4.6",
+    model: "anthropic/claude-sonnet-4.6",
     escalationModel: null,
     temperature: 0.7,
     maxTokens: null,
@@ -174,7 +174,7 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
     resolved: resolved(),
     draft: null,
     attachments: [],
-    availableModels: [createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6")],
+    availableModels: [createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6")],
     ...overrides,
   }
 }
@@ -228,11 +228,11 @@ describe("CustomPersonaEditor", () => {
     const user = userEvent.setup()
     const withTwoModels = config({
       availableModels: [
-        createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
-        createMockModel("openrouter:anthropic/claude-opus-5", "Claude Opus 5"),
+        createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+        createMockModel("anthropic/claude-opus-5", "Claude Opus 5"),
       ],
     })
-    renderEditor(withTwoModels, ["openrouter:anthropic/claude-opus-5"])
+    renderEditor(withTwoModels, ["anthropic/claude-opus-5"])
 
     await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
     const escalationOptions = await screen.findAllByRole("option")
@@ -263,7 +263,7 @@ describe("CustomPersonaEditor", () => {
           description: "Digs.",
           avatarEmoji: null,
           systemPrompt: "You research.",
-          model: "openrouter:anthropic/claude-sonnet-4.6",
+          model: "anthropic/claude-sonnet-4.6",
           escalationModel: null,
           temperature: 0.7,
           maxTokens: null,

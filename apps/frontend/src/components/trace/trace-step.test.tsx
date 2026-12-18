@@ -74,8 +74,8 @@ describe("TraceStep", () => {
           step={createStep({
             stepType: "model_escalated",
             content: JSON.stringify({
-              fromModel: "openrouter:anthropic/claude-sonnet-4.6",
-              toModel: "openrouter:anthropic/claude-opus-4.8",
+              fromModel: "anthropic/claude-sonnet-4.6",
+              toModel: "anthropic/claude-opus-4.8",
               cause: "previous_attempt_failed_validation",
             }),
           })}
@@ -98,8 +98,8 @@ describe("TraceStep", () => {
           step={createStep({
             stepType: "model_escalated",
             content: JSON.stringify({
-              fromModel: "subq:subq-savant-1.4",
-              toModel: "openrouter:anthropic/claude-haiku-5.5",
+              fromModel: "subq/subq-savant-1.4",
+              toModel: "anthropic/claude-haiku-5.5",
               cause: "residency_pinned",
               personaId: "persona_ariadne",
             }),
@@ -125,8 +125,8 @@ describe("TraceStep", () => {
           step={createStep({
             stepType: "model_escalated",
             content: JSON.stringify({
-              fromModel: "openrouter:anthropic/claude-opus-5.5",
-              toModel: "openrouter:anthropic/claude-haiku-5.5",
+              fromModel: "anthropic/claude-opus-5.5",
+              toModel: "anthropic/claude-haiku-5.5",
               cause: "premium_disabled",
               personaId: "persona_ariadne",
             }),

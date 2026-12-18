@@ -659,7 +659,7 @@ export class PersonaAgent {
 
     const result = await withCompanionSession(
       sessionOptions(sessionStreamId, isChannelMention ? BigInt(0) : initialSequence),
-      async (session, db, reportTurnModel) => {
+      async (session, db, reportTurnRoute) => {
         const trace = traceEmitter.forSession({
           sessionId: session.id,
           workspaceId,
@@ -812,14 +812,14 @@ export class PersonaAgent {
             {
               modelRegistry,
               aiResidency: this.deps.aiResidency,
-              canRunModel: (model) => ai.canRunModel(model),
+              routesFor: (model) => ai.routesFor(model),
               loadModelEntitlements: this.deps.loadModelEntitlements,
             },
             workspaceId
           )),
-          providerFailedModel: session.providerFailedModel,
+          providerFailedRoute: session.providerFailedRoute,
         })
-        reportTurnModel(turnModel.model)
+        reportTurnRoute(turnModel.route)
         if (turnModel.escalated) {
           const escalationStep = await trace.startStep({
             stepType: AgentStepTypes.MODEL_ESCALATED,
@@ -1186,7 +1186,7 @@ export class PersonaAgent {
               query,
               conversationContext,
               tools: researcherTools,
-              modelId: turnModel.model,
+              modelId: turnModel.route,
               costContext: researchCostContext,
               signal,
               deadlineAt,
@@ -1240,8 +1240,8 @@ export class PersonaAgent {
           }
         }
 
-        const model = ai.getLanguageModel(turnModel.model)
-        const parsed = ai.parseModel(turnModel.model)
+        const model = ai.getLanguageModel(turnModel.route)
+        const parsed = ai.parseModel(turnModel.route)
 
         const asideDrafts =
           stream.type === StreamTypes.ASIDE
@@ -1274,7 +1274,7 @@ export class PersonaAgent {
         const turnRequest: TurnRequest = {
           delivery: TurnDeliveries.PLAINTEXT,
           model,
-          modelString: turnModel.model,
+          modelString: turnModel.route,
           costContext: {
             workspaceId,
             userId: agentContext.invokingUserId,

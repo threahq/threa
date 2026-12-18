@@ -40,7 +40,7 @@ function resolved(): PersonaResolvedConfig {
     avatarEmoji: ":thread:",
     avatarUrl: null,
     systemPrompt: "You are Ariadne.",
-    model: "openrouter:anthropic/claude-sonnet-4.6",
+    model: "anthropic/claude-sonnet-4.6",
     escalationModel: null,
     temperature: null,
     maxTokens: null,
@@ -66,7 +66,7 @@ function config(testStreamId: string | null): PersonaConfigResponse {
     resolved: r,
     draft: testStreamId ? { patch: {}, testStreamId, updatedAt: "2026-07-11T00:00:00Z" } : null,
     attachments: [],
-    availableModels: [createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6")],
+    availableModels: [createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6")],
   }
 }
 

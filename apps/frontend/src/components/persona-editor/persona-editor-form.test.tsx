@@ -25,8 +25,8 @@ function defaults(): PersonaResolvedConfig {
     avatarEmoji: ":thread:",
     avatarUrl: null,
     systemPrompt: "You are Ariadne.",
-    model: "openrouter:anthropic/claude-sonnet-4.6",
-    escalationModel: "openrouter:anthropic/claude-opus-4.8",
+    model: "anthropic/claude-sonnet-4.6",
+    escalationModel: "anthropic/claude-opus-4.8",
     temperature: 0.7,
     maxTokens: null,
     enabledTools: ["send_message", "web_search"],
@@ -52,8 +52,8 @@ function config(overrides: Partial<PersonaConfigResponse> = {}): PersonaConfigRe
     draft: null,
     attachments: [],
     availableModels: [
-      createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
-      createMockModel("openrouter:anthropic/claude-opus-4.8", "Claude Opus 4.8"),
+      createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+      createMockModel("anthropic/claude-opus-4.8", "Claude Opus 4.8"),
     ],
     ...overrides,
   }
@@ -100,7 +100,7 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
       .spyOn(personasApi, "putOverride")
       .mockResolvedValue({ persona: { id: "persona_system_ariadne" } as never, updatedAt: "2026-07-11T00:00:00Z" })
     const user = userEvent.setup()
-    renderForm(config(), ["openrouter:anthropic/claude-sonnet-4.6"])
+    renderForm(config(), ["anthropic/claude-sonnet-4.6"])
 
     await user.click(screen.getByRole("combobox", { name: /Escalation model/ }))
     await user.click(await screen.findByRole("option", { name: "Claude Sonnet 4.6" }))
@@ -108,7 +108,7 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
     await waitFor(() =>
       expect(put).toHaveBeenCalledWith("ws_1", "persona_system_ariadne", {
-        patch: { escalationModel: "openrouter:anthropic/claude-sonnet-4.6" },
+        patch: { escalationModel: "anthropic/claude-sonnet-4.6" },
         expectedUpdatedAt: null,
       })
     )
@@ -142,9 +142,9 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
     rerenderWith(
       config({
-        overridePatch: { model: "openrouter:anthropic/claude-opus-4.8" },
+        overridePatch: { model: "anthropic/claude-opus-4.8" },
         overrideUpdatedAt: "2026-07-11T02:00:00Z",
-        resolved: { ...defaults(), model: "openrouter:anthropic/claude-opus-4.8" },
+        resolved: { ...defaults(), model: "anthropic/claude-opus-4.8" },
       })
     )
 
@@ -163,9 +163,9 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
 
     rerenderWith(
       config({
-        overridePatch: { model: "openrouter:anthropic/claude-opus-4.8" },
+        overridePatch: { model: "anthropic/claude-opus-4.8" },
         overrideUpdatedAt: "2026-07-11T02:00:00Z",
-        resolved: { ...defaults(), model: "openrouter:anthropic/claude-opus-4.8" },
+        resolved: { ...defaults(), model: "anthropic/claude-opus-4.8" },
       })
     )
 
@@ -198,8 +198,8 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     renderForm(
       config({
         availableModels: [
-          createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", { recommendedRank: 1 }),
-          createMockModel("openrouter:anthropic/claude-opus-5.5", "Claude Opus 5.5", {
+          createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", { recommendedRank: 1 }),
+          createMockModel("anthropic/claude-opus-5.5", "Claude Opus 5.5", {
             tier: "premium",
             access: "premium_disabled",
             price: { inputPerMTok: 4, outputPerMTok: 20 },
@@ -225,10 +225,10 @@ describe("PersonaEditorForm (restricted built-in editor)", () => {
     renderForm(
       config({
         availableModels: [
-          createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", {
-            supersededBy: "openrouter:anthropic/claude-sonnet-5.5",
+          createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6", {
+            supersededBy: "anthropic/claude-sonnet-5.5",
           }),
-          createMockModel("openrouter:anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
+          createMockModel("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
         ],
       })
     )

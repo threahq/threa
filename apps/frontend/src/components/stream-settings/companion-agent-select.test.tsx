@@ -6,7 +6,7 @@ function persona(overrides: Partial<PersonaListItem> & Pick<PersonaListItem, "id
   return {
     description: null,
     avatarEmoji: null,
-    model: "openrouter:anthropic/claude-haiku-4.5",
+    model: "anthropic/claude-haiku-4.5",
     kind: "custom",
     ownerUserId: null,
     avatarUrl: null,

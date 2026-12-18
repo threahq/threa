@@ -12,9 +12,9 @@ import { WorkspaceSettingsService } from "../../src/features/workspace-settings"
 import { setupIsolatedTestDatabase } from "./setup"
 import { createParams, createSubagentTestContext, type SubagentTestContext } from "./subagent-support"
 
-const OFF_POLICY_MODEL = "openrouter:google/gemini-3.8-flash"
-const PREMIUM_MODEL = "openrouter:anthropic/claude-opus-5.5"
-const SINGLE_REGION_MODEL = "subq:subq-savant-1.4"
+const OFF_POLICY_MODEL = "google/gemini-3.8-flash"
+const PREMIUM_MODEL = "anthropic/claude-opus-5.5"
+const SINGLE_REGION_MODEL = "subq/subq-savant-1.4"
 const EXEC_OPTS = { toolCallId: "call_1" }
 
 let pool: Pool
@@ -47,7 +47,7 @@ function loadOffer() {
     {
       modelRegistry,
       aiResidency: { isPinned: async () => residencyPinned },
-      canRunModel: () => true,
+      routesFor: (model) => modelRegistry.getRoutes(model).map((route) => route.route),
       loadModelEntitlements: modelEntitlementsLoader({
         workspaceSettingsService,
         featureFlagService: new FeatureFlagService(pool),

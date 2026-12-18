@@ -20,8 +20,8 @@ const TERRA = createMockModel(DEFAULT_SUBAGENT_MODELS[0], "GPT-5.6 Terra", {
   price: { inputPerMTok: 2, outputPerMTok: 12 },
 })
 const SONNET = createMockModel(DEFAULT_SUBAGENT_MODELS[1], "Claude Sonnet 5", { recommendedRank: 1 })
-const PREMIUM = createMockModel("openrouter:anthropic/claude-opus-5.5", "Claude Opus 5.5", { tier: "premium" })
-const LOCKED = createMockModel("openrouter:anthropic/claude-fable-5.2", "Claude Fable 5.2", {
+const PREMIUM = createMockModel("anthropic/claude-opus-5.5", "Claude Opus 5.5", { tier: "premium" })
+const LOCKED = createMockModel("anthropic/claude-fable-5.2", "Claude Fable 5.2", {
   tier: "locked",
   access: "plan_locked",
 })
@@ -101,7 +101,7 @@ describe("SubagentModelsSection", () => {
 
   it("keeps a stored model the catalog no longer lists tickable, so it can be dropped", async () => {
     const queryClient = new QueryClient()
-    const retired = "openrouter:anthropic/claude-sonnet-4.6"
+    const retired = "anthropic/claude-sonnet-4.6"
     seedBootstrap(queryClient, [WORKSPACE_PERMISSION_SCOPES.WORKSPACE_ADMIN], [...DEFAULT_SUBAGENT_MODELS, retired])
     const update = vi
       .spyOn(workspaceSettingsApi, "update")

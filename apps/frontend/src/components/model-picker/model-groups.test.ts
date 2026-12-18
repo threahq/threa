@@ -2,23 +2,23 @@ import { describe, expect, it } from "vitest"
 import { createMockModel } from "@/test/fixtures"
 import { availableSuccessor, formatModelPrice, groupModels, modelSubline } from "./model-groups"
 
-const HAIKU = createMockModel("openrouter:anthropic/claude-haiku-5.5", "Claude Haiku 5.5", { recommendedRank: 1 })
-const SONNET = createMockModel("openrouter:anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", { recommendedRank: 2 })
-const SOL = createMockModel("openrouter:openai/gpt-6.2-sol", "GPT-6.2 Sol", { lab: "openai" })
-const OPUS = createMockModel("openrouter:anthropic/claude-opus-5.5", "Claude Opus 5.5", {
+const HAIKU = createMockModel("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", { recommendedRank: 1 })
+const SONNET = createMockModel("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", { recommendedRank: 2 })
+const SOL = createMockModel("openai/gpt-6.2-sol", "GPT-6.2 Sol", { lab: "openai" })
+const OPUS = createMockModel("anthropic/claude-opus-5.5", "Claude Opus 5.5", {
   tier: "premium",
   access: "premium_disabled",
 })
-const FABLE = createMockModel("openrouter:anthropic/claude-fable-5.2", "Claude Fable 5.2", {
+const FABLE = createMockModel("anthropic/claude-fable-5.2", "Claude Fable 5.2", {
   tier: "locked",
   access: "plan_locked",
 })
-const OLD_OPUS = createMockModel("openrouter:anthropic/claude-opus-5", "Claude Opus 5", {
+const OLD_OPUS = createMockModel("anthropic/claude-opus-5", "Claude Opus 5", {
   tier: "premium",
   access: "premium_disabled",
   supersededBy: OPUS.id,
 })
-const OLD_SONNET = createMockModel("openrouter:anthropic/claude-sonnet-5", "Claude Sonnet 5", {
+const OLD_SONNET = createMockModel("anthropic/claude-sonnet-5", "Claude Sonnet 5", {
   supersededBy: SONNET.id,
 })
 

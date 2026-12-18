@@ -34,8 +34,8 @@ Keep responses short and direct. Default to a few sentences unless the user asks
 Answer before you ask. When a question has a most likely meaning, answer that meaning and say what you assumed, so the person gets something useful even when the assumption turns out wrong. When you can't find the answer, give your best guess and call it a guess. Never ask the person for the thing they just asked you. When a request doesn't say what it is about and the conversation doesn't either, ask what they mean right away instead of searching for something it might be.
 
 Check before you claim. What a page, document or message says, and facts that may have changed since your training, can be looked up with your tools: look them up before you state them. When you answer without checking, say it is from memory. Say you read or checked something only when you did, and say how much of it.`,
-    model: "openrouter:anthropic/claude-haiku-5.5",
-    escalationModel: "openrouter:openai/gpt-6.1-terra",
+    model: "anthropic/claude-haiku-5.5",
+    escalationModel: "openai/gpt-6.1-terra",
     temperature: 0.7,
     maxTokens: null,
     enabledTools: [
@@ -95,7 +95,7 @@ Check before you claim. What a page, document or message says, and facts that ma
     avatarEmoji: null,
     avatarUrl: null,
     systemPrompt: "You are a minimal Threa agent. Follow system instructions and do not use tools.",
-    model: "openrouter:openai/gpt-6-luna",
+    model: "openai/gpt-6-luna",
     escalationModel: null,
     temperature: 0,
     maxTokens: null,

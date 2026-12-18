@@ -2,7 +2,7 @@ import { describe, expect, test, spyOn, afterEach, mock } from "bun:test"
 import type { Pool } from "pg"
 import { UserRepository } from "../workspaces"
 import { UserPreferencesService } from "../user-preferences"
-import { AISpendDeniedError, type SpendGate } from "@threahq/agent-runtime"
+import { AISpendDeniedError, createModelRegistry, type SpendGate } from "@threahq/agent-runtime"
 import { logger } from "../../lib/logger"
 import { VoiceTranscriptionService, type VoiceTranscriptionServiceDeps } from "./service"
 import { VoiceSessionRepository, type VoiceSessionRow } from "./repository"
@@ -14,6 +14,16 @@ const pool = {
 } as unknown as Pool
 
 const userPreferencesService = new UserPreferencesService(pool)
+
+const registry = createModelRegistry()
+function voiceRegistry(audioPricePerHour: number | undefined): VoiceTranscriptionServiceDeps["modelRegistry"] {
+  return {
+    modelIdOf: (ref) => registry.modelIdOf(ref),
+    getRoutes: (modelId) => registry.getRoutes(modelId),
+    supportsAudioInput: (modelId) => registry.supportsAudioInput(modelId),
+    getAudioPricePerHour: () => audioPricePerHour,
+  }
+}
 
 function makePrefs(overrides: Partial<UserPreferences> = {}): UserPreferences {
   return {
@@ -31,7 +41,7 @@ function makeRow(overrides: Partial<VoiceSessionRow> = {}): VoiceSessionRow {
     id: "voicesess_1",
     workspaceId: "ws_1",
     userId: "user_1",
-    model: "elevenlabs:scribe-v2-realtime",
+    model: "elevenlabs/scribe-v2-realtime",
     provider: "elevenlabs",
     region: "us",
     language: null,
@@ -52,7 +62,7 @@ function makeService(overrides: Partial<VoiceTranscriptionServiceDeps> = {}) {
     userPreferencesService,
     spendGate: allowAll,
     costService: { recordUsageInTransaction: async () => {} },
-    modelRegistry: { getAudioPricePerHour: () => 0.39 },
+    modelRegistry: voiceRegistry(0.39),
     ...overrides,
   })
 }
@@ -77,24 +87,21 @@ describe("VoiceTranscriptionService.createSession", () => {
 
     expect(insert).toHaveBeenCalledTimes(1)
     const arg = insert.mock.calls[0][1]
-    expect(arg.model).toBe(voiceConfig.defaultModel)
-    expect(arg.provider).toBe(voiceConfig.defaultModel.split(":")[0])
-    expect(arg.region).toBe("us")
-    expect(arg.language).toBeNull()
+    expect(arg).toMatchObject({ model: voiceConfig.defaultModel, provider: "elevenlabs", region: "us", language: null })
     expect(arg.expiresAt.getTime()).toBeGreaterThanOrEqual(before + voiceConfig.maxSessionMs)
   })
 
   test("uses the user's voiceTranscriptionModel preference when the caller does not pass one", async () => {
-    const insert = spyOn(VoiceSessionRepository, "insert").mockResolvedValue(makeRow({ model: "deepgram:nova-3" }))
+    const insert = spyOn(VoiceSessionRepository, "insert").mockResolvedValue(makeRow({ model: "deepgram/nova-3" }))
     spyOn(userPreferencesService, "getPreferences").mockResolvedValue(
-      makePrefs({ voiceTranscriptionModel: "deepgram:nova-3" })
+      makePrefs({ voiceTranscriptionModel: "deepgram/nova-3" })
     )
     const service = makeService()
 
     await service.createSession({ workspaceId: "ws_1", userId: "user_1" })
 
     const arg = insert.mock.calls[0][1]
-    expect(arg.model).toBe("deepgram:nova-3")
+    expect(arg.model).toBe("deepgram/nova-3")
     expect(arg.provider).toBe("deepgram")
   })
 
@@ -103,9 +110,9 @@ describe("VoiceTranscriptionService.createSession", () => {
     const getPrefs = spyOn(userPreferencesService, "getPreferences")
     const service = makeService()
 
-    await service.createSession({ workspaceId: "ws_1", userId: "user_1", model: "deepgram:nova-3", language: "en" })
+    await service.createSession({ workspaceId: "ws_1", userId: "user_1", model: "deepgram/nova-3", language: "en" })
 
-    expect(insert.mock.calls[0][1]).toMatchObject({ model: "deepgram:nova-3", provider: "deepgram", language: "en" })
+    expect(insert.mock.calls[0][1]).toMatchObject({ model: "deepgram/nova-3", provider: "deepgram", language: "en" })
     expect(getPrefs).not.toHaveBeenCalled()
   })
 })
@@ -164,7 +171,7 @@ describe("VoiceTranscriptionService finalize paths", () => {
     const recordUsageInTransaction = mock(async () => {})
     const service = makeService({
       costService: { recordUsageInTransaction },
-      modelRegistry: { getAudioPricePerHour: () => undefined },
+      modelRegistry: voiceRegistry(undefined),
     })
     await service.finishSession(params)
     expect(recordUsageInTransaction).not.toHaveBeenCalled()

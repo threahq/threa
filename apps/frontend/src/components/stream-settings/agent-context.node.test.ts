@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { describeAgentContext, type AgentContextInput } from "./agent-context"
 
 const base: AgentContextInput = {
-  agent: { id: "persona_shared", model: "openrouter:anthropic/claude-sonnet-5", instructions: null, personal: false },
+  agent: { id: "persona_shared", model: "anthropic/claude-sonnet-5", instructions: null, personal: false },
   e2e: false,
   isAdmin: false,
   deviceSharing: true,
@@ -25,7 +25,7 @@ describe("describeAgentContext", () => {
       rows({
         agent: {
           id: "persona_shared",
-          model: "openrouter:anthropic/claude-sonnet-5",
+          model: "anthropic/claude-sonnet-5",
           instructions: "\n**Be kind.**\nCite sources.",
           personal: false,
         },
@@ -73,7 +73,7 @@ describe("describeAgentContext", () => {
     ])
     expect(
       rows({
-        agent: { id: "persona_mine", model: "openrouter:openai/gpt-5", instructions: "Coach me.", personal: true },
+        agent: { id: "persona_mine", model: "openai/gpt-5", instructions: "Coach me.", personal: true },
       }).slice(0, 2)
     ).toEqual([
       { id: "model", value: "GPT-5", editedBy: "Edited by you", link: { persona: "persona_mine" } },

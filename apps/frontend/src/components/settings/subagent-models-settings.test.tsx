@@ -11,9 +11,9 @@ import { modelDisplayName } from "@/lib/model-display"
 import { createMockModel } from "@/test/fixtures"
 import { PersonalSubagentModelsSection } from "./subagent-models-settings"
 
-const TERRA = "openrouter:openai/gpt-5.6-terra"
-const SONNET = "openrouter:anthropic/claude-sonnet-5"
-const OPUS = "openrouter:anthropic/claude-opus-5"
+const TERRA = "openai/gpt-5.6-terra"
+const SONNET = "anthropic/claude-sonnet-5"
+const OPUS = "anthropic/claude-opus-5"
 const CATALOG = [
   createMockModel(TERRA, "GPT-5.6 Terra", { lab: "openai", price: { inputPerMTok: 2, outputPerMTok: 12 } }),
   createMockModel(SONNET, "Claude Sonnet 5"),

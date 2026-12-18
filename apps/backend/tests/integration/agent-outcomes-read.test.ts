@@ -312,7 +312,7 @@ describe("agent outcomes subagent arm", () => {
         persona_id, model, created_by, title, brief, status, status_note, status_changed_at
       ) VALUES (
         ${id}, ${wsId}, ${params.parentStreamId}, ${params.parentStreamId}, ${params.cardEventId},
-        ${`stream_thread_${id}`}, ${"persona_1"}, ${"openrouter:anthropic/claude-opus-5"}, ${memberId},
+        ${`stream_thread_${id}`}, ${"persona_1"}, ${"anthropic/claude-opus-5"}, ${memberId},
         ${params.title}, ${"brief"}, ${params.status}, ${params.statusNote ?? null}, ${params.statusChangedAt}
       )
     `)

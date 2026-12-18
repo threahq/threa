@@ -1,8 +1,8 @@
 import { z } from "zod"
 
-export const PDF_LAYOUT_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const PDF_LAYOUT_MODEL_ID = "openai/gpt-6-luna"
 
-export const PDF_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const PDF_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 
 export const PDF_TEMPERATURES = {
   layout: 0.1,

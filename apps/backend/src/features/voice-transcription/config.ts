@@ -1,7 +1,7 @@
-import { parseModelId, type ReasoningEffort } from "@threahq/agent-runtime"
+import type { ModelRegistry, ReasoningEffort } from "@threahq/agent-runtime"
 import { VOICE_POLISH_FINAL_DEADLINE_MS, VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX } from "@threahq/types"
 
-export const VOICE_DEFAULT_MODEL = "elevenlabs:scribe-v2-realtime"
+export const VOICE_DEFAULT_MODEL = "elevenlabs/scribe-v2-realtime"
 
 const VOICE_STEERING_RESOLVED_MAX = VOICE_STEERING_BASE_TERMS.length + 2 * VOICE_STEERING_WORDS_MAX
 
@@ -23,12 +23,21 @@ export function resolveSteeringTerms(...termSources: ReadonlyArray<readonly stri
 export const VOICE_SESSION_STATUSES = ["active", "finished", "aborted", "expired"] as const
 export type VoiceSessionStatus = (typeof VOICE_SESSION_STATUSES)[number]
 
-export function parseModelProvider(model: string): string | null {
-  try {
-    return parseModelId(model).provider
-  } catch {
-    return null
-  }
+export interface VoiceRoute {
+  modelId: string
+  provider: string
+  providerModelId: string
+}
+
+export function resolveVoiceRoute(
+  registry: Pick<ModelRegistry, "modelIdOf" | "getRoutes" | "supportsAudioInput">,
+  model: string
+): VoiceRoute | null {
+  const modelId = registry.modelIdOf(model)
+  if (!modelId || !registry.supportsAudioInput(modelId)) return null
+  const [route] = registry.getRoutes(modelId)
+  if (!route) return null
+  return { modelId, provider: route.provider, providerModelId: route.providerModelId }
 }
 
 export const voiceConfig = {
@@ -56,7 +65,7 @@ export interface VoicePolishConfig {
 }
 
 export const voicePolishConfig: VoicePolishConfig = {
-  model: "openrouter:openai/gpt-6-luna",
+  model: "openai/gpt-6-luna",
   liveTimeoutMs: 6500,
   finalTimeoutMs: VOICE_POLISH_FINAL_DEADLINE_MS,
   maxTokens: 2048,

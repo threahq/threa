@@ -61,7 +61,7 @@ afterEach(() => {
 
 async function openSession() {
   const strategy = new RealtimeElevenLabsStrategy({ apiKey: "secret-key" })
-  const openPromise = strategy.open({ model: "elevenlabs:scribe-v2-realtime" })
+  const openPromise = strategy.open({ model: "scribe-v2-realtime" })
   await Promise.resolve()
   lastSocket!.simulateOpen()
   return { session: await openPromise, socket: lastSocket! }
@@ -82,7 +82,7 @@ describe("RealtimeElevenLabsStrategy connect", () => {
   test("drops keyterms over the 20-char realtime limit instead of truncating them", async () => {
     const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const tooLong = "x".repeat(21)
-    const p = strategy.open({ model: "elevenlabs:scribe-v2-realtime", vocabulary: ["Threa", tooLong] })
+    const p = strategy.open({ model: "scribe-v2-realtime", vocabulary: ["Threa", tooLong] })
     await Promise.resolve()
     lastSocket!.simulateOpen()
     await p
@@ -93,7 +93,7 @@ describe("RealtimeElevenLabsStrategy connect", () => {
   test("caps keyterms at the 50-term realtime limit", async () => {
     const strategy = new RealtimeElevenLabsStrategy({ apiKey: "k" })
     const many = Array.from({ length: 60 }, (_, i) => `term${i}`)
-    const p = strategy.open({ model: "elevenlabs:scribe-v2-realtime", vocabulary: many })
+    const p = strategy.open({ model: "scribe-v2-realtime", vocabulary: many })
     await Promise.resolve()
     lastSocket!.simulateOpen()
     await p

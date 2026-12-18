@@ -12,8 +12,8 @@ describe("SYSTEM_PERSONA_EDITABLE_FIELDS", () => {
     for (const field of SYSTEM_PERSONA_EDITABLE_FIELDS) {
       expect(personaConfigPatchSchema.safeParse({ [field]: undefined }).success).toBe(true)
     }
-    expect(personaConfigPatchSchema.parse({ escalationModel: "openrouter:openai/gpt-5.6-terra" })).toEqual({
-      escalationModel: "openrouter:openai/gpt-5.6-terra",
+    expect(personaConfigPatchSchema.parse({ escalationModel: "openai/gpt-5.6-terra" })).toEqual({
+      escalationModel: "openai/gpt-5.6-terra",
     })
   })
 })

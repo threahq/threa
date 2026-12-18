@@ -86,7 +86,7 @@ export interface AgentSession {
   contextMessageIds: string[]
   episodeSummary: string | null
   responseValidationFailed: boolean
-  providerFailedModel: string | null
+  providerFailedRoute: string | null
   reflectiveCapturedAt: Date | null
   createdAt: Date
   completedAt: Date | null
@@ -198,7 +198,7 @@ function mapRowToSession(row: SessionRow): AgentSession {
     contextMessageIds: row.context_message_ids ?? [],
     episodeSummary: row.episode_summary,
     responseValidationFailed: row.response_validation_failed,
-    providerFailedModel: row.provider_failed_model,
+    providerFailedRoute: row.provider_failed_model,
     reflectiveCapturedAt: row.reflective_captured_at,
     createdAt: row.created_at,
     completedAt: row.completed_at,
@@ -438,7 +438,7 @@ export const AgentSessionRepository = {
       responseMessageId?: string
       sentMessageIds?: string[]
       error?: string
-      providerFailedModel?: string | null
+      providerFailedRoute?: string | null
       onlyIfStatus?: AgentSessionStatus
       onlyIfStatusIn?: AgentSessionStatus[]
     }
@@ -469,8 +469,8 @@ export const AgentSessionRepository = {
       completedAt,
       workspaceId,
       id,
-      extras?.providerFailedModel !== undefined,
-      extras?.providerFailedModel ?? null,
+      extras?.providerFailedRoute !== undefined,
+      extras?.providerFailedRoute ?? null,
     ]
 
     let statusClause = ""

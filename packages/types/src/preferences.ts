@@ -223,12 +223,12 @@ export interface VoiceTranscriptionModelOption {
 
 export const VOICE_TRANSCRIPTION_MODELS: readonly VoiceTranscriptionModelOption[] = [
   {
-    id: "elevenlabs:scribe-v2-realtime",
+    id: "elevenlabs/scribe-v2-realtime",
     name: "ElevenLabs Scribe v2",
     description: "Multilingual auto-detect. Higher accuracy across languages.",
   },
   {
-    id: "deepgram:nova-3",
+    id: "deepgram/nova-3",
     name: "Deepgram Nova-3",
     description: "Multilingual auto-detect. Lower latency.",
   },

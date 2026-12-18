@@ -719,7 +719,7 @@ export async function startServer(): Promise<ServerInstance> {
   const modelPlacement = {
     modelRegistry,
     aiResidency,
-    canRunModel: (model: string) => ai.canRunModel(model),
+    routesFor: (model: string) => ai.routesFor(model),
     loadModelEntitlements,
   }
   const loadWorkspaceModelOffer = (workspaceId: string) => loadModelOffer(modelPlacement, workspaceId)
@@ -1057,6 +1057,7 @@ export async function startServer(): Promise<ServerInstance> {
     storage,
     emojiImportService,
     ai,
+    modelRegistry,
     controlPlaneClient,
     region: config.region,
     costService,
