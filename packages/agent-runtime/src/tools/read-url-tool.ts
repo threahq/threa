@@ -87,7 +87,6 @@ export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
   const respond = (page: ReadUrlResult, part: number): AgentToolResult => {
     const parted = splitIntoParts(page)
     if (parted.partEnds.length > 1) {
-      longPages.delete(page.url)
       longPages.set(page.url, parted)
       if (longPages.size > MAX_CACHED_PAGES) longPages.delete(longPages.keys().next().value!)
     }
@@ -128,6 +127,7 @@ When to use read_url:
       const part = input.part ?? 1
       const cached = part > 1 ? longPages.get(input.url) : undefined
       if (cached) return partOutput(cached, part)
+      longPages.delete(input.url)
 
       const { signal: fetchSignal, cleanup } = composeAbortSignal({
         parent: signal,

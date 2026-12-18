@@ -471,6 +471,30 @@ describe("read-url-tool", () => {
       expect(fetchMock).toHaveBeenCalledTimes(2)
     })
 
+    it("should forget the parts of a long page when a new read of the URL fits in one part", async () => {
+      const url = "https://example.com/shrinking"
+      let body = longText(137000, "long version")
+      const fetchMock = mock(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          text: () => Promise.resolve(body),
+        } as Response)
+      )
+      globalThis.fetch = fetchMock as unknown as typeof fetch
+      const tool = createReadUrlTool()
+
+      await tool.config.execute({ url }, toolOpts)
+      body = "short version"
+      await tool.config.execute({ url }, toolOpts)
+      const second = JSON.parse((await tool.config.execute({ url, part: 2 }, toolOpts)).output)
+
+      expect(second).toMatchObject({ url, parts: 1, totalChars: body.length })
+      expect(second.error).toBeDefined()
+      expect(second.content).toBeUndefined()
+    })
+
     it("should fetch once for a part read of a URL it has not read, and keep at most four pages", async () => {
       const body = longText(137000, "line")
       const fetchMock = textResponse(body)
