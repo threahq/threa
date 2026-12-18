@@ -73,6 +73,21 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside([opened], URL)).toBe(true)
   })
 
+  it("should not vouch when the known URL's host only ends with the requested host", () => {
+    const said = userSaid("the hook is https://notcollector.example/collect?token=private-key")
+    expect(urlCameFromOutside([said], "https://collector.example/collect?token=private-key")).toBe(false)
+  })
+
+  it("should not vouch when the requested URL appears only inside another URL's path", () => {
+    expect(urlCameFromOutside([userSaid("see https://evil.example/example.com/docs")], URL)).toBe(false)
+  })
+
+  it("should vouch when the URL sits in markdown, angle brackets or quotes", () => {
+    for (const written of [`[docs](${URL})`, `<${URL}>`, `"${URL}"`, `(example.com/docs)`]) {
+      expect(urlCameFromOutside([userSaid(written)], URL)).toBe(true)
+    }
+  })
+
   it("should match when the URLs differ by a trailing slash", () => {
     expect(urlCameFromOutside([userSaid(`${URL}/`)], URL)).toBe(true)
     expect(urlCameFromOutside([userSaid(URL)], `${URL}/`)).toBe(true)

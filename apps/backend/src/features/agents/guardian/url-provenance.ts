@@ -21,6 +21,23 @@ function userText(message: ModelMessage): string {
   return message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 }
 
+const CONTINUES_URL = /[\w.~%@+:/-]/
+
+function startsUrlAt(text: string, index: number): boolean {
+  if (index === 0) return true
+  if (text.endsWith("://", index)) return true
+  return !CONTINUES_URL.test(text[index - 1]!)
+}
+
+function mentions(text: string, forms: string[]): boolean {
+  return forms.some((form) => {
+    for (let index = text.indexOf(form); index !== -1; index = text.indexOf(form, index + 1)) {
+      if (startsUrlAt(text, index)) return true
+    }
+    return false
+  })
+}
+
 function containsAny(value: unknown, forms: string[]): boolean {
   if (typeof value === "string") return forms.some((form) => value.includes(form))
   if (Array.isArray(value)) return value.some((item) => containsAny(item, forms))
@@ -44,14 +61,14 @@ export function urlCameFromOutside(messages: ModelMessage[], url: string): boole
   return messages.some((message) => {
     if (message.role === "user") {
       const text = userText(message).trim()
-      return (MSG_AUTHOR_TAG.test(text) || isOpeningCallsPrompt(message)) && containsAny(text, forms)
+      return (MSG_AUTHOR_TAG.test(text) || isOpeningCallsPrompt(message)) && mentions(text, forms)
     }
     if (message.role !== "tool") return false
     return message.content.some((part) => {
       if (part.type !== "tool-result" || !VOUCHING_TOOLS.has(part.toolName)) return false
       const inputs = callInputs.get(part.toolCallId)
       if (!inputs || containsAny(inputs, forms)) return false
-      return containsAny(renderToolOutput(part.output), forms)
+      return mentions(renderToolOutput(part.output), forms)
     })
   })
 }
