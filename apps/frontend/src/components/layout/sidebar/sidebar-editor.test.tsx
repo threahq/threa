@@ -65,6 +65,18 @@ describe("SidebarEditorDialog", () => {
     })
   })
 
+  it("should let Board be shown only when active", async () => {
+    useConfig(SMART_SIDEBAR_CONFIG)
+    mount()
+
+    await userEvent.click(screen.getByRole("radio", { name: "Show Board when active" }))
+
+    expect(setConfig).toHaveBeenCalledWith({
+      ...SMART_SIDEBAR_CONFIG,
+      quickLinks: SMART_SIDEBAR_CONFIG.quickLinks.map((l) => (l.key === "board" ? { ...l, visibility: "active" } : l)),
+    })
+  })
+
   it("removes a section, persisting the config without it", async () => {
     useConfig(SMART_SIDEBAR_CONFIG)
     mount()

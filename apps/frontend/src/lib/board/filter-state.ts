@@ -10,9 +10,8 @@ export interface BoardViewSelection {
   excludeLabelIds: string[]
 }
 
-export function isBoardFiltered(selection: BoardViewSelection): boolean {
+export function hasBoardAxisFilters(selection: BoardViewSelection): boolean {
   return (
-    selection.lens !== DEFAULT_BOARD_LENS ||
     selection.scopeStreamIds.length > 0 ||
     selection.scopeStreamTypes.length > 0 ||
     selection.scopeLabelIds.length > 0 ||
@@ -20,4 +19,18 @@ export function isBoardFiltered(selection: BoardViewSelection): boolean {
     selection.excludeStreamTypes.length > 0 ||
     selection.excludeLabelIds.length > 0
   )
+}
+
+export function isBoardFiltered(selection: BoardViewSelection): boolean {
+  return selection.lens !== DEFAULT_BOARD_LENS || hasBoardAxisFilters(selection)
+}
+
+export interface BoardFeedSelection extends BoardViewSelection {
+  showArchived: boolean
+  unreadOnly: boolean
+  draftsOnly: boolean
+}
+
+export function narrowsBoardFeed(selection: BoardFeedSelection): boolean {
+  return hasBoardAxisFilters(selection) || selection.unreadOnly || selection.draftsOnly
 }

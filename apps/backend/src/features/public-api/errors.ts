@@ -7,3 +7,7 @@ export function invocationClaimNotFound(): HttpError {
 export function invocationInputStale(): HttpError {
   return new HttpError("Invocation input is stale", { status: 409, code: "INVOCATION_INPUT_STALE" })
 }
+
+export function invalidTimezone(): HttpError {
+  return new HttpError("tz must be a valid IANA timezone identifier", { status: 400, code: "INVALID_TIMEZONE" })
+}

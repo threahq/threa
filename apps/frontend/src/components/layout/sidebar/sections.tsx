@@ -19,7 +19,6 @@ import {
   sectionViewCustomized,
   type SectionViewOptions,
 } from "./section-view-options"
-import type { SidebarBoardMode } from "./board-sidebar-mode"
 import type { StreamItemData } from "./types"
 
 interface SectionHeaderProps {
@@ -27,12 +26,7 @@ interface SectionHeaderProps {
   icon?: string
   titleContent?: ReactNode
   titleHref?: string
-  titleActionLabel?: string
   onTitleNavigate?: () => void
-  scopeAllHref?: string
-  scopeAllTitle?: string
-  filterAffordance?: boolean
-  filterActive?: boolean
   viewOptions?: SectionViewOptions
   state?: CollapseState
   onToggle?: () => void
@@ -51,12 +45,7 @@ export const SectionHeader = memo(function SectionHeader({
   icon,
   titleContent,
   titleHref,
-  titleActionLabel,
   onTitleNavigate,
-  scopeAllHref,
-  scopeAllTitle: scopeAllTitleOverride,
-  filterAffordance = false,
-  filterActive = false,
   viewOptions,
   state,
   onToggle,
@@ -121,16 +110,7 @@ export const SectionHeader = memo(function SectionHeader({
     </div>
   )
 
-  const scopeAllTitle =
-    scopeAllTitleOverride ?? (label ? `Scope board to ${label} streams` : "Scope board to these streams")
-  const titleLinkLabel = titleActionLabel ?? (label ? `Open ${label}` : "Open")
-  const actionClass = filterAffordance
-    ? cn(
-        "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded transition-opacity",
-        filterActive ? "bg-primary/10 text-primary opacity-100" : "opacity-60 hover:opacity-100 hover:bg-muted"
-      )
-    : "h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded reveal-actions hover:bg-muted"
-  const TitleIcon = filterAffordance ? ListFilter : ArrowUpRight
+  const titleLinkLabel = label ? `Open ${label}` : "Open"
 
   const viewOptionsLabel = label ? `${label} view options` : "View options"
   const viewOptionsButtonClass =
@@ -160,12 +140,11 @@ export const SectionHeader = memo(function SectionHeader({
     <Link
       to={titleHref}
       onClick={onTitleNavigate}
-      className={actionClass}
-      aria-current={filterActive ? "true" : undefined}
+      className="h-5 w-5 max-sm:h-8 max-sm:w-8 flex items-center justify-center rounded reveal-actions hover:bg-muted"
       title={titleLinkLabel}
       aria-label={titleLinkLabel}
     >
-      <TitleIcon className="h-3.5 w-3.5" />
+      <ArrowUpRight className="h-3.5 w-3.5" />
     </Link>
   )
 
@@ -176,7 +155,7 @@ export const SectionHeader = memo(function SectionHeader({
       onKeyDown={(e) => e.stopPropagation()}
     >
       {headerAccessory}
-      {!filterAffordance && titleLink}
+      {titleLink}
       {hasAggregate && (
         <UnreadBadge
           count={unreadAggregate}
@@ -207,19 +186,6 @@ export const SectionHeader = memo(function SectionHeader({
         />
       )}
       {viewOptions && isMobile && viewOptionsButton}
-      {scopeAllHref && (
-        <Link
-          to={scopeAllHref}
-          onClick={onTitleNavigate}
-          className={actionClass}
-          aria-current={filterActive ? "true" : undefined}
-          title={scopeAllTitle}
-          aria-label={scopeAllTitle}
-        >
-          <ListFilter className="h-3.5 w-3.5" />
-        </Link>
-      )}
-      {filterAffordance && titleLink}
     </div>
   )
 
@@ -286,7 +252,6 @@ interface RenderRowOptions {
   showPreviewOnHover: boolean
   streamDragEnabled: boolean
   homeHintFor?: (streamId: string) => string | null
-  boardMode?: SidebarBoardMode | null
   isInboxSection?: boolean
   onClearInbox?: (streamIds: string[]) => void
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
@@ -304,7 +269,6 @@ interface SectionRowProps {
   showPreviewOnHover: boolean
   streamDragEnabled: boolean
   homeHint?: string
-  boardMode?: SidebarBoardMode | null
   isInboxSection?: boolean
   onClearInbox?: (streamIds: string[]) => void
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
@@ -322,7 +286,6 @@ const SectionRow = memo(function SectionRow({
   showPreviewOnHover,
   streamDragEnabled,
   homeHint,
-  boardMode,
   isInboxSection,
   onClearInbox,
   onInboxRowHoverChange,
@@ -339,7 +302,6 @@ const SectionRow = memo(function SectionRow({
       compact={compact}
       showPreviewOnHover={showPreviewOnHover}
       homeHint={homeHint}
-      boardMode={boardMode}
       isInboxRow={isInboxSection}
       onClearFromInbox={onClearInbox ? () => onClearInbox([stream.id]) : undefined}
       onInboxHoverChange={
@@ -374,7 +336,6 @@ function renderSectionRow(stream: StreamItemData, opts: RenderRowOptions): React
       showPreviewOnHover={opts.showPreviewOnHover}
       streamDragEnabled={opts.streamDragEnabled}
       homeHint={opts.homeHintFor?.(stream.id) ?? undefined}
-      boardMode={opts.boardMode}
       isInboxSection={opts.isInboxSection}
       onClearInbox={opts.onClearInbox}
       onInboxRowHoverChange={opts.onInboxRowHoverChange}
@@ -413,12 +374,7 @@ interface StreamSectionProps {
   icon?: string
   titleContent?: ReactNode
   titleHref?: string
-  titleActionLabel?: string
   onTitleNavigate?: () => void
-  scopeAllHref?: string
-  scopeAllTitle?: string
-  filterAffordance?: boolean
-  filterActive?: boolean
   viewOptions?: SectionViewOptions
   items: StreamItemData[]
   streamsById: ReadonlyMap<string, StreamItemData>
@@ -438,7 +394,6 @@ interface StreamSectionProps {
   addMenuActions?: SidebarActionItem[] | null
   streamDragEnabled?: boolean
   homeHintFor?: (streamId: string) => string | null
-  boardMode?: SidebarBoardMode | null
   isInboxSection?: boolean
   onClearInbox?: (streamIds: string[]) => void
   onInboxRowHoverChange?: (streamId: string, hovering: boolean) => void
@@ -450,12 +405,7 @@ export function StreamSection({
   icon,
   titleContent,
   titleHref,
-  titleActionLabel,
   onTitleNavigate,
-  scopeAllHref,
-  scopeAllTitle,
-  filterAffordance,
-  filterActive,
   viewOptions,
   items,
   streamsById,
@@ -475,7 +425,6 @@ export function StreamSection({
   addMenuActions,
   streamDragEnabled = false,
   homeHintFor,
-  boardMode,
   isInboxSection,
   onClearInbox,
   onInboxRowHoverChange,
@@ -509,7 +458,6 @@ export function StreamSection({
       showPreviewOnHover,
       streamDragEnabled,
       homeHintFor,
-      boardMode,
       isInboxSection,
       onClearInbox,
       onInboxRowHoverChange,
@@ -523,12 +471,7 @@ export function StreamSection({
         icon={icon}
         titleContent={titleContent}
         titleHref={titleHref}
-        titleActionLabel={titleActionLabel}
         onTitleNavigate={onTitleNavigate}
-        scopeAllHref={scopeAllHref}
-        scopeAllTitle={scopeAllTitle}
-        filterAffordance={filterAffordance}
-        filterActive={filterActive}
         viewOptions={viewOptions}
         state={state}
         onToggle={onToggle}
@@ -686,12 +629,7 @@ export function TieredStreamSection({
   icon,
   titleContent,
   titleHref,
-  titleActionLabel,
   onTitleNavigate,
-  scopeAllHref,
-  scopeAllTitle,
-  filterAffordance,
-  filterActive,
   viewOptions,
   items,
   streamsById,
@@ -710,7 +648,6 @@ export function TieredStreamSection({
   addMenuActions,
   streamDragEnabled = false,
   homeHintFor,
-  boardMode,
 }: TieredStreamSectionProps) {
   const isCollapsed = state === "collapsed"
   const unreadAggregate = sumUnread(items, getUnreadCount)
@@ -740,7 +677,6 @@ export function TieredStreamSection({
       showPreviewOnHover,
       streamDragEnabled,
       homeHintFor,
-      boardMode,
     })
 
   return (
@@ -750,12 +686,7 @@ export function TieredStreamSection({
         icon={icon}
         titleContent={titleContent}
         titleHref={titleHref}
-        titleActionLabel={titleActionLabel}
         onTitleNavigate={onTitleNavigate}
-        scopeAllHref={scopeAllHref}
-        scopeAllTitle={scopeAllTitle}
-        filterAffordance={filterAffordance}
-        filterActive={filterActive}
         viewOptions={viewOptions}
         state={state}
         onToggle={onToggle}

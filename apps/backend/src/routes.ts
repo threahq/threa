@@ -2338,6 +2338,7 @@ export function registerRoutes(app: Express, deps: Dependencies) {
     listMessages: publicApi.listMessages,
     sendMessage: publicApi.sendMessage,
     listConversations: publicApi.listConversations,
+    getStreamConversationMap: publicApi.getStreamConversationMap,
     getConversation: publicApi.getConversation,
     listConversationMessages: publicApi.listConversationMessages,
     findMessagesByMetadata: publicApi.findMessagesByMetadata,

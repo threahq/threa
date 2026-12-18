@@ -22,15 +22,13 @@ interface VirtualDmUser {
 }
 
 export function buildVirtualDmDrafts(args: {
-  isBoardMode: boolean
   workspaceId: string
   currentUserId: string | null
   workspaceUsers: readonly VirtualDmUser[]
   dmPeerUserIds: readonly string[]
   isDmOpen: (peerUserId: string) => boolean
 }): StreamItemData[] {
-  const { isBoardMode, workspaceId, currentUserId, workspaceUsers, dmPeerUserIds, isDmOpen } = args
-  if (isBoardMode) return []
+  const { workspaceId, currentUserId, workspaceUsers, dmPeerUserIds, isDmOpen } = args
   if (workspaceUsers.length === 0 || !currentUserId) return []
 
   const dmPeerIds = new Set(dmPeerUserIds)

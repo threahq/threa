@@ -1,4 +1,5 @@
 export const scrollPositioningEffectAllowlist = {
+  "apps/frontend/src/components/board/board-feed.tsx": 2,
   "apps/frontend/src/components/board/board-inline-composer.tsx": 1,
   "apps/frontend/src/components/composer/message-composer.tsx": 2,
   "apps/frontend/src/components/conversations/conversation-panel.tsx": 1,
@@ -11,6 +12,7 @@ export const scrollPositioningEffectAllowlist = {
   "apps/frontend/src/components/settings/settings-dialog.tsx": 1,
   "apps/frontend/src/components/settings/settings-shell.tsx": 2,
   "apps/frontend/src/components/stream-context/stream-context-index-panel.tsx": 1,
+  "apps/frontend/src/components/timeline/conversation-overlay/conversation-overlay.tsx": 1,
   "apps/frontend/src/components/timeline/message-event.tsx": 1,
   "apps/frontend/src/components/timeline/reaction-emoji-picker.tsx": 1,
   "apps/frontend/src/components/timeline/stream-content.tsx": 7,
@@ -21,5 +23,4 @@ export const scrollPositioningEffectAllowlist = {
   "apps/frontend/src/hooks/use-scroll-to-element.ts": 1,
   "apps/frontend/src/hooks/use-timeline-scroll.ts": 3,
   "apps/frontend/src/hooks/use-visual-viewport.ts": 1,
-  "apps/frontend/src/pages/board.tsx": 1,
 }

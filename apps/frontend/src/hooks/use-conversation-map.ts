@@ -1,0 +1,129 @@
+import { useEffect } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useConversationService, useSocket, useSocketReconnectCount } from "@/contexts"
+import { useOptionalSyncEngine } from "@/sync/sync-engine"
+import { deviceTimezone } from "@/lib/dates"
+import { useStoredQueryAnswer } from "./use-stored-query-answer"
+import {
+  conversationKeys,
+  type ConversationCreatedPayload,
+  type ConversationMessageAssignedPayload,
+  type ConversationMessageReassignedPayload,
+  type ConversationUpdatedPayload,
+} from "./use-conversations"
+import { isOlderTitleRevision } from "@/lib/title-merge"
+import type { StreamConversationMap } from "@threahq/types"
+
+const CONVERSATION_MAP_REFRESH_DELAY_MS = 1_000
+
+export function useConversationMap(workspaceId: string, streamId: string, options?: { enabled?: boolean }) {
+  const { enabled = true } = options ?? {}
+  const conversationService = useConversationService()
+  const queryClient = useQueryClient()
+  const socket = useSocket()
+  const reconnectCount = useSocketReconnectCount()
+  const syncEngine = useOptionalSyncEngine()
+  const timezone = deviceTimezone()
+  const queryEnabled = enabled && !!workspaceId && !!streamId
+  const queryKey = conversationKeys.streamMap(workspaceId, streamId, timezone)
+
+  const { awaitingStoredAnswer } = useStoredQueryAnswer(queryKey, queryEnabled)
+  const {
+    data: map,
+    error,
+    refetch,
+    status: queryStatus,
+    fetchStatus,
+  } = useQuery({
+    queryKey,
+    queryFn: () => conversationService.getStreamMap(workspaceId, streamId, timezone),
+    enabled: queryEnabled,
+    refetchOnReconnect: false,
+    meta: { storeAnswer: true },
+  })
+
+  const requestCanStillAnswer = queryStatus !== "error" && fetchStatus !== "paused"
+  const mapPending = queryEnabled && map === undefined && (awaitingStoredAnswer || requestCanStillAnswer)
+
+  useEffect(() => {
+    if (reconnectCount === 0 || !queryEnabled || syncEngine) return
+    void queryClient.invalidateQueries({ queryKey: conversationKeys.streamMap(workspaceId, streamId, timezone) })
+  }, [reconnectCount, queryEnabled, syncEngine, queryClient, workspaceId, streamId, timezone])
+
+  useEffect(() => {
+    if (!socket || !queryEnabled) return
+    const mapKey = conversationKeys.streamMap(workspaceId, streamId, timezone)
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    const memberCounts = new Map<string, number>()
+
+    const scheduleRefresh = () => {
+      if (refreshTimer !== null) return
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null
+        void queryClient.invalidateQueries({ queryKey: mapKey })
+      }, CONVERSATION_MAP_REFRESH_DELAY_MS)
+    }
+
+    const concernsStream = (payload: { streamId: string; parentStreamId?: string }) =>
+      payload.streamId === streamId || payload.parentStreamId === streamId
+
+    const handleCreated = (payload: ConversationCreatedPayload) => {
+      if (concernsStream(payload)) scheduleRefresh()
+    }
+
+    const handleUpdated = (payload: ConversationUpdatedPayload) => {
+      if (!concernsStream(payload)) return
+      const current = queryClient
+        .getQueryData<StreamConversationMap>(mapKey)
+        ?.conversations.find((c) => c.id === payload.conversationId)
+      if (!current) {
+        scheduleRefresh()
+        return
+      }
+      const { status, lastActivityAt, messageIds, topicSummaryRevision } = payload.conversation
+      queryClient.setQueryData<StreamConversationMap>(mapKey, (old) =>
+        old
+          ? {
+              ...old,
+              conversations: old.conversations.map((c) =>
+                c.id === payload.conversationId ? { ...c, status, lastActivityAt } : c
+              ),
+            }
+          : old
+      )
+      const membersChanged = messageIds.length !== (memberCounts.get(current.id) ?? current.messageCount)
+      memberCounts.set(current.id, messageIds.length)
+      const retitled =
+        topicSummaryRevision !== current.topicSummaryRevision &&
+        !isOlderTitleRevision(topicSummaryRevision, current.topicSummaryRevision)
+      if (membersChanged || retitled) scheduleRefresh()
+    }
+
+    const handleMessageAssigned = (payload: ConversationMessageAssignedPayload) => {
+      if (payload.isPrimary && concernsStream(payload)) scheduleRefresh()
+    }
+
+    const handleMessageReassigned = (payload: ConversationMessageReassignedPayload) => {
+      const known = queryClient
+        .getQueryData<StreamConversationMap>(mapKey)
+        ?.conversations.some((c) => c.id === payload.fromConversationId || c.id === payload.toConversationId)
+      if (payload.streamId === streamId || known) scheduleRefresh()
+    }
+
+    const eventSource = syncEngine?.getLiveEventSource() ?? socket
+    eventSource.on("conversation:created", handleCreated)
+    eventSource.on("conversation:updated", handleUpdated)
+    eventSource.on("conversation:message_assigned", handleMessageAssigned)
+    eventSource.on("conversation:message_reassigned", handleMessageReassigned)
+
+    return () => {
+      if (refreshTimer !== null) clearTimeout(refreshTimer)
+      eventSource.off("conversation:created", handleCreated)
+      eventSource.off("conversation:updated", handleUpdated)
+      eventSource.off("conversation:message_assigned", handleMessageAssigned)
+      eventSource.off("conversation:message_reassigned", handleMessageReassigned)
+    }
+  }, [socket, syncEngine, queryEnabled, queryClient, workspaceId, streamId, timezone])
+
+  return { map, mapPending, error, refetch }
+}

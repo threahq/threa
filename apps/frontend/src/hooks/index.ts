@@ -74,7 +74,12 @@ export { useDraftComposer, hasDocContent, useMountedComposerCount } from "./use-
 
 export { useScrollBehavior } from "./use-scroll-behavior"
 
-export { STREAM_COMPOSER_HEIGHT_VAR, useTimelineScroll } from "./use-timeline-scroll"
+export {
+  STREAM_COMPOSER_HEIGHT_VAR,
+  readVirtualViewport,
+  scrollByScreen,
+  useTimelineScroll,
+} from "./use-timeline-scroll"
 
 export {
   useMemoSearch,
@@ -93,8 +98,6 @@ export { useMovedTombstone } from "./use-moved-tombstone"
 export { useWorkspaceEmoji } from "./use-workspace-emoji"
 
 export { useMessageReactions, reactionShortcodes } from "./use-message-reactions"
-
-export { useConversations } from "./use-conversations"
 
 export { useUnreadCounts } from "./use-unread-counts"
 

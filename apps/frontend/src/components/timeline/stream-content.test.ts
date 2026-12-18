@@ -5,6 +5,7 @@ import {
   shouldStartHighlightClear,
   shouldHoldForDeepLink,
   useConversationListHold,
+  useOwnedNavigationCancel,
   CONVERSATION_LIST_HOLD_MAX_MS,
   canActOnDeepLinkNavigation,
   computeScrollEdges,
@@ -19,6 +20,7 @@ import {
   holdsOnlyThreadHiddenEvents,
   shouldAutoMarkRead,
 } from "./stream-content"
+import type { JumpResult } from "./conversation-overlay/jump"
 import { localStartOfDayMs } from "@/lib/dates"
 
 const DEADLINE = 4000
@@ -186,6 +188,65 @@ describe("useConversationListHold", () => {
   it("should never hold a draft or a stream that failed to load", () => {
     const hold = renderHold({ ...pending, enabled: false })
     expect(hold.result.current).toBe(false)
+  })
+})
+
+describe("useOwnedNavigationCancel", () => {
+  const navigation = () => {
+    const state = { generation: 0, abandoned: 0 }
+    const hook = renderHook(() =>
+      useOwnedNavigationCancel(
+        () => state.generation,
+        () => state.abandoned++
+      )
+    )
+    const navigate = (result: Promise<JumpResult>) => () => {
+      state.generation++
+      return result
+    }
+    return {
+      state,
+      own: (result = Promise.resolve<JumpResult>("shown")) => hook.result.current.own(navigate(result)),
+      cancel: hook.result.current.cancel,
+    }
+  }
+
+  it("should abandon the navigation it started when nothing else has navigated since", () => {
+    const { state, own, cancel } = navigation()
+    own()
+    cancel()
+    cancel()
+    expect(state.abandoned).toBe(1)
+  })
+
+  it("should end its own navigation as superseded but leave alone a navigation someone else started after it", async () => {
+    const { state, own, cancel } = navigation()
+    const started = own(new Promise<JumpResult>(() => {}))
+    state.generation++
+    cancel()
+    await expect(started).resolves.toBe("superseded")
+    expect({ abandoned: state.abandoned, generation: state.generation }).toEqual({ abandoned: 0, generation: 2 })
+  })
+
+  it("should end the navigation it abandons as superseded without waiting for its history", async () => {
+    const { state, own, cancel } = navigation()
+    const started = own(new Promise<JumpResult>(() => {}))
+    cancel()
+    await expect(started).resolves.toBe("superseded")
+    expect(state.abandoned).toBe(1)
+  })
+
+  it("should abandon nothing once the navigation it started has settled", async () => {
+    const { state, own, cancel } = navigation()
+    await own()
+    cancel()
+    expect(state.abandoned).toBe(0)
+  })
+
+  it("should abandon nothing when it has not started a navigation", () => {
+    const { state, cancel } = navigation()
+    cancel()
+    expect(state.abandoned).toBe(0)
   })
 })
 

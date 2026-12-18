@@ -70,6 +70,7 @@ interface MessageInputProps {
   autoFocus?: boolean
   onComposerHeightChange?: (px: number, opts: { initial: boolean }) => void
   onMobileTypingChange?: (typing: boolean) => void
+  onSent?: () => void
 }
 
 function attachmentMatchKey(attachment: Pick<PendingAttachment, "filename" | "mimeType">): string {
@@ -244,6 +245,7 @@ function MessageInputComponent({
   autoFocus,
   onComposerHeightChange,
   onMobileTypingChange,
+  onSent,
 }: MessageInputProps) {
   const editLastCtx = useEditLastMessage()
   const triggerEditLast = editLastCtx?.triggerEditLast
@@ -607,6 +609,7 @@ function MessageInputComponent({
       endWriteTurn()
     }
     line.waiting.splice(line.waiting.indexOf(entry), 1)
+    if (!command) onSent?.()
 
     const resolveTurn = line.resolves
     let endResolveTurn = () => {}

@@ -54,6 +54,7 @@ export const SIDEBAR_BASE_PRESETS = ["smart", "all"] as const
 export type SidebarBasePreset = (typeof SIDEBAR_BASE_PRESETS)[number]
 
 export const SIDEBAR_QUICK_LINKS = [
+  "board",
   "drafts",
   "saved",
   "streams",
@@ -73,7 +74,7 @@ export function isKnownQuickLinkKey(key: string): key is SidebarQuickLinkKey {
 
 export const QUICK_LINKS_SECTION_ID = "quick-links"
 
-export const SIDEBAR_QUICK_LINKS_WITH_ACTIVE_STATE = ["drafts", "saved", "scheduled", "activity"] as const
+export const SIDEBAR_QUICK_LINKS_WITH_ACTIVE_STATE = ["board", "drafts", "saved", "scheduled", "activity"] as const
 export type SidebarActiveQuickLinkKey = (typeof SIDEBAR_QUICK_LINKS_WITH_ACTIVE_STATE)[number]
 
 export function quickLinkHasActiveState(key: SidebarQuickLinkKey): key is SidebarActiveQuickLinkKey {
@@ -182,8 +183,14 @@ export function normalizeSidebarConfig(config: RawSidebarConfig): SidebarConfig 
       quickLinks.push({ key, visibility: normalizeQuickLinkVisibility(link, key) })
     }
   }
+  let insertAt = 0
   for (const key of SIDEBAR_QUICK_LINKS) {
-    if (!seen.has(key)) quickLinks.push({ key, visibility: "show" })
+    if (seen.has(key)) {
+      insertAt = quickLinks.findIndex((link) => link.key === key) + 1
+      continue
+    }
+    quickLinks.splice(insertAt, 0, { key, visibility: "show" })
+    insertAt += 1
   }
 
   const seenSectionIds = new Set<string>()

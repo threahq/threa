@@ -5,7 +5,6 @@ import { StreamTypes, Visibilities } from "@threahq/types"
 import { ScratchpadItem } from "./scratchpad-item"
 import { SidebarRowOpenersProvider } from "./sidebar-row-openers"
 import type { StreamItemData } from "./types"
-import type { SidebarBoardMode } from "./board-sidebar-mode"
 import * as contextsModule from "@/contexts"
 import * as hooksModule from "@/hooks"
 import * as inputModeModule from "@/hooks/use-input-mode"
@@ -188,65 +187,6 @@ describe("ScratchpadItem", () => {
       expect(screen.getByTestId("location").textContent).toBe("/w/workspace_1")
     })
     expect(archiveStream).not.toHaveBeenCalled()
-  })
-
-  function boardMode(over: Partial<SidebarBoardMode> = {}): SidebarBoardMode {
-    return {
-      workspaceId: "workspace_1",
-      includedStreamIds: new Set<string>(),
-      excludedStreamIds: new Set<string>(),
-      mutedStreamIds: new Set<string>(),
-      focusHref: (id) => `/w/workspace_1/board?in=${id}`,
-      applyInclude: vi.fn(),
-      applyExclude: vi.fn(),
-      scopeAllHref: (ids) => `/w/workspace_1/board?in=${ids.join(",")}`,
-      labelFocusHref: (labelId) => `/w/workspace_1/board?label=${labelId}`,
-      typeFocusHref: (type) => `/w/workspace_1/board?is=${type}`,
-      unreadFocusHref: () => `/w/workspace_1/board?unread=true`,
-      clearAxisHref: (param: string) => `/w/workspace_1/board?cleared=${param}`,
-      setMuted: vi.fn(),
-      statsForStream: () => null,
-      lensTotals: null,
-      ...over,
-    }
-  }
-
-  it("board mode: an included scratchpad shows a checked toggle and offers the filter verbs", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off" })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        boardMode={boardMode({ includedStreamIds: new Set(["stream_scratchpad_1"]) })}
-      />
-    )
-    expect(screen.getByRole("button", { name: /Remove Notes from board filter/ })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-    for (const label of ["Remove from filter", "Exclude from board", "Mute on board", "Open timeline", "Settings"]) {
-      expect(screen.getByText(label)).toBeInTheDocument()
-    }
-  })
-
-  it("board mode: an E2E scratchpad reads 'Not on the board', keeps its lock, and has no filter toggle", () => {
-    renderWithRouter(
-      <ScratchpadItem
-        workspaceId="workspace_1"
-        stream={createScratchpad({ companionMode: "off", e2eEnabled: true })}
-        isActive={false}
-        unreadCount={0}
-        mentionCount={0}
-        boardMode={boardMode()}
-      />
-    )
-    expect(screen.getByText("Not on the board")).toBeInTheDocument()
-    expect(screen.getByLabelText("Encrypted scratchpad")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /board filter/ })).not.toBeInTheDocument()
-    expect(screen.getByText("Open timeline")).toBeInTheDocument()
-    expect(screen.queryByText("Add to filter")).not.toBeInTheDocument()
   })
 
   it("adds a Settle action ahead of Settings when the row is in the Inbox", () => {

@@ -190,8 +190,8 @@ describe("buildVirtualDmDrafts", () => {
     isDmOpen: () => true,
   }
 
-  it("synthesizes a draft per member without a DM, excluding self, in chats mode", () => {
-    const drafts = buildVirtualDmDrafts({ ...baseArgs, isBoardMode: false })
+  it("synthesizes a draft per member without a DM, excluding self", () => {
+    const drafts = buildVirtualDmDrafts(baseArgs)
     expect(drafts.map((d) => d.dmPeerUserId)).toEqual(["user_anna", "user_pierre"])
     expect(drafts.every((d) => d.type === StreamTypes.DM)).toBe(true)
   })
@@ -199,7 +199,6 @@ describe("buildVirtualDmDrafts", () => {
   it("should keep a draft for an open peer and drop one for a peer whose DM the guest DM policy closes", () => {
     const drafts = buildVirtualDmDrafts({
       ...baseArgs,
-      isBoardMode: false,
       isDmOpen: (peerUserId) => peerUserId !== "user_pierre",
     })
     expect(drafts.map((d) => d.dmPeerUserId)).toEqual(["user_anna"])

@@ -20,11 +20,12 @@ The sidebar lists your streams and the standing views of your workspace. Its lay
 
 The **Quick Links** block links to the standing views:
 
+- [Board](app:board), with the number of streams that have unread messages.
 - [Drafts](app:drafts), [Saved](app:saved) and [Scheduled](app:scheduled), with counts.
 - [Streams](app:streams), [Files](app:files), Agent agenda, [Memory](app:memory) and [Labels](app:labels).
 - [Activity](app:activity), with an unread badge.
 
-Each link can be shown, hidden, or (for Drafts, Saved, Scheduled and Activity) shown only when it has something to show. Hidden links sit behind a "more" fold.
+Each link can be shown, hidden, or (for Board, Drafts, Saved, Scheduled and Activity) shown only when it has something to show. Hidden links sit behind a "more" fold.
 
 ## Stream sections
 

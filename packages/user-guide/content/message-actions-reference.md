@@ -45,7 +45,7 @@ See [Editing, deleting and revisions](/guide/editing-and-revisions).
 
 - **Move to thread…** starts a move with this message selected. It is not shown on a thread's parent message, in an archived stream or while you are already selecting messages.
 - **Show move details** appears on a message that arrived in the stream through a move.
-- **Move to conversation…** and **Move messages to conversation…** appear while the conversation overlay is on. They re-file one message, or several selected ones, into another conversation.
+- **Move to conversation…** and **Move messages to conversation…** appear in Timeline view while the Conversations panel is open. They re-file one message, or several selected ones, into another conversation.
 - **Keep here** and **Not this topic…** appear on a message whose conversation placement is still settling, in the conversation panel and on board cards. **Keep here** confirms it. **Not this topic…** opens the picker to pick another conversation.
 - **New sub-topic** and **Move to sub-topic…** appear in the conversation panel and on board cards. **New sub-topic** shows only on a message with no thread yet.
 

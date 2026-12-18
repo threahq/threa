@@ -1,5 +1,11 @@
 import { describe, test, expect } from "bun:test"
-import { normalizeSidebarConfig, SIDEBAR_CONFIG_VERSION, type RawSidebarConfig, type SidebarSection } from "./sidebar"
+import {
+  normalizeSidebarConfig,
+  SIDEBAR_CONFIG_VERSION,
+  SIDEBAR_QUICK_LINKS,
+  type RawSidebarConfig,
+  type SidebarSection,
+} from "./sidebar"
 
 describe("normalizeSidebarConfig section sanitization", () => {
   test("drops sections whose spec is an unknown smart bucket", () => {
@@ -122,5 +128,106 @@ describe("normalizeSidebarConfig section order", () => {
       { id: "channels", spec: { kind: "type", streamType: "channel" }, order: "activity", reverse: true },
       { id: "unread", spec: { kind: "unread" }, order: "name" },
     ])
+  })
+})
+
+describe("normalizeSidebarConfig quick links", () => {
+  const normalizeLinks = (quickLinks: RawSidebarConfig["quickLinks"]) =>
+    normalizeSidebarConfig({ version: SIDEBAR_CONFIG_VERSION, basePreset: "smart", sections: [], quickLinks })
+      .quickLinks
+
+  test("should insert a missing known key directly after the nearest preceding default key that is present", () => {
+    expect(
+      normalizeLinks([
+        { key: "activity", visibility: "show" },
+        { key: "drafts", visibility: "hidden" },
+        { key: "streams", visibility: "show" },
+        { key: "files", visibility: "show" },
+        { key: "docs", visibility: "show" },
+        { key: "scheduled", visibility: "show" },
+        { key: "agenda", visibility: "show" },
+        { key: "memory", visibility: "show" },
+        { key: "labels", visibility: "show" },
+      ])
+    ).toEqual([
+      { key: "board", visibility: "show" },
+      { key: "activity", visibility: "show" },
+      { key: "drafts", visibility: "hidden" },
+      { key: "saved", visibility: "show" },
+      { key: "streams", visibility: "show" },
+      { key: "files", visibility: "show" },
+      { key: "docs", visibility: "show" },
+      { key: "scheduled", visibility: "show" },
+      { key: "agenda", visibility: "show" },
+      { key: "memory", visibility: "show" },
+      { key: "labels", visibility: "show" },
+    ])
+  })
+
+  test("should keep a stored board link where the user put it, with its visibility", () => {
+    const keys = SIDEBAR_QUICK_LINKS.filter((key) => key !== "board").map((key) => ({
+      key,
+      visibility: "show" as const,
+    }))
+    expect(normalizeLinks([...keys, { key: "board", visibility: "active" }]).slice(-2)).toEqual([
+      { key: "activity", visibility: "show" },
+      { key: "board", visibility: "active" },
+    ])
+  })
+})
+
+describe("normalizeSidebarConfig quick link merge", () => {
+  const normalizeKeys = (keys: string[]) =>
+    normalizeSidebarConfig({
+      version: SIDEBAR_CONFIG_VERSION,
+      basePreset: "smart",
+      sections: [],
+      quickLinks: keys.map((key) => ({ key, visibility: "show" as const })),
+    }).quickLinks.map((link): string => link.key)
+
+  const cases: Array<{ name: string; stored: string[]; expected: string[] }> = [
+    { name: "empty stored list", stored: [], expected: [...SIDEBAR_QUICK_LINKS] },
+    {
+      name: "missing key at the front",
+      stored: SIDEBAR_QUICK_LINKS.filter((key) => key !== "board"),
+      expected: [...SIDEBAR_QUICK_LINKS],
+    },
+    {
+      name: "several missing keys in a row in the middle",
+      stored: ["board", "drafts", "docs", "scheduled", "agenda", "memory", "labels", "activity"],
+      expected: [...SIDEBAR_QUICK_LINKS],
+    },
+    {
+      name: "missing key at the end",
+      stored: SIDEBAR_QUICK_LINKS.filter((key) => key !== "activity"),
+      expected: [...SIDEBAR_QUICK_LINKS],
+    },
+    {
+      name: "user-reordered list keeps its order and places missing keys after their default predecessor",
+      stored: ["activity", "labels", "drafts", "memory", "agenda", "scheduled", "docs", "files", "streams"],
+      expected: [
+        "board",
+        "activity",
+        "labels",
+        "drafts",
+        "saved",
+        "memory",
+        "agenda",
+        "scheduled",
+        "docs",
+        "files",
+        "streams",
+      ],
+    },
+    {
+      name: "unknown keys dropped and duplicates collapsed to the first occurrence",
+      stored: ["legacy", "saved", "drafts", "saved", "chats", "drafts", "streams"],
+      expected: ["board", "saved", "drafts", "streams", ...SIDEBAR_QUICK_LINKS.slice(4)],
+    },
+  ]
+
+  test.each(cases)("$name", ({ stored, expected }) => {
+    const once = normalizeKeys(stored)
+    expect({ once, twice: normalizeKeys(once) }).toEqual({ once: expected, twice: expected })
   })
 })

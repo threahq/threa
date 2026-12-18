@@ -47,6 +47,7 @@ export interface SidebarActionItem {
   emoji?: string | null
   description?: string | null
   href?: string
+  replace?: boolean
   external?: boolean
   onSelect?: () => void | Promise<void>
   variant?: "default" | "destructive"
@@ -180,7 +181,7 @@ function SidebarActionMenuRow({
   } else if (action.href) {
     item = (
       <DropdownMenuItem asChild className={itemClassName} {...checkedProps}>
-        <Link to={action.href} onClick={run}>
+        <Link to={action.href} replace={action.replace} onClick={run}>
           {content}
         </Link>
       </DropdownMenuItem>
@@ -332,6 +333,7 @@ function SidebarActionContextMenuEntry({ action }: { action: SidebarActionItem }
       <ContextMenuItem asChild className={itemClassName}>
         <Link
           to={action.href}
+          replace={action.replace}
           onClick={() => {
             void runSidebarAction(action)
           }}
@@ -565,7 +567,7 @@ function SidebarActionDrawerRow({
     )
   } else if (action.href) {
     item = (
-      <Link to={action.href} className={className} onClick={handleClick}>
+      <Link to={action.href} replace={action.replace} className={className} onClick={handleClick}>
         {content}
       </Link>
     )

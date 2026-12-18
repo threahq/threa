@@ -11,7 +11,7 @@ The sidebar is an ordered list of sections, and you decide which sections exist 
 
 ## The editor
 
-Open the user menu at the bottom of the sidebar and choose **Customize sidebar**. The row is hidden when there is nothing to customize yet, and on the board page. The editor has three parts:
+Open the user menu at the bottom of the sidebar and choose **Customize sidebar**. The row is hidden when there is nothing to customize yet. The editor has three parts:
 
 - **Preset** switches between **Smart** (Important, Recent and Everything Else) and **All** (Scratchpads, Channels and Direct Messages). **Reset preset** returns to the preset you started from and is enabled only after you have changed the layout.
 - **Sections** is the current list. Drag a row by its grip to reorder it, or focus the grip and use Space to lift, the arrow keys to move and Space to drop. Each row has a remove button.
@@ -19,7 +19,7 @@ Open the user menu at the bottom of the sidebar and choose **Customize sidebar**
 
 The sections you can add are:
 
-- **Quick Links**, whose links are listed beneath it in the editor, where you can reorder them and set each to show or hide. Drafts, Saved, Scheduled and Activity also offer show when active, which shows the link only while it has something to show.
+- **Quick Links**, whose links are listed beneath it in the editor, where you can reorder them and set each to show or hide. Board, Drafts, Saved, Scheduled and Activity also offer show when active, which shows the link only while it has something to show.
 - **Inbox**, which lists streams with unread messages. A stream in the Inbox appears only there and returns to its usual section once it leaves the Inbox. By default that happens when you reply or react. Change it under **Settling** in [Appearance settings](app:settings/appearance).
 - **Important**, **Recent** and **Everything Else**.
 - **Scratchpads**, **Channels** and **Direct Messages**, one section per stream type.
@@ -51,4 +51,4 @@ Each section header has a view options button, labelled with the section name fo
 - **Show**, which switches between **All** and **Unread**. Not every section has it.
 - **Sort**, with the orders that section supports: Default, Arrival, Latest activity, A–Z and Recently joined. Choosing the current order again reverses it.
 
-A section with a non-default view has a tinted button. The options are not available while you are on the board page.
+A section with a non-default view has a tinted button.

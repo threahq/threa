@@ -281,6 +281,18 @@ describe("BoardPage", () => {
     expect(screen.getByText("Older lead four.")).toBeTruthy()
   })
 
+  it("should offer the view switcher and filter row on the page itself", async () => {
+    mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_9`, boardViews: [makeBoardView()] })
+
+    expect(await screen.findByRole("button", { name: "Board view: Custom" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: /Unread/ }).getAttribute("href")).toBe(
+      `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_9&unread=true`
+    )
+    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Remove Unknown stream from the board scope" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Clear" }).getAttribute("href")).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
+  })
+
   it("shows an error state with a retry, not the empty state, when the fetch fails", async () => {
     mountBoard([], { fail: true })
     expect(await screen.findByText("Couldn't load the board")).toBeTruthy()

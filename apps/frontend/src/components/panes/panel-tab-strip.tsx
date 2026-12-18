@@ -11,7 +11,6 @@ import {
   parseAsidePanel,
   parseComposePanel,
   parseComposeDraft,
-  parseConversationsPanel,
   parseContextPanel,
   PERSONA_PANE,
   parsePersonaTestPanel,
@@ -393,14 +392,6 @@ export function PanelTabTitle({ workspaceId, panelId }: { workspaceId: string; p
   }
   const composeDraftKey = parseComposeDraft(panelId)
   if (composeDraftKey) return <>Draft</>
-  const conversationsStreamId = parseConversationsPanel(panelId)
-  if (conversationsStreamId) {
-    return (
-      <>
-        Conversations in <StreamTabTitle workspaceId={workspaceId} streamId={conversationsStreamId} />
-      </>
-    )
-  }
   const context = parseContextPanel(panelId)
   if (context) {
     return (

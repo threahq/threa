@@ -7,7 +7,6 @@ import {
   MoreHorizontal,
   Pencil,
   Archive,
-  MessageCircle,
   ArchiveX,
   Search,
   Phone,
@@ -30,7 +29,6 @@ import {
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
 import { AgentStatusDot, agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { EmojiText } from "@/components/workspace-emoji"
 import { Badge } from "@/components/ui/badge"
@@ -47,7 +45,7 @@ import {
   type CachedStream,
 } from "@/stores/workspace-store"
 import { useCurrentWorkspaceUserId } from "@/hooks/use-current-workspace-user-id"
-import { createConversationsPanelId, useCoordinatedLoading, useCurrentPane, usePanel, useSidebar } from "@/contexts"
+import { useCoordinatedLoading, useCurrentPane, usePanel, useSidebar } from "@/contexts"
 import { StreamLoadingIndicator } from "@/components/loading"
 import { useUserProfile } from "@/components/user-profile"
 import { useStreamSettings } from "@/components/stream-settings/use-stream-settings"
@@ -76,12 +74,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { CallStartMenu, RejoinBar, useCallStart } from "@/components/call"
 import { ThreadHeader } from "@/components/thread"
 import { StreamTitlePreview } from "@/components/layout"
+import { useConversationOverlayParam } from "@/components/timeline/conversation-overlay/use-conversation-overlay"
 import { AsideHeaderChip, useAsideHeaderAction } from "@/components/aside/aside-header-chip"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useCreateDoc } from "@/hooks/use-create-doc"
-import { useCoverClose } from "@/hooks/use-cover-close"
-import { CONVERSATION_OVERLAY_COVER } from "@/lib/covers"
-import { PANEL_PARAM, panelIdsOf, primaryPanelOf, soleFirstPanelOf } from "@/lib/panel-tabs"
+import { PANEL_PARAM, soleFirstPanelOf } from "@/lib/panel-tabs"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
 import {
   LabelableResourceTypes,
@@ -101,9 +98,12 @@ import { PaneHeader } from "./pane-header"
 import { PaneLanded } from "./pane-host"
 import { usePaneSplitActions } from "./panel-tab-menu"
 import { SharedWithBadge } from "@/components/shared-with-badge"
-import { usePaneToggle, useStreamContextToggle } from "@/components/stream-context"
+import { useStreamContextToggle } from "@/components/stream-context"
 import { copyStreamLink } from "@/lib/stream-links"
 import { dispatchStartBatchSelect } from "@/lib/batch-selection-events"
+import { streamViewOf, withStreamView } from "@/lib/board/stream-view"
+import { StreamBoardView } from "@/components/board/stream-board-view"
+import { StreamViewSwitch, useStreamViewMenuActions } from "@/components/board/stream-view-switch"
 
 interface StreamPaneProps {
   workspaceId: string
@@ -157,29 +157,16 @@ export function StreamPane({
   const callStart = useCallStart(workspaceId, streamId)
   const trailingRef = useRef<HTMLDivElement>(null)
   const trailingWidth = useElementWidth(trailingRef)
-  const ownsConversationOverlay = routeStreamId !== undefined && primaryPanelOf(layout) === streamId
+  const {
+    owned: ownsConversationOverlay,
+    on: isConversationOverlayOn,
+    setOn: setConversationOverlayOn,
+  } = useConversationOverlayParam(streamId)
   const currentPane = useCurrentPane()
   const isCurrentPane = currentPane === null || currentPane === streamId
   const zone = inFirstColumn ? "main" : "panel"
 
-  const listId = createConversationsPanelId(streamId)
-  const [, toggleConversationsList] = usePaneToggle(panelIdsOf(layout).includes(listId) ? listId : null, listId)
   const splitActions = usePaneSplitActions()
-
-  const isConversationOverlayOn = searchParams.get("convOverlay") === "on"
-
-  const closeConversationOverlay = useCoverClose(CONVERSATION_OVERLAY_COVER)
-  const setConversationOverlayOn = (on: boolean) => {
-    if (!on) {
-      closeConversationOverlay()
-      return
-    }
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev)
-      newParams.set("convOverlay", "on")
-      return newParams
-    })
-  }
 
   const { openUserProfile } = useUserProfile()
   const { openStreamSettings } = useStreamSettings()
@@ -230,7 +217,16 @@ export function StreamPane({
     isDoc && docRow ? { ...docRow, parentStreamId: stream?.parentStreamId } : undefined,
     canWriteDoc === true && !ancestorArchived
   )
-  const offersList = (isChannel || isDm) && hasTabs && offersContext
+  const offersBoardView = (isChannel || isDm) && !isDraft && hasTabs && offersContext
+  const listedAsBoard = offersBoardView && streamViewOf(searchParams, streamId) === "board"
+  const view = listedAsBoard && highlightMessageId === null ? "board" : "timeline"
+  const isTimelineView = view === "timeline"
+  useEffect(() => {
+    if (!listedAsBoard || highlightMessageId === null) return
+    setSearchParams((prev) => withStreamView(prev, streamId, "timeline"), { replace: true })
+  }, [listedAsBoard, highlightMessageId, setSearchParams, streamId])
+  const ownsDeepLink = highlightMessageId !== null
+  const viewMenuActions = useStreamViewMenuActions(streamId, view, ownsDeepLink)
   const dmPeerUserId = isDm ? findDmPeerUserId(streamId, dmPeers) : null
 
   const [isEditing, setIsEditing] = useState(false)
@@ -351,7 +347,7 @@ export function StreamPane({
       onSelect: () => void createDoc.run(),
     })
   }
-  if (!isArchived && !isSystem && hasTimeline) {
+  if (!isArchived && !isSystem && hasTimeline && isTimelineView) {
     streamMenuActions.push({
       id: "move-messages",
       label: "Move messages…",
@@ -436,18 +432,10 @@ export function StreamPane({
     if ((isChannel || isDm) && ownsConversationOverlay) {
       sheetViewActions.push({
         id: "conversation-overlay",
-        label: "Conversation overlay",
+        label: "Conversations",
         description: isConversationOverlayOn ? "On — tap to turn off" : null,
         icon: Layers,
         onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
-      })
-    }
-    if (offersList) {
-      sheetViewActions.push({
-        id: "conversations-list",
-        label: "Conversations list",
-        icon: MessageCircle,
-        onSelect: toggleConversationsList,
       })
     }
   }
@@ -475,39 +463,22 @@ export function StreamPane({
 
   const offersStreamActions = !isArchived || offersArchiveAction
   const canOpenSheet = !!stream && !isDraft && (offersStreamActions || sheetViewActions.length > 0)
-  const listInMenu = offersList && !ownsConversationOverlay
-  const ownMenuActions: SidebarActionItem[] =
-    stream && !isDraft && offersStreamActions
-      ? [
-          ...(listInMenu
-            ? [
-                {
-                  id: "conversations-list",
-                  label: "Conversations list",
-                  icon: MessageCircle,
-                  onSelect: toggleConversationsList,
-                },
-              ]
-            : []),
-          ...streamMenuActions.map((action, i) =>
-            i === 0 && listInMenu ? { ...action, separatorBefore: true } : action
-          ),
-        ]
-      : []
+  const ownMenuActions: SidebarActionItem[] = stream && !isDraft && offersStreamActions ? streamMenuActions : []
   const asideAction = useAsideHeaderAction(workspaceId, isDraft ? undefined : stream)
   const gap = 8
   const iconGap = 4
   const icon = 32 + iconGap
   const offersCall = !!stream && !isDraft && (isChannel || isDm)
   const offersAside = asideAction !== null
-  const offersSearch = !isDraft && hasTimeline
+  const offersSearch = !isDraft && hasTimeline && isTimelineView
   const offersContextIcon = !!stream && !isDraft && hasTimeline && offersContext
   const offersOverlay = (isChannel || isDm) && ownsConversationOverlay
   const offersGear = !!stream && !isDraft && offersStreamActions && offersSettings
   const foldable = [
     ...(offersGear ? [{ id: "settings", width: icon }] : []),
     ...(offersAside ? [{ id: "aside-label", width: 60 }] : []),
-    ...(offersOverlay ? [{ id: "overlay", width: 52 + iconGap }] : []),
+    ...(offersBoardView ? [{ id: "view", width: 128 + iconGap }] : []),
+    ...(offersOverlay ? [{ id: "overlay", width: icon }] : []),
     ...(offersContextIcon ? [{ id: "context", width: icon }] : []),
     ...(offersSearch ? [{ id: "search", width: icon }] : []),
     ...(offersAside ? [{ id: "aside", width: icon }] : []),
@@ -546,6 +517,7 @@ export function StreamPane({
         { id: "call-video", label: "Start video call", icon: Video, onSelect: () => callStart.start(true) },
       ]
   const foldedActions: SidebarActionItem[] = [
+    ...(offersBoardView && folded.has("view") ? viewMenuActions : []),
     ...(callInMenu && !callStart.callActive ? callActions : []),
     ...(asideAction && folded.has("aside")
       ? [{ id: "aside", label: asideAction.label, icon: MessageSquareDashed, onSelect: asideAction.run }]
@@ -566,18 +538,10 @@ export function StreamPane({
       ? [
           {
             id: "conversation-overlay",
-            label: "Conversation overlay",
+            label: "Conversations",
             description: isConversationOverlayOn ? "On" : null,
             icon: Layers,
-            groupId: "conversation-views",
             onSelect: () => setConversationOverlayOn(!isConversationOverlayOn),
-          },
-          {
-            id: "conversations-list",
-            label: "Conversations list",
-            icon: MessageCircle,
-            groupId: "conversation-views",
-            onSelect: toggleConversationsList,
           },
         ]
       : []),
@@ -621,7 +585,7 @@ export function StreamPane({
         <button
           type="button"
           onClick={() => setIsMenuDrawerOpen(true)}
-          aria-label={`${streamName}${agentState} — stream details and actions`}
+          aria-label={`${streamName}${agentState}${view === "board" ? ", Board" : ""} — stream details and actions`}
           aria-haspopup="dialog"
           className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
@@ -633,6 +597,11 @@ export function StreamPane({
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {headerAgent && <AgentStatusDot connected={headerAgent.connected} />}
           {isArchived && <ArchiveX className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+          {view === "board" && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
+              Board
+            </span>
+          )}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </StreamTitlePreview>
@@ -689,6 +658,38 @@ export function StreamPane({
       {hostedDocs.length > 0 && <DocsHeaderChip workspaceId={workspaceId} hostId={streamId} docs={hostedDocs} />}
     </div>
   )
+
+  let body: React.ReactNode
+  if (isDoc && stream) {
+    body = (
+      <DocPaneBody
+        workspaceId={workspaceId}
+        docId={streamId}
+        canWrite={canWriteDoc}
+        view={docSync}
+        archived={docArchived}
+        onUnarchive={canChangeDocArchive && isArchived ? handleUnarchive : undefined}
+      />
+    )
+  } else if (view === "board") {
+    body = (
+      <StreamBoardView
+        workspaceId={workspaceId}
+        streamId={streamId}
+        autoFocus={autoFocus && isCurrentPane && isPageStream}
+      />
+    )
+  } else {
+    body = (
+      <StreamContent
+        workspaceId={workspaceId}
+        streamId={streamId}
+        highlightMessageId={highlightMessageId}
+        isDraft={isDraft}
+        autoFocus={autoFocus && isCurrentPane && (isPageStream || isThread)}
+      />
+    )
+  }
 
   return (
     <div className={cn("flex h-full flex-col", className)} data-editor-zone={inFirstColumn ? undefined : "panel"}>
@@ -764,6 +765,17 @@ export function StreamPane({
                   streamId={streamId}
                   stream={stream}
                   streamName={streamName}
+                  viewSwitch={
+                    offersBoardView ? (
+                      <StreamViewSwitch
+                        streamId={streamId}
+                        view={view}
+                        ownsDeepLink={ownsDeepLink}
+                        inSheet
+                        onCloseSheet={() => setIsMenuDrawerOpen(false)}
+                      />
+                    ) : undefined
+                  }
                   actions={[
                     ...sheetViewActions,
                     ...(offersStreamActions ? streamMenuActions : []).map((action, i) =>
@@ -791,6 +803,9 @@ export function StreamPane({
         <StreamLoadingIndicator isLoading={isLoading} />
         {tabbed && chips}
         <div className="flex items-center gap-1 empty:hidden">
+          {offersBoardView && !isMobile && !folded.has("view") && (
+            <StreamViewSwitch streamId={streamId} view={view} ownsDeepLink={ownsDeepLink} />
+          )}
           {offersCall && !callInMenu && (
             <CallStartMenu workspaceId={workspaceId} streamId={streamId} startLabel="Start a call" />
           )}
@@ -823,44 +838,17 @@ export function StreamPane({
             </Button>
           )}
           {offersOverlay && !isMobile && !folded.has("overlay") && (
-            <div className="flex items-stretch">
-              <Button
-                variant="ghost"
-                size="icon"
-                className={cn("h-8 w-8 rounded-r-none", isConversationOverlayOn && "bg-accent text-accent-foreground")}
-                title="Conversation overlay"
-                aria-label="Conversation overlay"
-                aria-pressed={isConversationOverlayOn}
-                onClick={() => setConversationOverlayOn(!isConversationOverlayOn)}
-              >
-                <Layers className="h-4 w-4" />
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-7 rounded-l-none border-l border-border/50 px-0 sm:w-5"
-                    aria-label="Other conversation views"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-[200px]">
-                  <DropdownMenuItem
-                    className="gap-2 cursor-pointer font-medium"
-                    onSelect={() => setConversationOverlayOn(!isConversationOverlayOn)}
-                  >
-                    <Layers className="h-4 w-4 text-muted-foreground" />
-                    Conversation overlay
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="gap-2 cursor-pointer" onSelect={toggleConversationsList}>
-                    <MessageCircle className="h-4 w-4 text-muted-foreground" />
-                    Conversations list
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("h-8 w-8", isConversationOverlayOn && "bg-accent text-accent-foreground")}
+              title="Conversations"
+              aria-label="Conversations"
+              aria-pressed={isConversationOverlayOn}
+              onClick={() => setConversationOverlayOn(!isConversationOverlayOn)}
+            >
+              <Layers className="h-4 w-4" />
+            </Button>
           )}
           {offersGear && !folded.has("settings") && (
             <Button
@@ -893,26 +881,7 @@ export function StreamPane({
       >
         <StreamErrorBoundary streamId={streamId} queryError={error}>
           <StreamEncryptionGate workspaceId={workspaceId} encrypted={isEncryptedScratchpad && !isDraft}>
-            <PaneLanded fallback={<TimelineSkeleton />}>
-              {isDoc && stream ? (
-                <DocPaneBody
-                  workspaceId={workspaceId}
-                  docId={streamId}
-                  canWrite={canWriteDoc}
-                  view={docSync}
-                  archived={docArchived}
-                  onUnarchive={canChangeDocArchive && isArchived ? handleUnarchive : undefined}
-                />
-              ) : (
-                <StreamContent
-                  workspaceId={workspaceId}
-                  streamId={streamId}
-                  highlightMessageId={highlightMessageId}
-                  isDraft={isDraft}
-                  autoFocus={autoFocus && isCurrentPane && (isPageStream || isThread)}
-                />
-              )}
-            </PaneLanded>
+            <PaneLanded fallback={<TimelineSkeleton />}>{body}</PaneLanded>
           </StreamEncryptionGate>
         </StreamErrorBoundary>
       </div>

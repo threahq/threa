@@ -7941,6 +7941,156 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/streams/{streamId}/conversation-map": {
+      "get": {
+        "operationId": "getStreamConversationMap",
+        "summary": "Map a stream's conversations by day",
+        "tags": ["Conversations"],
+        "description": "Every conversation of the stream and of its threads in one response, with no page limit, and for each local day in `tz` how many of each conversation's messages were posted that day and which one to jump to. Thread conversations the caller can read are included with their own `streamId`. Archived streams are mapped like any other. 403 `FORBIDDEN` when the caller cannot read the stream.",
+        "security": [{ "apiKey": ["messages:read"] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/ThreaVersion" },
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Workspace ID (prefixed ULID)"
+          },
+          {
+            "name": "streamId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Stream ID (prefixed ULID)"
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Required IANA timezone (e.g. `Europe/Stockholm`) whose local midnights divide the days in `days`. A missing or unknown zone, or a UTC offset such as `+05:30`, is a 400 `INVALID_TIMEZONE`."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "conversations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string" },
+                              "streamId": {
+                                "type": "string",
+                                "description": "Anchor stream the conversation lives in: the requested stream, or one of its threads"
+                              },
+                              "topicSummary": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "topicSummaryRevision": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Increases each time the title changes; of two copies of a conversation, the higher one is newer"
+                              },
+                              "status": { "type": "string", "enum": ["active", "stalled", "resolved"] },
+                              "createdAt": { "type": "string", "format": "date-time" },
+                              "lastActivityAt": { "type": "string", "format": "date-time" },
+                              "messageCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Number of primary member messages posted in the conversation's `streamId`, deleted ones included; equals the sum of the conversation's `count` in `days`. Secondary (referenced) messages are not counted."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "streamId",
+                              "topicSummary",
+                              "topicSummaryRevision",
+                              "status",
+                              "createdAt",
+                              "lastActivityAt",
+                              "messageCount"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Every conversation of the stream and of its threads with at least one message there, oldest first, without a page limit"
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "day": {
+                                "type": "string",
+                                "description": "Local date `YYYY-MM-DD` in the requested `tz`"
+                              },
+                              "conversationId": { "type": "string" },
+                              "count": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "Primary member messages of the conversation posted that day, deleted ones included"
+                              },
+                              "firstMessageId": {
+                                "type": "string",
+                                "description": "The conversation's earliest message that day, preferring one that is not deleted; a target to jump to"
+                              }
+                            },
+                            "required": ["day", "conversationId", "count", "firstMessageId"],
+                            "additionalProperties": false
+                          },
+                          "description": "One entry per local day and conversation that has messages that day, ordered by day, then as in `conversations`"
+                        }
+                      },
+                      "required": ["conversations", "days"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": {
+                      "description": "Machine-readable error code, e.g. INVALID_API_VERSION",
+                      "type": "string"
+                    },
+                    "details": { "type": "object", "propertyNames": { "type": "string" }, "additionalProperties": {} }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid API key" },
+          "403": { "description": "Insufficient permissions or inaccessible resource" },
+          "404": { "description": "Resource not found" }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/conversations/{conversationId}": {
       "get": {
         "operationId": "getConversation",

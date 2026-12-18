@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { useLocation, useMatch } from "react-router-dom"
 import { useAuth } from "@/auth"
-import { useWorkspaceStreams } from "@/stores/workspace-store"
+import { useWorkspaceStreams, useWorkspaceStreamsSelect } from "@/stores/workspace-store"
 import { hiddenStreamIds } from "@/lib/streams"
 import {
   buildBoardHref,
@@ -147,6 +147,19 @@ export function usePersistLastLocation(workspaceId: string | undefined) {
     document.addEventListener("visibilitychange", onVisibilityChange)
     return () => document.removeEventListener("visibilitychange", onVisibilityChange)
   }, [user, workspaceId, streamId, search, onBoard, pathname, onHiddenStream])
+}
+
+const selectStreamIdSignature = (streams: CachedStream[]) => streams.map((s) => s.id).join(",")
+
+export function useLastBoardHref(workspaceId: string): string {
+  const { user } = useAuth()
+  const streamIdSignature = useWorkspaceStreamsSelect(workspaceId, selectStreamIdSignature)
+  const onBoard = useMatch("/w/:workspaceId/board") !== null
+  const { search } = useLocation()
+  const stored = user ? getLastLocation(user.id, workspaceId)?.board : null
+  const board = onBoard ? { search } : stored
+  if (!board) return `/w/${workspaceId}/board`
+  return buildBoardHref(workspaceId, board, streamIdSignature ? streamIdSignature.split(",") : [])
 }
 
 function getMostRecentStreamId(streams: CachedStream[]): string {

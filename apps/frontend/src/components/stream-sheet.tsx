@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { ArchiveX } from "lucide-react"
 import { LabelableResourceTypes, StreamTypes } from "@threahq/types"
 import { Badge } from "@/components/ui/badge"
@@ -17,6 +18,7 @@ interface StreamSheetProps {
   streamId: string
   stream: VirtualStream
   streamName: string
+  viewSwitch?: ReactNode
   actions: SidebarActionItem[]
 }
 
@@ -27,6 +29,7 @@ export function StreamSheet({
   streamId,
   stream,
   streamName,
+  viewSwitch,
   actions,
 }: StreamSheetProps) {
   const isScratchpad = stream.type === StreamTypes.SCRATCHPAD
@@ -64,6 +67,7 @@ export function StreamSheet({
           )}
         </div>
       )}
+      {viewSwitch}
     </div>
   )
 

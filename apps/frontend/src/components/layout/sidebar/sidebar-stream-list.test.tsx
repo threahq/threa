@@ -2,10 +2,9 @@ import { act } from "react"
 import { describe, expect, it, afterEach, beforeEach, vi } from "vitest"
 import { MemoryRouter } from "react-router-dom"
 import { fireEvent, render, screen } from "@/test"
-import { StreamTypes, Visibilities, MAX_BOARD_SCOPE_STREAMS } from "@threahq/types"
+import { StreamTypes, Visibilities } from "@threahq/types"
 import { SidebarStreamList } from "./sidebar-stream-list"
 import type { StreamItemData } from "./types"
-import type { SidebarBoardMode } from "./board-sidebar-mode"
 import type { ResolvedSection } from "./resolve-sections"
 import type { SectionViewChange } from "./section-view-options"
 import * as contextsModule from "@/contexts"
@@ -35,27 +34,6 @@ function makeStream(id: string): StreamItemData {
   } as StreamItemData
 }
 
-function makeBoardMode(over: Partial<SidebarBoardMode> = {}): SidebarBoardMode {
-  return {
-    workspaceId: "workspace_1",
-    includedStreamIds: new Set<string>(),
-    excludedStreamIds: new Set<string>(),
-    mutedStreamIds: new Set<string>(),
-    focusHref: (id: string) => `/w/workspace_1/board?in=${id}`,
-    applyInclude: vi.fn(),
-    applyExclude: vi.fn(),
-    scopeAllHref: (ids: readonly string[]) => `/w/workspace_1/board?in=${ids.join(",")}`,
-    labelFocusHref: (labelId: string) => `/w/workspace_1/board?label=${labelId}`,
-    typeFocusHref: (type: string) => `/w/workspace_1/board?is=${type}`,
-    unreadFocusHref: () => `/w/workspace_1/board?unread=true`,
-    clearAxisHref: (param: string) => `/w/workspace_1/board?cleared=${param}`,
-    setMuted: vi.fn(),
-    statsForStream: () => null,
-    lensTotals: null,
-    ...over,
-  } as SidebarBoardMode
-}
-
 function stubSidebarContexts() {
   vi.spyOn(contextsModule, "useSidebar").mockReturnValue({
     collapseOnMobile: vi.fn(),
@@ -69,77 +47,6 @@ function stubSidebarContexts() {
     preferences: { keyboardShortcuts: {} },
   } as unknown as ReturnType<typeof contextsModule.usePreferences>)
 }
-
-function renderList(streams: StreamItemData[], search: string, quickLinksSlot?: React.ReactNode) {
-  const section: ResolvedSection = {
-    section: {
-      id: "custom:sec_1",
-      spec: { kind: "custom", sectionId: "sec_1", name: "Reading list", streamIds: streams.map((s) => s.id) },
-    },
-    items: streams,
-  } as unknown as ResolvedSection
-
-  render(
-    <MemoryRouter initialEntries={[`/w/workspace_1/board${search}`]}>
-      <SidebarStreamList
-        workspaceId="workspace_1"
-        hasError={false}
-        hasUserStreams
-        processedStreams={streams}
-        resolvedSections={[section]}
-        labelsById={new Map()}
-        getUnreadCount={() => 0}
-        getMentionCount={() => 0}
-        getSectionState={() => "open"}
-        toggleSectionState={vi.fn()}
-        onCreateScratchpad={vi.fn()}
-        onCreateChannel={vi.fn()}
-        onFileStreamToSection={vi.fn()}
-        onAssignStreamLabel={vi.fn()}
-        onStreamMovedFromLabel={vi.fn()}
-        onSectionViewChange={vi.fn()}
-        homeHintFor={() => null}
-        boardMode={makeBoardMode()}
-        onClearInbox={vi.fn()}
-        quickLinksSlot={quickLinksSlot}
-      />
-    </MemoryRouter>
-  )
-}
-
-describe("SidebarStreamList — Scope all over the cap", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    stubSidebarContexts()
-  })
-
-  const oversized = Array.from({ length: MAX_BOARD_SCOPE_STREAMS + 3 }, (_, i) => makeStream(`stream_${i}`))
-  const capped = oversized.slice(0, MAX_BOARD_SCOPE_STREAMS).map((s) => s.id)
-
-  it("scopes to the capped id list", () => {
-    renderList(oversized, "")
-
-    expect(screen.getByRole("link", { name: /^Scope board to the first/ })).toHaveAttribute(
-      "href",
-      `/w/workspace_1/board?in=${capped.join(",")}`
-    )
-  })
-})
-
-describe("SidebarStreamList — board block without a quick-links section", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks()
-    stubSidebarContexts()
-  })
-
-  it("should render the board block first when the layout has no quick-links section", () => {
-    renderList([makeStream("stream_1")], "", <nav aria-label="Board block" />)
-
-    const boardBlock = screen.getByRole("navigation", { name: "Board block" })
-    const firstSection = screen.getByText("Reading list")
-    expect(boardBlock.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-})
 
 describe("SidebarStreamList — quick-jump numbering", () => {
   beforeEach(() => {
@@ -169,7 +76,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
     over: {
       unread?: (streamId: string) => number
       sectionState?: (section: string) => string
-      boardMode?: SidebarBoardMode | null
       onSectionViewChange?: (sectionId: string, change: SectionViewChange) => void
     } = {}
   ) {
@@ -199,7 +105,6 @@ describe("SidebarStreamList — quick-jump numbering", () => {
           onStreamMovedFromLabel={vi.fn()}
           onSectionViewChange={over.onSectionViewChange ?? vi.fn()}
           homeHintFor={() => null}
-          boardMode={over.boardMode ?? null}
           onClearInbox={vi.fn()}
         />
       </MemoryRouter>
@@ -274,7 +179,6 @@ describe("SidebarStreamList — Inbox section", () => {
           onStreamMovedFromLabel={vi.fn()}
           onSectionViewChange={vi.fn()}
           homeHintFor={() => null}
-          boardMode={null}
           onClearInbox={onClearInbox}
         />
       </MemoryRouter>
@@ -332,7 +236,6 @@ describe("SidebarStreamList — section view options", () => {
     sections: ResolvedSection[],
     over: {
       unread?: (streamId: string) => number
-      boardMode?: SidebarBoardMode | null
       onSectionViewChange?: (sectionId: string, change: SectionViewChange) => void
       labelsById?: Map<string, CachedLabel>
     } = {}
@@ -359,7 +262,6 @@ describe("SidebarStreamList — section view options", () => {
             onStreamMovedFromLabel={vi.fn()}
             onSectionViewChange={over.onSectionViewChange ?? vi.fn()}
             homeHintFor={() => null}
-            boardMode={over.boardMode ?? null}
             onClearInbox={vi.fn()}
           />
         </contextsModule.SettingsProvider>
@@ -432,7 +334,6 @@ describe("SidebarStreamList — channel creators", () => {
           onStreamMovedFromLabel={vi.fn()}
           onSectionViewChange={vi.fn()}
           homeHintFor={() => null}
-          boardMode={null}
           onClearInbox={vi.fn()}
         />
       </MemoryRouter>
@@ -480,7 +381,6 @@ describe("SidebarStreamList — doc creator", () => {
           onStreamMovedFromLabel={vi.fn()}
           onSectionViewChange={vi.fn()}
           homeHintFor={() => null}
-          boardMode={null}
           onClearInbox={vi.fn()}
         />
       </MemoryRouter>

@@ -5,6 +5,9 @@ import {
   type TitleSource,
   TitleSources,
   type BridgeConversation,
+  type ConversationMapConversation,
+  type ConversationMapDay,
+  type StreamConversationMap,
 } from "@threahq/types"
 
 export interface ConversationRow {
@@ -26,6 +29,19 @@ export interface ConversationRow {
   message_ids: string[]
   participant_ids: string[]
   secondary_message_ids: string[]
+}
+
+interface ConversationMapRow {
+  id: string
+  stream_id: string
+  topic_summary: string | null
+  topic_summary_revision: number
+  status: string
+  created_at: Date
+  last_activity_at: Date
+  day: string
+  count: number
+  first_message_id: string
 }
 
 export interface Conversation {
@@ -218,6 +234,74 @@ export const ConversationRepository = {
       LIMIT ${limit}
     `)
     return result.rows.map(mapRowToConversation)
+  },
+
+  async findMapByStreamIncludingThreads(
+    db: Querier,
+    workspaceId: string,
+    streamId: string,
+    timezone: string
+  ): Promise<StreamConversationMap> {
+    const result = await db.query<ConversationMapRow>(sql`
+      WITH RECURSIVE thread_streams AS (
+        SELECT s.id FROM streams s
+        WHERE s.workspace_id = ${workspaceId} AND s.type = 'thread' AND s.parent_stream_id = ${streamId}
+        UNION
+        SELECT s.id FROM streams s
+        JOIN thread_streams t ON s.parent_stream_id = t.id
+        WHERE s.workspace_id = ${workspaceId} AND s.type = 'thread'
+      ),
+      member_conversations AS (
+        SELECT c.id, c.stream_id, c.topic_summary, c.topic_summary_revision, c.status,
+          c.created_at, c.last_activity_at, c.message_ids
+        FROM conversations c
+        WHERE c.workspace_id = ${workspaceId}
+          AND c.stream_id = ANY(ARRAY(SELECT ${streamId}::text UNION ALL SELECT id FROM thread_streams))
+      ),
+      day_buckets AS (
+        SELECT mc.id AS conversation_id,
+          to_char((m.created_at AT TIME ZONE ${timezone})::date, 'YYYY-MM-DD') AS day,
+          count(*)::int AS count,
+          (array_agg(m.id ORDER BY m.deleted_at IS NOT NULL, m.created_at, m.id))[1] AS first_message_id
+        FROM member_conversations mc
+        CROSS JOIN LATERAL unnest(mc.message_ids) AS member(message_id)
+        JOIN messages m ON m.workspace_id = ${workspaceId} AND m.id = member.message_id
+          AND m.stream_id = mc.stream_id
+        GROUP BY mc.id, day
+      )
+      SELECT mc.id, mc.stream_id, mc.topic_summary, mc.topic_summary_revision, mc.status,
+        mc.created_at, mc.last_activity_at, d.day, d.count, d.first_message_id
+      FROM member_conversations mc
+      JOIN day_buckets d ON d.conversation_id = mc.id
+      ORDER BY mc.created_at, mc.id, d.day
+    `)
+
+    const conversations: ConversationMapConversation[] = []
+    const days: ConversationMapDay[] = []
+    const positionById = new Map<string, number>()
+    for (const row of result.rows) {
+      let position = positionById.get(row.id)
+      if (position === undefined) {
+        position = conversations.length
+        positionById.set(row.id, position)
+        conversations.push({
+          id: row.id,
+          streamId: row.stream_id,
+          topicSummary: row.topic_summary,
+          topicSummaryRevision: row.topic_summary_revision,
+          status: row.status as ConversationStatus,
+          createdAt: row.created_at.toISOString(),
+          lastActivityAt: row.last_activity_at.toISOString(),
+          messageCount: 0,
+        })
+      }
+      conversations[position]!.messageCount += row.count
+      days.push({ day: row.day, conversationId: row.id, count: row.count, firstMessageId: row.first_message_id })
+    }
+    days.sort(
+      (a, b) => a.day.localeCompare(b.day) || positionById.get(a.conversationId)! - positionById.get(b.conversationId)!
+    )
+    return { conversations, days }
   },
 
   async findLatestActiveByStream(

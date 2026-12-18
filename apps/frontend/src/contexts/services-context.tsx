@@ -74,6 +74,7 @@ export interface MessageService {
 export interface ConversationService {
   listByWorkspace: typeof conversationsApi.listByWorkspace
   listByStream: typeof conversationsApi.listByStream
+  getStreamMap: typeof conversationsApi.getStreamMap
   getById: typeof conversationsApi.getById
   getMessages: typeof conversationsApi.getMessages
   getBoardMessages: typeof conversationsApi.getBoardMessages

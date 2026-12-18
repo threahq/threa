@@ -17,7 +17,6 @@ import {
   isConversationPanel,
   parseAsidePanel,
   parseComposeDraft,
-  parseConversationsPanel,
   parsePersonaTestPanel,
   parseContextPanel,
   paneIdentity,
@@ -84,7 +83,6 @@ import { useShellCover } from "./app-shell"
 import { getDraftPromotionSource } from "@/lib/draft-promotions"
 import { StreamPanel } from "@/components/thread"
 import { ConversationPanel } from "@/components/conversations/conversation-panel"
-import { ConversationsPane } from "@/components/conversations/conversations-pane"
 import { ComposePanel } from "@/components/composer/compose-panel"
 import { AsidePanel } from "@/components/aside/aside-panel"
 import { StreamContextPane } from "@/components/stream-context"
@@ -158,7 +156,6 @@ function PaneContent({ workspaceId, panelId, className }: PanelHostProps & { pan
   if (panelId && isPagePane(panelId)) return <PagePane />
   const composeDraftKey = panelId && parseComposeDraft(panelId)
   const context = panelId && parseContextPanel(panelId)
-  const conversationsStreamId = panelId && parseConversationsPanel(panelId)
   const testedPersonaId = panelId && parsePersonaTestPanel(panelId)
   if (testedPersonaId) {
     return (
@@ -167,16 +164,6 @@ function PaneContent({ workspaceId, panelId, className }: PanelHostProps & { pan
   }
   if (panelId && isConversationPanel(panelId)) {
     return <ConversationPanel key={panelId} workspaceId={workspaceId} className={className} />
-  }
-  if (conversationsStreamId) {
-    return (
-      <ConversationsPane
-        key={panelId}
-        workspaceId={workspaceId}
-        streamId={conversationsStreamId}
-        className={className}
-      />
-    )
   }
   const asideHostId = panelId && parseAsidePanel(panelId)
   if (asideHostId) {

@@ -25,6 +25,7 @@ import { useIsMobileOrCoarse } from "@/hooks/use-pointer"
 import { PANEL_COVER } from "@/lib/covers"
 import { isPagePane, isServerStreamId } from "@/lib/stream-ids"
 import { BOARD_DRAFT_SCOPE_PREFIX } from "@/lib/board/draft-keys"
+import { STREAM_BOARD_PARAM, keepStreamViewsOf } from "@/lib/board/stream-view"
 import { isPinnedPagePane, pagePaneAt, pagePathOf } from "@/lib/page-panes"
 import { flashPane } from "@/lib/pane-flash"
 import {
@@ -90,17 +91,6 @@ export function parseConversationPanel(panelId: string): string | null {
 
 export function createConversationPanelId(conversationId: string): string {
   return `${CONVERSATION_PANEL_PREFIX}${conversationId}`
-}
-
-const CONVERSATIONS_PANEL_PREFIX = "convs:"
-
-export function parseConversationsPanel(panelId: string): string | null {
-  if (!panelId.startsWith(CONVERSATIONS_PANEL_PREFIX)) return null
-  return panelId.slice(CONVERSATIONS_PANEL_PREFIX.length) || null
-}
-
-export function createConversationsPanelId(streamId: string): string {
-  return `${CONVERSATIONS_PANEL_PREFIX}${streamId}`
 }
 
 const COMPOSE_PANEL_PREFIX = "compose:"
@@ -185,12 +175,7 @@ export function coverPaneOf(layout: PanelLayout, panelId: string): string {
 }
 
 function streamOwning(panelId: string): string | null {
-  return (
-    parseComposePanel(panelId) ??
-    parseAsidePanel(panelId) ??
-    parseContextPanel(panelId)?.streamId ??
-    parseConversationsPanel(panelId)
-  )
+  return parseComposePanel(panelId) ?? parseAsidePanel(panelId) ?? parseContextPanel(panelId)?.streamId ?? null
 }
 
 function panesOwnedBy(layout: PanelLayout, streamId: string): string[] {
@@ -301,7 +286,7 @@ const LatestPanelContext = createContext<(() => PanelContextValue) | null>(null)
 const LatestRouteContext = createContext<(() => { location: Location; navigate: NavigateFunction }) | null>(null)
 const CurrentPaneContext = createContext<string | null>(null)
 
-const DEEP_LINK_PARAM = "m"
+export const DEEP_LINK_PARAM = "m"
 
 function dropDeepLink(params: URLSearchParams) {
   params.delete(DEEP_LINK_PARAM)
@@ -321,6 +306,7 @@ function withLayout(
 ): URLSearchParams {
   const next = new URLSearchParams(params)
   if (coverOwner !== null && !isPanelOnShow(layout, coverOwner)) dropDeepLink(next)
+  keepStreamViewsOf(next, panelIdsOf(fullPanelLayout(path, layout)))
   setLayoutParam(next, layout, path)
   return next
 }
@@ -460,7 +446,7 @@ function routePathOf(workspaceId: string | undefined, panelId: string): string {
   return page === null ? `/w/${workspaceId}/s/${panelId}` : `/w/${workspaceId}${page}`
 }
 
-const PANE_PARAMS = [PANEL_PARAM, DEEP_LINK_PARAM]
+const PANE_PARAMS = [PANEL_PARAM, DEEP_LINK_PARAM, STREAM_BOARD_PARAM]
 
 function pageQueryOf(params: URLSearchParams): string {
   const own = new URLSearchParams(params)
@@ -765,7 +751,7 @@ export function PanelProvider({ children }: PanelProviderProps) {
         target === own &&
         params.toString() === "" &&
         !hash &&
-        [...searchParams.keys()].every((key) => key === PANEL_PARAM)
+        [...searchParams.keys()].every((key) => key === PANEL_PARAM || (!replace && key === STREAM_BOARD_PARAM))
       ) {
         flashPane(own)
         return true

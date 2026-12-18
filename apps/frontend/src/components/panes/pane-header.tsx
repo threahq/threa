@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { usePaneDragHandle } from "./pane-drop"
 import { PaneFocusToggle } from "./pane-focus"
 import { PanelTabStrip, usePanelCloseFocusLanding } from "./panel-tab-strip"
+import { useHeaderTabbed } from "./use-header-tabbed"
 
 interface PaneHeaderProps {
   workspaceId: string
@@ -40,10 +41,10 @@ export function PaneHeader({
   className,
   children,
 }: PaneHeaderProps) {
-  const { tabbed: inTabbedSection, inFirstColumn, onRoute, canClosePanel, closePanel, shownPanes } = usePanel()
+  const { inFirstColumn, onRoute, canClosePanel, closePanel, shownPanes } = usePanel()
   const { isMobile, state: sidebarState } = useSidebar()
   const inDrawer = useInPaneDrawer()
-  const tabbed = inTabbedSection && !inDrawer
+  const tabbed = useHeaderTabbed()
   const closeRef = usePanelCloseFocusLanding()
   const dragHandle = usePaneDragHandle(workspaceId, name, !tabbed && !inDrawer && !isMobile && !editingTitle)
 

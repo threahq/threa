@@ -24,6 +24,12 @@ const FOCUS_MARK = "**"
 
 export const NO_PANELS: PanelLayout = { columns: [] }
 
+const RETIRED_PANEL_PREFIXES = ["convs:"]
+
+function isRetiredPanel(id: string): boolean {
+  return RETIRED_PANEL_PREFIXES.some((prefix) => id.startsWith(prefix))
+}
+
 export function parsePanelLayout(value: string | null): PanelLayout {
   if (!value) return NO_PANELS
   const seen = new Set<string>()
@@ -55,7 +61,7 @@ function parseSection(token: string, seen: Set<string>, group: string[]): PanelS
   for (const part of token.split(TAB_SEPARATOR)) {
     const mark = [FOCUS_MARK, ACTIVE_MARK].find((candidate) => part.endsWith(candidate)) ?? ""
     const id = part.slice(0, part.length - mark.length)
-    if (!id || seen.has(id) || isPinnedPagePane(id)) continue
+    if (!id || seen.has(id) || isPinnedPagePane(id) || isRetiredPanel(id)) continue
     seen.add(id)
     ids.push(id)
     if (mark === FOCUS_MARK && focused === null) group.push((focused = id))

@@ -17,7 +17,6 @@ import { useOptionalSettings } from "@/contexts"
 import { InAppLinkChip } from "./in-app-link-chip"
 
 const NON_QUICK_LINK_PAGE_LABELS: Record<Exclude<AppLinkPage, SidebarQuickLinkKey>, string> = {
-  board: "Board",
   search: "Search",
   "app-status": "App status",
 }

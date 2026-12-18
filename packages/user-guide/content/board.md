@@ -9,7 +9,7 @@ order: 10
 
 The [board](app:board) is one feed of the conversations from all your streams, with the most recent activity first. Each conversation is a card with its recent messages and a reply box, so you can catch up and answer without opening each channel. For how conversations are formed, see [Conversations and topics](/guide/conversations-and-topics).
 
-Open it from the **Board** link in the sidebar, or run **View Board** from the [quick switcher](/guide/quick-switcher-and-command-palette). While you are on the board, the sidebar switches to a board mode with the filters, views and lenses described below. Its **Chats** link takes you back to your last stream.
+Open it from the **Board** link in the sidebar's Quick Links, or run **View Board** from the [quick switcher](/guide/quick-switcher-and-command-palette). The link returns you to the lens and filters you last used, and shows how many streams have unread messages. The views and filters described below sit at the top of the board page.
 
 ## The feed
 
@@ -24,14 +24,14 @@ When new activity arrives while you are reading, a floating pill such as "3 upda
 
 ## Lenses
 
-A lens is a base view. Open one from the **Lenses** list in the board sidebar. Its choice is kept in the page address as `board?lens=`.
+A lens is a base view. Open one from the **Lenses** list in the view menu beside the "Board" title, or use the **Mine** toggle under it. Its choice is kept in the page address as `board?lens=`.
 
 - **All** shows everything, newest activity first.
 - **Mine** shows conversations you are in or mentioned in.
 
 ## Filters
 
-The **Filters** group in the board sidebar narrows the feed. Each picker is a list where a row can be included or excluded with its ban icon. Excluded items appear as "Not:" chips.
+The row under the board's title narrows the feed. **Unread** and **Mine** are toggles, and **Filter** opens a menu with the pickers below. Each picker is a list where a row can be included or excluded with its ban icon. Excluded items appear as "Not:" chips.
 
 - **Streams** picks individual channels, DMs and scratchpads, with a search box. Each list holds up to 50 streams.
 - **Type** picks Channels, DMs, Scratchpads or System.
@@ -42,11 +42,11 @@ The **Filters** group in the board sidebar narrows the feed. Each picker is a li
 
 The bell icon on a row in the Streams picker mutes that stream from the board. A muted stream stays off the board unless you name it in the Streams filter. This is separate from [notification levels](/guide/notification-levels).
 
-Active filters are listed under **Filtering the board**, with **Clear** to remove them all and **Save view** to keep them.
+Active filters appear as chips in the same row, each removable on its own, and **Clear** removes them all. To keep them, choose **Save current filters as a view** in the view menu.
 
 ## Saved views
 
-**Save view** asks for a name ("View name") and stores the lens together with the stream, type and label filters, included and excluded. Unread, Archived and With drafts are not stored. Saved views are listed under **Views** in the board sidebar, and a view is highlighted while the current filters match it. Each view has an actions menu with **Set as board home**, **Rename** and **Delete**.
+**Save view** asks for a name ("View name") and stores the lens together with the stream, type and label filters, included and excluded. Unread, Archived and With drafts are not stored. Saved views are listed under **Views** in the view menu, and a view is highlighted while the current filters match it. Each view has an actions menu with **Set as board home**, **Rename** and **Delete**.
 
 ## Hiding a conversation
 

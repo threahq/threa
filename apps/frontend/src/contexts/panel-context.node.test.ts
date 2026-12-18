@@ -18,13 +18,6 @@ describe("draft panel id round-trip", () => {
   })
 })
 
-describe("conversations list panel id", () => {
-  it("round-trips through ?panel= beside its stream", () => {
-    const layout = parsePanelLayout("stream_1*.convs:stream_1.conv:conv_1")
-    expect(formatPanelLayout(layout)).toBe("stream_1*.convs:stream_1.conv:conv_1")
-  })
-})
-
 describe("compose panel id", () => {
   it("should round-trip every draft key through ?panel= when the key holds the layout's separators", () => {
     const draftKeys = [

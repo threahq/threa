@@ -15,6 +15,9 @@ import { useStreamRowPick } from "./stream-pick"
 interface SidebarQuickLinksProps {
   workspaceId: string
   quickLinks: SidebarQuickLink[]
+  boardHref: string
+  isBoardPage: boolean
+  boardUnreadStreamCount: number
   isDraftsPage: boolean
   draftCount: number
   isSavedPage: boolean
@@ -59,6 +62,9 @@ function signalSlot(signal: QuickLinkSignal, count: number): ReactNode {
 export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   workspaceId,
   quickLinks,
+  boardHref,
+  isBoardPage,
+  boardUnreadStreamCount,
   isDraftsPage,
   draftCount,
   isSavedPage,
@@ -79,6 +85,7 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   const moreState = getSectionState(MORE_KEY, MORE_DEFAULT)
 
   const itemByKey: Record<SidebarQuickLinkKey, QuickLinkItem> = {
+    board: { to: boardHref, isActive: isBoardPage, unreadCount: boardUnreadStreamCount, signal: "count" },
     drafts: {
       to: `/w/${workspaceId}/drafts`,
       isActive: isDraftsPage,
@@ -167,15 +174,16 @@ const QuickLinkRow = memo(function QuickLinkRow({
 }: QuickLinkItem & { linkKey: SidebarQuickLinkKey; onNavigate: () => void }) {
   const pickRow = useStreamRowPick()
   const { label, icon: Icon } = QUICK_LINK_META[linkKey]
+  const pane = pagePaneAt(to.split("?")[0])!
   return (
     <Link
       to={to}
       onClick={(event) => {
-        pickRow(event, pagePaneAt(to)!)
+        pickRow(event, pane)
         onNavigate()
       }}
-      onPointerEnter={() => preloadPage(pagePaneAt(to)!)}
-      onFocus={() => preloadPage(pagePaneAt(to)!)}
+      onPointerEnter={() => preloadPage(pane)}
+      onFocus={() => preloadPage(pane)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
         "flex items-center gap-2.5 rounded-lg px-4 py-2 text-sm font-medium transition-colors",

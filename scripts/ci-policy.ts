@@ -50,6 +50,8 @@ export const areas: Area[] = [
       "message-run-fold",
       "send-tail",
       "conversation-panel-landing",
+      "conversation-part-stepper",
+      "stream-board-view",
       "empty-window",
       "stream-search-cycling",
       "draft-promotion",
@@ -131,7 +133,7 @@ export const areas: Area[] = [
       `${fe}pages/panes`,
       `${fe}pages/board`,
     ],
-    specs: ["pane-", "panel-"],
+    specs: ["pane-", "panel-", "stream-board-view"],
   },
   {
     name: "sidebar",

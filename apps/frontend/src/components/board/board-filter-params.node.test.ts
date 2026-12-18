@@ -1,15 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { MAX_BOARD_SCOPE_STREAMS } from "@threahq/types"
 import {
   clearAxisSearch,
   clearFiltersSearch,
-  focusScopeSearch,
   parseIdListParam,
   parseTypeListParam,
   removeAxisValueSearch,
-  scopeAllSearch,
   toggleInclude,
-  toggleIncludeSearch,
 } from "./board-filter-params"
 
 describe("clearFiltersSearch", () => {
@@ -34,34 +30,6 @@ describe("parseTypeListParam", () => {
 describe("toggleInclude / toggleExclude", () => {
   it("adds to include and removes the same id from exclude", () => {
     expect(toggleInclude("a", [], ["a", "b"])).toEqual({ include: ["a"], exclude: ["b"] })
-  })
-})
-
-describe("focusScopeSearch", () => {
-  it("replaces the whole `in` scope with the clicked stream, preserving other axes", () => {
-    const next = focusScopeSearch("?in=a,b&is=dm&label=l1&panel=conv_1", "c")
-    const params = new URLSearchParams(next)
-    expect(params.get("in")).toBe("c")
-    expect(params.get("is")).toBe("dm")
-    expect(params.get("label")).toBe("l1")
-    expect(params.get("panel")).toBe("conv_1")
-  })
-})
-
-describe("toggleIncludeSearch / toggleExcludeSearch", () => {
-  it("no-ops a new include past MAX_BOARD_SCOPE_STREAMS but still toggles an existing id off", () => {
-    const ids = Array.from({ length: MAX_BOARD_SCOPE_STREAMS }, (_, i) => `s${i}`)
-    const search = `?in=${ids.join(",")}`
-    expect(new URLSearchParams(toggleIncludeSearch(search, "overflow")).get("in")).toBe(ids.join(","))
-    expect(new URLSearchParams(toggleIncludeSearch(search, ids[0])).get("in")).toBe(ids.slice(1).join(","))
-  })
-})
-
-describe("scopeAllSearch", () => {
-  it("caps at MAX_BOARD_SCOPE_STREAMS, keeping the first ids", () => {
-    const ids = Array.from({ length: MAX_BOARD_SCOPE_STREAMS + 5 }, (_, i) => `s${i}`)
-    const kept = ids.slice(0, MAX_BOARD_SCOPE_STREAMS)
-    expect(new URLSearchParams(scopeAllSearch("", ids)).get("in")).toBe(kept.join(","))
   })
 })
 
