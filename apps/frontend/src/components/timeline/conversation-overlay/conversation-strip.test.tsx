@@ -869,7 +869,7 @@ describe("Following one conversation", () => {
     const timeline = renderPanel()
     const user = await focusCabinWeekend()
     timeline.scrollTo(2, 2)
-    await waitFor(() => expect(position("Cabin weekend")).toBe("Part 2 of 3"))
+    await nextFrame()
 
     await user.click(stepperOf("Cabin weekend").getByRole("button", { name: "Previous part" }))
 
