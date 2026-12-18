@@ -193,18 +193,22 @@ describe("useConversationListHold", () => {
 
 describe("useOwnedNavigationCancel", () => {
   const navigation = () => {
-    const state = { mark: 0, abandoned: 0 }
+    const state = { generation: 0, abandoned: 0 }
     const hook = renderHook(() =>
       useOwnedNavigationCancel(
-        () => state.mark,
+        () => state.generation,
         () => state.abandoned++
       )
     )
-    const navigate = () => {
-      state.mark++
-      return Promise.resolve<JumpResult>("shown")
+    const navigate = (result: Promise<JumpResult>) => () => {
+      state.generation++
+      return result
     }
-    return { state, own: () => hook.result.current.own(navigate), cancel: hook.result.current.cancel }
+    return {
+      state,
+      own: (result = Promise.resolve<JumpResult>("shown")) => hook.result.current.own(navigate(result)),
+      cancel: hook.result.current.cancel,
+    }
   }
 
   it("should abandon the navigation it started when nothing else has navigated since", () => {
@@ -215,28 +219,21 @@ describe("useOwnedNavigationCancel", () => {
     expect(state.abandoned).toBe(1)
   })
 
-  it("should leave a navigation someone else started after its own alone", () => {
+  it("should end its own navigation as superseded but leave alone a navigation someone else started after it", async () => {
     const { state, own, cancel } = navigation()
-    own()
-    state.mark++
+    const started = own(new Promise<JumpResult>(() => {}))
+    state.generation++
     cancel()
-    expect(state.abandoned).toBe(0)
+    await expect(started).resolves.toBe("superseded")
+    expect({ abandoned: state.abandoned, generation: state.generation }).toEqual({ abandoned: 0, generation: 2 })
   })
 
   it("should end the navigation it abandons as superseded without waiting for its history", async () => {
-    const state = { mark: 0 }
-    const hook = renderHook(() =>
-      useOwnedNavigationCancel(
-        () => state.mark,
-        () => state.mark++
-      )
-    )
-    const started = hook.result.current.own(() => {
-      state.mark++
-      return new Promise<JumpResult>(() => {})
-    })
-    hook.result.current.cancel()
+    const { state, own, cancel } = navigation()
+    const started = own(new Promise<JumpResult>(() => {}))
+    cancel()
     await expect(started).resolves.toBe("superseded")
+    expect(state.abandoned).toBe(1)
   })
 
   it("should abandon nothing once the navigation it started has settled", async () => {

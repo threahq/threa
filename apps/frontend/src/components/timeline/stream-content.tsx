@@ -296,13 +296,13 @@ export function useConversationListHold(args: {
   return holding
 }
 
-export function useOwnedNavigationCancel(readMark: () => number | string, abandon: () => void) {
-  const ownedRef = useRef<{ mark: number | string; supersede: () => void } | null>(null)
+export function useOwnedNavigationCancel(readGeneration: () => number, abandon: () => void) {
+  const ownedRef = useRef<{ generation: number; supersede: () => void } | null>(null)
   const own = useStableCallback((start: () => Promise<JumpResult>): Promise<JumpResult> => {
     const started = start()
     let supersede = () => {}
     const superseded = new Promise<JumpResult>((resolve) => (supersede = () => resolve("superseded")))
-    const owned = { mark: readMark(), supersede }
+    const owned = { generation: readGeneration(), supersede }
     ownedRef.current = owned
     const settle = () => {
       if (ownedRef.current === owned) ownedRef.current = null
@@ -312,9 +312,9 @@ export function useOwnedNavigationCancel(readMark: () => number | string, abando
   })
   const cancel = useStableCallback(() => {
     const owned = ownedRef.current
+    if (!owned) return
     ownedRef.current = null
-    if (!owned || owned.mark !== readMark()) return
-    abandon()
+    if (owned.generation === readGeneration()) abandon()
     owned.supersede()
   })
   return { own, cancel }
@@ -1467,13 +1467,7 @@ export function StreamContent({
       const isInCurrentEvents = events.some((e) => matchesDeepLinkTarget(e, messageId))
 
       if (isInCurrentEvents) {
-        if (searchNavPhaseRef.current === "fetching") cancelPendingJump(searchNavGenRef.current)
-        if (pendingScrollTarget.current && pendingScrollTarget.current === searchNavTargetRef.current) {
-          pendingScrollTarget.current = null
-        }
-        searchNavPhaseRef.current = "idle"
-        searchNavVersionRef.current++
-        setIsSearchNavigating(false)
+        abandonPendingNavigation()
         scrollToMessage(messageId)
         return Promise.resolve("shown")
       }
@@ -1505,7 +1499,7 @@ export function StreamContent({
         return "shown"
       }, giveUp)
     },
-    [events, jumpToEvent, cancelPendingJump, currentJumpGeneration, disableAutoScroll, scrollToMessage]
+    [events, jumpToEvent, abandonPendingNavigation, currentJumpGeneration, disableAutoScroll, scrollToMessage]
   )
   const handleSearchNavigate = useCallback(
     (messageId: string) =>
@@ -2140,7 +2134,7 @@ export function StreamContent({
     disableAutoScroll()
   })
   const readNavigationMark = useStableCallback(() => `${currentJumpGeneration()}:${searchNavVersionRef.current}`)
-  const panelNavigation = useOwnedNavigationCancel(readNavigationMark, abandonPendingNavigation)
+  const panelNavigation = useOwnedNavigationCancel(currentJumpGeneration, abandonPendingNavigation)
   userInteractRef.current = panelNavigation.cancel
   const stripGoToDay = useStableCallback((day: string) => panelNavigation.own(() => jumpToDay(localDayDate(day))))
   const stripGoToEnd = useStableCallback(handleJumpToLatest)
