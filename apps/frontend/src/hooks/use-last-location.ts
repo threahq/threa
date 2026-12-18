@@ -154,9 +154,12 @@ const selectStreamIdSignature = (streams: CachedStream[]) => streams.map((s) => 
 export function useLastBoardHref(workspaceId: string): string {
   const { user } = useAuth()
   const streamIdSignature = useWorkspaceStreamsSelect(workspaceId, selectStreamIdSignature)
-  const record = user ? getLastLocation(user.id, workspaceId) : null
-  if (!record?.board) return `/w/${workspaceId}/board`
-  return buildBoardHref(workspaceId, record.board, streamIdSignature ? streamIdSignature.split(",") : [])
+  const onBoard = useMatch("/w/:workspaceId/board") !== null
+  const { search } = useLocation()
+  const stored = user ? getLastLocation(user.id, workspaceId)?.board : null
+  const board = onBoard ? { search } : stored
+  if (!board) return `/w/${workspaceId}/board`
+  return buildBoardHref(workspaceId, board, streamIdSignature ? streamIdSignature.split(",") : [])
 }
 
 function getMostRecentStreamId(streams: CachedStream[]): string {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { renderHook } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { act, renderHook } from "@testing-library/react"
+import { MemoryRouter, useNavigate } from "react-router-dom"
 import { StreamTypes } from "@threahq/types"
 import * as authModule from "@/auth"
 import * as workspaceStoreModule from "@/stores/workspace-store"
@@ -88,7 +88,9 @@ describe("useLastBoardHref", () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsSelect").mockImplementation(
       (_ws, select) => select([stream("stream_a")]) as never
     )
-    expect(renderHook(() => useLastBoardHref(WS)).result.current).toBe("/w/ws_1/board")
+    expect(renderHook(() => useLastBoardHref(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") }).result.current).toBe(
+      "/w/ws_1/board"
+    )
   })
 
   it("should point at the last board location, sweeping scope for streams that no longer exist", () => {
@@ -101,7 +103,27 @@ describe("useLastBoardHref", () => {
       streamId: "stream_a",
       board: { search: "?lens=mine&in=stream_a,stream_gone" },
     })
-    expect(renderHook(() => useLastBoardHref(WS)).result.current).toBe("/w/ws_1/board?lens=mine&in=stream_a")
+    expect(renderHook(() => useLastBoardHref(WS), { wrapper: routerAt("/w/ws_1/s/stream_a") }).result.current).toBe(
+      "/w/ws_1/board?lens=mine&in=stream_a"
+    )
+  })
+
+  it("should point at the filters just picked on the board, not the ones stored before", () => {
+    setup({ streams: [stream("stream_a")] })
+    vi.spyOn(workspaceStoreModule, "useWorkspaceStreamsSelect").mockImplementation(
+      (_ws, select) => select([stream("stream_a")]) as never
+    )
+    const { result } = renderHook(
+      () => {
+        usePersistLastLocation(WS)
+        return { href: useLastBoardHref(WS), navigate: useNavigate() }
+      },
+      { wrapper: routerAt("/w/ws_1/board?lens=mine") }
+    )
+
+    act(() => result.current.navigate("/w/ws_1/board?lens=all&in=stream_a"))
+
+    expect(result.current.href).toBe("/w/ws_1/board?lens=all&in=stream_a")
   })
 })
 
