@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD, type UnsharedReference } from "@threahq/types"
 import { messagesApi } from "@/api/messages"
 import { db } from "@/db"
+import { seedStream } from "@/test/workspace-rows"
 import { QuoteReplyBlock } from "./quote-reply-block"
 import { MarkdownBlockProvider, composeBlockCollapseKey, hashMarkdownBlock } from "./markdown-block-context"
 import * as preferencesModule from "@/contexts/preferences-context"
@@ -167,6 +168,49 @@ describe("QuoteReplyBlock collapse behavior", () => {
     expect(document.querySelectorAll(".lucide-quote")).toHaveLength(1)
 
     expect(document.querySelectorAll(".bg-muted\\/30")).toHaveLength(1)
+  })
+
+  it("offers a jump to the source only from the head, when the source stream is one the viewer has", async () => {
+    await seedStream("ws_test", "stream_src")
+    renderQuoteReply(
+      <QuoteReplyBlock
+        authorName="Alex"
+        authorId="user_alex"
+        actorType="user"
+        streamId="stream_src"
+        messageId="msg_src"
+      >
+        <p>
+          see <a href="https://github.com/example/repo/pull/1">the PR</a>
+        </p>
+      </QuoteReplyBlock>
+    )
+
+    const jump = await screen.findByRole("link", { name: "Open quoted message" })
+    expect(jump.getAttribute("href")).toBe("/w/ws_test/s/stream_src?m=msg_src")
+    expect(screen.getByRole("link", { name: "the PR" }).closest("a[href^='/w/']")).toBeNull()
+  })
+
+  it("leaves a reader outside the source stream with the quote's own links and no jump into the source", async () => {
+    renderQuoteReply(
+      <QuoteReplyBlock
+        authorName="Alex"
+        authorId="user_alex"
+        actorType="user"
+        streamId="stream_hidden"
+        messageId="msg_src"
+      >
+        <p>
+          see <a href="https://github.com/example/repo/pull/1">the PR</a>
+        </p>
+      </QuoteReplyBlock>
+    )
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+        "https://github.com/example/repo/pull/1",
+      ])
+    )
   })
 })
 

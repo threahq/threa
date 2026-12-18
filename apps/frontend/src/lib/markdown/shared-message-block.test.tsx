@@ -127,13 +127,45 @@ describe("MarkdownContent — sharedMessage paragraph swap", () => {
     })
   })
 
-  it("links a conversation-origin pointer back to the conversation panel (deep-linked to the message)", () => {
-    renderMarkdown("Shared a message from [Ariadne](shared-message:stream_src/msg_abc/conv_xyz)")
-    const anchor = document.querySelector('[data-type="shared-message"]')?.closest("a")
-    const href = anchor?.getAttribute("href") ?? ""
+  it("links a conversation-origin pointer's head back to the conversation panel (deep-linked to the message)", () => {
+    renderMarkdown("Shared a message from [Ariadne](shared-message:stream_src/msg_abc/conv_xyz)", {
+      [sharedMessageSlotKey("msg_abc")]: okSlot({ sourceReadable: true }),
+    })
+    const href = screen.getByRole("link", { name: "Open shared message" }).getAttribute("href") ?? ""
     expect(href).toContain("/w/ws_1/board?")
     expect(href).toContain("conv_xyz")
     expect(href).toContain("m=msg_abc")
     expect(href).not.toContain("/s/stream_src")
   })
+
+  it("leaves a grant-only viewer with the body's own links and no link into the source stream", () => {
+    renderMarkdown("Shared a message from [Ariadne](shared-message:stream_src/msg_abc)", {
+      [sharedMessageSlotKey("msg_abc")]: okSlot({
+        contentMarkdown: "see [the PR](https://github.com/example/repo/pull/1)",
+        sourceReadable: false,
+      }),
+    })
+
+    const links = screen.getAllByRole("link")
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://github.com/example/repo/pull/1"])
+    expect(document.querySelector('[data-type="shared-message"]')?.closest("a")).toBeNull()
+  })
 })
+
+function okSlot(overrides: { contentMarkdown?: string; sourceReadable: boolean }) {
+  return {
+    type: "sharedMessage" as const,
+    state: "ok" as const,
+    messageId: "msg_abc",
+    streamId: "stream_src",
+    authorId: "usr_1",
+    authorName: "Ariadne",
+    authorType: "user",
+    contentJson: { type: "doc", content: [] },
+    contentMarkdown: "hi from the source",
+    editedAt: null,
+    createdAt: "2026-04-23T10:00:00Z",
+    attachments: [],
+    ...overrides,
+  }
+}

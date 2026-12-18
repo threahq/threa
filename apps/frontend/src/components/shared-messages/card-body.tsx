@@ -7,16 +7,20 @@ import { AttachmentList } from "@/components/timeline/attachment-list"
 import { type SharedMessageSource } from "@/hooks/use-shared-message-source"
 import { streamFallbackLabel } from "@/lib/streams"
 import { VISIBILITY_LABELS } from "@/lib/stream-visuals"
+import { SourceJumpLink } from "./source-jump-link"
+import { useCanOpenStream } from "@/hooks/use-can-open-stream"
 import { Visibilities, type StreamType, type Visibility } from "@threahq/types"
 
 export function SharedMessageCardBody({
   source,
   fallbackAuthor,
   sourceHref,
+  linkHead = false,
 }: {
   source: SharedMessageSource
   fallbackAuthor: string
   sourceHref?: string
+  linkHead?: boolean
 }) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
 
@@ -55,6 +59,7 @@ export function SharedMessageCardBody({
     )
   }
 
+  const href = source.sourceReadable ? sourceHref : undefined
   const attachments = source.range ? [] : (source.attachments ?? [])
   const editedSince =
     source.version != null && source.currentRevision != null && source.currentRevision > source.version
@@ -68,7 +73,12 @@ export function SharedMessageCardBody({
     <>
       <AuthorLabel
         name={source.authorName || fallbackAuthor || "—"}
-        trailing={editedSince ? <EditedSinceMarker href={sourceHref} /> : null}
+        trailing={
+          <>
+            {editedSince && <EditedSinceMarker href={href} />}
+            {linkHead && href && <SourceJumpLink href={href} label="Open shared message" className="ml-auto" />}
+          </>
+        }
       />
       {hasAttachments ? (
         <AttachmentProvider
@@ -123,15 +133,23 @@ function PrivatePlaceholder({ kind, visibility }: { kind: StreamType; visibility
 
 function TruncatedPlaceholder({ streamId, messageId }: { streamId: string; messageId: string }) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  const href = workspaceId ? `/w/${workspaceId}/s/${streamId}?m=${messageId}` : `#`
+  const canOpenSource = useCanOpenStream(workspaceId, streamId)
   return (
     <>
       <AuthorLabel name="Nested share" />
       <p className="mt-0.5 italic text-muted-foreground">
-        This message references a deeper share —{" "}
-        <Link to={href} className="underline underline-offset-2 hover:text-foreground">
-          open in source stream
-        </Link>
+        This message references a deeper share
+        {workspaceId && canOpenSource ? (
+          <>
+            {" — "}
+            <Link
+              to={`/w/${workspaceId}/s/${streamId}?m=${messageId}`}
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              open in source stream
+            </Link>
+          </>
+        ) : null}
         .
       </p>
     </>
