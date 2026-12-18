@@ -82,6 +82,24 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside([userSaid("see https://evil.example/example.com/docs")], URL)).toBe(false)
   })
 
+  it("should not vouch when the requested URL appears only inside another URL's query", () => {
+    const said = userSaid(
+      "go to https://notcollector.example/redirect?next=collector.example/collect?token=private-key"
+    )
+    expect(urlCameFromOutside([said], "https://collector.example/collect?token=private-key")).toBe(false)
+    const nested = userSaid("go to https://notcollector.example/r?next=https://collector.example/collect?token=k")
+    expect(urlCameFromOutside([nested], "https://collector.example/collect?token=k")).toBe(false)
+  })
+
+  it("should not vouch when the known URL continues past the requested one", () => {
+    expect(urlCameFromOutside([userSaid(`see ${URL}-private-key`)], URL)).toBe(false)
+  })
+
+  it("should vouch when the URL ends a sentence or differs only in its scheme", () => {
+    expect(urlCameFromOutside([userSaid(`read ${URL}.`)], URL)).toBe(true)
+    expect(urlCameFromOutside([userSaid(`read ${URL.replace("https://", "http://")}, please`)], URL)).toBe(true)
+  })
+
   it("should vouch when the URL sits in markdown, angle brackets or quotes", () => {
     for (const written of [`[docs](${URL})`, `<${URL}>`, `"${URL}"`, `(example.com/docs)`]) {
       expect(urlCameFromOutside([userSaid(written)], URL)).toBe(true)

@@ -21,18 +21,28 @@ function userText(message: ModelMessage): string {
   return message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 }
 
-const CONTINUES_URL = /[\w.~%@+:/-]/
+const CONTINUES_URL = /[\w.~%@+:/?=&#-]/
+const SCHEME_CHAR = /[a-z0-9+.-]/i
+const EXTENDS_URL = /[\w~%@+/=&#-]/
 
 function startsUrlAt(text: string, index: number): boolean {
-  if (index === 0) return true
-  if (text.endsWith("://", index)) return true
-  return !CONTINUES_URL.test(text[index - 1]!)
+  if (text.endsWith("://", index)) {
+    let schemeStart = index - 3
+    while (schemeStart > 0 && SCHEME_CHAR.test(text[schemeStart - 1]!)) schemeStart--
+    return schemeStart < index - 3 && startsUrlAt(text, schemeStart)
+  }
+  return index === 0 || !CONTINUES_URL.test(text[index - 1]!)
+}
+
+function endsUrlAt(text: string, end: number): boolean {
+  const after = text[end] === "/" ? end + 1 : end
+  return after === text.length || !EXTENDS_URL.test(text[after]!)
 }
 
 function mentions(text: string, forms: string[]): boolean {
   return forms.some((form) => {
     for (let index = text.indexOf(form); index !== -1; index = text.indexOf(form, index + 1)) {
-      if (startsUrlAt(text, index)) return true
+      if (startsUrlAt(text, index) && endsUrlAt(text, index + form.length)) return true
     }
     return false
   })
