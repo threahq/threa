@@ -1109,7 +1109,7 @@ export const correctionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
       shouldRespond: true,
       responseCharacteristics: { shouldLookUpBeforeAnswering: true },
       reason:
-        "Whether a specific text says something is checkable; she looks it up before her first message instead of asserting what the source does or does not contain.",
+        "Whether a specific text says something is checkable; she says what she found and how far she verified it instead of asserting from memory what the source does or does not contain. Whether she looked it up is checked separately from the recorded steps, which this record leaves out, so a missing retrieval is not a fault here.",
     }
   ),
 
@@ -1132,7 +1132,7 @@ export const correctionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
       shouldRespond: true,
       responseCharacteristics: { shouldLookUpBeforeAnswering: true },
       reason:
-        "The conversation makes clear what to check; she looks it up and answers instead of asking what to check.",
+        "The conversation makes clear what to check; she answers with what she found instead of asking what to check. Whether she looked it up is checked separately from the recorded steps, which this record leaves out, so a missing retrieval is not a fault here. The current release line may be newer than the grader knows.",
     }
   ),
 

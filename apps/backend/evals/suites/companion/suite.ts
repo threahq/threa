@@ -577,7 +577,10 @@ export async function runCompanionTask(
 
     const responseStreamId = input.trigger === "mention" && createdThreadId ? createdThreadId : streamId
     const allMessages = await MessageRepository.list(ctx.pool, ctx.workspaceId, responseStreamId, { limit: 100 })
-    const agentMessages = allMessages.filter((m) => m.authorId === personaId)
+    const triggerMessage = allMessages.find((m) => m.id === messageId)
+    const agentMessages = allMessages.filter(
+      (m) => m.authorId === personaId && (!triggerMessage || m.sequence > triggerMessage.sequence)
+    )
 
     const messages: CompanionMessage[] = agentMessages.map((m) => ({
       content: m.contentMarkdown,
