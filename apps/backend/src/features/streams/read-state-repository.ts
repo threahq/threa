@@ -65,11 +65,11 @@ export const ReadStateRepository = {
             AND e.event_type = 'message_created'
             AND e.actor_id IS DISTINCT FROM $3
             AND m.deleted_at IS NULL
-            AND e.sequence > COALESCE(
+            AND e.sequence > (SELECT COALESCE(
               (SELECT cur_ev.sequence FROM stream_events cur_ev
                  WHERE cur_ev.workspace_id = $1 AND cur_ev.id = (SELECT last_read_event_id FROM prior)),
               0
-            )
+            ))
             AND e.sequence <= (
               SELECT new_ev.sequence FROM stream_events new_ev WHERE new_ev.workspace_id = $1 AND new_ev.id = $4
             )
@@ -241,7 +241,7 @@ export const ReadStateRepository = {
         LEFT JOIN stream_read_state rs
           ON rs.stream_id = c.stream_id AND rs.user_id = ${userId} AND rs.workspace_id = ${workspaceId}
       ),
-      floor_seq AS (
+      floor_seq AS MATERIALIZED (
         SELECT s.stream_id,
           COALESCE(
             (SELECT e.sequence FROM stream_events e

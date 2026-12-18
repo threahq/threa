@@ -822,7 +822,7 @@ export const StreamEventRepository = {
 
     const result = await db.query<{ stream_id: string; unread_count: string; total_count: string }>(
       `
-      WITH memberships AS (
+      WITH memberships AS MATERIALIZED (
         SELECT
           m.stream_id,
           m.member_id,
