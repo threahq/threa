@@ -537,6 +537,7 @@ export function BoardFeed({
     }
     const index = feedRows.findIndex((row) => row.kind === "card" && row.key === pending.conversationId)
     if (index >= 0) {
+      closeRevealWindows(scrollerRef)
       listRef.current?.scrollToIndex(index, { align: "start" })
       finish("shown")
       return
