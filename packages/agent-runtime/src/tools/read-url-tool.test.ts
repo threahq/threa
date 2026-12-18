@@ -1,6 +1,8 @@
 import { describe, it, expect, mock, afterEach, beforeEach, spyOn } from "bun:test"
 import * as dns from "dns/promises"
 import { createReadUrlTool } from "./read-url-tool"
+import { protectToolOutputText } from "../runtime/tool-trust-boundary"
+import { MAX_SINGLE_MESSAGE_CHARS } from "../runtime/truncation"
 
 describe("read-url-tool", () => {
   const originalFetch = globalThis.fetch
@@ -319,6 +321,211 @@ describe("read-url-tool", () => {
       expect({ error: parsed.error, requests: fetchSpy.mock.calls.length }).toEqual({
         error: "Access to private or reserved IP addresses is not allowed.",
         requests: 0,
+      })
+    })
+  })
+
+  describe("long pages", () => {
+    const textResponse = (body: string) =>
+      mock(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          text: () => Promise.resolve(body),
+        } as Response)
+      ) as unknown as typeof fetch
+
+    const longText = (chars: number, line: string) => {
+      let text = ""
+      for (let i = 0; text.length < chars; i++) text += `${i} ${line}\n`
+      return text.slice(0, chars)
+    }
+
+    const wrappedChars = (output: string) =>
+      Math.max(
+        protectToolOutputText(output, { injectionScreen: "suspect" }).length,
+        protectToolOutputText(output, { injectionScreen: "unjudged" }).length
+      )
+
+    async function readAllParts(url: string, body: string) {
+      const fetchMock = textResponse(body)
+      globalThis.fetch = fetchMock
+      const tool = createReadUrlTool()
+      const { output: first } = await tool.config.execute({ url }, toolOpts)
+      const parts: number = JSON.parse(first).parts ?? 1
+      const rest = await Promise.all(
+        Array.from({ length: parts - 1 }, (_, i) => tool.config.execute({ url, part: i + 2 }, toolOpts))
+      )
+      return { outputs: [first, ...rest.map((result) => result.output)], fetchMock }
+    }
+
+    it("should read a long page completely with one fetch when requesting every part together", async () => {
+      const body = longText(137000, "Section text of a long synthetic RFC document.")
+      const { outputs, fetchMock } = await readAllParts("https://example.com/rfc", body)
+
+      const parts = outputs.map((output) => JSON.parse(output))
+      expect(parts.length).toBeGreaterThan(1)
+      expect(parts.map((part) => part.content).join("")).toBe(body)
+      expect(parts.every((part) => part.totalChars === body.length && part.parts === parts.length)).toBe(true)
+      expect(parts.map((part) => part.part)).toEqual(parts.map((_, i) => i + 1))
+      expect(Object.keys(parts[0])).toEqual(["url", "title", "via", "totalChars", "part", "parts", "content"])
+      expect(parts.slice(0, -1).every((part) => part.content.endsWith("\n"))).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it("should keep every part within the tool output limit when text is full of quotes and newlines", async () => {
+      const body = longText(137000, '"quoted" \\ "more"\n\t"x"')
+      const { outputs } = await readAllParts("https://example.com/quotes", body)
+
+      expect(outputs.every((output) => wrappedChars(output) <= MAX_SINGLE_MESSAGE_CHARS)).toBe(true)
+      expect(outputs.map((output) => JSON.parse(output).content).join("")).toBe(body)
+    })
+
+    it("should return a short page without paging fields", async () => {
+      globalThis.fetch = textResponse("Short page.")
+      const tool = createReadUrlTool()
+      const { output } = await tool.config.execute({ url: "https://example.com/short" }, toolOpts)
+
+      expect(JSON.parse(output)).toEqual({
+        url: "https://example.com/short",
+        title: "Untitled",
+        content: "Short page.",
+        via: "text",
+      })
+    })
+
+    it("should return an error with the part count when part is past the last part", async () => {
+      globalThis.fetch = textResponse("Short page.")
+      const tool = createReadUrlTool()
+      const { output } = await tool.config.execute({ url: "https://example.com/short", part: 2 }, toolOpts)
+      const parsed = JSON.parse(output)
+
+      expect(parsed.error).toBeDefined()
+      expect(parsed.parts).toBe(1)
+      expect(parsed.totalChars).toBe(11)
+      expect(parsed.content).toBeUndefined()
+    })
+
+    it("should reassemble pages with no newlines, surrogate pairs, or exactly one part of text", async () => {
+      const bodies = ["x".repeat(137000), "a" + "😀".repeat(70000), "é".repeat(40000)]
+      for (const body of bodies) {
+        const { outputs } = await readAllParts("https://example.com/edge", body)
+        const contents = outputs.map((output) => JSON.parse(output).content)
+        expect(contents.join("")).toBe(body)
+        expect(contents.every((content) => !/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(content))).toBe(true)
+      }
+    })
+
+    it("should page a short page whose escaped output would exceed the limit", async () => {
+      const body = '"'.repeat(30000)
+      const { outputs } = await readAllParts("https://example.com/escaped", body)
+
+      expect(outputs.length).toBeGreaterThan(1)
+      expect(outputs.every((output) => wrappedChars(output) <= MAX_SINGLE_MESSAGE_CHARS)).toBe(true)
+      expect(outputs.map((output) => JSON.parse(output).content).join("")).toBe(body)
+    })
+
+    it("should stay under the single-message cut after the trust boundary is added", async () => {
+      const body = longText(137000, '"quoted" \\ "more"\n\t"x"')
+      const { outputs } = await readAllParts("https://example.com/boundary", body)
+
+      for (const output of outputs) {
+        expect(protectToolOutputText(output, { injectionScreen: "suspect" }).length).toBeLessThan(
+          MAX_SINGLE_MESSAGE_CHARS
+        )
+      }
+    })
+
+    it("should keep every part under the tool-result cut when redaction lengthens the text", async () => {
+      const body = "token=a ".repeat(20000)
+      const { outputs } = await readAllParts("https://example.com/tokens", body)
+
+      expect(outputs.length).toBeGreaterThan(1)
+      expect(outputs.every((output) => wrappedChars(output) <= MAX_SINGLE_MESSAGE_CHARS)).toBe(true)
+      expect(outputs.map((output) => JSON.parse(output).content).join("")).toBe(body)
+    })
+
+    it("should serve later parts from the newest read when the same URL is read again", async () => {
+      const url = "https://example.com/changing"
+      const bodyA = longText(137000, "first version")
+      const bodyB = longText(137000, "second version of the page")
+      let body = bodyA
+      const fetchMock = mock(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          text: () => Promise.resolve(body),
+        } as Response)
+      )
+      globalThis.fetch = fetchMock as unknown as typeof fetch
+      const tool = createReadUrlTool()
+
+      await tool.config.execute({ url }, toolOpts)
+      body = bodyB
+      const first = JSON.parse((await tool.config.execute({ url }, toolOpts)).output)
+      const second = JSON.parse((await tool.config.execute({ url, part: 2 }, toolOpts)).output)
+
+      expect(bodyB.startsWith(first.content + second.content)).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+    it("should fetch once for a part read of a URL it has not read, and keep at most four pages", async () => {
+      const body = longText(137000, "line")
+      const fetchMock = textResponse(body)
+      globalThis.fetch = fetchMock
+      const tool = createReadUrlTool()
+
+      const second = JSON.parse(
+        (await tool.config.execute({ url: "https://example.com/p0", part: 2 }, toolOpts)).output
+      )
+      expect(second.part).toBe(2)
+      expect(body.includes(second.content)).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      for (let i = 1; i <= 4; i++) await tool.config.execute({ url: `https://example.com/p${i}` }, toolOpts)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      await tool.config.execute({ url: "https://example.com/p4", part: 2 }, toolOpts)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      await tool.config.execute({ url: "https://example.com/p0", part: 2 }, toolOpts)
+      expect(fetchMock).toHaveBeenCalledTimes(6)
+    })
+
+    it("should treat part 1 on JSON like no part and reject a later part", async () => {
+      const jsonResponse = () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          text: () => Promise.resolve('{"a":1}'),
+        } as Response)
+      globalThis.fetch = mock(jsonResponse) as unknown as typeof fetch
+      const tool = createReadUrlTool()
+
+      const plain = (await tool.config.execute({ url: "https://example.com/j" }, toolOpts)).output
+      const zero = (await tool.config.execute({ url: "https://example.com/j", part: 1 }, toolOpts)).output
+      const positive = JSON.parse(
+        (await tool.config.execute({ url: "https://example.com/j", part: 2 }, toolOpts)).output
+      )
+      expect(zero).toBe(plain)
+      expect(positive.error).toContain("select")
+    })
+
+    it("should record paging in the trace only for paged reads", async () => {
+      const body = longText(137000, "line")
+      globalThis.fetch = textResponse(body)
+      const tool = createReadUrlTool()
+      const input = { url: "https://example.com/t", part: 2 }
+      const result = await tool.config.execute(input, toolOpts)
+      const traced = JSON.parse(tool.config.trace!.formatContent!(input, result))
+      const parsed = JSON.parse(result.output)
+      expect(traced).toEqual({ url: input.url, part: 2, parts: parsed.parts, totalChars: 137000 })
+
+      globalThis.fetch = textResponse("Short page.")
+      const short = await tool.config.execute({ url: "https://example.com/s" }, toolOpts)
+      expect(JSON.parse(tool.config.trace!.formatContent!({ url: "https://example.com/s" }, short))).toEqual({
+        url: "https://example.com/s",
       })
     })
   })

@@ -43,6 +43,30 @@ describe("TraceStep", () => {
     } as unknown as ReturnType<typeof hooksModule.useActors>)
   })
 
+  it("shows which part of a long page a paged read covered", () => {
+    render(
+      <MemoryRouter>
+        <TraceStep
+          step={createStep({
+            stepType: "visit_page",
+            content: JSON.stringify({
+              url: "https://example.com/rfc",
+              title: "RFC",
+              part: 2,
+              parts: 4,
+              totalChars: 137000,
+            }),
+          })}
+          workspaceId="ws_1"
+          streamId="stream_1"
+        />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByText("RFC")).toBeInTheDocument()
+    expect(screen.getByText("(part 2 of 4)")).toBeInTheDocument()
+  })
+
   it("renders a model escalation step as prose, not raw JSON", () => {
     render(
       <MemoryRouter>

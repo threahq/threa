@@ -4,6 +4,8 @@ import { AgentStepTypes, AgentToolNames, TOOL_CATEGORIES_BY_NAME } from "@threah
 import { logger } from "../logger"
 import { defineAgentTool, type AgentTool, type AgentToolResult } from "../runtime/agent-tool"
 import { composeAbortSignal } from "../research/research-support"
+import { MAX_SINGLE_MESSAGE_CHARS } from "../runtime/truncation"
+import { protectToolOutputText } from "../runtime/tool-trust-boundary"
 import { fetchWithRedirectValidation, readTextUpTo, staticInternalHostReason } from "../url-guard"
 import { applySelect, describeShape, structuralPreview } from "./json-inspect"
 import type { PageBrowser } from "./page-browser"
@@ -16,6 +18,14 @@ const ReadUrlSchema = z.object({
     .describe(
       "Optional path to extract from a JSON response, e.g. '.data.items[0:20]', '.results[3].name', or '.users[*].email'. " +
         "Use this to drill into a specific part after an initial read reports that the JSON is large."
+    ),
+  part: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe(
+      "Which part of a long page to return, counting from 1. The first read of a long page says how many `parts` it has."
     ),
 })
 
@@ -31,7 +41,17 @@ export interface ReadUrlResult {
   images?: string[]
 }
 
-const MAX_CONTENT_LENGTH = 50000
+interface PartedPage {
+  page: ReadUrlResult
+  partEnds: number[]
+}
+
+const MAX_JSON_INLINE_CHARS = 50000
+const PART_TARGET_CHARS = 40000
+const LINE_BREAK_SEARCH_DIVISOR = 5
+const PART_SHRINK_MARGIN_CHARS = 100
+const LONGEST_BANNER_VERDICTS = ["suspect", "unjudged"] as const
+const MAX_CACHED_PAGES = 4
 const FETCH_TIMEOUT_MS = 30000
 const MARKDOWN_COPY_TIMEOUT_MS = 3000
 const MAX_MARKDOWN_COPY_BYTES = 1024 * 1024
@@ -62,6 +82,17 @@ function fetchPage(url: string, signal: AbortSignal, accept: string) {
 
 export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
   const { supportsVision = false, pageBrowser } = params
+  const longPages = new Map<string, PartedPage>()
+
+  const respond = (page: ReadUrlResult, part: number): AgentToolResult => {
+    const parted = splitIntoParts(page)
+    if (parted.partEnds.length > 1) {
+      longPages.delete(page.url)
+      longPages.set(page.url, parted)
+      if (longPages.size > MAX_CACHED_PAGES) longPages.delete(longPages.keys().next().value!)
+    }
+    return partOutput(parted, part)
+  }
 
   const imageDescription = supportsVision
     ? " If the URL points directly at an image (PNG, JPEG, GIF, or WebP), the image itself is returned for you to view. " +
@@ -76,6 +107,9 @@ export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
     description:
       "Fetch and read the content of a web page or JSON resource. Use this after web_search when you need more detail than the snippet provides, or when the user shares a specific URL to analyze. " +
       "HTML pages are returned as markdown. JSON is returned in full when small; when large, you instead get the data's `shape` (a schema sketch), a sampled `preview`, and a `hint` — then call again with `select` (e.g. '.data.items[0:20]') to drill into a specific part." +
+      " Long pages come back in parts: the output carries `part`, `parts` and `totalChars`. " +
+      "Read the rest by calling read_url again with `part: 2`, `part: 3` and so on; those calls can go out together. " +
+      "Only say you read a whole page when you read every part. Otherwise say which parts you read." +
       imageDescription,
     categories: TOOL_CATEGORIES_BY_NAME[AgentToolNames.READ_URL],
     promptBlock: `## Reading URLs
@@ -86,10 +120,15 @@ When to use read_url:
 - After web_search when you need more detail than the snippet provides
 - When the user shares a specific URL they want you to analyze
 - To verify information or get complete context from a source
-- To read JSON APIs: small responses come back in full. For large ones you get the data's \`shape\` (a schema sketch), a sampled \`preview\`, and a \`hint\` — then call read_url again with a \`select\` path (e.g. \`.data.items[0:20]\`, \`.results[3].name\`, \`.users[*].email\`) to drill into the part you need.${imagePromptLine}`,
+- To read JSON APIs: small responses come back in full. For large ones you get the data's \`shape\` (a schema sketch), a sampled \`preview\`, and a \`hint\` — then call read_url again with a \`select\` path (e.g. \`.data.items[0:20]\`, \`.results[3].name\`, \`.users[*].email\`) to drill into the part you need.
+- Long pages come back in parts: the output carries \`part\`, \`parts\` and \`totalChars\`. Read the rest by calling read_url again with \`part: 2\`, \`part: 3\` and so on; those calls can go out together. Only say you read a whole page when you read every part. Otherwise say which parts you read.${imagePromptLine}`,
     inputSchema: ReadUrlSchema,
 
     execute: async (input, { signal }): Promise<AgentToolResult> => {
+      const part = input.part ?? 1
+      const cached = part > 1 ? longPages.get(input.url) : undefined
+      if (cached) return partOutput(cached, part)
+
       const { signal: fetchSignal, cleanup } = composeAbortSignal({
         parent: signal,
         timeoutMs: FETCH_TIMEOUT_MS,
@@ -112,7 +151,7 @@ When to use read_url:
           if (pageBrowser && REFUSED_STATUSES.has(response.status)) {
             const seen = await readInBrowser(pageBrowser, input.url, signal, failure)
             if ("error" in seen) return { output: JSON.stringify({ error: seen.error, url: input.url }) }
-            return pageOutput(seen)
+            return respond(seen, part)
           }
           return { output: JSON.stringify({ error: failure, url: input.url }) }
         }
@@ -150,14 +189,22 @@ When to use read_url:
           }
         }
         if (json.matched) {
+          if (part > 1) {
+            return {
+              output: JSON.stringify({
+                error: "part only pages through text pages. Use select to read part of a JSON response.",
+                url: input.url,
+              }),
+            }
+          }
           return buildJsonOutput(input.url, input.select, json.value)
         }
 
         if (isMarkdown) {
-          return pageOutput({ url: input.url, title: markdownTitle(body), content: body, via: "markdown" })
+          return respond({ url: input.url, title: markdownTitle(body), content: body, via: "markdown" }, part)
         }
         if (!isHtml) {
-          return pageOutput({ url: input.url, title: extractTitle(body), content: body, via: "text" })
+          return respond({ url: input.url, title: extractTitle(body), content: body, via: "text" }, part)
         }
 
         const page = await readHtmlPage(body, { pageUrl, requestedUrl: input.url, fetchSignal, signal, pageBrowser })
@@ -165,7 +212,7 @@ When to use read_url:
           const images = extractImageUrls(body, input.url)
           if (images.length > 0) page.images = images
         }
-        return pageOutput(page)
+        return respond(page, part)
       } catch (error) {
         if (signal?.aborted) {
           logger.info({ url: input.url }, "URL read stopped by user")
@@ -198,9 +245,12 @@ When to use read_url:
       formatContent: (input, result) => {
         try {
           const parsed = JSON.parse(result.output)
-          if (parsed.title && parsed.title !== "Untitled") {
-            return JSON.stringify({ url: input.url, title: parsed.title })
-          }
+          const paging =
+            typeof parsed.totalChars === "number"
+              ? { part: parsed.part, parts: parsed.parts, totalChars: parsed.totalChars }
+              : {}
+          const title = parsed.title && parsed.title !== "Untitled" ? { title: parsed.title } : {}
+          return JSON.stringify({ url: input.url, ...title, ...paging })
         } catch {}
         return JSON.stringify({ url: input.url })
       },
@@ -225,17 +275,89 @@ export function createWebPageOpener(readUrl: AgentTool): (url: string, signal: A
   }
 }
 
-function pageOutput(page: ReadUrlResult): AgentToolResult {
-  const content =
-    page.content.length > MAX_CONTENT_LENGTH
-      ? page.content.slice(0, MAX_CONTENT_LENGTH) + "\n\n[Content truncated...]"
-      : page.content
-  logger.debug({ url: page.url, via: page.via, contentLength: content.length }, "URL read completed")
+function pageMeta(page: ReadUrlResult) {
+  return { url: page.url, title: page.title, via: page.via, ...(page.images ? { images: page.images } : {}) }
+}
+
+function wrappedOutputChars(output: string): number {
+  return Math.max(
+    ...LONGEST_BANNER_VERDICTS.map((injectionScreen) => protectToolOutputText(output, { injectionScreen }).length)
+  )
+}
+
+function wrappedJsonChars(output: unknown): number {
+  return wrappedOutputChars(JSON.stringify(output))
+}
+
+function splitIntoParts(page: ReadUrlResult): PartedPage {
+  const text = page.content
+  const totalChars = text.length
+  if (totalChars <= PART_TARGET_CHARS && wrappedJsonChars(page) <= MAX_SINGLE_MESSAGE_CHARS) {
+    return { page, partEnds: [totalChars] }
+  }
+
+  const worstCasePartNumber = Math.max(1, totalChars)
+  const envelope = { ...pageMeta(page), totalChars, part: worstCasePartNumber, parts: worstCasePartNumber }
+  const partEnds: number[] = []
+  let start = 0
+  while (start < totalChars) {
+    start = fitPartEnd(text, start, envelope)
+    partEnds.push(start)
+  }
+  return { page, partEnds }
+}
+
+function fitPartEnd(text: string, start: number, envelope: object): number {
+  let size = PART_TARGET_CHARS
+  for (;;) {
+    const end = partEndNear(text, start, size)
+    const outputChars = wrappedJsonChars({ ...envelope, content: text.slice(start, end) })
+    if (outputChars <= MAX_SINGLE_MESSAGE_CHARS || size <= 1) return end
+    size = Math.max(1, Math.floor((size * MAX_SINGLE_MESSAGE_CHARS) / outputChars) - PART_SHRINK_MARGIN_CHARS)
+  }
+}
+
+function partEndNear(text: string, start: number, size: number): number {
+  const end = Math.min(start + size, text.length)
+  if (end === text.length) return end
+  const lineBreak = text.lastIndexOf("\n", end - 1)
+  if (lineBreak >= end - Math.floor(size / LINE_BREAK_SEARCH_DIVISOR)) return lineBreak + 1
+  if (end > start + 1 && isHighSurrogate(text.charCodeAt(end - 1))) return end - 1
+  return end
+}
+
+function partOutput({ page, partEnds }: PartedPage, part: number): AgentToolResult {
+  const totalChars = page.content.length
+  const parts = partEnds.length
+  if (part > parts) {
+    return {
+      output: JSON.stringify({
+        error: `part ${part} is past the last part of the page (${parts} parts, ${totalChars} characters).`,
+        url: page.url,
+        parts,
+        totalChars,
+      }),
+    }
+  }
   const sources =
     page.title && page.title !== "Untitled"
       ? [{ title: page.title, url: page.url, domain: new URL(page.url).hostname }]
       : undefined
-  return { output: JSON.stringify({ ...page, content }), sources }
+  if (parts === 1) {
+    logger.debug({ url: page.url, via: page.via, contentLength: totalChars }, "URL read completed")
+    return { output: JSON.stringify(page), sources }
+  }
+  const start = part === 1 ? 0 : partEnds[part - 2]!
+  const end = partEnds[part - 1]!
+  logger.debug({ url: page.url, via: page.via, part, parts, totalChars }, "URL part read completed")
+  return {
+    output: JSON.stringify({ ...pageMeta(page), totalChars, part, parts, content: page.content.slice(start, end) }),
+    sources,
+  }
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff
 }
 
 async function readHtmlPage(
@@ -550,7 +672,7 @@ function buildJsonOutput(url: string, select: string | undefined, parsed: unknow
   }
 
   const serialized = JSON.stringify(value)
-  if (serialized.length <= MAX_CONTENT_LENGTH) {
+  if (serialized.length <= MAX_JSON_INLINE_CHARS) {
     return {
       output: JSON.stringify({ url, kind: "json", ...(select !== undefined ? { select } : {}), content: value }),
     }
