@@ -6,6 +6,7 @@ import { MediaGalleryProvider } from "@/contexts"
 import { SharedMessageCardBody } from "./card-body"
 import type { AttachmentSummary } from "@threahq/types"
 import type { SharedMessageSource } from "@/hooks/use-shared-message-source"
+import { seedStream } from "@/test/workspace-rows"
 
 function renderUnderRoute(node: ReactNode, initialPath = "/w/ws_1/s/current") {
   return render(
@@ -31,7 +32,8 @@ describe("SharedMessageCardBody — Slice 2 placeholders", () => {
     expect(screen.getByText(/references content you don't have access to in a private channel/i)).toBeInTheDocument()
   })
 
-  it("renders a navigable link for the truncated state", () => {
+  it("renders a navigable link for the truncated state when the viewer has the source stream", async () => {
+    await seedStream("ws_1", "stream_deep")
     const source: SharedMessageSource = {
       status: "truncated",
       streamId: "stream_deep",
@@ -39,8 +41,16 @@ describe("SharedMessageCardBody — Slice 2 placeholders", () => {
     }
     renderUnderRoute(<SharedMessageCardBody source={source} fallbackAuthor="" />)
 
-    const link = screen.getByRole("link", { name: /open in source stream/i })
+    const link = await screen.findByRole("link", { name: /open in source stream/i })
     expect(link.getAttribute("href")).toBe("/w/ws_1/s/stream_deep?m=msg_deep")
+  })
+
+  it("keeps a grant-only viewer out of a truncated share's source stream", () => {
+    const source: SharedMessageSource = { status: "truncated", streamId: "stream_hidden", messageId: "msg_deep" }
+    renderUnderRoute(<SharedMessageCardBody source={source} fallbackAuthor="" />)
+
+    expect(screen.getByText(/references a deeper share/)).toBeInTheDocument()
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
 })
 
@@ -55,6 +65,7 @@ const RESOLVED: SharedMessageSource = {
   version: 2,
   currentRevision: 2,
   range: null,
+  sourceReadable: true,
 }
 
 describe("SharedMessageCardBody — pinned references", () => {
@@ -75,6 +86,34 @@ describe("SharedMessageCardBody — pinned references", () => {
   it("says nothing when the source still reads as it was pinned", () => {
     renderUnderRoute(<SharedMessageCardBody source={RESOLVED} fallbackAuthor="" sourceHref="/w/ws_1/s/s?m=m" />)
     expect(screen.queryByText(/edited since/i)).not.toBeInTheDocument()
+  })
+})
+
+describe("SharedMessageCardBody — source link", () => {
+  const href = "/w/ws_1/s/stream_src?m=msg_1"
+
+  it("offers the head's jump as the only link to the source when the viewer can open it", () => {
+    renderUnderRoute(<SharedMessageCardBody source={RESOLVED} fallbackAuthor="" sourceHref={href} linkHead />)
+
+    const links = screen.getAllByRole("link")
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName("Open shared message")
+    expect(links[0].getAttribute("href")).toBe(href)
+  })
+
+  it("renders no source links when the viewer only holds a share grant", () => {
+    renderUnderRoute(
+      <SharedMessageCardBody
+        source={{ ...RESOLVED, currentRevision: 3, sourceReadable: false }}
+        fallbackAuthor=""
+        sourceHref={href}
+        linkHead
+      />
+    )
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
+    expect(screen.getByText("Ada")).toBeInTheDocument()
+    expect(screen.getByText("Edited since")).toBeInTheDocument()
   })
 })
 

@@ -4,6 +4,7 @@ import { isRangeValid, serializeToMarkdown, sliceContent } from "@threahq/prosem
 import { db } from "@/db"
 import { useActors } from "@/hooks/use-actors"
 import { useSharedMessageSlot } from "@/components/slots/context"
+import { useCanOpenStream } from "@/hooks/use-can-open-stream"
 import type { AttachmentSummary, ContentRange, JSONContent, StreamType, Visibility } from "@threahq/types"
 
 export interface SharedMessageResolved {
@@ -17,6 +18,7 @@ export interface SharedMessageResolved {
   version?: number | null
   currentRevision?: number | null
   range?: ContentRange | null
+  sourceReadable: boolean
 }
 
 export interface SharedMessageDeleted {
@@ -72,6 +74,7 @@ export function useSharedMessageSource(reference: SharedMessageReference): Share
   )
   const hydrated = useSharedMessageSlot(messageId, version, range)
   const { findActorName } = useActors(workspaceId ?? "")
+  const canOpenSourceStream = useCanOpenStream(workspaceId, sourceStreamId)
   const cachedEvent = useLiveQuery(
     async () => {
       if (!workspaceId || !sourceStreamId || !messageId) return null
@@ -116,6 +119,7 @@ export function useSharedMessageSource(reference: SharedMessageReference): Share
           version: hydrated.version ?? null,
           currentRevision: hydrated.currentRevision ?? null,
           range: hydrated.range ?? null,
+          sourceReadable: hydrated.sourceReadable === true || canOpenSourceStream,
         }
       }
     }
@@ -144,6 +148,7 @@ export function useSharedMessageSource(reference: SharedMessageReference): Share
             version,
             currentRevision,
             range,
+            sourceReadable: canOpenSourceStream,
           }
         }
         return {
@@ -157,13 +162,14 @@ export function useSharedMessageSource(reference: SharedMessageReference): Share
           version,
           currentRevision,
           range: null,
+          sourceReadable: canOpenSourceStream,
         }
       }
       return { status: "missing" }
     }
 
     return null
-  }, [hydrated, cachedEvent, version, range, findActorName])
+  }, [hydrated, cachedEvent, version, range, findActorName, canOpenSourceStream])
 
   const [showSkeleton, setShowSkeleton] = useState(false)
 

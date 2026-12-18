@@ -1,7 +1,6 @@
 import { Share2 } from "lucide-react"
-import { Link, useParams } from "react-router-dom"
+import { useParams } from "react-router-dom"
 import type { ContentRange } from "@threahq/types"
-import { cn } from "@/lib/utils"
 import { useSharedMessageSource } from "@/hooks/use-shared-message-source"
 import { SharedMessageCardBody } from "@/components/shared-messages/card-body"
 import { UnsharedReferencePrompt } from "@/components/shared-messages/unshared-reference-prompt"
@@ -31,37 +30,25 @@ export function SharedMessagePointerBlock({
   const carryingMessageId = useMarkdownBlockContext()?.messageId
   const unsharedFlavor = useUnsharedReference(workspaceId, carryingMessageId, messageId)
 
+  const sourceHref = workspaceId ? sharedSourceHref(workspaceId, streamId, messageId, conversationId) : undefined
+
   const card = (
     <div
-      className={cn(
-        "my-1 flex items-start gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm",
-        "hover:bg-accent/30 transition-colors"
-      )}
+      className="my-1 flex items-start gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm"
       data-type="shared-message"
     >
       <Share2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <SharedMessageCardBody source={source} fallbackAuthor={authorName} />
+        <SharedMessageCardBody source={source} fallbackAuthor={authorName} sourceHref={sourceHref} linkHead />
       </div>
     </div>
   )
 
-  if (!workspaceId) return card
-
-  const target = conversationId
-    ? buildConversationPanelPath(workspaceId, conversationId, messageId)
-    : `/w/${workspaceId}/s/${streamId}?m=${messageId}`
-
-  const link = (
-    <Link to={target} className="block no-underline">
-      {card}
-    </Link>
-  )
-  if (!unsharedFlavor || !carryingMessageId) return link
+  if (!workspaceId || !unsharedFlavor || !carryingMessageId) return card
 
   return (
     <div>
-      {link}
+      {card}
       <UnsharedReferencePrompt
         workspaceId={workspaceId}
         messageId={carryingMessageId}
@@ -70,4 +57,9 @@ export function SharedMessagePointerBlock({
       />
     </div>
   )
+}
+
+function sharedSourceHref(workspaceId: string, streamId: string, messageId: string, conversationId?: string): string {
+  if (conversationId) return buildConversationPanelPath(workspaceId, conversationId, messageId)
+  return `/w/${workspaceId}/s/${streamId}?m=${messageId}`
 }

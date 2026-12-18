@@ -38,6 +38,7 @@ export type HydratedSharedMessage =
       version: number
       currentRevision: number
       range: ContentRange | null
+      sourceReadable: boolean
     }
   | { type: "sharedMessage"; state: "deleted"; messageId: string; deletedAt: Date }
   | { type: "sharedMessage"; state: "missing"; messageId: string }
@@ -117,6 +118,7 @@ interface ResolvedOkRef {
   ref: SharedMessageRef
   source: Message
   version: number
+  sourceReadable: boolean
   contentJson: JSONContent
   contentMarkdown: string
 }
@@ -154,7 +156,13 @@ async function hydrateSharedMessageRefsWithResolvers(
       resolvers.grantedSources(db, workspaceId, ids),
     ])
 
-    const live: Array<{ key: string; ref: SharedMessageRef; source: Message; version: number }> = []
+    const live: Array<{
+      key: string
+      ref: SharedMessageRef
+      source: Message
+      version: number
+      sourceReadable: boolean
+    }> = []
     const versionKeys: MessageVersionKey[] = []
     for (const [key, ref] of level) {
       const source = byId.get(ref.messageId)
@@ -162,8 +170,8 @@ async function hydrateSharedMessageRefsWithResolvers(
         result[key] = { type: "sharedMessage", state: "missing", messageId: ref.messageId }
         continue
       }
-      const hasAccess = accessibleStreams.has(source.streamId) || grantedSources.has(ref.messageId)
-      if (!hasAccess) {
+      const sourceReadable = accessibleStreams.has(source.streamId)
+      if (!sourceReadable && !grantedSources.has(ref.messageId)) {
         privateBuckets.set(key, { messageId: ref.messageId, streamId: source.streamId })
         continue
       }
@@ -172,14 +180,14 @@ async function hydrateSharedMessageRefsWithResolvers(
         continue
       }
       const version = ref.version ?? source.revision
-      live.push({ key, ref, source, version })
+      live.push({ key, ref, source, version, sourceReadable })
       if (version !== source.revision) versionKeys.push({ messageId: ref.messageId, versionNumber: version })
     }
 
     const versionRows = await MessageVersionRepository.findByMessageVersions(db, workspaceId, versionKeys)
 
     const nextFrontier = new Map<string, SharedMessageRef>()
-    for (const { key, ref, source, version } of live) {
+    for (const { key, ref, source, version, sourceReadable } of live) {
       const pinned =
         version === source.revision
           ? source.contentJson
@@ -189,7 +197,7 @@ async function hydrateSharedMessageRefsWithResolvers(
         continue
       }
       const content = sliceReferenceContent(pinned, ref.range)
-      okRefs.set(key, { ref, source, version, ...content })
+      okRefs.set(key, { ref, source, version, sourceReadable, ...content })
       collectSharedMessageRefs(content.contentJson, nextFrontier)
     }
 
@@ -291,6 +299,7 @@ async function hydrateSharedMessageRefsWithResolvers(
         version: entry.version,
         currentRevision: source.revision,
         range: ref.range,
+        sourceReadable: entry.sourceReadable,
       }
     }
   }

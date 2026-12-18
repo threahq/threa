@@ -4,7 +4,7 @@ import { sharedMessageSlotKey, type AttachmentSummary } from "@threahq/types"
 import { SlotsProvider } from "@/components/slots/context"
 import { useSharedMessageSource } from "./use-shared-message-source"
 import { db } from "@/db"
-import { clearWorkspaceActorTables, seedWorkspaceUser } from "@/test/workspace-rows"
+import { clearWorkspaceActorTables, seedStream, seedWorkspaceUser } from "@/test/workspace-rows"
 
 async function clearEvents() {
   await db.events.clear()
@@ -43,6 +43,7 @@ describe("useSharedMessageSource", () => {
               editedAt: null,
               createdAt: "2026-04-23T10:00:00Z",
               attachments: [],
+              sourceReadable: true,
             },
           }}
         >
@@ -62,7 +63,69 @@ describe("useSharedMessageSource", () => {
       version: null,
       currentRevision: null,
       range: null,
+      sourceReadable: true,
     })
+  })
+
+  it("treats a slot without the readable flag as unreadable, so a grant-only viewer gets no source link", () => {
+    const { result } = renderHook(() => useUnpinned("msg_g"), {
+      wrapper: ({ children }) => (
+        <SlotsProvider
+          map={{
+            [sharedMessageSlotKey("msg_g")]: {
+              type: "sharedMessage",
+              state: "ok",
+              messageId: "msg_g",
+              streamId: "stream_src",
+              authorId: "usr_1",
+              authorName: "Ada",
+              authorType: "user",
+              contentJson: { type: "doc", content: [] },
+              contentMarkdown: "granted",
+              editedAt: null,
+              createdAt: "2026-04-23T10:00:00Z",
+              attachments: [],
+            },
+          }}
+        >
+          {children}
+        </SlotsProvider>
+      ),
+    })
+
+    expect(result.current).toMatchObject({ status: "resolved", sourceReadable: false })
+  })
+
+  it("treats a source stream the viewer has locally as readable when the room-wide slot could not say so", async () => {
+    await seedStream("ws_1", "stream_src")
+    const { result } = renderHook(() => useUnpinned("msg_g"), {
+      wrapper: ({ children }) => (
+        <SlotsProvider
+          map={{
+            [sharedMessageSlotKey("msg_g")]: {
+              type: "sharedMessage",
+              state: "ok",
+              messageId: "msg_g",
+              streamId: "stream_src",
+              authorId: "usr_1",
+              authorName: "Ada",
+              authorType: "user",
+              contentJson: { type: "doc", content: [] },
+              contentMarkdown: "live share",
+              editedAt: null,
+              createdAt: "2026-04-23T10:00:00Z",
+              attachments: [],
+              sourceReadable: false,
+            },
+          }}
+        >
+          {children}
+        </SlotsProvider>
+      ),
+    })
+
+    await waitFor(() => expect(result.current).toMatchObject({ status: "resolved", sourceReadable: true }))
+    await db.streams.clear()
   })
 
   it("maps private hydration state to a privacy placeholder source", () => {
@@ -163,6 +226,7 @@ describe("useSharedMessageSource", () => {
       version: null,
       currentRevision: null,
       range: null,
+      sourceReadable: false,
     })
   })
 })
@@ -242,6 +306,7 @@ describe("useSharedMessageSource — pinned references", () => {
       version: 2,
       currentRevision: 3,
       range: SPAN,
+      sourceReadable: false,
     })
   })
 

@@ -19,6 +19,7 @@ export type SharedMessageSlot =
       version?: number
       currentRevision?: number
       range?: ContentRange | null
+      sourceReadable?: boolean
     }
   | { type: "sharedMessage"; state: "deleted"; messageId: string; deletedAt: string }
   | { type: "sharedMessage"; state: "missing"; messageId: string }

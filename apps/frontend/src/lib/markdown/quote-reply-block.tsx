@@ -1,6 +1,6 @@
 import { useMemo, useRef, type ReactNode } from "react"
 import { Quote, ChevronDown, ChevronUp, Lock } from "lucide-react"
-import { Link, useParams } from "react-router-dom"
+import { useParams } from "react-router-dom"
 import { DEFAULT_BLOCKQUOTE_COLLAPSE_THRESHOLD, type AuthorType } from "@threahq/types"
 import { useActors } from "@/hooks"
 import { useUnsharedReference } from "@/hooks/use-unshared-references"
@@ -12,6 +12,8 @@ import { AvatarFallbackText } from "@/components/workspace-emoji"
 import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { cn } from "@/lib/utils"
 import { usePreferencesOptional } from "@/contexts/preferences-context"
+import { useCanOpenStream } from "@/hooks/use-can-open-stream"
+import { SourceJumpLink } from "@/components/shared-messages/source-jump-link"
 import { useBlockCollapse } from "./use-block-collapse"
 import { useMeasuredLineCount } from "./use-measured-line-count"
 import {
@@ -40,6 +42,7 @@ export function QuoteReplyBlock({
   children,
 }: QuoteReplyBlockProps) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
+  const canOpenSource = useCanOpenStream(workspaceId, streamId)
 
   const depth = useQuoteNestingDepth()
   const isRail = depth > 0
@@ -100,15 +103,15 @@ export function QuoteReplyBlock({
           )}
         </button>
       )}
+      {canOpenSource && (
+        <SourceJumpLink href={url} label="Open quoted message" className={cn(!canToggle && "ml-auto")} />
+      )}
       {canToggle && <SettingsGearLink setting="quote-collapse" label="Long quote settings" />}
     </div>
   )
 
   const body = (
-    <Link
-      to={url}
-      className="relative mt-0.5 block text-muted-foreground no-underline transition-colors hover:text-foreground"
-    >
+    <div className="relative mt-0.5 text-muted-foreground">
       <div
         ref={bodyRef}
         className={cn("[&_p]:mb-0", collapsed && "overflow-hidden")}
@@ -125,7 +128,7 @@ export function QuoteReplyBlock({
           )}
         />
       )}
-    </Link>
+    </div>
   )
 
   if (isRail) {

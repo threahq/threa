@@ -167,6 +167,7 @@ describe("hydrateSharedMessageRefs", () => {
       messageId: "msg_a",
       streamId: "stream_source",
       authorName: "Ada",
+      sourceReadable: true,
     })
   })
 
@@ -233,7 +234,7 @@ describe("hydrateSharedMessageRefs", () => {
     spyOn(SharedMessageRepository, "listSourcesGrantedToViewer").mockResolvedValue(new Set(["msg_a"]))
 
     const result = await hydrateSharedMessageRefs({} as any, "ws_1", VIEWER_ID, [ref("msg_a")])
-    expect(result[key("msg_a")]).toMatchObject({ state: "ok", messageId: "msg_a" })
+    expect(result[key("msg_a")]).toMatchObject({ state: "ok", messageId: "msg_a", sourceReadable: false })
   })
 
   it("recurses into nested pointers up to MAX_HYDRATION_DEPTH and emits truncated past the cap", async () => {
