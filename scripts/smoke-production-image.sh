@@ -41,7 +41,7 @@ cleanup() {
     timeout --kill-after=1s 30s "${compose[@]}" logs --no-color --tail 200 2>&1 | tail -c 16000 >&2 || true
   fi
   if ! timeout --kill-after=1s "$deadline" "${compose[@]}" down --volumes --remove-orphans --timeout "$stop_timeout" >&2; then
-    (( status != 0 )) || status=1
+    echo "[$service] warning: compose cleanup did not finish; leaving it to the runner" >&2
   fi
   exit "$status"
 }
