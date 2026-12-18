@@ -77,9 +77,9 @@ function visibleToViewerSql(workspaceId: string, viewer: PeopleViewer): QueryCon
         OR ${peopleOfStreamsSql(
           workspaceId,
           composeSql`SELECT s.id FROM streams s
-            JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+            JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
             WHERE s.workspace_id = ${workspaceId}
-              AND (root.id = (SELECT COALESCE(room.root_stream_id, room.id) FROM streams room
+              AND (root.id = (SELECT CASE WHEN room.root_stream_id IS NULL THEN room.id ELSE room.root_stream_id END FROM streams room
                   WHERE room.workspace_id = ${workspaceId} AND room.id = ${viewer.roomStreamId})
                 OR (${unshared} AND ${roomReadableWithoutMembershipSql(workspaceId, viewer.roomStreamId, "root")}))`
         )}
@@ -99,7 +99,7 @@ export async function listGuestViewers(
     -- threa:cross-workspace hidden -- streamPeopleSql pins workspace_id in both arms, checked where it is written
     WITH guests AS (${userIdsLackingBrowseSql(workspaceId)}),
     subject_roots AS MATERIALIZED (
-      SELECT DISTINCT sp.person_id AS subject_id, COALESCE(s.root_stream_id, s.id) AS root_id
+      SELECT DISTINCT sp.person_id AS subject_id, CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AS root_id
       FROM (${streamPeopleSql(workspaceId)}) sp
       JOIN streams s ON s.id = sp.stream_id AND s.workspace_id = ${workspaceId}
       WHERE sp.person_id = ANY(${userIds as string[]}) AND EXISTS (SELECT 1 FROM guests)

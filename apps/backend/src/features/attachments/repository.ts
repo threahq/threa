@@ -162,7 +162,7 @@ const fromEndedShareSql = composeSql`EXISTS (
     AND NOT EXISTS (
       SELECT 1 FROM stream_connections es_sc
       WHERE es_sc.workspace_id = es_s.workspace_id
-        AND es_sc.stream_id = COALESCE(es_s.root_stream_id, es_s.id)
+        AND es_sc.stream_id = CASE WHEN es_s.root_stream_id IS NULL THEN es_s.id ELSE es_s.root_stream_id END
         AND es_sc.remote_workspace_id = COALESCE(es_u.origin_workspace_id, es_ac.origin_workspace_id)
         AND es_sc.role <> 'peer'
         AND es_sc.state = 'active'

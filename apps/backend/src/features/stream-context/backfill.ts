@@ -17,7 +17,7 @@ import type { NewStreamContextItem } from "./types"
 export const STREAM_CONTEXT_BACKFILL_NAME = "stream-context-index"
 
 const TOP_LEVEL_STREAM_SQL = sql.raw(
-  `CASE WHEN s.type = '${StreamTypes.THREAD}' THEN COALESCE(s.root_stream_id, s.id) ELSE s.id END`
+  `CASE WHEN s.type = '${StreamTypes.THREAD}' THEN CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END ELSE s.id END`
 )
 
 interface StreamRef {
@@ -106,7 +106,7 @@ function toBigInt(value: string | number | bigint | null): bigint | null {
 
 async function listIndexableStreams(ctx: BackfillContext, workspaceId: string): Promise<StreamRef[]> {
   const result = await ctx.pool.query<{ id: string; root_stream_id: string }>(sql`
-    SELECT s.id, COALESCE(s.root_stream_id, s.id) AS root_stream_id
+    SELECT s.id, CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AS root_stream_id
     FROM streams s
     WHERE s.workspace_id = ${workspaceId}
       AND NOT EXISTS (SELECT 1 FROM e2e_streams e WHERE e.stream_id = s.id AND e.workspace_id = s.workspace_id)

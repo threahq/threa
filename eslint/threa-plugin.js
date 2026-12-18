@@ -34,6 +34,7 @@ import streamMembersIsNotAccess from "./rules/stream-members-is-not-access.js"
 import streamMembershipCalls from "./rules/stream-membership-calls.js"
 import { streamMembershipOwners } from "./allowlists/stream-members-is-not-access.js"
 import noInlineIdMinting from "./rules/no-inline-id-minting.js"
+import noCoalesceRootStreamId from "./rules/no-coalesce-root-stream-id.js"
 import noRegexOverContentMarkdown from "./rules/no-regex-over-content-markdown.js"
 import mentionIdentityById from "./rules/mention-identity-by-id.js"
 import datesViaLibDates from "./rules/dates-via-lib-dates.js"
@@ -101,6 +102,7 @@ const threaPlugin = {
     "stream-members-is-not-access": streamMembersIsNotAccess,
     "stream-membership-calls": streamMembershipCalls,
     "no-inline-id-minting": noInlineIdMinting,
+    "no-coalesce-root-stream-id": noCoalesceRootStreamId,
     "no-regex-over-content-markdown": noRegexOverContentMarkdown,
     "mention-identity-by-id": mentionIdentityById,
     "dates-via-lib-dates": datesViaLibDates,
@@ -221,7 +223,7 @@ export function backendPackageLintConfig({ packageDir, parser, tsPlugin, scopeCo
     {
       files: ["src/**/*.ts"],
       ignores: ["src/**/*.test.ts"],
-      rules: { "threa/no-inline-id-minting": "error" },
+      rules: { "threa/no-inline-id-minting": "error", "threa/no-coalesce-root-stream-id": "error" },
     },
     {
       files: ["src/**/*.ts"],

@@ -141,7 +141,7 @@ export const SyncLogRepository = {
                CASE WHEN ${rootReadableWithoutMembershipSql(workspaceId, userId, "root")} THEN 0
                     ELSE COALESCE(jb.join_sync_id, 0) END AS bound
         FROM streams s
-        JOIN streams root ON root.id = COALESCE(s.root_stream_id, s.id) AND root.workspace_id = s.workspace_id
+        JOIN streams root ON root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AND root.workspace_id = s.workspace_id
         LEFT JOIN join_bounds jb ON jb.stream_id = root.id
         WHERE s.workspace_id = ${workspaceId}
           AND ${rootReadableConditionSql(workspaceId, userId, "root")}

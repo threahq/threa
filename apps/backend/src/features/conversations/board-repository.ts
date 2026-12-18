@@ -37,7 +37,7 @@ function boardScopeCondSql(scopeStreamIds: string[] | undefined) {
     SELECT 1 FROM streams scope_s
     WHERE scope_s.id = conversations.stream_id
       AND scope_s.workspace_id = conversations.workspace_id
-      AND COALESCE(scope_s.root_stream_id, scope_s.id) = ANY(${scopeStreamIds})
+      AND CASE WHEN scope_s.root_stream_id IS NULL THEN scope_s.id ELSE scope_s.root_stream_id END = ANY(${scopeStreamIds})
   )`
 }
 
@@ -48,7 +48,7 @@ function boardScopeExcludeCondSql(excludeStreamIds: string[] | undefined) {
     WHERE ex_s.id = conversations.stream_id
       AND ex_s.workspace_id = conversations.workspace_id
       AND (
-        COALESCE(ex_s.root_stream_id, ex_s.id) = ANY(${excludeStreamIds})
+        CASE WHEN ex_s.root_stream_id IS NULL THEN ex_s.id ELSE ex_s.root_stream_id END = ANY(${excludeStreamIds})
         OR ex_s.id = ANY(${excludeStreamIds})
       )
   )`
@@ -58,7 +58,7 @@ function boardTypeCondSql(scopeStreamTypes: string[] | undefined) {
   if (!scopeStreamTypes || scopeStreamTypes.length === 0) return sql``
   return composeSql`AND EXISTS (
     SELECT 1 FROM streams type_s
-    JOIN streams type_root ON type_root.id = COALESCE(type_s.root_stream_id, type_s.id)
+    JOIN streams type_root ON type_root.id = CASE WHEN type_s.root_stream_id IS NULL THEN type_s.id ELSE type_s.root_stream_id END
       AND type_root.workspace_id = type_s.workspace_id
     WHERE type_s.id = conversations.stream_id
       AND type_s.workspace_id = conversations.workspace_id
@@ -70,7 +70,7 @@ function boardTypeExcludeCondSql(excludeStreamTypes: string[] | undefined) {
   if (!excludeStreamTypes || excludeStreamTypes.length === 0) return sql``
   return composeSql`AND NOT EXISTS (
     SELECT 1 FROM streams xt_s
-    JOIN streams xt_root ON xt_root.id = COALESCE(xt_s.root_stream_id, xt_s.id)
+    JOIN streams xt_root ON xt_root.id = CASE WHEN xt_s.root_stream_id IS NULL THEN xt_s.id ELSE xt_s.root_stream_id END
       AND xt_root.workspace_id = xt_s.workspace_id
     WHERE xt_s.id = conversations.stream_id
       AND xt_s.workspace_id = conversations.workspace_id
@@ -87,7 +87,7 @@ function boardLabelMatchSql(userId: string, labelIds: string[]) {
       AND la.user_id = ${userId}
       AND la.resource_type = ${LabelableResourceTypes.STREAM}
       AND la.label_id = ANY(${labelIds})
-      AND la.resource_id IN (lbl_s.id, COALESCE(lbl_s.root_stream_id, lbl_s.id))
+      AND la.resource_id IN (lbl_s.id, CASE WHEN lbl_s.root_stream_id IS NULL THEN lbl_s.id ELSE lbl_s.root_stream_id END)
   )`
 }
 
@@ -127,7 +127,7 @@ function boardMutedExcludeSql(userId: string, applyMute: boolean) {
     SELECT 1 FROM board_muted_streams m
     JOIN streams ms ON ms.id = conversations.stream_id
       AND ms.workspace_id = conversations.workspace_id
-      AND COALESCE(ms.root_stream_id, ms.id) = m.stream_id
+      AND CASE WHEN ms.root_stream_id IS NULL THEN ms.id ELSE ms.root_stream_id END = m.stream_id
     WHERE m.user_id = ${userId} AND m.workspace_id = conversations.workspace_id
   )`
 }
@@ -222,7 +222,7 @@ export const ConversationBoardRepository = {
         AND EXISTS (
           SELECT 1
           FROM streams eff_s
-          JOIN streams eff_root ON eff_root.id = COALESCE(eff_s.root_stream_id, eff_s.id)
+          JOIN streams eff_root ON eff_root.id = CASE WHEN eff_s.root_stream_id IS NULL THEN eff_s.id ELSE eff_s.root_stream_id END
           WHERE eff_s.id = conversations.stream_id
             AND eff_s.workspace_id = ${workspaceId}
             AND eff_root.workspace_id = ${workspaceId}

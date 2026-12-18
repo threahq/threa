@@ -550,7 +550,7 @@ export const StreamRepository = {
         FROM chain c
         JOIN streams p ON p.id = c.parent_stream_id AND p.workspace_id = ${workspaceId}
         WHERE c.depth < ${MAX_STREAM_CHAIN_DEPTH}
-          AND c.id <> COALESCE(c.root_stream_id, c.id)
+          AND c.id <> CASE WHEN c.root_stream_id IS NULL THEN c.id ELSE c.root_stream_id END
       )
       SELECT id FROM chain WHERE type = ${StreamTypes.DOC}
       ORDER BY depth LIMIT 1

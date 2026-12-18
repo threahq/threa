@@ -671,7 +671,7 @@ export const AgentSessionRepository = {
         SELECT
           se.id AS session_id,
           se.stream_id,
-          COALESCE(st.root_stream_id, se.stream_id) AS root_stream_id,
+          CASE WHEN st.root_stream_id IS NULL THEN se.stream_id ELSE st.root_stream_id END AS root_stream_id,
           CASE WHEN st.type = ${StreamTypes.THREAD} THEN st.parent_anchor_id END AS parent_anchor_id,
           se.trigger_message_id,
           se.persona_id,

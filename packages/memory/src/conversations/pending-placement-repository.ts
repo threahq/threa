@@ -14,7 +14,7 @@ export const PendingPlacementRepository = {
   ): Promise<"joined" | "already_in_line" | "stream_missing"> {
     const result = await db.query<{ stream_found: boolean; joined: boolean }>(sql`
       WITH stream AS (
-        SELECT s.workspace_id, COALESCE(s.root_stream_id, s.id) AS root_stream_id
+        SELECT s.workspace_id, CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END AS root_stream_id
         FROM streams s
         WHERE s.workspace_id = ${params.workspaceId} AND s.id = ${params.streamId}
       ),

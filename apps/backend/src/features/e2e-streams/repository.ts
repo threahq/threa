@@ -76,9 +76,9 @@ export const E2eStreamsRepository = {
       FROM unnest(${refs.map((ref) => ref.workspaceId)}::text[], ${refs.map((ref) => ref.streamId)}::text[])
         AS ref(workspace_id, stream_id)
       JOIN streams s ON s.workspace_id = ref.workspace_id AND s.id = ref.stream_id
-      JOIN streams root ON root.workspace_id = s.workspace_id AND root.id = COALESCE(s.root_stream_id, s.id)
+      JOIN streams root ON root.workspace_id = s.workspace_id AND root.id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END
       LEFT JOIN e2e_streams e
-        ON e.workspace_id = s.workspace_id AND e.stream_id = COALESCE(s.root_stream_id, s.id)
+        ON e.workspace_id = s.workspace_id AND e.stream_id = CASE WHEN s.root_stream_id IS NULL THEN s.id ELSE s.root_stream_id END
       WHERE e.stream_id IS NULL
     `)
     return result.rows.map((row) => row.id)

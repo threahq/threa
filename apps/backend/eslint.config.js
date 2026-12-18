@@ -157,6 +157,7 @@ export default [
     ignores: ["src/**/*.test.ts"],
     rules: {
       "threa/no-inline-id-minting": "error",
+      "threa/no-coalesce-root-stream-id": "error",
     },
   },
 

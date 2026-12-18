@@ -76,7 +76,7 @@ export function docGrantReadableSql(
     JOIN messages sd_m ON sd_m.workspace_id = sd.workspace_id AND sd_m.id = sd.share_message_id
       AND sd_m.deleted_at IS NULL
     JOIN streams sd_s ON sd_s.id = sd_m.stream_id AND sd_s.workspace_id = sd.workspace_id
-    JOIN streams sd_root ON sd_root.id = COALESCE(sd_s.root_stream_id, sd_s.id)
+    JOIN streams sd_root ON sd_root.id = CASE WHEN sd_s.root_stream_id IS NULL THEN sd_s.id ELSE sd_s.root_stream_id END
       AND sd_root.workspace_id = sd.workspace_id
     WHERE sd.workspace_id = ${workspaceId}
       AND ${sql`sd.doc_id = ${sql.raw(docIdColumn)}`}
@@ -125,7 +125,7 @@ export function roomSharedSql(workspaceId: string, roomStreamId: string): QueryC
   return sql`EXISTS (
     SELECT 1
     FROM streams room
-    JOIN streams room_root ON room_root.id = COALESCE(room.root_stream_id, room.id)
+    JOIN streams room_root ON room_root.id = CASE WHEN room.root_stream_id IS NULL THEN room.id ELSE room.root_stream_id END
       AND room_root.workspace_id = room.workspace_id
     WHERE room.workspace_id = ${workspaceId}
       AND room.id = ${roomStreamId}
