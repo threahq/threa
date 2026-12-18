@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type Query,
+  type UseQueryResult,
+} from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
 import { useConversationService, useSocket, useSocketReconnectCount, createDraftPanelId } from "@/contexts"
 import { db } from "@/db"
@@ -9,7 +16,7 @@ import { seedBoardPosts, useBoardPost, mergeBoardConversation } from "@/stores/b
 import { seedBoardExclusions, putHidden, deleteHidden, putMuted, deleteMuted } from "@/stores/board-exclusions-store"
 import type { BoardViewPost } from "./use-stable-board-view"
 import { useQueueDraftMessage } from "./use-queue-draft-message"
-import { mergeConversationByTitleRevision } from "@/lib/title-merge"
+import { isOlderTitleRevision, mergeConversationByTitleRevision } from "@/lib/title-merge"
 import { type AttachmentSummary } from "./create-optimistic-bootstrap"
 import type { SplitGroupInput } from "@/api/conversations"
 import { ApiError } from "@/api/client"
@@ -23,6 +30,7 @@ import type {
   ConversationStatus,
   JSONContent,
   StreamConversation,
+  StreamConversationMap,
 } from "@threahq/types"
 
 const EMPTY_CONVERSATIONS: StreamConversation[] = []
@@ -494,8 +502,11 @@ export function useConversations(workspaceId: string, streamId: string, options?
 
 const MAX_CONVERSATION_READS_IN_FLIGHT = 4
 
-function presentConversations(results: UseQueryResult<ConversationWithStaleness>[]): ConversationWithStaleness[] {
-  return results.flatMap((result) => (result.data ? [result.data] : []))
+function presentConversations(results: UseQueryResult<ConversationWithStaleness>[]) {
+  return {
+    conversations: results.flatMap((result) => (result.data ? [result.data] : [])),
+    failedReads: results.filter((result) => result.status === "error").length,
+  }
 }
 
 export function useConversationsById(
@@ -516,7 +527,7 @@ export function useConversationsById(
     return state?.data !== undefined || state?.status === "error" ? "settled" : "waiting"
   })
   let requestSlots = MAX_CONVERSATION_READS_IN_FLIGHT - states.filter((state) => state === "fetching").length
-  const conversations = useQueries({
+  const { conversations } = useQueries({
     queries: conversationIds.map((conversationId, index) => ({
       queryKey: conversationKeys.byId(workspaceId, conversationId),
       queryFn: () => conversationService.getById(workspaceId, conversationId),
@@ -665,6 +676,43 @@ export function useApplySplit(workspaceId: string, streamId: string) {
   })
 }
 
+type ConversationPatch = { topicSummary?: string; status?: "active" | "resolved" }
+type PatchableConversation = Partial<
+  Pick<ConversationWithStaleness, "topicSummary" | "topicSummaryRevision" | "status">
+>
+
+function patchConversation<T extends PatchableConversation>(
+  conversation: T,
+  { topicSummary, status }: ConversationPatch
+): T {
+  return {
+    ...conversation,
+    ...(topicSummary !== undefined
+      ? { topicSummary, topicSummaryRevision: (conversation.topicSummaryRevision ?? 0) + 1 }
+      : {}),
+    ...(status !== undefined ? { status } : {}),
+  }
+}
+
+function unpatchConversation<T extends PatchableConversation>(current: T, before: T, patch: ConversationPatch): T {
+  const patched = patchConversation(before, patch)
+  const titleIsPatched =
+    current.topicSummary === patched.topicSummary && current.topicSummaryRevision === patched.topicSummaryRevision
+  return {
+    ...current,
+    ...(titleIsPatched ? { topicSummary: before.topicSummary, topicSummaryRevision: before.topicSummaryRevision } : {}),
+    ...(current.status === patched.status ? { status: before.status } : {}),
+  }
+}
+
+function updateRow<T extends { id: string }>(rows: T[], conversationId: string, update: (row: T) => T): T[] {
+  return rows.map((row) => (row.id === conversationId ? update(row) : row))
+}
+
+const streamMapQueries = (workspaceId: string) => ({
+  predicate: (query: Query) => query.queryKey[1] === workspaceId && query.queryKey[3] === "stream-map",
+})
+
 export function useUpdateConversation(workspaceId: string) {
   const conversationService = useConversationService()
   const queryClient = useQueryClient()
@@ -680,13 +728,8 @@ export function useUpdateConversation(workspaceId: string) {
       status?: "active" | "resolved"
     }) => conversationService.updateConversation(workspaceId, conversationId, { topicSummary, status }),
     onMutate: async ({ conversationId, topicSummary, status }) => {
-      const optimistic = <T extends Partial<ConversationWithStaleness>>(conversation: T): T => ({
-        ...conversation,
-        ...(topicSummary !== undefined
-          ? { topicSummary, topicSummaryRevision: (conversation.topicSummaryRevision ?? 0) + 1 }
-          : {}),
-        ...(status !== undefined ? { status } : {}),
-      })
+      const optimistic = <T extends PatchableConversation>(conversation: T): T =>
+        patchConversation(conversation, { topicSummary, status })
       const listsKey = [...conversationKeysRoot, "list", workspaceId] as const
       const byIdKey = conversationKeys.byId(workspaceId, conversationId)
       await Promise.all([
@@ -694,8 +737,14 @@ export function useUpdateConversation(workspaceId: string) {
         queryClient.cancelQueries({ queryKey: byIdKey }),
       ])
       const prevLists = queryClient.getQueriesData<StreamConversation[]>({ queryKey: listsKey })
-      queryClient.setQueriesData<StreamConversation[]>({ queryKey: listsKey }, (old) =>
-        old?.map((c) => (c.id === conversationId ? optimistic(c) : c))
+      queryClient.setQueriesData<StreamConversation[]>(
+        { queryKey: listsKey },
+        (old) => old && updateRow(old, conversationId, optimistic)
+      )
+      const prevMaps = queryClient.getQueriesData<StreamConversationMap>(streamMapQueries(workspaceId))
+      queryClient.setQueriesData<StreamConversationMap>(
+        streamMapQueries(workspaceId),
+        (old) => old && { ...old, conversations: updateRow(old.conversations, conversationId, optimistic) }
       )
       const prevById = queryClient.getQueryData<ConversationWithStaleness>(byIdKey)
       if (prevById) queryClient.setQueryData(byIdKey, optimistic(prevById))
@@ -715,18 +764,54 @@ export function useUpdateConversation(workspaceId: string) {
           conversation: optimistic(prevQuery.conversation),
         })
       }
-      return { prevRow, prevQuery, prevLists, prevById, conversationId }
+      return { prevRow, prevQuery, prevLists, prevMaps, prevById, conversationId }
     },
-    onError: (_error, _vars, ctx) => {
+    onError: (_error, { conversationId, topicSummary, status }, ctx) => {
       if (ctx?.prevRow) void db.conversations.put(ctx.prevRow)
       if (ctx?.prevQuery)
-        queryClient.setQueryData(conversationKeys.boardPost(workspaceId, ctx.conversationId), ctx.prevQuery)
-      for (const [key, list] of ctx?.prevLists ?? []) queryClient.setQueryData(key, list)
-      if (ctx?.prevById) queryClient.setQueryData(conversationKeys.byId(workspaceId, ctx.conversationId), ctx.prevById)
+        queryClient.setQueryData(conversationKeys.boardPost(workspaceId, conversationId), ctx.prevQuery)
+      const undo =
+        <T extends PatchableConversation & { id: string }>(rows: T[] | undefined) =>
+        (current: T): T => {
+          const before = rows?.find((row) => row.id === conversationId)
+          return before ? unpatchConversation(current, before, { topicSummary, status }) : current
+        }
+      for (const [key, list] of ctx?.prevLists ?? []) {
+        queryClient.setQueryData<StreamConversation[]>(key, (old) => old && updateRow(old, conversationId, undo(list)))
+      }
+      for (const [key, map] of ctx?.prevMaps ?? []) {
+        queryClient.setQueryData<StreamConversationMap>(
+          key,
+          (old) =>
+            old && { ...old, conversations: updateRow(old.conversations, conversationId, undo(map?.conversations)) }
+        )
+      }
+      const prevById = ctx?.prevById
+      if (prevById) {
+        queryClient.setQueryData<ConversationWithStaleness>(
+          conversationKeys.byId(workspaceId, conversationId),
+          (old) => old && undo([prevById])(old)
+        )
+      }
       toast.error("Couldn't update the conversation")
     },
     showResult: ({ conversation }, { conversationId }) => {
       void mergeBoardConversation(workspaceId, conversationId, conversation)
+      const revision = conversation.topicSummaryRevision
+      if (revision !== undefined) {
+        queryClient.setQueriesData<StreamConversationMap>(
+          streamMapQueries(workspaceId),
+          (old) =>
+            old && {
+              ...old,
+              conversations: updateRow(old.conversations, conversationId, (row) =>
+                isOlderTitleRevision(revision, row.topicSummaryRevision)
+                  ? row
+                  : { ...row, topicSummary: conversation.topicSummary, topicSummaryRevision: revision }
+              ),
+            }
+        )
+      }
       const boardPostKey = conversationKeys.boardPost(workspaceId, conversationId)
       if (queryClient.getQueryData(boardPostKey)) {
         queryClient.setQueryData<BoardPost>(boardPostKey, (prev) =>

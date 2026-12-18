@@ -16,6 +16,7 @@ import {
   usePersistStreamConversations,
   useConversationBoardPost,
   useUpdateConversation,
+  useConversationsById,
   conversationKeys,
 } from "./use-conversations"
 import { db } from "@/db"
@@ -518,13 +519,37 @@ describe("useConversationBoardPost", () => {
   })
 })
 
+describe("useConversationsById", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    vi.spyOn(contextsModule, "useSocketReconnectCount").mockReturnValue(0)
+    vi.spyOn(syncEngineModule, "useOptionalSyncEngine").mockReturnValue(null)
+  })
+
+  it("should read the conversations still waiting once earlier reads fail", async () => {
+    const ids = ["conv_1", "conv_2", "conv_3", "conv_4", "conv_5"]
+    const getById = vi.fn(async (_workspaceId: string, conversationId: string) => {
+      if (conversationId !== "conv_5") throw new ApiError(500, "ERR", "failed")
+      return { ...makeConversation(conversationId), streamId: STREAM_ID }
+    })
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      getById,
+    } as unknown as contextsModule.ConversationService)
+    const { wrapper } = createWrapper()
+
+    const { result } = renderHook(() => useConversationsById(WORKSPACE_ID, ids), { wrapper })
+
+    await waitFor(() => expect(result.current.map((c) => c.id)).toEqual(["conv_5"]))
+  })
+})
+
 describe("useUpdateConversation", () => {
   beforeEach(async () => {
     vi.restoreAllMocks()
     await db.conversations.clear()
   })
 
-  function renameInPanel(updateConversation: ReturnType<typeof vi.fn>) {
+  function renameInPanel(updateConversation: ReturnType<typeof vi.fn>, { listed = true } = {}) {
     vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
       updateConversation,
     } as unknown as contextsModule.ConversationService)
@@ -541,17 +566,15 @@ describe("useUpdateConversation", () => {
       messageIds: ["m_1"],
       settlingMessageIds: [],
     } as unknown as StreamConversation
-    queryClient.setQueryData(listKey(), [saved])
+    queryClient.setQueryData(listKey(), listed ? [saved] : [])
     queryClient.setQueryData(conversationKeys.byId(WORKSPACE_ID, "conv_1"), saved)
-    const { topicSummary, topicSummaryRevision, ...mapped } = saved
-    const map = {
-      conversations: [{ ...mapped, topicSummary, topicSummaryRevision, messageCount: 1 }],
-      days: [],
-    } as never
+    const { messageIds: _, settlingMessageIds: __, ...mapped } = saved
+    const mapKey = conversationKeys.streamMap(WORKSPACE_ID, STREAM_ID, "UTC")
+    queryClient.setQueryData(mapKey, { conversations: [{ ...mapped, messageCount: 1 }], days: [] })
     const panelTitle = () =>
       buildConversationOverlayModel({
         streamId: STREAM_ID,
-        map,
+        map: queryClient.getQueryData(mapKey),
         listed: queryClient.getQueryData<StreamConversation[]>(listKey()) ?? [],
         resolved: [],
         mapPending: false,
@@ -560,8 +583,55 @@ describe("useUpdateConversation", () => {
     const byIdTitle = () =>
       queryClient.getQueryData<ConversationWithStaleness>(conversationKeys.byId(WORKSPACE_ID, "conv_1"))?.topicSummary
     const { result } = renderHook(() => useUpdateConversation(WORKSPACE_ID), { wrapper })
-    return { result, panelTitle, byIdTitle }
+    return { result, panelTitle, byIdTitle, queryClient, saved }
   }
+
+  it("should show a rename in the panel for a conversation it knows only from the stream map, while it saves and once saved", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const updateConversation = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const { result, panelTitle } = renameInPanel(updateConversation, { listed: false })
+
+    act(() => result.current.mutate({ conversationId: "conv_1", topicSummary: "New title" }))
+    await waitFor(() => expect(panelTitle()).toBe("New title"))
+    await act(async () =>
+      answer({ conversation: { id: "conv_1", topicSummary: "Settled title", topicSummaryRevision: 4 } })
+    )
+
+    expect(panelTitle()).toBe("Settled title")
+  })
+
+  it("should keep changes that arrive while a rename saves when the rename fails", async () => {
+    let fail: (error: unknown) => void = () => {}
+    const updateConversation = vi.fn(() => new Promise((_resolve, reject) => (fail = reject)))
+    const { result, panelTitle, byIdTitle, queryClient, saved } = renameInPanel(updateConversation)
+    const other = { ...saved, id: "conv_2", topicSummary: "Other title", messageIds: ["m_2"] }
+    queryClient.setQueryData<StreamConversation[]>(listKey(), (old) => [...(old ?? []), other])
+
+    act(() => result.current.mutate({ conversationId: "conv_1", topicSummary: "New title" }))
+    await waitFor(() => expect(panelTitle()).toBe("New title"))
+    queryClient.setQueryData<StreamConversation[]>(listKey(), (old) =>
+      old?.map((c) => (c.id === "conv_2" ? { ...c, messageIds: [...c.messageIds, "m_3"] } : c))
+    )
+    queryClient.setQueryData<ConversationWithStaleness>(
+      conversationKeys.byId(WORKSPACE_ID, "conv_1"),
+      (old) => old && { ...old, topicSummary: "Their title", topicSummaryRevision: 4 }
+    )
+    await act(async () => fail(new ApiError(500, "ERR", "failed")))
+
+    await waitFor(() => expect(panelTitle()).toBe("Old title"))
+    expect({
+      byId: byIdTitle(),
+      list: queryClient
+        .getQueryData<StreamConversation[]>(listKey())
+        ?.map((c) => ({ id: c.id, title: c.topicSummary, revision: c.topicSummaryRevision, messageIds: c.messageIds })),
+    }).toEqual({
+      byId: "Their title",
+      list: [
+        { id: "conv_1", title: "Old title", revision: 2, messageIds: ["m_1"] },
+        { id: "conv_2", title: "Other title", revision: 2, messageIds: ["m_2", "m_3"] },
+      ],
+    })
+  })
 
   it("should show a person's own rename in the stream's conversations panel while it saves", async () => {
     let answer: (value: unknown) => void = () => {}

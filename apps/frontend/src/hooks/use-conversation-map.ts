@@ -57,7 +57,7 @@ export function useConversationMap(workspaceId: string, streamId: string, option
     const memberCounts = new Map<string, number>()
 
     const scheduleRefresh = () => {
-      if (refreshTimer !== null) clearTimeout(refreshTimer)
+      if (refreshTimer !== null) return
       refreshTimer = setTimeout(() => {
         refreshTimer = null
         void queryClient.invalidateQueries({ queryKey: mapKey })

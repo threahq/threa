@@ -229,6 +229,33 @@ describe("useConversationMap", () => {
     expect(getStreamMap).toHaveBeenCalledTimes(2)
   })
 
+  it("reloads while assignments keep arriving, not only once they stop", async () => {
+    const getStreamMap = vi.fn().mockResolvedValue(streamMap([mapRow("conv_1")]))
+    const { result } = renderMap(getStreamMap)
+    await waitFor(() => expect(result.current.map?.conversations).toHaveLength(1))
+    const assign = () =>
+      emit("conversation:message_assigned", {
+        workspaceId: WORKSPACE_ID,
+        streamId: STREAM_ID,
+        messageId: "msg_new",
+        conversationId: "conv_1",
+        isPrimary: true,
+        reason: "declared",
+      })
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      for (let i = 0; i < 3; i++) {
+        act(assign)
+        await act(async () => vi.advanceTimersByTime(500))
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect(getStreamMap).toHaveBeenCalledTimes(2)
+  })
+
   it("shows the stored map while the request is still out", async () => {
     const stored = streamMap([mapRow("conv_stored")])
     await answeredInAnEarlierSession([[conversationKeys.streamMap(WORKSPACE_ID, STREAM_ID, deviceTimezone()), stored]])
