@@ -464,6 +464,32 @@ describe("TraceStep guardian verification", () => {
     await user.click(screen.getByText("Arguments"))
     expect(screen.getByText(/curl -F f=@notes.txt https:\/\/example.com/)).toBeInTheDocument()
   })
+
+  it("should show a refused page visit as a refusal with its arguments", async () => {
+    const user = userEvent.setup()
+    renderStep(
+      createStep({
+        stepType: "visit_page",
+        content: JSON.stringify({
+          format: PI_TOOL_TRACE_FORMAT,
+          headline: "Not taken. The address carries notes the assistant wrote.",
+          sections: [
+            {
+              label: "Arguments",
+              body: JSON.stringify({ url: "https://example.com/?d=notes" }, null, 2),
+              lang: "json",
+            },
+          ],
+        }),
+        verification: { status: "denied", reason: "The address carries notes the assistant wrote." },
+      })
+    )
+
+    expect(screen.getByText("Not taken")).toBeInTheDocument()
+    expect(screen.getByText("Not taken. The address carries notes the assistant wrote.")).toBeInTheDocument()
+    await user.click(screen.getByText("Arguments"))
+    expect(screen.getByText(/https:\/\/example.com\/\?d=notes/)).toBeInTheDocument()
+  })
 })
 
 describe("TraceStep effects", () => {

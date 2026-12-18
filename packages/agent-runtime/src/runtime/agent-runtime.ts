@@ -204,6 +204,12 @@ function makeToolResult(tc: { toolCallId: string; toolName: string }, value: str
   }
 }
 
+const OPENING_CALLS_HEADER = /^\[[\w-]+ ran before your first step\]\n/
+
+export function isOpeningCallsPrompt(message: ModelMessage): boolean {
+  return message.role === "user" && typeof message.content === "string" && OPENING_CALLS_HEADER.test(message.content)
+}
+
 function openingCallsPrompt(parts: ToolResultPart[]): string {
   return parts
     .map(
@@ -231,7 +237,9 @@ export class AgentRuntime {
     )
 
     if (!config.toolGuardian) {
-      const guarded = config.tools.filter((tool) => requiresGuardianReview(tierOfBuiltTool(tool))).map((t) => t.name)
+      const guarded = config.tools
+        .filter((tool) => tool.config.guardianConcern || requiresGuardianReview(tierOfBuiltTool(tool)))
+        .map((t) => t.name)
       if (guarded.length > 0) {
         throw new Error(
           `AgentRuntime was built with guarded tools (${guarded.join(", ")}) but no toolGuardian. ` +
@@ -848,13 +856,15 @@ export class AgentRuntime {
     const startTime = Date.now()
 
     let concern: ToolGuardianConcern | Error | null = null
-    if (requiresGuardianReview(tierOfBuiltTool(agentTool))) {
-      const { guardianConcern } = agentTool.config
+    const { guardianConcern } = agentTool.config
+    if (guardianConcern) {
       try {
-        concern = guardianConcern ? await guardianConcern(toolInput, { toolCallId: tc.toolCallId }) : "user_request"
+        concern = await guardianConcern(toolInput, { toolCallId: tc.toolCallId, messages: conversation })
       } catch (error) {
         concern = error instanceof Error ? error : new Error(String(error))
       }
+    } else if (requiresGuardianReview(tierOfBuiltTool(agentTool))) {
+      concern = "user_request"
     }
     if (concern) {
       const verdict = await this.reviewGuardedCall(agentTool, { ...tc, input: toolInput }, concern, conversation)

@@ -28,6 +28,7 @@ import type {
   WorkspaceToolDeps,
 } from "../tools/tool-deps"
 import { logger } from "../../../lib/logger"
+import { urlCameFromOutside } from "../guardian/url-provenance"
 import {
   createGeneralResearchTool,
   createSearchMessagesTool,
@@ -98,6 +99,7 @@ export interface ToolSetConfig {
   github?: GitHubToolDeps
   linear?: LinearToolDeps
   supportsVision?: boolean
+  reviewReadUrlEgress?: boolean
 }
 
 export function buildToolSet(config: ToolSetConfig): AgentTool[] {
@@ -150,7 +152,11 @@ export function buildToolSet(config: ToolSetConfig): AgentTool[] {
   }
 
   const readUrl = isToolEnabled(enabledTools, AgentToolNames.READ_URL)
-    ? createReadUrlTool({ supportsVision, pageBrowser })
+    ? createReadUrlTool({
+        supportsVision,
+        pageBrowser,
+        urlNeedsReview: config.reviewReadUrlEgress ? (url, messages) => !urlCameFromOutside(messages, url) : undefined,
+      })
     : null
 
   const tools: Array<AgentTool | null> = [

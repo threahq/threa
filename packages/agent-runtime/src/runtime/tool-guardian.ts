@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai"
 
-export type ToolGuardianConcern = "user_request" | "data_egress"
+export type ToolGuardianConcern = "user_request" | "data_egress" | "fetch_egress"
 
 export interface ToolGuardianRequest {
   concern: ToolGuardianConcern

@@ -1224,6 +1224,7 @@ export class PersonaAgent {
             github: githubDeps,
             linear: linearDeps,
             supportsVision: modelRegistry.supportsVision(turnModel.model),
+            reviewReadUrlEgress: true,
           }),
         })
 

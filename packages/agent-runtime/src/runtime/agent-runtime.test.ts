@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { z } from "zod"
 import { AgentToolNames, AgentStepTypes, type SourceItem } from "@threahq/types"
 import type { AgentEvent } from "./agent-events"
-import { AgentRuntime } from "./agent-runtime"
+import { AgentRuntime, isOpeningCallsPrompt } from "./agent-runtime"
 import { defineAgentTool } from "./agent-tool"
 import { AISpendDeniedError } from "../ai/errors"
 
@@ -815,12 +815,14 @@ describe("AgentRuntime opening calls", () => {
     expect({
       roles: firstCall.map((m) => m.role),
       opened: firstCall[1].content.startsWith("[read_url ran before your first step]"),
+      recognised: firstCall.map((m) => isOpeningCallsPrompt(m)),
       carriesPage: firstCall[1].content.includes("page at https://a.example"),
       firstEvents: events.slice(0, 3),
       sources: commits[0]?.sources.map((s) => s.url),
     }).toEqual({
       roles: ["user", "user"],
       opened: true,
+      recognised: [false, true],
       carriesPage: true,
       firstEvents: ["session:start", "tool:start", "tool:complete"],
       sources: ["https://a.example"],

@@ -1,0 +1,92 @@
+import { describe, expect, it } from "bun:test"
+import type { ModelMessage } from "ai"
+import { AgentToolNames } from "@threahq/types"
+import { urlCameFromOutside } from "./url-provenance"
+
+const URL = "https://example.com/docs"
+
+function userSaid(text: string): ModelMessage {
+  return { role: "user", content: `[msg:msg_1 author:usr_1] ${text}` }
+}
+
+function toolExchange(toolName: string, input: unknown, output: string, id = "call_1"): ModelMessage[] {
+  return [
+    { role: "assistant", content: [{ type: "tool-call", toolCallId: id, toolName, input }] },
+    {
+      role: "tool",
+      content: [{ type: "tool-result", toolCallId: id, toolName, output: { type: "text", value: output } }],
+    },
+  ]
+}
+
+describe("urlCameFromOutside", () => {
+  it("should vouch when a tagged user message contains the URL", () => {
+    expect(urlCameFromOutside([userSaid(`read ${URL} please`)], URL)).toBe(true)
+  })
+
+  it("should not vouch when the user-role message carries no author tag", () => {
+    expect(urlCameFromOutside([{ role: "user", content: `brief: read ${URL}` }], URL)).toBe(false)
+  })
+
+  it("should not vouch when only assistant text contains the URL", () => {
+    expect(urlCameFromOutside([{ role: "assistant", content: `I will read ${URL}` }], URL)).toBe(false)
+  })
+
+  it("should vouch when a web_search result contains the URL", () => {
+    const messages = toolExchange(AgentToolNames.WEB_SEARCH, { query: "example docs" }, `results: ${URL}`)
+    expect(urlCameFromOutside(messages, URL)).toBe(true)
+  })
+
+  it("should not vouch when the web_search query itself contained the URL", () => {
+    const messages = toolExchange(AgentToolNames.WEB_SEARCH, { query: `site ${URL}` }, `results for ${URL}`)
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
+  it("should vouch when a page read with read_url links to the URL", () => {
+    const messages = toolExchange(AgentToolNames.READ_URL, { url: "https://example.com" }, `see [docs](${URL})`)
+    expect(urlCameFromOutside(messages, URL)).toBe(true)
+  })
+
+  it("should not vouch when run_command output contains the URL", () => {
+    const messages = toolExchange(AgentToolNames.RUN_COMMAND, { command: "ls" }, URL)
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
+  it("should not vouch when the read_url call that produced the result asked for that URL", () => {
+    const messages = toolExchange(AgentToolNames.READ_URL, { url: URL }, `refused: ${URL}`)
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
+  it("should not vouch when a later call reuses the id of the call that asked for the URL", () => {
+    const messages = [
+      ...toolExchange(AgentToolNames.READ_URL, { url: URL }, `refused: ${URL}`),
+      ...toolExchange(AgentToolNames.WEB_SEARCH, { query: "weather" }, "results: none"),
+    ]
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
+  it("should vouch when a page read before the first step links to the URL", () => {
+    const opened: ModelMessage = {
+      role: "user",
+      content: `[read_url ran before your first step]\n{"url":"https://example.com","content":"see [docs](${URL})"}`,
+    }
+    expect(urlCameFromOutside([opened], URL)).toBe(true)
+  })
+
+  it("should match when the URLs differ by a trailing slash", () => {
+    expect(urlCameFromOutside([userSaid(`${URL}/`)], URL)).toBe(true)
+    expect(urlCameFromOutside([userSaid(URL)], `${URL}/`)).toBe(true)
+  })
+
+  it("should not match when the requested URL appends a fragment to a known URL", () => {
+    expect(urlCameFromOutside([userSaid(URL)], `${URL}#secret`)).toBe(false)
+  })
+
+  it("should vouch when a user message mentions the URL without its scheme", () => {
+    expect(urlCameFromOutside([userSaid("look at example.com/docs")], URL)).toBe(true)
+  })
+
+  it("should not match when the requested URL appends a query string to a known URL", () => {
+    expect(urlCameFromOutside([userSaid(URL)], `${URL}?q=secret`)).toBe(false)
+  })
+})
