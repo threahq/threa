@@ -160,42 +160,63 @@ async function readStepper(page: Page) {
   }
 }
 
-async function stepperLabelsFor(page: Page, ms: number): Promise<string[]> {
-  return stepper(page).evaluate(
-    (group, ms) =>
-      new Promise<string[]>((resolve) => {
-        const read = () => group.querySelector('[data-testid="part-position"] span[aria-hidden]')?.textContent?.trim()
-        const seen = [read() ?? ""]
-        const observer = new MutationObserver(() => {
-          const label = read() ?? ""
-          if (label !== seen.at(-1)) seen.push(label)
-        })
-        observer.observe(group, { subtree: true, childList: true, characterData: true })
-        setTimeout(() => {
-          observer.disconnect()
-          resolve(seen)
-        }, ms)
-      }),
-    ms
-  )
+type LabelSampler = { seen: string[]; observer: MutationObserver }
+type DriftSampler = { drift: number; until: number; done: Promise<number> }
+type Samplers = { __stepperLabels?: LabelSampler; __topRowDrift?: DriftSampler }
+
+async function sampleStepperLabels(page: Page): Promise<(ms: number) => Promise<string[]>> {
+  await stepper(page).evaluate((group) => {
+    const read = () => group.querySelector('[data-testid="part-position"] span[aria-hidden]')?.textContent?.trim()
+    const seen = [read() ?? ""]
+    const observer = new MutationObserver(() => {
+      const label = read() ?? ""
+      if (label !== seen.at(-1)) seen.push(label)
+    })
+    observer.observe(group, { subtree: true, childList: true, characterData: true })
+    ;(window as Samplers).__stepperLabels = { seen, observer }
+  })
+  return (ms) =>
+    page.evaluate(
+      (ms) =>
+        new Promise<string[]>((resolve) =>
+          setTimeout(() => {
+            const { seen, observer } = (window as Samplers).__stepperLabels!
+            observer.disconnect()
+            resolve(seen)
+          }, ms)
+        ),
+      ms
+    )
 }
 
-async function topRowDriftFor(page: Page, seed: Seed, row: { id: string; top: number }, ms: number) {
-  return scroller(page, seed).evaluate(
-    (el, { row, ms }) =>
-      new Promise<number>((resolve) => {
-        let drift = 0
-        const end = performance.now() + ms
-        const sample = () => {
-          const rect = el.querySelector(`[data-message-id="${row.id}"]`)?.getBoundingClientRect()
-          drift = Math.max(drift, rect ? Math.abs(Math.round(rect.top) - row.top) : 9999)
-          if (performance.now() < end) requestAnimationFrame(sample)
-          else resolve(drift)
-        }
-        sample()
-      }),
-    { row, ms }
-  )
+async function stepperLabelsFor(page: Page, ms: number): Promise<string[]> {
+  return (await sampleStepperLabels(page))(ms)
+}
+
+async function sampleTopRowDrift(
+  page: Page,
+  seed: Seed,
+  row: { id: string; top: number }
+): Promise<(ms: number) => Promise<number>> {
+  await scroller(page, seed).evaluate((el, row) => {
+    const sampler = { drift: 0, until: Infinity } as DriftSampler
+    sampler.done = new Promise<number>((resolve) => {
+      const sample = () => {
+        const rect = el.querySelector(`[data-message-id="${row.id}"]`)?.getBoundingClientRect()
+        sampler.drift = Math.max(sampler.drift, rect ? Math.abs(Math.round(rect.top) - row.top) : 9999)
+        if (performance.now() < sampler.until) requestAnimationFrame(sample)
+        else resolve(sampler.drift)
+      }
+      sample()
+    })
+    ;(window as Samplers).__topRowDrift = sampler
+  }, row)
+  return (ms) =>
+    page.evaluate((ms) => {
+      const sampler = (window as Samplers).__topRowDrift!
+      sampler.until = performance.now() + ms
+      return sampler.done
+    }, ms)
 }
 
 async function settled(page: Page): Promise<void> {
@@ -442,10 +463,11 @@ for (const surface of [
       await scrollByHand(page, seed, 300, surface.phone)
       await settled(page)
       const scrolled = await onScreen(page, seed)
+      const labels = await sampleStepperLabels(page)
       const arrived = page.waitForResponse(AROUND, { timeout: 15_000 })
       history.release()
       await arrived
-      expect(await stepperLabelsFor(page, 1_000)).toEqual([`${screenPart(scrolled)} of ${PARTS}`])
+      expect(await labels(1_000)).toEqual([`${screenPart(scrolled)} of ${PARTS}`])
       await waitForScrollIdle(page, scrollerSelector(seed))
 
       expect({ stepper: await readStepper(page), viewKept: viewKept(scrolled, await onScreen(page, seed)) }).toEqual({
@@ -469,13 +491,14 @@ for (const surface of [
       const before = await onScreen(page, seed)
       await tapTimeline(page, seed, surface.phone)
       await expect(stepper(page)).toHaveAttribute("aria-busy", "false", { timeout: 5_000 })
+      const [labelsSince, driftSince] = await Promise.all([
+        sampleStepperLabels(page),
+        sampleTopRowDrift(page, seed, before.topRow!),
+      ])
       const arrived = page.waitForResponse(AROUND, { timeout: 15_000 })
       history.release()
       await arrived
-      const [labels, drift] = await Promise.all([
-        stepperLabelsFor(page, 1_000),
-        topRowDriftFor(page, seed, before.topRow!, 1_000),
-      ])
+      const [labels, drift] = await Promise.all([labelsSince(1_000), driftSince(1_000)])
 
       expect({ labels, viewKept: drift <= 2, stepper: await readStepper(page) }).toEqual({
         labels: [`${from} of ${PARTS}`],
@@ -579,10 +602,11 @@ for (const surface of [
         if (surface.phone) await panel(page).getByRole("button", { name: "Collapse conversations panel" }).tap()
         await scrollByHand(page, seed, -300, surface.phone)
         const scrolled = await onScreen(page, seed)
+        const driftSince = await sampleTopRowDrift(page, seed, scrolled.topRow!)
         const arrived = page.waitForResponse(AROUND, { timeout: 15_000 })
         history.release()
         await arrived
-        const drift = await topRowDriftFor(page, seed, scrolled.topRow!, 1_000)
+        const drift = await driftSince(1_000)
         if (surface.phone) await panel(page).getByRole("button", { name: "Show conversations in view" }).tap()
 
         expect({
