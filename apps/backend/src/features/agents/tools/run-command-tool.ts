@@ -138,6 +138,7 @@ export function bindStreamSandbox(
 
 export function createRunCommandTool(workspace: WorkspaceToolDeps, deps: RunCommandToolDeps) {
   const { db, workspaceId, accessibleStreamIds, attachmentService, storage } = workspace
+  const offlineAtReview = new Set<string>()
 
   return defineAgentTool({
     name: "run_command",
@@ -160,7 +161,14 @@ You have a \`run_command\` tool: a shell in a Linux box that belongs to this con
       "Run a shell command in this conversation's sandbox. Returns stdout, stderr and the exit code; optionally copies workspace attachments in first.",
     inputSchema: RunCommandSchema,
 
-    execute: async (input, { signal }): Promise<AgentToolResult> => {
+    guardianConcern: async (_input, { toolCallId }) => {
+      if (await deps.internet()) return "data_egress"
+      offlineAtReview.add(toolCallId)
+      return null
+    },
+
+    execute: async (input, { toolCallId, signal }): Promise<AgentToolResult> => {
+      const reviewedOffline = offlineAtReview.delete(toolCallId)
       let internet = false
       try {
         const attachments = []
@@ -192,7 +200,7 @@ You have a \`run_command\` tool: a shell in a Linux box that belongs to this con
         }
         signal?.throwIfAborted()
 
-        internet = await deps.internet()
+        internet = reviewedOffline ? false : await deps.internet()
         const result = await deps.run({
           internet,
           readableStreamIds: accessibleStreamIds,

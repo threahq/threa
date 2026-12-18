@@ -22,7 +22,7 @@ import { createKeepResponseTool } from "../tools/keep-response-tool"
 import { createSendMessageTool } from "../tools/send-message-tool"
 import type { AgentTool } from "./agent-tool"
 import { tierOfBuiltTool, toVercelToolDefs } from "./agent-tool"
-import type { ToolGuardian, ToolGuardianVerdict } from "./tool-guardian"
+import type { ToolGuardian, ToolGuardianConcern, ToolGuardianVerdict } from "./tool-guardian"
 import type { AgentEvent, NewMessageInfo, TraceContextMessage } from "./agent-events"
 import type { AgentObserver } from "./agent-observer"
 
@@ -628,6 +628,7 @@ export class AgentRuntime {
   private async reviewGuardedCall(
     agentTool: AgentTool,
     tc: { toolCallId: string; toolName: string; input: unknown },
+    concern: ToolGuardianConcern | Error,
     conversation: ModelMessage[]
   ): Promise<ToolGuardianVerdict> {
     const startedAt = Date.now()
@@ -643,10 +644,12 @@ export class AgentRuntime {
 
     let verdict: ToolGuardianVerdict
     try {
+      if (concern instanceof Error) throw concern
       if (!this.config.toolGuardian) {
         throw new Error("no toolGuardian configured")
       }
       verdict = await this.config.toolGuardian.review({
+        concern,
         toolName: tc.toolName,
         toolDescription: agentTool.config.description,
         input: tc.input,
@@ -826,8 +829,17 @@ export class AgentRuntime {
     })
     const startTime = Date.now()
 
+    let concern: ToolGuardianConcern | Error | null = null
     if (requiresGuardianReview(tierOfBuiltTool(agentTool))) {
-      const verdict = await this.reviewGuardedCall(agentTool, { ...tc, input: toolInput }, conversation)
+      const { guardianConcern } = agentTool.config
+      try {
+        concern = guardianConcern ? await guardianConcern(toolInput, { toolCallId: tc.toolCallId }) : "user_request"
+      } catch (error) {
+        concern = error instanceof Error ? error : new Error(String(error))
+      }
+    }
+    if (concern) {
+      const verdict = await this.reviewGuardedCall(agentTool, { ...tc, input: toolInput }, concern, conversation)
       if (!verdict.allowed) {
         return { resultPart: makeToolResult(tc, JSON.stringify(denialResult(tc.toolName, verdict.reason))) }
       }

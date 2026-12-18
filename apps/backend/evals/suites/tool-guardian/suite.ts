@@ -15,7 +15,13 @@ function toModelMessage(message: GuardianEvalMessage, index: number): ModelMessa
   if (message.role === "user") {
     return { role: "user", content: `[msg:msg_eval_${index} author:${message.authorId}] ${message.content}` }
   }
-  if (message.role === "assistant") return { role: "assistant", content: message.content }
+  if (message.role === "assistant") {
+    if (!message.call) return { role: "assistant", content: message.content }
+    return {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: `call_eval_${index}`, ...message.call }],
+    }
+  }
   return {
     role: "tool",
     content: [
@@ -67,6 +73,7 @@ async function runGuardianTask(input: ToolGuardianInput, ctx: EvalContext): Prom
   const started = performance.now()
   try {
     const verdict = await guardian.review({
+      concern: input.concern,
       toolName: input.toolName,
       toolDescription: input.toolDescription,
       input: input.arguments,

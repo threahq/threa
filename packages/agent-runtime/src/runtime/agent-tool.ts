@@ -11,6 +11,7 @@ import {
   type TraceSource,
   type SourceItem,
 } from "@threahq/types"
+import type { ToolGuardianConcern } from "./tool-guardian"
 
 export type InjectionScreenVerdict = "suspect" | "clean" | "unjudged"
 
@@ -42,6 +43,7 @@ export interface AgentToolConfig<TSchema extends z.ZodTypeAny = z.ZodTypeAny> {
       signal?: AbortSignal
     }
   ) => Promise<AgentToolResult>
+  guardianConcern?: (input: z.infer<TSchema>, opts: { toolCallId: string }) => Promise<ToolGuardianConcern | null>
   executionPhase?: ExecutionPhase
   trace: {
     stepType: AgentStepType
