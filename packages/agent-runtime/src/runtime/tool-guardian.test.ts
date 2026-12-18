@@ -1,8 +1,9 @@
 import { describe, expect, it, mock } from "bun:test"
 import { z } from "zod"
-import { AgentStepTypes, AgentToolNames, ToolVerificationStatuses } from "@threahq/types"
+import { AgentStepTypes, AgentToolNames, TOOL_CATEGORIES_BY_NAME, ToolVerificationStatuses } from "@threahq/types"
 import type { AgentEvent } from "./agent-events"
 import { AgentRuntime } from "./agent-runtime"
+import type { ModelMessage } from "ai"
 import { defineAgentTool, type AgentTool } from "./agent-tool"
 import type { ToolGuardian, ToolGuardianConcern, ToolGuardianVerdict } from "./tool-guardian"
 
@@ -21,6 +22,21 @@ function guardedTool(
     inputSchema: z.object({ title: z.string() }),
     execute,
     trace: { stepType: AgentStepTypes.TOOL_CALL, formatContent: () => "delegated" },
+  })
+}
+
+function readTool(
+  execute: () => Promise<{ output: string }>,
+  guardianConcern: (input: { url: string }, opts: { messages: ModelMessage[] }) => Promise<ToolGuardianConcern | null>
+): AgentTool {
+  return defineAgentTool({
+    name: AgentToolNames.READ_URL,
+    guardianConcern,
+    description: "Read a page.",
+    categories: TOOL_CATEGORIES_BY_NAME[AgentToolNames.READ_URL],
+    inputSchema: z.object({ url: z.string() }),
+    execute,
+    trace: { stepType: AgentStepTypes.TOOL_CALL, formatContent: () => "read" },
   })
 }
 
@@ -307,5 +323,79 @@ describe("input validation", () => {
     }).run()
 
     expect(reviewedWith).toEqual({ title: "Ship it" })
+  })
+})
+
+describe("tool-declared review on ungated tiers", () => {
+  const input = { url: "https://example.com" }
+
+  it("should review and stop the call when a tier-1 tool's hook returns a concern and the guardian denies", async () => {
+    const execute = mock(async () => ({ output: "read" }))
+    const review = mock(async () => ({ allowed: false, reason: "The assistant built this URL." }))
+
+    await runtimeWith({
+      tools: [readTool(execute, async () => "fetch_egress")],
+      toolGuardian: { review },
+      events: [],
+      toolName: AgentToolNames.READ_URL,
+      input,
+    }).run()
+
+    expect(review).toHaveBeenCalledTimes(1)
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it("should run unreviewed when a tier-1 tool's hook returns null", async () => {
+    const execute = mock(async () => ({ output: "read" }))
+    const review = mock(async () => ({ allowed: false, reason: "should not be asked" }))
+
+    await runtimeWith({
+      tools: [readTool(execute, async () => null)],
+      toolGuardian: { review },
+      events: [],
+      toolName: AgentToolNames.READ_URL,
+      input,
+    }).run()
+
+    expect(review).not.toHaveBeenCalled()
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  it("should hand the hook the conversation when deciding review", async () => {
+    const seen: ModelMessage[][] = []
+
+    await runtimeWith({
+      tools: [
+        readTool(
+          async () => ({ output: "read" }),
+          async (_input, { messages }) => {
+            seen.push([...messages])
+            return null
+          }
+        ),
+      ],
+      toolGuardian: guardianReturning({ allowed: true, reason: "ok" }),
+      events: [],
+      toolName: AgentToolNames.READ_URL,
+      input,
+    }).run()
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]![0]).toEqual({ role: "user", content: "hi" })
+  })
+
+  it("should refuse to construct when a tool declares a review hook and no guardian is configured", () => {
+    expect(() =>
+      runtimeWith({
+        tools: [
+          readTool(
+            async () => ({ output: "read" }),
+            async () => null
+          ),
+        ],
+        events: [],
+        toolName: AgentToolNames.READ_URL,
+      })
+    ).toThrow(/read_url.*toolGuardian/s)
   })
 })

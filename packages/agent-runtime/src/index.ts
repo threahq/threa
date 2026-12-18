@@ -22,7 +22,7 @@ export type {
 } from "./runtime/negotiate-capabilities"
 export type { AgentEvent, NewMessageInfo, TraceContextMessage } from "./runtime/agent-events"
 export type { AgentObserver } from "./runtime/agent-observer"
-export { AgentRuntime, mergeSourceItems } from "./runtime/agent-runtime"
+export { AgentRuntime, isOpeningCallsPrompt, mergeSourceItems } from "./runtime/agent-runtime"
 export type { AgentRuntimeConfig, AgentRuntimeResult, NewMessageAwareness } from "./runtime/agent-runtime"
 export {
   InProcessTurnDriver,
@@ -100,6 +100,7 @@ export {
   type WebSearchEngineName,
 } from "./tools/web-search-engines"
 export {
+  READ_URL_MAX_CHARS,
   createReadUrlTool,
   createWebPageOpener,
   type ReadUrlInput,

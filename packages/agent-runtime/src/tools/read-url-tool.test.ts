@@ -325,6 +325,45 @@ describe("read-url-tool", () => {
     })
   })
 
+  describe("guardian review of assistant-built URLs", () => {
+    const messages = [{ role: "user" as const, content: "hi" }]
+    const concernOpts = { toolCallId: "test", messages }
+
+    it("should declare no review hook when no urlNeedsReview is given", () => {
+      expect(createReadUrlTool().config.guardianConcern).toBeUndefined()
+    })
+
+    it("should ask for fetch_egress review when the predicate says the URL needs review", async () => {
+      const urlNeedsReview = mock(() => true)
+      const tool = createReadUrlTool({ urlNeedsReview })
+      expect(await tool.config.guardianConcern!({ url: "https://example.com/a" }, concernOpts)).toBe("fetch_egress")
+      expect(urlNeedsReview).toHaveBeenCalledWith("https://example.com/a", messages)
+    })
+
+    it("should skip review when the predicate says the URL needs none", async () => {
+      const tool = createReadUrlTool({ urlNeedsReview: () => false })
+      expect(await tool.config.guardianConcern!({ url: "https://example.com/a" }, concernOpts)).toBeNull()
+    })
+
+    it("should skip review when a later part of an already cached long page is asked for", async () => {
+      globalThis.fetch = mock(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "text/plain" }),
+          text: () => Promise.resolve("line of text\n".repeat(20000)),
+        } as Response)
+      ) as unknown as typeof fetch
+      const url = "https://example.com/long"
+      const tool = createReadUrlTool({ urlNeedsReview: () => true })
+      const { output } = await tool.config.execute({ url }, toolOpts)
+      expect(JSON.parse(output).parts).toBeGreaterThan(1)
+
+      expect(await tool.config.guardianConcern!({ url, part: 2 }, concernOpts)).toBeNull()
+      expect(await tool.config.guardianConcern!({ url }, concernOpts)).toBe("fetch_egress")
+    })
+  })
+
   describe("long pages", () => {
     const textResponse = (body: string) =>
       mock(() =>

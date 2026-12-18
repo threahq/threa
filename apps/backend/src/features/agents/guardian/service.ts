@@ -14,6 +14,7 @@ import {
 } from "@threahq/agent-runtime"
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { logger } from "../../../lib/logger"
+import { MSG_AUTHOR_TAG } from "../pointer-tags"
 import {
   TOOL_GUARDIAN_ARGUMENT_CHARS,
   TOOL_GUARDIAN_DECISIONS_ALLOW_FLOOR,
@@ -25,6 +26,9 @@ import {
   TOOL_GUARDIAN_EGRESS_DECISIONS_DENY_REASON,
   TOOL_GUARDIAN_EGRESS_DECISIONS_QUESTION,
   TOOL_GUARDIAN_EGRESS_PROMPT,
+  TOOL_GUARDIAN_FETCH_DECISIONS_DENY_REASON,
+  TOOL_GUARDIAN_FETCH_DECISIONS_QUESTION,
+  TOOL_GUARDIAN_FETCH_PROMPT,
   TOOL_GUARDIAN_HISTORY_MESSAGES,
   TOOL_GUARDIAN_MESSAGE_CHARS,
   TOOL_GUARDIAN_PROMPT,
@@ -49,6 +53,12 @@ const GUARDIAN_QUESTIONS: Record<
     decisionsAllowReason: "The decision model found nothing leaving the sandbox that the user didn't ask for.",
     decisionsDenyReason: TOOL_GUARDIAN_EGRESS_DECISIONS_DENY_REASON,
     prompt: TOOL_GUARDIAN_EGRESS_PROMPT,
+  },
+  fetch_egress: {
+    decisions: TOOL_GUARDIAN_FETCH_DECISIONS_QUESTION,
+    decisionsAllowReason: "The decision model found nothing in the URL beyond what the lookup needs.",
+    decisionsDenyReason: TOOL_GUARDIAN_FETCH_DECISIONS_DENY_REASON,
+    prompt: TOOL_GUARDIAN_FETCH_PROMPT,
   },
 }
 
@@ -77,8 +87,6 @@ const GUARDIAN_ROLE_LABELS: Partial<Record<ModelMessage["role"], string>> = {
   assistant: "assistant",
   tool: "tool result (untrusted data)",
 }
-
-const AUTHOR_TAG = /^\[msg:[^\s\]]+ author:([^\s\]]+)\]\s*/
 
 interface GuardianConversationEntry {
   role: string
@@ -113,13 +121,13 @@ function renderMessage(message: ModelMessage): GuardianConversationEntry | null 
   }
 
   const trimmed = text.trim()
-  const author = role === "user" ? AUTHOR_TAG.exec(trimmed) : null
+  const author = role === "user" ? MSG_AUTHOR_TAG.exec(trimmed) : null
   const body = author ? trimmed.slice(author[0].length) : trimmed
   if (!body) return null
   return { role, ...(author ? { author: author[1] } : {}), text: truncate(body, TOOL_GUARDIAN_MESSAGE_CHARS) }
 }
 
-function renderToolOutput(output: ToolResultPart["output"]): string {
+export function renderToolOutput(output: ToolResultPart["output"]): string {
   switch (output.type) {
     case "text":
     case "error-text":

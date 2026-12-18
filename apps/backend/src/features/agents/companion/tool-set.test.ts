@@ -87,3 +87,16 @@ describe("report_back availability", () => {
     }).toEqual({ restricted: true, withoutDeps: false })
   })
 })
+
+describe("read_url fetch review", () => {
+  function readUrl(config: Partial<ToolSetConfig>) {
+    return buildToolSet({ enabledTools: [AgentToolNames.READ_URL], ...config }).find(
+      (tool) => tool.name === AgentToolNames.READ_URL
+    )!
+  }
+
+  test("asks the guardian only when the caller opts in, so guardian-less research loops keep working", () => {
+    expect(readUrl({}).config.guardianConcern).toBeUndefined()
+    expect(readUrl({ reviewReadUrlEgress: true }).config.guardianConcern).toBeDefined()
+  })
+})

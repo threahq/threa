@@ -1,3 +1,4 @@
+import type { ModelMessage } from "ai"
 import { z } from "zod"
 import { NodeHtmlMarkdown } from "node-html-markdown"
 import { AgentStepTypes, AgentToolNames, TOOL_CATEGORIES_BY_NAME } from "@threahq/types"
@@ -10,8 +11,10 @@ import { fetchWithRedirectValidation, readTextUpTo, staticInternalHostReason } f
 import { applySelect, describeShape, structuralPreview } from "./json-inspect"
 import type { PageBrowser } from "./page-browser"
 
+export const READ_URL_MAX_CHARS = 8192
+
 const ReadUrlSchema = z.object({
-  url: z.string().url().describe("The URL of the web page or JSON resource to read"),
+  url: z.string().url().max(READ_URL_MAX_CHARS).describe("The URL of the web page or JSON resource to read"),
   select: z
     .string()
     .optional()
@@ -72,6 +75,7 @@ const MAX_IMAGE_URLS = 20
 export interface CreateReadUrlToolParams {
   supportsVision?: boolean
   pageBrowser?: PageBrowser
+  urlNeedsReview?: (url: string, messages: ModelMessage[]) => boolean
 }
 
 const nhm = new NodeHtmlMarkdown()
@@ -81,7 +85,7 @@ function fetchPage(url: string, signal: AbortSignal, accept: string) {
 }
 
 export function createReadUrlTool(params: CreateReadUrlToolParams = {}) {
-  const { supportsVision = false, pageBrowser } = params
+  const { supportsVision = false, pageBrowser, urlNeedsReview } = params
   const longPages = new Map<string, PartedPage>()
 
   const respond = (page: ReadUrlResult, part: number): AgentToolResult => {
@@ -122,6 +126,12 @@ When to use read_url:
 - To read JSON APIs: small responses come back in full. For large ones you get the data's \`shape\` (a schema sketch), a sampled \`preview\`, and a \`hint\` — then call read_url again with a \`select\` path (e.g. \`.data.items[0:20]\`, \`.results[3].name\`, \`.users[*].email\`) to drill into the part you need.
 - Long pages come back in parts: the output carries \`part\`, \`parts\` and \`totalChars\`. Read the rest by calling read_url again with \`part: 2\`, \`part: 3\` and so on; those calls can go out together. Only say you read a whole page when you read every part. Otherwise say which parts you read.${imagePromptLine}`,
     inputSchema: ReadUrlSchema,
+    guardianConcern: urlNeedsReview
+      ? async (input, { messages }) => {
+          if ((input.part ?? 1) > 1 && longPages.has(input.url)) return null
+          return urlNeedsReview(input.url, messages) ? "fetch_egress" : null
+        }
+      : undefined,
 
     execute: async (input, { signal }): Promise<AgentToolResult> => {
       const part = input.part ?? 1

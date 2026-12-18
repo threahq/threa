@@ -626,6 +626,9 @@ function renderStepContent(
     }
 
     case "visit_page": {
+      if (isStructuredToolTrace(structured)) {
+        return <ToolTraceContent headline={structured.headline} sections={structured.sections ?? []} isError={false} />
+      }
       const range = structured ? pageRangeLabel(structured) : null
       const rangeNote = range && <span className="text-muted-foreground"> ({range})</span>
       if (structured && "title" in structured) {

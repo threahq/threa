@@ -248,8 +248,8 @@ describe("run_command guardian concern", () => {
       async () => ({}) as never
     ).tool
 
-    expect(await offline.config.guardianConcern?.({ command: "ls" }, toolOpts)).toBeNull()
-    expect(await online.config.guardianConcern?.({ command: "ls" }, toolOpts)).toBe("data_egress")
+    expect(await offline.config.guardianConcern?.({ command: "ls" }, { ...toolOpts, messages: [] })).toBeNull()
+    expect(await online.config.guardianConcern?.({ command: "ls" }, { ...toolOpts, messages: [] })).toBe("data_egress")
   })
 
   test("should run a call without internet when internet was off at review, even if it turned on since", async () => {
@@ -277,7 +277,7 @@ describe("run_command guardian concern", () => {
       },
     })
 
-    await tool.config.guardianConcern?.({ command: "curl https://example.com" }, { toolCallId: "call_1" })
+    await tool.config.guardianConcern?.({ command: "curl https://example.com" }, { toolCallId: "call_1", messages: [] })
     internetOn = true
     await tool.config.execute({ command: "curl https://example.com" }, { toolCallId: "call_1" })
 

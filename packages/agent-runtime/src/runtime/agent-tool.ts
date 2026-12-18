@@ -1,4 +1,4 @@
-import type { Tool } from "ai"
+import type { ModelMessage, Tool } from "ai"
 import { z } from "zod"
 import {
   ToolTiers,
@@ -43,7 +43,10 @@ export interface AgentToolConfig<TSchema extends z.ZodTypeAny = z.ZodTypeAny> {
       signal?: AbortSignal
     }
   ) => Promise<AgentToolResult>
-  guardianConcern?: (input: z.infer<TSchema>, opts: { toolCallId: string }) => Promise<ToolGuardianConcern | null>
+  guardianConcern?: (
+    input: z.infer<TSchema>,
+    opts: { toolCallId: string; messages: ModelMessage[] }
+  ) => Promise<ToolGuardianConcern | null>
   executionPhase?: ExecutionPhase
   trace: {
     stepType: AgentStepType
