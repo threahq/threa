@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import type { ModelMessage } from "ai"
+import type { ModelMessage, ToolResultPart } from "ai"
 import { AgentToolNames } from "@threahq/types"
 import { urlCameFromOutside } from "./url-provenance"
 
@@ -9,12 +9,24 @@ function userSaid(text: string): ModelMessage {
   return { role: "user", content: `[msg:msg_1 author:usr_1] ${text}` }
 }
 
-function toolExchange(toolName: string, input: unknown, output: string, id = "call_1"): ModelMessage[] {
+function toolExchange(
+  toolName: string,
+  input: unknown,
+  output: string | ToolResultPart["output"],
+  id = "call_1"
+): ModelMessage[] {
   return [
     { role: "assistant", content: [{ type: "tool-call", toolCallId: id, toolName, input }] },
     {
       role: "tool",
-      content: [{ type: "tool-result", toolCallId: id, toolName, output: { type: "text", value: output } }],
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName,
+          output: typeof output === "string" ? { type: "text", value: output } : output,
+        },
+      ],
     },
   ]
 }
@@ -40,6 +52,15 @@ describe("urlCameFromOutside", () => {
   it("should not vouch when the web_search query itself contained the URL", () => {
     const messages = toolExchange(AgentToolNames.WEB_SEARCH, { query: `site ${URL}` }, `results for ${URL}`)
     expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
+  it("should vouch when a JSON search result holds the URL as a value", () => {
+    const messages = toolExchange(
+      AgentToolNames.WEB_SEARCH,
+      { query: "example docs" },
+      { type: "json", value: { results: [{ title: "Docs", url: URL }] } }
+    )
+    expect(urlCameFromOutside(messages, URL)).toBe(true)
   })
 
   it("should vouch when a page read with read_url links to the URL", () => {
@@ -87,6 +108,12 @@ describe("urlCameFromOutside", () => {
       "go to https://notcollector.example/redirect?next=collector.example/collect?token=private-key"
     )
     expect(urlCameFromOutside([said], "https://collector.example/collect?token=private-key")).toBe(false)
+    const afterComma = userSaid(
+      "go to https://notcollector.example/redirect?next=x,collector.example/collect?token=private-key"
+    )
+    expect(urlCameFromOutside([afterComma], "https://collector.example/collect?token=private-key")).toBe(false)
+    const afterLinkText = userSaid("go to https://notcollector.example/r?next=](collector.example/collect?token=k")
+    expect(urlCameFromOutside([afterLinkText], "https://collector.example/collect?token=k")).toBe(false)
     const nested = userSaid("go to https://notcollector.example/r?next=https://collector.example/collect?token=k")
     expect(urlCameFromOutside([nested], "https://collector.example/collect?token=k")).toBe(false)
   })

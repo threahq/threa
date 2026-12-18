@@ -1,4 +1,4 @@
-import type { ModelMessage } from "ai"
+import type { ModelMessage, ToolResultPart } from "ai"
 import { isOpeningCallsPrompt } from "@threahq/agent-runtime"
 import { AgentToolNames } from "@threahq/types"
 import { MSG_AUTHOR_TAG } from "../pointer-tags"
@@ -21,18 +21,14 @@ function userText(message: ModelMessage): string {
   return message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
 }
 
-const CONTINUES_URL = /[\w.~%@+:/?=&#-]/
-const SCHEME_CHAR = /[a-z0-9+.-]/i
+const URL_LEAD_IN = /^(?:[^\s\]/?=&#,;:]*\]\()?[[(<"'`*_]*(?:[a-z][a-z0-9+.-]*:\/\/)?$/i
 const TRAILING_PUNCTUATION = /[.?:]/
 const CLOSES_URL = /[\s)\]>"'`,;!]/
 
 function startsUrlAt(text: string, index: number): boolean {
-  if (text.endsWith("://", index)) {
-    let schemeStart = index - 3
-    while (schemeStart > 0 && SCHEME_CHAR.test(text[schemeStart - 1]!)) schemeStart--
-    return schemeStart < index - 3 && startsUrlAt(text, schemeStart)
-  }
-  return index === 0 || !CONTINUES_URL.test(text[index - 1]!)
+  let wordStart = index
+  while (wordStart > 0 && !/\s/.test(text[wordStart - 1]!)) wordStart--
+  return URL_LEAD_IN.test(text.slice(wordStart, index))
 }
 
 function endsUrlAt(text: string, end: number): boolean {
@@ -48,6 +44,17 @@ function mentions(text: string, forms: string[]): boolean {
     }
     return false
   })
+}
+
+function stringsIn(value: unknown): string[] {
+  if (typeof value === "string") return [value]
+  if (Array.isArray(value)) return value.flatMap(stringsIn)
+  if (value && typeof value === "object") return Object.values(value).flatMap(stringsIn)
+  return []
+}
+
+function outputTexts(output: ToolResultPart["output"]): string[] {
+  return output.type === "json" || output.type === "error-json" ? stringsIn(output.value) : [renderToolOutput(output)]
 }
 
 function containsAny(value: unknown, forms: string[]): boolean {
@@ -80,7 +87,7 @@ export function urlCameFromOutside(messages: ModelMessage[], url: string): boole
       if (part.type !== "tool-result" || !VOUCHING_TOOLS.has(part.toolName)) return false
       const inputs = callInputs.get(part.toolCallId)
       if (!inputs || containsAny(inputs, forms)) return false
-      return mentions(renderToolOutput(part.output), forms)
+      return outputTexts(part.output).some((text) => mentions(text, forms))
     })
   })
 }
