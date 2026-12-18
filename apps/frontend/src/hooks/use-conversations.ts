@@ -735,6 +735,7 @@ export function useUpdateConversation(workspaceId: string) {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: listsKey }),
         queryClient.cancelQueries({ queryKey: byIdKey }),
+        queryClient.cancelQueries(streamMapQueries(workspaceId)),
       ])
       const prevLists = queryClient.getQueriesData<StreamConversation[]>({ queryKey: listsKey })
       queryClient.setQueriesData<StreamConversation[]>(
@@ -786,6 +787,7 @@ export function useUpdateConversation(workspaceId: string) {
             old && { ...old, conversations: updateRow(old.conversations, conversationId, undo(map?.conversations)) }
         )
       }
+      void queryClient.invalidateQueries(streamMapQueries(workspaceId))
       const prevById = ctx?.prevById
       if (prevById) {
         queryClient.setQueryData<ConversationWithStaleness>(

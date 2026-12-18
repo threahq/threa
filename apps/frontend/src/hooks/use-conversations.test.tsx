@@ -583,8 +583,26 @@ describe("useUpdateConversation", () => {
     const byIdTitle = () =>
       queryClient.getQueryData<ConversationWithStaleness>(conversationKeys.byId(WORKSPACE_ID, "conv_1"))?.topicSummary
     const { result } = renderHook(() => useUpdateConversation(WORKSPACE_ID), { wrapper })
-    return { result, panelTitle, byIdTitle, queryClient, saved }
+    return { result, panelTitle, byIdTitle, queryClient, saved, mapKey }
   }
+
+  it("should keep the saved title in the panel when a map load that started before the rename answers after it", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const updateConversation = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const { result, panelTitle, queryClient, mapKey } = renameInPanel(updateConversation, { listed: false })
+    const staleMap = queryClient.getQueryData(mapKey)
+    let answerMap: (value: unknown) => void = () => {}
+    void queryClient.prefetchQuery({ queryKey: mapKey, queryFn: () => new Promise((resolve) => (answerMap = resolve)) })
+
+    act(() => result.current.mutate({ conversationId: "conv_1", topicSummary: "New title" }))
+    await waitFor(() => expect(panelTitle()).toBe("New title"))
+    await act(async () =>
+      answer({ conversation: { id: "conv_1", topicSummary: "New title", topicSummaryRevision: 3 } })
+    )
+    await act(async () => answerMap(staleMap))
+
+    expect(panelTitle()).toBe("New title")
+  })
 
   it("should show a rename in the panel for a conversation it knows only from the stream map, while it saves and once saved", async () => {
     let answer: (value: unknown) => void = () => {}

@@ -7,7 +7,8 @@ import type { ConversationMapConversation, ConversationWithStaleness, StreamConv
 import * as contextsModule from "@/contexts"
 import * as syncEngineModule from "@/sync/sync-engine"
 import { useConversationMap } from "./use-conversation-map"
-import { conversationKeys } from "./use-conversations"
+import { conversationKeys, useUpdateConversation } from "./use-conversations"
+import { ApiError } from "@/api/client"
 import { deviceTimezone } from "@/lib/dates"
 import { answeredInAnEarlierSession, forgetStoredQueryAnswers } from "@/test/stored-query-answers"
 
@@ -254,6 +255,44 @@ describe("useConversationMap", () => {
     }
 
     expect(getStreamMap).toHaveBeenCalledTimes(2)
+  })
+
+  it("should show the title another person saved when a rename at the same revision fails", async () => {
+    const getStreamMap = vi
+      .fn()
+      .mockResolvedValueOnce(streamMap([mapRow("conv_1", { topicSummary: "Old title", topicSummaryRevision: 2 })]))
+      .mockResolvedValue(streamMap([mapRow("conv_1", { topicSummary: "Their title", topicSummaryRevision: 3 })]))
+    let fail: (error: unknown) => void = () => {}
+    vi.spyOn(contextsModule, "useConversationService").mockReturnValue({
+      getStreamMap,
+      updateConversation: vi.fn(() => new Promise((_resolve, reject) => (fail = reject))),
+    } as unknown as contextsModule.ConversationService)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children)
+    const { result } = renderHook(
+      () => ({ map: useConversationMap(WORKSPACE_ID, STREAM_ID), rename: useUpdateConversation(WORKSPACE_ID) }),
+      { wrapper }
+    )
+    const title = () => result.current.map.map?.conversations[0]?.topicSummary
+    await waitFor(() => expect(title()).toBe("Old title"))
+
+    act(() => result.current.rename.mutate({ conversationId: "conv_1", topicSummary: "My title" }))
+    await waitFor(() => expect(title()).toBe("My title"))
+    act(() => {
+      emit("conversation:updated", {
+        workspaceId: WORKSPACE_ID,
+        streamId: STREAM_ID,
+        conversationId: "conv_1",
+        conversation: {
+          ...mapRow("conv_1", { topicSummary: "Their title", topicSummaryRevision: 3 }),
+          messageIds: ["msg_conv_1"],
+        } as unknown as ConversationWithStaleness,
+      })
+    })
+    await act(async () => fail(new ApiError(409, "CONFLICT", "conflict")))
+
+    await waitFor(() => expect(title()).toBe("Their title"), { timeout: 3000 })
   })
 
   it("shows the stored map while the request is still out", async () => {
