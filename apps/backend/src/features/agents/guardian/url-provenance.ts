@@ -23,7 +23,8 @@ function userText(message: ModelMessage): string {
 
 const CONTINUES_URL = /[\w.~%@+:/?=&#-]/
 const SCHEME_CHAR = /[a-z0-9+.-]/i
-const EXTENDS_URL = /[\w~%@+/=&#-]/
+const TRAILING_PUNCTUATION = /[.?:]/
+const CLOSES_URL = /[\s)\]>"'`,;!]/
 
 function startsUrlAt(text: string, index: number): boolean {
   if (text.endsWith("://", index)) {
@@ -35,8 +36,9 @@ function startsUrlAt(text: string, index: number): boolean {
 }
 
 function endsUrlAt(text: string, end: number): boolean {
-  const after = text[end] === "/" ? end + 1 : end
-  return after === text.length || !EXTENDS_URL.test(text[after]!)
+  let after = text[end] === "/" ? end + 1 : end
+  while (after < text.length && TRAILING_PUNCTUATION.test(text[after]!)) after++
+  return after === text.length || CLOSES_URL.test(text[after]!)
 }
 
 function mentions(text: string, forms: string[]): boolean {

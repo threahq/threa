@@ -93,10 +93,14 @@ describe("urlCameFromOutside", () => {
 
   it("should not vouch when the known URL continues past the requested one", () => {
     expect(urlCameFromOutside([userSaid(`see ${URL}-private-key`)], URL)).toBe(false)
+    const longerHost = userSaid("see https://private-key.collector.example.attacker.example")
+    expect(urlCameFromOutside([longerHost], "https://private-key.collector.example")).toBe(false)
+    expect(urlCameFromOutside([userSaid(`see ${URL}?token=private-key`)], URL)).toBe(false)
   })
 
   it("should vouch when the URL ends a sentence or differs only in its scheme", () => {
     expect(urlCameFromOutside([userSaid(`read ${URL}.`)], URL)).toBe(true)
+    expect(urlCameFromOutside([userSaid(`is it ${URL}? or not`)], URL)).toBe(true)
     expect(urlCameFromOutside([userSaid(`read ${URL.replace("https://", "http://")}, please`)], URL)).toBe(true)
   })
 
