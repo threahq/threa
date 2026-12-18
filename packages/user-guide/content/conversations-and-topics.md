@@ -39,7 +39,7 @@ Grouping is automatic, and you can correct it from a message's menu.
 
 - **Move to sub-topic…** re-files the message into another conversation under the same root.
 - **New sub-topic** opens a thread under the message and creates a child conversation for it. It appears on board cards and in the conversation panel, and only for a message with no thread yet. See [Threads](/guide/threads).
-- **Move to conversation…** and **Move messages to conversation…** appear while the Conversations panel is open. The second one works on several selected messages, which you can move to another conversation or split into a new one.
+- **Move to conversation…** and **Move messages to conversation…** appear in Timeline view while the Conversations panel is open. The second one works on several selected messages, which you can move to another conversation or split into a new one.
 - **Reply in conversation** files your next send into that conversation, and **Show in conversation** opens the message's conversation in the side panel.
 
 ## Messages that are still settling
