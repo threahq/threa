@@ -623,7 +623,7 @@ function WholeStreamList({
 
   return (
     <div ref={listRef} data-panel-control="">
-      {model.conversations.length > FIND_THRESHOLD && (
+      {(model.conversations.length > FIND_THRESHOLD || query !== "") && (
         <div className="border-b border-border/40 p-1.5">
           <Input
             type="search"

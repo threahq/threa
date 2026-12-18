@@ -5,6 +5,7 @@ import type { ConversationMapConversation, ConversationWithStaleness, StreamConv
 import { StreamTypes } from "@threahq/types"
 import { act, cleanup, fireEvent, render, screen, userEvent, waitFor, within } from "@/test"
 import { ServicesProvider } from "@/contexts"
+import { formatISODate } from "@/lib/dates"
 import { clearStreams, seedStream } from "@/test/workspace-rows"
 import { ConversationOverlayPanel, ConversationOverlayRow } from "./conversation-overlay"
 import { useConversationOverlay, type LoadedTimelineMessage } from "./use-conversation-overlay"
@@ -19,7 +20,7 @@ const conversationId = (n: number) => `conv_${pad(n)}`
 const title = (n: number) => `Topic ${pad(n)}`
 
 function startOf(n: number): string {
-  return new Date(Date.UTC(2026, 6, 1 + n, 12)).toISOString()
+  return new Date(2026, 6, 1 + n, 12).toISOString()
 }
 
 function memberIds(n: number): string[] {
@@ -64,7 +65,7 @@ const streamMap: StreamConversationMap = {
     { ...mapRow(99), id: "conv_thread", streamId: "stream_thread", topicSummary: "In a thread" },
   ],
   days: allNumbers.map((n) => ({
-    day: startOf(n).slice(0, 10),
+    day: formatISODate(new Date(startOf(n))),
     conversationId: conversationId(n),
     count: 3,
     firstMessageId: memberIds(n)[0],
@@ -189,7 +190,7 @@ function renderTimeline({
       </ServicesProvider>
     </QueryClientProvider>
   )
-  return { jumpToMessage, cancelJump, getById, getStreamMap }
+  return { jumpToMessage, cancelJump, getById, getStreamMap, queryClient }
 }
 
 function panel() {
@@ -354,6 +355,38 @@ describe("ConversationOverlayPanel on the Timeline", () => {
       july: monthButton("July 2026").getAttribute("aria-expanded"),
     }).toEqual({ query: "", july: "false" })
     expect(conversationRow(59)).toBeInTheDocument()
+  })
+
+  it("should keep the find box while it holds text after the list shrinks below the size that offers it", async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderTimeline()
+    await screen.findByRole("heading", { name: "#design · 60 conversations" })
+    const find = () => panel().queryByRole("searchbox", { name: "Find a conversation" })
+    await user.type(find()!, "nothing like this")
+
+    const kept = new Set(allNumbers.slice(0, 8).map(conversationId))
+    act(() =>
+      queryClient.setQueriesData({ queryKey: ["conversations"] }, (old: unknown) => {
+        if (Array.isArray(old)) return old.filter((c: { id: string }) => kept.has(c.id))
+        const map = old as StreamConversationMap | undefined
+        if (!map?.conversations) return old
+        return {
+          conversations: map.conversations.filter((c) => kept.has(c.id)),
+          days: map.days.filter((d) => kept.has(d.conversationId)),
+        }
+      })
+    )
+    await screen.findByRole("heading", { name: "#design · 8 conversations" })
+    const whileFinding = {
+      find: (find() as HTMLInputElement | null)?.value,
+      empty: panel().queryByText("No conversations match") !== null,
+    }
+    await user.clear(find()!)
+
+    expect({ whileFinding, cleared: find() }).toEqual({
+      whileFinding: { find: "nothing like this", empty: true },
+      cleared: null,
+    })
   })
 
   it("should match titles regardless of case and accents", async () => {
