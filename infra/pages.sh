@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Pages deployments and their secrets stay outside Terraform state.
 set -euo pipefail
 : "${CLOUDFLARE_ACCOUNT_ID:?}" "${BACKUP_PAGES_PROJECT:?}" "${NOTICE_PAGES_PROJECT:?}"
 : "${TF_VAR_backup_bucket:?}" "${TF_VAR_notice_bucket:?}"

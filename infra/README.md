@@ -14,6 +14,8 @@ infra/backup/drill.sh
 
 Validation uses isolated Terraform data directories, mock providers and a synthetic Railway project. The drill creates disposable PostgreSQL 17 databases, exports both through the real exporter with a local upload stub, verifies the encrypted manifest and restores into a network-isolated pgvector container. It needs no cloud credentials. The ingress tests exercise the Worker separately.
 
+When changing providers, run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in each affected Terraform root after initialization. Commit the generated lock file so Linux CI and Apple Silicon can both verify the installed packages in read-only mode.
+
 ## Ownership and private inputs
 
 Keep deployment inputs outside Git. Supply them through the environment on a trusted runner. A missing credential or a failed inventory is a failed check.

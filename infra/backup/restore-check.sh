@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Verify one archive in isolation. Never connect to a running application database.
 set -euo pipefail
 umask 077
 run=${1:?expected v1/date-id or test/date-id}

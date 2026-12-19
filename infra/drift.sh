@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Schedule on a private runner. Keep account information and plan output out of notifications.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 result=0

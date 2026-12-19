@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run only on a trusted checkout. Plans can contain sensitive state.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."

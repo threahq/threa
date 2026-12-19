@@ -1,4 +1,3 @@
-# Only adopt DNS records owned by this application. Pages and mail records have separate owners.
 variable "edge" {
   type = object({
     zone_id      = string

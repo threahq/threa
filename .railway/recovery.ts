@@ -32,7 +32,6 @@ export default defineRailway((ctx) => {
     },
   })
 
-  // The exporter image is uploaded separately from the isolated exporter directory.
   const backup = service(BACKUP_SERVICE, {
     build: { buildEnvironment: "V3", builder: "RAILPACK" },
     replicas: { [region]: 1 },

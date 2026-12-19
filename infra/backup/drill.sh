@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# No cloud credentials or published ports. Capture the exporter's PUTs on a disposable disk.
 set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d)
