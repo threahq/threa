@@ -1,20 +1,27 @@
 import type { ModelMessage, ToolResultPart } from "ai"
-import { isOpeningCallsPrompt } from "@threahq/agent-runtime"
+import { isOpeningCallsPrompt, untrustedToolOutputBody } from "@threahq/agent-runtime"
 import { AgentToolNames, AuthorTypes } from "@threahq/types"
 import { authorTypeOfId } from "@threahq/backend-common"
 import { MSG_AUTHOR_TAG } from "../pointer-tags"
 import { renderToolOutput } from "./service"
 
-const VOUCHING_TOOLS: ReadonlySet<string> = new Set([
-  AgentToolNames.WEB_SEARCH,
-  AgentToolNames.READ_URL,
-  AgentToolNames.GENERAL_RESEARCH,
-])
+const VOUCHING_TOOLS: ReadonlySet<string> = new Set([AgentToolNames.WEB_SEARCH, AgentToolNames.READ_URL])
 
-function matchForms(url: string): string[] {
+interface UrlForms {
+  scheme: string
+  forms: string[]
+}
+
+function matchForms(url: string): UrlForms {
   const withoutScheme = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
   const forms = [url, withoutScheme].flatMap((form) => [form, form.replace(/\/$/, "")])
-  return [...new Set(forms)].filter((form) => form.length > 0)
+  return {
+    scheme: url
+      .slice(0, url.length - withoutScheme.length)
+      .replace("://", "")
+      .toLowerCase(),
+    forms: [...new Set(forms)].filter((form) => form.length > 0),
+  }
 }
 
 function userText(message: ModelMessage): string {
@@ -27,14 +34,17 @@ function writtenByPerson(text: string): boolean {
   return authorId !== undefined && authorTypeOfId(authorId) === AuthorTypes.USER
 }
 
-const URL_LEAD_IN = /^(?:[^\s\]/?=&#,;:]*\]\()?[[(<"'`*_]*(?:[a-z][a-z0-9+.-]*:\/\/)?$/i
+const URL_LEAD_IN = /^(?:[^\s\]/?=&#,;:]*\]\()?[[(<"'`*_]*(?:([a-z][a-z0-9+.-]*):\/\/)?$/i
 const TRAILING_PUNCTUATION = /[.?:]/
 const CLOSES_URL = /[\s)\]>"'`,;!]/
 
-function startsUrlAt(text: string, index: number): boolean {
+function startsUrlAt(text: string, index: number, scheme: string): boolean {
   let wordStart = index
   while (wordStart > 0 && !/\s/.test(text[wordStart - 1]!)) wordStart--
-  return URL_LEAD_IN.test(text.slice(wordStart, index))
+  const leadIn = URL_LEAD_IN.exec(text.slice(wordStart, index))
+  if (!leadIn) return false
+  const written = leadIn[1]?.toLowerCase()
+  return !written || written === scheme || scheme === "https"
 }
 
 function endsUrlAt(text: string, end: number): boolean {
@@ -43,10 +53,10 @@ function endsUrlAt(text: string, end: number): boolean {
   return after === text.length || CLOSES_URL.test(text[after]!)
 }
 
-function mentions(text: string, forms: string[]): boolean {
+function mentions(text: string, { scheme, forms }: UrlForms): boolean {
   return forms.some((form) => {
     for (let index = text.indexOf(form); index !== -1; index = text.indexOf(form, index + 1)) {
-      if (startsUrlAt(text, index) && endsUrlAt(text, index + form.length)) return true
+      if (startsUrlAt(text, index, scheme) && endsUrlAt(text, index + form.length)) return true
     }
     return false
   })
@@ -60,7 +70,12 @@ function stringsIn(value: unknown): string[] {
 }
 
 function outputTexts(output: ToolResultPart["output"]): string[] {
-  return output.type === "json" || output.type === "error-json" ? stringsIn(output.value) : [renderToolOutput(output)]
+  const text = renderToolOutput(output)
+  try {
+    return stringsIn(JSON.parse(untrustedToolOutputBody(text)))
+  } catch {
+    return [text]
+  }
 }
 
 function containsAny(value: unknown, forms: string[]): boolean {
@@ -71,7 +86,7 @@ function containsAny(value: unknown, forms: string[]): boolean {
 }
 
 export function urlCameFromOutside(messages: ModelMessage[], url: string): boolean {
-  const forms = matchForms(url)
+  const urlForms = matchForms(url)
 
   const callInputs = new Map<string, unknown[]>()
   for (const message of messages) {
@@ -86,14 +101,14 @@ export function urlCameFromOutside(messages: ModelMessage[], url: string): boole
   return messages.some((message) => {
     if (message.role === "user") {
       const text = userText(message).trim()
-      return (writtenByPerson(text) || isOpeningCallsPrompt(message)) && mentions(text, forms)
+      return (writtenByPerson(text) || isOpeningCallsPrompt(message)) && mentions(text, urlForms)
     }
     if (message.role !== "tool") return false
     return message.content.some((part) => {
       if (part.type !== "tool-result" || !VOUCHING_TOOLS.has(part.toolName)) return false
       const inputs = callInputs.get(part.toolCallId)
-      if (!inputs || containsAny(inputs, forms)) return false
-      return outputTexts(part.output).some((text) => mentions(text, forms))
+      if (!inputs || containsAny(inputs, urlForms.forms)) return false
+      return outputTexts(part.output).some((text) => mentions(text, urlForms))
     })
   })
 }
