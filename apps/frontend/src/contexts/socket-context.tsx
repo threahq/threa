@@ -39,12 +39,14 @@ interface SocketContextValue {
   socket: Socket | null
   status: SocketStatus
   reconnectCount: number
+  retryConnection: () => void
 }
 
 const SocketContext = createContext<SocketContextValue>({
   socket: null,
   status: "disconnected",
   reconnectCount: 0,
+  retryConnection: () => {},
 })
 
 interface WorkspaceConfig {
@@ -67,6 +69,7 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
   const shareDeviceWithAgentsRef = useRef(false)
   shareDeviceWithAgentsRef.current = useWorkspaceUserPreferences(workspaceId)?.shareDeviceWithAgents === true
 
+  const retryConnectionRef = useRef<(() => void) | null>(null)
   const hasEverConnectedRef = useRef(false)
 
   useEffect(() => {
@@ -125,12 +128,8 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
           generation: connectionGeneration,
           reason: diagnosticReason,
         })
-        if (hasEverConnectedRef.current) {
-          setStatus("reconnecting")
-          console.log("[Socket] Disconnected:", reason)
-        } else {
-          setStatus("disconnected")
-        }
+        setStatus(s.active ? "reconnecting" : "disconnected")
+        if (hasEverConnectedRef.current) console.log("[Socket] Disconnected:", reason)
       })
 
       s.on("error", (error: { message: string }) => {
@@ -142,8 +141,8 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       s.on("connect_error", (error: Error & { data?: { code?: string } }) => {
         if (isStale()) return
         recordConnectivityEvent("socket_error", { connectionId, generation: connectionGeneration, reason: "transport" })
-        if (error.data?.code !== AuthErrorCodes.ACCOUNT_MISMATCH) return
-        reportAccountMismatch()
+        if (error.data?.code === AuthErrorCodes.ACCOUNT_MISMATCH) reportAccountMismatch()
+        else setStatus(s.active ? "reconnecting" : "disconnected")
       })
 
       s.io.on("reconnect_attempt", (socketAttempt) => {
@@ -218,6 +217,12 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
       }
     }
 
+    retryConnectionRef.current = () => {
+      setStatus("reconnecting")
+      if (activeSocket) activeSocket.connect()
+      else void fetchConfig()
+    }
+
     const cached = getCachedWsConfig(workspaceId)
     if (cached) {
       start(cached)
@@ -226,6 +231,7 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
 
     return () => {
       cancelled = true
+      retryConnectionRef.current = null
       hasEverConnectedRef.current = false
       if (retryTimer) clearTimeout(retryTimer)
       activeSocket?.close()
@@ -320,7 +326,15 @@ export function SocketProvider({ workspaceId, children }: SocketProviderProps) {
     }
   }, [socket, status, pageActivity])
 
-  const value = useMemo(() => ({ socket, status, reconnectCount }), [socket, status, reconnectCount])
+  const value = useMemo(
+    () => ({
+      socket,
+      status,
+      reconnectCount,
+      retryConnection: () => retryConnectionRef.current?.(),
+    }),
+    [socket, status, reconnectCount]
+  )
   return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>
 }
 
@@ -338,4 +352,8 @@ export function useSocketConnected(): boolean {
 
 export function useSocketReconnectCount(): number {
   return useContext(SocketContext).reconnectCount
+}
+
+export function useRetrySocketConnection(): () => void {
+  return useContext(SocketContext).retryConnection
 }

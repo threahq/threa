@@ -66,6 +66,25 @@ describe("ConnectionStatus", () => {
       expect(screen.getByText("Offline")).toBeInTheDocument()
     })
 
+    it("should offer retry on the startup skeleton and clear the notice when connected", () => {
+      const retryConnection = vi.fn()
+      vi.spyOn(contextsModule, "useRetrySocketConnection").mockReturnValue(retryConnection)
+      mockState.phase = "skeleton"
+      mockState.socketStatus = "disconnected"
+      const { rerender } = render(<ConnectionStatus />)
+      expect(screen.queryByRole("status")).not.toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(3000))
+
+      expect(screen.getByRole("status")).toHaveTextContent("Can’t connect to this workspace")
+      act(() => screen.getByRole("button", { name: "Try again" }).click())
+      expect(retryConnection).toHaveBeenCalledOnce()
+
+      mockState.socketStatus = "connected"
+      rerender(<ConnectionStatus />)
+      expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    })
+
     it("does not re-arm the delay when flipping between unstable subtypes", () => {
       mockState.socketStatus = "reconnecting"
       const { rerender } = render(<ConnectionStatus />)
@@ -81,7 +100,8 @@ describe("ConnectionStatus", () => {
         vi.advanceTimersByTime(1500)
       })
 
-      expect(screen.getByText("Disconnected")).toBeInTheDocument()
+      expect(screen.getByRole("status")).toHaveTextContent("Can’t connect to this workspace.")
+      expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled()
     })
   })
 })

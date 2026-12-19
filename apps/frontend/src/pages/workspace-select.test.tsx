@@ -162,6 +162,52 @@ describe("WorkspaceSelectPage", () => {
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument()
   })
 
+  it("should offer a retry and keep logout available when the workspace list fails without cached data", async () => {
+    const refetch = vi.fn()
+    mockUseWorkspaces.mockReturnValue({
+      cachedWorkspaces: [],
+      pendingInvitations: [],
+      isLoading: false,
+      error: new Error("network down"),
+      refetch,
+    })
+
+    renderPage()
+
+    expect(screen.getByRole("status")).toHaveTextContent("Threa may be temporarily unavailable.")
+    expect(screen.getByRole("button", { name: "Log out" })).toBeEnabled()
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it("should keep logout available while retrying a failed workspace request", () => {
+    mockUseWorkspaces.mockReturnValue({
+      cachedWorkspaces: [],
+      pendingInvitations: [],
+      isLoading: true,
+      isFetching: true,
+      errorUpdatedAt: 1,
+    })
+
+    renderPage()
+
+    expect(screen.getByRole("button", { name: "Trying again…" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Log out" })).toBeEnabled()
+  })
+
+  it("should show a pending retry instead of an empty account when a workspace request pauses offline", () => {
+    mockUseWorkspaces.mockReturnValue({
+      cachedWorkspaces: [],
+      pendingInvitations: [],
+      isPaused: true,
+    })
+
+    renderPage()
+
+    expect(screen.getByRole("status")).toHaveTextContent("We’ll try again when you reconnect.")
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument()
+  })
+
   it("keeps showing the cached list when revalidation errors instead of blanking to the error screen", () => {
     mockUseWorkspaces.mockReturnValue({
       workspaces: undefined,
@@ -174,7 +220,7 @@ describe("WorkspaceSelectPage", () => {
     renderPage()
 
     expect(screen.getByRole("link", { name: "Alpha" })).toBeInTheDocument()
-    expect(screen.queryByText("Failed to load workspaces")).not.toBeInTheDocument()
+    expect(screen.queryByText("We couldn’t load your workspaces.")).not.toBeInTheDocument()
   })
 
   it("hides workspace creation and offers logout when the account has nothing to join and cannot create", async () => {
