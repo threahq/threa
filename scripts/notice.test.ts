@@ -43,6 +43,9 @@ test("invalid arguments and missing credentials fail without a request", async (
   for (const args of [
     [],
     ["status", "clear"],
+    ["status", "--region", "eu-north-1"],
+    ["clear", "--region", "local"],
+    ["clear", "--region", "eu-north-1", "--region", "us-east-1"],
     ["publish", "--mesage", "Delayed"],
     ["publish", "--message", "First", "--message", "Second"],
     ["clear", "--message", "Delayed"],
@@ -134,5 +137,54 @@ test("status requires a strong version in Notice-Version", async () => {
       fetch: async () => Response.json({ message: null }, { headers }),
     })
     expect(result).toEqual({ exitCode: 1, output: { code: "unavailable", error: expect.any(String) } })
+  }
+})
+
+test("regional previews preserve all active scopes and report global masking", async () => {
+  const regions = { "us-east-1": "Uploads delayed", "eu-north-1": "Messages delayed" }
+  const options = {
+    fetch: async () =>
+      Response.json(
+        { message: "Global", regions },
+        {
+          headers: { [SERVICE_NOTICE_VERSION_HEADER]: '"v1"' },
+        }
+      ),
+  }
+
+  expect((await runNotice(["status"], options)).output).toEqual({
+    message: "Global",
+    regions,
+    version: "v1",
+    regionalNoticesMasked: true,
+  })
+  expect((await runNotice(["clear"], options)).output).toMatchObject({
+    regions,
+    regionalNoticesMasked: true,
+    proposedRegionalNoticesMasked: false,
+    proposedMessage: null,
+  })
+  expect((await runNotice(["publish", "--region", "us-east-1"], options)).output).toMatchObject({
+    regions,
+    regionalNoticesMasked: true,
+    proposedRegionalNoticesMasked: true,
+    proposedRegion: "us-east-1",
+    proposedMessage: DEFAULT_SERVICE_NOTICE,
+  })
+})
+
+test("regional clear verifies the selected scope and every sibling against public readback", async () => {
+  for (const publicSibling of ["Europe delayed", "Unexpected change"]) {
+    const result = await runNotice(["clear", "--region", "us-east-1", "--apply", "--if-match", "v1"], {
+      env,
+      fetch: async (_url, init) => {
+        if (init.method === "PUT") {
+          expect(JSON.parse(String(init.body))).toEqual({ message: null, region: "us-east-1" })
+        }
+        const regions = { "eu-north-1": init.method === "PUT" ? "Europe delayed" : publicSibling }
+        return Response.json({ message: "Global", regions }, { headers: { [SERVICE_NOTICE_VERSION_HEADER]: '"v2"' } })
+      },
+    })
+    expect(result.exitCode).toBe(publicSibling === "Europe delayed" ? 0 : 1)
   }
 })

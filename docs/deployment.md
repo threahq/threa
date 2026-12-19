@@ -58,7 +58,9 @@ The Cloudflare routers can't reach the private network; they call the public `*.
 
 ### Service notice
 
-Operators can [edit the global banner](https://app.threa.io/ops/service-notice) even when Railway and Threa sign-in are unavailable. The [public notice](https://app.threa.io/service-status.json) is readable without credentials. A visible tab checks every minute and on return. A failed read leaves the last confirmed banner in an open tab. A new tab has no previous message to show.
+Operators can [edit service notices](https://app.threa.io/ops/service-notice) even when Railway and Threa sign-in are unavailable. The [public notice](https://app.threa.io/service-status.json) is readable without credentials. A visible tab checks every minute and on return. A failed read leaves the last confirmed banner in an open tab. A new tab has no previous message to show.
+
+Use the global notice for shared failures. It hides regional notices until cleared. For a regional incident choose the workspace's hosting region. Multiple regions can have separate messages. Tabs without a known workspace region, including sign-in, show all affected regions with labels. All messages are public. Clients predating regional support display only the global message until updated.
 
 **Before the first production deploy**
 

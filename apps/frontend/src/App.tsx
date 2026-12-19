@@ -25,7 +25,7 @@ export function App() {
   return (
     <AppUpdateProvider>
       <QueryClientProvider client={serviceNoticeQueryClient}>
-        <ServiceNotice enabled={serviceNoticeEnabled}>
+        <ServiceNotice enabled={serviceNoticeEnabled} router={router}>
           <AuthProvider>
             <AccountScopeProvider landAt={landAt}>
               <AccountQueryClientProvider>

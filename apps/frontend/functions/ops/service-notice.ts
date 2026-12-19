@@ -1,7 +1,8 @@
 import { verifyNoticeAccess, type NoticeAccessEnv } from "../../service-notice/access"
 import {
   isStrongETag,
-  parseServiceNotice,
+  parseServiceNoticeUpdate,
+  SERVICE_NOTICE_MAX_LENGTH,
   SERVICE_NOTICE_OPS_PATH,
   SERVICE_NOTICE_ORIGIN,
 } from "../../service-notice/contract"
@@ -35,7 +36,13 @@ export async function onRequest({
   if (contentType !== "application/json") return noticeJson({ error: "Content-Type must be application/json." }, 415)
 
   const body: unknown = await request.json().catch(() => undefined)
-  const notice = parseServiceNotice(body)
-  if (!notice) return noticeJson({ error: "Provide a single-line message of 1–180 characters or null." }, 400)
+  const notice = parseServiceNoticeUpdate(body)
+  if (!notice)
+    return noticeJson(
+      {
+        error: `Provide a single-line message of 1–${SERVICE_NOTICE_MAX_LENGTH} characters or null, and use a supported region if specified.`,
+      },
+      400
+    )
   return writeServiceNotice(env, notice, etag)
 }

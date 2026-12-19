@@ -2,7 +2,12 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { onRequest as publicRoute } from "../functions/service-status.json"
 import { onRequest as operatorRoute } from "../functions/ops/service-notice"
-import { isStrongETag, parseServiceNotice, SERVICE_NOTICE_VERSION_HEADER } from "../service-notice/contract"
+import {
+  isStrongETag,
+  parseServiceNotice,
+  parseServiceNoticeUpdate,
+  SERVICE_NOTICE_VERSION_HEADER,
+} from "../service-notice/contract"
 
 const operator = "https://app.threa.io/ops/service-notice"
 const access = {
@@ -32,7 +37,10 @@ afterAll(() => {
 function createStorage(initial: unknown) {
   let body = initial
   let seq = 0
-  const get = vi.fn(async () => ({ json: async () => body, httpEtag: `"v${seq}"` }))
+  const get = vi.fn(async () => {
+    const snapshot = body
+    return { json: async () => snapshot, httpEtag: `"v${seq}"` }
+  })
   const put = vi.fn(async (_key: string, value: string, options: { onlyIf: { etagMatches: string } }) => {
     if (options.onlyIf.etagMatches !== `v${seq}`) return null
     seq++
@@ -43,7 +51,7 @@ function createStorage(initial: unknown) {
   return { env: { ...access, SERVICE_NOTICES: binding }, get, put }
 }
 
-function update(message: unknown, headers: HeadersInit = {}): Request {
+function update(message: unknown, headers: HeadersInit = {}, region?: unknown): Request {
   return new Request(operator, {
     method: "PUT",
     headers: {
@@ -51,13 +59,14 @@ function update(message: unknown, headers: HeadersInit = {}): Request {
       "Content-Type": "application/json",
       ...headers,
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, region }),
   })
 }
 
 describe("service notice contract", () => {
   it("normalizes whitespace and accepts null and 180 UTF-16 units", () => {
-    expect(parseServiceNotice({ message: "  An outage  " })).toEqual({ message: "An outage" })
+    expect(parseServiceNoticeUpdate({ message: "  An outage  " })).toEqual({ message: "An outage" })
+    expect(parseServiceNotice({ message: "  An outage  " })).toBeUndefined()
     expect(parseServiceNotice({ message: null })).toEqual({ message: null })
     expect(parseServiceNotice({ message: "🙂".repeat(90) })).toBeDefined()
   })
@@ -65,6 +74,13 @@ describe("service notice contract", () => {
   it.each(["", "  ", "\ntext", "a\u2028b", "🙂".repeat(91), 12, []])("rejects invalid text %s", (message) => {
     expect(parseServiceNotice({ message })).toBeUndefined()
   })
+
+  it.each([{ local: "Outage" }, { "eu-north-1": null }, { "eu-north-1": " Outage" }, null, []])(
+    "rejects an invalid public regions map %s",
+    (regions) => {
+      expect(parseServiceNotice({ message: null, regions })).toBeUndefined()
+    }
+  )
 
   it.each(["*", '"*"', 'W/"v1"', '"v1","v2"', "v1"])("rejects invalid version %s", (version) => {
     expect(isStrongETag(version)).toBe(false)
@@ -143,6 +159,59 @@ describe("Pages operator endpoint", () => {
     expect(put).not.toHaveBeenCalled()
   })
 
+  it("keeps all regional notices across a global publish and clear", async () => {
+    const { env } = createStorage({ message: null })
+    let version = '"v0"'
+    const write = async (message: string | null, region?: string) => {
+      const response = await operatorRoute({ request: update(message, { "If-Match": version }, region), env })
+      expect(response.status).toBe(200)
+      version = response.headers.get(SERVICE_NOTICE_VERSION_HEADER)!
+      return response.json()
+    }
+
+    expect(await write(" Stockholm outage ", "eu-north-1")).toEqual({
+      message: null,
+      regions: { "eu-north-1": "Stockholm outage" },
+    })
+    const regions = { "eu-north-1": "Stockholm outage", "us-east-1": "Virginia outage" }
+    expect(await write("Virginia outage", "us-east-1")).toEqual({ message: null, regions })
+    const staleClear = update(null, { "If-Match": version }, "eu-north-1")
+    expect(await write("Global outage")).toEqual({ message: "Global outage", regions })
+    expect(await write(null)).toEqual({ message: null, regions })
+    expect((await operatorRoute({ request: staleClear, env })).status).toBe(412)
+    expect(await (await publicRoute({ request: publicRequest, env })).json()).toEqual({ message: null, regions })
+    expect(await write(null, "eu-north-1")).toEqual({
+      message: null,
+      regions: { "us-east-1": "Virginia outage" },
+    })
+    expect(await write(null, "us-east-1")).toEqual({ message: null })
+  })
+
+  it("allows only one write when two regions are edited concurrently", async () => {
+    const { env, get, put } = createStorage({ message: null })
+    const read = get.getMockImplementation()!
+    const bothRead = Promise.withResolvers<void>()
+    get.mockImplementation(async () => {
+      const result = await read()
+      if (get.mock.calls.length === 2) bothRead.resolve()
+      await bothRead.promise
+      return result
+    })
+    const write = (region: string) => operatorRoute({ request: update("Outage", { "If-Match": '"v0"' }, region), env })
+    const results = await Promise.all([write("eu-north-1"), write("us-east-1")])
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 412])
+    expect(put).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["local", "unknown", null, "", [], "toString"])(
+    "rejects an invalid region %s before writing",
+    async (region) => {
+      const { env, put } = createStorage({ message: "Global outage" })
+      expect((await operatorRoute({ request: update(null, { "If-Match": '"v0"' }, region), env })).status).toBe(400)
+      expect(put).not.toHaveBeenCalled()
+    }
+  )
+
   it("conditionally publishes, rejects stale changes and clears with a fresh private version", async () => {
     const { env, put } = createStorage({ message: null })
     const published = await operatorRoute({
@@ -164,6 +233,6 @@ describe("Pages operator endpoint", () => {
     expect(cleared.headers.get(SERVICE_NOTICE_VERSION_HEADER)).toBe('"v2"')
     expect(await cleared.json()).toEqual({ message: null })
     expect(await (await publicRoute({ request: publicRequest, env })).json()).toEqual({ message: null })
-    expect(JSON.parse(put.mock.calls[0][1]).version).not.toBe(JSON.parse(put.mock.calls[2][1]).version)
+    expect(JSON.parse(put.mock.calls[0][1]).version).not.toBe(JSON.parse(put.mock.calls[1][1]).version)
   })
 })

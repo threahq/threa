@@ -1,4 +1,10 @@
 const STORAGE_PREFIX = "threa-ws-config"
+const listeners = new Set<() => void>()
+
+export function subscribeToCachedWsConfig(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 
 export interface CachedWsConfig {
   region: string
@@ -24,5 +30,8 @@ export function getCachedWsConfig(workspaceId: string): CachedWsConfig | null {
 export function setCachedWsConfig(workspaceId: string, config: CachedWsConfig): void {
   try {
     localStorage.setItem(key(workspaceId), JSON.stringify(config))
-  } catch {}
+  } catch {
+    return
+  }
+  for (const listener of listeners) listener()
 }
