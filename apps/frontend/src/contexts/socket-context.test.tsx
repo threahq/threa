@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@/test"
 import { expect, it, vi } from "vitest"
-import { io } from "socket.io-client"
+import { Manager, type Socket } from "socket.io-client"
 import { api } from "@/api/client"
 import { SocketProvider, useRetrySocketConnection, useSocketStatus } from "./socket-context"
 
@@ -21,8 +21,8 @@ it("should restart config and socket attempts on manual retry and connect when t
   const handlers = new Map<string, (error?: Error) => void>()
   const connect = vi.fn()
   let active = true
-  const createSocket = vi.mocked(io)
-  createSocket.mockReturnValue({
+  const open = vi.spyOn(Manager.prototype, "open").mockReturnThis()
+  const createSocket = vi.spyOn(Manager.prototype, "socket").mockReturnValue({
     get active() {
       return active
     },
@@ -31,7 +31,7 @@ it("should restart config and socket attempts on manual retry and connect when t
     io: { on: vi.fn() },
     close: vi.fn(),
     emit: vi.fn(),
-  } as unknown as ReturnType<typeof io>)
+  } as unknown as Socket)
   const fetchConfig = vi.spyOn(api, "get").mockRejectedValue(new Error("network down"))
   const view = render(
     <SocketProvider workspaceId="workspace_socket_retry">
@@ -64,9 +64,8 @@ it("should restart config and socket attempts on manual retry and connect when t
   } finally {
     view.unmount()
     fetchConfig.mockRestore()
+    createSocket.mockRestore()
+    open.mockRestore()
     vi.useRealTimers()
   }
 })
-
-vi.hoisted(() => vi.resetModules())
-vi.mock("socket.io-client", () => ({ io: vi.fn() }))

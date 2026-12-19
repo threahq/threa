@@ -40,6 +40,12 @@ function getAcceptInvitationErrorMessage(error: unknown): string {
   return "Failed to accept invitation."
 }
 
+function getWorkspaceLoadMessage(error: unknown, isPaused: boolean): string {
+  if (isPaused) return "You’re offline. We’ll try again when you reconnect."
+  if (isPermanentApiError(error)) return error.message
+  return "Threa may be temporarily unavailable."
+}
+
 function getCreateWorkspaceErrorMessage(error: unknown): string | null {
   if (!error) return null
   if (ApiError.isApiError(error) && error.status === 403 && error.code === "WORKSPACE_CREATION_INVITE_REQUIRED") {
@@ -141,13 +147,7 @@ export function WorkspaceSelectPage() {
         <div className="flex flex-col items-center gap-4 px-4 text-center">
           <div role="status">
             <p className="font-medium">We couldn’t load your workspaces.</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {isPaused
-                ? "You’re offline. We’ll try again when you reconnect."
-                : isPermanentApiError(error)
-                  ? error.message
-                  : "Threa may be temporarily unavailable."}
-            </p>
+            <p className="mt-2 text-sm text-muted-foreground">{getWorkspaceLoadMessage(error, isPaused)}</p>
           </div>
           {!isPaused && (
             <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
