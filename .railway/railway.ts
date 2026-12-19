@@ -1,11 +1,5 @@
 import { defineRailway, github, project, service } from "railway/iac"
 
-type ProjectOptions = Parameters<typeof project>[1] & {
-  variables: {
-    managed: boolean
-  }
-}
-
 export const partial = "enclave"
 
 export default defineRailway(() => {
@@ -47,10 +41,8 @@ export default defineRailway(() => {
     replicas: { "europe-west4-drams3a": 1 },
   })
 
-  const options = {
+  return project("threa", {
     variables: { managed: false },
     resources: [enclave, pgCacheDrop],
-  } satisfies ProjectOptions
-
-  return project("threa", options)
+  })
 })
