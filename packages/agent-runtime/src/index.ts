@@ -166,7 +166,7 @@ export {
   type GenerateTextOptions,
   type GenerateTextWithToolsOptions,
   type GenerateTextWithToolsResult,
-  type ImageContentPart,
+  type FileContentPart,
   type ManyEmbedResult,
   type ModelKind,
   type Message,

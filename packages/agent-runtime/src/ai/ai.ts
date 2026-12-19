@@ -105,13 +105,13 @@ export interface TextContentPart {
   text: string
 }
 
-export interface ImageContentPart {
-  type: "image"
-  image: string | Uint8Array | Buffer | ArrayBuffer | URL
-  mimeType?: string
+export interface FileContentPart {
+  type: "file"
+  data: string | Uint8Array | Buffer | ArrayBuffer | URL
+  mediaType: string
 }
 
-export type MessageContent = string | (TextContentPart | ImageContentPart)[]
+export type MessageContent = string | (TextContentPart | FileContentPart)[]
 
 export interface Message {
   role: MessageRole

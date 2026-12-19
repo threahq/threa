@@ -931,7 +931,7 @@ export class AgentRuntime {
                   { type: "text" as const, text: untrustedMediaNote(tc.toolName) },
                   ...toolResult.multimodal.map((m) =>
                     m.type === "image"
-                      ? { type: "image" as const, image: m.url }
+                      ? { type: "file" as const, data: m.url, mediaType: "image" }
                       : {
                           type: "file" as const,
                           data: m.data,

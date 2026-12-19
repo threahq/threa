@@ -52,6 +52,9 @@ function toUserContent(content: ModelMessage["content"]): string | OpenAiContent
     } else if (part.type === "image" && typeof part.image === "string") {
       parts.push({ type: "image_url", image_url: { url: part.image } })
       hasMedia = true
+    } else if (part.type === "file" && typeof part.data === "string" && part.mediaType.startsWith("image")) {
+      parts.push({ type: "image_url", image_url: { url: part.data } })
+      hasMedia = true
     } else if (part.type === "file" && typeof part.data === "string") {
       parts.push({
         type: "file",

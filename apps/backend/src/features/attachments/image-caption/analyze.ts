@@ -38,7 +38,7 @@ export async function analyzeImage(
         role: "user",
         content: [
           { type: "text", text: config.userPrompt },
-          { type: "image", image: imageBuffer.toString("base64"), mimeType: mediaType },
+          { type: "file", data: imageBuffer.toString("base64"), mediaType },
         ],
       },
     ],
