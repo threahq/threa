@@ -338,7 +338,7 @@ const ROW_FIXTURES: Partial<Record<EventType, CachedEvent[]>> = {
       payload: {
         subagentId: "subagent_fixture",
         title: "Fixture",
-        model: "openrouter:anthropic/claude-opus-5",
+        model: "anthropic/claude-opus-5",
         personaId: "persona_ariadne",
         threadStreamId: "stream_subagent_fixture",
         createdBy: USER,

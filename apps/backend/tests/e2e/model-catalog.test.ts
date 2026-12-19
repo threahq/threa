@@ -5,9 +5,9 @@ import { TestClient, createWorkspace, joinWorkspace, loginAs, webApi } from "../
 const testRunId = Math.random().toString(36).substring(7)
 const testEmail = (name: string) => `${name}-${testRunId}@test.com`
 
-const PREMIUM = "openrouter:anthropic/claude-opus-5.5"
-const LOCKED = "openrouter:anthropic/claude-fable-5.2"
-const STANDARD = "openrouter:anthropic/claude-haiku-5.5"
+const PREMIUM = "anthropic/claude-opus-5.5"
+const LOCKED = "anthropic/claude-fable-5.2"
+const STANDARD = "anthropic/claude-haiku-5.5"
 
 describe("workspace model catalog", () => {
   let owner: TestClient
@@ -29,7 +29,7 @@ describe("workspace model catalog", () => {
     const byId = new Map(res.data.data.map((entry) => [entry.id, entry]))
     return {
       access: Object.fromEntries([STANDARD, PREMIUM, LOCKED].map((id) => [id, byId.get(id)?.access])),
-      pricedModels: res.data.data.filter((entry) => entry.price !== null && entry.id.startsWith("openrouter:")),
+      pricedModels: res.data.data.filter((entry) => entry.price !== null && entry.lab !== "subq"),
     }
   }
 

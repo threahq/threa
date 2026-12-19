@@ -46,7 +46,7 @@ import {
 import type { AICostServiceLike } from "../ai-usage"
 import { ENCLAVE_AGENT_FUNCTION_ID, enqueueEnclaveInvocation } from "./claim-service"
 import { EnclaveInvocationsRepository, ENCLAVE_CLAIM_TTL_SECONDS } from "./invocations-repository"
-import { parseModelId } from "@threahq/agent-runtime"
+import type { ModelRegistry } from "@threahq/agent-runtime"
 
 async function resolveInitiatingUserId(db: Pool | PoolClient, session: AgentSession): Promise<string> {
   if (!session.triggerMessageId) {
@@ -137,6 +137,7 @@ interface Dependencies {
   eventService: EventService
   io: Server
   costService: AICostServiceLike
+  modelRegistry: Pick<ModelRegistry, "modelIdOf">
 }
 
 function assertCallbackBound(session: AgentSession, req: Request): void {
@@ -163,7 +164,7 @@ function emitInlineProgress(
   })
 }
 
-export function createEnclaveSessionHandlers({ pool, eventService, io, costService }: Dependencies) {
+export function createEnclaveSessionHandlers({ pool, eventService, io, costService, modelRegistry }: Dependencies) {
   const terminalizeGeneratedDenial = async (req: Request, error: unknown): Promise<never> => {
     const denial = error as { code?: string; details?: { reason?: string } }
     if (denial.code !== "STREAM_READ_ONLY" && denial.code !== "STREAM_NOT_FOUND") throw error
@@ -716,7 +717,7 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
       })
 
       if (committed && stream && parsed.data.usage) {
-        await recordEnclaveUsage(pool, costService, {
+        await recordEnclaveUsage(pool, costService, modelRegistry, {
           session,
           workspaceId: stream.workspaceId,
           model: parsed.data.model,
@@ -795,7 +796,12 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
       if (won && model && usage) {
         const stream = await StreamRepository.findById(pool, session.workspaceId, session.streamId)
         if (stream)
-          await recordEnclaveUsage(pool, costService, { session, workspaceId: stream.workspaceId, model, usage })
+          await recordEnclaveUsage(pool, costService, modelRegistry, {
+            session,
+            workspaceId: stream.workspaceId,
+            model,
+            usage,
+          })
       }
 
       res.status(204).end()
@@ -806,6 +812,7 @@ export function createEnclaveSessionHandlers({ pool, eventService, io, costServi
 async function recordEnclaveUsage(
   pool: Pool,
   costService: AICostServiceLike,
+  modelRegistry: Pick<ModelRegistry, "modelIdOf">,
   params: {
     session: { id: string; streamId: string; triggerMessageId: string | null }
     workspaceId: string
@@ -817,14 +824,13 @@ async function recordEnclaveUsage(
   try {
     if (!session.triggerMessageId) throw new Error("Enclave session requires a message source")
     const triggerMessage = await MessageRepository.findById(pool, params.workspaceId, session.triggerMessageId)
-    const parsedModel = parseModelId(`openrouter:${params.model}`)
     await costService.recordUsage({
       workspaceId: params.workspaceId,
       userId: triggerMessage?.authorId,
       sessionId: session.id,
       functionId: ENCLAVE_AGENT_FUNCTION_ID,
-      model: parsedModel.modelId,
-      provider: parsedModel.provider,
+      model: modelRegistry.modelIdOf(`openrouter:${params.model}`) ?? params.model,
+      provider: "openrouter",
       origin: "user",
       usage: {
         promptTokens: usage.promptTokens,

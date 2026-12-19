@@ -1,4 +1,4 @@
-export const WORKSPACE_AGENT_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const WORKSPACE_AGENT_MODEL_ID = "openai/gpt-6-luna"
 export const WORKSPACE_AGENT_TEMPERATURE = 0.1
 
 export const WORKSPACE_AGENT_MAX_PLANNED_QUERIES = 6

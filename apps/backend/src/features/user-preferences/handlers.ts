@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { Request, Response } from "express"
+import type { ModelRegistry } from "@threahq/agent-runtime"
 import type { UserPreferencesService } from "./service"
 import {
   ANALYTICS_CONSENT_OPTIONS,
@@ -193,9 +194,11 @@ export { updatePreferencesSchema }
 
 interface Dependencies {
   userPreferencesService: UserPreferencesService
+  modelRegistry: Pick<ModelRegistry, "modelIdOf">
 }
 
-export function createUserPreferencesHandlers({ userPreferencesService }: Dependencies) {
+export function createUserPreferencesHandlers({ userPreferencesService, modelRegistry }: Dependencies) {
+  const modelIdOf = (ref: string) => modelRegistry.modelIdOf(ref) ?? ref
   return {
     async get(req: Request, res: Response) {
       const userId = req.user!.id
@@ -210,6 +213,8 @@ export function createUserPreferencesHandlers({ userPreferencesService }: Depend
       const workspaceId = req.workspaceId!
 
       const data = validateRequest(updatePreferencesSchema, req.body)
+      if (data.subagentModels) data.subagentModels = [...new Set(data.subagentModels.map(modelIdOf))]
+      if (data.voiceTranscriptionModel) data.voiceTranscriptionModel = modelIdOf(data.voiceTranscriptionModel)
 
       const preferences = await userPreferencesService.updatePreferences(workspaceId, userId, data)
       res.json({ preferences })

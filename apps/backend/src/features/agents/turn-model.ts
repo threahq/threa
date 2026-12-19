@@ -1,8 +1,10 @@
-import type { ModelRegistry, AIResidencyPolicy } from "@threahq/agent-runtime"
+import { parseModelId, type ModelRegistry, type AIResidencyPolicy } from "@threahq/agent-runtime"
 import type { FeatureFlagValue, ModelAccess, ModelTier, WorkspaceSettings } from "@threahq/types"
 import type { TurnPurpose } from "./turn-purpose"
 
-export type ResolvedTurnModel =
+export type ResolvedTurnModel = { route: string } & ChosenTurnModel
+
+type ChosenTurnModel =
   | { model: string; escalated: false }
   | {
       model: string
@@ -19,8 +21,8 @@ export type TurnModelEscalationCause =
 
 export type ModelBlockCause = "residency_pinned" | "model_unavailable" | Exclude<ModelAccess, "available">
 
-const PRIMARY_FALLBACK_MODEL = "openrouter:anthropic/claude-haiku-5.5"
-const SECONDARY_FALLBACK_MODEL = "openrouter:openai/gpt-6-luna"
+const PRIMARY_FALLBACK_MODEL = "anthropic/claude-haiku-5.5"
+const SECONDARY_FALLBACK_MODEL = "openai/gpt-6-luna"
 
 export function fallbackModelFor(model: string): string {
   return model === PRIMARY_FALLBACK_MODEL ? SECONDARY_FALLBACK_MODEL : PRIMARY_FALLBACK_MODEL
@@ -34,7 +36,7 @@ export interface ModelEntitlements {
 export interface ModelPlacement {
   residencyPinned: boolean
   isSingleRegion: (model: string) => boolean
-  canRunModel: (model: string) => boolean
+  routesFor: (model: string) => string[]
   tierOf: (model: string) => ModelTier
   entitlements: ModelEntitlements
 }
@@ -42,7 +44,7 @@ export interface ModelPlacement {
 export interface ModelPlacementDeps {
   modelRegistry: Pick<ModelRegistry, "isChatModel" | "isSingleRegion" | "getTier">
   aiResidency: AIResidencyPolicy
-  canRunModel: (model: string) => boolean
+  routesFor: (model: string) => string[]
   loadModelEntitlements: (workspaceId: string) => Promise<ModelEntitlements>
 }
 
@@ -50,7 +52,7 @@ export interface TurnModelContext extends ModelPlacement {
   purpose: TurnPurpose
   supersededSession: { responseValidationFailed: boolean } | null
   activeSubagentModel?: string | null
-  providerFailedModel?: string | null
+  providerFailedRoute?: string | null
 }
 
 export function resolveTurnModel(
@@ -62,14 +64,36 @@ export function resolveTurnModel(
   const placed = blocked
     ? switchedFrom(chosen.model, unblockedModelFor(chosen.model, persona, turnContext), blocked)
     : chosen
-  return turnContext.providerFailedModel === placed.model
-    ? switchedFrom(placed.model, fallbackModelFor(placed.model), "provider_failed")
-    : placed
+  const routes = routesOf(placed.model, turnContext)
+  const failed = turnContext.providerFailedRoute
+  if (!failed) return { ...placed, route: routes[0]! }
+  const fallback = switchedFrom(placed.model, fallbackModelFor(placed.model), "provider_failed")
+  const fallbackRoutes = routesOf(fallback.model, turnContext)
+  if (routes.includes(failed)) {
+    const nextRoute = routes[routes.indexOf(failed) + 1]
+    if (nextRoute) return { ...placed, route: nextRoute }
+    const failedProvider = parseModelId(failed).provider
+    return {
+      ...fallback,
+      route: fallbackRoutes.find((route) => parseModelId(route).provider !== failedProvider) ?? fallbackRoutes[0]!,
+    }
+  }
+  const nextFallbackRoute = fallbackRoutes.includes(failed)
+    ? fallbackRoutes[fallbackRoutes.indexOf(failed) + 1]
+    : undefined
+  if (nextFallbackRoute) return { ...fallback, route: nextFallbackRoute }
+  return { ...placed, route: routes[0]! }
+}
+
+function routesOf(model: string, placement: Pick<ModelPlacement, "routesFor">): string[] {
+  const routes = placement.routesFor(model)
+  if (routes.length === 0) throw new Error(`No provider is configured for any route of ${model}`)
+  return routes
 }
 
 export function modelBlockCause(model: string, placement: ModelPlacement): ModelBlockCause | null {
   if (placement.residencyPinned && placement.isSingleRegion(model)) return "residency_pinned"
-  if (!placement.canRunModel(model)) return "model_unavailable"
+  if (placement.routesFor(model).length === 0) return "model_unavailable"
   const tier = placement.tierOf(model)
   if (tier === "locked" && !placement.entitlements.lockedModels) return "plan_locked"
   if (tier === "premium" && !placement.entitlements.premiumModels) return "premium_disabled"
@@ -99,7 +123,7 @@ export async function loadModelPlacement(deps: ModelPlacementDeps, workspaceId: 
   return {
     residencyPinned,
     isSingleRegion: (model) => deps.modelRegistry.isSingleRegion(model),
-    canRunModel: deps.canRunModel,
+    routesFor: deps.routesFor,
     tierOf: (model) => deps.modelRegistry.getTier(model),
     entitlements,
   }
@@ -119,14 +143,14 @@ function unblockedModelFor(model: string, persona: { model: string }, turnContex
     : fallbackModelFor(model)
 }
 
-function switchedFrom(fromModel: string, model: string, cause: TurnModelEscalationCause): ResolvedTurnModel {
+function switchedFrom(fromModel: string, model: string, cause: TurnModelEscalationCause): ChosenTurnModel {
   return { model, escalated: true, fromModel, cause }
 }
 
 function resolveRuleModel(
   persona: { model: string; escalationModel: string | null },
   turnContext: TurnModelContext
-): ResolvedTurnModel {
+): ChosenTurnModel {
   const { purpose, supersededSession, activeSubagentModel } = turnContext
   if (activeSubagentModel) {
     return activeSubagentModel === persona.model

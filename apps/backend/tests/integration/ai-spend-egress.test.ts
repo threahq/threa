@@ -111,7 +111,7 @@ describe("AI spend limits at the voice and enclave egress points", () => {
     const session = await service.createSession({
       workspaceId: workspace,
       userId: memberId,
-      model: "elevenlabs:scribe-v2-realtime",
+      model: "elevenlabs/scribe-v2-realtime",
     })
 
     await service.finishSession({
@@ -136,7 +136,7 @@ describe("AI spend limits at the voice and enclave egress points", () => {
       {
         user_id: memberId,
         function_id: "voice-transcription-realtime",
-        model: "scribe-v2-realtime",
+        model: "elevenlabs/scribe-v2-realtime",
         provider: "elevenlabs",
         origin: "user",
         cost_usd: 0.195,
@@ -219,6 +219,7 @@ describe("AI spend limits at the voice and enclave egress points", () => {
       io: { to: () => ({ emit: () => undefined }) } as never,
       eventService: new EventService(pool),
       costService,
+      modelRegistry: createModelRegistry(),
     })
     const res = { status: () => res, end: () => res } as unknown as Response
     const req = {

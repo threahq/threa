@@ -42,7 +42,7 @@ export async function withCompanionSession(
   work: (
     session: AgentSession,
     pool: Pool,
-    reportTurnModel: (model: string) => void
+    reportTurnRoute: (route: string) => void
   ) => Promise<{ messagesSent: number; sentMessageIds: string[]; lastSeenSequence: bigint }>
 ): Promise<WithSessionResult> {
   const {
@@ -151,7 +151,7 @@ export async function withCompanionSession(
   const { session } = setupResult
 
   let heartbeatInterval: ReturnType<typeof setInterval> | undefined
-  let attemptModel: string | null = null
+  let attemptRoute: string | null = null
 
   try {
     heartbeatInterval = setInterval(async () => {
@@ -162,8 +162,8 @@ export async function withCompanionSession(
       }
     }, 15_000)
 
-    const { messagesSent, sentMessageIds, lastSeenSequence } = await work(session, pool, (model) => {
-      attemptModel = model
+    const { messagesSent, sentMessageIds, lastSeenSequence } = await work(session, pool, (route) => {
+      attemptRoute = route
     })
 
     let completionCommitted = false
@@ -261,12 +261,12 @@ export async function withCompanionSession(
     const errorCode =
       typeof err === "object" && err !== null && "code" in err && typeof err.code === "string" ? err.code : null
     const authorityDenial = errorCode === "STREAM_READ_ONLY" || errorCode === "STREAM_NOT_FOUND"
-    const providerFailedModel = isProviderCallError(err) ? attemptModel : null
-    const nextAttemptSwitchesModel = providerFailedModel !== null && session.providerFailedModel === null
+    const providerFailedRoute = isProviderCallError(err) ? attemptRoute : null
+    const firstProviderFailure = providerFailedRoute !== null && session.providerFailedRoute === null
     const retryable =
       !authorityDenial &&
       !(err instanceof AISpendDeniedError) &&
-      !(APICallError.isInstance(err) && err.isRetryable === false && !nextAttemptSwitchesModel)
+      !(APICallError.isInstance(err) && err.isRetryable === false && !firstProviderFailure)
     const willRetry = retryable && attempt !== undefined && maxAttempts !== undefined && attempt + 1 < maxAttempts
 
     await withTransaction(pool, async (db) => {
@@ -277,7 +277,7 @@ export async function withCompanionSession(
         AgentSessionStatuses.FAILED,
         {
           error: String(err),
-          providerFailedModel,
+          providerFailedRoute,
         }
       )
       if (failed) {

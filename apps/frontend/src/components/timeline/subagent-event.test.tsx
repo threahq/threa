@@ -26,7 +26,7 @@ const PATCH_AT = "2026-09-01T10:12:00.000Z"
 const CREATED_PAYLOAD: SubagentCreatedEventPayload = {
   subagentId: "subagent_1",
   title: "Second opinion: outbox retry semantics",
-  model: "openrouter:anthropic/claude-opus-5",
+  model: "anthropic/claude-opus-5",
   personaId: "persona_ariadne",
   threadStreamId: THREAD,
   createdBy: "usr_kris",

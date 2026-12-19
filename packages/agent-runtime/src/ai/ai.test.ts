@@ -525,7 +525,7 @@ describe("direct Anthropic provider", () => {
       expect({ ...result.usage, cost: usage.cost }).toEqual(usage)
       expect(recorded[0]).toMatchObject({
         provider: "anthropic",
-        model: "claude-haiku-5-5",
+        model: "anthropic/claude-haiku-5.5",
         usage: { promptTokens: 6000 },
       })
     } finally {
@@ -664,7 +664,7 @@ describe("direct OpenAI embeddings", () => {
         urls: ["https://api.openai.com/v1/embeddings", "https://api.openai.com/v1/embeddings"],
         recorded: [0, 1].map(() => ({
           provider: "openai",
-          model: "text-embedding-3-small",
+          model: "openai/text-embedding-3-small",
           totalTokens: 25_000,
           cost: 0.0005,
         })),
@@ -738,7 +738,7 @@ describe("direct OpenAI language models", () => {
           reasoningTokens: 200,
           cost: 0.000395,
         },
-        recorded: [{ provider: "openai", model: "gpt-6-luna" }],
+        recorded: [{ provider: "openai", model: "openai/gpt-6-luna" }],
       })
     } finally {
       fetchSpy.mockRestore()
@@ -783,10 +783,133 @@ describe("modelKind", () => {
   })
 })
 
+describe("model routes", () => {
+  const HAIKU = "anthropic/claude-haiku-5.5"
+
+  function capture(requests: Array<{ url: string; body: any }>) {
+    return spyOn(globalThis, "fetch").mockImplementation((async (input: any, init: any) => {
+      const url = String(input instanceof Request ? input.url : input)
+      requests.push({ url, body: JSON.parse(init.body) })
+      const body = url.startsWith("https://api.anthropic.com")
+        ? {
+            id: "msg_test",
+            type: "message",
+            role: "assistant",
+            model: "claude-haiku-5-5",
+            content: [{ type: "text", text: "ok" }],
+            stop_reason: "end_turn",
+            stop_sequence: null,
+            usage: { input_tokens: 10, output_tokens: 5 },
+          }
+        : {
+            id: "gen_test",
+            choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, cost: 0.00001 },
+          }
+      return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
+    }) as typeof fetch)
+  }
+
+  it("should order a model's routes lab first, then OpenRouter, keeping only configured providers", () => {
+    const both = createAI({ openrouter: { apiKey: "k" }, anthropic: { apiKey: "k" } })
+    const openRouterOnly = createAI({ openrouter: { apiKey: "k" } })
+
+    expect({
+      both: both.routesFor(HAIKU),
+      openRouterOnly: openRouterOnly.routesFor(HAIKU),
+      noDirectRoute: both.routesFor("anthropic/claude-fable-5.2"),
+      pinned: both.routesFor("openrouter:anthropic/claude-haiku-5.5"),
+      pinnedUnconfigured: openRouterOnly.routesFor("anthropic:claude-haiku-5-5"),
+    }).toEqual({
+      both: ["anthropic:claude-haiku-5-5", "openrouter:anthropic/claude-haiku-5.5"],
+      openRouterOnly: ["openrouter:anthropic/claude-haiku-5.5"],
+      noDirectRoute: ["openrouter:anthropic/claude-fable-5.2"],
+      pinned: ["openrouter:anthropic/claude-haiku-5.5"],
+      pinnedUnconfigured: [],
+    })
+  })
+
+  it("should refuse a model the catalog does not list", () => {
+    const ai = createAI({ openrouter: { apiKey: "k" } })
+    expect(() => ai.resolveRoute("anthropic/claude-unknown")).toThrow(/not in models.yaml/)
+    expect({
+      routes: ai.routesFor("anthropic/claude-unknown"),
+      runnable: ai.canRunModel("anthropic/claude-unknown"),
+    }).toEqual({
+      routes: [],
+      runnable: false,
+    })
+  })
+
+  it("should call the lab directly when its key is set and record the call against the model and the route used", async () => {
+    for (const keys of [{ anthropic: { apiKey: "k" } }, {}]) {
+      const requests: Array<{ url: string; body: any }> = []
+      const recorded: Array<{ model: string; provider: string }> = []
+      const fetchSpy = capture(requests)
+      try {
+        const ai = createAI({
+          openrouter: { apiKey: "k" },
+          ...keys,
+          costRecorder: { recordUsage: async ({ model, provider }) => void recorded.push({ model, provider }) },
+        })
+        await ai.generateText({
+          telemetry: { functionId: "test" },
+          model: HAIKU,
+          messages: [{ role: "user", content: "hi" }],
+          context: TEST_COST_CONTEXT,
+        })
+      } finally {
+        fetchSpy.mockRestore()
+      }
+      const direct = "anthropic" in keys
+      expect({ urls: requests.map((r) => r.url), recorded }).toEqual({
+        urls: [direct ? "https://api.anthropic.com/v1/messages" : "https://openrouter.ai/api/v1/chat/completions"],
+        recorded: [{ model: HAIKU, provider: direct ? "anthropic" : "openrouter" }],
+      })
+    }
+  })
+
+  it("should send the same cache breakpoints to OpenRouter and to Anthropic", async () => {
+    const cached = applyCacheBreakpoints({
+      system: "You are Ariadne.",
+      messages: [{ role: "user", content: "hi" }],
+      modelString: HAIKU,
+    })
+    const requests: Array<{ url: string; body: any }> = []
+    const fetchSpy = capture(requests)
+    try {
+      for (const keys of [{ anthropic: { apiKey: "k" } }, {}]) {
+        const ai = createAI({ openrouter: { apiKey: "k" }, ...keys })
+        await ai.generateTextWithTools({
+          model: ai.getLanguageModel(HAIKU),
+          modelString: HAIKU,
+          messages: cached.messages,
+          tools: {},
+          telemetry: { functionId: "test" },
+          context: TEST_COST_CONTEXT,
+        })
+      }
+    } finally {
+      fetchSpy.mockRestore()
+    }
+    const [anthropicBody, openRouterBody] = requests.map((r) => r.body)
+    expect({
+      anthropic: [anthropicBody.system[0].cache_control, anthropicBody.messages[0].content[0].cache_control],
+      openrouter: [
+        openRouterBody.messages[0].content[0].cache_control,
+        openRouterBody.messages[1].content[0].cache_control,
+      ],
+    }).toEqual({
+      anthropic: [{ type: "ephemeral" }, { type: "ephemeral" }],
+      openrouter: [{ type: "ephemeral" }, { type: "ephemeral" }],
+    })
+  })
+})
+
 describe("applyCacheBreakpoints", () => {
   const ANTHROPIC = "openrouter:anthropic/claude-sonnet-5"
 
-  const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
+  const EPHEMERAL = { anthropic: { cacheControl: { type: "ephemeral" } } }
 
   const countCacheBlocks = (messages: unknown[]): number =>
     messages.reduce<number>((n, m) => {
@@ -848,7 +971,7 @@ describe("applyCacheBreakpoints", () => {
 
 describe("applyCacheBreakpoints — volatile system tail", () => {
   const ANTHROPIC = "openrouter:anthropic/claude-sonnet-5"
-  const EPHEMERAL = { openrouter: { cacheControl: { type: "ephemeral" } } }
+  const EPHEMERAL = { anthropic: { cacheControl: { type: "ephemeral" } } }
 
   it("never places the second breakpoint on the volatile message", () => {
     const result = applyCacheBreakpoints({

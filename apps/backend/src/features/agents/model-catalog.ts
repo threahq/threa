@@ -23,7 +23,7 @@ export async function loadModelCatalog(deps: ModelCatalogDeps, workspaceId: stri
         recommendedRank: registry.getRecommendedRank(id),
         supersededBy: registry.getSuccessor(id),
         singleRegion: registry.isSingleRegion(id),
-        price: modelPrice(id, deps.priceCatalog),
+        price: modelPrice(placement.routesFor(id)[0]!, deps.priceCatalog),
         access: cause ?? "available",
       },
     ]

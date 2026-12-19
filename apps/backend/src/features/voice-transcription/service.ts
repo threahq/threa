@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg"
-import { AISpendDeniedError, parseModelId, type ModelRegistry, type SpendGate } from "@threahq/agent-runtime"
+import { AISpendDeniedError, type ModelRegistry, type SpendGate } from "@threahq/agent-runtime"
 import { withTransaction } from "../../db"
 import { HttpError } from "../../lib/errors"
 import { voiceSessionId } from "../../lib/id"
@@ -8,7 +8,7 @@ import type { AICostService } from "../ai-usage"
 import { UserRepository } from "../workspaces"
 import { UserPreferencesService } from "../user-preferences"
 import { VoiceSessionRepository, type VoiceSessionRow } from "./repository"
-import { voiceConfig, parseModelProvider, type VoiceSessionStatus } from "./config"
+import { voiceConfig, resolveVoiceRoute, type VoiceSessionStatus } from "./config"
 
 export const VOICE_TRANSCRIPTION_FUNCTION_ID = "voice-transcription-realtime"
 
@@ -17,7 +17,7 @@ export interface VoiceTranscriptionServiceDeps {
   userPreferencesService: UserPreferencesService
   spendGate: SpendGate
   costService: Pick<AICostService, "recordUsageInTransaction">
-  modelRegistry: Pick<ModelRegistry, "getAudioPricePerHour">
+  modelRegistry: Pick<ModelRegistry, "getAudioPricePerHour" | "modelIdOf" | "getRoutes" | "supportsAudioInput">
 }
 
 export class VoiceTranscriptionService {
@@ -25,7 +25,7 @@ export class VoiceTranscriptionService {
   private readonly userPreferencesService: UserPreferencesService
   private readonly spendGate: SpendGate
   private readonly costService: Pick<AICostService, "recordUsageInTransaction">
-  private readonly modelRegistry: Pick<ModelRegistry, "getAudioPricePerHour">
+  private readonly modelRegistry: VoiceTranscriptionServiceDeps["modelRegistry"]
 
   constructor(deps: VoiceTranscriptionServiceDeps) {
     this.pool = deps.pool
@@ -46,8 +46,8 @@ export class VoiceTranscriptionService {
       const prefs = await this.userPreferencesService.getPreferences(params.workspaceId, params.userId)
       model = prefs.voiceTranscriptionModel ?? voiceConfig.defaultModel
     }
-    const provider = parseModelProvider(model)
-    if (!provider) {
+    const route = resolveVoiceRoute(this.modelRegistry, model)
+    if (!route) {
       throw new HttpError(`Invalid voice model: ${model}`, { status: 400, code: "INVALID_VOICE_MODEL" })
     }
     const region = "us"
@@ -57,8 +57,8 @@ export class VoiceTranscriptionService {
       id: voiceSessionId(),
       workspaceId: params.workspaceId,
       userId: params.userId,
-      model,
-      provider,
+      model: route.modelId,
+      provider: route.provider,
       region,
       language: params.language ?? null,
       expiresAt,
@@ -170,7 +170,7 @@ export class VoiceTranscriptionService {
       userId: row.userId,
       sessionId: row.id,
       functionId: VOICE_TRANSCRIPTION_FUNCTION_ID,
-      model: parseModelId(row.model).modelId,
+      model: this.modelRegistry.modelIdOf(row.model) ?? row.model,
       provider: row.provider,
       origin: "user",
       usage: {

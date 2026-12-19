@@ -25,46 +25,53 @@ const WORKSPACE_ID = "workspace_1"
 const CALLER_ID = "usr_1"
 const CALLER: PersonaCaller = { userId: CALLER_ID, isAdmin: true }
 
-const SAVANT = "subq:subq-savant-1.4"
-const PREMIUM = "openrouter:anthropic/claude-opus-5.5"
-const LOCKED = "openrouter:anthropic/claude-fable-5.2"
+const SAVANT = "subq/subq-savant-1.4"
+const PREMIUM = "anthropic/claude-opus-5.5"
+const LOCKED = "anthropic/claude-fable-5.2"
 
 const FAKE_MODEL_CAPS: Record<string, ModelCapabilities> = {
   [SAVANT]: {
     name: "SubQ Savant 1.4",
+    routes: {},
     inputModalities: ["text"],
     outputModalities: ["text"],
     singleRegion: true,
   },
-  "openrouter:anthropic/claude-sonnet-5": {
+  "anthropic/claude-sonnet-5": {
     name: "Claude Sonnet 5",
+    routes: {},
     inputModalities: ["text", "image"],
     outputModalities: ["text"],
   },
-  "openrouter:anthropic/claude-haiku-4.5": {
+  "anthropic/claude-haiku-4.5": {
     name: "Claude Haiku 4.5",
+    routes: {},
     inputModalities: ["text"],
     outputModalities: ["text"],
   },
   [PREMIUM]: {
     name: "Claude Opus 5.5",
+    routes: {},
     inputModalities: ["text"],
     outputModalities: ["text"],
     tier: "premium",
   },
   [LOCKED]: {
     name: "Claude Fable 5.2",
+    routes: {},
     inputModalities: ["text"],
     outputModalities: ["text"],
     tier: "locked",
   },
-  "openrouter:openai/text-embedding-3-small": {
+  "openai/text-embedding-3-small": {
     name: "Text Embedding 3 Small",
+    routes: {},
     inputModalities: ["text"],
     outputModalities: ["embedding"],
   },
-  "openrouter:elevenlabs/scribe": {
+  "elevenlabs/scribe": {
     name: "Scribe",
+    routes: {},
     inputModalities: ["audio"],
     outputModalities: ["text"],
     streaming: "realtime",
@@ -85,7 +92,11 @@ const FAKE_MODEL_REGISTRY = {
   },
   isSingleRegion: (id: string) => FAKE_MODEL_CAPS[id]?.singleRegion === true,
   getTier: (id: string) => FAKE_MODEL_CAPS[id]?.tier ?? "standard",
-  getLab: (id: string) => id.split(":")[0],
+  getLab: (id: string) => id.split("/")[0],
+  modelIdOf: (ref: string) => {
+    const id = ref.startsWith("openrouter:") ? ref.slice("openrouter:".length) : ref
+    return id in FAKE_MODEL_CAPS ? id : undefined
+  },
   getRecommendedRank: () => null,
   getSuccessor: () => null,
 } as unknown as ModelRegistry
@@ -105,13 +116,16 @@ function modelOfferDeps({
 }: ModelOfferOptions = {}) {
   return {
     aiResidency: { isPinned: async () => pinned },
-    canRunModel: (model: string) => subqKey || !model.startsWith("subq:"),
+    routesFor: (model: string) => {
+      if (!model.startsWith("subq/")) return [`openrouter:${model}`]
+      return subqKey ? [`subq:${model.slice("subq/".length)}`] : []
+    },
     loadModelEntitlements: async () => ({ premiumModels, lockedModels }),
     priceCatalog: new OpenRouterPriceCatalog(),
   }
 }
 
-const GOVERNED_MODELS = ["openrouter:anthropic/claude-haiku-4.5"]
+const GOVERNED_MODELS = ["anthropic/claude-haiku-4.5"]
 
 function setupTransaction() {
   spyOn(dbModule, "withTransaction").mockImplementation(async (_pool: any, fn: any) => fn({} as PoolClient))
@@ -246,8 +260,8 @@ describe("PersonaConfigService premium and locked models", () => {
 
       const access = Object.fromEntries(config!.availableModels.map((entry) => [entry.id, entry.access]))
       expect(access).toEqual({
-        "openrouter:anthropic/claude-sonnet-5": "available",
-        "openrouter:anthropic/claude-haiku-4.5": "available",
+        "anthropic/claude-sonnet-5": "available",
+        "anthropic/claude-haiku-4.5": "available",
         [PREMIUM]: premiumAccess,
         [LOCKED]: lockedAccess,
       })
@@ -304,7 +318,7 @@ describe("PersonaConfigService.setOverride", () => {
     const result = await makeService().setOverride(
       WORKSPACE_ID,
       ARIADNE_AGENT_ID,
-      { model: "openrouter:anthropic/claude-haiku-4.5", enabledTools: [AgentToolNames.SEND_MESSAGE] },
+      { model: "anthropic/claude-haiku-4.5", enabledTools: [AgentToolNames.SEND_MESSAGE] },
       null,
       CALLER_ID
     )
@@ -318,7 +332,7 @@ describe("PersonaConfigService.setOverride", () => {
         name: "Ariadne",
         description: expect.any(String),
         avatarEmoji: ":thread:",
-        model: "openrouter:anthropic/claude-haiku-4.5",
+        model: "anthropic/claude-haiku-4.5",
         kind: "builtin",
         ownerUserId: null,
         avatarUrl: null,
@@ -337,7 +351,7 @@ describe("PersonaConfigService.setOverride", () => {
       {
         workspaceId: WORKSPACE_ID,
         agentId: ARIADNE_AGENT_ID,
-        patch: { model: "openrouter:anthropic/claude-haiku-4.5", enabledTools: [AgentToolNames.SEND_MESSAGE] },
+        patch: { model: "anthropic/claude-haiku-4.5", enabledTools: [AgentToolNames.SEND_MESSAGE] },
         createdByKind: "user",
         createdById: CALLER_ID,
       }
@@ -398,7 +412,7 @@ describe("PersonaConfigService.setOverride", () => {
       makeService().setOverride(
         WORKSPACE_ID,
         ARIADNE_AGENT_ID,
-        { escalationModel: "openrouter:anthropic/claude-sonnet-5" },
+        { escalationModel: "anthropic/claude-sonnet-5" },
         null,
         CALLER_ID
       )
@@ -408,7 +422,7 @@ describe("PersonaConfigService.setOverride", () => {
 
   it("keeps the persona's stored escalation model saveable after the workspace narrows its set", async () => {
     setupTransaction()
-    const stored = "openrouter:anthropic/claude-sonnet-5"
+    const stored = "anthropic/claude-sonnet-5"
     spyOn(AgentConfigOverrideRepository, "findActiveDetailByWorkspaceAndAgent").mockResolvedValue({
       patch: { escalationModel: stored },
       updatedAt: "2026-07-01T00:00:00.000Z",
@@ -556,7 +570,7 @@ describe("PersonaConfigService draft lifecycle", () => {
     spyOn(AgentConfigOverrideRepository, "findActiveDetailByWorkspaceAndAgent").mockResolvedValue(null)
     await expect(
       makeService().saveDraft(WORKSPACE_ID, ARIADNE_AGENT_ID, CALLER, {
-        model: "openrouter:elevenlabs/scribe",
+        model: "elevenlabs/scribe",
       })
     ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
     expect(upsert).not.toHaveBeenCalled()
@@ -646,7 +660,7 @@ function customPersona(overrides: Partial<Persona> = {}): Persona {
     avatarEmoji: ":sparkles:",
     avatarUrl: null,
     systemPrompt: "Help.",
-    model: "openrouter:anthropic/claude-sonnet-5",
+    model: "anthropic/claude-sonnet-5",
     escalationModel: null,
     temperature: null,
     maxTokens: null,
@@ -701,7 +715,7 @@ describe("PersonaConfigService.forkPersona", () => {
   it("clamps a source's ungoverned escalation to null rather than laundering it into the fork", async () => {
     setupTransaction()
     spyOn(PersonaRepository, "findById").mockResolvedValue(
-      customPersona({ escalationModel: "openrouter:anthropic/claude-sonnet-5" })
+      customPersona({ escalationModel: "anthropic/claude-sonnet-5" })
     )
     const insert = spyOn(PersonaRepository, "insertWorkspacePersona").mockResolvedValue(
       customPersona({ id: "persona_custom_new", slug: "coach", name: "Coach", managedBy: "user" })
@@ -724,7 +738,7 @@ describe("PersonaConfigService.forkPersona", () => {
 
     await expect(
       makeService().saveDraft(WORKSPACE_ID, "persona_custom_1", CALLER, {
-        escalationModel: "openrouter:anthropic/claude-sonnet-5",
+        escalationModel: "anthropic/claude-sonnet-5",
       })
     ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_PERSONA_MODEL" })
     expect(upsert).not.toHaveBeenCalled()
@@ -757,7 +771,7 @@ describe("PersonaConfigService.updateCustom", () => {
     description: null,
     avatarEmoji: null,
     systemPrompt: "Help this workspace.",
-    model: "openrouter:anthropic/claude-haiku-4.5",
+    model: "anthropic/claude-haiku-4.5",
     escalationModel: null,
     temperature: null,
     maxTokens: null,
@@ -826,7 +840,7 @@ describe("PersonaConfigService.updateCustom", () => {
       makeService().updateCustom(
         WORKSPACE_ID,
         "persona_custom_1",
-        { ...validConfig, escalationModel: "openrouter:anthropic/claude-sonnet-5" },
+        { ...validConfig, escalationModel: "anthropic/claude-sonnet-5" },
         "2026-02-02T00:00:00.000Z",
         CALLER
       )
@@ -930,7 +944,7 @@ describe("PersonaConfigService lifecycle authorization (user-scoped-personas)", 
     description: null,
     avatarEmoji: null,
     systemPrompt: "Help this workspace.",
-    model: "openrouter:anthropic/claude-haiku-4.5",
+    model: "anthropic/claude-haiku-4.5",
     escalationModel: null,
     temperature: null,
     maxTokens: null,

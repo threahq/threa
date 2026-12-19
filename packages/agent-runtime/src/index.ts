@@ -146,6 +146,7 @@ export {
   extractUsageWithCost,
   modelKind,
   parseModelId,
+  isRoute,
   providerRequiresCacheBreakpoints,
   applyCacheBreakpoints,
   isAbortError,

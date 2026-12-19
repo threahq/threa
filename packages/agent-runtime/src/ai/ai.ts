@@ -19,7 +19,7 @@ import {
   type DecisionQuestion,
   type DecisionsResult,
 } from "./decisions"
-import type { ModelRegistry } from "./model-registry"
+import { createModelRegistry, type ModelRegistry } from "./model-registry"
 import type { ModelPrice } from "./openrouter-price-catalog"
 import { logger } from "../logger"
 
@@ -249,6 +249,8 @@ export interface AI {
   getLanguageModel(modelString: string): LanguageModel
   getEmbeddingModel(modelString: string): EmbeddingModel
   canRunModel(modelString: string): boolean
+  routesFor(modelString: string): string[]
+  resolveRoute(modelString: string): string
 
   parseModel(modelString: string): ParsedModel
 }
@@ -259,15 +261,10 @@ export function providerRequiresCacheBreakpoints(modelProvider: string): boolean
   return PROVIDERS_REQUIRING_CACHE_BREAKPOINTS.has(modelProvider)
 }
 
-type CacheControlKey = "openrouter" | "anthropic"
-
-function withCacheControl(
-  key: CacheControlKey,
-  existing?: ModelMessage["providerOptions"]
-): ModelMessage["providerOptions"] {
+function withCacheControl(existing?: ModelMessage["providerOptions"]): ModelMessage["providerOptions"] {
   return {
     ...existing,
-    [key]: { ...existing?.[key], cacheControl: { type: "ephemeral" } },
+    anthropic: { ...existing?.anthropic, cacheControl: { type: "ephemeral" } },
   }
 }
 
@@ -281,15 +278,14 @@ export function applyCacheBreakpoints(params: {
   messages: ModelMessage[]
 } {
   const { system, volatileSystem, messages, modelString } = params
-  if (!modelString || !providerRequiresCacheBreakpoints(parseModelId(modelString).modelProvider)) {
+  if (!modelString || !providerRequiresCacheBreakpoints(labOf(modelString))) {
     const joined = [system, volatileSystem].filter(Boolean).join("\n\n")
     return { system: joined || undefined, messages }
   }
 
-  const key: CacheControlKey = parseModelId(modelString).provider === "anthropic" ? "anthropic" : "openrouter"
   const out: ModelMessage[] = []
   if (system) {
-    out.push({ role: "system", content: system, providerOptions: withCacheControl(key) })
+    out.push({ role: "system", content: system, providerOptions: withCacheControl() })
   }
   if (volatileSystem) {
     out.push({ role: "system", content: volatileSystem })
@@ -298,23 +294,38 @@ export function applyCacheBreakpoints(params: {
 
   const last = messages.length > 0 ? out.at(-1) : undefined
   if (last) {
-    out[out.length - 1] = markOneCacheBlock(key, last)
+    out[out.length - 1] = markOneCacheBlock(last)
   }
 
   return { system: undefined, messages: out }
 }
 
-function markOneCacheBlock(key: CacheControlKey, message: ModelMessage): ModelMessage {
+function markOneCacheBlock(message: ModelMessage): ModelMessage {
   const parts = message.content
   if (message.role !== "tool" || !Array.isArray(parts) || parts.length === 0) {
-    return { ...message, providerOptions: withCacheControl(key, message.providerOptions) } as ModelMessage
+    return { ...message, providerOptions: withCacheControl(message.providerOptions) } as ModelMessage
   }
 
   const results = parts as Array<{ providerOptions?: ModelMessage["providerOptions"] }>
   const marked = results.map((part, index) =>
-    index === results.length - 1 ? { ...part, providerOptions: withCacheControl(key, part.providerOptions) } : part
+    index === results.length - 1 ? { ...part, providerOptions: withCacheControl(part.providerOptions) } : part
   )
   return { ...message, content: marked } as ModelMessage
+}
+
+export function isRoute(modelString: string): boolean {
+  return modelString.includes(":")
+}
+
+function labOf(modelString: string): string {
+  return isRoute(modelString) ? parseModelId(modelString).modelProvider : modelString.slice(0, modelString.indexOf("/"))
+}
+
+const ROUTE_PRIORITY: readonly string[] = ["lab", "openrouter"]
+
+function routeRank(provider: string, lab: string): number {
+  const rank = ROUTE_PRIORITY.indexOf(provider === lab ? "lab" : provider)
+  return rank === -1 ? ROUTE_PRIORITY.length : rank
 }
 
 export function parseModelId(providerModelString: string): ParsedModel {
@@ -468,6 +479,11 @@ function localPrice(provider: string, modelId: string) {
 }
 
 export function modelKind(modelString: string, registry: ModelRegistry): ModelKind | undefined {
+  if (!isRoute(modelString)) {
+    if (registry.isChatModel(modelString)) return "language"
+    if (registry.supportsOutputModality(modelString, "embedding")) return "embedding"
+    return undefined
+  }
   const { provider, modelId } = parseModelId(modelString)
   if (isLocallyPriced(provider)) return localPriceEntry(provider, modelId)?.kind
   if (provider !== "openrouter") return undefined
@@ -580,6 +596,27 @@ export function createAI(config: AIConfig): AI {
       typesafe: config.typesafe,
     })
   )
+  const registry = createModelRegistry()
+  const configured = (route: string) => providerKeys.get(parseModelId(route).provider) !== undefined
+
+  function routesFor(modelString: string): string[] {
+    if (isRoute(modelString)) return configured(modelString) ? [modelString] : []
+    const routes = registry.getRoutes(modelString)
+    const lab = registry.getLab(modelString)
+    return routes
+      .filter(({ route }) => configured(route))
+      .sort((a, b) => routeRank(a.provider, lab) - routeRank(b.provider, lab))
+      .map(({ route }) => route)
+  }
+
+  function resolveRoute(modelString: string): string {
+    if (isRoute(modelString)) return modelString
+    const [route] = routesFor(modelString)
+    if (!registry.getCapabilities(modelString))
+      throw new Error(`Unknown model "${modelString}": it is not in models.yaml`)
+    if (!route) throw new Error(`No provider is configured for any route of ${modelString}`)
+    return route
+  }
 
   function usageFor(modelString: string, response: Parameters<typeof extractUsageWithCost>[0]): UsageWithCost {
     return isLocallyPriced(parseModelId(modelString).provider)
@@ -595,7 +632,8 @@ export function createAI(config: AIConfig): AI {
 
   const defaultRepair = config.defaults?.repair ?? stripMarkdownFences
 
-  function getLanguageModel(modelString: string): LanguageModel {
+  function getLanguageModel(ref: string): LanguageModel {
+    const modelString = resolveRoute(ref)
     const { provider, modelId } = parseModelId(modelString)
 
     switch (provider) {
@@ -632,8 +670,8 @@ export function createAI(config: AIConfig): AI {
     }
   }
 
-  function getEmbeddingModel(modelString: string): EmbeddingModel {
-    const { provider, modelId } = parseModelId(modelString)
+  function getEmbeddingModel(ref: string): EmbeddingModel {
+    const { provider, modelId } = parseModelId(resolveRoute(ref))
 
     switch (provider) {
       case "openrouter":
@@ -723,7 +761,7 @@ export function createAI(config: AIConfig): AI {
         userId: params.context.userId,
         sessionId: params.context.sessionId,
         functionId: params.functionId,
-        model: parsed.modelId,
+        model: registry.modelIdOf(params.modelString) ?? `${parsed.modelProvider}/${parsed.modelName}`,
         provider: parsed.provider,
         origin: params.context.origin ?? "system",
         usage: params.usage,
@@ -739,12 +777,15 @@ export function createAI(config: AIConfig): AI {
   }
 
   return {
-    parseModel: parseModelId,
+    parseModel: (modelString) => parseModelId(resolveRoute(modelString)),
     getLanguageModel,
     getEmbeddingModel,
-    canRunModel: (modelString) => providerKeys.get(parseModelId(modelString).provider) !== undefined,
+    canRunModel: (modelString) => routesFor(modelString).length > 0,
+    routesFor,
+    resolveRoute,
 
-    async generateText(options) {
+    async generateText(requested) {
+      const options = { ...requested, model: resolveRoute(requested.model) }
       await admit(options.context, options.telemetry.functionId)
       const resolvedModel = getLanguageModel(options.model)
       const model =
@@ -790,7 +831,8 @@ export function createAI(config: AIConfig): AI {
       }
     },
 
-    async generateTextWithTools(options: GenerateTextWithToolsOptions): Promise<GenerateTextWithToolsResult> {
+    async generateTextWithTools(requested: GenerateTextWithToolsOptions): Promise<GenerateTextWithToolsResult> {
+      const options = { ...requested, modelString: resolveRoute(requested.modelString) }
       if (
         typeof options.model !== "string" &&
         options.model.provider === "openai.responses" &&
@@ -863,7 +905,8 @@ export function createAI(config: AIConfig): AI {
       }
     },
 
-    async generateObject<T extends z.ZodType>(options: GenerateObjectOptions<T>): Promise<ObjectResult<z.infer<T>>> {
+    async generateObject<T extends z.ZodType>(requested: GenerateObjectOptions<T>): Promise<ObjectResult<z.infer<T>>> {
+      const options = { ...requested, model: resolveRoute(requested.model) }
       await admit(options.context, options.telemetry.functionId)
       const lunaChat = options.model === LUNA && options.reasoningEffort !== undefined
       const model = lunaChat
@@ -914,7 +957,8 @@ export function createAI(config: AIConfig): AI {
       }
     },
 
-    async generateDecisions(options: GenerateDecisionsOptions): Promise<DecisionsResult> {
+    async generateDecisions(requested: GenerateDecisionsOptions): Promise<DecisionsResult> {
+      const options = { ...requested, model: resolveRoute(requested.model) }
       const functionId = options.telemetry.functionId
       await admit(options.context, functionId)
 
@@ -976,7 +1020,8 @@ export function createAI(config: AIConfig): AI {
       return { answers: result.answers, usage }
     },
 
-    async embed(options) {
+    async embed(requested) {
+      const options = { ...requested, model: resolveRoute(requested.model) }
       await admit(options.context, options.telemetry.functionId)
       const model = getEmbeddingModel(options.model)
       maybeDisclose({
@@ -1012,7 +1057,8 @@ export function createAI(config: AIConfig): AI {
       }
     },
 
-    async embedMany(options) {
+    async embedMany(requested) {
+      const options = { ...requested, model: resolveRoute(requested.model) }
       await admit(options.context, options.telemetry.functionId)
       const model = getEmbeddingModel(options.model)
       const embedManyMetadata = { ...options.telemetry.metadata, count: options.values.length } as Record<

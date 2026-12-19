@@ -21,6 +21,13 @@ export interface ModelCapabilities {
   tier?: Exclude<ModelTier, "standard">
   recommended?: number
   supersededBy?: string
+  routes: Record<string, string>
+}
+
+export interface ModelRoute {
+  provider: string
+  providerModelId: string
+  route: string
 }
 
 interface ModelsYaml {
@@ -29,6 +36,10 @@ interface ModelsYaml {
 
 export interface ModelRegistry {
   getCapabilities(modelId: string): ModelCapabilities | undefined
+
+  modelIdOf(ref: string): string | undefined
+
+  getRoutes(modelId: string): ModelRoute[]
 
   supportsVision(modelId: string): boolean
 
@@ -61,6 +72,27 @@ export function createModelRegistry(): ModelRegistry {
 
 function isChat(caps: ModelCapabilities): boolean {
   return caps.inputModalities.includes("text") && caps.outputModalities.includes("text") && caps.streaming === undefined
+}
+
+function routeIndex(models: Map<string, ModelCapabilities>): Map<string, string> {
+  const owners = new Map<string, string>()
+  for (const [modelId, caps] of models) {
+    if (modelId.includes(":") || !modelId.includes("/")) {
+      throw new Error(`models.yaml: ${modelId} must be lab/model, naming no provider`)
+    }
+    const routes = Object.entries(caps.routes ?? {})
+    if (routes.length === 0) throw new Error(`models.yaml: ${modelId} has no routes`)
+    if (caps.routes.openrouter !== undefined && caps.routes.openrouter !== modelId) {
+      throw new Error(`models.yaml: ${modelId} must be its own OpenRouter model id, not ${caps.routes.openrouter}`)
+    }
+    for (const [provider, providerModelId] of routes) {
+      const route = `${provider}:${providerModelId}`
+      const other = owners.get(route)
+      if (other) throw new Error(`models.yaml: ${modelId} and ${other} share the route ${route}`)
+      owners.set(route, modelId)
+    }
+  }
+  return owners
 }
 
 function validate(models: Map<string, ModelCapabilities>): void {
@@ -102,43 +134,59 @@ export function parseModelRegistry(content: string): ModelRegistry {
     models.set(modelId, capabilities)
   }
   validate(models)
+  const routeOwners = routeIndex(models)
+  const modelIdOf = (ref: string) => (models.has(ref) ? ref : routeOwners.get(ref))
+  const entry = (ref: string) => {
+    const modelId = modelIdOf(ref)
+    return modelId === undefined ? undefined : models.get(modelId)
+  }
 
   return {
     getCapabilities(modelId: string): ModelCapabilities | undefined {
-      return models.get(modelId)
+      return entry(modelId)
+    },
+
+    modelIdOf,
+
+    getRoutes(modelId: string): ModelRoute[] {
+      return Object.entries(entry(modelId)?.routes ?? {}).map(([provider, providerModelId]) => ({
+        provider,
+        providerModelId,
+        route: `${provider}:${providerModelId}`,
+      }))
     },
 
     supportsVision(modelId: string): boolean {
-      const caps = models.get(modelId)
+      const caps = entry(modelId)
       return caps?.inputModalities.includes("image") ?? false
     },
 
     supportsInputModality(modelId: string, modality: InputModality): boolean {
-      const caps = models.get(modelId)
+      const caps = entry(modelId)
       return caps?.inputModalities.includes(modality) ?? false
     },
 
     supportsOutputModality(modelId: string, modality: OutputModality): boolean {
-      const caps = models.get(modelId)
+      const caps = entry(modelId)
       return caps?.outputModalities.includes(modality) ?? false
     },
 
     supportsAudioInput(modelId: string): boolean {
-      const caps = models.get(modelId)
+      const caps = entry(modelId)
       return caps?.inputModalities.includes("audio") ?? false
     },
 
     getAudioPricePerHour(modelId: string): number | undefined {
-      return models.get(modelId)?.audioPricePerHour
+      return entry(modelId)?.audioPricePerHour
     },
 
     isChatModel(modelId: string): boolean {
-      const caps = models.get(modelId)
+      const caps = entry(modelId)
       return caps ? isChat(caps) : false
     },
 
     isSingleRegion(modelId: string): boolean {
-      return models.get(modelId)?.singleRegion === true
+      return entry(modelId)?.singleRegion === true
     },
 
     getModelIds(): string[] {
@@ -146,23 +194,20 @@ export function parseModelRegistry(content: string): ModelRegistry {
     },
 
     getTier(modelId: string): ModelTier {
-      return models.get(modelId)?.tier ?? "standard"
+      return entry(modelId)?.tier ?? "standard"
     },
 
     getRecommendedRank(modelId: string): number | null {
-      return models.get(modelId)?.recommended ?? null
+      return entry(modelId)?.recommended ?? null
     },
 
     getSuccessor(modelId: string): string | null {
-      return models.get(modelId)?.supersededBy ?? null
+      return entry(modelId)?.supersededBy ?? null
     },
 
     getLab(modelId: string): string {
-      const separator = modelId.indexOf(":")
-      const provider = modelId.slice(0, separator)
-      const rest = modelId.slice(separator + 1)
-      const slash = rest.indexOf("/")
-      return slash === -1 ? provider : rest.slice(0, slash)
+      const id = modelIdOf(modelId) ?? modelId
+      return id.slice(0, id.indexOf("/"))
     },
   }
 }

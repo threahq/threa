@@ -206,7 +206,7 @@ describe("generateDecisions direct from TypeSafe", () => {
         body: { model: "jev-1.13.0", state: STATE, questions: QUESTIONS },
         answers: RESPONSE_BODY.answers as DecisionsResult["answers"],
         usage,
-        recorded: { provider: "typesafe", model: "jev-1.13.0", cost: 0.00042 },
+        recorded: { provider: "typesafe", model: "typesafe/jev-1.13.0", cost: 0.00042 },
       })
     } finally {
       fetchSpy.mockRestore()

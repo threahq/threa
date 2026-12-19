@@ -30,7 +30,7 @@ export class AnalyticsCostRecorder implements CostRecorder {
   ) {}
 
   async recordUsage(params: RecordUsageParams): Promise<void> {
-    const isEmbedding = this.modelRegistry.supportsOutputModality(`${params.provider}:${params.model}`, "embedding")
+    const isEmbedding = this.modelRegistry.supportsOutputModality(params.model, "embedding")
     this.reporter.captureEvent({
       distinctId: `workspace:${params.workspaceId}`,
       event: isEmbedding ? "$ai_embedding" : "$ai_generation",

@@ -1,10 +1,10 @@
 import { z } from "zod"
 
-export const WORD_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const WORD_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 
 export const WORD_SUMMARY_TEMPERATURE = 0.3
 
-export const WORD_IMAGE_CAPTION_MODEL_ID = "openrouter:openai/gpt-5.6-luna"
+export const WORD_IMAGE_CAPTION_MODEL_ID = "openai/gpt-5.6-luna"
 
 export const WORD_IMAGE_CAPTION_TEMPERATURE = 0.1
 

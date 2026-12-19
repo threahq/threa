@@ -1,10 +1,10 @@
 import { AgentToolNames, type AgentToolName } from "@threahq/types"
 
-export const SUPERSEDE_RESPONSE_VALIDATOR_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const SUPERSEDE_RESPONSE_VALIDATOR_MODEL_ID = "openai/gpt-6-luna"
 export const SUPERSEDE_RESPONSE_VALIDATOR_MAX_TOKENS = 180
 export const SUPERSEDE_RESPONSE_VALIDATOR_TEMPERATURE = 0
 
-export const TURN_DIGEST_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const TURN_DIGEST_MODEL_ID = "openai/gpt-6-luna"
 
 export { DEFAULT_MAX_PENDING_FOLLOW_UPS } from "@threahq/types"
 export const MAX_FOLLOW_UP_HORIZON_DAYS = 30

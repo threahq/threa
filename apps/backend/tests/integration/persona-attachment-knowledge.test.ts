@@ -288,7 +288,7 @@ describe("PersonaConfigService.attachFromExisting → copy-on-attach (integratio
       attachmentService,
       loadGovernedModels: async () => [],
       aiResidency: { isPinned: async () => false },
-      canRunModel: () => true,
+      routesFor: (model: string) => [`openrouter:${model}`],
       loadModelEntitlements: async () => ({ premiumModels: false, lockedModels: false }),
       priceCatalog: new OpenRouterPriceCatalog(),
     })

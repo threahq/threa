@@ -55,7 +55,7 @@ describe("a session attempt that fails on a model provider", () => {
   }
 
   async function recordedModel(sessionId: string): Promise<string | null | undefined> {
-    return (await AgentSessionRepository.findById(pool, testWorkspaceId, sessionId))?.providerFailedModel
+    return (await AgentSessionRepository.findById(pool, testWorkspaceId, sessionId))?.providerFailedRoute
   }
 
   test("should record the failed model, hand it to the next attempt, and clear it on a non-provider failure", async () => {
@@ -66,21 +66,21 @@ describe("a session attempt that fails on a model provider", () => {
       throw providerError(true)
     })
     expect(first.outcome).toMatchObject({ status: "failed", willRetry: true, retryable: true })
-    expect(first.received?.providerFailedModel).toBeNull()
+    expect(first.received?.providerFailedRoute).toBeNull()
     expect(await recordedModel(first.outcome.sessionId!)).toBe(SONNET)
 
     const second = await attempt(1, (_session, report) => {
       report(HAIKU)
       throw new Error("tool exploded")
     })
-    expect(second.received).toMatchObject({ id: first.outcome.sessionId, providerFailedModel: SONNET })
+    expect(second.received).toMatchObject({ id: first.outcome.sessionId, providerFailedRoute: SONNET })
     expect(second.outcome).toMatchObject({ status: "failed", willRetry: true, retryable: true })
     expect(await recordedModel(first.outcome.sessionId!)).toBeNull()
 
     const third = await attempt(2, () => {
       throw new Error("again")
     })
-    expect(third.received?.providerFailedModel).toBeNull()
+    expect(third.received?.providerFailedRoute).toBeNull()
   })
 
   test("should give a non-retryable provider failure one more attempt, then be terminal", async () => {
@@ -97,7 +97,7 @@ describe("a session attempt that fails on a model provider", () => {
       report(HAIKU)
       throw providerError(false)
     })
-    expect(second.received?.providerFailedModel).toBe(SONNET)
+    expect(second.received?.providerFailedRoute).toBe(SONNET)
     expect(second.outcome).toMatchObject({ status: "failed", willRetry: false, retryable: false })
     expect(await recordedModel(first.outcome.sessionId!)).toBe(HAIKU)
   })

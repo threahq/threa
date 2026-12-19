@@ -103,7 +103,7 @@ describe("AI disclosure subjects for an agent turn", () => {
     const sink = createAiAccessLogSink(accessLog)
     let calls = 0
     return {
-      canRunModel: () => true,
+      routesFor: (model: string) => [`openrouter:${model}`],
       getLanguageModel: (id: string) => ({ id }),
       parseModel: (id: string) => ({ modelId: id, modelProvider: "openrouter", modelName: id }),
       generateTextWithTools: async ({ telemetry, context }: TelemetryCall) => {

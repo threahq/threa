@@ -1,15 +1,21 @@
 import { describe, expect, it } from "bun:test"
 import { createModelRegistry } from "@threahq/agent-runtime"
-import { fallbackModelFor, resolveTurnModel, type TurnModelContext } from "./turn-model"
+import { fallbackModelFor, resolveTurnModel, type ResolvedTurnModel, type TurnModelContext } from "./turn-model"
 import type { TurnPurpose } from "./turn-purpose"
 
-const SONNET = "openrouter:anthropic/claude-sonnet-4.6"
-const OPUS = "openrouter:anthropic/claude-opus-4.8"
-const TERRA = "openrouter:openai/gpt-5.6-terra"
+const SONNET = "anthropic/claude-sonnet-4.6"
+const OPUS = "anthropic/claude-opus-4.8"
+const TERRA = "openai/gpt-5.6-terra"
 
-const SAVANT = "subq:subq-savant-1.4"
-const HAIKU = "openrouter:anthropic/claude-haiku-5.5"
-const LUNA = "openrouter:openai/gpt-6-luna"
+const SAVANT = "subq/subq-savant-1.4"
+const HAIKU = "anthropic/claude-haiku-5.5"
+const LUNA = "openai/gpt-6-luna"
+
+const via = (model: string) => `openrouter:${model}`
+const oneRoute = (model: string) => [via(model)]
+type ChosenTurnModel = DistributiveOmit<ResolvedTurnModel, "route">
+const routed = (chosen: ChosenTurnModel): ResolvedTurnModel => ({ ...chosen, route: via(chosen.model) })
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never
 
 const persona = { model: SONNET, escalationModel: OPUS }
 const standardModels = {
@@ -19,9 +25,9 @@ const standardModels = {
 const unpinned = {
   residencyPinned: false,
   isSingleRegion: () => false,
-  canRunModel: () => true,
+  routesFor: oneRoute,
   ...standardModels,
-  providerFailedModel: null,
+  providerFailedRoute: null,
 }
 const supersede: TurnPurpose = { kind: "supersede_rerun", supersedesSessionId: "agsess_prev" }
 
@@ -34,10 +40,9 @@ describe("resolveTurnModel", () => {
 
   for (const purpose of nonEscalatingPurposes) {
     it(`${purpose.kind} always runs persona.model`, () => {
-      expect(resolveTurnModel(persona, { purpose, supersededSession: null, ...unpinned })).toEqual({
-        model: SONNET,
-        escalated: false,
-      })
+      expect(resolveTurnModel(persona, { purpose, supersededSession: null, ...unpinned })).toEqual(
+        routed({ model: SONNET, escalated: false })
+      )
     })
   }
 
@@ -48,7 +53,7 @@ describe("resolveTurnModel", () => {
         supersededSession: { responseValidationFailed: true },
         ...unpinned,
       })
-    ).toEqual({ model: OPUS, escalated: true, fromModel: SONNET, cause: "previous_attempt_failed_validation" })
+    ).toEqual(routed({ model: OPUS, escalated: true, fromModel: SONNET, cause: "previous_attempt_failed_validation" }))
   })
 
   it("a turn inside a live subagent thread runs the run's delegated model", () => {
@@ -59,7 +64,7 @@ describe("resolveTurnModel", () => {
         activeSubagentModel: TERRA,
         ...unpinned,
       })
-    ).toEqual({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" })
+    ).toEqual(routed({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" }))
   })
 
   it("the subagent binding wins over the supersede escalation", () => {
@@ -70,7 +75,7 @@ describe("resolveTurnModel", () => {
         activeSubagentModel: TERRA,
         ...unpinned,
       })
-    ).toEqual({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" })
+    ).toEqual(routed({ model: TERRA, escalated: true, fromModel: SONNET, cause: "subagent" }))
   })
 
   it("a settled run (no active model) falls back to persona.model", () => {
@@ -81,7 +86,7 @@ describe("resolveTurnModel", () => {
         activeSubagentModel: null,
         ...unpinned,
       })
-    ).toEqual({ model: SONNET, escalated: false })
+    ).toEqual(routed({ model: SONNET, escalated: false }))
   })
 })
 
@@ -92,7 +97,7 @@ describe("resolveTurnModel residency", () => {
     persona: { model: string; escalationModel: string | null }
     context: Omit<
       TurnModelContext,
-      "residencyPinned" | "isSingleRegion" | "canRunModel" | "providerFailedModel" | "tierOf" | "entitlements"
+      "residencyPinned" | "isSingleRegion" | "routesFor" | "providerFailedRoute" | "tierOf" | "entitlements"
     >
     chosen: string
     pinnedRuns: string
@@ -127,16 +132,11 @@ describe("resolveTurnModel residency", () => {
           ...rule.context,
           residencyPinned: true,
           isSingleRegion,
-          canRunModel: () => true,
+          routesFor: oneRoute,
           ...standardModels,
-          providerFailedModel: null,
+          providerFailedRoute: null,
         })
-      ).toEqual({
-        model: rule.pinnedRuns,
-        escalated: true,
-        fromModel: rule.chosen,
-        cause: "residency_pinned",
-      })
+      ).toEqual(routed({ model: rule.pinnedRuns, escalated: true, fromModel: rule.chosen, cause: "residency_pinned" }))
     })
 
     it(`unpinned: a single-region ${rule.name} runs as chosen`, () => {
@@ -145,9 +145,9 @@ describe("resolveTurnModel residency", () => {
           ...rule.context,
           residencyPinned: false,
           isSingleRegion,
-          canRunModel: () => true,
+          routesFor: oneRoute,
           ...standardModels,
-          providerFailedModel: null,
+          providerFailedRoute: null,
         }).model
       ).toBe(rule.chosen)
     })
@@ -162,12 +162,12 @@ describe("resolveTurnModel residency", () => {
           supersededSession: { responseValidationFailed: true },
           residencyPinned: true,
           isSingleRegion: (model) => model === SAVANT || model === OPUS,
-          canRunModel: () => true,
+          routesFor: oneRoute,
           ...standardModels,
-          providerFailedModel: null,
+          providerFailedRoute: null,
         }
       )
-    ).toEqual({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "residency_pinned" })
+    ).toEqual(routed({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "residency_pinned" }))
   })
 })
 
@@ -178,63 +178,63 @@ describe("resolveTurnModel provider failure", () => {
     name: string
     persona: { model: string; escalationModel: string | null }
     residencyPinned: boolean
-    providerFailedModel: string | null
-    expected: ReturnType<typeof resolveTurnModel>
+    providerFailedRoute: string | null
+    expected: ChosenTurnModel
   }[] = [
     {
       name: "should run the chosen model when no attempt failed on a provider",
       persona,
       residencyPinned: false,
-      providerFailedModel: null,
+      providerFailedRoute: null,
       expected: { model: SONNET, escalated: false },
     },
     {
       name: "should run the fallback when the chosen model's provider failed",
       persona,
       residencyPinned: false,
-      providerFailedModel: SONNET,
+      providerFailedRoute: SONNET,
       expected: { model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed" },
     },
     {
       name: "should run the chosen model again when the fallback's provider failed",
       persona,
       residencyPinned: false,
-      providerFailedModel: HAIKU,
+      providerFailedRoute: HAIKU,
       expected: { model: SONNET, escalated: false },
     },
     {
       name: "should run the secondary fallback when the chosen model is the primary fallback and failed",
       persona: { model: HAIKU, escalationModel: null },
       residencyPinned: false,
-      providerFailedModel: HAIKU,
+      providerFailedRoute: HAIKU,
       expected: { model: LUNA, escalated: true, fromModel: HAIKU, cause: "provider_failed" },
     },
     {
       name: "should run the single-region model's fallback when it failed in an unpinned workspace",
       persona: { model: SAVANT, escalationModel: null },
       residencyPinned: false,
-      providerFailedModel: SAVANT,
+      providerFailedRoute: SAVANT,
       expected: { model: HAIKU, escalated: true, fromModel: SAVANT, cause: "provider_failed" },
     },
     {
       name: "should run the residency fallback's fallback when the residency fallback failed",
       persona: { model: SAVANT, escalationModel: null },
       residencyPinned: true,
-      providerFailedModel: HAIKU,
+      providerFailedRoute: HAIKU,
       expected: { model: LUNA, escalated: true, fromModel: HAIKU, cause: "provider_failed" },
     },
     {
       name: "should return to the residency fallback when its fallback failed",
       persona: { model: SAVANT, escalationModel: null },
       residencyPinned: true,
-      providerFailedModel: LUNA,
+      providerFailedRoute: LUNA,
       expected: { model: HAIKU, escalated: true, fromModel: SAVANT, cause: "residency_pinned" },
     },
     {
       name: "should keep the residency fallback when the single-region model is the one recorded as failed",
       persona: { model: SAVANT, escalationModel: null },
       residencyPinned: true,
-      providerFailedModel: SAVANT,
+      providerFailedRoute: SAVANT,
       expected: { model: HAIKU, escalated: true, fromModel: SAVANT, cause: "residency_pinned" },
     },
   ]
@@ -246,18 +246,18 @@ describe("resolveTurnModel provider failure", () => {
           ...mention,
           residencyPinned: c.residencyPinned,
           isSingleRegion,
-          canRunModel: () => true,
+          routesFor: oneRoute,
           ...standardModels,
-          providerFailedModel: c.providerFailedModel,
+          providerFailedRoute: c.providerFailedRoute && via(c.providerFailedRoute),
         })
-      ).toEqual(c.expected)
+      ).toEqual(routed(c.expected))
     })
   }
 
   it("should never run a single-region model in a pinned workspace whatever failed", () => {
     const models = [SAVANT, SONNET, OPUS, HAIKU, LUNA]
     const chosen = models.flatMap((model) =>
-      [null, ...models].flatMap((providerFailedModel) =>
+      [null, ...models].flatMap((providerFailedRoute) =>
         [null, SAVANT].map(
           (activeSubagentModel) =>
             resolveTurnModel(
@@ -268,9 +268,9 @@ describe("resolveTurnModel provider failure", () => {
                 activeSubagentModel,
                 residencyPinned: true,
                 isSingleRegion,
-                canRunModel: () => true,
+                routesFor: oneRoute,
                 ...standardModels,
-                providerFailedModel,
+                providerFailedRoute: providerFailedRoute && via(providerFailedRoute),
               }
             ).model
         )
@@ -280,23 +280,111 @@ describe("resolveTurnModel provider failure", () => {
   })
 })
 
+describe("resolveTurnModel when a model has more than one route", () => {
+  const DIRECT_HAIKU = "anthropic:claude-haiku-5-5"
+  const routesFor = (model: string) => (model === HAIKU ? [DIRECT_HAIKU, via(HAIKU)] : oneRoute(model))
+  const run = (providerFailedRoute: string | null) =>
+    resolveTurnModel(
+      { model: HAIKU, escalationModel: null },
+      {
+        purpose: { kind: "mention" },
+        supersededSession: null,
+        residencyPinned: false,
+        isSingleRegion: () => false,
+        routesFor,
+        ...standardModels,
+        providerFailedRoute,
+      }
+    )
+
+  it("should take the first route, retry the same model on its next route, then fall back to another model", () => {
+    expect({
+      fresh: run(null),
+      directFailed: run(DIRECT_HAIKU),
+      everyRouteFailed: run(via(HAIKU)),
+    }).toEqual({
+      fresh: { model: HAIKU, escalated: false, route: DIRECT_HAIKU },
+      directFailed: { model: HAIKU, escalated: false, route: via(HAIKU) },
+      everyRouteFailed: { model: LUNA, escalated: true, fromModel: HAIKU, cause: "provider_failed", route: via(LUNA) },
+    })
+  })
+})
+
+describe("resolveTurnModel when every route of the model failed", () => {
+  const direct = (model: string) => `anthropic:${model.slice("anthropic/".length)}`
+  const routesFor = (model: string) => (model.startsWith("anthropic/") ? [direct(model), via(model)] : oneRoute(model))
+
+  it("should run the fallback model away from the provider that failed last", () => {
+    expect(
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor,
+          ...standardModels,
+          providerFailedRoute: direct(SONNET),
+        }
+      )
+    ).toEqual({ model: SONNET, escalated: false, route: via(SONNET) })
+    expect(
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor: (model) => (model === SONNET ? [via(SONNET), direct(SONNET)] : routesFor(model)),
+          ...standardModels,
+          providerFailedRoute: direct(SONNET),
+        }
+      )
+    ).toEqual({ model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed", route: via(HAIKU) })
+  })
+
+  it("should try the fallback model's next route before returning to the chosen model", () => {
+    const resolveAfter = (failed: string) =>
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor,
+          ...standardModels,
+          providerFailedRoute: failed,
+        }
+      )
+    const switched = { model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed" } as const
+    expect([resolveAfter(via(SONNET)), resolveAfter(direct(HAIKU)), resolveAfter(via(HAIKU))]).toEqual([
+      { ...switched, route: direct(HAIKU) },
+      { ...switched, route: via(HAIKU) },
+      { model: SONNET, escalated: false, route: direct(SONNET) },
+    ])
+  })
+})
+
 describe("resolveTurnModel on a deployment without the model's provider", () => {
-  const canRunModel = (model: string) => model !== SAVANT
+  const routesFor = (model: string) => (model === SAVANT ? [] : oneRoute(model))
   const context = { purpose: { kind: "mention" } as TurnPurpose, supersededSession: null, isSingleRegion: () => false }
 
   it("should run the fallback for a model the deployment cannot run", () => {
     expect(
       resolveTurnModel(
         { model: SAVANT, escalationModel: null },
-        { ...context, ...standardModels, residencyPinned: false, canRunModel, providerFailedModel: null }
+        { ...context, ...standardModels, residencyPinned: false, routesFor, providerFailedRoute: null }
       )
-    ).toEqual({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "model_unavailable" })
+    ).toEqual(routed({ model: HAIKU, escalated: true, fromModel: SAVANT, cause: "model_unavailable" }))
   })
 })
 
 describe("resolveTurnModel on a model the workspace has not opted into", () => {
-  const PREMIUM = "openrouter:anthropic/claude-opus-5.5"
-  const LOCKED = "openrouter:anthropic/claude-fable-5.2"
+  const PREMIUM = "anthropic/claude-opus-5.5"
+  const LOCKED = "anthropic/claude-fable-5.2"
   const registry = createModelRegistry()
   const run = (model: string, entitlements: { premiumModels: boolean; lockedModels: boolean }) =>
     resolveTurnModel(
@@ -306,10 +394,10 @@ describe("resolveTurnModel on a model the workspace has not opted into", () => {
         supersededSession: null,
         residencyPinned: false,
         isSingleRegion: () => false,
-        canRunModel: () => true,
+        routesFor: oneRoute,
         tierOf: (id) => registry.getTier(id),
         entitlements,
-        providerFailedModel: null,
+        providerFailedRoute: null,
       }
     )
 
@@ -322,10 +410,10 @@ describe("resolveTurnModel on a model the workspace has not opted into", () => {
       lockedOff: run(LOCKED, { ...all, lockedModels: false }),
       lockedOn: run(LOCKED, { ...none, lockedModels: true }),
     }).toEqual({
-      premiumOff: { model: HAIKU, escalated: true, fromModel: PREMIUM, cause: "premium_disabled" },
-      premiumOn: { model: PREMIUM, escalated: false },
-      lockedOff: { model: HAIKU, escalated: true, fromModel: LOCKED, cause: "plan_locked" },
-      lockedOn: { model: LOCKED, escalated: false },
+      premiumOff: routed({ model: HAIKU, escalated: true, fromModel: PREMIUM, cause: "premium_disabled" }),
+      premiumOn: routed({ model: PREMIUM, escalated: false }),
+      lockedOff: routed({ model: HAIKU, escalated: true, fromModel: LOCKED, cause: "plan_locked" }),
+      lockedOn: routed({ model: LOCKED, escalated: false }),
     })
   })
 })

@@ -93,7 +93,7 @@ const ROW_FIXTURES: Partial<Record<EventType, CachedEvent[]>> = {
     cachedEvent("subagent:created", {
       subagentId: "subagent_1",
       title: "Second opinion: outbox retry semantics",
-      model: "openrouter:anthropic/claude-opus-5",
+      model: "anthropic/claude-opus-5",
       personaId: "persona_1",
       threadStreamId: "stream_subagent_1",
       createdBy: "usr_1",

@@ -337,7 +337,7 @@ const WORKSPACE_FIXTURE: Required<WorkspaceBootstrap> = {
       avatarEmoji: "thread",
       avatarUrl: null,
       systemPrompt: "Be useful.",
-      model: "openrouter:anthropic/claude-sonnet-4.5",
+      model: "anthropic/claude-sonnet-4.5",
       temperature: 0.4,
       maxTokens: 2048,
       enabledTools: ["web_search"],

@@ -262,6 +262,15 @@ export class PersonaConfigService {
     return this.deps.attachmentService
   }
 
+  private withModelIds<T extends { model?: string; escalationModel?: string | null }>(config: T): T {
+    const modelIdOf = (ref: string) => this.deps.modelRegistry.modelIdOf(ref) ?? ref
+    return {
+      ...config,
+      ...(config.model !== undefined ? { model: modelIdOf(config.model) } : {}),
+      ...(config.escalationModel ? { escalationModel: modelIdOf(config.escalationModel) } : {}),
+    }
+  }
+
   async listModelCatalog(workspaceId: string): Promise<ModelCatalogEntry[]> {
     return loadModelCatalog(this.deps, workspaceId)
   }
@@ -511,10 +520,11 @@ export class PersonaConfigService {
   async setOverride(
     workspaceId: string,
     agentId: string,
-    patch: PersonaConfigPatch,
+    requested: PersonaConfigPatch,
     expectedUpdatedAt: string | null,
     callerId: string
   ): Promise<SetPersonaOverrideResult> {
+    const patch = this.withModelIds(requested)
     const base = getVisibleBuiltInAgentConfig(agentId)
     if (!base) {
       throw new Error(`setOverride called for non-editable persona ${agentId}`)
@@ -657,8 +667,9 @@ export class PersonaConfigService {
     workspaceId: string,
     agentId: string,
     caller: PersonaCaller,
-    patch: PersonaConfigPatch
+    requested: PersonaConfigPatch
   ): Promise<PersonaDraftState> {
+    const patch = this.withModelIds(requested)
     const editable = await this.authorizeEditableOr404(workspaceId, agentId, caller)
     if (editable.kind === "custom") {
       await this.assertCustomDraftAllowed(workspaceId, patch, editable.row)
@@ -794,10 +805,11 @@ export class PersonaConfigService {
   async updateCustom(
     workspaceId: string,
     personaId: string,
-    config: PersonaCustomConfig,
+    requested: PersonaCustomConfig,
     expectedUpdatedAt: string | null,
     caller: PersonaCaller
   ): Promise<UpdateCustomPersonaResult> {
+    const config = this.withModelIds(requested)
     const callerId = caller.userId
     const editable = await this.authorizeEditableOr404(workspaceId, personaId, caller)
     if (editable.kind !== "custom") throw customsOnly()

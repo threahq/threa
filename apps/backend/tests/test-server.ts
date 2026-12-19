@@ -141,6 +141,7 @@ export async function startTestServer(): Promise<TestServer> {
   process.env.USE_STUB_COMPANION = "true"
   process.env.USE_STUB_BOUNDARY_EXTRACTION = "true"
   process.env.USE_STUB_AI = "true"
+  process.env.ANTHROPIC_API_KEY = ""
 
   process.env.INTERNAL_API_KEY = "test-internal-key"
   process.env.BRIDGE_API_KEY = "test-bridge-key"

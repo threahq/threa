@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const EXCEL_SUMMARY_MODEL_ID = "openrouter:openai/gpt-6-luna"
+export const EXCEL_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
 
 export const EXCEL_SUMMARY_TEMPERATURE = 0.3
 

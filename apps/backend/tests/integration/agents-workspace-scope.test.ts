@@ -82,7 +82,7 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
       workspace_id: wid,
       slug: `scope-${id}`,
       name: `Persona ${id}`,
-      model: "openrouter:anthropic/claude-sonnet-4.6",
+      model: "anthropic/claude-sonnet-4.6",
       managed_by: "workspace",
     })
   }
@@ -397,7 +397,7 @@ describe("agent sessions, personas and outcomes workspace scope (INV-8)", () => 
           card_event_id: eventId(),
           thread_stream_id: streamId(),
           persona_id: wid === wsA ? personaA : personaB,
-          model: "openrouter:anthropic/claude-sonnet-4.6",
+          model: "anthropic/claude-sonnet-4.6",
           created_by: wid === wsA ? userA : userB,
           title: `Subagent ${id}`,
           brief: "brief",

@@ -62,9 +62,9 @@ export class WorkspaceSettingsService {
     return mergeOverrides(workspaceId, overrides)
   }
 
-  async updateSettings(workspaceId: string, updates: UpdateWorkspaceSettingsInput): Promise<WorkspaceSettings> {
-    await assertAssignablePersona(this.pool, updates.defaultCompanionPersonaId, workspaceId)
-    this.assertDelegableModels(updates.subagentModels)
+  async updateSettings(workspaceId: string, requested: UpdateWorkspaceSettingsInput): Promise<WorkspaceSettings> {
+    await assertAssignablePersona(this.pool, requested.defaultCompanionPersonaId, workspaceId)
+    const updates = { ...requested, subagentModels: this.delegableModelIds(requested.subagentModels) }
     return withTransaction(this.pool, async (client) => {
       for (const { key, value } of flattenUpdates(updates)) {
         if (matchesDefault(key, value)) {
@@ -83,8 +83,8 @@ export class WorkspaceSettingsService {
     })
   }
 
-  private assertDelegableModels(models: string[] | undefined): void {
-    if (!models) return
+  private delegableModelIds(models: string[] | undefined): string[] | undefined {
+    if (!models) return undefined
     const unknown = models.filter((model) => !this.modelRegistry.isChatModel(model))
     if (unknown.length > 0) {
       throw new HttpError(`Unknown or non-chat model: ${unknown.join(", ")}`, {
@@ -92,5 +92,6 @@ export class WorkspaceSettingsService {
         code: "UNKNOWN_SUBAGENT_MODEL",
       })
     }
+    return [...new Set(models.map((model) => this.modelRegistry.modelIdOf(model) ?? model))]
   }
 }

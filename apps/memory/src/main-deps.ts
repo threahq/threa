@@ -8,6 +8,7 @@ import {
   isDecisionsModel,
   modelKind,
   parseModelId,
+  isRoute,
   type AI,
   type ComponentConfig,
   type ConfigResolver,
@@ -137,7 +138,10 @@ async function resolveRunnableModels(
       )
     }
     if (!ai.canRunModel(modelId)) {
-      throw new Error(`"${path}" runs ${modelId}, which needs ${PROVIDER_KEY_ENV[parseModelId(modelId).provider]}`)
+      const needs = isRoute(modelId)
+        ? PROVIDER_KEY_ENV[parseModelId(modelId).provider]
+        : "a provider key for one of its routes"
+      throw new Error(`"${path}" runs ${modelId}, which needs ${needs}`)
     }
     models[path] = modelId
   }

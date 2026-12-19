@@ -80,8 +80,8 @@ function defaults(): PersonaResolvedConfig {
     avatarEmoji: ":thread:",
     avatarUrl: null,
     systemPrompt: "You are Ariadne.",
-    model: "openrouter:anthropic/claude-sonnet-4.6",
-    escalationModel: "openrouter:anthropic/claude-opus-4.8",
+    model: "anthropic/claude-sonnet-4.6",
+    escalationModel: "anthropic/claude-opus-4.8",
     temperature: 0.7,
     maxTokens: null,
     enabledTools: ["send_message", "web_search"],
@@ -98,7 +98,7 @@ function defaults(): PersonaResolvedConfig {
 
 function config(): PersonaConfigResponse {
   const d = defaults()
-  const overridePatch = { tonePreset: "warm" as const, model: "openrouter:anthropic/claude-opus-4.8" }
+  const overridePatch = { tonePreset: "warm" as const, model: "anthropic/claude-opus-4.8" }
   return {
     kind: "builtin",
     defaults: d,
@@ -108,8 +108,8 @@ function config(): PersonaConfigResponse {
     draft: null,
     attachments: [],
     availableModels: [
-      createMockModel("openrouter:anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
-      createMockModel("openrouter:anthropic/claude-opus-4.8", "Claude Opus 4.8"),
+      createMockModel("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6"),
+      createMockModel("anthropic/claude-opus-4.8", "Claude Opus 4.8"),
     ],
   }
 }
@@ -118,7 +118,7 @@ const revisions: PersonaConfigRevision[] = [
   {
     id: "acrev_2",
     version: 2,
-    patch: { tonePreset: "warm", model: "openrouter:anthropic/claude-opus-4.8" },
+    patch: { tonePreset: "warm", model: "anthropic/claude-opus-4.8" },
     createdByKind: "user",
     createdById: "usr_alice",
     createdAt: "2026-07-11T02:00:00Z",
@@ -199,7 +199,7 @@ describe("PersonaHistoryPanel", () => {
     vi.spyOn(personasApi, "listRevisions").mockResolvedValue(revisions)
     vi.spyOn(personasApi, "restoreRevision").mockRejectedValue(
       new ApiError(409, "PERSONA_OVERRIDE_CONFLICT", "conflict", {
-        current: { patch: { model: "openrouter:anthropic/claude-sonnet-4.6" }, updatedAt: "2026-07-11T05:00:00Z" },
+        current: { patch: { model: "anthropic/claude-sonnet-4.6" }, updatedAt: "2026-07-11T05:00:00Z" },
       })
     )
     const user = userEvent.setup()

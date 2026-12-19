@@ -29,7 +29,7 @@ const systemPersona: Persona = {
   avatarEmoji: null,
   avatarUrl: null,
   systemPrompt: "Base system prompt",
-  model: "openrouter:anthropic/claude-sonnet-4.6",
+  model: "anthropic/claude-sonnet-4.6",
   escalationModel: null,
   temperature: 0,
   maxTokens: null,

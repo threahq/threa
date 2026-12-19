@@ -521,7 +521,7 @@ describe("delegated-model badge in a subagent thread", () => {
     payload: {
       subagentId: "subagent_1",
       title: "Second opinion",
-      model: "openrouter:anthropic/claude-opus-5",
+      model: "anthropic/claude-opus-5",
       personaId: PERSONA,
       threadStreamId: streamId,
       createdBy: "usr_kris",

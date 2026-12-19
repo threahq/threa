@@ -22,10 +22,8 @@ const BYTES_PER_MS = (SAMPLE_RATE_HZ * 2) / 1000
 const FLUSH_FINAL_WAIT_MS = VOICE_PROVIDER_FLUSH_WAIT_MS
 const FLUSH_FINAL_QUIET_MS = 100
 
-function toUpstreamModelId(model: string): string {
-  const colon = model.indexOf(":")
-  const suffix = colon === -1 ? model : model.slice(colon + 1)
-  return suffix.replace(/-/g, "_")
+function toUpstreamModelId(providerModelId: string): string {
+  return providerModelId.replace(/-/g, "_")
 }
 
 export class RealtimeElevenLabsStrategy implements TranscriptionStrategy {

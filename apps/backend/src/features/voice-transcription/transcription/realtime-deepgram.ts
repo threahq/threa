@@ -18,11 +18,6 @@ const REALTIME_URL = "wss://api.deepgram.com/v1/listen"
 const SAMPLE_RATE_HZ = voiceConfig.sampleRateHz
 const BYTES_PER_MS = (SAMPLE_RATE_HZ * 2) / 1000
 
-function toUpstreamModelId(model: string): string {
-  const colon = model.indexOf(":")
-  return colon === -1 ? model : model.slice(colon + 1)
-}
-
 export class RealtimeDeepgramStrategy implements TranscriptionStrategy {
   readonly provider = "deepgram"
   private readonly apiKey: string
@@ -60,7 +55,7 @@ class DeepgramSession implements TranscriptionSession {
       encoding: "linear16",
       sample_rate: String(SAMPLE_RATE_HZ),
       channels: "1",
-      model: toUpstreamModelId(this.opts.model),
+      model: this.opts.model,
       interim_results: "true",
       endpointing: "300",
     })

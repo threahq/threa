@@ -5,10 +5,7 @@ export const DEFAULT_MAX_PENDING_FOLLOW_UPS = 10
 export const MAX_PENDING_FOLLOW_UPS_MIN = 1
 export const MAX_PENDING_FOLLOW_UPS_MAX = 100
 
-export const DEFAULT_SUBAGENT_MODELS: string[] = [
-  "openrouter:openai/gpt-6.1-terra",
-  "openrouter:anthropic/claude-sonnet-5.5",
-]
+export const DEFAULT_SUBAGENT_MODELS: string[] = ["openai/gpt-6.1-terra", "anthropic/claude-sonnet-5.5"]
 
 export const GUEST_DM_POLICIES = { OFF: "off", ADMINS: "admins", OPEN: "open" } as const
 export type GuestDmPolicy = (typeof GUEST_DM_POLICIES)[keyof typeof GUEST_DM_POLICIES]
