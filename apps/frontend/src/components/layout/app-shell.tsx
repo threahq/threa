@@ -216,7 +216,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     <div
       ref={shellRef}
       className="flex w-screen flex-col overflow-hidden"
-      style={{ height: "var(--viewport-height, 100dvh)" }}
+      style={{ height: "var(--app-shell-height, var(--viewport-height, 100dvh))" }}
     >
       {isMobile && <HistoryBackClose open={isOpen} onClose={collapse} />}
       <div ref={pullRef} className="relative flex flex-1 flex-col overflow-hidden">
