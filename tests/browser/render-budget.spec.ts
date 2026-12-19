@@ -103,12 +103,12 @@ test("component render counts stay within their budgets", async ({ page, browser
   const otherName = `rb-other-${testId}`
   await createChannel(page, otherName)
   const otherStreamId = streamIdFromUrl(page)
-  await seedStream(page, workspaceId, otherStreamId, SEED_COUNT, `other-${testId}`)
+  const otherLastSeed = await seedStream(page, workspaceId, otherStreamId, SEED_COUNT, `other-${testId}`)
 
   const mainName = `rb-main-${testId}`
   await createChannel(page, mainName)
   const mainStreamId = streamIdFromUrl(page)
-  await seedStream(page, workspaceId, mainStreamId, SEED_COUNT, `main-${testId}`)
+  const mainLastSeed = await seedStream(page, workspaceId, mainStreamId, SEED_COUNT, `main-${testId}`)
 
   const sender = await loginInNewContext(browser, `rb-sender-${testId}@example.com`, `RB Sender ${testId}`)
   await expectApiOk(
@@ -144,19 +144,18 @@ test("component render counts stay within their budgets", async ({ page, browser
     .getByRole("navigation", { name: "Sidebar navigation" })
     .getByRole("link", { name: `#${otherName}` })
   const otherPane = page.locator(`[data-panel-tab="${otherStreamId}"]`)
-  const lastSeedText = (prefix: string) => `${prefix}-${testId} msg-${String(SEED_COUNT).padStart(4, "0")}`
-  const lastSeed = (prefix: string) => timeline.getByText(lastSeedText(prefix))
+  const lastSeed = (content: string) => timeline.getByText(content)
 
-  const openStream = async (link: typeof mainLink, name: string, prefix: string) => {
+  const openStream = async (link: typeof mainLink, name: string, lastContent: string) => {
     await link.click()
     await expect(page.getByRole("heading", { name: `#${name}`, level: 1 })).toBeVisible({ timeout: 15_000 })
-    await expect(lastSeed(prefix)).toBeVisible({ timeout: 15_000 })
+    await expect(lastSeed(lastContent)).toBeVisible({ timeout: 15_000 })
   }
 
   await page.reload()
-  await expect(lastSeed("main")).toBeVisible({ timeout: 30_000 })
-  await openStream(otherLink, otherName, "other")
-  await openStream(mainLink, mainName, "main")
+  await expect(lastSeed(mainLastSeed)).toBeVisible({ timeout: 30_000 })
+  await openStream(otherLink, otherName, otherLastSeed)
+  await openStream(mainLink, mainName, mainLastSeed)
 
   const samples: Record<RenderBudgetAction, RenderSample[]> = {
     "type 5 characters": [],
@@ -209,14 +208,14 @@ test("component render counts stay within their budgets", async ({ page, browser
     )
 
     samples["switch stream (warm)"].push(
-      await measureRenders(page, "switch stream (warm)", () => openStream(otherLink, otherName, "other"))
+      await measureRenders(page, "switch stream (warm)", () => openStream(otherLink, otherName, otherLastSeed))
     )
-    await openStream(mainLink, mainName, "main")
+    await openStream(mainLink, mainName, mainLastSeed)
 
     const beside = await at(page.getByTestId("main-pane"), 0.95, 0.4)
     const drop = await measureRenders(page, "drop a pane beside the open stream", async () => {
       await drag(page, otherSidebarRow, beside)
-      await expect(otherPane.getByTestId("stream-timeline").getByText(lastSeedText("other"))).toBeVisible({
+      await expect(otherPane.getByTestId("stream-timeline").getByText(otherLastSeed)).toBeVisible({
         timeout: 15_000,
       })
       await panesSettled(page)
