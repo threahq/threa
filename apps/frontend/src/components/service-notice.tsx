@@ -11,7 +11,7 @@ export function ServiceNotice({ children, enabled }: { children: ReactNode; enab
         role="status"
         className={
           message
-            ? "shrink-0 bg-amber-100 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-center text-sm font-medium text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+            ? "shrink-0 bg-amber-100 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-center text-sm font-medium [overflow-wrap:anywhere] text-amber-950 dark:bg-amber-950 dark:text-amber-100"
             : undefined
         }
       >
