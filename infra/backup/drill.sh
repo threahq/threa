@@ -12,8 +12,7 @@ export AGE_IDENTITY="$work/identity" DRILL_DIR="$work/archive"
 age-keygen -o "$AGE_IDENTITY" 2>/dev/null
 AGE_RECIPIENT=$(age-keygen -y "$AGE_IDENTITY")
 export AGE_RECIPIENT
-mkdir "$DRILL_DIR"
-chmod 777 "$DRILL_DIR"
+mkdir -m 700 "$DRILL_DIR"
 cat > "$work/curl" <<'CURL'
 #!/bin/bash
 set -eu
@@ -21,7 +20,6 @@ while [[ $1 != --upload-file ]]; do shift; done
 target=/archive/${3#https://example.pages.dev/}
 mkdir -p "$(dirname "$target")"
 cp "$2" "$target"
-chmod 644 "$target"
 printf 201
 CURL
 chmod 755 "$work/curl"
@@ -48,7 +46,8 @@ INSERT INTO stream_events SELECT id FROM messages;
 CREATE TABLE workspace_registry (id int PRIMARY KEY);
 INSERT INTO workspace_registry VALUES (42);
 SQL
-docker run --rm --network "container:$db" -v "$work/curl:/usr/local/bin/curl:ro" -v "$DRILL_DIR:/archive" \
+docker run --rm --user "$(id -u):$(id -g)" --network "container:$db" \
+  -v "$work/curl:/usr/local/bin/curl:ro" -v "$DRILL_DIR:/archive" \
   -e PGHOST=127.0.0.1 -e PGSSLMODE=disable -e PREFIX=test -e PGPASSWORD=synthetic -e AGE_RECIPIENT \
   -e UPLOAD_TOKEN="$(openssl rand -hex 32)" -e UPLOAD_URL=https://example.pages.dev "$image"
 sets=("$DRILL_DIR"/test/*)
