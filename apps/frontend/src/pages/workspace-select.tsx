@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ThreaLogo } from "@/components/threa-logo"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { LogoutScopeDialog, useLogout } from "@/components/account-switcher"
-import { ApiError } from "@/api/client"
+import { ApiError, isPermanentApiError } from "@/api/client"
 import { formatRegion } from "@/lib/regions"
 import { INVITATION_ERROR_CODES, isInvitationErrorCode, type InvitationErrorCode } from "@/api/invitations"
 import { usePreloadImages } from "@/hooks/use-preload-images"
@@ -60,6 +60,10 @@ export function WorkspaceSelectPage() {
     canCreateWorkspace,
     isLoading: workspacesLoading,
     error,
+    errorUpdatedAt,
+    isFetching,
+    isPaused,
+    refetch,
   } = useWorkspaces()
   const logout = useLogout()
   const cacheResolved = cachedWorkspaces !== undefined
@@ -123,21 +127,33 @@ export function WorkspaceSelectPage() {
     return <Navigate to="/login" replace />
   }
 
-  if (!displayWorkspaces?.length && !error) {
+  const loadInterrupted = !displayWorkspaces?.length && (error || isPaused || (workspacesLoading && errorUpdatedAt > 0))
+  if (!displayWorkspaces?.length && (authLoading || !loadInterrupted)) {
     if (workspaces === undefined && !cacheResolved && workspacesLoading && !authLoading) {
       return null
     }
     if (authLoading || workspacesLoading) return loadingScreen
   }
 
-  if (error && !displayWorkspaces?.length) {
+  if (loadInterrupted) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div>
-            <p className="text-destructive">Failed to load workspaces</p>
-            <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        <div className="flex flex-col items-center gap-4 px-4 text-center">
+          <div role="status">
+            <p className="font-medium">We couldn’t load your workspaces.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {isPaused
+                ? "You’re offline. We’ll try again when you reconnect."
+                : isPermanentApiError(error)
+                  ? error.message
+                  : "Threa may be temporarily unavailable."}
+            </p>
           </div>
+          {!isPaused && (
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+              {isFetching ? "Trying again…" : "Try again"}
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={logout}>
             Log out
           </Button>

@@ -26,6 +26,7 @@ export {
   useSocketStatus,
   useSocketConnected,
   useSocketReconnectCount,
+  useRetrySocketConnection,
   type SocketStatus,
 } from "./socket-context"
 export {

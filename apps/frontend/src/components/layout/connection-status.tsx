@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useStorageReconnecting } from "@/auth/account-scope"
-import { useCoordinatedLoading, useSocketStatus } from "@/contexts"
+import { useCoordinatedLoading, useRetrySocketConnection, useSocketStatus } from "@/contexts"
+import { Button } from "@/components/ui/button"
 import { usePageActivity } from "@/hooks/use-page-activity"
 import { WifiOff, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -48,7 +49,7 @@ function useUnstableConnectionVisible(state: ConnectionState): boolean {
     const id = window.setTimeout(() => setVisible(true), UNSTABLE_STATE_DELAY_MS)
     return () => window.clearTimeout(id)
   }, [isStable])
-  return visible
+  return !isStable && visible
 }
 
 export function ConnectionStatus() {
@@ -56,34 +57,50 @@ export function ConnectionStatus() {
   const state = useConnectionState()
   const showPill = useUnstableConnectionVisible(state)
   const pageActivity = usePageActivity()
+  const retryConnection = useRetrySocketConnection()
+  const unreachable = state === "reconnecting" || state === "disconnected"
 
-  if (phase !== "ready" || !pageActivity.isVisible || !showPill) return null
+  if (!pageActivity.isVisible || !showPill || (phase !== "ready" && !(phase === "skeleton" && unreachable))) {
+    return null
+  }
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-2">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 top-0 flex justify-center px-2 pt-2",
+        unreachable ? "z-50" : "z-20"
+      )}
+    >
       <div
         className={cn(
-          "pointer-events-auto",
           "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
           "text-[11px] font-medium tracking-wide",
           "shadow-sm backdrop-blur-md",
           "animate-in fade-in slide-in-from-top-2 duration-200",
           state === "offline" && "bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/20",
           (state === "reconnecting" || state === "storage") && "bg-muted/80 text-muted-foreground ring-1 ring-border",
-          state === "disconnected" && "bg-destructive/10 text-destructive ring-1 ring-destructive/20"
+          state === "disconnected" && "bg-background text-foreground ring-1 ring-destructive/40"
         )}
       >
         {state === "reconnecting" || state === "storage" ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
+          <Loader2 aria-hidden="true" className="h-3 w-3 shrink-0 animate-spin" />
         ) : (
-          <WifiOff className="h-3 w-3" />
+          <WifiOff
+            aria-hidden="true"
+            className={cn("h-3 w-3 shrink-0", state === "disconnected" && "text-destructive")}
+          />
         )}
-        <span>
+        <span role="status">
           {state === "offline" && "Offline"}
-          {state === "reconnecting" && "Reconnecting"}
-          {state === "disconnected" && "Disconnected"}
+          {unreachable && "Can’t connect to this workspace."}
+          {state === "reconnecting" && " Reconnecting…"}
           {state === "storage" && "Storage reconnecting"}
         </span>
+        {state === "disconnected" && (
+          <Button variant="ghost" size="sm" className="pointer-events-auto shrink-0" onClick={retryConnection}>
+            Try again
+          </Button>
+        )}
       </div>
     </div>
   )
