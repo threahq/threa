@@ -32,6 +32,15 @@ test("freshness uses the snapshot start and requires a committed set", () => {
   ).toThrow()
 })
 
+test("only an uncommitted run can fall back to an older healthy backup", () => {
+  const newer = parts.map((part) => ({ ...part, key: part.key.replace("T180000Z", "T200000Z") }))
+  const without = (name: string) => [...parts, ...newer.filter((part) => !part.key.endsWith(name))]
+  expect(latestBackup(without("complete.age"), now).id).toBe("v1/" + id)
+  for (const archive of ["roles", "control_plane", "railway"]) {
+    expect(() => latestBackup(without(archive + ".age.00000"), now)).toThrow("Missing archive part")
+  }
+})
+
 test("ingress only accepts authenticated, size-limited, create-only archive uploads", async () => {
   const token = "a".repeat(64)
   const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")

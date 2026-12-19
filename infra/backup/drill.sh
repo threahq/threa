@@ -32,6 +32,8 @@ done
 docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
 CREATE DATABASE railway;
 CREATE DATABASE control_plane;
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
 CREATE ROLE threa_backup LOGIN BYPASSRLS;
 GRANT pg_read_all_data TO threa_backup;
 ALTER ROLE threa_backup SET default_transaction_read_only=on;

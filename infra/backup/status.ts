@@ -16,8 +16,10 @@ export function latestBackup(objects: Part[], now: number) {
   }
   for (const id of [...groups.keys()].sort().reverse()) {
     const group = groups.get(id)!
-    if (!group.finished || !["control_plane", "railway", "roles"].every((k) => group.parts.has(k + ".age.00000")))
-      continue
+    if (!group.finished) continue
+    for (const archive of ["control_plane", "railway", "roles"]) {
+      if (!group.parts.has(archive + ".age.00000")) throw Error("Missing archive part")
+    }
     for (const name of group.parts) {
       if (name === "complete.age") continue
       const index = Number(name.slice(-5))

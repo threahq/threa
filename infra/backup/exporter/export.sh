@@ -39,7 +39,7 @@ done
 test "$(psql -XAtqw -d railway -c "SELECT to_regclass('public.messages') IS NOT NULL AND to_regclass('public.stream_events') IS NOT NULL")" = t
 test "$(psql -XAtqw -d control_plane -c "SELECT to_regclass('public.workspace_registry') IS NOT NULL")" = t
 stage=roles
-pg_dumpall -w --roles-only --no-role-passwords 2>diagnostics | age -r "$AGE_RECIPIENT" -o roles.age
+pg_dumpall -w --database="$PGDATABASE" --roles-only --no-role-passwords 2>diagnostics | age -r "$AGE_RECIPIENT" -o roles.age
 for db in control_plane railway; do
   stage="export-$db"
   pg_dump -w -d "$db" --format=custom --compress=zstd:3 --lock-wait-timeout=15000 --create 2>diagnostics | age -r "$AGE_RECIPIENT" -o "$db.age"
