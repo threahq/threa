@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
 
-async function fetchServiceNotice(): Promise<string | null> {
-  const response = await fetch("/service-status.json", {
+import { parseServiceNotice, SERVICE_NOTICE_PUBLIC_PATH } from "../../service-notice/contract"
+
+async function fetchServiceNotice() {
+  const response = await fetch(SERVICE_NOTICE_PUBLIC_PATH, {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) throw new Error("Could not load service status")
 
-  const status: { message?: unknown } | null = await response.json()
-  if (status?.message === null || typeof status?.message === "string") return status.message
+  const status = parseServiceNotice(await response.json())
+  if (status) return status
 
   throw new Error("Invalid service status")
 }

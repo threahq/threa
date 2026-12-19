@@ -56,6 +56,21 @@ The Cloudflare routers can't reach the private network; they call the public `*.
 - **Domain sharing:** Workers Routes take priority over Pages, so on `app.threa.io` `/api/*` reaches the router and everything else reaches Pages.
 - **Source maps:** the CI frontend build uploads hidden source maps to each regional PostHog project (`apps/frontend/scripts/posthog-source-maps.ts`; GitHub secrets `POSTHOG_CLI_TOKEN` and `POSTHOG_ENV_ID_EU`, plus `POSTHOG_ENV_ID_US` once a US project exists; skipped when unset). The deploy job always strips `*.map` before Pages, so maps never ship.
 
+### Service notice
+
+Operators can [edit service notices](https://app.threa.io/ops/service-notice) even when Railway and Threa sign-in are unavailable. The [public notice](https://app.threa.io/service-status.json) is readable without credentials. A visible tab checks every minute and on return. A failed read leaves the last confirmed banner in an open tab. A new tab has no previous message to show.
+
+Use the global notice for shared failures. It hides regional notices until cleared. For a regional incident choose the workspace's hosting region. Multiple regions can have separate messages. Tabs without a known workspace region, including sign-in, show all affected regions with labels. All messages are public. Clients predating regional support display only the global message until updated.
+
+**Before the first production deploy**
+
+1. Protect only `app.threa.io/ops/service-notice` with a dedicated [Cloudflare Access application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/). Allow the designated operators. For automation, add a Service Auth policy for a [dedicated service token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) used only here. Anyone with this token can change the public message. Store its ID and secret as `NOTICE_ACCESS_CLIENT_ID` and `NOTICE_ACCESS_CLIENT_SECRET` in the authorized operator environment. The agent workflow is in [service-notice](../.agents/skills/service-notice/SKILL.md).
+2. Create a dedicated private R2 bucket without a public URL or expiry rule. Read the current public notice and confirm its content with the incident lead. Upload that JSON as `service-status.json` once, only to the empty bucket. A clear notice is `{"message":null}`. Verify the stored message matches the live one immediately before cutover.
+3. Configure the **production** environment of `threa-frontend` Pages with the [R2 binding](https://developers.cloudflare.com/pages/functions/bindings/#r2-buckets) `SERVICE_NOTICES`, `NOTICE_ACCESS_ISSUER` set to `https://<team>.cloudflareaccess.com` without a trailing slash, and `NOTICE_ACCESS_AUD` set to this application's audience tag. Keep previews isolated. Ensure cache rules respect `no-store` on both paths. The next normal Pages deployment activates these bindings.
+4. After rollout, check `bun run notice status` against the pre-deploy message. Verify a signed-out request to the controls is challenged and an allowed operator sees the same message. Check the same control page with an authenticated service token GET, with redirects disabled, to confirm Access forwards its assertion. If an old installed app opens Threa instead, use a fresh private window or activate the latest app update. Exercise publish, update and clear locally with synthetic data. Never exercise test messages in production.
+
+Changes use [conditional R2 writes](https://developers.cloudflare.com/r2/reference/consistency/#conditional-writes). Reload and review conflicts. Clear explicitly after verified recovery. Deleting the object, removing the binding or storing invalid data makes reads fail. Subsequent deploys must leave the object alone. To suspend edits, disable the Access policies and leave public reads running. Avoid rolling back Pages to a pre-cutover build. Its baked message overrides the live notice. Revert the affected app changes in a new build while retaining the notice functions and R2 binding, then verify the public notice again.
+
 ### DNS
 
 | Subdomain        | CNAME target                             |

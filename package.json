@@ -46,6 +46,7 @@
     "test": "bun run --cwd apps/backend test",
     "test:scripts": "bun test ./scripts/ ./tests/app-update/server.test.ts",
     "monitor": "bun scripts/monitor/cli.ts",
+    "notice": "bun scripts/notice.ts",
     "typecheck:monitor": "node_modules/typescript7/bin/tsc --noEmit -p scripts/monitor/tsconfig.json",
     "test:unit": "bun run --cwd apps/backend test:unit",
     "test:e2e": "bun run --cwd apps/backend test:e2e",

@@ -124,7 +124,14 @@ registerRoute(
       return shell ?? fetch(request)
     },
     {
-      denylist: [/^\/api\//, /^\/recover/, /^\/sw\.js$/, /^\/version\.json$/],
+      denylist: [
+        /^\/ops\/service-notice(?:[/?]|$)/,
+        /^\/service-status\.json(?:\?|$)/,
+        /^\/api\//,
+        /^\/recover/,
+        /^\/sw\.js$/,
+        /^\/version\.json$/,
+      ],
     }
   )
 )
