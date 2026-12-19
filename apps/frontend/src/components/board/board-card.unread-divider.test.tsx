@@ -157,7 +157,7 @@ const readValue = {
 }
 
 function dividerLabel(): HTMLElement | undefined {
-  return screen.queryAllByText("New").find((el) => el.className.includes("bg-background"))
+  return document.querySelector<HTMLElement>("[data-unread-divider] > span") ?? undefined
 }
 
 function rowFor(messageId: string): HTMLElement {

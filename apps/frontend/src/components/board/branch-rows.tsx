@@ -337,7 +337,7 @@ function renderRowContent(row: BoardRow, props: BranchedBoardRowProps): ReactNod
       )
     case "unread":
       return (
-        <div key={row.key} className="relative -mx-timeline-gutter h-6">
+        <div key={row.key} className="relative isolate -mx-timeline-gutter h-6">
           <UnreadDivider isDimmed={row.isDimmed} />
         </div>
       )
