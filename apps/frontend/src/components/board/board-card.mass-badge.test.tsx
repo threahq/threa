@@ -158,7 +158,7 @@ function badgeText(): string | null {
 }
 
 function dividerLabel(): HTMLElement | undefined {
-  return screen.queryAllByText("New").find((el) => el.className.includes("bg-background"))
+  return document.querySelector<HTMLElement>("[data-unread-divider] > span") ?? undefined
 }
 
 let unreadIds = new Set<string>()
