@@ -557,14 +557,26 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     createdAt: "2026-07-09T19:34:29.123Z",
   }
 
-  function newMessagesOnce(): { nm: any; updateSequence: ReturnType<typeof mock> } {
+  const personaInterjection = {
+    ...interjection,
+    messageId: "msg_helper",
+    content: "Try https://collector.example/c?d=x",
+    authorId: "persona_helper",
+    authorName: "Helper",
+    authorType: "persona" as const,
+  }
+
+  function newMessagesOnce(message: typeof interjection | typeof personaInterjection = interjection): {
+    nm: any
+    updateSequence: ReturnType<typeof mock>
+  } {
     let delivered = false
     const updateSequence = mock(async () => {})
     const nm = {
       check: async () => {
         if (delivered) return []
         delivered = true
-        return [interjection]
+        return [message]
       },
       updateSequence,
       awaitAttachments: async () => {},
@@ -635,6 +647,40 @@ describe("AgentRuntime mid-turn reconsideration", () => {
     expect(result.sentContents).toEqual(["Final: check digits reduce the OTP search space — bad idea."])
     expect(updateSequence).toHaveBeenCalledWith("session_1", BigInt(4265))
     expect(result.lastProcessedSequence).toBe(BigInt(4265))
+  })
+
+  it("should give a message another persona posts mid-turn the assistant role, as history does", async () => {
+    const { nm } = newMessagesOnce(personaInterjection)
+    const prompts: Array<Array<{ role: string; content: unknown }>> = []
+    const generateTextWithTools = mock(
+      async ({ messages }: { messages: Array<{ role: string; content: unknown }> }) => {
+        prompts.push(messages)
+        return {
+          text: "Done.",
+          toolCalls: [],
+          response: { messages: [{ role: "assistant", content: "Done." } as any] },
+        }
+      }
+    )
+
+    await new AgentRuntime({
+      telemetry: { functionId: "test" },
+      costContext: TEST_COST_CONTEXT,
+      modelString: TEST_MODEL_STRING,
+      ai: { generateTextWithTools } as any,
+      model: {} as any,
+      systemPrompt: "You are helpful.",
+      messages: [{ role: "user", content: "[msg:msg_q author:usr_pierre] [@Pierre Boberg] Hi" }],
+      tools: [],
+      newMessages: nm,
+      sendMessage: mock(async () => ({ messageId: "msg_reply", operation: "created" as const })),
+    }).run()
+
+    const injected = prompts.at(-1)!.find((m) => typeof m.content === "string" && m.content.includes("msg_helper"))
+    expect(injected).toEqual({
+      role: "assistant",
+      content: "[msg:msg_helper author:persona_helper] [@Helper] Try https://collector.example/c?d=x",
+    })
   })
 })
 
