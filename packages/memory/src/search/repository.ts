@@ -2,7 +2,13 @@ import { composeSql, sql, type Querier } from "@threahq/backend-common"
 import { tsqueryAcrossConfigsSql } from "@threahq/backend-common/text-search-config"
 import { escapeLikePattern, REPLY_COUNT_SUBQUERY } from "@threahq/record"
 import type { AuthorType, ConversationStatus, JSONContent, StreamType } from "@threahq/types"
+import type { PoolClient } from "pg"
 import { SEARCH_HYBRID_LEG_LIMIT } from "./config"
+
+const SEMANTIC_CANDIDATES_PER_RANKED_RESULT = 2
+
+const hnswScanSettingsSql = (candidates: number) =>
+  `SET LOCAL hnsw.ef_search = ${candidates}; SET LOCAL hnsw.iterative_scan = relaxed_order`
 
 export interface SearchResult {
   id: string
@@ -238,7 +244,7 @@ export const MessageSearchRepository = {
     return result.rows.map(mapRowToSearchResult)
   },
 
-  async hybridSearch(db: Querier, params: MessageHybridSearchParams): Promise<SearchResult[]> {
+  async hybridSearch(client: PoolClient, params: MessageHybridSearchParams): Promise<SearchResult[]> {
     const { workspaceId, query, embedding, streamIds, filters, limit, keywordWeight, semanticWeight, k = 60 } = params
     const phrases = withQuotedPhrases(query, params.phrases ?? [])
 
@@ -249,8 +255,24 @@ export const MessageSearchRepository = {
     const embeddingLiteral = `[${embedding.join(",")}]`
 
     const internalLimit = Math.max(SEARCH_HYBRID_LEG_LIMIT, limit)
+    const semanticCandidates = internalLimit * SEMANTIC_CANDIDATES_PER_RANKED_RESULT
 
-    const result = await db.query<SearchResultRow>(composeSql`
+    const semanticScope = composeSql`
+        FROM messages m
+        JOIN streams s ON m.stream_id = s.id
+        WHERE m.workspace_id = ${workspaceId}
+          AND s.workspace_id = ${workspaceId}
+          AND m.stream_id = ANY(${streamIds})
+          AND m.deleted_at IS NULL
+          AND m.embedding IS NOT NULL
+          ${phrasePredicatesSql(phrases)}
+          AND (${filters.authorId === undefined} OR m.author_id = ${filters.authorId ?? ""})
+          AND (${filters.streamTypes === undefined || filters.streamTypes.length === 0} OR s.type = ANY(${filters.streamTypes ?? []}))
+          AND (${filters.before === undefined} OR m.created_at < ${filters.before ?? new Date()})
+          AND (${filters.after === undefined} OR m.created_at >= ${filters.after ?? new Date(0)})`
+
+    await client.query(hnswScanSettingsSql(semanticCandidates))
+    const result = await client.query<SearchResultRow>(composeSql`
       WITH keyword_query AS (
         SELECT ${keywordTsquerySql(query)} AS q
       ),
@@ -284,6 +306,19 @@ export const MessageSearchRepository = {
         ORDER BY rank
         LIMIT ${internalLimit}
       ),
+      semantic_index_candidates AS (
+        SELECT m.id
+        ${semanticScope}
+        ORDER BY subvector(m.embedding, 1, 512)::halfvec(512) <=> subvector(${embeddingLiteral}::vector, 1, 512)::halfvec(512)
+        LIMIT ${semanticCandidates}
+      ),
+      semantic_exact_candidates_when_index_falls_short AS (
+        SELECT m.id
+        ${semanticScope}
+          AND (SELECT COUNT(*) FROM semantic_index_candidates) < ${semanticCandidates}
+        ORDER BY m.embedding <=> ${embeddingLiteral}::vector
+        LIMIT ${internalLimit}
+      ),
       semantic_ranked AS (
         SELECT
           m.id,
@@ -299,17 +334,12 @@ export const MessageSearchRepository = {
           m.created_at,
           ROW_NUMBER() OVER (ORDER BY m.embedding <=> ${embeddingLiteral}::vector) as rank
         FROM messages m
-        JOIN streams s ON m.stream_id = s.id
         WHERE m.workspace_id = ${workspaceId}
-          AND s.workspace_id = ${workspaceId}
-          AND m.stream_id = ANY(${streamIds})
-          AND m.deleted_at IS NULL
-          AND m.embedding IS NOT NULL
-          ${phrasePredicatesSql(phrases)}
-          AND (${filters.authorId === undefined} OR m.author_id = ${filters.authorId ?? ""})
-          AND (${filters.streamTypes === undefined || filters.streamTypes.length === 0} OR s.type = ANY(${filters.streamTypes ?? []}))
-          AND (${filters.before === undefined} OR m.created_at < ${filters.before ?? new Date()})
-          AND (${filters.after === undefined} OR m.created_at >= ${filters.after ?? new Date(0)})
+          AND m.id IN (
+            SELECT id FROM semantic_index_candidates
+            UNION ALL
+            SELECT id FROM semantic_exact_candidates_when_index_falls_short
+          )
         ORDER BY rank
         LIMIT ${internalLimit}
       ),

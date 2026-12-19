@@ -4,12 +4,13 @@ import { Pool } from "pg"
 import {
   MessageSearchRepository,
   type ConversationSearchResult,
+  type MessageHybridSearchParams,
   type SearchResult,
   type ResolvedFilters,
 } from "./repository"
 import type { EmbeddingServiceLike } from "../memos/embedding-service"
 import { buildSearchClusters, type SearchCluster } from "./clusters"
-import { logger } from "@threahq/backend-common"
+import { logger, withTransaction } from "@threahq/backend-common"
 import { AISpendDeniedError } from "@threahq/agent-runtime"
 import type { ArchiveStatus } from "@threahq/record"
 import type { SearchRefinement, StreamType } from "@threahq/types"
@@ -346,6 +347,10 @@ export class SearchService {
     })
   }
 
+  private hybridSearch(params: MessageHybridSearchParams): Promise<SearchResult[]> {
+    return withTransaction(this.pool, (client) => MessageSearchRepository.hybridSearch(client, params))
+  }
+
   private async singleQuerySearch(params: {
     normalizedQuery: string
     embedding: number[]
@@ -372,7 +377,7 @@ export class SearchService {
       })
     }
 
-    const candidates = await MessageSearchRepository.hybridSearch(this.pool, {
+    const candidates = await this.hybridSearch({
       workspaceId,
       query: normalizedQuery,
       phrases,
@@ -446,7 +451,7 @@ export class SearchService {
 
     const lists = await Promise.all(
       queries.map((q, i) =>
-        MessageSearchRepository.hybridSearch(this.pool, {
+        this.hybridSearch({
           workspaceId,
           query: q,
           phrases,

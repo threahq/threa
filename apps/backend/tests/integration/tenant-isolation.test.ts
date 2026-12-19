@@ -479,6 +479,75 @@ describe("tenant isolation under row-level security", () => {
     expect(listed).toEqual({ found: memos, rootsReachedThroughIndex: true })
   })
 
+  test("message search reads its semantic candidates through the embedding index under row-level security: nearest first, as many as it ranks, only in its own workspace, and ranked exactly when the index scan comes up short", async () => {
+    const queryEmbedding = Array.from({ length: 1536 }, (_, dimension) => (dimension % 7) + 1)
+    const limit = 100
+    const indexCandidates = 400
+    const farStream = streamId()
+    await withWorkspaceScope(workspaceA, async () => {
+      await StreamRepository.insert(pools.main, {
+        id: farStream,
+        workspaceId: workspaceA,
+        type: StreamTypes.CHANNEL,
+        slug: `far-${farStream.slice(-6).toLowerCase()}`,
+        visibility: Visibilities.PUBLIC,
+        createdBy: seeded[workspaceA].ownerId,
+      })
+    })
+    const seedEmbedded = (ws: string, stream: string, idStem: string, count: number, direction: 1 | -1) =>
+      admin.query(
+        `INSERT INTO messages (id, workspace_id, stream_id, sequence, author_id, author_type, content_markdown, content_json, embedding)
+         SELECT $1 || '_' || g, $2, $3, 50000 + g, 'filler', 'user', 'embedded', '{}'::jsonb,
+                (SELECT array_agg($5::int * (((d - 1) % 7) + 1 + CASE WHEN g = 1 THEN 0 ELSE random() END) ORDER BY d)::vector
+                 FROM generate_series(1, 1536) d)
+         FROM generate_series(1, $4::int) g`,
+        [idStem, ws, stream, count, direction]
+      )
+    const near = (ws: string) => `${seeded[ws].messageId}_near`
+    await seedEmbedded(workspaceA, seeded[workspaceA].streamId, near(workspaceA), indexCandidates + 50, 1)
+    await seedEmbedded(workspaceB, seeded[workspaceB].streamId, near(workspaceB), indexCandidates + 50, 1)
+    await seedEmbedded(workspaceA, farStream, `${farStream}_far`, 150, -1)
+    await admin.query("ANALYZE messages")
+
+    const search = (streamIds: string[], scanBudget: string) =>
+      withWorkspaceScope(workspaceA, () =>
+        withTransaction(pools.main, async (client) => {
+          await client.query(`SET LOCAL enable_sort = off; ${scanBudget}`)
+          const results = await MessageSearchRepository.hybridSearch(client, {
+            workspaceId: workspaceA,
+            query: "matchesnomessage",
+            embedding: queryEmbedding,
+            streamIds,
+            filters: {},
+            limit,
+            keywordWeight: 0.4,
+            semanticWeight: 0.6,
+          })
+          const read = await client.query<{ n: number }>(
+            "SELECT pg_stat_get_xact_tuples_returned('idx_messages_embedding_approx'::regclass)::int AS n"
+          )
+          return { found: results.map((result) => result.id), readFromIndex: read.rows[0]?.n ?? 0 }
+        })
+      )
+
+    const served = await search([seeded[workspaceA].streamId, seeded[workspaceB].streamId], "")
+    const fellShort = await search([farStream], "SET LOCAL hnsw.max_scan_tuples = 1")
+
+    expect({
+      nearest: served.found[0],
+      found: served.found.length,
+      foreign: served.found.filter((id) => !id.startsWith(near(workspaceA))),
+      indexSuppliedTheCandidates: served.readFromIndex >= indexCandidates,
+      foundWhenIndexFellShort: fellShort.found.filter((id) => id.startsWith(`${farStream}_far`)).length,
+    }).toEqual({
+      nearest: `${near(workspaceA)}_1`,
+      found: limit,
+      foreign: [],
+      indexSuppliedTheCandidates: true,
+      foundWhenIndexFellShort: limit,
+    })
+  })
+
   test("a browser active in another workspace keeps its push subscription in this one alive", async () => {
     const send = spyOn(webpush, "sendNotification").mockResolvedValue({} as never)
     const deviceKey = `device_${workspaceA}`

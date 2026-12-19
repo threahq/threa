@@ -11,6 +11,7 @@ import type { SearchRefinerLike, SearchRefineInput } from "./refine"
 
 const pool = {
   query: mock(() => Promise.resolve({ rows: [], rowCount: 0 })),
+  connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release() {} }),
 }
 
 const inertExpander: QueryExpanderLike = { expand: async () => [] }

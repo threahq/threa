@@ -8,7 +8,7 @@ import {
 import { threaMemoryQueries } from "../../memos"
 import type { Pool } from "pg"
 import { z } from "zod"
-import { withClient, type Querier } from "../../../db"
+import { withClient, withTransaction, type Querier } from "../../../db"
 import {
   AISpendDeniedError,
   composeAbortSignal,
@@ -831,7 +831,7 @@ Respond with:
         }
       }
 
-      return await withClient(pool, async (client) => {
+      return await withTransaction(pool, async (client) => {
         const filters = query.authorId ? { authorId: query.authorId } : {}
         const normalizedQuery = searchQuery.trim()
         const hasQuery = normalizedQuery.length > 0
