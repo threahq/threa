@@ -91,7 +91,7 @@ export function CallStageLayout({
             onClick={() => onPin(p.userId)}
             aria-label={`Pin ${nameFor(p.userId)}`}
             data-testid="call-grid-tile"
-            className="min-h-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <CallTile participant={p} workspaceId={workspaceId} isSelf={p.userId === currentUserId} stage fill />
           </button>
@@ -139,7 +139,7 @@ export function CallStageLayout({
               onClick={() => onPin(p.userId)}
               aria-label={`Pin ${nameFor(p.userId)}`}
               data-testid="call-filmstrip-tile"
-              className="h-20 w-32 shrink-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-20 w-32 shrink-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <CallTile participant={p} workspaceId={workspaceId} isSelf={p.userId === currentUserId} stage fill />
             </button>

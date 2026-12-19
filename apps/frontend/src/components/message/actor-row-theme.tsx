@@ -16,9 +16,9 @@ export const ACTOR_ROW_THEME: Record<AuthorType, ActorRowTheme> = {
     badge: null,
   },
   persona: {
-    rowAccent: "bg-gradient-to-r from-primary/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(var(--primary))]",
-    railClassName: "border-primary",
-    nameClassName: "text-primary",
+    rowAccent: "bg-gradient-to-r from-gold/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(var(--gold))]",
+    railClassName: "border-gold",
+    nameClassName: "",
     badge: null,
   },
   bot: {

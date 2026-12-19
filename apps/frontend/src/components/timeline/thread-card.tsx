@@ -75,7 +75,10 @@ export function ThreadCard({
         ownsLeftLine && "mt-2",
         ownsLeftLine &&
           "before:content-[''] before:absolute before:left-0 before:top-[-4px] before:bottom-1 before:w-[2px] before:rounded-full",
-        ownsLeftLine && (archived ? "before:bg-muted-foreground/40" : "before:bg-primary/70 hover:before:bg-primary"),
+        ownsLeftLine &&
+          (archived
+            ? "before:bg-muted-foreground/40"
+            : "before:bg-muted-foreground/70 hover:before:bg-muted-foreground"),
         archived ? "opacity-70 hover:bg-muted/40" : "hover:bg-primary/[0.04]",
         "transition-colors",
         className
@@ -112,8 +115,8 @@ export function ThreadCard({
         )}
         {isActive && (
           <span className="relative flex h-1.5 w-1.5" aria-label="Session active">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold/60 opacity-75" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold" />
           </span>
         )}
         {summary && (

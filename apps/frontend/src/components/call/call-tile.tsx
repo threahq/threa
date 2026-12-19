@@ -71,7 +71,10 @@ export function CallTile({ participant, workspaceId, isSelf, stage = false, fill
         <div
           ref={speakingRef}
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-md ring-2 ring-primary"
+          className={cn(
+            "pointer-events-none absolute inset-0 rounded-md ring-2",
+            stage ? "ring-white" : "ring-primary"
+          )}
           style={{ opacity: "var(--speaking-level, 0)" }}
         />
       )}

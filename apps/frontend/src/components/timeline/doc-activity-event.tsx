@@ -65,7 +65,7 @@ export function DocActivityEvent({ events, workspaceId }: DocActivityEventProps)
       <span className="shrink-0">
         <span className="font-medium text-foreground">{joinNames([...names.values()], MAX_NAMED_ACTORS)}</span> edited
       </span>{" "}
-      <span className="min-w-0 shrink truncate font-medium text-foreground group-hover:text-primary">
+      <span className="min-w-0 shrink truncate font-medium text-foreground group-hover:underline">
         <EmojiText>{title}</EmojiText>
       </span>{" "}
       {details.length > 0 && (

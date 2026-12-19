@@ -192,10 +192,7 @@ function MarkdownLink({
     }
 
     return (
-      <Link
-        to={target}
-        className="break-all text-primary underline underline-offset-4 hover:text-primary/80 [&_span]:[text-decoration:inherit]"
-      >
+      <Link to={target} className="break-all ink-link [&_span]:[text-decoration:inherit]">
         <ProcessedChildren>{children}</ProcessedChildren>
       </Link>
     )
@@ -356,7 +353,7 @@ function MarkdownLink({
         onClick={handleInternalClick}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="break-all text-primary underline underline-offset-4 hover:text-primary/80 [&_span]:[text-decoration:inherit]"
+        className="break-all ink-link [&_span]:[text-decoration:inherit]"
       >
         <ProcessedChildren>{children}</ProcessedChildren>
       </a>
@@ -385,7 +382,7 @@ function MarkdownLink({
       rel="noopener noreferrer"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="break-all text-primary underline underline-offset-4 hover:text-primary/80 [&_span]:[text-decoration:inherit]"
+      className="break-all ink-link [&_span]:[text-decoration:inherit]"
     >
       <ProcessedChildren>{children}</ProcessedChildren>
     </a>
@@ -551,12 +548,7 @@ export const markdownComponents: Components = {
   hr: () => <hr className="my-4 border-border" />,
 
   img: ({ src, alt }) => (
-    <a
-      href={src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="break-all text-primary underline underline-offset-4 hover:text-primary/80"
-    >
+    <a href={src} target="_blank" rel="noopener noreferrer" className="break-all ink-link">
       {alt || src}
     </a>
   ),

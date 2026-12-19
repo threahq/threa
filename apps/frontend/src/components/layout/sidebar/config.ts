@@ -3,7 +3,7 @@ import type { SectionKey, UrgencyLevel } from "./types"
 
 export const URGENCY_COLORS: Record<UrgencyLevel, string> = {
   mentions: "hsl(0 90% 55%)",
-  ai: "hsl(45 100% 50%)",
+  ai: "hsl(var(--gold))",
   bot: "hsl(145 63% 45%)",
   activity: "hsl(210 100% 55%)",
   quiet: "transparent",

@@ -18,8 +18,8 @@ export function MemoEmbedBlock({ memoId, title, summary }: MemoEmbedBlockProps) 
   const card = (
     <div
       className={cn(
-        "rounded-md border border-border border-l-2 border-l-primary/70 bg-card px-3 py-2 text-sm",
-        "transition-colors group-hover:border-l-primary group-hover:bg-primary/[0.04]"
+        "rounded-md border border-border bg-card px-3 py-2 text-sm",
+        "transition-colors group-hover:bg-muted/40"
       )}
       data-type="memo-embed"
     >

@@ -104,10 +104,7 @@ function TabView({
           aria-label="Microphone or camera problem — expand the call to see details"
         />
       ) : (
-        <span
-          className={cn("h-2 w-2 shrink-0 rounded-full bg-primary", !REDUCED_MOTION && "animate-pulse")}
-          aria-hidden
-        />
+        <span className={cn("h-2 w-2 shrink-0 rounded-full bg-gold", !REDUCED_MOTION && "animate-pulse")} aria-hidden />
       )}
       <CallTimer connectedAt={connectedAt} />
     </button>
@@ -119,7 +116,7 @@ function BarView({ connectedAt }: ViewProps) {
   return (
     <div className="flex items-center gap-1 px-2">
       <span
-        className={cn("ml-2 mr-0.5 h-2 w-2 shrink-0 rounded-full bg-primary", !REDUCED_MOTION && "animate-pulse")}
+        className={cn("ml-2 mr-0.5 h-2 w-2 shrink-0 rounded-full bg-gold", !REDUCED_MOTION && "animate-pulse")}
         aria-hidden
       />
       <CallTimer connectedAt={connectedAt} className="mr-1 text-white" />

@@ -31,7 +31,7 @@ export function DocMovedEvent({ event, workspaceId, streamId }: DocMovedEventPro
       <DocGlyph className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70 group-hover:text-primary" aria-hidden />
       <span className="min-w-0 truncate">
         <span className="font-medium text-foreground">{actorName}</span> moved{" "}
-        <span className="font-medium text-foreground group-hover:text-primary">
+        <span className="font-medium text-foreground group-hover:underline">
           {docName ?? streamFallbackLabel(StreamTypes.DOC, "activity")}
         </span>{" "}
         {movedHere ? (

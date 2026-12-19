@@ -136,7 +136,7 @@ function buildExtensions(config: Partial<CreateEditorExtensionsOptions>, surface
       linkOnPaste: true,
       shouldAutoLink: (text) => EXPLICIT_URL.test(text),
       HTMLAttributes: {
-        class: "text-primary underline underline-offset-2 hover:text-primary/80",
+        class: "ink-link",
       },
     }),
 

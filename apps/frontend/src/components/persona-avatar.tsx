@@ -14,20 +14,20 @@ const SIZE_CONFIG: Record<AvatarSize, { avatar: string; icon: "xs" | "sm" | "md"
     avatar: "h-5 w-5 rounded-[5px]",
     icon: "xs",
     text: "text-[9px]",
-    border: "shadow-[inset_0_0_0_1px_hsl(var(--primary))]",
+    border: "shadow-[inset_0_0_0_1px_hsl(var(--gold))]",
   },
-  sm: { avatar: "h-7 w-7", icon: "xs", text: "text-xs", border: "shadow-[inset_0_0_0_1px_hsl(var(--primary))]" },
+  sm: { avatar: "h-7 w-7", icon: "xs", text: "text-xs", border: "shadow-[inset_0_0_0_1px_hsl(var(--gold))]" },
   md: {
     avatar: "h-8 w-8 rounded-[8px]",
     icon: "sm",
     text: "text-sm",
-    border: "shadow-[inset_0_0_0_1.5px_hsl(var(--primary))]",
+    border: "shadow-[inset_0_0_0_1.5px_hsl(var(--gold))]",
   },
   lg: {
     avatar: "h-9 w-9 rounded-[10px]",
     icon: "md",
     text: "text-base",
-    border: "shadow-[inset_0_0_0_2px_hsl(var(--primary))]",
+    border: "shadow-[inset_0_0_0_2px_hsl(var(--gold))]",
   },
 }
 
@@ -46,7 +46,7 @@ export function PersonaAvatar({ slug, avatarUrl, fallback, size = "md", classNam
   return (
     <Avatar className={cn(config.avatar, "shrink-0", className)}>
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
-      <AvatarFallback className={cn("bg-card text-primary", config.text, config.border)}>
+      <AvatarFallback className={cn("bg-card text-gold", config.text, config.border)}>
         {isAriadne ? <AriadneIcon size={config.icon} /> : <AvatarFallbackText>{fallback}</AvatarFallbackText>}
       </AvatarFallback>
     </Avatar>

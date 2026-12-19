@@ -112,8 +112,8 @@ export function AgentSessionEvent({
           {!showRedirectHint && showLiveSubstep && (
             <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[11px]">
               <span aria-hidden className="relative inline-flex h-1.5 w-1.5 shrink-0">
-                <span className="absolute inset-0 rounded-full bg-primary opacity-60 animate-activity-pulse" />
-                <span className="relative inline-block h-1.5 w-1.5 rounded-full bg-primary" />
+                <span className="absolute inset-0 rounded-full bg-gold opacity-60 animate-activity-pulse" />
+                <span className="relative inline-block h-1.5 w-1.5 rounded-full bg-gold" />
               </span>
               <span
                 key={liveSubstep}

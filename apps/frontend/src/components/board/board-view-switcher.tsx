@@ -190,7 +190,7 @@ function ViewRow({
     <div
       className={cn(
         "group mx-1 flex items-center rounded-item pr-1 transition-colors",
-        active ? "bg-primary/10" : "hover:bg-muted"
+        active ? "bg-primary/10" : "hover:bg-muted/50"
       )}
     >
       <Link

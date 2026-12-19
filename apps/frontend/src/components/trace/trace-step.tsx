@@ -1202,14 +1202,14 @@ function buildSourceLink(source: TraceSource, workspaceId: string): string | nul
 function SourceTitle({ source, internalLink }: { source: TraceSource; internalLink: string | null }) {
   if (internalLink) {
     return (
-      <Link to={internalLink} className="text-primary hover:underline">
+      <Link to={internalLink} className="ink-link">
         {source.title}
       </Link>
     )
   }
   if (source.url) {
     return (
-      <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+      <a href={source.url} target="_blank" rel="noopener noreferrer" className="ink-link">
         {source.title}
       </a>
     )
