@@ -64,18 +64,24 @@ export function resolveTurnModel(
   const placed = blocked
     ? switchedFrom(chosen.model, unblockedModelFor(chosen.model, persona, turnContext), blocked)
     : chosen
-  const routes = turnContext.routesFor(placed.model)
+  const routes = routesOf(placed.model, turnContext)
   const failed = turnContext.providerFailedRoute
   if (!failed || !routes.includes(failed)) return { ...placed, route: routes[0]! }
   const nextRoute = routes[routes.indexOf(failed) + 1]
   if (nextRoute) return { ...placed, route: nextRoute }
   const fallback = switchedFrom(placed.model, fallbackModelFor(placed.model), "provider_failed")
-  const fallbackRoutes = turnContext.routesFor(fallback.model)
+  const fallbackRoutes = routesOf(fallback.model, turnContext)
   const failedProvider = parseModelId(failed).provider
   return {
     ...fallback,
     route: fallbackRoutes.find((route) => parseModelId(route).provider !== failedProvider) ?? fallbackRoutes[0]!,
   }
+}
+
+function routesOf(model: string, placement: Pick<ModelPlacement, "routesFor">): string[] {
+  const routes = placement.routesFor(model)
+  if (routes.length === 0) throw new Error(`No provider is configured for any route of ${model}`)
+  return routes
 }
 
 export function modelBlockCause(model: string, placement: ModelPlacement): ModelBlockCause | null {
