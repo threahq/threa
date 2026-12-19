@@ -221,4 +221,9 @@ export {
 
 export { MAX_MESSAGE_CHARS, truncateMessages } from "./runtime/truncation"
 
-export { screenWebToolOutput, type ToolOutputScreen } from "./runtime/tool-trust-boundary"
+export {
+  protectToolOutputText,
+  screenWebToolOutput,
+  untrustedToolOutputBody,
+  type ToolOutputScreen,
+} from "./runtime/tool-trust-boundary"
