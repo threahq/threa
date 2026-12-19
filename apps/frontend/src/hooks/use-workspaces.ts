@@ -34,10 +34,12 @@ export const workspaceKeys = {
 }
 
 export function useWorkspaces() {
+  const user = useOptionalUser()
   const workspaceService = useWorkspaceService()
 
   const query = useQuery({
     queryKey: workspaceKeys.list(),
+    enabled: !!user,
     queryFn: async () => {
       const result = await workspaceService.list()
 
