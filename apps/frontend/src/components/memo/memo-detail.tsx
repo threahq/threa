@@ -586,7 +586,7 @@ export function MemoDetailContent({
                   <span className="shrink-0 text-[10px] text-muted-foreground/40">in</span>
                   <Link
                     to={buildSourceLink(workspaceId, message.streamId, message.id)}
-                    className="min-w-0 truncate text-xs text-primary/80 hover:text-primary hover:underline"
+                    className="min-w-0 truncate text-xs ink-link"
                   >
                     {message.streamName}
                   </Link>

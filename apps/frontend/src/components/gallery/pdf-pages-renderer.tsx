@@ -54,7 +54,7 @@ export default function PdfPagesRenderer({ url, filename, variant }: PdfPagesRen
           href={url}
           target="_blank"
           rel="noreferrer"
-          className={isGallery ? "text-xs text-white underline" : "text-xs text-primary underline"}
+          className={isGallery ? "text-xs text-white underline" : "text-xs ink-link"}
         >
           Open original
         </a>

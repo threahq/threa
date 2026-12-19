@@ -36,19 +36,15 @@
 
 :root {
   --gold: 38 65% 50%;
-  --gold-soft: 38 65% 62%;
-  --gold-dim: 38 28% 38%;
-  --gold-ink: 36 72% 31%;
-  --gold-fg: 40 20% 98%;
-  --paper: 40 22% 98%;
-  --paper-warm: 38 16% 94%;
-  --paper-sunk: 40 14% 93%;
-  --ink: 30 10% 12%;
-  --ink-soft: 30 9% 26%;
-  --night: 26 16% 10%;
-  --night-soft: 26 12% 16%;
-  --line: 35 15% 88%;
-  --muted: 30 8% 40%;
+  --gold-fg: 232 5% 99%;
+  --paper: 232 5% 99%;
+  --paper-warm: 227 3% 95%;
+  --paper-sunk: 227 3% 93%;
+  --ink: 222 3% 12%;
+  --ink-soft: 222 4% 25%;
+  --night: 222 4% 7%;
+  --line: 227 4% 89%;
+  --muted: 222 2% 41%;
   --emerald: 142 64% 38%;
   --emerald-soft: 142 60% 92%;
   --emerald-ink: 142 70% 27%;
@@ -60,37 +56,31 @@
 
   --pad-x: 56px;
 
-  --send-idle-bg: 38 50% 75%;
-  --send-idle-fg: 42 55% 97%;
-  --send-armed-bg: 38 62% 53%;
-  --send-armed-fg: 42 40% 98%;
+  --send-idle-bg: 227 4% 89%;
+  --send-idle-fg: 222 2% 45%;
+  --send-armed-bg: var(--gold);
+  --send-armed-fg: var(--gold-fg);
 
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
   --gold: 40 62% 56%;
-  --gold-soft: 42 70% 68%;
-  --gold-dim: 38 35% 58%;
-  --gold-ink: 42 70% 68%;
-  --gold-fg: 30 15% 8%;
-  --paper: 26 12% 13%;
-  --paper-warm: 26 14% 11%;
-  --paper-sunk: 26 15% 9%;
-  --ink: 38 16% 90%;
-  --ink-soft: 35 11% 74%;
-  --night: 26 16% 7%;
-  --night-soft: 26 12% 15%;
-  --line: 26 8% 24%;
-  --muted: 32 7% 57%;
+  --gold-fg: 222 4% 6%;
+  --paper: 222 4% 6%;
+  --paper-warm: 222 4% 4%;
+  --paper-sunk: 222 4% 3%;
+  --ink: 227 4% 92%;
+  --ink-soft: 227 3% 74%;
+  --night: 222 4% 2.5%;
+  --line: 222 3% 20%;
+  --muted: 227 3% 57%;
   --emerald: 142 45% 52%;
   --emerald-soft: 142 28% 16%;
   --emerald-ink: 142 45% 58%;
 
-  --send-idle-bg: 41 33% 34%;
-  --send-idle-fg: 36 9% 92%;
-  --send-armed-bg: 40 62% 56%;
-  --send-armed-fg: 36 12% 96%;
+  --send-idle-bg: 222 3% 18%;
+  --send-idle-fg: 227 3% 57%;
 
   color-scheme: dark;
 }
@@ -115,7 +105,7 @@ body {
 }
 
 ::selection {
-  background: hsl(var(--gold) / 0.3);
+  background: hsl(var(--ink) / 0.14);
 }
 
 .frame {
@@ -129,7 +119,7 @@ body {
 }
 .frame.night {
   background: hsl(var(--night));
-  color: hsl(35 12% 80%);
+  color: hsl(227 4% 82%);
 }
 
 .wordmark {
@@ -216,32 +206,6 @@ body {
   color: hsl(var(--muted));
 }
 
-.nav-login {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 9px 18px;
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1;
-  color: hsl(var(--paper));
-  background: hsl(var(--gold));
-  border: none;
-  border-radius: 10px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.nav-login:hover {
-  background: hsl(var(--gold-soft));
-}
-.nav-login:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px hsl(var(--paper)),
-    0 0 0 4px hsl(var(--gold) / 0.6);
-}
-
 .tl-row {
   display: grid;
   grid-template-columns: 32px 1fr;
@@ -251,7 +215,7 @@ body {
   margin: 0;
   position: relative;
   border-radius: 0;
-  background-color: hsl(var(--gold) / 0);
+  background-color: transparent;
 }
 .tl-row.persona {
   background-image: linear-gradient(90deg, hsl(var(--gold) / 0.06) 0%, hsl(var(--gold) / 0) 75%);
@@ -317,9 +281,6 @@ body {
   font-size: 14px;
   color: hsl(var(--ink));
 }
-.tl-row.persona .tl-name {
-  color: hsl(var(--gold-ink));
-}
 .tl-time {
   font-size: 12px;
   color: hsl(var(--muted));
@@ -339,15 +300,15 @@ body {
   padding: 1px 4px;
   border-radius: 4px;
   font-weight: 500;
-  background: hsl(var(--gold) / 0.1);
-  color: hsl(var(--gold-ink));
+  background: hsl(var(--ink) / 0.07);
+  color: hsl(var(--ink));
 }
 .mention.is-bot {
   background: hsl(142 71% 45% / 0.1);
   color: hsl(var(--emerald-ink));
 }
 .ref-pill {
-  color: hsl(var(--gold-dim));
+  color: hsl(var(--muted));
   font-family: var(--font-mono);
   font-size: 0.92em;
 }
@@ -362,8 +323,8 @@ body {
   border-radius: 16px;
   background: hsl(var(--paper));
   box-shadow:
-    0 8px 24px -14px hsl(28 30% 22% / 0.18),
-    0 2px 6px -2px hsl(28 30% 22% / 0.06);
+    0 8px 24px -14px hsl(222 10% 10% / 0.16),
+    0 2px 6px -2px hsl(222 10% 10% / 0.06);
 }
 [data-theme="dark"] .composer {
   box-shadow:
@@ -511,8 +472,8 @@ body {
   height: 14px;
 }
 .trace-icon-running {
-  background: hsl(var(--gold) / 0.16);
-  color: hsl(var(--gold));
+  background: hsl(var(--ink) / 0.08);
+  color: hsl(var(--ink-soft));
 }
 .trace-icon-running svg {
   animation: spin 1.4s linear infinite;
@@ -631,7 +592,7 @@ body {
   padding: 0 10px 0 8px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: hsl(var(--gold) / 0.05);
+  background: hsl(var(--ink) / 0.05);
   font-size: 12px;
   color: hsl(var(--muted));
 }
@@ -653,8 +614,8 @@ body {
   border-radius: 16px;
   overflow: hidden;
   box-shadow:
-    0 30px 60px -40px hsl(28 30% 22% / 0.4),
-    0 2px 6px -3px hsl(28 30% 22% / 0.08);
+    0 30px 60px -40px hsl(222 10% 10% / 0.35),
+    0 2px 6px -3px hsl(222 10% 10% / 0.08);
 }
 .ad-head {
   flex-shrink: 0;
@@ -664,9 +625,9 @@ body {
   align-items: center;
   gap: 4px;
   padding: 2px 10px;
-  border: 1px solid hsl(var(--gold) / 0.3);
+  border: 1px solid hsl(var(--line));
   border-radius: 999px;
-  background: hsl(var(--gold) / 0.05);
+  background: hsl(var(--paper));
   font-size: 12px;
   font-weight: 600;
   color: hsl(var(--ink));
@@ -676,7 +637,7 @@ body {
 .ad-chip svg {
   width: 12px;
   height: 12px;
-  color: hsl(var(--gold));
+  color: hsl(var(--ink-soft));
   animation: spin 1.4s linear infinite;
 }
 .ad-chip-steps {
@@ -710,6 +671,14 @@ body {
 .ad-in.is-in .tl-row.bot {
   animation-name: ad-flash-bot;
 }
+.ad-in.is-in .tl-row.persona {
+  animation-name: ad-flash-agent;
+}
+@keyframes ad-flash-agent {
+  from {
+    background-color: hsl(var(--gold) / 0.18);
+  }
+}
 @keyframes ad-flash-bot {
   from {
     background-color: hsl(var(--emerald) / 0.18);
@@ -717,7 +686,7 @@ body {
 }
 @keyframes ad-flash {
   from {
-    background-color: hsl(var(--gold) / 0.3);
+    background-color: hsl(var(--ink) / 0.08);
   }
 }
 
@@ -750,14 +719,14 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: hsl(var(--gold));
+  background: hsl(var(--ink-soft));
 }
 .ad-pulse::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: hsl(var(--gold));
+  background: hsl(var(--ink-soft));
   animation: ad-pulse 1.6s ease-out infinite;
 }
 @keyframes ad-pulse {
@@ -828,7 +797,6 @@ body {
 .recall-memo-card {
   margin-top: 8px;
   border: 1px solid hsl(var(--line));
-  border-left: 2px solid hsl(var(--gold) / 0.7);
   background: hsl(var(--paper));
   border-radius: 6px;
   padding: 8px 12px;
@@ -842,7 +810,7 @@ body {
   width: 16px;
   height: 16px;
   margin-top: 1px;
-  color: hsl(var(--gold));
+  color: hsl(var(--muted));
 }
 .recall-memo-card .rmc-icon svg {
   width: 16px;
@@ -861,7 +829,7 @@ body {
   min-width: 0;
 }
 .recall-memo-card .rmc-kicker .k-type {
-  color: hsl(var(--gold-ink));
+  color: hsl(var(--ink-soft));
   font-weight: 500;
 }
 .recall-memo-card .rmc-kicker .k-tag {
@@ -917,7 +885,7 @@ body {
 }
 
 [data-theme="dark"] .trace-card {
-  background: hsl(26 10% 17% / 0.6);
+  background: hsl(222 3% 11% / 0.6);
 }
 
 [data-theme="dark"] .ad {

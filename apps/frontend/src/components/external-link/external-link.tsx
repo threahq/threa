@@ -29,10 +29,10 @@ export function ExternalLink({ href, link, bare, onMouseEnter, onMouseLeave, chi
       rel="noopener noreferrer"
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className="group/link text-primary no-underline hover:text-primary/80"
+      className="group/link no-underline"
     >
       <ExternalLinkIcon provider={link.provider} faviconSrc={faviconSrc} />
-      <span className="underline-offset-4 [overflow-wrap:anywhere] group-hover/link:underline group-focus-visible/link:underline [&_span]:[text-decoration:inherit]">
+      <span className="ink-link [overflow-wrap:anywhere] group-hover/link:decoration-foreground [&_span]:[text-decoration:inherit]">
         {bare && link.compactLabel ? link.compactLabel : children}
       </span>
     </a>

@@ -29,7 +29,7 @@ export function DocAnchorEvent({ event, workspaceId }: DocAnchorEventProps) {
         <span className="font-medium text-foreground">{actorName}</span> created a doc
       </span>
       {title !== null && (
-        <span className="min-w-0 truncate font-medium text-foreground group-hover:text-primary">{title}</span>
+        <span className="min-w-0 truncate font-medium text-foreground group-hover:underline">{title}</span>
       )}
       <span className="ml-auto shrink-0">{age}</span>
     </DocEventRow>

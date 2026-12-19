@@ -83,7 +83,7 @@ export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "
           disabled={!canCommit}
           onClick={commit}
           className={cn(
-            "flex shrink-0 items-center justify-center bg-primary text-primary-foreground transition-opacity hover:bg-primary/90 disabled:opacity-50",
+            "flex shrink-0 items-center justify-center bg-gold text-gold-foreground transition-opacity hover:bg-gold/90 disabled:opacity-50",
             SEGMENT_WIDTH[size]
           )}
         >

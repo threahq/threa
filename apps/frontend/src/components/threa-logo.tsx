@@ -27,7 +27,7 @@ interface ThreaLogoProps {
 }
 
 function getStrokeColorClass(color: "auto" | "dark" | "light"): string {
-  if (color === "auto") return "stroke-[hsl(var(--primary))]"
+  if (color === "auto") return "stroke-[hsl(var(--gold))]"
   if (color === "dark") return "stroke-[#C8A055]"
   return "stroke-[#8B7332]"
 }

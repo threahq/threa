@@ -24,6 +24,10 @@ export default {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
         },
+        gold: {
+          DEFAULT: "hsl(var(--gold))",
+          foreground: "hsl(var(--gold-foreground))",
+        },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
@@ -157,11 +161,11 @@ export default {
         "ariadne-breathe": {
           "0%, 100%": {
             transform: "scale(1)",
-            filter: "drop-shadow(0 0 2px hsl(var(--primary) / 0.2))",
+            filter: "drop-shadow(0 0 2px hsl(var(--gold) / 0.2))",
           },
           "50%": {
             transform: "scale(1.04)",
-            filter: "drop-shadow(0 0 6px hsl(var(--primary) / 0.5))",
+            filter: "drop-shadow(0 0 6px hsl(var(--gold) / 0.5))",
           },
         },
         "ariadne-ripple": {

@@ -13,6 +13,7 @@ import { getInitials } from "@/lib/initials"
 import type { QuoteSelection } from "@/lib/quote-selection"
 import { rangeText, selectionText } from "@/lib/range-text"
 import { cn } from "@/lib/utils"
+import { ACTOR_ROW_THEME } from "@/components/message/actor-row-theme"
 import { buildQuickEmojis, stripShortcodeColons } from "@/lib/emoji-picker"
 import { ActionDrawerList } from "@/components/actions/action-drawer-list"
 import {
@@ -375,14 +376,14 @@ function ExpandedQuoteView({
   const isSystem = actorType === "system"
 
   const accentClass = cn(
-    isPersona && "bg-gradient-to-r from-primary/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(var(--primary))]",
-    isBot && "bg-gradient-to-r from-emerald-500/[0.06] to-transparent shadow-[inset_3px_0_0_hsl(152_69%_41%)]",
-    isSystem && "bg-gradient-to-r from-blue-500/[0.04] to-transparent shadow-[inset_3px_0_0_hsl(210_100%_55%)]"
+    isPersona && ACTOR_ROW_THEME.persona.rowAccent,
+    isBot && ACTOR_ROW_THEME.bot.rowAccent,
+    isSystem && ACTOR_ROW_THEME.system.rowAccent
   )
 
   const watermarkClass = cn(
     "absolute top-[-12px] right-3 text-[140px] leading-none font-serif select-none pointer-events-none",
-    isPersona && "text-primary/[0.05]",
+    isPersona && "text-gold/[0.05]",
     isBot && "text-emerald-500/[0.05]",
     isSystem && "text-blue-500/[0.05]",
     !isPersona && !isBot && !isSystem && "text-muted-foreground/[0.08]"

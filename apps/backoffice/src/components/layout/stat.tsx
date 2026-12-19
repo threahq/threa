@@ -23,6 +23,7 @@ export function Stat({
     <>
       <span className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
         {label}
+        {highlight ? <span aria-hidden className="size-1.5 rounded-full bg-foreground" /> : null}
         {to ? (
           <ArrowRight
             aria-hidden
@@ -30,7 +31,7 @@ export function Stat({
           />
         ) : null}
       </span>
-      <span className={cn("text-3xl font-semibold tabular-nums", highlight ? "text-primary" : "text-foreground")}>
+      <span className="text-3xl font-semibold tabular-nums text-foreground">
         {value == null ? <span className="text-muted-foreground">—</span> : value}
       </span>
     </>

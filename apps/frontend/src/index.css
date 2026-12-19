@@ -232,56 +232,59 @@ html[data-input="mouse"] .message-hover-wash:hover {
   :root {
     color-scheme: light;
 
-    --background: 40 20% 98%;
-    --foreground: 30 10% 12%;
+    --background: 232 5% 99%;
+    --foreground: 222 3% 12%;
 
-    --card: 40 15% 99%;
-    --card-foreground: 30 10% 12%;
-    --popover: 40 15% 99%;
-    --popover-foreground: 30 10% 12%;
+    --card: 232 4% 100%;
+    --card-foreground: 222 3% 12%;
+    --popover: 232 4% 100%;
+    --popover-foreground: 222 3% 12%;
 
-    --primary: 38 65% 50%;
-    --primary-foreground: 40 20% 98%;
+    --primary: 222 8% 14%;
+    --primary-foreground: 232 5% 99%;
 
-    --secondary: 35 10% 92%;
-    --secondary-foreground: 30 15% 25%;
+    --gold: 38 65% 50%;
+    --gold-foreground: 232 5% 99%;
 
-    --muted: 35 12% 93%;
-    --muted-foreground: 30 8% 45%;
+    --secondary: 227 3% 93%;
+    --secondary-foreground: 222 4% 25%;
 
-    --accent: 40 50% 94%;
-    --accent-foreground: 35 60% 35%;
+    --muted: 227 3% 94%;
+    --muted-foreground: 222 2% 45%;
+
+    --accent: 224 6% 95%;
+    --accent-foreground: 219 7% 35%;
 
     --destructive: 8 70% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 35 15% 88%;
-    --input: 35 15% 88%;
+    --border: 227 4% 89%;
+    --input: 227 4% 89%;
 
-    --control: 38 65% 50%;
-    --control-foreground: 40 20% 98%;
+    --control: 222 8% 14%;
+    --control-foreground: 232 5% 99%;
     --ring: var(--control);
 
-    --muted-foreground-strong: 30 8% 38%;
+    --muted-foreground-strong: 222 2% 38%;
 
     --radius: 0.5rem;
 
     --timeline-gutter: 0.75rem;
 
-    --sidebar-background: 35 15% 96%;
-    --sidebar-foreground: 30 10% 25%;
-    --sidebar-primary: 38 65% 50%;
-    --sidebar-primary-foreground: 40 20% 98%;
-    --sidebar-accent: 40 40% 92%;
-    --sidebar-accent-foreground: 35 50% 30%;
-    --sidebar-border: 35 12% 90%;
-    --sidebar-ring: 38 65% 50%;
+    --sidebar-background: 227 4% 97%;
+    --sidebar-foreground: 222 3% 25%;
+    --sidebar-primary: 222 8% 14%;
+    --sidebar-primary-foreground: 232 5% 99%;
+    --sidebar-accent: 224 5% 93%;
+    --sidebar-accent-foreground: 219 6% 30%;
+    --sidebar-border: 227 3% 91%;
+    --sidebar-ring: 222 8% 14%;
 
-    --chart-1: 38 65% 50%;
-    --chart-2: 25 55% 45%;
-    --chart-3: 45 50% 55%;
-    --chart-4: 15 45% 50%;
-    --chart-5: 50 35% 60%;
+    --chart-1: 222 8% 14%;
+    --chart-2: 222 4% 38%;
+    --chart-3: 222 3% 55%;
+    --chart-4: 222 3% 70%;
+    --chart-5: 222 3% 82%;
 
     --activity-people: 200 60% 50%;
 
@@ -294,9 +297,9 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 50% 58%;
     --conversation-8: 88 45% 34%;
 
-    --call-stage: 30 15% 8%;
-    --call-stage-2: 30 12% 13%;
-    --call-stage-border: 30 10% 20%;
+    --call-stage: 222 4% 6%;
+    --call-stage-2: 222 3% 11%;
+    --call-stage-border: 222 3% 18%;
   }
 
   @screen sm {
@@ -308,51 +311,54 @@ html[data-input="mouse"] .message-hover-wash:hover {
   .dark {
     color-scheme: dark;
 
-    --background: 30 15% 8%;
-    --foreground: 35 15% 92%;
+    --background: 222 4% 6%;
+    --foreground: 227 4% 92%;
 
-    --card: 30 12% 11%;
-    --card-foreground: 35 15% 92%;
-    --popover: 30 12% 11%;
-    --popover-foreground: 35 15% 92%;
+    --card: 222 3% 9%;
+    --card-foreground: 227 4% 92%;
+    --popover: 222 3% 9%;
+    --popover-foreground: 227 4% 92%;
 
-    --primary: 40 55% 55%;
-    --primary-foreground: 30 15% 8%;
+    --primary: 227 10% 90%;
+    --primary-foreground: 222 4% 6%;
 
-    --secondary: 30 10% 18%;
-    --secondary-foreground: 35 12% 85%;
+    --gold: 40 55% 55%;
+    --gold-foreground: 222 4% 6%;
 
-    --muted: 30 10% 15%;
-    --muted-foreground: 35 10% 55%;
+    --secondary: 222 3% 16%;
+    --secondary-foreground: 227 3% 85%;
 
-    --accent: 35 25% 18%;
-    --accent-foreground: 40 45% 70%;
+    --muted: 222 3% 13%;
+    --muted-foreground: 227 3% 55%;
+
+    --accent: 222 5% 16%;
+    --accent-foreground: 227 8% 70%;
 
     --destructive: 5 65% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 30 10% 20%;
-    --input: 30 10% 20%;
+    --border: 222 3% 18%;
+    --input: 222 3% 18%;
 
-    --control: 40 55% 55%;
-    --control-foreground: 30 15% 8%;
+    --control: 227 10% 90%;
+    --control-foreground: 222 4% 6%;
     --ring: var(--control);
-    --muted-foreground-strong: 35 10% 64%;
+    --muted-foreground-strong: 227 3% 64%;
 
-    --sidebar-background: 30 15% 6%;
-    --sidebar-foreground: 35 12% 85%;
-    --sidebar-primary: 40 55% 55%;
-    --sidebar-primary-foreground: 30 15% 8%;
-    --sidebar-accent: 35 20% 15%;
-    --sidebar-accent-foreground: 40 40% 75%;
-    --sidebar-border: 30 10% 15%;
-    --sidebar-ring: 40 55% 55%;
+    --sidebar-background: 222 4% 4%;
+    --sidebar-foreground: 227 3% 85%;
+    --sidebar-primary: 227 10% 90%;
+    --sidebar-primary-foreground: 222 4% 6%;
+    --sidebar-accent: 222 4% 13%;
+    --sidebar-accent-foreground: 227 7% 75%;
+    --sidebar-border: 222 3% 13%;
+    --sidebar-ring: 227 10% 90%;
 
-    --chart-1: 40 55% 55%;
-    --chart-2: 25 50% 50%;
-    --chart-3: 48 45% 60%;
-    --chart-4: 15 40% 55%;
-    --chart-5: 50 30% 55%;
+    --chart-1: 227 10% 90%;
+    --chart-2: 227 4% 70%;
+    --chart-3: 227 3% 52%;
+    --chart-4: 227 3% 38%;
+    --chart-5: 227 3% 28%;
 
     --activity-people: 200 60% 50%;
 
@@ -365,9 +371,9 @@ html[data-input="mouse"] .message-hover-wash:hover {
     --conversation-7: 245 60% 72%;
     --conversation-8: 88 40% 52%;
 
-    --call-stage: 30 15% 8%;
-    --call-stage-2: 30 12% 13%;
-    --call-stage-border: 30 10% 20%;
+    --call-stage: 222 4% 6%;
+    --call-stage-2: 222 3% 11%;
+    --call-stage-border: 222 3% 18%;
   }
 }
 
@@ -428,28 +434,16 @@ html[data-input="mouse"] .message-hover-wash:hover {
 }
 
 @layer utilities {
-  .thread-gradient {
-    background: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(40 30% 95%) 100%);
+  .ink-link {
+    color: hsl(var(--foreground));
+    text-decoration-line: underline;
+    text-decoration-color: hsl(var(--foreground) / 0.4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
   }
 
-  .dark .thread-gradient {
-    background: linear-gradient(135deg, hsl(var(--background)) 0%, hsl(35 20% 12%) 100%);
-  }
-
-  .text-thread {
-    color: hsl(var(--primary));
-  }
-
-  .border-thread {
-    border-color: hsl(var(--primary) / 0.3);
-  }
-
-  .thread-glow {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.15);
-  }
-
-  .dark .thread-glow {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.1);
+  .ink-link:hover {
+    text-decoration-color: hsl(var(--foreground));
   }
 
   .input-glow-wrapper {
@@ -475,30 +469,6 @@ html[data-input="mouse"] .message-hover-wash:hover {
 
   .input-glow-wrapper:focus-within::before {
     opacity: 1;
-  }
-
-  .activity-dot {
-    @apply w-2 h-2 rounded-full bg-primary;
-  }
-
-  .activity-dot.recent {
-    @apply animate-activity-pulse;
-  }
-
-  .search-highlight mark {
-    background: hsl(var(--primary) / 0.3);
-    color: hsl(var(--foreground));
-    padding: 0 2px;
-    border-radius: 2px;
-  }
-
-  .inline-ref {
-    display: inline-flex;
-    padding: 2px 6px;
-    background: hsl(var(--primary) / 0.1);
-    border-radius: 4px;
-    font-size: 12px;
-    color: hsl(var(--primary));
   }
 
   .scrollbar-none {
@@ -546,23 +516,23 @@ html[data-input="mouse"] .message-hover-wash:hover {
 }
 
 :root {
-  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(30 8%25 45%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
-  --external-link-glyph-github: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(30 10%25 12%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4'/%3E%3Cpath d='M9 18c-4.51 2-5-2-7-2'/%3E%3C/svg%3E");
-  --external-link-glyph-linear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='hsl(30 10%25 12%25)'%3E%3Cpath d='M2.886 4.18A11.982 11.982 0 0 1 11.1 0C17.59 0 22.85 5.26 22.85 11.75c0 3.335-1.39 6.346-3.622 8.485L2.886 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z'/%3E%3C/svg%3E");
+  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(222 2%25 45%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --external-link-glyph-github: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(222 3%25 12%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4'/%3E%3Cpath d='M9 18c-4.51 2-5-2-7-2'/%3E%3C/svg%3E");
+  --external-link-glyph-linear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='hsl(222 3%25 12%25)'%3E%3Cpath d='M2.886 4.18A11.982 11.982 0 0 1 11.1 0C17.59 0 22.85 5.26 22.85 11.75c0 3.335-1.39 6.346-3.622 8.485L2.886 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z'/%3E%3C/svg%3E");
 }
 
 .dark {
-  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(35 10%25 55%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
-  --external-link-glyph-github: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(35 15%25 92%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4'/%3E%3Cpath d='M9 18c-4.51 2-5-2-7-2'/%3E%3C/svg%3E");
-  --external-link-glyph-linear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='hsl(35 15%25 92%25)'%3E%3Cpath d='M2.886 4.18A11.982 11.982 0 0 1 11.1 0C17.59 0 22.85 5.26 22.85 11.75c0 3.335-1.39 6.346-3.622 8.485L2.886 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z'/%3E%3C/svg%3E");
+  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(227 3%25 55%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --external-link-glyph-github: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(227 4%25 92%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4'/%3E%3Cpath d='M9 18c-4.51 2-5-2-7-2'/%3E%3C/svg%3E");
+  --external-link-glyph-linear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='hsl(227 4%25 92%25)'%3E%3Cpath d='M2.886 4.18A11.982 11.982 0 0 1 11.1 0C17.59 0 22.85 5.26 22.85 11.75c0 3.335-1.39 6.346-3.622 8.485L2.886 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z'/%3E%3C/svg%3E");
 }
 
 .high-contrast {
-  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(30 10%25 26%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(222 3%25 26%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
 }
 
 .dark.high-contrast {
-  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(35 12%25 80%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+  --external-link-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='hsl(227 4%25 80%25)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
 }
 
 .external-link-icon-globe {
@@ -1539,22 +1509,22 @@ html[data-input="mouse"]
 }
 
 .high-contrast {
-  --muted-foreground: 30 10% 26%;
-  --muted-foreground-strong: 30 10% 26%;
-  --secondary-foreground: 30 15% 15%;
+  --muted-foreground: 222 3% 26%;
+  --muted-foreground-strong: 222 3% 26%;
+  --secondary-foreground: 222 4% 15%;
   --border: 0 0% 20%;
   --input: 0 0% 20%;
-  --control: 34 70% 26%;
+  --control: 0 0% 0%;
   --ring: 0 0% 0%;
 }
 
 .dark.high-contrast {
-  --muted-foreground: 35 12% 80%;
-  --muted-foreground-strong: 35 12% 80%;
-  --secondary-foreground: 35 15% 92%;
+  --muted-foreground: 227 4% 80%;
+  --muted-foreground-strong: 227 4% 80%;
+  --secondary-foreground: 227 4% 92%;
   --border: 0 0% 80%;
   --input: 0 0% 80%;
-  --control: 40 60% 65%;
+  --control: 0 0% 100%;
   --ring: 0 0% 100%;
 }
 

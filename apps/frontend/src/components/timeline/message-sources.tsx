@@ -18,7 +18,7 @@ export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) 
           {sources.map((source, i) => (
             <div key={i} className={cn("px-2.5 py-1.5", i < sources.length - 1 && "border-b border-border/60")}>
               <div className="font-semibold text-xs">
-                <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                <a href={source.url} target="_blank" rel="noopener noreferrer" className="ink-link">
                   {source.title}
                 </a>
               </div>

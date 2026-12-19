@@ -178,7 +178,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
             <>
               <p className="flex items-center gap-2 text-[13px] font-medium text-foreground/90">
                 <span
-                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-primary animate-activity-pulse"
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold animate-activity-pulse"
                   aria-hidden="true"
                 />
                 Call in progress
@@ -213,8 +213,8 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
                 disabled={callActive}
                 title={callActive ? "You're already in another call" : joinTitle}
                 className={cn(
-                  "min-h-9 rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground transition-colors sm:min-h-0",
-                  callActive ? "opacity-50" : "hover:bg-primary/90"
+                  "min-h-9 rounded-md bg-gold px-2.5 py-1 text-[11px] font-medium text-gold-foreground transition-colors sm:min-h-0",
+                  callActive ? "opacity-50" : "hover:bg-gold/90"
                 )}
               >
                 {joinLabel}
