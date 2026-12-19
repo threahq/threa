@@ -1,5 +1,5 @@
 import type { LanguageModel, ModelMessage, Tool, ToolResultPart } from "ai"
-import type { SourceItem, TraceSource } from "@threahq/types"
+import { AuthorTypes, type SourceItem, type TraceSource } from "@threahq/types"
 import {
   AGENT_TOOL_NAMES,
   AgentToolNames,
@@ -1035,11 +1035,11 @@ export class AgentRuntime {
 
     await this.emit({ type: "context:received", messages: newMessages })
 
-    const userMessages: ModelMessage[] = newMessages.map((m) => ({
-      role: "user" as const,
+    const injected: ModelMessage[] = newMessages.map((m) => ({
+      role: m.authorType === AuthorTypes.USER ? ("user" as const) : ("assistant" as const),
       content: `[msg:${m.messageId} author:${m.authorId}] [@${m.authorName}] ${m.content}`,
     }))
-    conversation.push(...userMessages)
+    conversation.push(...injected)
 
     return maxSequence
   }

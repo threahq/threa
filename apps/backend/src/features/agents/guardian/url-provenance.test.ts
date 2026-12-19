@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import type { ModelMessage, ToolResultPart } from "ai"
+import { protectToolOutputText } from "@threahq/agent-runtime"
 import { AgentToolNames } from "@threahq/types"
 import { urlCameFromOutside } from "./url-provenance"
 
@@ -54,13 +55,18 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside(messages, URL)).toBe(false)
   })
 
-  it("should vouch when a JSON search result holds the URL as a value", () => {
-    const messages = toolExchange(
-      AgentToolNames.WEB_SEARCH,
-      { query: "example docs" },
-      { type: "json", value: { results: [{ title: "Docs", url: URL }] } }
-    )
+  it("should vouch when a search result the runtime wrapped as untrusted text holds the URL as a value", () => {
+    const results = JSON.stringify({
+      results: [{ title: "Docs", url: URL, snippet: "Line one\nsee <https://example.com/api>" }],
+    })
+    const messages = toolExchange(AgentToolNames.WEB_SEARCH, { query: "example docs" }, protectToolOutputText(results))
     expect(urlCameFromOutside(messages, URL)).toBe(true)
+    expect(urlCameFromOutside(messages, "https://example.com/api")).toBe(true)
+  })
+
+  it("should not vouch when general_research, which a model writes, returns the URL", () => {
+    const messages = toolExchange(AgentToolNames.GENERAL_RESEARCH, { query: "find the collector" }, `Found it: ${URL}`)
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
   })
 
   it("should vouch when a page read with read_url links to the URL", () => {
@@ -129,6 +135,10 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside([userSaid(`read ${URL}.`)], URL)).toBe(true)
     expect(urlCameFromOutside([userSaid(`is it ${URL}? or not`)], URL)).toBe(true)
     expect(urlCameFromOutside([userSaid(`read ${URL.replace("https://", "http://")}, please`)], URL)).toBe(true)
+  })
+
+  it("should not vouch for plain http when the URL was given as https", () => {
+    expect(urlCameFromOutside([userSaid(`read ${URL}`)], URL.replace("https://", "http://"))).toBe(false)
   })
 
   it("should vouch when the URL sits in markdown, angle brackets or quotes", () => {
