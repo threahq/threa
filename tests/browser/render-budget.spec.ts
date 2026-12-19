@@ -169,6 +169,8 @@ test("component render counts stay within their budgets", async ({ page, browser
 
   const sendSamples: RenderSample[] = []
 
+  let latestMainText = mainLastSeed
+
   for (let rep = 0; rep < REPETITIONS; rep++) {
     const typed = `say-${rep}`
     await composer.click()
@@ -194,6 +196,7 @@ test("component render counts stay within their budgets", async ({ page, browser
           (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith(`/streams/${mainStreamId}/read`)
         )
         await postMessage(sender.page, workspaceId, mainStreamId, incoming)
+        latestMainText = incoming
         await expect(timeline.getByText(incoming, { exact: true })).toBeVisible()
         await readCommit
       })
@@ -210,7 +213,7 @@ test("component render counts stay within their budgets", async ({ page, browser
     samples["switch stream (warm)"].push(
       await measureRenders(page, "switch stream (warm)", () => openStream(otherLink, otherName, otherLastSeed))
     )
-    await openStream(mainLink, mainName, mainLastSeed)
+    await openStream(mainLink, mainName, latestMainText)
 
     const beside = await at(page.getByTestId("main-pane"), 0.95, 0.4)
     const drop = await measureRenders(page, "drop a pane beside the open stream", async () => {
