@@ -21,19 +21,22 @@ follow back out of the labyrinth. The vesica piscis ("needle's eye") with a
 single thread passing through it is the brand mark, and the same idea runs
 through the product: capture once, hold it, and the thread leads you back.
 Visual references to _thread_, _weave_, and _needle_ (the logo, the
-`thread-weave` keyframe, the `.thread-glow` utility, the gold accent itself)
+`thread-weave` keyframe, the gold accent itself)
 are not decoration — they are the load-bearing metaphor. Don't substitute a
 generic chat motif.
 
-**Gold on paper, ink for substance.** The palette is deliberately warm and
-restrained: a paper-toned canvas (`--background`), ink-toned text
-(`--foreground`), and a single gold accent (`--primary`, `38 65% 50%`) that
-carries _all_ emphasis — focus rings, active rows, primary actions, the
-brand mark, persona accents. There is no blue "info" or green "success" in
-the token system; the few hard-coded accents (`URGENCY_COLORS`, bot emerald,
-system blue, trace step hues) are signals with specific semantic load — list
-in §2.2. If you reach for a new accent color, you are almost certainly
-reaching for `--primary` instead.
+**Ink on cold paper, gold for the thread.** The page is black and white: a
+cold near-white canvas (`--background`), ink text (`--foreground`), and ink
+(`--primary`) for every everyday emphasis — selection, unread, focus rings,
+toggles, progress, links. Gold (`--gold`, `38 65% 50%`) is rare on purpose.
+It marks only the main action (primary buttons, send, a board's New card,
+search Apply, joining a call) and the agent (working dots, the agent message
+highlight, the avatar ring, the AI urgency strip), plus the brand mark. If
+gold shows up anywhere else, it has lost its meaning. There is no blue
+"info" or green "success" in the token system; the few hard-coded accents
+(`URGENCY_COLORS`, bot emerald, system blue, trace step hues) are signals
+with specific semantic load — list in §2.2. If you reach for a new accent
+color, you almost certainly want ink (`--primary`) instead.
 
 **Restraint, not minimalism.** Threa is information-dense — power users
 spend hours here — but the density comes from tight spacing and quiet
@@ -89,13 +92,13 @@ Two distinct marks live in code. Do not invent paths.
 
 **Threa logo** — `apps/frontend/src/components/threa-logo.tsx`. Vesica piscis
 ("needle's eye") with a vertical S-curve thread passing through it. Stroke
-only, currentColor → `hsl(var(--primary))` by default.
+only, `hsl(var(--gold))` by default.
 
 - Vesica path: `M 50 24 C 64 30, 72 42, 72 50 C 72 58, 64 70, 50 76 C 36 70, 28 58, 28 50 C 28 42, 36 30, 50 24 Z`
 - Thread path: `M 50 14 C 47 26, 46 38, 50 50 C 54 62, 53 74, 50 86`
 - ViewBox `0 0 100 100`. Stroke widths scale with size (xs–2xl); thicker at small sizes for legibility.
 - Wordmark companion (`ThreaLogoWithText`): `font-light tracking-[0.15em] uppercase`. Never bold, never italic.
-- `color` prop: `auto` (primary token), `dark` (`#C8A055`), `light` (`#8B7332`).
+- `color` prop: `auto` (gold token), `dark` (`#C8A055`), `light` (`#8B7332`).
 
 **Ariadne icon** — `apps/frontend/src/components/ariadne-icon.tsx`. A
 stylized heart/thread used as the persona avatar.
@@ -103,7 +106,7 @@ stylized heart/thread used as the persona avatar.
 - Path: `M 50 18 C 28 18, 20 35, 28 48 C 36 61, 50 55, 50 50 C 50 45, 64 39, 72 48 C 80 57, 72 70, 50 82 C 28 70, 20 57, 28 48`
 - Sizes `xs|sm|md|lg` → `14|18|24|32` px. Stroke width inversely scales with size.
 - Three states: **static**, **animated** (breathing pulse), **loading** (breathing + whisper ripple — an expanding circle at r=42).
-- Uses `currentColor`; inherits theme primary.
+- Uses `currentColor`; persona avatars set it to gold.
 
 ### 1.2 Typography
 
@@ -136,8 +139,8 @@ than picking its own.
   Cabinet Grotesk (variable) is the marketing display face for the hero,
   wordmark and section heads only (`apps/public-site/src/styles/global.css`).
   No serif display headlines, no Newsreader/Fraunces/Inter substitutions.
-  Weight variation plus the gold accent is how emphasis is expressed —
-  never italic.
+  Weight variation is how emphasis is expressed — never italic, and
+  gold only for the main call to action and the agent.
 - **Mono companion:** Commit Mono, as in the app. Reserve it for meta —
   kickers, timestamps, "/ vetted access" hints — not body copy.
 - **Brand mark:** use the exact vesica + thread paths from §1.1 via an
@@ -150,12 +153,15 @@ than picking its own.
 - **Color tokens:** lift `--gold`, `--paper`, `--paper-warm`, `--ink`,
   `--ink-soft`, `--night`, `--night-soft`, `--line`, `--muted` from
   `apps/frontend/src/index.css`. Do not introduce competing palettes.
-- **Text on gold:** labels and icons on a gold fill use `--primary-foreground`
-  (the site's `--gold-fg`): near-white in light mode, near-black in dark, as
-  on the app's send button and unread badges. Never dark ink on light-mode
-  gold. This is deliberate: white on light gold measures about 2.5:1, below
-  WCAG AA for body-size text, and the shared identity wins that trade.
-  Keep gold-filled controls short and prominent so the label stays legible.
+- **Text on gold:** labels and icons on a gold fill use the page colour
+  (`--gold-foreground`, the site's `--gold-fg`): near-white in light mode,
+  near-black in dark, as on the app's send button. Never dark ink on
+  light-mode gold. This is deliberate: white on light gold measures about
+  2.5:1, below WCAG AA for body-size text, and the shared identity wins that
+  trade. Keep gold-filled controls short and prominent so the label stays
+  legible.
+- **Links:** ink with a thin grey underline (40% ink) that turns full ink on
+  hover, in the app (`.ink-link`) and on the site alike.
 - **Tone of copy:** lead with what Threa is and does (capture, hold,
   return). No anti-competitor framing on the home page. AI is described
   as a utility where it appears, never as the headline subject.
@@ -174,30 +180,36 @@ Tailwind utilities read `hsl(var(--token))`. Both light (`:root`) and dark
 
 ### 2.1 Canvas tokens (light → dark)
 
-| Token                                | Light                       | Dark                       | Use                                                                                                      |
-| ------------------------------------ | --------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `--background`                       | `40 20% 98%`                | `30 15% 8%`                | App canvas                                                                                               |
-| `--foreground`                       | `30 10% 12%`                | `35 15% 92%`               | Body text                                                                                                |
-| `--card` / `--popover`               | `40 15% 99%`                | `30 12% 11%`               | Elevated surfaces                                                                                        |
-| `--primary`                          | `38 65% 50%`                | `40 55% 55%`               | Golden thread accent                                                                                     |
-| `--primary-foreground`               | `40 20% 98%`                | `30 15% 8%`                | Text on primary                                                                                          |
-| `--secondary`                        | `35 10% 92%`                | `30 10% 18%`               | Less prominent actions                                                                                   |
-| `--muted`                            | `35 12% 93%`                | `30 10% 15%`               | Subdued bg                                                                                               |
-| `--muted-foreground`                 | `30 8% 45%`                 | `35 10% 55%`               | Subdued text                                                                                             |
-| `--accent`                           | `40 50% 94%`                | `35 25% 18%`               | Hover highlights                                                                                         |
-| `--accent-foreground`                | `35 60% 35%`                | `40 45% 70%`               | Text on accent                                                                                           |
-| `--destructive`                      | `8 70% 55%`                 | `5 65% 48%`                | Errors / dangerous                                                                                       |
-| `--border` / `--input`               | `35 15% 88%`                | `30 10% 20%`               | Lines                                                                                                    |
-| `--control` / `--control-foreground` | `38 65% 50%` / `40 20% 98%` | `40 55% 55%` / `30 15% 8%` | Radios, checkboxes, switches. High contrast swaps a darker shade                                         |
-| `--ring`                             | `var(--control)`            | `var(--control)`           | Focus rings follow the control colour                                                                    |
-| `--muted-foreground-strong`          | `30 8% 38%`                 | `35 10% 64%`               | Muted text inside the settings shell (`SETTING_LEGIBLE_MUTED`), where 11–13px lines need more than 4.5:1 |
-| `--radius`                           | `0.5rem`                    | (same)                     | Base radius                                                                                              |
+| Token                                | Light                       | Dark                        | Use                                                                                                      |
+| ------------------------------------ | --------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--background`                       | `232 5% 99%`                | `222 4% 6%`                 | App canvas                                                                                               |
+| `--foreground`                       | `222 3% 12%`                | `227 4% 92%`                | Body text                                                                                                |
+| `--card` / `--popover`               | `232 4% 100%`               | `222 3% 9%`                 | Elevated surfaces                                                                                        |
+| `--primary`                          | `222 8% 14%`                | `227 10% 90%`               | Ink: selection, unread, progress, everyday emphasis                                                      |
+| `--primary-foreground`               | `232 5% 99%`                | `222 4% 6%`                 | Text on primary (the page colour)                                                                        |
+| `--gold`                             | `38 65% 50%`                | `40 55% 55%`                | Golden thread: main action and the agent only (§0)                                                       |
+| `--gold-foreground`                  | `232 5% 99%`                | `222 4% 6%`                 | Text on gold (the page colour)                                                                           |
+| `--secondary`                        | `227 3% 93%`                | `222 3% 16%`                | Less prominent actions                                                                                   |
+| `--muted`                            | `227 3% 94%`                | `222 3% 13%`                | Subdued bg                                                                                               |
+| `--muted-foreground`                 | `222 2% 45%`                | `227 3% 55%`                | Subdued text                                                                                             |
+| `--accent`                           | `224 6% 95%`                | `222 5% 16%`                | Hover highlights                                                                                         |
+| `--accent-foreground`                | `219 7% 35%`                | `227 8% 70%`                | Text on accent                                                                                           |
+| `--destructive`                      | `8 70% 55%`                 | `5 65% 48%`                 | Errors / dangerous                                                                                       |
+| `--border` / `--input`               | `227 4% 89%`                | `222 3% 18%`                | Lines                                                                                                    |
+| `--control` / `--control-foreground` | `222 8% 14%` / `232 5% 99%` | `227 10% 90%` / `222 4% 6%` | Radios, checkboxes, switches. High contrast swaps pure black / white                                     |
+| `--ring`                             | `var(--control)`            | `var(--control)`            | Focus rings follow the control colour                                                                    |
+| `--muted-foreground-strong`          | `222 2% 38%`                | `227 3% 64%`                | Muted text inside the settings shell (`SETTING_LEGIBLE_MUTED`), where 11–13px lines need more than 4.5:1 |
+| `--radius`                           | `0.5rem`                    | (same)                      | Base radius                                                                                              |
 
 Sidebar gets its own slightly darker canvas: `--sidebar-background`,
 `--sidebar-foreground`, `--sidebar-primary`, `--sidebar-accent`,
 `--sidebar-border`, `--sidebar-ring`.
 
-Chart palette: `--chart-1..--chart-5` (gold-adjacent ramp).
+Chart palette: `--chart-1..--chart-5`, an ink-to-light-grey lightness ramp.
+
+The phone's system bar (`theme-color`) is the page colour of the theme in
+use; `applyPreferencesToDOM` keeps it in step when the user's theme differs
+from the OS.
 
 `--activity-people: 200 60% 50%` — used by sidebar urgency strip for human-activity rows.
 
@@ -213,7 +225,7 @@ URGENCY_COLORS = {
   mentions: "hsl(0 90% 55%)", // red
   activity: "hsl(210 100% 55%)", // blue
   quiet: "transparent", // hidden
-  ai: "hsl(45 100% 50%)", // gold
+  ai: "hsl(var(--gold))", // the agent's gold
 }
 ```
 
@@ -234,14 +246,8 @@ types, each with `{hue, saturation, lightness}`. See §6.
 
 Defined in `index.css`:
 
-- `.thread-gradient` — diagonal background subtly tinted gold.
-- `.text-thread` — primary-colored text.
-- `.border-thread` — `border-color: hsl(var(--primary) / 0.3)`.
-- `.thread-glow` — `box-shadow: 0 0 20px hsl(var(--primary) / 0.15)` (lighter in dark).
-- `.input-glow-wrapper` — gold halo on `:focus-within`.
-- `.activity-dot` — 8px primary dot; `.recent` triggers `animate-activity-pulse`.
-- `.search-highlight mark` — gold highlight on search-result text.
-- `.inline-ref` — gold-tinted pill for inline attachment refs in message body.
+- `.ink-link` — the one link style: ink text, 1px underline at 40% ink, full ink on hover.
+- `.input-glow-wrapper` — faint ink halo on `:focus-within`.
 - `.kbd-hint` — muted bg, mono, 11px — used in quick-switcher footer.
 
 In-stream search uses the CSS Custom Highlight API (`::highlight(stream-search)`
@@ -499,12 +505,12 @@ Additional rendered surfaces in the same folder:
 
 `message-event.tsx`, `ACTOR_ROW_THEME`:
 
-| Actor     | Row accent                                                                                          | Name color         | Badge                                   |
-| --------- | --------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------- |
-| `user`    | none                                                                                                | inherit            | none                                    |
-| `persona` | `bg-gradient-to-r from-primary/[0.06] to-transparent`, `shadow-[inset_3px_0_0_hsl(var(--primary))]` | `text-primary`     | none                                    |
-| `bot`     | emerald gradient `from-emerald-500/[0.06]`, inset stripe `hsl(152 69% 41%)`                         | `text-emerald-600` | `BOT` pill, 10px, `text-emerald-600/70` |
-| `system`  | blue gradient `from-blue-500/[0.04]`, inset stripe `hsl(210 100% 55%)`                              | `text-blue-500`    | none                                    |
+| Actor     | Row accent                                                                                    | Name color         | Badge                                   |
+| --------- | --------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------- |
+| `user`    | none                                                                                          | inherit            | none                                    |
+| `persona` | `bg-gradient-to-r from-gold/[0.06] to-transparent`, `shadow-[inset_3px_0_0_hsl(var(--gold))]` | inherit (ink)      | none                                    |
+| `bot`     | emerald gradient `from-emerald-500/[0.06]`, inset stripe `hsl(152 69% 41%)`                   | `text-emerald-600` | `BOT` pill, 10px, `text-emerald-600/70` |
+| `system`  | blue gradient `from-blue-500/[0.04]`, inset stripe `hsl(210 100% 55%)`                        | `text-blue-500`    | none                                    |
 
 Defaults to `user` when `actorType` is absent.
 

@@ -295,7 +295,7 @@ function WorkspaceLinks({ workspaces }: { workspaces: WorkspaceOwnerInvitation["
       Joined{" "}
       {workspaces.map((ws, i) => (
         <span key={ws.id}>
-          <Link to={`/workspaces/${ws.id}`} className="text-primary underline-offset-2 hover:underline">
+          <Link to={`/workspaces/${ws.id}`} className="ink-link">
             {ws.name}
           </Link>
           {i < workspaces.length - 1 ? ", " : null}

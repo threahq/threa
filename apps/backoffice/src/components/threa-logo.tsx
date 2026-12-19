@@ -21,7 +21,7 @@ export function ThreaLogo({ size = 28, className }: ThreaLogoProps) {
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
-      className={cn("stroke-[hsl(var(--primary))]", className)}
+      className={cn("stroke-[hsl(var(--gold))]", className)}
       aria-label="Threa logo"
       role="img"
     >

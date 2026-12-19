@@ -13,6 +13,15 @@ export function applyPreferencesToDOM(prefs: UserPreferences) {
   root.classList.toggle("high-contrast", prefs.accessibility.highContrast)
   root.dataset.fontSize = prefs.accessibility.fontSize
   root.dataset.fontFamily = prefs.accessibility.fontFamily
+
+  matchSystemBarToPageColor()
+}
+
+function matchSystemBarToPageColor() {
+  const pageColor = getComputedStyle(document.body).backgroundColor
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.setAttribute("content", pageColor)
+  }
 }
 
 export function getResolvedTheme(theme: UserPreferences["theme"]): "light" | "dark" {

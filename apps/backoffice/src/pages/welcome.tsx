@@ -111,10 +111,7 @@ export function WelcomePage() {
 
 function ViewAllLink({ to }: { to: string }) {
   return (
-    <Link
-      to={to}
-      className="group inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
-    >
+    <Link to={to} className="group inline-flex min-h-9 items-center gap-1 text-sm font-medium ink-link">
       View all
       <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
     </Link>
