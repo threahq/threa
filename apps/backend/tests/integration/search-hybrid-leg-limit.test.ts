@@ -58,16 +58,18 @@ describe("Hybrid search leg limit", () => {
   test("the keyword leg reaches past the old 50-row cap", async () => {
     expect(SEARCH_HYBRID_LEG_LIMIT).toBeGreaterThanOrEqual(MATCHING_MESSAGES)
 
-    const results = await MessageSearchRepository.hybridSearch(pool, {
-      workspaceId: wsId,
-      query: "rollbackmarker",
-      embedding: new Array(1536).fill(0),
-      streamIds: [padId],
-      filters: {},
-      limit: MATCHING_MESSAGES,
-      keywordWeight: 0.4,
-      semanticWeight: 0.6,
-    })
+    const results = await withTransaction(pool, (client) =>
+      MessageSearchRepository.hybridSearch(client, {
+        workspaceId: wsId,
+        query: "rollbackmarker",
+        embedding: new Array(1536).fill(0),
+        streamIds: [padId],
+        filters: {},
+        limit: MATCHING_MESSAGES,
+        keywordWeight: 0.4,
+        semanticWeight: 0.6,
+      })
+    )
 
     expect(results).toHaveLength(MATCHING_MESSAGES)
   })
