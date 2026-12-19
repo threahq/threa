@@ -84,8 +84,12 @@ body {
 main a:not([class]) {
   color: hsl(var(--ink));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--gold) / 0.6);
+  text-decoration-color: hsl(var(--ink) / 0.4);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+main a:not([class]):hover {
+  text-decoration-color: hsl(var(--ink));
 }
 
 .btn {
@@ -115,6 +119,14 @@ main a:not([class]) {
   cursor: default;
   opacity: 0.7;
 }
+.btn-outline {
+  background: transparent;
+  color: hsl(var(--ink));
+  box-shadow: inset 0 0 0 1px hsl(var(--ink) / 0.2);
+}
+.btn-outline:hover {
+  box-shadow: inset 0 0 0 1px hsl(var(--ink) / 0.5);
+}
 .btn-sm {
   min-height: 36px;
   padding: 0 16px;
@@ -128,11 +140,12 @@ main a:not([class]) {
   font-weight: 500;
   color: hsl(var(--ink));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--gold) / 0.6);
+  text-decoration-color: hsl(var(--ink) / 0.4);
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 .text-link:hover {
-  text-decoration-color: hsl(var(--gold));
+  text-decoration-color: hsl(var(--ink));
 }
 .actions {
   display: flex;
@@ -146,7 +159,7 @@ main a:not([class]) {
 }
 
 :where(a, button, summary, input, label):focus-visible {
-  outline: 2px solid hsl(var(--gold-ink));
+  outline: 2px solid hsl(var(--ink));
   outline-offset: 3px;
   border-radius: 4px;
   box-shadow: none;
@@ -201,8 +214,10 @@ main a:not([class]) {
   padding: 0 12px;
 }
 .site-header .nav-links a[aria-current="page"] {
+  color: hsl(var(--ink));
+  font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: hsl(var(--gold));
+  text-decoration-color: hsl(var(--ink));
   text-decoration-thickness: 2px;
   text-underline-offset: 8px;
 }
@@ -276,18 +291,10 @@ main a:not([class]) {
   padding-block: 4px;
 }
 
-.app-ui {
-  --paper: 40 20% 98%;
-  --paper-warm: 35 12% 93%;
-  --line: 35 15% 88%;
-  --ink: 30 10% 12%;
-}
 [data-theme="dark"] .app-ui {
-  --paper: 30 15% 8%;
-  --paper-warm: 30 10% 15%;
-  --line: 30 10% 20%;
-  --ink: 35 15% 92%;
-  --muted: 35 10% 60%;
+  --paper: 222 3% 8%;
+  --paper-warm: 222 3% 13%;
+  --line: 222 3% 18%;
 }
 [data-theme="dark"] .app-ui .trace-card {
   background: hsl(var(--paper-warm) / 0.5);
@@ -315,8 +322,8 @@ main a:not([class]) {
   height: 16px;
 }
 .app-ib.is-on {
-  background: hsl(var(--gold) / 0.1);
-  color: hsl(var(--gold-ink));
+  background: hsl(var(--ink) / 0.07);
+  color: hsl(var(--ink));
 }
 
 .app-head {
@@ -390,8 +397,8 @@ main a:not([class]) {
   border: 1px solid hsl(var(--line));
   border-radius: 14px;
   box-shadow:
-    0 1px 2px hsl(28 30% 20% / 0.05),
-    0 32px 64px -40px hsl(28 30% 20% / 0.3);
+    0 1px 2px hsl(222 10% 10% / 0.05),
+    0 32px 64px -40px hsl(222 10% 10% / 0.25);
 }
 
 .aw-sidebar {
@@ -491,7 +498,7 @@ main a:not([class]) {
   color: hsl(var(--ink));
 }
 .aws-stream.is-active {
-  background: hsl(var(--gold) / 0.1);
+  background: hsl(var(--ink) / 0.07);
 }
 .aws-tile {
   flex: none;
@@ -504,8 +511,8 @@ main a:not([class]) {
   color: hsl(200 60% 50%);
 }
 .aws-tile.is-pad {
-  background: hsl(var(--gold) / 0.1);
-  color: hsl(var(--gold));
+  background: hsl(var(--ink) / 0.07);
+  color: hsl(var(--ink-soft));
 }
 .aws-tile svg {
   width: 12px;
@@ -605,8 +612,8 @@ main a:not([class]) {
   background: hsl(var(--line));
 }
 .is-selected .recall-memo-card {
-  border-left-color: hsl(var(--gold));
-  background: hsl(var(--gold) / 0.04);
+  border-color: hsl(var(--ink) / 0.35);
+  background: hsl(var(--ink) / 0.03);
 }
 
 .aw-panel {
@@ -640,7 +647,7 @@ main a:not([class]) {
   height: 16px;
 }
 .aw-panel-icon {
-  color: hsl(var(--gold));
+  color: hsl(var(--ink-soft));
 }
 .aw-memo {
   padding: 20px;
@@ -722,7 +729,7 @@ main a:not([class]) {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: hsl(var(--gold) / 0.4);
+  background: hsl(var(--muted) / 0.6);
 }
 .aw-source {
   border: 1px solid hsl(var(--line) / 0.5);
@@ -800,7 +807,7 @@ main a:not([class]) {
   color: hsl(var(--muted));
 }
 .tk-n {
-  color: hsl(25 75% 38%);
+  color: hsl(175 60% 28%);
 }
 .tk-del {
   color: hsl(0 65% 42%);
@@ -809,7 +816,7 @@ main a:not([class]) {
   color: hsl(0 75% 72%);
 }
 [data-theme="dark"] .tk-n {
-  color: hsl(25 80% 70%);
+  color: hsl(175 45% 62%);
 }
 [data-theme="dark"] .tk-k {
   color: hsl(280 60% 76%);
@@ -834,7 +841,7 @@ main a:not([class]) {
   bottom: 4px;
   width: 2px;
   border-radius: 2px;
-  background: hsl(var(--gold) / 0.7);
+  background: hsl(var(--line));
 }
 .thread-top {
   display: flex;
@@ -853,7 +860,7 @@ main a:not([class]) {
 }
 .thread-count {
   font-weight: 500;
-  color: hsl(var(--gold-ink));
+  color: hsl(var(--ink));
 }
 .thread-dot {
   color: hsl(var(--muted) / 0.5);
@@ -907,8 +914,8 @@ main a:not([class]) {
 }
 .kept {
   margin: 4px 0;
-  background: hsl(var(--gold) / 0.07);
-  box-shadow: inset 2px 0 0 hsl(var(--gold) / 0.6);
+  background: hsl(var(--ink) / 0.05);
+  box-shadow: inset 2px 0 0 hsl(var(--ink) / 0.45);
   padding-bottom: 10px;
 }
 .memo-saved {
@@ -928,7 +935,7 @@ main a:not([class]) {
   align-self: center;
   width: 14px;
   height: 14px;
-  color: hsl(var(--gold));
+  color: hsl(var(--muted));
 }
 .memo-saved-title {
   font-weight: 500;
@@ -1047,7 +1054,7 @@ main a:not([class]) {
   border-radius: 50%;
 }
 .board-card .unread-dot {
-  background: hsl(var(--gold));
+  background: hsl(var(--ink));
 }
 .board-hbtn {
   display: inline-flex;
@@ -1272,7 +1279,7 @@ main a:not([class]) {
   height: 14px;
   margin-right: 6px;
   vertical-align: -2px;
-  color: hsl(var(--gold-ink));
+  color: hsl(var(--ink-soft));
 }
 .reads td {
   color: hsl(var(--ink-soft));
@@ -1290,11 +1297,11 @@ main a:not([class]) {
 
 .os-terminal {
   --sh-bg: var(--night);
-  --sh-border: 26 12% 24%;
-  --sh-prompt: var(--gold-soft);
-  --sh-cmd: 38 18% 92%;
-  --sh-arg: 35 12% 70%;
-  --sh-out: 35 8% 56%;
+  --sh-border: 222 3% 22%;
+  --sh-prompt: 227 3% 60%;
+  --sh-cmd: 227 4% 92%;
+  --sh-arg: 227 3% 72%;
+  --sh-out: 227 3% 56%;
 }
 .os-terminal {
   margin-top: 24px;
@@ -1365,7 +1372,7 @@ main a:not([class]) {
   color: hsl(var(--paper));
 }
 .install-radio:focus-visible + label {
-  outline: 2px solid hsl(var(--gold-ink));
+  outline: 2px solid hsl(var(--ink));
   outline-offset: 3px;
 }
 .install-panels {
@@ -1435,8 +1442,12 @@ main a:not([class]) {
   font-weight: 500;
   color: hsl(var(--ink));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--gold) / 0.6);
+  text-decoration-color: hsl(var(--ink) / 0.4);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+.install-panel a:hover {
+  text-decoration-color: hsl(var(--ink));
 }
 .install-panel .glyph {
   display: inline-flex;
@@ -1508,8 +1519,8 @@ main a:not([class]) {
 .waitlist-band {
   padding-block: 96px;
   background: hsl(var(--night));
-  --band-ink: 38 16% 94%;
-  --band-soft: 35 12% 74%;
+  --band-ink: 227 4% 94%;
+  --band-soft: 227 3% 74%;
 }
 .waitlist-band .h2 {
   color: hsl(var(--band-ink));
@@ -1521,7 +1532,7 @@ main a:not([class]) {
   color: hsl(var(--band-ink));
 }
 .waitlist-band :focus-visible {
-  outline-color: hsl(var(--gold-soft));
+  outline-color: hsl(var(--band-ink));
 }
 .waitlist-band .media {
   padding-top: 8px;
@@ -1542,15 +1553,15 @@ main a:not([class]) {
   min-width: 0;
   height: 48px;
   padding: 0 14px;
-  background: hsl(26 14% 15%);
-  border: 1px solid hsl(26 10% 32%);
+  background: hsl(222 3% 12%);
+  border: 1px solid hsl(222 3% 28%);
   border-radius: 10px;
   font: inherit;
   font-size: 16px;
   color: hsl(var(--band-ink));
 }
 .form-row input::placeholder {
-  color: hsl(35 8% 58%);
+  color: hsl(227 3% 58%);
 }
 .form-row input[aria-invalid="true"] {
   border-color: hsl(8 70% 66%);
@@ -1568,7 +1579,7 @@ main a:not([class]) {
 .wl-status {
   margin: 12px 0 0;
   font-size: 14px;
-  color: hsl(35 10% 68%);
+  color: hsl(227 3% 70%);
 }
 .wl-status.is-ok {
   color: hsl(142 45% 62%);
@@ -1638,7 +1649,7 @@ main a:not([class]) {
 .footer-col a:hover {
   color: hsl(var(--ink));
   text-decoration: underline;
-  text-decoration-color: hsl(var(--gold));
+  text-decoration-color: hsl(var(--ink));
   text-underline-offset: 4px;
 }
 
@@ -1866,10 +1877,10 @@ main a:not([class]) {
   .board-switch input:checked + label {
     background: hsl(var(--paper));
     color: hsl(var(--ink));
-    box-shadow: 0 1px 3px hsl(28 30% 20% / 0.12);
+    box-shadow: 0 1px 3px hsl(222 10% 10% / 0.12);
   }
   .board-switch input:focus-visible + label {
-    outline: 2px solid hsl(var(--gold-ink));
+    outline: 2px solid hsl(var(--ink));
     outline-offset: 2px;
   }
   .board-compare {

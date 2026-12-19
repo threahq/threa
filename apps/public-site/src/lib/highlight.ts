@@ -12,46 +12,46 @@ const threaDusk: ThemeRegistration = {
   name: "threa-dusk",
   type: "dark",
   colors: {
-    "editor.background": "#201a13",
-    "editor.foreground": "#e6ded2",
+    "editor.background": "#0e0f10",
+    "editor.foreground": "#e7e8ea",
   },
   settings: [
-    { settings: { foreground: "#e6ded2" } },
+    { settings: { foreground: "#e7e8ea" } },
     {
       scope: ["comment", "punctuation.definition.comment"],
-      settings: { foreground: "#8c8273" },
+      settings: { foreground: "#7c7f86" },
     },
     {
       scope: ["string", "string.template", "punctuation.definition.string"],
-      settings: { foreground: "#c8b080" },
+      settings: { foreground: "#b4b8bf" },
     },
     {
       scope: ["constant.numeric", "constant.language", "constant.other"],
-      settings: { foreground: "#dfa567" },
+      settings: { foreground: "#d0d3d8" },
     },
     {
       scope: ["keyword", "storage.type", "storage.modifier", "keyword.control"],
-      settings: { foreground: "#e2a554" },
+      settings: { foreground: "#f6f7f8" },
     },
     {
       scope: ["keyword.operator"],
-      settings: { foreground: "#c9bca8" },
+      settings: { foreground: "#a6a9b0" },
     },
     {
       scope: ["entity.name.function", "support.function", "meta.function-call.generic"],
-      settings: { foreground: "#efe6d4" },
+      settings: { foreground: "#f6f7f8" },
     },
     {
       scope: ["variable", "variable.other", "variable.parameter"],
-      settings: { foreground: "#e6ded2" },
+      settings: { foreground: "#e7e8ea" },
     },
     {
       scope: ["support.type.property-name", "meta.object-literal.key"],
-      settings: { foreground: "#e2a554" },
+      settings: { foreground: "#f6f7f8" },
     },
     {
       scope: ["punctuation", "meta.brace"],
-      settings: { foreground: "#a1968a" },
+      settings: { foreground: "#8b8f96" },
     },
   ],
 }
@@ -60,46 +60,46 @@ const threaDawn: ThemeRegistration = {
   name: "threa-dawn",
   type: "light",
   colors: {
-    "editor.background": "#fbfaf7",
-    "editor.foreground": "#2a241d",
+    "editor.background": "#fbfbfc",
+    "editor.foreground": "#1e1f21",
   },
   settings: [
-    { settings: { foreground: "#2a241d" } },
+    { settings: { foreground: "#1e1f21" } },
     {
       scope: ["comment", "punctuation.definition.comment"],
-      settings: { foreground: "#736a5d" },
+      settings: { foreground: "#6c6f76" },
     },
     {
       scope: ["string", "string.template", "punctuation.definition.string"],
-      settings: { foreground: "#6a5a2c" },
+      settings: { foreground: "#4d5057" },
     },
     {
       scope: ["constant.numeric", "constant.language", "constant.other"],
-      settings: { foreground: "#a24e1c" },
+      settings: { foreground: "#36383d" },
     },
     {
       scope: ["keyword", "storage.type", "storage.modifier", "keyword.control"],
-      settings: { foreground: "#94600f" },
+      settings: { foreground: "#0c0d0e" },
     },
     {
       scope: ["keyword.operator"],
-      settings: { foreground: "#62584b" },
+      settings: { foreground: "#5a5d63" },
     },
     {
       scope: ["entity.name.function", "support.function", "meta.function-call.generic"],
-      settings: { foreground: "#1f1a14" },
+      settings: { foreground: "#0c0d0e" },
     },
     {
       scope: ["variable", "variable.other", "variable.parameter"],
-      settings: { foreground: "#2a241d" },
+      settings: { foreground: "#1e1f21" },
     },
     {
       scope: ["support.type.property-name", "meta.object-literal.key"],
-      settings: { foreground: "#94600f" },
+      settings: { foreground: "#0c0d0e" },
     },
     {
       scope: ["punctuation", "meta.brace"],
-      settings: { foreground: "#7a7063" },
+      settings: { foreground: "#73767c" },
     },
   ],
 }
