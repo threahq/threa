@@ -1,0 +1,5 @@
+# User crontab for a private UTC runner. Use a reviewed checkout and an external
+# environment file readable only by the runner. Route cron mail to the operator.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+0 9,21 * * * set -e; source "$HOME/.config/threa/infra.env"; cd "$HOME/threa"; output=$(infra/drift.sh) || { echo "$output"; exit 1; }

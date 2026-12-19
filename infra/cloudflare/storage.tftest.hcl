@@ -15,7 +15,7 @@ run "storage_only" {
   }
 }
 
-run "existing_edge" {
+run "edge_with_notice_access" {
   command = plan
   variables {
     edge = {

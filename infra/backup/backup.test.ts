@@ -12,6 +12,9 @@ const parts = ["roles.age.00000", "control_plane.age.00000", "railway.age.00000"
 }))
 
 test("freshness uses the snapshot start and requires a committed set", () => {
+  expect(() => latestBackup([...parts, { ...parts[0], key: parts[0].key.replace("00000", "00002") }], now)).toThrow(
+    "Missing archive part"
+  )
   expect(latestBackup(parts, now).healthy).toBe(true)
   expect(latestBackup(parts, now + 12 * 3600_000).healthy).toBe(false)
   for (const part of parts)

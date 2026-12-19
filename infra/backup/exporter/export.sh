@@ -21,7 +21,20 @@ echo "backup start $prefix/$id"
 stage=preflight
 trap 'echo "backup failed at $stage" >&2' ERR
 for db in railway control_plane; do
-  test "$(psql -XAtqw -v ON_ERROR_STOP=1 -d "$db" -c "SELECT pg_is_in_recovery()=false AND current_setting('transaction_read_only')='on' AND NOT rolsuper AND rolbypassrls AND pg_has_role(current_user,'pg_read_all_data','USAGE') AND NOT pg_has_role(current_user,'pg_write_all_data','USAGE') AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND has_table_privilege(c.oid,'INSERT,UPDATE,DELETE,TRUNCATE')) FROM pg_roles WHERE rolname=current_user")" = t
+  test "$(psql -XAtqw -v ON_ERROR_STOP=1 -d "$db" <<'SQL'
+SELECT NOT pg_is_in_recovery()
+   AND current_setting('transaction_read_only') = 'on'
+   AND NOT rolsuper AND rolbypassrls
+   AND pg_has_role(current_user, 'pg_read_all_data', 'USAGE')
+   AND NOT pg_has_role(current_user, 'pg_write_all_data', 'USAGE')
+   AND NOT EXISTS (
+     SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relkind IN ('r','p')
+       AND has_table_privilege(c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
+   )
+FROM pg_roles WHERE rolname = current_user;
+SQL
+)" = t
 done
 test "$(psql -XAtqw -d railway -c "SELECT to_regclass('public.messages') IS NOT NULL AND to_regclass('public.stream_events') IS NOT NULL")" = t
 test "$(psql -XAtqw -d control_plane -c "SELECT to_regclass('public.workspace_registry') IS NOT NULL")" = t

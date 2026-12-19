@@ -1,4 +1,4 @@
-type Part = { key: string; size: number; last_modified: string }
+import { inventory, type Part } from "./inventory"
 
 export function latestBackup(objects: Part[], now: number) {
   const groups = new Map<string, { parts: Set<string>; bytes: number; finished?: string }>()
@@ -18,6 +18,12 @@ export function latestBackup(objects: Part[], now: number) {
     const group = groups.get(id)!
     if (!group.finished || !["control_plane", "railway", "roles"].every((k) => group.parts.has(k + ".age.00000")))
       continue
+    for (const name of group.parts) {
+      if (name === "complete.age") continue
+      const index = Number(name.slice(-5))
+      const previous = name.slice(0, -5) + String(index - 1).padStart(5, "0")
+      if (index && !group.parts.has(previous)) throw Error("Missing archive part")
+    }
     const started = id.slice(0, 15).replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/, "$1-$2-$3T$4:$5:$6Z")
     const ageHours = (now - Date.parse(started)) / 3600000
     return {
@@ -34,29 +40,10 @@ export function latestBackup(objects: Part[], now: number) {
 }
 
 if (import.meta.main) {
-  const bucket = process.env.TF_VAR_backup_bucket
-  if (!bucket || !process.env.CLOUDFLARE_ACCOUNT_ID) throw Error("Set TF_VAR_backup_bucket and CLOUDFLARE_ACCOUNT_ID")
   const now = Date.now()
   const objects = [0, 1, 2].flatMap((day) => {
     const prefix = "v1/" + new Date(now - day * 86400000).toISOString().slice(0, 10).replaceAll("-", "")
-    const p = Bun.spawnSync([
-      "cf",
-      "r2",
-      "objects",
-      "list",
-      "--bucket-name",
-      bucket,
-      "--cf-r2-jurisdiction",
-      "eu",
-      "--per-page",
-      "1000",
-      "--prefix",
-      prefix,
-    ])
-    if (p.exitCode !== 0) throw Error("R2 inventory unavailable, check cf login")
-    const items = JSON.parse(p.stdout.toString())
-    if (!Array.isArray(items) || items.length >= 1000) throw Error("R2 inventory incomplete")
-    return items
+    return inventory(prefix)
   })
   const status = latestBackup(objects, now)
   console.log(JSON.stringify(status))

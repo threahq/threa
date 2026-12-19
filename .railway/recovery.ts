@@ -1,19 +1,13 @@
-import { defineRailway, github, project, service, volume } from "railway/iac"
+import { defineRailway, project, service, volume } from "railway/iac"
+import { sourceForTarget } from "./target.ts"
 
 export const partial = "recovery"
 
 export default defineRailway((ctx) => {
-  const { RAILWAY_PROJECT_ID, RAILWAY_ENVIRONMENT_ID, PG_SERVICE, PG_VOLUME, BACKUP_SERVICE, SOURCE_REPO } = process.env
-  if (
-    !RAILWAY_PROJECT_ID ||
-    !RAILWAY_ENVIRONMENT_ID ||
-    ctx.projectId !== RAILWAY_PROJECT_ID ||
-    ctx.environmentId !== RAILWAY_ENVIRONMENT_ID
-  ) {
-    throw new Error("Check the linked Railway project and environment before planning recovery infrastructure")
-  }
-  if (!PG_SERVICE || !PG_VOLUME || !BACKUP_SERVICE || !SOURCE_REPO) {
-    throw new Error("Set PG_SERVICE, PG_VOLUME, BACKUP_SERVICE and SOURCE_REPO from the active deployment")
+  const source = sourceForTarget(ctx)
+  const { PG_SERVICE, PG_VOLUME, BACKUP_SERVICE } = process.env
+  if (!PG_SERVICE || !PG_VOLUME || !BACKUP_SERVICE) {
+    throw new Error("Set PG_SERVICE, PG_VOLUME and BACKUP_SERVICE from the active deployment")
   }
 
   const region = "europe-west4-drams3a"
@@ -24,7 +18,7 @@ export default defineRailway((ctx) => {
     alerts: { usage: { "80": {}, "95": {}, "100": {} } },
   })
   const primary = service(PG_SERVICE, {
-    source: github(SOURCE_REPO, { branch: "main", checkSuites: false }),
+    source,
     build: {
       buildEnvironment: "V3",
       builder: "DOCKERFILE",
