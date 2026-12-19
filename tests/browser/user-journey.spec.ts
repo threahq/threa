@@ -9,13 +9,21 @@ test.describe("User Journey", () => {
     const workspaceName = `E2E Workspace ${testId}`
     const channelName = `test-${testId}`
 
-    await page.goto("/login")
+    let workspaceListRequests = 0
+    page.on("request", (request) => {
+      if (request.method() === "GET" && new URL(request.url()).pathname === "/api/workspaces") {
+        workspaceListRequests++
+      }
+    })
+
+    await page.goto("/")
     await expect(page.getByRole("heading", { name: "Threa" })).toBeVisible()
 
     await page.getByRole("button", { name: "Sign in with WorkOS" }).click()
 
     await expect(page.getByRole("heading", { name: "Test Login" })).toBeVisible()
     await expect(page.getByText("Stub auth enabled")).toBeVisible()
+    expect(workspaceListRequests).toBe(0)
 
     await page.getByLabel("Email").fill(testEmail)
     await page.getByLabel("Name").fill(testName)
@@ -23,6 +31,7 @@ test.describe("User Journey", () => {
 
     await expect(page.getByRole("heading", { name: `Welcome, ${testName}` })).toBeVisible({ timeout: 10_000 })
     await expect(page.getByPlaceholder("New workspace name")).toBeVisible({ timeout: 10_000 })
+    expect(workspaceListRequests).toBeGreaterThan(0)
 
     await page.getByPlaceholder("New workspace name").fill(workspaceName)
     await page.getByRole("button", { name: "Create Workspace" }).click()
