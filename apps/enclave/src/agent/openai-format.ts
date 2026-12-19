@@ -53,7 +53,6 @@ function toUserContent(content: ModelMessage["content"]): string | OpenAiContent
       parts.push({ type: "image_url", image_url: { url: part.image } })
       hasMedia = true
     } else if (part.type === "file" && typeof part.data === "string" && part.mediaType.startsWith("image")) {
-      // A tool's image reaches us from the shared agent runtime as a file part holding a data URL.
       parts.push({ type: "image_url", image_url: { url: part.data } })
       hasMedia = true
     } else if (part.type === "file" && typeof part.data === "string") {
