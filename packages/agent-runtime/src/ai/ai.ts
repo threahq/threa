@@ -761,7 +761,7 @@ export function createAI(config: AIConfig): AI {
         userId: params.context.userId,
         sessionId: params.context.sessionId,
         functionId: params.functionId,
-        model: registry.modelIdOf(params.modelString) ?? parsed.modelId,
+        model: registry.modelIdOf(params.modelString) ?? `${parsed.modelProvider}/${parsed.modelName}`,
         provider: parsed.provider,
         origin: params.context.origin ?? "system",
         usage: params.usage,

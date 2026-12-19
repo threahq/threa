@@ -344,6 +344,28 @@ describe("resolveTurnModel when every route of the model failed", () => {
       )
     ).toEqual({ model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed", route: via(HAIKU) })
   })
+
+  it("should try the fallback model's next route before returning to the chosen model", () => {
+    const resolveAfter = (failed: string) =>
+      resolveTurnModel(
+        { model: SONNET, escalationModel: null },
+        {
+          purpose: { kind: "mention" },
+          supersededSession: null,
+          residencyPinned: false,
+          isSingleRegion: () => false,
+          routesFor,
+          ...standardModels,
+          providerFailedRoute: failed,
+        }
+      )
+    const switched = { model: HAIKU, escalated: true, fromModel: SONNET, cause: "provider_failed" } as const
+    expect([resolveAfter(via(SONNET)), resolveAfter(direct(HAIKU)), resolveAfter(via(HAIKU))]).toEqual([
+      { ...switched, route: direct(HAIKU) },
+      { ...switched, route: via(HAIKU) },
+      { model: SONNET, escalated: false, route: direct(SONNET) },
+    ])
+  })
 })
 
 describe("resolveTurnModel on a deployment without the model's provider", () => {

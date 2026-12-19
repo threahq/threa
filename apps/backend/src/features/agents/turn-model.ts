@@ -66,16 +66,23 @@ export function resolveTurnModel(
     : chosen
   const routes = routesOf(placed.model, turnContext)
   const failed = turnContext.providerFailedRoute
-  if (!failed || !routes.includes(failed)) return { ...placed, route: routes[0]! }
-  const nextRoute = routes[routes.indexOf(failed) + 1]
-  if (nextRoute) return { ...placed, route: nextRoute }
+  if (!failed) return { ...placed, route: routes[0]! }
   const fallback = switchedFrom(placed.model, fallbackModelFor(placed.model), "provider_failed")
   const fallbackRoutes = routesOf(fallback.model, turnContext)
-  const failedProvider = parseModelId(failed).provider
-  return {
-    ...fallback,
-    route: fallbackRoutes.find((route) => parseModelId(route).provider !== failedProvider) ?? fallbackRoutes[0]!,
+  if (routes.includes(failed)) {
+    const nextRoute = routes[routes.indexOf(failed) + 1]
+    if (nextRoute) return { ...placed, route: nextRoute }
+    const failedProvider = parseModelId(failed).provider
+    return {
+      ...fallback,
+      route: fallbackRoutes.find((route) => parseModelId(route).provider !== failedProvider) ?? fallbackRoutes[0]!,
+    }
   }
+  const nextFallbackRoute = fallbackRoutes.includes(failed)
+    ? fallbackRoutes[fallbackRoutes.indexOf(failed) + 1]
+    : undefined
+  if (nextFallbackRoute) return { ...fallback, route: nextFallbackRoute }
+  return { ...placed, route: routes[0]! }
 }
 
 function routesOf(model: string, placement: Pick<ModelPlacement, "routesFor">): string[] {

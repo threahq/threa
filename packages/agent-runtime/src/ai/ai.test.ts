@@ -664,7 +664,7 @@ describe("direct OpenAI embeddings", () => {
         urls: ["https://api.openai.com/v1/embeddings", "https://api.openai.com/v1/embeddings"],
         recorded: [0, 1].map(() => ({
           provider: "openai",
-          model: "text-embedding-3-small",
+          model: "openai/text-embedding-3-small",
           totalTokens: 25_000,
           cost: 0.0005,
         })),
@@ -738,7 +738,7 @@ describe("direct OpenAI language models", () => {
           reasoningTokens: 200,
           cost: 0.000395,
         },
-        recorded: [{ provider: "openai", model: "gpt-6-luna" }],
+        recorded: [{ provider: "openai", model: "openai/gpt-6-luna" }],
       })
     } finally {
       fetchSpy.mockRestore()
