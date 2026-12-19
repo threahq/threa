@@ -37,6 +37,27 @@ describe("toOpenAiMessages", () => {
       { role: "tool", tool_call_id: "c2", content: "result B" },
     ])
   })
+
+  it("sends an image a tool returned as an image_url part", () => {
+    const messages: ModelMessage[] = [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "from the tool" },
+          { type: "file", data: "data:image/png;base64,AAAA", mediaType: "image" },
+        ],
+      },
+    ]
+    expect(toOpenAiMessages(undefined, messages)).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "from the tool" },
+          { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+        ],
+      },
+    ])
+  })
 })
 
 describe("buildAssistantMessage", () => {

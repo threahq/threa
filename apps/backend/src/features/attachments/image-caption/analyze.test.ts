@@ -16,8 +16,8 @@ function aiCapturingMediaType(): { ai: AI; mediaTypes: string[] } {
     generateObject: async (params: { messages: Array<{ content: unknown }> }) => {
       for (const message of params.messages) {
         if (!Array.isArray(message.content)) continue
-        for (const part of message.content as Array<{ type: string; mimeType?: string }>) {
-          if (part.type === "image" && part.mimeType) mediaTypes.push(part.mimeType)
+        for (const part of message.content as Array<{ type: string; mediaType?: string }>) {
+          if (part.type === "file" && part.mediaType) mediaTypes.push(part.mediaType)
         }
       }
       return { value: analysis }

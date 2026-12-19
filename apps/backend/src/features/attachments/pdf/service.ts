@@ -503,7 +503,7 @@ export class PdfProcessingService implements PdfProcessingServiceLike {
             role: "user",
             content: [
               { type: "text", text: PDF_LAYOUT_USER_PROMPT },
-              { type: "image", image: base64, mimeType: "image/png" },
+              { type: "file", data: base64, mediaType: "image/png" },
             ],
           },
         ],

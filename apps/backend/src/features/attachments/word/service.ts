@@ -188,9 +188,9 @@ export class WordProcessingService implements WordProcessingServiceLike {
               content: [
                 { type: "text", text: EMBEDDED_IMAGE_CAPTION_USER_PROMPT },
                 {
-                  type: "image",
-                  image: image.data,
-                  mimeType: image.mimeType,
+                  type: "file",
+                  data: image.data,
+                  mediaType: image.mimeType,
                 },
               ],
             },
