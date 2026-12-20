@@ -85,7 +85,6 @@ export default {
         button: "10px",
         item: "8px",
         avatar: "8px",
-        pill: "20px",
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",

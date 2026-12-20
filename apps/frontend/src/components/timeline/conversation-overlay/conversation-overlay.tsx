@@ -388,12 +388,12 @@ export function ConversationOverlayPanel({
       style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 3.5rem)" } : undefined}
     >
       {collapsed ? (
-        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-border/60 bg-background/95 shadow-md backdrop-blur-sm">
+        <div className="flex max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-lg border bg-card shadow-sm">
           <button
             type="button"
             aria-label="Show conversations in view"
             onClick={() => setUserCollapsed(false)}
-            className="flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
+            className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-10"
           >
             {focusedConversation ? (
               <>
@@ -864,7 +864,7 @@ export function ConversationOverlayRow({
             title={titleFor(conversation) ?? undefined}
             className={cn(
               "pointer-events-none absolute right-4 top-1.5 z-[5]",
-              "hidden max-w-[40%] items-center gap-1.5 rounded-full border px-2 py-0.5 min-[1120px]:inline-flex",
+              "hidden max-w-[40%] items-center gap-1.5 rounded border px-2 py-0.5 min-[1120px]:inline-flex",
               "bg-background/85 text-[10px] font-medium leading-4 shadow-sm backdrop-blur-sm",
               "transition-opacity group-hover/convrow:opacity-0"
             )}

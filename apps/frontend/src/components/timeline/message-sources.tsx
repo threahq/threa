@@ -10,7 +10,7 @@ export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) 
       <CollapsibleTrigger className="flex items-center gap-1.5 py-1 text-left group text-xs text-muted-foreground hover:text-foreground">
         <FileText className="w-3.5 h-3.5" />
         <span className="font-medium">Sources</span>
-        <span className="bg-muted px-1.5 py-0.5 rounded-full text-[11px] font-semibold">{sources.length}</span>
+        <span className="tabular-nums text-[11px] font-semibold">{sources.length}</span>
         <ChevronRight className="w-3.5 h-3.5 transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent>

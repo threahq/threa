@@ -159,10 +159,7 @@ export const SectionHeader = memo(function SectionHeader({
       {hasAggregate && (
         <UnreadBadge
           count={unreadAggregate}
-          className={cn(
-            "h-4 min-w-4 text-[10px] px-1",
-            hasMentions ? "bg-destructive text-destructive-foreground" : undefined
-          )}
+          className={cn("text-[11px]", hasMentions ? "text-destructive" : undefined)}
         />
       )}
       {addMenuActions && addMenuActions.length > 0 ? (

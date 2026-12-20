@@ -118,7 +118,7 @@ export function SearchFilterMenu({
     <Button
       variant="outline"
       size="sm"
-      className={cn("h-6 gap-1 rounded-full px-2 text-[11px] font-normal text-muted-foreground", className)}
+      className={cn("h-6 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground", className)}
       aria-label="Add search filter"
     >
       <ListFilter className="h-3 w-3" />

@@ -748,7 +748,7 @@ function AddTrayChip({
         aria-label={`Add ${name}`}
         data-vaul-no-drag
         className={cn(
-          "flex cursor-pointer touch-none items-center gap-1 rounded-full border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
+          "flex cursor-pointer touch-none items-center gap-1 rounded-md border border-dashed bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing active:bg-muted active:text-foreground",
           isDragging && "opacity-50"
         )}
         {...attributes}

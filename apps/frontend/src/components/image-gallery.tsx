@@ -889,7 +889,7 @@ export function MediaGallery({ isOpen, onClose, items, initialIndex, workspaceId
       ref={actionBarRef}
       data-gallery-chrome=""
       className={cn(
-        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-full bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
+        "absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-10 flex items-center gap-1 rounded-lg bg-black/55 px-1 py-0.5 shadow-lg backdrop-blur-sm",
         "transition-opacity duration-200",
         chromeHidden && "pointer-events-none opacity-0"
       )}

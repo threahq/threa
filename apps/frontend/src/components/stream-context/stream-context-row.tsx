@@ -475,7 +475,7 @@ export function StreamContextRow({
               <span className="truncate text-sm font-medium leading-snug">
                 <HighlightedText text={primaryText} terms={searchTerms} matchAnywhere />
               </span>
-              <UnreadBadge count={unreadCount} className="h-4 min-w-4 shrink-0 px-1 text-[10px]" />
+              <UnreadBadge count={unreadCount} className="shrink-0 text-[11px]" />
               {opensExternally && <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
             </div>
             {secondaryText && (

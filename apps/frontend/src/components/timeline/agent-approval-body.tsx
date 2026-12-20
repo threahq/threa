@@ -105,7 +105,7 @@ function ApprovalCountdown({ expiresAt }: { expiresAt: string }) {
     <span
       aria-label={`Expires in ${value}`}
       className={cn(
-        "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
+        "ml-auto inline-flex shrink-0 items-center gap-1 rounded py-0.5 pl-1.5 pr-2 text-[12px] tabular-nums",
         urgent ? "bg-destructive/10 text-destructive" : "bg-accent text-accent-foreground"
       )}
     >

@@ -93,11 +93,7 @@ export function AgentRunGroupEvent({ sessions, unreadCount }: AgentRunGroupEvent
             <div className="mt-0.5 min-w-0 truncate text-[11px] text-muted-foreground">{subtitle.join(" • ")}</div>
           </div>
           <div className="flex shrink-0 items-center gap-2 text-[11px]">
-            {unreadCount > 0 && (
-              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                {unreadCount} new
-              </span>
-            )}
+            {unreadCount > 0 && <span className="font-semibold tabular-nums text-foreground">{unreadCount} new</span>}
             {timestamp && <RelativeTime date={timestamp} className="text-muted-foreground" />}
             <ChevronRight
               aria-hidden

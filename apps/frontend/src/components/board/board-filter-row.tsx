@@ -45,7 +45,7 @@ import {
 } from "@/components/board/board-filter-params"
 
 const PILL_CLASS =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors [@media(pointer:coarse)]:h-10"
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors [@media(pointer:coarse)]:h-10"
 const PILL_IDLE = "border-border text-muted-foreground hover:bg-muted/50 hover:text-foreground"
 const PILL_ACTIVE = "border-transparent bg-primary/10 text-foreground"
 
@@ -148,7 +148,7 @@ function BoardFilterMenu({ workspaceId, active }: { workspaceId: string; active:
     <Button
       variant={active ? "secondary" : "outline"}
       size="sm"
-      className="h-8 shrink-0 gap-1.5 rounded-full px-3 text-xs font-normal [@media(pointer:coarse)]:h-10"
+      className="h-8 shrink-0 gap-1.5 rounded-md px-3 text-xs font-normal [@media(pointer:coarse)]:h-10"
     >
       <ListFilter className="h-3.5 w-3.5" />
       Filter

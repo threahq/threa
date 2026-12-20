@@ -30,7 +30,7 @@ function ToggleChip({ label, active, onClick }: { label: string; active: boolean
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+        "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
         active
           ? "border-primary/40 bg-primary/10 text-primary"
           : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
@@ -53,7 +53,7 @@ function ScopeChip({
   const name = useStreamName(workspaceId, streamId, "noun")
 
   return (
-    <Badge variant="secondary" className="gap-1 pr-1">
+    <Badge variant="filter" className="gap-1 pr-1">
       <Hash className="h-3 w-3" />
       <span className="max-w-[12rem] truncate">{name ?? "this stream"}</span>
       <button

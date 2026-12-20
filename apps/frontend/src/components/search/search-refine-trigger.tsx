@@ -29,7 +29,7 @@ export const SearchRefineTrigger = forwardRef<HTMLButtonElement, SearchRefineTri
       aria-expanded={open}
       onClick={onToggle}
       onFocus={(event) => event.preventDefault()}
-      className={cn("h-6 gap-1 rounded-full px-2 text-[11px] font-normal text-muted-foreground", className)}
+      className={cn("h-6 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground", className)}
     >
       <Sparkles className="h-3 w-3" aria-hidden="true" />
       Refine

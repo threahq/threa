@@ -76,9 +76,7 @@ function Brand({ logoSize }: { logoSize: number }) {
     >
       <ThreaLogo size={logoSize} />
       <span className="text-base font-semibold tracking-tight text-foreground">Threa</span>
-      <span className="rounded-full border px-2 py-px text-xs font-medium leading-5 text-muted-foreground">
-        Backoffice
-      </span>
+      <span className="rounded border px-2 py-px text-xs font-medium leading-5 text-muted-foreground">Backoffice</span>
     </Link>
   )
 }

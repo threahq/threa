@@ -698,7 +698,7 @@ export function BoardCard({
   const massBadge = (
     <span data-mass-badge-slot className="flex shrink-0 items-center">
       {massBadgeMode !== "off" && unread.count > 0 && (
-        <span className="inline-flex h-4 items-center rounded-full bg-destructive px-1.5 text-[10px] font-medium whitespace-nowrap text-destructive-foreground">
+        <span className="inline-flex items-center text-[11px] font-semibold tabular-nums whitespace-nowrap text-destructive">
           <span>
             <RollingNumber value={unread.count} /> new
           </span>

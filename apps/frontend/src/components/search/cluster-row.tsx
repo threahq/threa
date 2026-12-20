@@ -128,7 +128,7 @@ export function ClusterRow({
       {hasChips && (
         <div className={cn("flex flex-wrap items-center gap-1 px-3 pb-1.5", bareTop && "pt-2")}>
           {topicOnly && (
-            <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border/60 px-1.5 text-[10px] text-muted-foreground">
+            <span className="inline-flex h-5 items-center gap-1 rounded border border-border/60 px-1.5 text-[10px] text-muted-foreground">
               <Waypoints className="h-3 w-3" aria-hidden="true" />
               Matched by topic
             </span>
@@ -189,7 +189,7 @@ function MemoChip({
       onClick={() => onSelect(result.memo.id)}
       data-search-memo-id={result.memo.id}
       title={result.memo.title}
-      className="inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-border/60 px-1.5 text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+      className="inline-flex h-5 max-w-full items-center gap-1 rounded-md border border-border/60 px-1.5 text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
     >
       <Brain className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span className="min-w-0 truncate">{result.memo.title}</span>

@@ -343,7 +343,7 @@ main a:not([class]):hover {
   gap: 4px;
   padding: 2px 10px;
   border: 1px solid hsl(var(--line));
-  border-radius: 999px;
+  border-radius: 4px;
   background: hsl(var(--paper-warm));
   font-size: 12px;
   font-weight: 600;
@@ -599,10 +599,7 @@ main a:not([class]):hover {
   color: hsl(var(--muted));
 }
 .day-divider span {
-  padding: 2px 12px;
-  border: 1px solid hsl(var(--line));
-  border-radius: 999px;
-  background: hsl(var(--paper));
+  padding: 2px 4px;
 }
 .day-divider::before,
 .day-divider::after {
@@ -1355,7 +1352,7 @@ main a:not([class]):hover {
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid hsl(var(--line));
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
   color: hsl(var(--ink-soft));

@@ -55,7 +55,7 @@ function SpeedMenu({ rate }: { rate: number }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-10 min-w-10 shrink-0 rounded-full px-2 text-xs font-medium tabular-nums"
+          className="h-10 min-w-10 shrink-0 rounded-md px-2 text-xs font-medium tabular-nums"
           aria-label={`Playback speed ${label}`}
         >
           {label}

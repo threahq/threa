@@ -56,7 +56,7 @@ export function ColorRow({ value, onChange }: { value: string; onChange: (next: 
           />
         )
       })}
-      <label className="ml-1 inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">
+      <label className="ml-1 inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">
         <input
           type="color"
           value={value}
@@ -121,7 +121,7 @@ export function EmojiField({
         <button
           type="button"
           onClick={() => onChange("")}
-          className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
         >
           <X className="h-3 w-3" />
           Clear

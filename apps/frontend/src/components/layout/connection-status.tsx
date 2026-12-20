@@ -73,7 +73,7 @@ export function ConnectionStatus() {
     >
       <div
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full px-3 py-1",
+          "inline-flex items-center gap-1.5 rounded-lg px-3 py-1",
           "text-[11px] font-medium tracking-wide",
           "shadow-sm backdrop-blur-md",
           "animate-in fade-in slide-in-from-top-2 duration-200",

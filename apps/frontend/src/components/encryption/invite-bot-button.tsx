@@ -19,7 +19,7 @@ import { StreamTypes } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
 const pillBase =
-  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-semibold"
 const overflowPillClass =
   "shrink-0 border-border bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 const VISIBLE_CAP = 2

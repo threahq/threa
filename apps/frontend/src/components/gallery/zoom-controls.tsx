@@ -23,7 +23,7 @@ export function ZoomControls({ subscribeScale, onZoomIn, onZoomOut, onReset, cla
   return (
     <div
       className={cn(
-        "flex items-center gap-0.5 rounded-full bg-black/50 backdrop-blur-sm px-1 py-1 text-white",
+        "flex items-center gap-0.5 rounded-lg bg-black/50 backdrop-blur-sm px-1 py-1 text-white",
         className
       )}
     >

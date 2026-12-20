@@ -14,7 +14,7 @@ export function SearchFilterChips({ query, parsedFilters, onQueryChange }: Searc
   return (
     <div className="contents">
       {parsedFilters.map((filter, index) => (
-        <Badge key={`${filter.raw}-${index}`} variant="secondary" className="gap-1 pr-0.5 text-[11px] font-normal">
+        <Badge key={`${filter.raw}-${index}`} variant="filter" className="gap-1 pr-0.5 text-[11px] font-normal">
           <span className="text-muted-foreground">{filter.type}:</span>
           {getFilterLabel(filter)}
           <button

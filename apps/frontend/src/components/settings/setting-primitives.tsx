@@ -418,7 +418,7 @@ export function SettingBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-xs font-medium leading-4 text-muted-foreground",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-px text-xs font-medium leading-4 text-muted-foreground",
         className
       )}
       {...props}

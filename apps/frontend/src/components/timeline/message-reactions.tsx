@@ -185,7 +185,7 @@ function ReactionRow({
         <AllReactionsPopover reactions={reactions} workspaceId={workspaceId}>
           <button
             type="button"
-            className="inline-flex min-h-[26px] items-center gap-1 rounded-full border border-transparent bg-primary/[0.05] px-2.5 text-xs text-muted-foreground transition-colors hover:bg-primary/[0.1] hover:text-foreground"
+            className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             +{overflowCount}
           </button>
@@ -200,7 +200,7 @@ function ReactionRow({
         trigger={
           <button
             type="button"
-            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-full text-muted-foreground/60 transition-colors hover:bg-primary/[0.08] hover:text-primary"
+            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-primary/[0.08] hover:text-primary"
             aria-label="Add reaction"
           >
             <SmilePlus className="h-3.5 w-3.5" />
@@ -232,7 +232,7 @@ export const ReactionPill = forwardRef<
       ref={ref}
       type="button"
       className={cn(
-        "reveal-host relative inline-flex min-h-[26px] items-center gap-1 rounded-full border pl-2 pr-2.5 text-xs transition-colors",
+        "reveal-host relative inline-flex min-h-[26px] items-center gap-1 rounded-md border pl-2 pr-2.5 text-xs transition-colors",
         hasReacted
           ? "border-primary/50 bg-primary/[0.14] text-primary"
           : "border-transparent bg-primary/[0.05] text-muted-foreground",

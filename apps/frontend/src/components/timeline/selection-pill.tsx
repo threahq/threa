@@ -208,7 +208,7 @@ export function SelectionPill({
       data-testid="selection-pill"
       data-vaul-no-drag
       className={cn(
-        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-full",
+        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-lg",
         "border border-border bg-popover/95 shadow-lg backdrop-blur-sm",
         "transition-opacity duration-100",
         dragging && "cursor-grabbing will-change-transform",

@@ -457,7 +457,7 @@ function DirectoryItem({
               {stream.visibility === "private" && stream.type === "channel" && (
                 <Lock className="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Private" />
               )}
-              <UnreadBadge count={unreadCount} className="h-4 min-w-4 px-1 text-[10px]" />
+              <UnreadBadge count={unreadCount} className="text-[11px]" />
             </div>
             <div className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</div>
             {previewText && (

@@ -366,7 +366,7 @@ function EmojiGridContent({
                 setSearch(e.target.value)
                 setSelectedIndex(0)
               }}
-              className="w-full rounded-full bg-muted/60 pl-9 pr-4 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
+              className="w-full rounded-input bg-muted/60 pl-9 pr-4 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
         </div>

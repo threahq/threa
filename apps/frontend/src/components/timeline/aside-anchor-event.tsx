@@ -101,7 +101,7 @@ export function AsideAnchorEvent({ event, workspaceId }: AsideAnchorEventProps) 
       <span
         aria-hidden
         className={cn(
-          "shrink-0 rounded-full px-2 py-px font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+          "shrink-0 rounded-md px-2 py-px font-medium opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
           highlighted
             ? "bg-primary/10 text-primary"
             : "bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"

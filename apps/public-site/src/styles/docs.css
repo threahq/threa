@@ -336,7 +336,7 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink-soft));
   background: hsl(var(--paper));
   border: 1px solid hsl(var(--line));
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 5px 12px;
   cursor: pointer;
   transition:
@@ -412,7 +412,7 @@ body.docs-resizing .api-op {
   font-size: 11px;
   letter-spacing: 0.04em;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid hsl(var(--line));
   color: hsl(var(--muted));
   white-space: nowrap;
@@ -810,9 +810,6 @@ body.docs-resizing .api-op {
 }
 .stream-preview .ss-count {
   margin-left: auto;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: hsl(var(--paper-warm));
   font-size: 10.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;

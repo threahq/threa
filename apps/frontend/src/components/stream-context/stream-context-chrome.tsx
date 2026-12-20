@@ -103,7 +103,7 @@ export function ContextChipRow({
             aria-pressed={isActive}
             onClick={() => !isActive && onSelect(chip.value)}
             className={cn(
-              "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+              "shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
               isActive
                 ? "bg-foreground text-background"
                 : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -120,11 +120,7 @@ export function ContextChipRow({
 
 export function ContextCount({ total }: { total: number }) {
   if (total === 0) return null
-  return (
-    <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-      {total}
-    </span>
-  )
+  return <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">{total}</span>
 }
 
 export function ContextSkeleton() {

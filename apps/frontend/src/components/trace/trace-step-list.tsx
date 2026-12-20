@@ -223,7 +223,7 @@ function ToolChip({ chip }: { chip: ToolChipItem }) {
   return (
     <span
       className={cn(
-        "max-w-[42vw] shrink-0 truncate rounded-full px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
+        "max-w-[42vw] shrink-0 truncate rounded px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
         isError ? "bg-destructive/10 text-destructive ring-1 ring-inset ring-destructive/25" : "text-foreground/75"
       )}
       style={isError ? undefined : { background: workHue(0.09), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}

@@ -78,7 +78,7 @@ export function MessageHistoryDialog({
                   key={rev.revisionNumber}
                   onClick={() => setSelectedIndex(i)}
                   className={cn(
-                    "shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-colors",
+                    "shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors",
                     i === selectedIndex
                       ? "bg-primary text-primary-foreground"
                       : "bg-muted text-muted-foreground active:bg-muted/80"

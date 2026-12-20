@@ -334,7 +334,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       {(parsedFilters.length > 0 || addingFilter) && (
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
           {parsedFilters.map((filter, index) => (
-            <Badge key={index} variant="secondary" className="gap-1 pr-1">
+            <Badge key={index} variant="filter" className="gap-1 pr-1">
               {getFilterIcon(filter.type)}
               <span className="text-xs">{getFilterLabel(filter)}</span>
               <Button

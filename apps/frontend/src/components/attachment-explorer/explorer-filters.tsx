@@ -40,7 +40,7 @@ interface FilterChipProps {
 
 function FilterChip({ icon: Icon, label, removeLabel, onRemove, labelMaxWidth }: FilterChipProps) {
   return (
-    <Badge variant="secondary" className="gap-1 pr-1">
+    <Badge variant="filter" className="gap-1 pr-1">
       <Icon className="h-3 w-3" />
       <span className={labelMaxWidth ? `${labelMaxWidth} truncate` : undefined}>{label}</span>
       <button

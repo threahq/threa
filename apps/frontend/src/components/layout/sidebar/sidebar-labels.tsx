@@ -52,7 +52,7 @@ export function StreamLabelDots({ streamId }: { streamId: string }) {
     <span className="relative flex shrink-0 items-center" role="img" aria-label={aria}>
       <LabelGlyphStack labels={shown} size="sm" />
       {extra > 0 && (
-        <span className="absolute -right-1.5 -top-1.5 h-3 min-w-3 rounded-full bg-muted-foreground px-0.5 text-center text-[8px] font-semibold leading-3 text-background">
+        <span className="absolute -right-2 -top-1.5 text-[9px] font-semibold leading-3 tabular-nums text-muted-foreground">
           +{extra}
         </span>
       )}

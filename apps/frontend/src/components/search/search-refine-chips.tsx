@@ -35,7 +35,7 @@ export function SearchRefineChips({
         return (
           <Badge
             key={`${key}-${index}`}
-            variant="secondary"
+            variant="filter"
             className={cn(
               "max-w-full gap-1 pr-0.5 text-[11px] font-normal",
               state === "failed" && "border-destructive/40 bg-destructive/10 text-destructive"

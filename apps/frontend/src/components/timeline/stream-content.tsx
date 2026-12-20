@@ -2314,7 +2314,7 @@ export function StreamContent({
                         <div
                           aria-hidden={!isFetchingOlder}
                           className={cn(
-                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 rounded-full bg-background/90 px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
+                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 rounded-lg bg-card px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
                             isSearchOpen ? "top-14" : "top-2",
                             isFetchingOlder ? "opacity-100" : "opacity-0"
                           )}
@@ -2324,7 +2324,7 @@ export function StreamContent({
                         <div
                           aria-hidden={!isFetchingNewer}
                           className={cn(
-                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 rounded-full bg-background/90 px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
+                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 rounded-lg bg-card px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
                             isFetchingNewer ? "opacity-100" : "opacity-0"
                           )}
                           style={{
@@ -3015,9 +3015,9 @@ function BatchSelectionBar({ count, onCancel }: { count: number; onCancel: () =>
       <div className="flex items-center gap-2 shrink-0">
         <span
           className={cn(
-            "inline-flex items-center justify-center h-6 min-w-6 px-1.5 rounded-full",
-            "text-xs font-medium tabular-nums tracking-tight transition-colors",
-            count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            "inline-flex items-center justify-center h-6 min-w-6",
+            "text-xs font-semibold tabular-nums tracking-tight transition-colors",
+            count > 0 ? "text-foreground" : "text-muted-foreground"
           )}
           aria-live="polite"
         >
@@ -3074,9 +3074,9 @@ function SplitSelectionBar({
       <div className="flex items-center gap-2 shrink-0">
         <span
           className={cn(
-            "inline-flex items-center justify-center h-6 min-w-6 px-1.5 rounded-full",
-            "text-xs font-medium tabular-nums tracking-tight transition-colors",
-            count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            "inline-flex items-center justify-center h-6 min-w-6",
+            "text-xs font-semibold tabular-nums tracking-tight transition-colors",
+            count > 0 ? "text-foreground" : "text-muted-foreground"
           )}
           aria-live="polite"
         >

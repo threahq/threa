@@ -59,7 +59,7 @@ function MentionItem({ item }: { item: Mentionable }) {
           </span>
           <span
             className={cn(
-              "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
+              "text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0",
               item.mentionOnly ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : typeBadgeStyles[item.type]
             )}
           >

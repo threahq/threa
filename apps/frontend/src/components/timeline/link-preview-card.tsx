@@ -1059,7 +1059,7 @@ function LinearProjectContent({ data }: { data: LinearProjectPreviewData }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {data.status && (
-              <span className="rounded-full bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+              <span className="rounded bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
                 {formatLinearStatus(data.status)}
               </span>
             )}

@@ -42,7 +42,7 @@ export function AccentGlow({ color }: { color?: string }) {
 export function StatePill({ color, dot, children }: { color: string; dot?: boolean; children: ReactNode }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-foreground shadow-sm"
+      className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-foreground shadow-sm"
       style={{ backgroundColor: colorWithAlpha(color, 0.14), borderColor: colorWithAlpha(color, 0.32) }}
     >
       {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
@@ -53,7 +53,7 @@ export function StatePill({ color, dot, children }: { color: string; dot?: boole
 
 export function MonoTag({ children }: { children: ReactNode }) {
   return (
-    <span className="rounded-full bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+    <span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
       {children}
     </span>
   )
@@ -62,7 +62,7 @@ export function MonoTag({ children }: { children: ReactNode }) {
 export function LabelChip({ color, children }: { color: string; children: ReactNode }) {
   return (
     <span
-      className="inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium text-foreground/80 shadow-sm"
+      className="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium text-foreground/80 shadow-sm"
       style={{ backgroundColor: colorWithAlpha(color, 0.12), borderColor: colorWithAlpha(color, 0.28) }}
     >
       {children}

@@ -257,7 +257,7 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
 
 ## 3. Spacing, radius, motion
 
-- Base radius: `--radius: 0.5rem` (`rounded-lg`; `md` / `sm` step down 2px each). Named radii in `tailwind.config.js`: `rounded-modal` 16px, `rounded-card` / `rounded-input` 12px, `rounded-button` 10px, `rounded-item` / `rounded-avatar` 8px, `rounded-pill` 20px. Settings cards are `rounded-lg`, badges `rounded-full`, sidebar rows `rounded-l-lg` on the urgency-strip side.
+- Base radius: `--radius: 0.5rem` (`rounded-lg`; `md` / `sm` step down 2px each). Named radii in `tailwind.config.js`: `rounded-modal` 16px, `rounded-card` / `rounded-input` 12px, `rounded-button` 10px, `rounded-item` / `rounded-avatar` 8px. Settings cards are `rounded-lg`, tags `rounded` (4px), filter chips, small buttons and toolbars `rounded-md`, sidebar rows `rounded-l-lg` on the urgency-strip side. Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-lg` cards; only avatars, dots, spinners, thumbs and icon-only buttons stay `rounded-full`.
 - Layout uses Tailwind spacing (`gap-2`, `px-3`, `py-2`); no custom scale.
 - Pull-to-refresh has three modes — see §5.
 - Reduced-motion users get a CSS class (`.reduced-motion`) that collapses all animation/transition durations to 0.01ms. See `index.css`.
@@ -272,7 +272,7 @@ form-like or admin surface. The rules live in `setting-text.ts` and
 - **Rows:** `px-4 py-3`, label left in `text-sm font-medium`, control right. Everything under a label — descriptions, meta, empty notes, errors — is `SETTING_NOTE_TEXT` (`text-[0.8125rem] leading-snug`) in `rem`, so Text size scales it. The settings dialog and drawer set `SETTING_LEGIBLE_MUTED` once (`settings-shell.tsx`), so every muted line inside gets the stronger shade.
 - **Group band:** `SettingGroupBand` names a run of rows inside one card (`bg-muted/40 px-4 py-1.5 text-xs font-medium`), not uppercase, so it never reads as a second section.
 - **Choices:** `ChoiceSetting`, with `variant` `segmented` for two or three short options (`SegmentedControl`, one radio group: arrow keys move, Tab leaves), `list` when options carry descriptions (the default then), `select` for long lists. Booleans are a `SwitchSetting`.
-- **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): `rounded-full border text-xs`, muted, beside a label or after an item's name.
+- **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): `rounded border text-xs`, muted, beside a label or after an item's name.
 - **Touch:** controls are `SETTING_CONTROL_HEIGHT` (`h-11`, `sm:h-9`, back to 44px on coarse pointers); icon buttons `SETTING_ICON_BUTTON` (44px, 36px on fine-pointer desktops). Below `sm`, rows stack the label over the control instead of shrinking it.
 - **Empty:** inside a card, `SettingEmptyNote` (one muted note line). A whole page with nothing to show, such as a search with no matches, gets a dashed `rounded-lg border border-dashed` box with centred text in the card's place; the back office uses that box for every empty, loading and error list.
 

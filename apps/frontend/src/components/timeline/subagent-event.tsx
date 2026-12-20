@@ -266,9 +266,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{meta}</p>
       </div>
 
-      <span
-        className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", subagentStatePillClass(state))}
-      >
+      <span className={cn("shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold", subagentStatePillClass(state))}>
         {pillLabel}
       </span>
     </>

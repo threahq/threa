@@ -196,7 +196,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
       {recording && !polishPillVisible && !noAudioWarning && (
         <span
           className={cn(
-            "pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 select-none rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none whitespace-nowrap",
+            "pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 select-none rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none whitespace-nowrap",
             nearCap ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground"
           )}
         >
@@ -208,7 +208,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
           {recording && (
             <span
               className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none",
+                "rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums leading-none",
                 nearCap ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground"
               )}
             >
@@ -226,7 +226,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               setShowOriginal(!showOriginal)
             }}
             className={cn(
-              "pointer-events-auto inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none shadow-sm transition-colors",
+              "pointer-events-auto inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium leading-none shadow-sm transition-colors",
               showOriginal
                 ? "border-border bg-background text-muted-foreground hover:bg-muted"
                 : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"

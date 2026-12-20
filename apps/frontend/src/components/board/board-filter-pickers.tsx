@@ -47,7 +47,7 @@ export function FilterChip({
 }) {
   return (
     <Badge
-      variant="secondary"
+      variant="filter"
       className={cn("shrink-0 gap-1 pr-1", excluded && "bg-destructive/10 text-destructive dark:bg-destructive/20")}
     >
       {excluded && <span className="font-normal">Not:</span>}

@@ -18,8 +18,8 @@ export function BoardNewPostsPill({ count, onReveal, scrollerRef }: BoardNewPost
         aria-label={`Show ${count} ${count === 1 ? "update" : "updates"}`}
         {...forwardScroll}
         className={cn(
-          "pointer-events-auto inline-flex items-center gap-1 rounded-full border px-3 py-1.5",
-          "bg-background/95 text-xs font-medium text-primary shadow-sm backdrop-blur",
+          "pointer-events-auto inline-flex items-center gap-1 rounded-lg border px-3 py-1.5",
+          "bg-card text-xs font-medium text-foreground shadow-sm",
           "transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         )}
       >

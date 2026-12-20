@@ -574,7 +574,7 @@ function DelegationLinkCard({
             {data.status && (
               <span
                 className={cn(
-                  "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                  "inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium",
                   delegationStatusPillClass(data.status)
                 )}
               >
@@ -611,7 +611,7 @@ function IconTile({ children }: { children: ReactNode }) {
 
 function MetaBadge({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground [&>svg]:h-2.5 [&>svg]:w-2.5">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground [&>svg]:h-2.5 [&>svg]:w-2.5">
       {icon}
       {children}
     </span>

@@ -1133,9 +1133,7 @@ function SourceList({ sources, config, workspaceId }: SourceListProps) {
         <div className="flex items-center gap-2 text-[13px] font-semibold">
           <FileText className="w-4 h-4" />
           Sources
-          <span className="bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full text-[11px] font-semibold">
-            {sources.length}
-          </span>
+          <span className="text-muted-foreground tabular-nums text-[11px] font-semibold">{sources.length}</span>
         </div>
         <ChevronRight className="w-4 h-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>

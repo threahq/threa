@@ -108,7 +108,7 @@ export function ModeTabs({
                   })
                 }}
                 className={cn(
-                  "px-3 py-1.5 text-xs font-medium transition-colors rounded-pill",
+                  "px-3 py-1.5 text-xs font-medium transition-colors rounded-md",
                   "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
                   isSelected
                     ? "bg-primary/15 text-primary border border-primary/40"

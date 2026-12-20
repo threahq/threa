@@ -183,7 +183,7 @@ export const TextSelectionQuote = memo(function TextSelectionQuote({
             <Button
               variant="secondary"
               size="sm"
-              className="h-7 gap-1.5 rounded-full shadow-md px-3 text-xs"
+              className="h-7 gap-1.5 rounded-md shadow-md px-3 text-xs"
               onClick={handleQuote}
             >
               <Quote className="h-3 w-3" />
@@ -193,7 +193,7 @@ export const TextSelectionQuote = memo(function TextSelectionQuote({
               <Button
                 variant="secondary"
                 size="sm"
-                className="h-7 gap-1.5 rounded-full shadow-md px-3 text-xs"
+                className="h-7 gap-1.5 rounded-md shadow-md px-3 text-xs"
                 onClick={handleShare}
               >
                 <Share2 className="h-3 w-3" />

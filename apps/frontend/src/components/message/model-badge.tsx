@@ -7,7 +7,7 @@ export function ModelBadge({ modelId }: { modelId: string }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
           <Sparkles className="size-2.5" aria-hidden="true" />
           {label}
         </span>

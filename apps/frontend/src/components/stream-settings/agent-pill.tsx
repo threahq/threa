@@ -84,7 +84,7 @@ export function ScratchpadAgentPill({
           type="button"
           aria-label={interactiveAria}
           className={cn(
-            "inline-flex min-w-0 items-center gap-1 rounded-full border py-0.5 text-xs font-semibold",
+            "inline-flex min-w-0 items-center gap-1 rounded-md border py-0.5 text-xs font-semibold",
             iconOnly ? "px-1.5" : "px-2.5",
             pillVariant,
             "cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

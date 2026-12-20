@@ -177,8 +177,8 @@ export function DraftsPage() {
   const countPill = (
     <span
       className={cn(
-        "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums tracking-tight transition-colors",
-        selectedCount > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+        "inline-flex h-6 min-w-6 shrink-0 items-center justify-center text-xs font-semibold tabular-nums tracking-tight transition-colors",
+        selectedCount > 0 ? "text-foreground" : "text-muted-foreground"
       )}
       aria-live="polite"
     >

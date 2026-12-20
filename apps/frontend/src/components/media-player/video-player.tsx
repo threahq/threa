@@ -144,7 +144,7 @@ function SpeedMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="h-10 w-14 shrink-0 rounded-full px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
+          className="h-10 w-14 shrink-0 rounded-md px-0 text-xs font-medium tabular-nums text-white hover:bg-white/20 hover:text-white"
           aria-label={`Playback speed ${label}`}
         >
           {label}
