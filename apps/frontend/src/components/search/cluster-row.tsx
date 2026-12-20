@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import { Archive, Brain, Loader2, MessagesSquare, Waypoints } from "lucide-react"
 import type { SearchRefinement } from "@threahq/types"
 import { RelativeTime } from "@/components/relative-time"
+import { actorTypeFromId } from "@/hooks/use-actors"
 import { cn } from "@/lib/utils"
 import type { MemoExplorerResult, SearchCluster, SearchResultItem } from "@/api"
 import { ResultRow } from "./result-row"
@@ -24,7 +25,6 @@ export interface ClusterRowProps {
   showStreamLabel: boolean
   expanded: boolean
   onExpand: () => void
-  foldHits: boolean
   onResultSelect: (result: SearchResultItem) => void
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
@@ -43,17 +43,15 @@ export function ClusterRow({
   showStreamLabel,
   expanded,
   onExpand,
-  foldHits,
   onResultSelect,
   onConversationSelect,
   onMemoSelect,
   onRefine,
 }: ClusterRowProps) {
   const { conversation, hits } = cluster
-  const matchedTopic = cluster.matchedVia.includes("topic")
-  const hasChips = matchedTopic || memos.length > 0
-  const folded = foldHits && !expanded
-  const visibleHits = expanded ? hits : hits.slice(0, folded ? 0 : VISIBLE_HITS)
+  const topicOnly = cluster.matchedVia.includes("topic") && !cluster.matchedVia.includes("message")
+  const hasChips = topicOnly || memos.length > 0
+  const visibleHits = expanded ? hits : hits.slice(0, VISIBLE_HITS)
   const hiddenCount = hits.length - visibleHits.length
   const label = streamLabels.label(cluster.streamId)
   const isResolving = streamLabels.isResolving(cluster.streamId)
@@ -79,8 +77,8 @@ export function ClusterRow({
     )
   }
 
-  const streamLine = showStreamLabel ? (
-    <p className="flex h-3 items-center gap-1 text-[10px] leading-3 text-muted-foreground">
+  const streamName = (
+    <>
       {isResolving ? (
         <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-label="Loading stream" />
       ) : (
@@ -91,8 +89,14 @@ export function ClusterRow({
       <span className="h-3 w-3 shrink-0">
         {isArchived && <Archive className="h-3 w-3 text-foreground" aria-label="Archived stream" role="img" />}
       </span>
-    </p>
-  ) : null
+    </>
+  )
+  const conversationTitle = conversation ? (conversation.topicSummary ?? conversation.summary) : null
+  const streamAsTitle = showStreamLabel && conversation !== null && conversationTitle === null
+  const streamLine =
+    showStreamLabel && !streamAsTitle ? (
+      <p className="flex h-3 items-center gap-1 text-[10px] leading-3 text-muted-foreground">{streamName}</p>
+    ) : null
 
   const bareTop = !conversation && !streamLine
 
@@ -105,6 +109,11 @@ export function ClusterRow({
         <ConversationHeader
           workspaceId={workspaceId}
           conversation={conversation}
+          heading={
+            conversationTitle ??
+            (streamAsTitle ? <span className="inline-flex max-w-full items-center gap-1">{streamName}</span> : null)
+          }
+          title={conversationTitle ?? label}
           anchorMessageId={conversation.firstMessageId ?? hits[0]?.id ?? null}
           streamLine={streamLine}
           streamLabel={label}
@@ -118,10 +127,10 @@ export function ClusterRow({
 
       {hasChips && (
         <div className={cn("flex flex-wrap items-center gap-1 px-3 pb-1.5", bareTop && "pt-2")}>
-          {matchedTopic && (
+          {topicOnly && (
             <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border/60 px-1.5 text-[10px] text-muted-foreground">
               <Waypoints className="h-3 w-3" aria-hidden="true" />
-              topic
+              Matched by topic
             </span>
           )}
           {memos.map((result) => (
@@ -131,7 +140,7 @@ export function ClusterRow({
       )}
 
       {visibleHits.length > 0 && (
-        <ul className={cn("flex flex-col gap-px px-1 pb-1", bareTop && !hasChips && "pt-1")}>
+        <ul className={cn("flex flex-col gap-px px-1", hiddenCount === 0 && "pb-1", bareTop && !hasChips && "pt-1")}>
           {visibleHits.map((hit) => (
             <ResultRow
               key={hit.id}
@@ -156,21 +165,16 @@ export function ClusterRow({
         <button
           type="button"
           onClick={onExpand}
-          className={cn(
-            "flex w-full items-center gap-1 px-3 text-left text-[11px] text-muted-foreground hover:text-foreground",
-            folded ? "h-9 border-t border-border/40" : "pb-2 pt-0.5"
-          )}
+          className="flex min-h-9 w-full items-start gap-1 px-3 pt-0.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
         >
-          {folded
-            ? `${hits.length} ${hits.length === 1 ? "match" : "matches"}${conversation ? ` of ${conversation.messageCount}` : ""}`
-            : `${hiddenCount} more in this conversation`}
+          {hiddenCount} more in this conversation
         </button>
       )}
     </li>
   )
 }
 
-export function MemoChip({
+function MemoChip({
   result,
   exploreHref,
   onSelect,
@@ -196,6 +200,8 @@ export function MemoChip({
 function ConversationHeader({
   workspaceId,
   conversation,
+  heading,
+  title,
   anchorMessageId,
   streamLine,
   streamLabel,
@@ -205,6 +211,8 @@ function ConversationHeader({
 }: {
   workspaceId: string
   conversation: NonNullable<SearchCluster["conversation"]>
+  heading: ReactNode
+  title: string
   anchorMessageId: string | null
   streamLine: ReactNode
   streamLabel: string
@@ -212,8 +220,9 @@ function ConversationHeader({
   onSelect: (conversationId: string) => void
   onRefine?: (refine: SearchRefinement) => void
 }) {
-  const title = conversation.topicSummary ?? conversation.summary ?? "Untitled conversation"
-  const names = conversation.participantIds.slice(0, VISIBLE_PARTICIPANTS).map((id) => getActorName(id, "user"))
+  const names = conversation.participantIds
+    .slice(0, VISIBLE_PARTICIPANTS)
+    .map((id) => getActorName(id, actorTypeFromId(id)))
   const extra = conversation.participantIds.length - names.length
   const menu = useSearchRowMenu()
   const openHref = `/w/${workspaceId}/s/${conversation.streamId}${anchorMessageId ? `?m=${anchorMessageId}` : ""}`
@@ -224,19 +233,13 @@ function ConversationHeader({
         to={openHref}
         onClick={() => onSelect(conversation.id)}
         data-search-conversation-id={conversation.id}
+        aria-label={heading ? undefined : title}
         className="block min-w-0 rounded-t-lg pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
       >
-        <div className={cn("flex min-w-0 items-center gap-2", streamLine ? "justify-between" : "justify-end")}>
-          {streamLine}
-          {conversation.lastMessageAt && (
-            <RelativeTime
-              date={conversation.lastMessageAt}
-              className="shrink-0 text-[10px] tabular-nums text-muted-foreground/70"
-              terse
-            />
-          )}
-        </div>
-        <h3 className="mt-0.5 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">{title}</h3>
+        {streamLine}
+        {heading && (
+          <h3 className="mt-0.5 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">{heading}</h3>
+        )}
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground/70">
           <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
             <MessagesSquare className="h-2.5 w-2.5" aria-hidden="true" />
@@ -250,6 +253,9 @@ function ConversationHeader({
                 {extra > 0 && ` +${extra}`}
               </span>
             </>
+          )}
+          {conversation.lastMessageAt && (
+            <RelativeTime date={conversation.lastMessageAt} className="ml-auto shrink-0 tabular-nums" terse />
           )}
         </p>
       </Link>

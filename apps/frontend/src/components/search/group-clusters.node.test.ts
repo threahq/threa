@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createMockClusterConversation, createMockMemoResult, createMockSearchCluster } from "@/test/fixtures/search"
+import { createMockClusterConversation, createMockSearchCluster } from "@/test/fixtures/search"
 import { createMockSearchResult } from "@/test/fixtures/messages"
 import type { SearchResultItem } from "@/api"
 import { countClusterResults, groupClustersByStream } from "./group-clusters"
@@ -17,7 +17,7 @@ describe("groupClustersByStream", () => {
       createMockSearchCluster({ hits: [hit("msg_4", "stream_a")] }),
     ]
 
-    const groups = groupClustersByStream(clusters, [])
+    const groups = groupClustersByStream(clusters)
 
     expect(
       groups.map((group) => ({
@@ -30,26 +30,6 @@ describe("groupClustersByStream", () => {
     ])
   })
 
-  it("gathers each stream's memos on its group, first reference first, without repeats", () => {
-    const memos = [
-      createMockMemoResult({ id: "memo_1", title: "Launch decision" }),
-      createMockMemoResult({ id: "memo_2", title: "Rollout plan" }),
-      createMockMemoResult({ id: "memo_3", title: "Pricing note" }),
-    ]
-    const clusters = [
-      createMockSearchCluster({ hits: [hit("msg_1", "stream_a")], memoIds: ["memo_2", "memo_1"] }),
-      createMockSearchCluster({ hits: [hit("msg_2", "stream_b")], memoIds: ["memo_3"] }),
-      createMockSearchCluster({ hits: [hit("msg_3", "stream_a")], memoIds: ["memo_1"] }),
-    ]
-
-    const groups = groupClustersByStream(clusters, memos)
-
-    expect(groups.map((group) => ({ streamId: group.streamId, memos: group.memos.map((m) => m.memo.id) }))).toEqual([
-      { streamId: "stream_a", memos: ["memo_2", "memo_1"] },
-      { streamId: "stream_b", memos: ["memo_3"] },
-    ])
-  })
-
   it("groups a hit-less topic row under its own stream", () => {
     const clusters = [
       createMockSearchCluster({
@@ -59,7 +39,7 @@ describe("groupClustersByStream", () => {
       }),
     ]
 
-    const groups = groupClustersByStream(clusters, [])
+    const groups = groupClustersByStream(clusters)
 
     expect(groups).toHaveLength(1)
     expect(groups[0]!.streamId).toBe("stream_a")

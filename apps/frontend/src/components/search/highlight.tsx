@@ -40,27 +40,51 @@ export function buildSnippet(contentMarkdown: string, terms: string[]): Snippet 
 }
 
 function findFirstMatch(text: string, terms: string[]): number | null {
-  const lower = text.toLowerCase()
-  let first: number | null = null
-  for (const term of terms) {
-    const index = lower.indexOf(term.toLowerCase())
-    if (index !== -1 && (first === null || index < first)) {
-      first = index
-    }
-  }
-  return first
+  return terms.length === 0 ? null : (highlightPattern(terms).exec(text)?.index ?? null)
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
+const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}]"
+const STARTS_WITH_WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u
+const UNSPACED_SCRIPT =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+
+function bareWord(term: string): string {
+  return term.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
+}
+
+function wordPattern(word: string, wholeWord: boolean): string {
+  const escaped = escapeRegExp(word)
+  if (!STARTS_WITH_WORD_CHAR.test(word) || UNSPACED_SCRIPT.test(word)) return escaped
+  return `(?<!${WORD_CHAR})${escaped}${wholeWord ? `(?!${WORD_CHAR})` : ""}`
+}
+
+function highlightPattern(terms: string[], matchAnywhere = false): RegExp {
+  const variants = terms.flatMap((term) => {
+    const bare = bareWord(term)
+    const typed = matchAnywhere ? escapeRegExp(term) : wordPattern(term, false)
+    return bare && bare !== term ? [typed, wordPattern(bare, true)] : [typed]
+  })
+  return new RegExp(variants.join("|"), "giu")
+}
+
+export function HighlightedText({
+  text,
+  terms,
+  matchAnywhere = false,
+}: {
+  text: string
+  terms: string[]
+  matchAnywhere?: boolean
+}) {
   if (terms.length === 0 || !text) {
     return <EmojiText>{text}</EmojiText>
   }
 
-  const pattern = new RegExp(terms.map(escapeRegExp).join("|"), "gi")
+  const pattern = highlightPattern(terms, matchAnywhere)
   const emoji = presentedEmoji(text)
   const parts: ReactNode[] = []
   let end = 0

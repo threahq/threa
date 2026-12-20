@@ -473,7 +473,7 @@ export function StreamContextRow({
             <div className="flex items-center gap-1.5">
               {badge}
               <span className="truncate text-sm font-medium leading-snug">
-                <HighlightedText text={primaryText} terms={searchTerms} />
+                <HighlightedText text={primaryText} terms={searchTerms} matchAnywhere />
               </span>
               <UnreadBadge count={unreadCount} className="h-4 min-w-4 shrink-0 px-1 text-[10px]" />
               {opensExternally && <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
@@ -481,7 +481,7 @@ export function StreamContextRow({
             {secondaryText && (
               <p className="mt-0.5 flex gap-1.5 text-xs text-muted-foreground">
                 <span className="min-w-0 truncate">
-                  <HighlightedText text={secondaryText} terms={searchTerms} />
+                  <HighlightedText text={secondaryText} terms={searchTerms} matchAnywhere />
                 </span>
                 {secondaryTime && <span className="shrink-0 tabular-nums">{secondaryTime}</span>}
               </p>

@@ -451,7 +451,7 @@ describe("SidebarSearchPanel Integration Tests", () => {
       expect(mockNavigate).toHaveBeenCalledWith("/w/workspace_1/s/stream_channel1?m=msg_1")
     })
 
-    it("gathers a memo hit as a chip after the group's rows and links the memory explorer on the same words", async () => {
+    it("shows a memo hit as a chip on the row it came from and links the memory explorer on the same words", async () => {
       mockSearchState.results = mockSearchResultsList
       mockSearchState.memos = [createMockMemoResult()]
       mockSearchState.clusters = [
@@ -472,11 +472,7 @@ describe("SidebarSearchPanel Integration Tests", () => {
 
       const chip = (await screen.findByText("Launch decision")).closest("a")
       expect(chip).toHaveAttribute("href", "/w/workspace_1/memory?q=hello&memo=memo_1")
-      const group = document.querySelector('[data-search-group="stream_channel1"]')
-      expect(group).toContainElement(chip)
-      const row = group!.querySelector('[data-search-cluster="conv_1"]')
-      expect(row).not.toContainElement(chip)
-      expect(row!.compareDocumentPosition(chip!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(document.querySelector('[data-search-cluster="conv_1"]')).toContainElement(chip)
       expect(screen.getByRole("link", { name: "Search memory" })).toHaveAttribute(
         "href",
         "/w/workspace_1/memory?q=hello"
