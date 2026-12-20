@@ -1,5 +1,5 @@
 import type { ModelMessage } from "ai"
-import { AuthorTypes, StreamTypes, type ChartData, type DiagramData, type TableData } from "@threahq/types"
+import { AuthorTypes, type ChartData, type DiagramData, type TableData } from "@threahq/types"
 import { formatDate, formatTime, getDateKey } from "@threahq/backend-common"
 import type { AttachmentContext, MessageWithAttachments, StreamContext } from "../../context-builder"
 import { formatAttachImageTag, formatAttachTag, formatMsgAuthorTag } from "../../pointer-tags"
@@ -7,6 +7,7 @@ import { formatAttachImageTag, formatAttachTag, formatMsgAuthorTag } from "../..
 export function formatMessagesWithTemporal(
   messages: MessageWithAttachments[],
   context: StreamContext,
+  selfId: string,
   actorNames?: Map<string, string>
 ): ModelMessage[] {
   const temporal = context.temporal
@@ -32,46 +33,33 @@ export function formatMessagesWithTemporal(
     for (const [id, name] of actorNames) names.set(id, name)
   }
 
-  if (!temporal) {
-    return messages.map((m) => ({
-      role: m.authorType === AuthorTypes.USER ? ("user" as const) : ("assistant" as const),
-      content: formatMessageContent(m, `${idTag(m)} `, imageIndexById, names),
-    }))
-  }
-
-  const authorNames = names
-
   const result: ModelMessage[] = []
   let currentDateKey: string | null = null
 
   for (const msg of messages) {
-    const role = msg.authorType === AuthorTypes.USER ? ("user" as const) : ("assistant" as const)
-
-    if (msg.authorType === AuthorTypes.USER) {
-      const msgDateKey = getDateKey(msg.createdAt, temporal.timezone)
-      let dateBoundaryPrefix = ""
-      if (msgDateKey !== currentDateKey) {
-        const dateStr = formatDate(msg.createdAt, temporal.timezone, temporal.dateFormat)
-        dateBoundaryPrefix = `[Date: ${dateStr}]\n`
-        currentDateKey = msgDateKey
-      }
-
-      const time = formatTime(msg.createdAt, temporal.timezone, temporal.timeFormat)
-      const authorName = authorNames.get(msg.authorId) ?? "Unknown"
-      const hasMultipleUsers = context.streamType === StreamTypes.CHANNEL || context.streamType === StreamTypes.DM
-      const namePrefix = hasMultipleUsers ? `[@${authorName}] ` : ""
-      const textPrefix = `${idTag(msg)} ${dateBoundaryPrefix}(${time}) ${namePrefix}`
-
+    if (msg.authorId === selfId) {
       result.push({
-        role,
-        content: formatMessageContent(msg, textPrefix, imageIndexById, names),
-      })
-    } else {
-      result.push({
-        role,
+        role: "assistant",
         content: formatMessageContent(msg, `${idTag(msg)} `, imageIndexById, names),
       })
+      continue
     }
+
+    let whenPrefix = ""
+    if (temporal) {
+      const msgDateKey = getDateKey(msg.createdAt, temporal.timezone)
+      if (msgDateKey !== currentDateKey) {
+        whenPrefix = `[Date: ${formatDate(msg.createdAt, temporal.timezone, temporal.dateFormat)}]\n`
+        currentDateKey = msgDateKey
+      }
+      whenPrefix += `(${formatTime(msg.createdAt, temporal.timezone, temporal.timeFormat)}) `
+    }
+    const authorName = names.get(msg.authorId) ?? (msg.authorType === AuthorTypes.SYSTEM ? "System" : "Unknown")
+
+    result.push({
+      role: "user",
+      content: formatMessageContent(msg, `${idTag(msg)} ${whenPrefix}[@${authorName}] `, imageIndexById, names),
+    })
   }
 
   return result

@@ -13,7 +13,7 @@ import { listDmDisplayNames, searchDmStreamsByParticipant, StreamRepository, typ
 import { SearchRepository } from "../../search"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
 import { MessageRepository } from "../../messaging"
-import { PersonaRepository } from "../persona-repository"
+import { resolveActorNames } from "../actor-names"
 import { enrichMessageSearchResults } from "../researcher"
 import { resolveStreamIdentifier } from "./identifier-resolver"
 import { defineAgentTool, type AgentToolResult } from "../runtime"
@@ -109,6 +109,7 @@ const GetStreamMessagesSchema = z.object({
 export interface StreamMessagesResult {
   id: string
   content: string
+  authorId: string
   authorName: string
   authorType: string
   createdAt: string
@@ -578,23 +579,17 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
         const stream = streams[0]
         const streamName = stream?.displayName ?? stream?.slug ?? stream?.type ?? null
 
-        const userIds = [...new Set(messages.filter((m) => m.authorType === "user").map((m) => m.authorId))]
-        const personaIds = [...new Set(messages.filter((m) => m.authorType === "persona").map((m) => m.authorId))]
-        const [members, personas] = await Promise.all([
-          userIds.length > 0 ? UserRepository.findByIds(db, workspaceId, userIds) : Promise.resolve([]),
-          personaIds.length > 0 ? PersonaRepository.findByIds(db, workspaceId, personaIds) : Promise.resolve([]),
-        ])
-
-        const memberMap = new Map(members.map((m) => [m.id, m.name]))
-        const personaMap = new Map(personas.map((p) => [p.id, p.name]))
+        const names = await resolveActorNames(
+          db,
+          workspaceId,
+          messages.map((m) => m.authorId)
+        )
 
         const results: StreamMessagesResult[] = messages.map((m) => ({
           id: m.id,
           content: m.contentMarkdown,
-          authorName:
-            m.authorType === "user"
-              ? (memberMap.get(m.authorId) ?? "Unknown Member")
-              : (personaMap.get(m.authorId) ?? "Unknown Persona"),
+          authorId: m.authorId,
+          authorName: names.get(m.authorId) ?? "Unknown",
           authorType: m.authorType,
           createdAt: m.createdAt.toISOString(),
         }))
@@ -622,6 +617,7 @@ You can reference streams by their ID (stream_xxx), slug (general), or prefixed 
               id: r.id,
               content: truncateCodePoints(r.content, 497, "..."),
               author: r.authorName,
+              authorId: r.authorId,
               authorType: r.authorType,
               date: r.createdAt,
               url: workspaceMessageUrl(workspaceId, resolved.id, r.id),

@@ -192,7 +192,7 @@ When citing a specific message or file, prefer a structural reference over a par
 
 You already have the IDs you need most of the time — no extra tool call required. Look here first, then call \`workspace_research\` only if none of these surface what you want:
 
-- **Conversation history** annotates every user message with \`[msg:msg_… author:usr_…]\` and every persona message with \`[msg:msg_…]\`. The active stream id appears once in \`## Context\` as \`Stream id: \`stream_…\` \`. These ids are the right ones to use when quoting / forwarding messages from this conversation.
+- **Conversation history** annotates every message with \`[msg:msg_… author:…]\`. Your author id is \`${persona.id}\`: your own earlier messages are your assistant turns, and wherever that id appears (history, search results, tool output) the message is yours. Everyone else (people, bots and other companions) is someone else, and their messages arrive as user turns named \`[@Name]\`. The active stream id appears once in \`## Context\` as \`Stream id: \`stream_…\` \`. These ids are the right ones to use when quoting / forwarding messages from this conversation.
 - **Attachment descriptions** in conversation history carry \`(attach:att_… #N)\`. The \`#N\` distinguishes images inside your input only; label the pointer with the filename shown in the description.
 - **\`workspace_research\` results** annotate each retrieved message with \`[msg:msg_… stream:stream_… author:usr_… type:user]\` and each retrieved attachment with \`(attach:att_… stream:stream_…)\`. Memos in the same results carry \`(memo:memo_… from … stream:stream_…)\` and a \`Sources: msg:msg_…\` line.
 - **Recalled from memory**, when that section is present, carries each memo's id as \`<memo id="memo_…">\`.

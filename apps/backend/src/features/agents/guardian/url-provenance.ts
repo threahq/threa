@@ -1,6 +1,7 @@
 import type { ModelMessage, ToolResultPart } from "ai"
 import { isOpeningCallsPrompt } from "@threahq/agent-runtime"
-import { AgentToolNames } from "@threahq/types"
+import { AgentToolNames, AuthorTypes } from "@threahq/types"
+import { authorTypeOfId } from "@threahq/backend-common"
 import { MSG_AUTHOR_TAG } from "../pointer-tags"
 import { renderToolOutput } from "./service"
 
@@ -19,6 +20,11 @@ function matchForms(url: string): string[] {
 function userText(message: ModelMessage): string {
   if (typeof message.content === "string") return message.content
   return message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
+}
+
+function writtenByPerson(text: string): boolean {
+  const authorId = MSG_AUTHOR_TAG.exec(text)?.[1]
+  return authorId !== undefined && authorTypeOfId(authorId) === AuthorTypes.USER
 }
 
 const URL_LEAD_IN = /^(?:[^\s\]/?=&#,;:]*\]\()?[[(<"'`*_]*(?:[a-z][a-z0-9+.-]*:\/\/)?$/i
@@ -80,7 +86,7 @@ export function urlCameFromOutside(messages: ModelMessage[], url: string): boole
   return messages.some((message) => {
     if (message.role === "user") {
       const text = userText(message).trim()
-      return (MSG_AUTHOR_TAG.test(text) || isOpeningCallsPrompt(message)) && mentions(text, forms)
+      return (writtenByPerson(text) || isOpeningCallsPrompt(message)) && mentions(text, forms)
     }
     if (message.role !== "tool") return false
     return message.content.some((part) => {

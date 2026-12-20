@@ -3,9 +3,8 @@ import { StreamTypes, type AuthorType } from "@threahq/types"
 import type { Querier } from "../../../db"
 import { formatInstant } from "@threahq/backend-common"
 import { formatAttachWithStreamTag, formatMemoTag, formatMsgRefToken, formatRetrievedMessageTag } from "../pointer-tags"
-import { UserRepository } from "../../workspaces"
 import { StreamRepository, type Stream } from "../../streams"
-import { PersonaRepository } from "../persona-repository"
+import { resolveActorNames } from "../actor-names"
 import { workspaceMemoUrl, workspaceMessageUrl, workspaceStreamUrl } from "../workspace-links"
 import type { PersonResolution, ResolvedPerson } from "./people-resolver"
 
@@ -215,27 +214,15 @@ export async function enrichMessageSearchResults(
 ): Promise<EnrichedMessageResult[]> {
   if (results.length === 0) return []
 
-  const userIds = new Set<string>()
-  const personaIds = new Set<string>()
-  const streamIds = new Set<string>()
-
-  for (const r of results) {
-    if (r.authorType === "user") {
-      userIds.add(r.authorId)
-    } else {
-      personaIds.add(r.authorId)
-    }
-    streamIds.add(r.streamId)
-  }
-
-  const [members, personas, streams] = await Promise.all([
-    userIds.size > 0 ? UserRepository.findByIds(db, workspaceId, [...userIds]) : Promise.resolve([]),
-    personaIds.size > 0 ? PersonaRepository.findByIds(db, workspaceId, [...personaIds]) : Promise.resolve([]),
-    StreamRepository.findByIds(db, workspaceId, [...streamIds]),
+  const [authorNames, streams] = await Promise.all([
+    resolveActorNames(
+      db,
+      workspaceId,
+      results.map((r) => r.authorId)
+    ),
+    StreamRepository.findByIds(db, workspaceId, [...new Set(results.map((r) => r.streamId))]),
   ])
 
-  const memberMap = new Map(members.map((m) => [m.id, m]))
-  const personaMap = new Map(personas.map((p) => [p.id, p]))
   const streamMap = new Map(streams.map((s) => [s.id, s]))
   const missingChannelIds = [
     ...new Set(streams.flatMap((s) => (s.rootStreamId && !streamMap.has(s.rootStreamId) ? [s.rootStreamId] : []))),
@@ -248,10 +235,7 @@ export async function enrichMessageSearchResults(
   const streamName = (stream: Stream | undefined) => stream?.displayName ?? stream?.slug ?? stream?.type ?? "Unknown"
 
   return results.map((r) => {
-    const authorName =
-      r.authorType === "user"
-        ? (memberMap.get(r.authorId)?.name ?? "Unknown")
-        : (personaMap.get(r.authorId)?.name ?? "Assistant")
+    const authorName = authorNames.get(r.authorId) ?? "Unknown"
 
     const stream = streamMap.get(r.streamId)
     const channel = stream?.rootStreamId ? streamMap.get(stream.rootStreamId) : undefined

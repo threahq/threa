@@ -470,7 +470,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       : systemPrompt
   }
 
-  const messages = formatMessagesWithTemporal(streamContext.conversationHistory, streamContext, authorNames)
+  const messages = formatMessagesWithTemporal(streamContext.conversationHistory, streamContext, persona.id, authorNames)
 
   const contextStreamIds = new Set<string>([
     ...streamContext.conversationHistory.map((m) => m.streamId),

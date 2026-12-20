@@ -208,6 +208,7 @@ export {
   stubWorkosEventId,
   opaqueToken,
 } from "./id"
+export { authorTypeOfId } from "./author-type"
 export {
   parseCookies,
   SessionCookies,

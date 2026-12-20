@@ -5,6 +5,7 @@ import { MessageRepository, type Message } from "../../messaging"
 import { StreamRepository, type Stream } from "../../streams"
 import { PeoplePurposes, UserRepository } from "../../workspaces"
 import { PersonaRepository } from "../persona-repository"
+import { BotRepository } from "../../public-api"
 
 function makeDeps(searchService?: unknown): WorkspaceToolDeps {
   return {
@@ -99,6 +100,7 @@ describe("search_streams and get_stream_messages carry URLs", () => {
     ])
     const users = spyOn(UserRepository, "findByIds").mockResolvedValue([{ id: "usr_1", name: "Kris" } as never])
     const personas = spyOn(PersonaRepository, "findByIds").mockResolvedValue([] as never)
+    const bots = spyOn(BotRepository, "findByIds").mockResolvedValue([] as never)
     const tool = createGetStreamMessagesTool(makeDeps())
     try {
       const result = await tool.config.execute({ stream: "stream_1", limit: 10 }, { toolCallId: "t1" })
@@ -112,11 +114,13 @@ describe("search_streams and get_stream_messages carry URLs", () => {
       })
       expect(output.messages[0]).toMatchObject({
         id: "msg_1",
+        author: "Kris",
+        authorId: "usr_1",
         url: "/w/ws_1/s/stream_1?m=msg_1",
       })
       expect(list).toHaveBeenCalledWith(expect.anything(), "ws_1", "stream_1", { limit: 10 })
     } finally {
-      ;[list, streams, users, personas].forEach((spy) => spy.mockRestore())
+      ;[list, streams, users, personas, bots].forEach((spy) => spy.mockRestore())
     }
   })
 })

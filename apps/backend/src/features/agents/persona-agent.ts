@@ -34,12 +34,12 @@ import {
   resolveBriefStreamId,
 } from "../streams"
 import { MessageRepository, MessageVersionRepository } from "../messaging"
-import { UserRepository } from "../workspaces"
 import type { InjectionScreen } from "./injection-screen"
 import type { WebSearchJudge } from "./web-search-judge"
 import { resolveEligibleConversation } from "./companion/conversation-highlight"
 import { messageLinkCalls } from "./companion/message-links"
 import { PersonaRepository, resolveDraftTestPersona, type Persona } from "./persona-repository"
+import { resolveActorNames } from "./actor-names"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { AgentSessionRepository, type AgentSession } from "./session-repository"
 import { StreamEventRepository } from "../streams"
@@ -1393,29 +1393,11 @@ export class PersonaAgent {
 
               const messagesById = await MessageRepository.findByIds(db, workspaceId, changedMessageIds)
 
-              const userIds = [
-                ...new Set(
-                  filteredEvents
-                    .filter((event) => event.actorType === "user" && event.actorId)
-                    .map((event) => event.actorId!)
-                ),
-              ]
-              const personaIds = [
-                ...new Set(
-                  filteredEvents
-                    .filter((event) => event.actorType === "persona" && event.actorId)
-                    .map((event) => event.actorId!)
-                ),
-              ]
-
-              const [members, personas] = await Promise.all([
-                userIds.length > 0 ? UserRepository.findByIds(db, workspaceId, userIds) : Promise.resolve([]),
-                personaIds.length > 0 ? PersonaRepository.findByIds(db, workspaceId, personaIds) : Promise.resolve([]),
-              ])
-
-              const names = new Map<string, string>()
-              for (const m of members) names.set(m.id, m.name)
-              for (const p of personas) names.set(p.id, p.name)
+              const names = await resolveActorNames(
+                db,
+                workspaceId,
+                filteredEvents.flatMap((event) => (event.actorId ? [event.actorId] : []))
+              )
 
               return filteredEvents.flatMap<NewMessageInfo>((event) => {
                 const eventPayload = event.payload as { messageId?: string }

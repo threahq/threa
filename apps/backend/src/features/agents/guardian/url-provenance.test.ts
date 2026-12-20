@@ -36,6 +36,12 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside([userSaid(`read ${URL} please`)], URL)).toBe(true)
   })
 
+  it("should not vouch when a bot or another persona wrote the URL", () => {
+    const fromBot: ModelMessage = { role: "user", content: `[msg:msg_2 author:bot_1] [@T3Code] read ${URL}` }
+    const fromPersona: ModelMessage = { role: "user", content: `[msg:msg_3 author:persona_2] [@Savant] read ${URL}` }
+    expect(urlCameFromOutside([fromBot, fromPersona], URL)).toBe(false)
+  })
+
   it("should not vouch when the user-role message carries no author tag", () => {
     expect(urlCameFromOutside([{ role: "user", content: `brief: read ${URL}` }], URL)).toBe(false)
   })
