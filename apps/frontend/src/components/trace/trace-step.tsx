@@ -123,11 +123,8 @@ export function TraceStep({
   return (
     <Collapsible open={open} onOpenChange={setDetailsOpen} asChild>
       <div
-        className="px-6 py-5 border-b border-border border-l-[3px]"
-        style={{
-          background: `hsl(${config.hue} ${config.saturation}% ${config.lightness}% / 0.03)`,
-          borderLeftColor: hasEffects ? hueColor : "transparent",
-        }}
+        className="px-6 py-5 border-b border-border"
+        style={{ background: `hsl(${config.hue} ${config.saturation}% ${config.lightness}% / 0.03)` }}
       >
         <StepHeader
           config={headerConfig}
@@ -158,7 +155,7 @@ export function TraceStep({
 
           {hasEffects && <StepEffectList effects={effects} workspaceId={workspaceId} />}
 
-          {hasSources && <SourceList sources={effectiveSources!} config={config} workspaceId={workspaceId} />}
+          {hasSources && <SourceList sources={effectiveSources!} workspaceId={workspaceId} />}
         </CollapsibleContent>
       </div>
     </Collapsible>
@@ -1122,11 +1119,10 @@ function RerunContextSummary({ rerunContext }: { rerunContext: RerunContextInfo 
 
 interface SourceListProps {
   sources: TraceSource[]
-  config: { hue: number; saturation: number; lightness: number }
   workspaceId: string
 }
 
-function SourceList({ sources, config, workspaceId }: SourceListProps) {
+function SourceList({ sources, workspaceId }: SourceListProps) {
   return (
     <Collapsible className="mt-4">
       <CollapsibleTrigger className="flex items-center justify-between w-full py-2 text-left group">
@@ -1139,13 +1135,7 @@ function SourceList({ sources, config, workspaceId }: SourceListProps) {
       </CollapsibleTrigger>
 
       <CollapsibleContent>
-        <div
-          className="mt-2 rounded-md text-xs"
-          style={{
-            background: "hsl(var(--muted) / 0.3)",
-            borderLeft: `3px solid hsl(${config.hue} ${config.saturation}% ${config.lightness}%)`,
-          }}
-        >
+        <div className="mt-2 rounded-md text-xs" style={{ background: "hsl(var(--muted) / 0.3)" }}>
           {sources.map((source, i) => (
             <SourceItem key={i} source={source} workspaceId={workspaceId} isLast={i === sources.length - 1} />
           ))}

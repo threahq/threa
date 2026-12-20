@@ -982,7 +982,7 @@ function LinearIssueContent({ data }: { data: LinearIssuePreviewData }) {
             <MonoTag>{data.identifier}</MonoTag>
           </div>
           {data.summary && (
-            <div className="mt-2.5 border-l-2 pl-2.5" style={{ borderColor: colorWithAlpha(data.state.color, 0.65) }}>
+            <div className="mt-2.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">Summary</p>
               <div className="mt-1 overflow-hidden text-xs leading-relaxed text-foreground/90 line-clamp-3">
                 <MarkdownContent

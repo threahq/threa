@@ -101,7 +101,6 @@ interface BranchGroupProps {
 }
 
 export const BRANCH_SETTLING_RAIL_CLASS = "-left-2.5 sm:-left-3.5"
-export const BRANCH_ACCENTED_SETTLING_RAIL_CLASS = "left-0"
 
 function collectBranchSubtree(branch: BranchConversationView): {
   conversationIds: string[]

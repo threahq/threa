@@ -246,10 +246,9 @@ export function AppStatusPage() {
       <main className="flex-1 overflow-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl space-y-6">
           <Card className="overflow-hidden">
-            <CardContent className="relative p-5 sm:p-6">
-              <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-primary" />
+            <CardContent className="p-5 sm:p-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center">
                   <ThreaLogo size="lg" />
                 </div>
                 <div className="min-w-0 flex-1" role="status" aria-live="polite">

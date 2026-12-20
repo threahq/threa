@@ -154,15 +154,9 @@ function BotWorkingSection({
   const hiddenChipCount = allChips.length - chips.length
 
   return (
-    <div
-      className="border-b border-border"
-      style={{
-        background: workHue(open ? 0.05 : 0.035),
-        borderLeft: `2px solid ${workHue(open ? 0.55 : 0.3)}`,
-      }}
-    >
+    <div className="border-b border-border" style={{ background: workHue(open ? 0.05 : 0.035) }}>
       <Collapsible open={open} onOpenChange={setDetailsOpen}>
-        <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-[22px] pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
+        <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-6 pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
           <span
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
             style={{ background: workHue(0.12), color: workHue(), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}

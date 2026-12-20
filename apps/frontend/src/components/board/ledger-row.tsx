@@ -5,7 +5,6 @@ import { ChevronUp, ChevronDown, ChevronRight, CornerDownRight, Paperclip, Link2
 import { LabelableResourceTypes, LinkPreviewContentTypes } from "@threahq/types"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
 import { ActorAvatar } from "@/components/actor-avatar"
-import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { MessageContextMenu } from "@/components/timeline/message-context-menu"
 import { MessageActionDrawer } from "@/components/timeline/message-action-drawer"
 import { MessageHistoryDialog } from "@/components/timeline/message-history-dialog"
@@ -81,7 +80,6 @@ export function LedgerRow({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const theme = actorRowTheme(message.authorType)
   const tombstone = Boolean(message.deletedAt)
   const sentAt = useMemo(() => new Date(message.createdAt), [message.createdAt])
   const artifacts = rowArtifacts(message)
@@ -233,11 +231,7 @@ export function LedgerRow({
     </>
   )
 
-  const railClassName = cn(
-    "border-l-2 pl-2",
-    unread ? "border-destructive/70" : "border-muted-foreground/20",
-    indent === "branch" && "ml-3"
-  )
+  const railClassName = cn("border-l-2 border-muted-foreground/20 pl-2", indent === "branch" && "ml-3")
 
   const glyph = (
     <ActorAvatar
@@ -257,7 +251,6 @@ export function LedgerRow({
   )
 
   if (expanded) {
-    const actorRail = theme.railClassName
     return (
       <div className={railClassName}>
         <button
@@ -282,8 +275,6 @@ export function LedgerRow({
           onNewSubtopic={onNewSubtopic}
           onMoveToSubtopic={onMoveToSubtopic}
           suppressRowAccent
-          surfaceClassName={actorRail ? cn("bg-card border-l-2 pl-2", actorRail) : undefined}
-          rowInsetClassName={actorRail ? "-ml-2.5" : undefined}
         />
       </div>
     )
@@ -345,7 +336,12 @@ export function LedgerRow({
         >
           {glyph}
           <span className="sr-only">{authorName}: </span>
-          <span className="min-w-0 flex-1 truncate text-xs text-foreground/85">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-xs",
+              unread ? "font-semibold text-foreground" : "text-foreground/85"
+            )}
+          >
             <EmojiText>{lead}</EmojiText>
           </span>
         </button>

@@ -34,7 +34,7 @@ search Apply, joining a call) and the agent (working dots, the agent message
 highlight, the avatar ring, the AI urgency strip), plus the brand mark. If
 gold shows up anywhere else, it has lost its meaning. There is no blue
 "info" or green "success" in the token system; the few hard-coded accents
-(`URGENCY_COLORS`, bot emerald, system blue, trace step hues) are signals
+(`URGENCY_COLORS`, trace step hues) are signals
 with specific semantic load — list in §2.2. If you reach for a new accent
 color, you almost certainly want ink (`--primary`) instead.
 
@@ -505,12 +505,14 @@ Additional rendered surfaces in the same folder:
 
 `message-event.tsx`, `ACTOR_ROW_THEME`:
 
-| Actor     | Row accent                                                                                    | Name color         | Badge                                   |
-| --------- | --------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------- |
-| `user`    | none                                                                                          | inherit            | none                                    |
-| `persona` | `bg-gradient-to-r from-gold/[0.06] to-transparent`, `shadow-[inset_3px_0_0_hsl(var(--gold))]` | inherit (ink)      | none                                    |
-| `bot`     | emerald gradient `from-emerald-500/[0.06]`, inset stripe `hsl(152 69% 41%)`                   | `text-emerald-600` | `BOT` pill, 10px, `text-emerald-600/70` |
-| `system`  | blue gradient `from-blue-500/[0.04]`, inset stripe `hsl(210 100% 55%)`                        | `text-blue-500`    | none                                    |
+| Actor     | Row accent                  | Name color | Badge                                          |
+| --------- | --------------------------- | ---------- | ---------------------------------------------- |
+| `user`    | none                        | inherit    | none                                           |
+| `persona` | even tint `bg-gold/[0.055]` | inherit    | none                                           |
+| `bot`     | none                        | inherit    | lowercase `bot`, 11px, `text-muted-foreground` |
+| `system`  | none                        | inherit    | none                                           |
+
+No actor gets a coloured left stripe. Decorative left bars are not used anywhere; selection is a `bg-muted` fill.
 
 Defaults to `user` when `actorType` is absent.
 
@@ -606,7 +608,7 @@ preview fixture fails the frontend suite.
 - Heading sizes: `h1 text-xl/bold`, `h2 text-lg/bold`, `h3 text-base/semibold`.
 - `code` — `bg-muted rounded px-1 py-0.5 text-sm font-mono`.
 - `pre` — code block with `bg-muted rounded-md p-4 my-2`.
-- `blockquote` — `border-l-2 border-primary/50 pl-4 italic text-muted-foreground`.
+- `blockquote` — `border-l-2 border-border pl-4 italic text-muted-foreground`.
 - Gapcursor overrides — collapses default 0-height, draws a 1px primary caret either side of quote nodes (`.before-quote::after`, `.after-quote::after`), with the caret height bound to `--quote-caret-height` and position computed from `--quote-top` / `--quote-height` / `--quote-right` CSS vars set by the quote node.
 
 ### 9.3 Live dictation ghost

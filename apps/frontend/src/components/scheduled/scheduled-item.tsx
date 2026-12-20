@@ -73,7 +73,7 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
         )}
       </div>
 
-      <p className={cn("mt-0.5 truncate text-xs text-muted-foreground", isFailed && "italic")}>
+      <p className={cn("mt-0.5 truncate text-xs", isFailed ? "text-destructive" : "text-muted-foreground")}>
         {isFailed && scheduled.lastError ? scheduled.lastError : <EmojiText>{preview}</EmojiText>}
       </p>
 
@@ -104,7 +104,6 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
       <div
         className={cn(
           "group reveal-host flex items-start gap-3 border-b border-border/50 px-4 py-3 hover:bg-muted/40",
-          isFailed && "border-l-4 border-l-destructive",
           longPress.isPressed && "bg-muted/40"
         )}
         onTouchStart={longPress.handlers.onTouchStart}

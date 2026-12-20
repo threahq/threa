@@ -286,10 +286,7 @@ function LabelSwatchCard({
   children?: React.ReactNode
 }) {
   return (
-    <article
-      className="relative flex min-h-[160px] flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20"
-      style={{ borderLeft: `3px solid ${label.color}` }}
-    >
+    <article className="relative flex min-h-[160px] flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20">
       <div className="flex flex-1 flex-col p-3.5">
         <Link to={`/w/${workspaceId}/labels/${label.id}`} className="group flex flex-1 flex-col rounded-md">
           <div className="flex items-start gap-2.5">
@@ -305,7 +302,10 @@ function LabelSwatchCard({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-sm font-semibold leading-tight group-hover:underline">{label.name}</h3>
+              <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
+                <span className="truncate group-hover:underline">{label.name}</span>
+              </h3>
             </div>
           </div>
           {label.description && (

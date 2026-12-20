@@ -218,8 +218,7 @@ body {
   background-color: transparent;
 }
 .tl-row.persona {
-  background-image: linear-gradient(90deg, hsl(var(--gold) / 0.06) 0%, hsl(var(--gold) / 0) 75%);
-  box-shadow: inset 3px 0 0 hsl(var(--gold));
+  background-color: hsl(var(--gold) / 0.055);
 }
 
 .tl-avatar {
@@ -246,17 +245,10 @@ body {
   height: 18px;
 }
 
-.tl-row.bot {
-  background-image: linear-gradient(90deg, hsl(var(--emerald) / 0.06) 0%, hsl(var(--emerald) / 0) 75%);
-  box-shadow: inset 3px 0 0 hsl(var(--emerald));
-}
-.tl-row.bot .tl-name {
-  color: hsl(var(--emerald-ink));
-}
 .tl-badge {
-  font-size: 10px;
-  font-weight: 500;
-  color: hsl(var(--emerald-ink));
+  font-size: 11px;
+  font-weight: 400;
+  color: hsl(var(--muted));
 }
 .tl-avatar.av-bot {
   background: hsl(var(--emerald) / 0.1);

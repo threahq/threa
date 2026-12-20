@@ -1215,7 +1215,7 @@ html[data-input="mouse"]
 }
 
 .ProseMirror blockquote {
-  @apply border-l-2 border-primary/50 pl-4 my-2 text-muted-foreground italic;
+  @apply border-l-2 border-border pl-4 my-2 text-muted-foreground italic;
 }
 
 .ProseMirror hr {

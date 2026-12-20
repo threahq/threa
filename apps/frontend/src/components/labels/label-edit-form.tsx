@@ -177,7 +177,6 @@ export function LabelEditForm({
         "flex flex-col gap-3",
         variant === "card" && "relative overflow-hidden rounded-xl border bg-card p-3.5"
       )}
-      style={variant === "card" ? { borderLeft: `3px solid ${color}` } : undefined}
     >
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoFocus />
       <ColorRow value={color} onChange={setColor} />

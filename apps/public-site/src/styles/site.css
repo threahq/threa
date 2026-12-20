@@ -912,7 +912,6 @@ main a:not([class]):hover {
 .kept {
   margin: 4px 0;
   background: hsl(var(--ink) / 0.05);
-  box-shadow: inset 2px 0 0 hsl(var(--ink) / 0.45);
   padding-bottom: 10px;
 }
 .memo-saved {

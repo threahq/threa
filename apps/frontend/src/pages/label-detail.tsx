@@ -197,10 +197,7 @@ function LabelHero({
   const counts = [countLabel(streamCount, "stream")]
   if (messageCount !== null) counts.push(countLabel(messageCount, "message"))
   return (
-    <div
-      className="relative overflow-hidden rounded-xl border p-5 sm:p-6"
-      style={{ backgroundColor: hexToRgba(label.color, 0.05), borderLeft: `3px solid ${label.color}` }}
-    >
+    <div className="relative overflow-hidden rounded-xl border p-5 sm:p-6">
       <div className="flex items-start gap-4">
         <div
           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl"
@@ -210,7 +207,10 @@ function LabelHero({
           {label.emoji ? <SlotEmoji emoji={label.emoji} /> : <Tag className="h-6 w-6" />}
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-semibold leading-tight">{label.name}</h2>
+          <h2 className="flex min-w-0 items-center gap-2 text-xl font-semibold leading-tight">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
+            <span className="truncate">{label.name}</span>
+          </h2>
           <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <span>{counts.join(" · ")}</span>
           </div>

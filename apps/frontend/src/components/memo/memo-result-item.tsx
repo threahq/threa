@@ -7,7 +7,6 @@ import { EmojiText } from "@/components/workspace-emoji"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ActionItemMeta, KnowledgeTypeBadge, formatStreamRef } from "@/components/memo/memo-detail"
 import { useMemoDetail } from "@/hooks"
-import { getKnowledgeConfig } from "@/lib/memo-display"
 import { stripMarkdownToInline } from "@/lib/markdown/strip"
 import { cn } from "@/lib/utils"
 import type { MemoExplorerResult } from "@/api"
@@ -27,7 +26,6 @@ export function MemoResultItem({
   const { memo } = result
   const sourceLabel = formatStreamRef(result.sourceStream)
   const rootLabel = formatStreamRef(result.rootStream)
-  const config = getKnowledgeConfig(memo.knowledgeType)
   const firstSourceId = memo.sourceMessageId ?? memo.sourceMessageIds[0] ?? null
   const sourceHref =
     result.sourceStream && firstSourceId
@@ -38,10 +36,8 @@ export function MemoResultItem({
   return (
     <div
       className={cn(
-        "group overflow-hidden rounded-lg border-l-[3px] border border-l-transparent bg-card transition-all [overflow-wrap:anywhere]",
-        isActive
-          ? cn("border-primary/30 shadow-sm", config.accent)
-          : "border-border/50 hover:border-border hover:shadow-sm"
+        "group overflow-hidden rounded-lg border transition-all [overflow-wrap:anywhere]",
+        isActive ? "border-border bg-muted" : "border-border/50 bg-card hover:border-border hover:shadow-sm"
       )}
     >
       <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-3.5 pt-3 pb-2">
@@ -172,7 +168,7 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
         <li key={message.id}>
           <Link
             to={`/w/${workspaceId}/s/${message.streamId}?m=${message.id}`}
-            className="block rounded-md border-l-2 border-transparent py-1 pl-2 pr-1.5 transition-colors hover:bg-muted/60"
+            className="block rounded-md py-1 pl-2 pr-1.5 transition-colors hover:bg-muted/60"
           >
             <p className="text-xs leading-snug text-foreground/90 line-clamp-2">
               <EmojiText>{stripMarkdownToInline(message.content)}</EmojiText>

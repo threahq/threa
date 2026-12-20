@@ -17,14 +17,12 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
-import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
 import { buildBranchedBoardRows, foldLedgerEventRows, injectUnreadDivider } from "@/components/board/board-row-item"
 import {
   BranchedBoardRows,
   BranchProvenanceRow,
   BRANCH_SETTLING_RAIL_CLASS,
-  BRANCH_ACCENTED_SETTLING_RAIL_CLASS,
   type BranchExpansion,
 } from "@/components/board/branch-rows"
 import { resolveBoardEventRows } from "@/lib/board/board-event-rows"
@@ -614,7 +612,6 @@ export function BoardCard({
 
   const renderBranchMessage = (branch: BranchConversationView, message: RenderableMessage, continuation: boolean) => {
     const canBranch = !structuralIndex.threadsByAnchorId.has(message.id)
-    const rail = actorRowTheme(message.authorType).railClassName
     return (
       <ConversationReadProvider value={null}>
         <MessageItem
@@ -626,9 +623,8 @@ export function BoardCard({
           continuation={continuation}
           conversationId={branch.conversationId}
           conversationRootStreamId={branch.threadStreamId}
-          surfaceClassName={rail ? cn("bg-card border-l-2 px-2 sm:px-3", rail) : "bg-card"}
-          rowInsetClassName={rail ? "-mx-2.5 sm:-mx-3.5" : undefined}
-          settlingRailClassName={rail ? BRANCH_ACCENTED_SETTLING_RAIL_CLASS : BRANCH_SETTLING_RAIL_CLASS}
+          surfaceClassName="bg-card"
+          settlingRailClassName={BRANCH_SETTLING_RAIL_CLASS}
           suppressRowAccent
           onNewSubtopic={
             canBranch && !archivedReason

@@ -1617,7 +1617,6 @@ function FailedMessageEvent({
         isFirstMessage={isFirstMessage}
         deferSecondaryHydration={deferSecondaryHydration}
         containerClassName={cn(
-          "border-l-2 border-destructive pl-2",
           isTouchInput && "select-none",
           longPress.isPressed && "opacity-70 transition-opacity duration-100"
         )}
