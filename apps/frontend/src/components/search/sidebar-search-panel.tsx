@@ -51,7 +51,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
   const refineControl = useRefineControl({ refines, onChange: setRefines })
   const { preferences } = usePreferences()
   const [displayMode, setDisplayMode] = useStoredSearchResultDisplayMode(workspaceId)
-  const groups = useMemo(() => groupClustersByStream(clusters, memos), [clusters, memos])
+  const groups = useMemo(() => groupClustersByStream(clusters), [clusters])
   const rowTitles = useMemo(() => conversationTitles(clusters), [clusters])
   const { collapsedStreamIds, toggle: toggleStreamGroup } = useStreamGroupCollapse(clusters)
   const navigableResults = useMemo(

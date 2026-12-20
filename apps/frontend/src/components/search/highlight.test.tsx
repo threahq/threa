@@ -17,6 +17,11 @@ describe("HighlightedText", () => {
     expect(marked("she said it", "she's it's")).toEqual(["she", "it"])
   })
 
+  it("highlights from the start of a word, and anywhere in unspaced scripts", () => {
+    expect(marked("nothing beats a thing that games well", "thing game")).toEqual(["thing", "game"])
+    expect(marked("我们的游戏很好", "游戏")).toEqual(["游戏"])
+  })
+
   it("keeps the term as typed for filters", () => {
     expect(extractSearchTerms("C++ Pierre's")).toEqual(["C++", "Pierre's"])
     expect(marked("learning C++ today", "C++")).toEqual(["C++"])

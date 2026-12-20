@@ -59,6 +59,7 @@ export function SearchResultList({
     <SearchGroupedList
       workspaceId={workspaceId}
       groups={groups}
+      memos={memos}
       terms={terms}
       activeResultId={activeResultId}
       exploreHref={exploreHref}

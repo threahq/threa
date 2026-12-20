@@ -140,7 +140,7 @@ export function ClusterRow({
       )}
 
       {visibleHits.length > 0 && (
-        <ul className={cn("flex flex-col gap-px px-1 pb-1", bareTop && !hasChips && "pt-1")}>
+        <ul className={cn("flex flex-col gap-px px-1", hiddenCount === 0 && "pb-1", bareTop && !hasChips && "pt-1")}>
           {visibleHits.map((hit) => (
             <ResultRow
               key={hit.id}
@@ -165,7 +165,7 @@ export function ClusterRow({
         <button
           type="button"
           onClick={onExpand}
-          className="flex min-h-9 w-full items-center gap-1 px-3 text-left text-[11px] text-muted-foreground hover:text-foreground"
+          className="flex min-h-9 w-full items-start gap-1 px-3 pt-0.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
         >
           {hiddenCount} more in this conversation
         </button>
@@ -174,7 +174,7 @@ export function ClusterRow({
   )
 }
 
-export function MemoChip({
+function MemoChip({
   result,
   exploreHref,
   onSelect,

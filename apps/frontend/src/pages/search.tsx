@@ -100,7 +100,7 @@ export function SearchPage() {
   const refineControl = useRefineControl({ refines, onChange: setRefines })
   const terms = useMemo(() => extractSearchTerms(searchText), [searchText])
   const [displayMode, setDisplayMode] = useStoredSearchResultDisplayMode(workspaceId ?? "")
-  const groups = useMemo(() => groupClustersByStream(clusters, memos), [clusters, memos])
+  const groups = useMemo(() => groupClustersByStream(clusters), [clusters])
   const rowTitles = useMemo(() => conversationTitles(clusters), [clusters])
   const { collapsedStreamIds, toggle: toggleStreamGroup } = useStreamGroupCollapse(clusters)
   const resultCount = countClusterResults(clusters)

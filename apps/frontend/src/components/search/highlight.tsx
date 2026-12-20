@@ -48,16 +48,25 @@ function escapeRegExp(value: string): string {
 }
 
 const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}]"
+const STARTS_WITH_WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u
+const UNSPACED_SCRIPT =
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 
 function bareWord(term: string): string {
   return term.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
 }
 
+function wordPattern(word: string, wholeWord: boolean): string {
+  const escaped = escapeRegExp(word)
+  if (!STARTS_WITH_WORD_CHAR.test(word) || UNSPACED_SCRIPT.test(word)) return escaped
+  return `(?<!${WORD_CHAR})${escaped}${wholeWord ? `(?!${WORD_CHAR})` : ""}`
+}
+
 function highlightPattern(terms: string[]): RegExp {
   const variants = terms.flatMap((term) => {
     const bare = bareWord(term)
-    const wholeBare = `(?<!${WORD_CHAR})${escapeRegExp(bare)}(?!${WORD_CHAR})`
-    return bare && bare !== term ? [escapeRegExp(term), wholeBare] : [escapeRegExp(term)]
+    const typed = wordPattern(term, false)
+    return bare && bare !== term ? [typed, wordPattern(bare, true)] : [typed]
   })
   return new RegExp(variants.join("|"), "giu")
 }

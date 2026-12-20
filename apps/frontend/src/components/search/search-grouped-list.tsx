@@ -3,8 +3,8 @@ import { Archive, ChevronDown, ChevronRight, Loader2 } from "lucide-react"
 import type { SearchRefinement } from "@threahq/types"
 import { useActors } from "@/hooks/use-actors"
 import { cn } from "@/lib/utils"
-import type { SearchResultItem } from "@/api"
-import { ClusterRow, MemoChip } from "./cluster-row"
+import type { MemoExplorerResult, SearchResultItem } from "@/api"
+import { ClusterRow } from "./cluster-row"
 import { countClusterResults, type SearchStreamGroup } from "./group-clusters"
 import { useClusterExpansion } from "./use-cluster-expansion"
 import { useSearchStreamLabels } from "./use-search-stream-labels"
@@ -12,6 +12,7 @@ import { useSearchStreamLabels } from "./use-search-stream-labels"
 interface SearchGroupedListProps {
   workspaceId: string
   groups: SearchStreamGroup[]
+  memos: MemoExplorerResult[]
   terms: string[]
   activeResultId: string | null
   exploreHref: string
@@ -26,6 +27,7 @@ interface SearchGroupedListProps {
 export function SearchGroupedList({
   workspaceId,
   groups,
+  memos,
   terms,
   activeResultId,
   exploreHref,
@@ -40,6 +42,7 @@ export function SearchGroupedList({
   const streamIds = useMemo(() => groups.map((group) => group.streamId), [groups])
   const streamLabels = useSearchStreamLabels(workspaceId, streamIds)
   const clusters = useMemo(() => groups.flatMap((group) => group.clusters), [groups])
+  const memosById = useMemo(() => new Map(memos.map((memo) => [memo.memo.id, memo])), [memos])
   const expansion = useClusterExpansion(clusters, activeResultId)
 
   return (
@@ -85,7 +88,7 @@ export function SearchGroupedList({
                     key={expansion.key(cluster)}
                     workspaceId={workspaceId}
                     cluster={cluster}
-                    memos={[]}
+                    memos={cluster.memoIds.flatMap((id) => memosById.get(id) ?? [])}
                     terms={terms}
                     activeResultId={activeResultId}
                     exploreHref={exploreHref}
@@ -100,13 +103,6 @@ export function SearchGroupedList({
                     onRefine={onRefine}
                   />
                 ))}
-                {group.memos.length > 0 && (
-                  <li className="flex flex-wrap items-center gap-1 pl-1">
-                    {group.memos.map((memo) => (
-                      <MemoChip key={memo.memo.id} result={memo} exploreHref={exploreHref} onSelect={onMemoSelect} />
-                    ))}
-                  </li>
-                )}
               </ul>
             )}
           </section>
