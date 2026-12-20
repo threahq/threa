@@ -4,7 +4,7 @@ import type { Querier } from "../../../db"
 import { MessageRepository } from "../../messaging"
 import type { MessageWithAttachments, StreamContext } from "../context-builder"
 import { ConversationSummaryRepository } from "../conversation-summary-repository"
-import { AgentSessionRepository, type ReplayableSession } from "../session-repository"
+import { AgentSessionRepository, type StoredConversation } from "../session-repository"
 import { formatMessagesWithTemporal } from "./prompt/message-format"
 import { listStreamMessageChanges } from "./stream-changes"
 import { formatMsgAuthorTag, MSG_AUTHOR_TAG } from "../pointer-tags"
@@ -38,7 +38,11 @@ export interface ConversationReplayParams {
   expandedSourceStreamIds: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-type Omission = "transcript_inaccessible" | "transcript_unreadable"
+type Omission =
+  | "compaction_inaccessible"
+  | "compaction_unreadable"
+  | "transcript_inaccessible"
+  | "transcript_unreadable"
 
 interface CarriedSource {
   sourceStreamIds: string[]
@@ -68,7 +72,7 @@ function messageTag(message: ModelMessage): { messageId: string; authorId: strin
   return groups ? { messageId: groups.messageId!, authorId: groups.authorId! } : null
 }
 
-async function withoutDeletedMessages(
+export async function withoutDeletedMessages(
   db: Querier,
   workspaceId: string,
   messages: ModelMessage[]
@@ -85,7 +89,7 @@ async function withoutDeletedMessages(
 }
 
 function replayStored(
-  sessions: ReplayableSession[],
+  stored: StoredConversation,
   params: ConversationReplayParams
 ): { messages: ModelMessage[]; sourceStreamIds: string[]; floor: bigint } {
   const { workspaceId, sessionStreamId, personaId, accessibleStreamIds, memoAudienceBrowses } = params
@@ -108,8 +112,16 @@ function replayStored(
     for (const id of source.sourceStreamIds) sourceStreamIds.add(id)
   }
 
-  let floor: bigint | null = null
-  for (const session of sessions) {
+  const throughSessionId = stored.compactedSessions.at(-1)?.id
+  if (stored.compaction) {
+    if (hidden(stored.compaction)) omit("compaction_inaccessible", throughSessionId)
+    else carry(stored.compaction, [summaryTurn(stored.compaction.summary)])
+  } else if (throughSessionId) {
+    omit("compaction_unreadable", throughSessionId)
+  }
+
+  let floor = maxSequence(stored.compactedSessions.flatMap((s) => s.lastSeenSequence ?? []))
+  for (const session of stored.sessions) {
     const { transcript } = session
     if (!transcript) {
       omit("transcript_unreadable", session.id)
@@ -203,14 +215,14 @@ export async function buildConversationReplay(
   const { workspaceId, sessionStreamId, personaId } = params
   const ownWindow = params.history.filter((m) => m.streamId === sessionStreamId)
 
-  const sessions = await AgentSessionRepository.loadConversation(db, workspaceId, {
+  const stored = await AgentSessionRepository.loadConversation(db, workspaceId, {
     streamId: sessionStreamId,
     personaId,
   })
-  if (sessions.length === 0) return bootstrap(db, params, ownWindow)
+  if (stored.sessions.length === 0 && stored.compactedSessions.length === 0) return bootstrap(db, params, ownWindow)
 
-  const { messages, sourceStreamIds, floor } = replayStored(sessions, params)
-  const replayedSentIds = new Set(sessions.flatMap((s) => s.sentMessageIds))
+  const { messages, sourceStreamIds, floor } = replayStored(stored, params)
+  const replayedSentIds = new Set([...stored.compactedSessions, ...stored.sessions].flatMap((s) => s.sentMessageIds))
   const newMessages = ownWindow.filter(
     (m) => m.sequence > floor && !(m.authorId === personaId && replayedSentIds.has(m.id))
   )

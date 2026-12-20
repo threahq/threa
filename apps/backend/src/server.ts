@@ -190,6 +190,9 @@ import {
   AgentFollowUpRepository,
   PersonaConfigService,
   createAgentFollowUpFireWorker,
+  SessionCompactionService,
+  ModelCompactionSummarizer,
+  createSessionCompactWorker,
   ReflectiveCaptureService,
   createReflectiveCaptureWorker,
   WorkspaceAgent,
@@ -203,6 +206,7 @@ import {
   SessionAbortRegistry,
   AgentSessionRepository,
   AgentSessionMetricsCollector,
+  SESSION_COMPACTION_BUDGET_CHARS,
   buildAgentMessageContent,
   loadModelOffer,
   modelEntitlementsLoader,
@@ -1144,6 +1148,11 @@ export async function startServer(): Promise<ServerInstance> {
   const generalResearcher = new GeneralResearcher({ ai, configResolver })
 
   const traceEmitter = new TraceEmitter({ io, pool })
+  const sessionCompactionService = new SessionCompactionService({
+    pool,
+    summarizer: new ModelCompactionSummarizer({ ai, configResolver }),
+    budgetChars: SESSION_COMPACTION_BUDGET_CHARS,
+  })
   const reflectiveCaptureService = new ReflectiveCaptureService({ pool, memoService })
 
   let sandboxRunner: SandboxRunner | null = null
@@ -1750,6 +1759,12 @@ export async function startServer(): Promise<ServerInstance> {
   }
   jobQueue.registerHandler(JobQueues.AGENT_FOLLOW_UP_FIRE, agentFollowUpFireWorker, {
     hooks: { onDLQ: agentFollowUpOnDLQ },
+    tier: QueueTiers.LIGHT,
+    fairness: QueueFairness.NONE,
+  })
+
+  const sessionCompactWorker = createSessionCompactWorker({ sessionCompactionService })
+  jobQueue.registerHandler(JobQueues.AGENT_SESSION_COMPACT, sessionCompactWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })

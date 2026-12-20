@@ -33,6 +33,7 @@ export {
   type ScheduledMessageSendJobData,
   type AgentFollowUpFireJobData,
   type AgentReflectiveCaptureJobData,
+  type AgentSessionCompactJobData,
   type ContextBagPrecomputeJobData,
   type StreamConnectionPullJobData,
   type StreamConnectionSweepJobData,

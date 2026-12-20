@@ -1047,11 +1047,13 @@ export class PersonaAgent {
               }
             : undefined
 
+        const reportedMessageIds: string[] = []
         const reportBackDeps: import("./tools/tool-deps").ReportBackToolDeps | undefined =
           activeSubagentRun && reportSubagentBack
             ? {
                 reportBack: async ({ summary }) => {
                   const message = await doSendMessage({ content: summary, sources: [] })
+                  reportedMessageIds.push(message.messageId)
                   return reportSubagentBack({
                     workspaceId,
                     subagentId: activeSubagentRun.id,
@@ -1414,10 +1416,11 @@ export class PersonaAgent {
             })
           )
           const loopResult = await this.turnDriver.runTurn(turnRequest, turnSink)
-          const retainedMessageIds =
+          const keptMessageIds =
             isSupersedeRerun && loopResult.sentMessageIds.length === 0
               ? [...supersededMessagePlan.messageIds]
               : loopResult.sentMessageIds
+          const retainedMessageIds = [...new Set([...keptMessageIds, ...reportedMessageIds])]
 
           if (isSupersedeRerun && loopResult.sentMessageIds.length === 0) {
             logger.info(

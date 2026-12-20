@@ -60,6 +60,7 @@ export function createPersonaAgentWorker(deps: PersonaAgentWorkerDeps): JobHandl
 
     if (result.status === "completed" && result.sessionId) {
       await jobQueue.send(JobQueues.AGENT_REFLECTIVE_CAPTURE, { workspaceId, sessionId: result.sessionId })
+      await jobQueue.send(JobQueues.AGENT_SESSION_COMPACT, { workspaceId, sessionId: result.sessionId })
     }
 
     if (result.status === "completed" && result.lastSeenSequence !== undefined && trigger !== AgentTriggers.MENTION) {

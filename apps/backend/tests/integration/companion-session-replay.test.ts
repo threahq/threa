@@ -15,6 +15,11 @@ import {
   TraceEmitter,
 } from "../../src/features/agents"
 import { PersonaAgent, type PersonaAgentDeps } from "../../src/features/agents/persona-agent"
+import {
+  SessionCompactionService,
+  type CompactionSummarizer,
+  type CompactionSummaryRequest,
+} from "../../src/features/agents/session-compaction-service"
 import { summaryTurn } from "../../src/features/agents/companion/conversation-replay"
 import { agentConversationSummaryId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
 
@@ -129,7 +134,7 @@ describe("Ariadne replays her own session", () => {
     return message.id
   }
 
-  function agentFor(steps: ScriptedStep[], calls: ModelCall[]) {
+  function agentFor(steps: ScriptedStep[], calls: ModelCall[], extraDeps: Partial<PersonaAgentDeps>) {
     return new PersonaAgent({
       pool,
       ai: scriptedAi(steps, calls),
@@ -167,6 +172,7 @@ describe("Ariadne replays her own session", () => {
       cancelFollowUp: async () => ({}),
       updateFollowUp: async () => ({}),
       loadActiveSubagentRun: async () => null,
+      ...extraDeps,
     } as unknown as PersonaAgentDeps)
   }
 
@@ -174,9 +180,10 @@ describe("Ariadne replays her own session", () => {
     seeded: Awaited<ReturnType<typeof seed>>,
     messageId: string,
     steps: ScriptedStep[],
-    calls: ModelCall[]
+    calls: ModelCall[],
+    extraDeps: Partial<PersonaAgentDeps> = {}
   ) {
-    return agentFor(steps, calls).run({
+    return agentFor(steps, calls, extraDeps).run({
       workspaceId: seeded.workspace,
       streamId: seeded.thread,
       messageId,
@@ -314,6 +321,176 @@ describe("Ariadne replays her own session", () => {
     expect({ status: result.status, sessions: rows }).toEqual({
       status: "failed",
       sessions: [{ status: AgentSessionStatuses.FAILED, transcript: null }],
+    })
+  })
+
+  test("should replay a retried turn after the turns that completed before it", async () => {
+    const seeded = await seed()
+    await ask(seeded, "Question 1", [{ kind: "reply", text: "Answer 1" }])
+    const second = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "Question 2")
+    const failed = await runTurn(seeded, second, [{ kind: "fail" }], [])
+    await ask(seeded, "Question 3", [{ kind: "reply", text: "Answer 3" }])
+    const retried = await runTurn(seeded, second, [{ kind: "reply", text: "Answer 2 retried" }], [])
+    const fourth = await ask(seeded, "Question 4", [{ kind: "reply", text: "Answer 4" }])
+
+    const replies = fourth.calls[0]!.messages.flatMap((m) =>
+      m.role === "assistant" && typeof m.content === "string" ? [m.content] : []
+    )
+    expect({ reusedRow: retried.sessionId === failed.sessionId, replies }).toEqual({
+      reusedRow: true,
+      replies: ["Answer 1", "Answer 3", "Answer 2 retried"],
+    })
+  })
+
+  test("should not replay her report_back message as new input when the next turn runs", async () => {
+    const seeded = await seed()
+    const subagentDeps: Partial<PersonaAgentDeps> = {
+      loadActiveSubagentRun: async () => ({
+        id: "subagent_replay",
+        personaId: ARIADNE_AGENT_ID,
+        model: "openai/gpt-6-luna",
+        title: "Launch check",
+        brief: "Check whether the launch is ready.",
+        parentStreamId: seeded.thread,
+        createdBy: seeded.member.id,
+      }),
+      reportSubagentBack: async () => ({ ok: true, subagentId: "subagent_replay" }),
+    }
+    const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "Is the launch ready?")
+    const first = await runTurn(
+      seeded,
+      ask,
+      [
+        {
+          kind: "tool",
+          toolCallId: "call_report",
+          toolName: "report_back",
+          input: { summary: "The launch is ready." },
+        },
+        { kind: "reply", text: "Reported back." },
+      ],
+      [],
+      subagentDeps
+    )
+    expect(first).toMatchObject({ status: "completed" })
+
+    const followUp = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "Thanks!")
+    const turnTwo: ModelCall[] = []
+    await runTurn(seeded, followUp, [{ kind: "reply", text: "Any time." }], turnTwo, subagentDeps)
+
+    expect(turnTwo[0]!.messages).toEqual([
+      ...(await storedTranscript(first.sessionId!)),
+      { role: "user", content: expect.stringContaining("Thanks!") },
+    ])
+  })
+
+  test("should replay the newest compaction summary plus later sessions, folding summaries, when the conversation outgrows the budget, even after the summarised turns are deleted", async () => {
+    const seeded = await seed()
+    const sessions: string[] = []
+    const turnCalls: ModelCall[][] = []
+    const requests: CompactionSummaryRequest[] = []
+    let duringFirstSummary: () => Promise<void> = async () => {}
+    const summarizer: CompactionSummarizer = {
+      summarize: async (request) => {
+        requests.push(structuredClone(request))
+        if (requests.length === 1) await duringFirstSummary()
+        return requests.length === 1 ? "Summary one" : "Summary two"
+      },
+    }
+    const compaction = new SessionCompactionService({ pool, summarizer, budgetChars: 3_000 })
+    const compact = (n: number) => compaction.compact({ workspaceId: seeded.workspace, sessionId: sessions[n - 1]! })
+
+    async function turn(n: number) {
+      const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, `Question ${n}`)
+      const calls: ModelCall[] = []
+      const result = await runTurn(seeded, ask, [{ kind: "reply", text: `Answer ${n}: ${"x".repeat(1_000)}` }], calls)
+      sessions.push(result.sessionId!)
+      turnCalls.push(calls)
+    }
+    const transcripts = async (...turns: number[]) =>
+      (await Promise.all(turns.map((n) => storedTranscript(sessions[n - 1]!)))).flat()
+    const question = (n: number) => ({ role: "user", content: expect.stringContaining(`Question ${n}`) })
+
+    await turn(1)
+    const afterOne = await compact(1)
+    await turn(2)
+    const afterTwo = await compact(2)
+    await turn(3)
+    duringFirstSummary = () => turn(4)
+    const first = await compact(3)
+    const repeated = await compact(4)
+    await turn(5)
+    const second = await compact(5)
+    await turn(6)
+
+    const { rows } = await pool.query<{ id: string; compaction: unknown }>(
+      `SELECT id, compaction FROM agent_sessions WHERE workspace_id = $1 AND compaction IS NOT NULL ORDER BY completed_at`,
+      [seeded.workspace]
+    )
+    expect({
+      written: [afterOne, afterTwo, first, repeated, second].map((result) => result.written),
+      compactions: rows,
+      requests,
+      turnFour: turnCalls[3]![0]!.messages,
+      turnFive: turnCalls[4]![0]!.messages,
+      turnSix: turnCalls[5]![0]!.messages,
+    }).toEqual({
+      written: [false, false, true, false, true],
+      compactions: [
+        {
+          id: sessions[2],
+          compaction: {
+            summary: "Summary one",
+            throughSessionId: sessions[1],
+            throughCompletedAt: expect.any(String),
+            sourceStreamIds: [],
+            audienceBrowses: true,
+          },
+        },
+        {
+          id: sessions[4],
+          compaction: {
+            summary: "Summary two",
+            throughSessionId: sessions[3],
+            throughCompletedAt: expect.any(String),
+            sourceStreamIds: [],
+            audienceBrowses: true,
+          },
+        },
+      ],
+      requests: [
+        {
+          workspaceId: seeded.workspace,
+          sessionId: sessions[2],
+          previousSummary: null,
+          messages: await transcripts(1, 2),
+        },
+        {
+          workspaceId: seeded.workspace,
+          sessionId: sessions[4],
+          previousSummary: "Summary one",
+          messages: await transcripts(3, 4),
+        },
+      ],
+      turnFour: [...(await transcripts(1, 2, 3)), question(4)],
+      turnFive: [summaryTurn("Summary one"), ...(await transcripts(3, 4)), question(5)],
+      turnSix: [summaryTurn("Summary two"), ...(await transcripts(5)), question(6)],
+    })
+
+    for (const deleted of [sessions[3]!, sessions[4]!]) {
+      await AgentSessionRepository.updateStatus(pool, seeded.workspace, deleted, AgentSessionStatuses.DELETED)
+    }
+    await turn(7)
+    await turn(8)
+    const third = await compact(8)
+    expect({
+      written: third.written,
+      turnSeven: turnCalls[6]![0]!.messages,
+      request: { previousSummary: requests[2]?.previousSummary, messages: requests[2]?.messages },
+    }).toEqual({
+      written: true,
+      turnSeven: [summaryTurn("Summary two"), ...(await transcripts(6)), question(7)],
+      request: { previousSummary: "Summary two", messages: await transcripts(6, 7) },
     })
   })
 

@@ -220,7 +220,7 @@ export {
   type StreamingCapability,
 } from "./ai/model-registry"
 
-export { MAX_MESSAGE_CHARS, truncateMessages } from "./runtime/truncation"
+export { MAX_MESSAGE_CHARS, messageChars, truncateMessages } from "./runtime/truncation"
 
 export {
   protectToolOutputText,

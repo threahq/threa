@@ -46,6 +46,8 @@ export { createAgentFollowUpHandlers } from "./follow-up-handlers"
 export { createAgentFollowUpFireWorker } from "./follow-up-worker"
 export { AgentFollowUpRepository } from "./follow-up-repository"
 
+export { SessionCompactionService, ModelCompactionSummarizer } from "./session-compaction-service"
+export { createSessionCompactWorker } from "./session-compaction-worker"
 export { ReflectiveCaptureService } from "./reflective-capture-service"
 
 export { createReflectiveCaptureWorker } from "./reflective-capture-worker"
@@ -100,6 +102,13 @@ export type { AgentAccessSpec } from "./researcher"
 export { GeneralResearcher } from "./general-researcher"
 
 export { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "./companion/config"
+export {
+  SESSION_COMPACTION_BUDGET_CHARS,
+  SESSION_COMPACTION_MODEL_ID,
+  SESSION_COMPACTION_TEMPERATURE,
+  SESSION_COMPACTION_MAX_TOKENS,
+  SESSION_COMPACTION_SYSTEM_PROMPT,
+} from "./companion/config"
 export { TONE_PRESET_FRAGMENTS, BREVITY_PRESET_FRAGMENTS } from "./companion/config"
 export { VIEWPORT_WINDOW_PAD } from "./context-bag/config"
 
