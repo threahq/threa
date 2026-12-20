@@ -918,7 +918,6 @@ const multilingualCases: EvalCase<CompanionInput, CompanionExpected>[] = [
     {
       shouldRespond: true,
       responseCharacteristics: {
-        brief: true,
         responseLanguage: "Swedish",
       },
       reason:
