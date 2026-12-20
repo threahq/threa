@@ -38,7 +38,7 @@ Reviewers may fan out parallel lenses as one broad pass. Implementers and fixers
 3. **Adversarially verify**: one verifier with the brief, the diff (`git add -A -N` first so new files show up in `git diff`) and the gate summary. It re-derives behavior from the diff, walks the race and edge paths the plan names, and reports only concrete findings with a failure scenario. It does not rerun green suites.
 4. **Triage and fix**: one disposition per finding, one batched fix, one targeted recheck.
 5. **Stack the PR**: load the `gh-stack` skill first. `gh stack init <branch>` for the first chunk, `gh stack add <branch>` after that, both **before** committing (they switch branches and carry the uncommitted work). Commit, open the PR, `gh stack submit --auto --open`. From chunk 2 on, `gh stack view --json` must report a `Stack #NNNN`.
-6. **Review the PR**: one `/code-review <PR#>`. Triage, fix accepted findings in one batch, push. One `/code-review` per PR: a confirmation re-run is a fresh broad pass that finds new things forever. CodeRabbit threads wait for the whole-stack stage.
+6. **Review the PR**: one `/code-review <PR#>`. Triage, fix accepted findings in one batch, push. One `/code-review` per PR: a confirmation re-run is a fresh broad pass that finds new things forever. Other reviewers' threads wait for the whole-stack stage.
 
 ## Triage
 
@@ -75,7 +75,7 @@ Stop and ask only for: a blocker surviving the fix budget, the tripwire, three f
 ## After the last chunk
 
 1. `git fetch origin main`; `gh stack sync --prune` if `main` moved; recompute `<tip>`. Confirm every PR is in the Stack and CI is green.
-2. One whole-stack reviewer over `git diff origin/main...<tip>`: cross-PR seams, invariants invisible inside one chunk, every planned chunk built, nothing deferred smuggled in, PR bodies matching what shipped. Disposition every CodeRabbit thread in the same batch with `/respond-to-pr-review`.
+2. One whole-stack reviewer over `git diff origin/main...<tip>`: cross-PR seams, invariants invisible inside one chunk, every planned chunk built, nothing deferred smuggled in, PR bodies matching what shipped. Disposition every open review thread in the same batch with `/respond-to-pr-review`.
 3. UI features: a throwaway Playwright pass with screenshots at 1440px and 390px (scroll inner containers; fullPage misses them), read the PNGs, delete the spec.
 4. Fold each finding into the PR that owns it: `gh stack checkout <branch>`, fix, commit, `gh stack rebase --upstack`, `gh stack push`. One batch, same budget as a chunk.
 
