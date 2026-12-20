@@ -62,21 +62,29 @@ function wordPattern(word: string, wholeWord: boolean): string {
   return `(?<!${WORD_CHAR})${escaped}${wholeWord ? `(?!${WORD_CHAR})` : ""}`
 }
 
-function highlightPattern(terms: string[]): RegExp {
+function highlightPattern(terms: string[], matchAnywhere = false): RegExp {
   const variants = terms.flatMap((term) => {
     const bare = bareWord(term)
-    const typed = wordPattern(term, false)
+    const typed = matchAnywhere ? escapeRegExp(term) : wordPattern(term, false)
     return bare && bare !== term ? [typed, wordPattern(bare, true)] : [typed]
   })
   return new RegExp(variants.join("|"), "giu")
 }
 
-export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
+export function HighlightedText({
+  text,
+  terms,
+  matchAnywhere = false,
+}: {
+  text: string
+  terms: string[]
+  matchAnywhere?: boolean
+}) {
   if (terms.length === 0 || !text) {
     return <EmojiText>{text}</EmojiText>
   }
 
-  const pattern = highlightPattern(terms)
+  const pattern = highlightPattern(terms, matchAnywhere)
   const emoji = presentedEmoji(text)
   const parts: ReactNode[] = []
   let end = 0
