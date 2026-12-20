@@ -21,7 +21,8 @@ import {
   type CompactionSummaryRequest,
 } from "../../src/features/agents/session-compaction-service"
 import { summaryTurn } from "../../src/features/agents/companion/conversation-replay"
-import { agentConversationSummaryId, botId, streamId, userId, workspaceId } from "../../src/lib/id"
+import { ConversationRepository } from "@threahq/memory"
+import { agentConversationSummaryId, botId, conversationId, streamId, userId, workspaceId } from "../../src/lib/id"
 
 interface ModelCall {
   messages: ModelMessage[]
@@ -567,8 +568,19 @@ describe("Ariadne replays her own session", () => {
   test("should keep the replay and mark what the window can't hold when more messages arrive than it holds", async () => {
     const seeded = await seed()
     const first = await ask(seeded, "Is the launch ready?", researchThenReply("Yes, signed off on Monday."))
+    const deploys: string[] = []
     for (let n = 1; n <= 205; n++) {
-      await post(seeded.workspace, seeded.thread, seeded.bot, AuthorTypes.BOT, `Deploy ${n} finished`)
+      deploys.push(await post(seeded.workspace, seeded.thread, seeded.bot, AuthorTypes.BOT, `Deploy ${n} finished`))
+    }
+    await pool.query("UPDATE messages SET created_at = $1 WHERE id = $2", ["2026-09-03T10:00Z", deploys[0]])
+    await pool.query("UPDATE messages SET created_at = $1 WHERE id = ANY($2)", ["2026-12-02T09:01Z", deploys.slice(1, 6)])
+    const conversations = [deploys.slice(0, 3), deploys.slice(3, 6), deploys.slice(6, 9)]
+    for (const messageIds of conversations) {
+      await withTransaction(pool, async (client) => {
+        const id = conversationId()
+        await ConversationRepository.insert(client, { id, streamId: seeded.thread, workspaceId: seeded.workspace })
+        await ConversationRepository.addPrimaryMessages(client, seeded.workspace, id, messageIds, [seeded.bot])
+      })
     }
 
     const second = await ask(seeded, "Which deploy was last?", [{ kind: "reply", text: "Deploy 205." }])
@@ -584,7 +596,8 @@ describe("Ariadne replays her own session", () => {
       replayed: turnOne,
       marker: {
         role: "user",
-        content: "[6 earlier messages since your last turn are not shown here. Only the most recent messages follow.]",
+        content:
+          "[6 earlier messages since your last turn, across 2 conversations, posted between 2026-09-03 10:00 UTC+0 and 2026-12-02 09:01 UTC+0, are not shown here. Only the most recent messages follow.]",
       },
       firstShown: { role: "user", content: expect.stringContaining("Deploy 7 finished") },
       last: { role: "user", content: expect.stringContaining("Which deploy was last?") },

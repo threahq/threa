@@ -9,6 +9,7 @@ import { formatMessagesWithTemporal } from "./prompt/message-format"
 import { listStreamMessageChanges } from "./stream-changes"
 import { formatMsgAuthorTag, MSG_AUTHOR_TAG } from "../pointer-tags"
 import { logger } from "../../../lib/logger"
+import { formatInstant } from "@threahq/backend-common"
 
 const REPLAY_CHANGE_LIMIT = 500
 
@@ -189,23 +190,25 @@ async function unseenMarker(
 ): Promise<ModelMessage[]> {
   if (!oldest || oldest.sequence <= floor) return []
   const { workspaceId, sessionStreamId, personaId } = params
-  const unseen = await MessageRepository.countBetweenSequences(db, workspaceId, sessionStreamId, {
+  const unseen = await MessageRepository.spanBetweenSequences(db, workspaceId, sessionStreamId, {
     after: floor,
     before: oldest.sequence,
     excludeIds: [...replayedSentIds],
   })
-  if (unseen === 0) return []
+  if (unseen.count === 0) return []
   logger.warn(
-    { workspaceId, streamId: sessionStreamId, personaId, unseen, reason: "window_gap" },
+    { workspaceId, streamId: sessionStreamId, personaId, unseen: unseen.count, reason: "window_gap" },
     "Replaying with a marker for messages since her last turn that the window can't hold"
   )
-  const counted = unseen === 1 ? "1 earlier message" : `${unseen} earlier messages`
-  return [
-    {
-      role: "user",
-      content: `[${counted} since your last turn ${unseen === 1 ? "is" : "are"} not shown here. Only the most recent messages follow.]`,
-    },
-  ]
+  const timezone = params.streamContext.temporal?.timezone ?? "UTC"
+  const at = (date: Date | null) => (date ? formatInstant(date, timezone) : "an unknown time")
+  const conversations = unseen.conversations === 1 ? "1 conversation" : `${unseen.conversations} conversations`
+  const across = unseen.conversations > 0 ? ` across ${conversations},` : ""
+  const missed =
+    unseen.count === 1
+      ? `1 earlier message since your last turn, posted ${at(unseen.firstAt)}, is not shown here.`
+      : `${unseen.count} earlier messages since your last turn,${across} posted between ${at(unseen.firstAt)} and ${at(unseen.lastAt)}, are not shown here.`
+  return [{ role: "user", content: `[${missed} Only the most recent messages follow.]` }]
 }
 
 export async function buildConversationReplay(
