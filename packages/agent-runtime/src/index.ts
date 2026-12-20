@@ -22,7 +22,7 @@ export type {
 } from "./runtime/negotiate-capabilities"
 export type { AgentEvent, NewMessageInfo, TraceContextMessage } from "./runtime/agent-events"
 export type { AgentObserver } from "./runtime/agent-observer"
-export { AgentRuntime, isOpeningCallsPrompt, mergeSourceItems } from "./runtime/agent-runtime"
+export { AgentRuntime, formatNewMessageForModel, isOpeningCallsPrompt, mergeSourceItems } from "./runtime/agent-runtime"
 export type { AgentRuntimeConfig, AgentRuntimeResult, NewMessageAwareness } from "./runtime/agent-runtime"
 export {
   InProcessTurnDriver,
@@ -220,7 +220,7 @@ export {
   type StreamingCapability,
 } from "./ai/model-registry"
 
-export { MAX_MESSAGE_CHARS, truncateMessages } from "./runtime/truncation"
+export { MAX_MESSAGE_CHARS, messageChars, truncateMessages } from "./runtime/truncation"
 
 export {
   protectToolOutputText,

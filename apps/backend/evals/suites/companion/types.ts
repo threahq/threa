@@ -17,6 +17,12 @@ export interface CompanionTrajectoryStep {
   content?: string | null
 }
 
+export interface CompanionTurn {
+  message: string
+  messages: CompanionMessage[]
+  trajectory: CompanionTrajectoryStep[]
+}
+
 export interface CompanionOutput {
   input: CompanionInput
   messages: CompanionMessage[]
@@ -26,6 +32,7 @@ export interface CompanionOutput {
     args: Record<string, unknown>
   }>
   trajectory?: CompanionTrajectoryStep[]
+  earlierTurns?: CompanionTurn[]
   firstReplyMs?: number
   recalledMemoIds?: string[]
   error?: string

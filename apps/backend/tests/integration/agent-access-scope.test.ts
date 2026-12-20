@@ -640,7 +640,6 @@ describe("Agent Access Scope", () => {
       {
         db: pool,
         userPreferencesService: { getPreferences: async () => undefined } as never,
-        conversationSummaryService: { updateForContext: async () => null } as never,
         preparedRecall: { recall: async () => ({ outcome: "nothing_relevant", memos: [] }) } as never,
       },
       {
@@ -651,7 +650,7 @@ describe("Agent Access Scope", () => {
         invokingUserOverride: invoker.id,
         persona: systemPersona,
         purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: publicChannelId,
       }
     )
 

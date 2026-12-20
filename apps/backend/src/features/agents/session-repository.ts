@@ -5,7 +5,9 @@ import type {
   ToolVerificationStatus,
   TraceSource,
 } from "@threahq/types"
-import { AgentSessionStatuses, AgentStepTypes, BotInvocationStatuses, StreamTypes } from "@threahq/types"
+import { AgentSessionStatuses, AgentStepTypes, BotInvocationStatuses, StreamTypes, toIngestText } from "@threahq/types"
+import { modelMessageSchema, type ModelMessage } from "ai"
+import { z } from "zod"
 import type { Querier } from "../../db"
 import { sql } from "../../db"
 
@@ -127,11 +129,63 @@ export interface RecentDigestStep {
   sessionCompletedAt: Date | null
 }
 
-export interface RecentEpisodeSummary {
+export interface SessionTranscript {
+  messages: ModelMessage[]
+  afterSequence: bigint | null
+  sourceStreamIds: string[]
+  audienceBrowses: boolean
+}
+
+export interface SessionCompaction {
   summary: string
-  sessionCreatedAt: Date
-  sessionCompletedAt: Date | null
-  turnDigests: unknown[]
+  throughSessionId: string
+  throughCompletedAt: string
+  sourceStreamIds: string[]
+  audienceBrowses: boolean
+}
+
+interface ChainSession {
+  id: string
+  completedAt: string
+  lastSeenSequence: bigint | null
+  sentMessageIds: string[]
+}
+
+export interface ReplayableSession extends ChainSession {
+  transcript: SessionTranscript | null
+}
+
+export interface StoredConversation {
+  compaction: SessionCompaction | null
+  compactedSessions: ChainSession[]
+  sessions: ReplayableSession[]
+}
+
+const storedTranscriptSchema = z.object({
+  messages: z.array(modelMessageSchema),
+  afterSequence: z
+    .string()
+    .regex(/^\d+$/)
+    .nullable()
+    .transform((value) => (value === null ? null : BigInt(value))),
+  sourceStreamIds: z.array(z.string()),
+  audienceBrowses: z.boolean(),
+})
+
+const storedCompactionSchema = z.object({
+  summary: z.string(),
+  throughSessionId: z.string(),
+  throughCompletedAt: z.string(),
+  sourceStreamIds: z.array(z.string()),
+  audienceBrowses: z.boolean(),
+})
+
+function serializeForIngest(value: unknown): string {
+  return JSON.stringify(value, (_key, field) => (typeof field === "string" ? toIngestText(field) : field))
+}
+
+function serializeTranscript(transcript: SessionTranscript): string {
+  return serializeForIngest({ ...transcript, afterSequence: transcript.afterSequence?.toString() ?? null })
 }
 
 export interface InsertSessionParams {
@@ -695,21 +749,6 @@ export const AgentSessionRepository = {
     }))
   },
 
-  async findLatestCompletedByStream(db: Querier, workspaceId: string, streamId: string): Promise<AgentSession | null> {
-    const result = await db.query<SessionRow>(
-      sql`
-        SELECT ${sql.raw(SESSION_SELECT_FIELDS)}
-        FROM agent_sessions
-        WHERE workspace_id = ${workspaceId}
-          AND stream_id = ${streamId}
-          AND status = ${AgentSessionStatuses.COMPLETED}
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1
-      `
-    )
-    return result.rows[0] ? mapRowToSession(result.rows[0]) : null
-  },
-
   async findLatestByStream(
     db: Querier,
     workspaceId: string,
@@ -738,17 +777,6 @@ export const AgentSessionRepository = {
         WHERE workspace_id = ${workspaceId} AND id = ${id}
       `
     )
-  },
-
-  async setEpisodeSummary(db: Querier, workspaceId: string, id: string, summary: string): Promise<boolean> {
-    const result = await db.query(
-      sql`
-        UPDATE agent_sessions
-        SET episode_summary = ${summary}
-        WHERE workspace_id = ${workspaceId} AND id = ${id} AND episode_summary IS NULL
-      `
-    )
-    return (result.rowCount ?? 0) > 0
   },
 
   async setReflectiveCaptured(db: Querier, workspaceId: string, id: string, at: Date): Promise<boolean> {
@@ -800,6 +828,7 @@ export const AgentSessionRepository = {
       lastSeenSequence: bigint
       responseMessageId?: string | null
       sentMessageIds?: string[]
+      transcript?: SessionTranscript | null
       recoverFromFailed?: boolean
     }
   ): Promise<AgentSession | null> {
@@ -815,6 +844,7 @@ export const AgentSessionRepository = {
           last_seen_sequence = ${params.lastSeenSequence.toString()},
           response_message_id = ${params.responseMessageId ?? null},
           sent_message_ids = ${params.sentMessageIds ?? null},
+          transcript = ${params.transcript ? serializeTranscript(params.transcript) : null},
           current_step_type = NULL,
           error = NULL,
           completed_at = NOW()
@@ -1032,6 +1062,109 @@ export const AgentSessionRepository = {
     return result.rows.map(mapRowToStep)
   },
 
+  async loadConversation(
+    db: Querier,
+    workspaceId: string,
+    params: { streamId: string; personaId: string }
+  ): Promise<StoredConversation> {
+    const result = await db.query<{
+      id: string
+      completed_at: string
+      last_seen_sequence: string | null
+      sent_message_ids: string[] | null
+      compacted: boolean
+      transcript: unknown
+      compaction: unknown
+    }>(
+      sql`
+        WITH latest AS (
+          SELECT
+            s.compaction,
+            s.compaction ->> 'throughSessionId' AS through_id,
+            (s.compaction ->> 'throughCompletedAt')::timestamptz AS through_completed_at
+          FROM agent_sessions s
+          WHERE s.workspace_id = ${workspaceId}
+            AND s.stream_id = ${params.streamId}
+            AND s.persona_id = ${params.personaId}
+            AND s.compaction ->> 'throughCompletedAt' IS NOT NULL
+          ORDER BY through_completed_at DESC, through_id DESC
+          LIMIT 1
+        ),
+        chain AS (
+          SELECT
+            s.id, s.last_seen_sequence, s.sent_message_ids, s.completed_at,
+            COALESCE(
+              s.id = latest.through_id
+                OR (s.completed_at, s.id) <= (latest.through_completed_at, latest.through_id),
+              false
+            ) AS compacted,
+            latest.compaction
+          FROM agent_sessions s
+          LEFT JOIN latest ON true
+          WHERE s.workspace_id = ${workspaceId}
+            AND s.stream_id = ${params.streamId}
+            AND s.persona_id = ${params.personaId}
+            AND (
+              (s.status = ${AgentSessionStatuses.COMPLETED} AND s.transcript IS NOT NULL)
+              OR s.id = latest.through_id
+            )
+        )
+        SELECT
+          chain.id, to_jsonb(chain.completed_at) #>> '{}' AS completed_at,
+          chain.last_seen_sequence, chain.sent_message_ids, chain.compacted, chain.compaction,
+          CASE WHEN chain.compacted THEN NULL ELSE kept.transcript END AS transcript
+        FROM chain
+        JOIN agent_sessions kept ON kept.workspace_id = ${workspaceId} AND kept.id = chain.id
+        ORDER BY chain.completed_at ASC, chain.id ASC
+      `
+    )
+    const rows = result.rows.map((row) => ({
+      id: row.id,
+      completedAt: row.completed_at,
+      lastSeenSequence: row.last_seen_sequence ? BigInt(row.last_seen_sequence) : null,
+      sentMessageIds: row.sent_message_ids ?? [],
+      compacted: row.compacted,
+      transcript: row.transcript,
+    }))
+    const compaction = result.rows[0]?.compaction ? storedCompactionSchema.safeParse(result.rows[0].compaction) : null
+    return {
+      compaction: compaction?.success ? compaction.data : null,
+      compactedSessions: rows
+        .filter((row) => row.compacted)
+        .map(({ id, completedAt, lastSeenSequence, sentMessageIds }) => ({
+          id,
+          completedAt,
+          lastSeenSequence,
+          sentMessageIds,
+        })),
+      sessions: rows
+        .filter((row) => !row.compacted)
+        .map(({ id, completedAt, lastSeenSequence, sentMessageIds, transcript }) => {
+          const parsed = storedTranscriptSchema.safeParse(transcript)
+          return { id, completedAt, lastSeenSequence, sentMessageIds, transcript: parsed.success ? parsed.data : null }
+        }),
+    }
+  },
+
+  async setCompaction(
+    db: Querier,
+    workspaceId: string,
+    sessionId: string,
+    compaction: SessionCompaction
+  ): Promise<boolean> {
+    const result = await db.query(
+      sql`
+        UPDATE agent_sessions
+        SET compaction = ${serializeForIngest(compaction)}
+        WHERE workspace_id = ${workspaceId}
+          AND id = ${sessionId}
+          AND status = ${AgentSessionStatuses.COMPLETED}
+          AND compaction IS NULL
+      `
+    )
+    return (result.rowCount ?? 0) > 0
+  },
+
   async findRecentDigestStepsByStream(
     db: Querier,
     workspaceId: string,
@@ -1060,43 +1193,6 @@ export const AgentSessionRepository = {
       step: mapRowToStep(row),
       sessionCreatedAt: row.session_created_at,
       sessionCompletedAt: row.session_completed_at,
-    }))
-  },
-
-  async findRecentEpisodeSummariesByStream(
-    db: Querier,
-    workspaceId: string,
-    params: { streamId: string; personaId: string; limit: number }
-  ): Promise<RecentEpisodeSummary[]> {
-    const result = await db.query<{
-      summary: string
-      created_at: Date
-      completed_at: Date | null
-      turn_digests: unknown[]
-    }>(
-      sql`
-        SELECT
-          s.episode_summary AS summary, s.created_at, s.completed_at,
-          COALESCE(
-            (SELECT jsonb_agg(st.content) FROM agent_session_steps st
-             WHERE st.session_id = s.id AND st.workspace_id = s.workspace_id AND st.step_type = ${AgentStepTypes.TURN_DIGEST}),
-            '[]'::jsonb
-          ) AS turn_digests
-        FROM agent_sessions s
-        WHERE s.workspace_id = ${workspaceId}
-          AND s.stream_id = ${params.streamId}
-          AND s.persona_id = ${params.personaId}
-          AND s.status = ${AgentSessionStatuses.COMPLETED}
-          AND s.episode_summary IS NOT NULL
-        ORDER BY s.created_at DESC, s.id DESC
-        LIMIT ${params.limit}
-      `
-    )
-    return result.rows.map((row) => ({
-      summary: row.summary,
-      sessionCreatedAt: row.created_at,
-      sessionCompletedAt: row.completed_at,
-      turnDigests: row.turn_digests,
     }))
   },
 }

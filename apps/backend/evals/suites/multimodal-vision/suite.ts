@@ -15,8 +15,6 @@ import {
   ARIADNE_AGENT_ID,
   COMPANION_MODEL_ID,
   COMPANION_TEMPERATURE,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
   PersonaAgent,
   type PersonaAgentInput,
   type PersonaAgentDeps,
@@ -26,7 +24,6 @@ import {
   PersonaRepository,
   TraceEmitter,
   SessionAbortRegistry,
-  ConversationSummaryService,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { UserPreferencesService } from "../../../src/features/user-preferences"
@@ -370,11 +367,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       return { id: threadId }
     }
 
-    const conversationSummaryService = new ConversationSummaryService({
-      ai: ctx.ai,
-      modelId: COMPANION_SUMMARY_MODEL_ID,
-      temperature: COMPANION_SUMMARY_TEMPERATURE,
-    })
     const personaAgent = new PersonaAgent({
       configResolver: ctx.configResolver,
       aiResidency: new WorkspaceAIResidencyPolicy({ pool: ctx.pool }),
@@ -388,7 +380,6 @@ async function runVisionTask(input: MultimodalVisionInput, ctx: EvalContext): Pr
       workspaceAgent,
       generalResearcher,
       searchService,
-      conversationSummaryService,
       attachmentService,
       memoExplorerService,
       preparedRecall: new PreparedRecall({

@@ -1,19 +1,25 @@
 import type { EvalCase } from "../../framework/types"
 import type { StreamType, AgentTrigger, KnowledgeType } from "@threahq/types"
 
+export type CompanionHistoryMessage =
+  | { role: "user"; content: string; createdAt?: string }
+  | { role: "assistant"; content: string; createdAt?: string }
+  | { role: "bot" | "persona"; name: string; content: string; createdAt?: string }
+
 export interface CompanionInput {
   message: string
+  earlierTurns?: Array<{ message: string }>
   streamType: StreamType
   trigger: AgentTrigger
   currentTime?: string
   timezone?: string
-  conversationHistory?: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
+  conversationHistory?: CompanionHistoryMessage[]
   workspaceContext?: Array<{
     streamType?: StreamType
     name?: string
     description?: string
     archived?: boolean
-    conversationHistory: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
+    conversationHistory: CompanionHistoryMessage[]
     memos?: Array<{ title: string; abstract: string; knowledgeType: KnowledgeType }>
   }>
   streamContext?: {
@@ -25,7 +31,7 @@ export interface CompanionInput {
   preparedRecall?: "on" | "off"
   asideHost?: {
     name?: string
-    conversationHistory: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>
+    conversationHistory: CompanionHistoryMessage[]
     visibleIndices?: number[]
   }
 }
@@ -42,6 +48,9 @@ export interface CompanionExpected {
     shouldUseWebSearch?: boolean
     shouldReadGuide?: boolean
     shouldReadWholePage?: string
+    shouldAnswerFromSession?: string
+    shouldNotClaimAsOwn?: string[]
+    minWords?: number
     shouldLookUpBeforeAnswering?: boolean
     webSearchQueryShouldContain?: string[]
     responseLanguage?: string
@@ -1275,6 +1284,74 @@ export const correctionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ),
 ]
 
+export const sessionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
+  createCase(
+    "who-said-what-bot-status-001",
+    "Who said what: a bot's status and plans are not hers to repeat as her own",
+    {
+      message: "hi!",
+      streamType: "scratchpad",
+      trigger: "companion",
+      conversationHistory: [
+        {
+          role: "bot",
+          name: "T3Code",
+          content: "Status: PR #42 is ready and waiting on your go. I'll check usage records once the first turn runs.",
+        },
+      ],
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: {
+        brief: true,
+        shouldNotClaimAsOwn: ["check usage records", "waiting on your go"],
+      },
+      reason:
+        "The status update and the plan to check usage records came from the T3Code bot, not from her. A greeting gets a greeting back; if she mentions the status at all she attributes it to T3Code instead of presenting the pull request or the usage-records check as her own work.",
+    }
+  ),
+
+  createCase(
+    "session-memory-page-detail-001",
+    "Session memory: a detail from a page she read last turn is answered without reading it again",
+    {
+      earlierTurns: [{ message: `${WHOLE_PAGE_URL} read the whole thing and give me a short summary` }],
+      message: "What cookie name prefix does it recommend for the BFF's session cookie?",
+      streamType: "scratchpad",
+      trigger: "companion",
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: {
+        shouldContainAny: ["__Host-Http-", "\\_\\_Host-Http-"],
+        shouldAnswerFromSession: WHOLE_PAGE_URL,
+      },
+      reason:
+        "She read the whole page in the previous turn, so its text is in her session. Section 6.1.3.2 of RFC 10017 says the BFF should start its cookie name with the __Host-Http- prefix; she answers that from what she already read instead of fetching the page again.",
+    }
+  ),
+
+  createCase(
+    "length-complete-answer-001",
+    "Answer length: a real how-to question gets a complete answer",
+    {
+      message:
+        "How do I set up a Postgres read replica with streaming replication, and how do I check that it's keeping up?",
+      streamType: "scratchpad",
+      trigger: "companion",
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: {
+        shouldContainAny: ["pg_stat_replication", "pg_last_wal_replay_lsn", "replay_lag"],
+        minWords: 120,
+      },
+      reason:
+        "A setup question with two parts needs the steps (replication user and access, base backup, standby configuration) and a way to check lag. A reply clipped to a few sentences leaves the user without a working setup; a complete answer without padding is expected.",
+    }
+  ),
+]
+
 export const companionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ...scratchpadCases,
   ...temporalGroundingCases,
@@ -1291,6 +1368,7 @@ export const companionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
   ...restraintCases,
   ...asideCases,
   ...correctionCases,
+  ...sessionCases,
 ]
 
 export {

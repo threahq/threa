@@ -2,7 +2,6 @@ export {
   defineAgentTool,
   type AgentTool,
   type AgentToolResult,
-  type NewMessageInfo,
   type AgentRuntimeConfig,
   runGeneralResearch,
   type GeneralResearchResult,

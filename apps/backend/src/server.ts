@@ -190,8 +190,9 @@ import {
   AgentFollowUpRepository,
   PersonaConfigService,
   createAgentFollowUpFireWorker,
-  EpisodeSummaryService,
-  createEpisodeSummarizeWorker,
+  SessionCompactionService,
+  ModelCompactionSummarizer,
+  createSessionCompactWorker,
   ReflectiveCaptureService,
   createReflectiveCaptureWorker,
   WorkspaceAgent,
@@ -205,12 +206,7 @@ import {
   SessionAbortRegistry,
   AgentSessionRepository,
   AgentSessionMetricsCollector,
-  ConversationSummaryService,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
-  EPISODE_SUMMARY_MODEL_ID,
-  EPISODE_SUMMARY_TEMPERATURE,
-  EPISODE_SUMMARY_MAX_TOKENS,
+  SESSION_COMPACTION_BUDGET_CHARS,
   buildAgentMessageContent,
   loadModelOffer,
   modelEntitlementsLoader,
@@ -1152,17 +1148,10 @@ export async function startServer(): Promise<ServerInstance> {
   const generalResearcher = new GeneralResearcher({ ai, configResolver })
 
   const traceEmitter = new TraceEmitter({ io, pool })
-  const conversationSummaryService = new ConversationSummaryService({
-    ai,
-    modelId: COMPANION_SUMMARY_MODEL_ID,
-    temperature: COMPANION_SUMMARY_TEMPERATURE,
-  })
-  const episodeSummaryService = new EpisodeSummaryService({
+  const sessionCompactionService = new SessionCompactionService({
     pool,
-    ai,
-    modelId: EPISODE_SUMMARY_MODEL_ID,
-    temperature: EPISODE_SUMMARY_TEMPERATURE,
-    maxTokens: EPISODE_SUMMARY_MAX_TOKENS,
+    summarizer: new ModelCompactionSummarizer({ ai, configResolver }),
+    budgetChars: SESSION_COMPACTION_BUDGET_CHARS,
   })
   const reflectiveCaptureService = new ReflectiveCaptureService({ pool, memoService })
 
@@ -1188,7 +1177,6 @@ export async function startServer(): Promise<ServerInstance> {
     workspaceAgent,
     generalResearcher,
     searchService,
-    conversationSummaryService,
     preparedRecall,
     attachmentService,
     memoExplorerService,
@@ -1775,8 +1763,8 @@ export async function startServer(): Promise<ServerInstance> {
     fairness: QueueFairness.NONE,
   })
 
-  const episodeSummarizeWorker = createEpisodeSummarizeWorker({ episodeSummaryService })
-  jobQueue.registerHandler(JobQueues.AGENT_EPISODE_SUMMARIZE, episodeSummarizeWorker, {
+  const sessionCompactWorker = createSessionCompactWorker({ sessionCompactionService })
+  jobQueue.registerHandler(JobQueues.AGENT_SESSION_COMPACT, sessionCompactWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })

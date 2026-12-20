@@ -32,8 +32,8 @@ export const JobQueues = {
   SAVED_REMINDER_FIRE: "saved.reminder_fire",
   SCHEDULED_MESSAGE_SEND: "scheduled_message.send",
   AGENT_FOLLOW_UP_FIRE: "agent.follow_up_fire",
-  AGENT_EPISODE_SUMMARIZE: "agent.episode_summarize",
   AGENT_REFLECTIVE_CAPTURE: "agent.reflective_capture",
+  AGENT_SESSION_COMPACT: "agent.session_compact",
   CONTEXT_BAG_PRECOMPUTE: "context_bag.precompute",
   BACKFILL_PLAN: BackfillQueues.PLAN,
   BACKFILL_CHUNK: BackfillQueues.CHUNK,
@@ -74,12 +74,12 @@ export interface AgentFollowUpFireJobData {
   followUpId: string
 }
 
-export interface AgentEpisodeSummarizeJobData {
+export interface AgentReflectiveCaptureJobData {
   workspaceId: string
   sessionId: string
 }
 
-export interface AgentReflectiveCaptureJobData {
+export interface AgentSessionCompactJobData {
   workspaceId: string
   sessionId: string
 }
@@ -339,8 +339,8 @@ export interface JobDataMap extends MemoryJobDataMap {
   [JobQueues.PUSH_SESSION_EXPIRED]: PushSessionExpiredJobData
   [JobQueues.SCHEDULED_MESSAGE_SEND]: ScheduledMessageSendJobData
   [JobQueues.AGENT_FOLLOW_UP_FIRE]: AgentFollowUpFireJobData
-  [JobQueues.AGENT_EPISODE_SUMMARIZE]: AgentEpisodeSummarizeJobData
   [JobQueues.AGENT_REFLECTIVE_CAPTURE]: AgentReflectiveCaptureJobData
+  [JobQueues.AGENT_SESSION_COMPACT]: AgentSessionCompactJobData
   [JobQueues.CONTEXT_BAG_PRECOMPUTE]: ContextBagPrecomputeJobData
   [JobQueues.BACKFILL_PLAN]: BackfillPlanJobData
   [JobQueues.BACKFILL_CHUNK]: BackfillChunkJobData

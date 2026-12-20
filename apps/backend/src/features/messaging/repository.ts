@@ -782,22 +782,31 @@ export const MessageRepository = {
     return out
   },
 
-  async findWindowFloorSequence(
+  async countBetweenSequences(
     db: Querier,
     workspaceId: string,
     streamId: string,
-    windowSize: number
-  ): Promise<bigint | null> {
-    if (windowSize < 1) return null
-    const result = await db.query<{ sequence: string }>(sql`
-      SELECT sequence::text AS sequence FROM messages
+    range: { after: bigint; before: bigint; excludeIds: string[] }
+  ): Promise<number> {
+    const result = await db.query<{ count: string }>(sql`
+      SELECT COUNT(*)::text AS count FROM messages
       WHERE workspace_id = ${workspaceId}
         AND stream_id = ${streamId}
+        AND sequence > ${range.after.toString()}
+        AND sequence < ${range.before.toString()}
         AND deleted_at IS NULL
-      ORDER BY sequence DESC
-      OFFSET ${windowSize - 1} LIMIT 1
+        AND NOT (id = ANY(${range.excludeIds}))
     `)
-    return result.rows[0] ? BigInt(result.rows[0].sequence) : null
+    return Number(result.rows[0]?.count ?? 0)
+  },
+
+  async findDeletedIds(db: Querier, workspaceId: string, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set()
+    const result = await db.query<{ id: string }>(sql`
+      SELECT id FROM messages
+      WHERE workspace_id = ${workspaceId} AND id = ANY(${ids}) AND deleted_at IS NOT NULL
+    `)
+    return new Set(result.rows.map((row) => row.id))
   },
 
   async findThreadMessages(

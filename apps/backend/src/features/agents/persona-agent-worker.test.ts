@@ -96,7 +96,7 @@ describe("createPersonaAgentWorker", () => {
     })
   })
 
-  describe("episode-summary enqueue on completion (roadmap 3.1)", () => {
+  describe("post-turn jobs on completion", () => {
     afterEach(() => mock.restore())
 
     const baseData: PersonaAgentJobData = {
@@ -107,7 +107,7 @@ describe("createPersonaAgentWorker", () => {
       triggeredBy: "user",
     }
 
-    it("enqueues an episode-summary job when a completed session replied", async () => {
+    it("should enqueue reflective capture and session compaction when a session completes", async () => {
       const unseen = spyOn(StreamEventRepository, "getLatestUnseenUserMessage").mockResolvedValue(null)
       const send = mock((_q: unknown, _d: unknown) => Promise.resolve("queue_1"))
       const worker = createPersonaAgentWorker({
@@ -120,10 +120,11 @@ describe("createPersonaAgentWorker", () => {
       await worker({ id: "job_3", name: "persona.agent", data: baseData })
 
       expect(unseen.mock.calls[0]!.slice(1, 3)).toEqual(["ws_1", "stream_1"])
-      expect(send).toHaveBeenCalledWith(JobQueues.AGENT_EPISODE_SUMMARIZE, {
-        workspaceId: "ws_1",
-        sessionId: "session_1",
-      })
+      const job = { workspaceId: "ws_1", sessionId: "session_1" }
+      expect(send.mock.calls).toEqual([
+        [JobQueues.AGENT_REFLECTIVE_CAPTURE, job],
+        [JobQueues.AGENT_SESSION_COMPACT, job],
+      ])
     })
   })
 })

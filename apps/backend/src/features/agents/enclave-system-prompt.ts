@@ -29,7 +29,6 @@ export async function buildEnclaveSystemPrompt(params: {
     persona: enclavePersona,
     context,
     scratchpadCustomPrompt: preferences.scratchpadCustomPrompt,
-    rollingConversationSummary: null,
     tools: [],
     styleSlots: resolvePersonaStyleSlots(enclavePersona),
     selfKnowledge: { sealed: true },

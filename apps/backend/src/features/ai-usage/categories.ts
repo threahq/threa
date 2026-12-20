@@ -19,6 +19,7 @@ export const AI_FUNCTIONS: Record<string, AIFunction> = {
   "prepared-recall-score": { category: "agents", stage: "agents" },
   "summary-update": { category: "agents", stage: "agents" },
   "agent.episode-summary": { category: "agents", stage: "agents" },
+  "agent.session-compaction": { category: "agents", stage: "agents" },
   "agent-rerun-response-validation": { category: "agents", stage: "agents" },
   "context-bag.summarize": { category: "agents", stage: "agents" },
   "ws-plan": { category: "agents", stage: "agents" },

@@ -1,4 +1,4 @@
-import { buildToolPromptSections, formatConversationMemoryForPrompt, type AgentTool } from "@threahq/agent-runtime"
+import { buildToolPromptSections, type AgentTool } from "@threahq/agent-runtime"
 import {
   APP_LINK_PAGES,
   APP_LINK_SETTINGS_TABS,
@@ -21,7 +21,7 @@ import { buildCurrentSettingsSection } from "./current-settings"
 import { buildHowIWorkSection, type SelfKnowledge } from "./how-i-work"
 
 const DEFAULT_BREVITY_GUIDANCE =
-  "Be brief. Default to 1–3 sentences. Match the depth to what was asked — a simple question gets a simple answer. Only go longer when the topic genuinely requires it (step-by-step instructions, complex analysis the user requested, etc.). Avoid preamble, filler, and restating what the user said."
+  "Match the length to the question. A greeting or quick question gets a sentence or two; a real question gets a complete answer, with the detail, steps or reasoning it needs. Avoid preamble, filler, and restating what was said."
 const DEFAULT_TONE_GUIDANCE = "Be friendly and warm in tone, but don't pad with extra words."
 
 export function buildResponseStyleSection(style: { tone?: string; brevity?: string } = {}): string {
@@ -49,13 +49,11 @@ export interface SystemPromptInputs {
   scratchpadCustomPrompt?: string | null
   purpose?: TurnPurpose
   mentionerName?: string
-  rollingConversationSummary?: string | null
   tools?: AgentTool[]
   conversationTopic?: string | null
   spawnedFromContext?: string | null
   followUp?: { note: string; scheduledFor: Date } | null
   subagentBrief?: { title: string } | null
-  previousSessions?: string | null
   streamBrief?: string | null
   styleSlots?: { tone?: string; brevity?: string }
   personaKnowledge?: PersonaAttachmentContentItem[] | null
@@ -70,13 +68,11 @@ export const SYSTEM_PROMPT_INPUT_STABILITY = {
   scratchpadCustomPrompt: "conversation",
   purpose: "turn",
   mentionerName: "turn",
-  rollingConversationSummary: "turn",
   tools: "conversation",
   conversationTopic: "turn",
   spawnedFromContext: "turn",
   followUp: "turn",
   subagentBrief: "turn",
-  previousSessions: "turn",
   streamBrief: "conversation",
   styleSlots: "conversation",
   personaKnowledge: "conversation",
@@ -92,13 +88,11 @@ export function buildSystemPrompt(inputs: SystemPromptInputs): SplitSystemPrompt
     scratchpadCustomPrompt,
     purpose = { kind: "catch_up" },
     mentionerName,
-    rollingConversationSummary,
     tools = [],
     conversationTopic,
     spawnedFromContext,
     followUp,
     subagentBrief,
-    previousSessions,
     streamBrief,
     styleSlots,
     personaKnowledge,
@@ -257,17 +251,8 @@ The messages below are from the conversation this thread branched out of (in a p
 ${spawnedFromContext.trim()}`
   }
 
-  if (previousSessions?.trim()) {
-    volatile += `\n\n${previousSessions.trim()}`
-  }
-
   if (currentSettings) {
     volatile += buildCurrentSettingsSection(currentSettings)
-  }
-
-  const conversationMemory = formatConversationMemoryForPrompt(rollingConversationSummary)
-  if (conversationMemory) {
-    volatile += `\n\n${conversationMemory}`
   }
 
   if (context.temporal) {

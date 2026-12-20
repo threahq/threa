@@ -13,8 +13,6 @@ import {
 import { PERSONA_STYLE_MODEL_ID, PERSONA_STYLE_TEMPERATURE } from "./config"
 import {
   ARIADNE_AGENT_ID,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
   TONE_PRESET_FRAGMENTS,
   BREVITY_PRESET_FRAGMENTS,
   PersonaAgent,
@@ -26,7 +24,6 @@ import {
   PersonaRepository,
   TraceEmitter,
   SessionAbortRegistry,
-  ConversationSummaryService,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
@@ -171,11 +168,6 @@ async function runPersonaStyleTask(input: PersonaStyleInput, ctx: EvalContext): 
       refiner: new SearchRefiner({ ai: ctx.ai }),
       streams: threaStreamGate,
     })
-    const conversationSummaryService = new ConversationSummaryService({
-      ai: ctx.ai,
-      modelId: COMPANION_SUMMARY_MODEL_ID,
-      temperature: COMPANION_SUMMARY_TEMPERATURE,
-    })
 
     const stubIo = { to: () => ({ to: () => ({ emit: () => {} }), emit: () => {} }) } as unknown as Server
     const traceEmitter = new TraceEmitter({ io: stubIo, pool: ctx.pool })
@@ -249,7 +241,6 @@ async function runPersonaStyleTask(input: PersonaStyleInput, ctx: EvalContext): 
       workspaceAgent,
       generalResearcher,
       searchService,
-      conversationSummaryService,
       attachmentService,
       memoExplorerService,
       preparedRecall: new PreparedRecall({

@@ -171,7 +171,6 @@ describe("AI disclosure subjects for an agent turn", () => {
       workspaceAgent: workspaceAgentFinding(elsewhere),
       generalResearcher: { research: async () => ({ brief: "", sources: [], substeps: [] }) },
       searchService: {},
-      conversationSummaryService: { updateForContext: async () => null },
       preparedRecall: { recall: async () => ({ outcome: "nothing_relevant" as const, memos: [] }) },
       attachmentService: {},
       memoExplorerService: {},
