@@ -73,6 +73,7 @@ import {
 } from "./companion"
 import { deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
+import { turnContextMessage } from "./companion/turn-context"
 import { loadModelPlacement, resolveTurnModel, type ModelEntitlements } from "./turn-model"
 import { listStreamMessageChanges } from "./companion/stream-changes"
 import { atLeast } from "./companion/conversation-replay"
@@ -1270,6 +1271,7 @@ export class PersonaAgent {
         } else if (effectivePurpose.kind === "onboarding_greeting") {
           newInput = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...newInput]
         }
+        newInput = [...turnContextMessage(composedPrompt.volatile), ...newInput]
 
         const turnRequest: TurnRequest = {
           delivery: TurnDeliveries.PLAINTEXT,
@@ -1282,8 +1284,8 @@ export class PersonaAgent {
             origin: agentContext.invokingUserId ? "user" : "system",
           },
           systemPrompt: composedPrompt.stable,
-          volatileSystemPrompt: composedPrompt.volatile,
           messages: [...agentContext.replayedMessages, ...newInput],
+          replayedMessageCount: agentContext.replayedMessages.length,
           initialContext,
           tools,
           openingCalls:
@@ -1477,7 +1479,12 @@ export class PersonaAgent {
               messages: [...newInput, ...loopResult.transcript],
               afterSequence: agentContext.transcriptAfterSequence,
               sourceStreamIds: [
-                ...new Set([...agentContext.carriedSourceStreamIds, ...digestCollector.provenanceStreamIds]),
+                ...new Set([
+                  ...agentContext.carriedSourceStreamIds,
+                  ...digestCollector.provenanceStreamIds,
+                  ...agentContext.recalledSourceStreamIds,
+                  ...(resolvedBag?.refs ?? []).map((ref) => ref.streamId),
+                ]),
               ],
               audienceBrowses,
             },

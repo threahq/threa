@@ -21,7 +21,7 @@ export interface AgentToolResult {
     { type: "image"; url: string } | { type: "file"; data: string; mediaType: string; filename?: string }
   >
   sources?: SourceItem[]
-  systemContext?: string
+  findings?: string
   injectionScreen?: InjectionScreenVerdict
   provenanceStreamIds?: string[]
 }

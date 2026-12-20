@@ -46,7 +46,7 @@ Do NOT use workspace_research for:
 - Simple clarification or rephrasing requests
 - Questions where you clearly already have enough context
 
-What it finds is added to this system prompt under \`## Retrieved Knowledge\`. The tool result carries only counts. \`partial: true\` means the search was cut short: answer from what was found and say your view may be incomplete.`,
+What it finds comes back as a message right after the tool result, under \`## Retrieved Knowledge\`. The tool result carries only counts. \`partial: true\` means the search was cut short: answer from what was found and say your view may be incomplete.`,
     inputSchema: WorkspaceResearchSchema,
 
     execute: async (input, { signal, onProgress }): Promise<AgentToolResult> => {
@@ -76,7 +76,7 @@ What it finds is added to this system prompt under \`## Retrieved Knowledge\`. T
         partial,
         partialReason: partial ? (result.partialReason ?? null) : null,
         contextAdded: Boolean(result.retrievedContext?.trim()),
-        findings: found ? "added to your system prompt under the Retrieved Knowledge heading" : null,
+        findings: found ? "in the message after this tool result, under the Retrieved Knowledge heading" : null,
         sourceCount: sourceItems.length,
         memoCount: result.memos.length,
         messageCount: result.messages.length,
@@ -94,7 +94,7 @@ What it finds is added to this system prompt under \`## Retrieved Knowledge\`. T
         output,
         provenanceStreamIds,
         sources: sourceItems,
-        systemContext: result.retrievedContext?.trim() || undefined,
+        findings: result.retrievedContext?.trim() || undefined,
       }
     },
 

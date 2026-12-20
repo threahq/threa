@@ -940,6 +940,23 @@ describe("applyCacheBreakpoints", () => {
     })
   })
 
+  it("should also break at the end of the replayed history when the caller names its last message", () => {
+    const historyTail = { role: "assistant" as const, content: "Kim did." }
+    const result = applyCacheBreakpoints({
+      system: "You are Ariadne.",
+      messages: [{ role: "user", content: "who signed off?" }, historyTail, { role: "user", content: "when?" }],
+      modelString: ANTHROPIC,
+      breakpointAfter: historyTail,
+    })
+
+    expect(result.messages).toEqual([
+      { role: "system", content: "You are Ariadne.", providerOptions: EPHEMERAL },
+      { role: "user", content: "who signed off?" },
+      { role: "assistant", content: "Kim did.", providerOptions: EPHEMERAL },
+      { role: "user", content: "when?", providerOptions: EPHEMERAL },
+    ])
+  })
+
   it("marks one tool result, not the message, when a tool message fans out", () => {
     const toolResults = [
       {

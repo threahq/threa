@@ -20,7 +20,7 @@ import { protectToolOutputText, untrustedMediaNote } from "./tool-trust-boundary
 import { stripEchoedPointerTag } from "./output-guard"
 import { sanitizeAssistantReplay } from "./reasoning-replay"
 import { MAX_MESSAGE_CHARS, truncateMessages } from "./truncation"
-import { replayableTranscript } from "./turn-transcript"
+import { findingsTurn, replayableTranscript } from "./turn-transcript"
 import { createKeepResponseTool } from "../tools/keep-response-tool"
 import { createSendMessageTool } from "../tools/send-message-tool"
 import type { AgentTool } from "./agent-tool"
@@ -66,6 +66,7 @@ export interface AgentRuntimeConfig {
   systemPrompt: string
   volatileSystemPrompt?: string
   messages: ModelMessage[]
+  replayedMessageCount?: number
   tools: AgentTool[]
   maxTokens?: number | null
   temperature?: number | null
@@ -192,7 +193,7 @@ interface ToolCallOutcome {
   resultPart: ToolResultPart
   extraMessage?: ModelMessage
   sources?: SourceItem[]
-  systemContext?: string
+  findings?: string
 }
 
 function readsOnly(toolName: string): boolean {
@@ -306,8 +307,9 @@ export class AgentRuntime {
     const sent = { ids: [] as string[], contents: [] as string[] }
     let messagesSent = 0
     let sources: SourceItem[] = []
-    let retrievedContext: string | null = null
-    const addedContext = new Map<string, string>()
+    const historyTail = this.config.replayedMessageCount
+      ? this.config.messages[this.config.replayedMessageCount - 1]
+      : undefined
     let lastAssistantText: string | undefined
     let lastContentStep: string | null = null
     let hasTextReconsidered = false
@@ -347,11 +349,9 @@ export class AgentRuntime {
       const opened = await this.executeToolCalls(
         this.config.openingCalls.map((call, index) => ({ ...call, toolCallId: `opening_${index}` })),
         sources,
-        retrievedContext,
         conversation
       )
       sources = opened.sources
-      retrievedContext = opened.retrievedContext
       this.pushRuntimePrompt(conversation, openingCallsPrompt(opened.resultParts))
       conversation.push(...opened.extraMessages)
     }
@@ -372,7 +372,6 @@ export class AgentRuntime {
       const isFinalIteration = iteration === this.maxIterations - 1
       if (isFinalIteration) this.pushRuntimePrompt(conversation, FINAL_ITERATION_PROMPT)
 
-      const volatileSystemPrompt = [this.config.volatileSystemPrompt, retrievedContext].filter(Boolean).join("\n\n")
       const preparedConversation = this.prepareConversationForModel(conversation)
       const truncatedMessages = truncateMessages(preparedConversation, MAX_MESSAGE_CHARS)
 
@@ -383,8 +382,9 @@ export class AgentRuntime {
           model,
           modelString: this.config.modelString,
           system: systemPrompt,
-          volatileSystem: volatileSystemPrompt || undefined,
+          volatileSystem: this.config.volatileSystemPrompt || undefined,
           messages: truncatedMessages,
+          cacheBreakpointAfter: historyTail,
           tools: isFinalIteration ? this.terminalToolDefs : this.toolDefs,
           maxTokens: this.config.maxTokens ?? undefined,
           temperature: this.config.temperature ?? undefined,
@@ -495,12 +495,9 @@ export class AgentRuntime {
           input: tc.input,
         })),
         sources,
-        retrievedContext,
         conversation
       )
       sources = execResult.sources
-      retrievedContext = execResult.retrievedContext
-      for (const [toolCallId, context] of execResult.addedContext) addedContext.set(toolCallId, context)
 
       if (execResult.resultParts.length > 0) {
         conversation.push({ role: "tool", content: execResult.resultParts })
@@ -640,7 +637,7 @@ export class AgentRuntime {
           sources,
           noMessageReason,
           responseValidationFailed: validationFailureTerminal,
-          transcript: replayableTranscript(conversation.slice(this.config.messages.length), addedContext),
+          transcript: replayableTranscript(conversation.slice(this.config.messages.length)),
         }
       }
 
@@ -663,7 +660,7 @@ export class AgentRuntime {
       sentContents: sent.contents,
       lastProcessedSequence,
       sources,
-      transcript: replayableTranscript(conversation.slice(this.config.messages.length), addedContext),
+      transcript: replayableTranscript(conversation.slice(this.config.messages.length)),
     }
   }
 
@@ -735,7 +732,6 @@ export class AgentRuntime {
   private async executeToolCalls(
     toolCalls: Array<{ toolCallId: string; toolName: string; input: unknown }>,
     currentSources: SourceItem[],
-    currentContext: string | null,
     conversation: ModelMessage[]
   ): Promise<{
     resultParts: ToolResultPart[]
@@ -743,16 +739,12 @@ export class AgentRuntime {
     pendingMessages: PendingMessage[]
     keepResponseReason: string | null
     sources: SourceItem[]
-    retrievedContext: string | null
-    addedContext: Map<string, string>
   }> {
     const resultParts: ToolResultPart[] = []
     const extraMessages: ModelMessage[] = []
     const pendingMessages: PendingMessage[] = []
     let keepResponseReason: string | null = null
     let sources = currentSources
-    let retrievedContext = currentContext
-    const addedContext = new Map<string, string>()
 
     const sendMessageCalls = toolCalls.filter((tc) => tc.toolName === AgentToolNames.SEND_MESSAGE)
     const keepResponseCalls = this.config.allowNoMessageOutput
@@ -785,11 +777,8 @@ export class AgentRuntime {
       resultParts.push(outcome.resultPart)
       if (outcome.extraMessage) extraMessages.push(outcome.extraMessage)
       if (outcome.sources && outcome.sources.length > 0) sources = mergeSourceItems(sources, outcome.sources)
-      const newCtx = outcome.systemContext?.trim()
-      if (newCtx) {
-        retrievedContext = retrievedContext ? `${retrievedContext}\n\n${newCtx}` : newCtx
-        addedContext.set(outcome.resultPart.toolCallId, newCtx)
-      }
+      const findings = outcome.findings?.trim()
+      if (findings) extraMessages.push(findingsTurn(outcome.resultPart.toolName, findings))
     }
 
     for (const tc of sendMessageCalls) {
@@ -823,7 +812,7 @@ export class AgentRuntime {
       )
     }
 
-    return { resultParts, extraMessages, pendingMessages, keepResponseReason, sources, retrievedContext, addedContext }
+    return { resultParts, extraMessages, pendingMessages, keepResponseReason, sources }
   }
 
   private async runToolCall(
@@ -943,7 +932,7 @@ export class AgentRuntime {
           protectToolOutputText(toolResult.output, { injectionScreen: toolResult.injectionScreen })
         ),
         sources: toolResult.sources,
-        systemContext: toolResult.systemContext,
+        findings: toolResult.findings,
         extraMessage:
           toolResult.multimodal && toolResult.multimodal.length > 0
             ? {

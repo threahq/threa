@@ -53,7 +53,7 @@ describe("workspace_research tool", () => {
       partial: false,
       partialReason: null,
       contextAdded: true,
-      findings: "added to your system prompt under the Retrieved Knowledge heading",
+      findings: "in the message after this tool result, under the Retrieved Knowledge heading",
       sourceCount: 1,
       memoCount: 1,
       messageCount: 0,
@@ -71,7 +71,7 @@ describe("workspace_research tool", () => {
       },
     ])
 
-    expect(result.systemContext).toBe("## Retrieved Knowledge\nUseful workspace details.")
+    expect(result.findings).toBe("## Retrieved Knowledge\nUseful workspace details.")
   })
 
   test("should report the streams of found memos, messages, quoted sources and attachments as provenance when research completes", async () => {

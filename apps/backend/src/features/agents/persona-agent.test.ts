@@ -22,6 +22,7 @@ import type { SubagentRun } from "../subagents"
 import { SessionAbortRegistry } from "./session-abort-registry"
 import { TraceEmitter } from "./trace-emitter"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
+import { TURN_CONTEXT_HEADER } from "./companion/turn-context"
 import type { WorkspaceIntegrationService } from "../workspace-integrations"
 import { SearchRepository } from "../search"
 
@@ -261,7 +262,7 @@ async function runSupersedeRerun(params: {
 
   const researchInputs: Array<{ modelId?: string; tools?: Array<{ name: string }> }> = []
   const capturedModelStrings: string[] = []
-  const capturedVolatilePrompts: string[] = []
+  const capturedTurnContexts: string[] = []
   const capturedStablePrompts: string[] = []
   const capturedMessages: Array<Array<{ role: string; content: unknown }>> = []
   const capturedToolNames: string[][] = []
@@ -280,7 +281,10 @@ async function runSupersedeRerun(params: {
       const turn = capturedModelStrings.length
       capturedModelStrings.push(opts.modelString ?? "unknown")
       capturedToolNames.push(Object.keys(opts.tools ?? {}))
-      capturedVolatilePrompts.push(opts.volatileSystem ?? "")
+      const opening = opts.messages?.[0]?.content
+      capturedTurnContexts.push(
+        typeof opening === "string" && opening.startsWith(TURN_CONTEXT_HEADER) && !opts.volatileSystem ? opening : ""
+      )
       capturedStablePrompts.push(opts.system ?? "")
       capturedMessages.push(opts.messages ?? [])
       const toolCalls = params.toolCallsByTurn ? params.toolCallsByTurn[turn] : turn === 0 && params.firstTurnToolCalls
@@ -374,7 +378,7 @@ async function runSupersedeRerun(params: {
     result,
     researchInputs,
     capturedModelStrings,
-    capturedVolatilePrompts,
+    capturedTurnContexts,
     capturedStablePrompts,
     capturedMessages,
     capturedToolNames,
@@ -395,12 +399,12 @@ describe("PersonaAgent aside drafts in context", () => {
     mock.restore()
   })
 
-  it("reads the aside's own drafts into the volatile prompt", async () => {
+  it("reads the aside's own drafts into the turn's context", async () => {
     const listByScopePrefix = spyOn(DraftsRepository, "listByScopePrefix").mockResolvedValue([
       makeDraft({ contentMarkdown: "Half a thought about the rollout window" }),
     ])
 
-    const { capturedVolatilePrompts, capturedStablePrompts } = await runSupersedeRerun({
+    const { capturedTurnContexts, capturedStablePrompts } = await runSupersedeRerun({
       supersededFailedValidation: false,
       streamOverride: { type: StreamTypes.ASIDE, createdBy: "usr_owner" },
     })
@@ -410,8 +414,8 @@ describe("PersonaAgent aside drafts in context", () => {
       userId: "usr_owner",
       scopePrefix: `aside:${STREAM_ID}:`,
     })
-    expect(capturedVolatilePrompts[0]).toContain("## Drafts open in this aside")
-    expect(capturedVolatilePrompts[0]).toContain("Half a thought about the rollout window")
+    expect(capturedTurnContexts[0]).toContain("## Drafts open in this aside")
+    expect(capturedTurnContexts[0]).toContain("Half a thought about the rollout window")
     expect(capturedStablePrompts[0]).not.toContain("Drafts open in this aside")
     expect(capturedStablePrompts[0]).not.toContain("Half a thought about the rollout window")
   })
@@ -454,21 +458,24 @@ describe("PersonaAgent subagent kickoff", () => {
 
     expect(result.status).toBe("completed")
     expect(capturedModelStrings).toEqual([via(OPUS)])
-    const first = capturedMessages[0]?.[0]
-    expect(first?.role).toBe("user")
-    expect(String(first?.content)).toContain("Plan the identification search")
-    expect(String(first?.content)).toContain("Find the TV host who alighted at Nacka strand this morning.")
+    const brief = capturedMessages[0]?.[1]
+    expect(brief?.role).toBe("user")
+    expect(String(brief?.content)).toContain("Plan the identification search")
+    expect(String(brief?.content)).toContain("Find the TV host who alighted at Nacka strand this morning.")
   })
 
   it("should open an empty onboarding greeting turn with the opener and read the invoking user's preferences", async () => {
-    const { result, capturedMessages, capturedVolatilePrompts, preferenceUserIds } = await runSupersedeRerun({
+    const { result, capturedMessages, capturedTurnContexts, preferenceUserIds } = await runSupersedeRerun({
       supersededFailedValidation: false,
       purpose: { kind: "onboarding_greeting" },
     })
 
     expect(result.status).toBe("completed")
-    expect(capturedMessages[0]).toEqual([{ role: "user", content: ONBOARDING_GREETING_OPENER }])
-    expect(capturedVolatilePrompts[0]).toContain("## First meeting")
+    expect(capturedMessages[0]).toEqual([
+      { role: "user", content: capturedTurnContexts[0] },
+      { role: "user", content: ONBOARDING_GREETING_OPENER },
+    ])
+    expect(capturedTurnContexts[0]).toContain("## First meeting")
     expect(preferenceUserIds).toEqual(["usr_1"])
   })
 

@@ -94,6 +94,7 @@ export interface AgentContext {
   roomShared: boolean
   streamBrief: StreamBrief | null
   recalledMemos: RecalledMemo[]
+  recalledSourceStreamIds: string[]
   carriedSourceStreamIds: string[]
   contextStreamIds: string[]
 }
@@ -439,6 +440,11 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       : null
 
   const recalledMemosBlock = formatRecalledMemosBlock(recalledMemos, streamContext.temporal?.timezone)
+  const recalledSources = await MessageRepository.findStreamIdsByIds(
+    db,
+    workspaceId,
+    recalledMemos.flatMap((memo) => memo.sourceMessageIds)
+  )
 
   const composeSystemPrompt = (tools: AgentTool[], effectivePurpose: TurnPurpose): SplitSystemPrompt => {
     const systemPrompt = buildSystemPrompt({
@@ -499,6 +505,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     roomShared,
     streamBrief,
     recalledMemos,
+    recalledSourceStreamIds: [...new Set(recalledSources.values())],
     carriedSourceStreamIds,
     contextStreamIds: [...contextStreamIds],
   }

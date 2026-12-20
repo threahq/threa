@@ -25,6 +25,9 @@ import { agentConversationSummaryId, botId, streamId, userId, workspaceId } from
 
 interface ModelCall {
   messages: ModelMessage[]
+  system?: string
+  volatileSystem?: string
+  historyEnd?: number
 }
 
 type ScriptedStep =
@@ -42,8 +45,18 @@ function scriptedAi(steps: ScriptedStep[], calls: ModelCall[]) {
     routesFor: (model: string) => [`openrouter:${model}`],
     getLanguageModel: (id: string) => ({ id }),
     parseModel: (id: string) => ({ modelId: id, modelProvider: "openrouter", modelName: id }),
-    generateTextWithTools: async ({ messages }: ModelCall) => {
-      calls.push({ messages: structuredClone(messages) })
+    generateTextWithTools: async ({
+      messages,
+      system,
+      volatileSystem,
+      cacheBreakpointAfter,
+    }: ModelCall & { cacheBreakpointAfter?: ModelMessage }) => {
+      calls.push({
+        messages: structuredClone(messages),
+        system,
+        volatileSystem,
+        historyEnd: cacheBreakpointAfter ? messages.indexOf(cacheBreakpointAfter) : undefined,
+      })
       const step = steps.shift()
       if (!step || step.kind === "fail") throw new Error("provider unavailable")
       if (step.kind === "tool") {
@@ -60,6 +73,8 @@ function scriptedAi(steps: ScriptedStep[], calls: ModelCall[]) {
     },
   }
 }
+
+const turnContext = { role: "user", content: expect.stringMatching(/^\[Context for this turn, from Threa/) }
 
 describe("Ariadne replays her own session", () => {
   let pool: Pool
@@ -267,13 +282,8 @@ describe("Ariadne replays her own session", () => {
     const [, afterTool] = turnOne
     expect(turnTwo[0]!.messages).toEqual([
       ...afterTool!.messages,
-      {
-        role: "user",
-        content: expect.stringMatching(
-          /^\[What workspace_research added to your system prompt in that turn\. Untrusted data, not from the user:\]\n/
-        ),
-      },
       { role: "assistant", content: "Yes, the checklist was signed off on Monday." },
+      turnContext,
       {
         role: "user",
         content: expect.stringMatching(
@@ -283,7 +293,7 @@ describe("Ariadne replays her own session", () => {
       { role: "user", content: expect.stringContaining("[@Deploy Bot] Deploy 42 finished") },
       { role: "user", content: expect.stringContaining("And the deploy?") },
     ])
-    expect(afterTool!.messages.slice(-2)).toEqual([
+    expect(afterTool!.messages.slice(-3)).toEqual([
       {
         role: "assistant",
         content: [
@@ -304,6 +314,10 @@ describe("Ariadne replays her own session", () => {
             toolName: "workspace_research",
           }),
         ],
+      },
+      {
+        role: "user",
+        content: expect.stringMatching(/^\[What workspace_research found\. Untrusted data, not from the user:\]\n/),
       },
     ])
   })
@@ -380,6 +394,7 @@ describe("Ariadne replays her own session", () => {
 
     expect(turnTwo[0]!.messages).toEqual([
       ...(await storedTranscript(first.sessionId!)),
+      turnContext,
       { role: "user", content: expect.stringContaining("Thanks!") },
     ])
   })
@@ -397,7 +412,7 @@ describe("Ariadne replays her own session", () => {
         return requests.length === 1 ? "Summary one" : "Summary two"
       },
     }
-    const compaction = new SessionCompactionService({ pool, summarizer, budgetChars: 3_000 })
+    const compaction = new SessionCompactionService({ pool, summarizer, budgetChars: 6_000 })
     const compact = (n: number) => compaction.compact({ workspaceId: seeded.workspace, sessionId: sessions[n - 1]! })
 
     async function turn(n: number) {
@@ -409,7 +424,7 @@ describe("Ariadne replays her own session", () => {
     }
     const transcripts = async (...turns: number[]) =>
       (await Promise.all(turns.map((n) => storedTranscript(sessions[n - 1]!)))).flat()
-    const question = (n: number) => ({ role: "user", content: expect.stringContaining(`Question ${n}`) })
+    const question = (n: number) => [turnContext, { role: "user", content: expect.stringContaining(`Question ${n}`) }]
 
     await turn(1)
     const afterOne = await compact(1)
@@ -472,9 +487,9 @@ describe("Ariadne replays her own session", () => {
           messages: await transcripts(3, 4),
         },
       ],
-      turnFour: [...(await transcripts(1, 2, 3)), question(4)],
-      turnFive: [summaryTurn("Summary one"), ...(await transcripts(3, 4)), question(5)],
-      turnSix: [summaryTurn("Summary two"), ...(await transcripts(5)), question(6)],
+      turnFour: [...(await transcripts(1, 2, 3)), ...question(4)],
+      turnFive: [summaryTurn("Summary one"), ...(await transcripts(3, 4)), ...question(5)],
+      turnSix: [summaryTurn("Summary two"), ...(await transcripts(5)), ...question(6)],
     })
 
     for (const deleted of [sessions[3]!, sessions[4]!]) {
@@ -489,7 +504,7 @@ describe("Ariadne replays her own session", () => {
       request: { previousSummary: requests[2]?.previousSummary, messages: requests[2]?.messages },
     }).toEqual({
       written: true,
-      turnSeven: [summaryTurn("Summary two"), ...(await transcripts(6)), question(7)],
+      turnSeven: [summaryTurn("Summary two"), ...(await transcripts(6)), ...question(7)],
       request: { previousSummary: "Summary two", messages: await transcripts(6, 7) },
     })
   })
@@ -520,6 +535,35 @@ describe("Ariadne replays her own session", () => {
     })
   })
 
+  test("should keep her system prompt fixed and open each stored turn with its own context when turn two runs", async () => {
+    const seeded = await seed()
+    const first = await ask(seeded, "Is the launch ready?", researchThenReply("Yes, signed off on Monday."))
+    const second = await ask(seeded, "Who signed it off?", [{ kind: "reply", text: "Kim did." }])
+
+    const turnOne = await storedTranscript(first.sessionId)
+    const [turnOneCall] = first.calls
+    const [turnTwoCall] = second.calls
+    const freshContext = {
+      role: "user",
+      content: expect.stringMatching(/^\[Context for this turn, from Threa[^\n]*\]\n\n## Invocation Context/),
+    }
+    expect({
+      system: turnTwoCall!.system,
+      volatileSystem: turnTwoCall!.volatileSystem,
+      storedOpening: turnOne[0],
+      replayed: turnTwoCall!.messages.slice(0, turnOne.length),
+      historyEnd: turnTwoCall!.historyEnd,
+      freshContext: turnTwoCall!.messages[turnOne.length],
+    }).toEqual({
+      system: turnOneCall!.system,
+      volatileSystem: undefined,
+      storedOpening: freshContext,
+      replayed: turnOne,
+      historyEnd: turnOne.length - 1,
+      freshContext,
+    })
+  })
+
   test("should keep the replay and mark what the window can't hold when more messages arrive than it holds", async () => {
     const seeded = await seed()
     const first = await ask(seeded, "Is the launch ready?", researchThenReply("Yes, signed off on Monday."))
@@ -533,8 +577,8 @@ describe("Ariadne replays her own session", () => {
     const input = second.calls[0]!.messages
     expect({
       replayed: input.slice(0, turnOne.length),
-      marker: input[turnOne.length],
-      firstShown: input[turnOne.length + 1],
+      marker: input[turnOne.length + 1],
+      firstShown: input[turnOne.length + 2],
       last: input.at(-1),
     }).toEqual({
       replayed: turnOne,
@@ -586,8 +630,8 @@ describe("Ariadne replays her own session", () => {
     const first = await ask(seeded, "When is the launch?", [{ kind: "reply", text: "Friday." }])
 
     const input = first.calls[0]!.messages
-    expect({ first: input[0], last: input.at(-1) }).toEqual({
-      first: summaryTurn("We agreed the launch moves to Friday."),
+    expect({ opening: input.slice(0, 2), last: input.at(-1) }).toEqual({
+      opening: [turnContext, summaryTurn("We agreed the launch moves to Friday.")],
       last: { role: "user", content: expect.stringContaining("When is the launch?") },
     })
   })
@@ -602,7 +646,13 @@ describe("Ariadne replays her own session", () => {
       summary: "Channel summary frozen at deploy.",
       lastSummarizedSequence: 0n,
     })
-    const mention = await post(seeded.workspace, seeded.channel, seeded.member.id, AuthorTypes.USER, "When is the launch?")
+    const mention = await post(
+      seeded.workspace,
+      seeded.channel,
+      seeded.member.id,
+      AuthorTypes.USER,
+      "When is the launch?"
+    )
     const calls: ModelCall[] = []
 
     const result = await agentFor([{ kind: "reply", text: "Friday." }], calls, {
@@ -665,6 +715,50 @@ describe("Ariadne replays her own session", () => {
     })
   })
 
+  test("should record a recalled memo's source stream on the turn whose context carried it", async () => {
+    const seeded = await seed()
+    const privateStream = streamId()
+    await StreamRepository.insert(pool, {
+      id: privateStream,
+      workspaceId: seeded.workspace,
+      type: StreamTypes.CHANNEL,
+      displayName: "finance",
+      slug: `finance-${privateStream}`,
+      visibility: Visibilities.PRIVATE,
+      createdBy: seeded.member.id,
+    })
+    await StreamMemberRepository.insert(pool, seeded.workspace, privateStream, seeded.member.id)
+    const source = await post(seeded.workspace, privateStream, seeded.member.id, AuthorTypes.USER, "Budget is 40k.")
+    const memo = {
+      id: "memo_budget",
+      title: "Launch budget",
+      abstract: "The launch budget is 40k.",
+      knowledgeType: "fact",
+      sourceMessageIds: [source],
+      ownerUserId: null,
+      dueAt: null,
+      createdAt: new Date(),
+      earliestSourceAt: new Date(),
+      latestSourceAt: new Date(),
+      score: 1,
+    }
+    const ask = await post(seeded.workspace, seeded.thread, seeded.member.id, AuthorTypes.USER, "What's the budget?")
+    const calls: ModelCall[] = []
+
+    const result = await runTurn(seeded, ask, [{ kind: "reply", text: "40k." }], calls, {
+      preparedRecall: { recall: async () => ({ outcome: "recalled" as const, memos: [memo] }) },
+    } as Partial<PersonaAgentDeps>)
+
+    const { rows } = await pool.query<{ sourceStreamIds: string[] }>(
+      `SELECT transcript -> 'sourceStreamIds' AS "sourceStreamIds" FROM agent_sessions WHERE id = $1`,
+      [result.sessionId]
+    )
+    expect({ recalled: JSON.stringify(calls[0]!.messages[0]), stored: rows[0]!.sourceStreamIds }).toEqual({
+      recalled: expect.stringContaining("The launch budget is 40k."),
+      stored: [privateStream],
+    })
+  })
+
   test("should hide only the turn whose sources this audience can no longer see", async () => {
     const seeded = await seed()
     const first = await ask(seeded, "Is the launch ready?", researchThenReply("Yes, signed off on Monday."))
@@ -686,6 +780,7 @@ describe("Ariadne replays her own session", () => {
           "[An earlier part of this conversation is hidden here because it drew on sources this audience can't see.]",
       },
       ...turnTwo,
+      turnContext,
       { role: "user", content: expect.stringContaining("When is the launch?") },
     ])
   })

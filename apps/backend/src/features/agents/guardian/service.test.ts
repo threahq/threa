@@ -14,6 +14,7 @@ import {
 } from "./config"
 import { DELEGATION_BRIEF_MAX_CHARS } from "@threahq/types"
 import { ToolGuardianService, renderGuardianArguments, renderGuardianConversation } from "./service"
+import { turnContextMessage } from "../companion/turn-context"
 
 const turn = {
   workspaceId: "ws_1",
@@ -111,6 +112,19 @@ describe("renderGuardianConversation", () => {
     expect(rendered[0]).toEqual({ role: "user", author: "usr_1", text: "read all of it" })
     expect(rendered.at(-2)).toEqual({ role: "assistant", text: '[called run_command with {"command":"step 9"}]' })
     expect(rendered).toHaveLength(13)
+  })
+
+  test("should leave Threa's per-turn context out so it neither reads as a user nor crowds out what people said", () => {
+    const turns = Array.from({ length: 12 }, (_, i): ModelMessage[] => [
+      ...turnContextMessage(`## Current time\nturn ${i}`),
+      { role: "user", content: `[msg:msg_${i} author:usr_1] message ${i}` },
+    ]).flat()
+
+    const rendered = JSON.parse(renderGuardianConversation(turns))
+
+    expect(rendered).toEqual(
+      Array.from({ length: 12 }, (_, i) => ({ role: "user", author: "usr_1", text: `message ${i}` }))
+    )
   })
 })
 

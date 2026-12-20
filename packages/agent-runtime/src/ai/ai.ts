@@ -145,6 +145,7 @@ export interface GenerateTextWithToolsOptions {
   abortSignal?: AbortSignal
   maxRetries?: number
   cachePrefix?: boolean
+  cacheBreakpointAfter?: ModelMessage
 }
 
 export interface GenerateTextWithToolsResult {
@@ -273,11 +274,12 @@ export function applyCacheBreakpoints(params: {
   volatileSystem?: string
   messages: ModelMessage[]
   modelString?: string
+  breakpointAfter?: ModelMessage
 }): {
   system?: string
   messages: ModelMessage[]
 } {
-  const { system, volatileSystem, messages, modelString } = params
+  const { system, volatileSystem, messages, modelString, breakpointAfter } = params
   if (!modelString || !providerRequiresCacheBreakpoints(labOf(modelString))) {
     const joined = [system, volatileSystem].filter(Boolean).join("\n\n")
     return { system: joined || undefined, messages }
@@ -290,7 +292,7 @@ export function applyCacheBreakpoints(params: {
   if (volatileSystem) {
     out.push({ role: "system", content: volatileSystem })
   }
-  out.push(...messages)
+  out.push(...messages.map((message) => (message === breakpointAfter ? markOneCacheBlock(message) : message)))
 
   const last = messages.length > 0 ? out.at(-1) : undefined
   if (last) {
@@ -854,6 +856,7 @@ export function createAI(config: AIConfig): AI {
             volatileSystem: options.volatileSystem,
             messages: options.messages,
             modelString: options.modelString,
+            breakpointAfter: options.cacheBreakpointAfter,
           })
         : {
             system: [options.system, options.volatileSystem].filter(Boolean).join("\n\n") || undefined,

@@ -76,7 +76,7 @@ function buildSubagentKickoffSection(subagent: { title: string }): string {
 
 ## You were delegated this
 
-Another model handed you this question because the user asked for you, or because it judged this to be beyond it. This thread is yours: you are talking to the user here directly. The hand-off brief opens this conversation as the first user message — beyond it, the thread may hold an earlier attempt that was restarted; read what is there before you answer.
+Another model handed you this question because the user asked for you, or because it judged this to be beyond it. This thread is yours: you are talking to the user here directly. The hand-off brief is the first message after the context for your first turn — beyond it, the thread may hold an earlier attempt that was restarted; read what is there before you answer.
 
 - Delegated as: "${subagent.title.trim()}"
 
@@ -109,7 +109,7 @@ function buildOnboardingTourSection(guideAvailable: boolean): string {
 
 This scratchpad is where the user first met you from the getting-started checklist. If your first message here offered to show them how Threa can be used and they take you up on it, give a short tour of the main ways to use it. If they named something they care about, lead with that instead of covering everything:
 - A few concrete places, each as an \`app:\` link, with one line on what it is for.
-- Directions for their layout when the prompt has a Device section; without one, keep directions short enough to hold on both phone and desktop.
+- Directions for their layout when your context has a Device section; without one, keep directions short enough to hold on both phone and desktop.
 - ${depth} the tour as a few short messages rather than one long one.
 
 Once the tour is given, or if they have moved on to something else, just carry on the conversation.`

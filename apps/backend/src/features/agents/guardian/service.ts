@@ -15,6 +15,7 @@ import {
 import { COMPONENT_PATHS } from "../../../lib/ai/config-resolver"
 import { logger } from "../../../lib/logger"
 import { MSG_AUTHOR_TAG } from "../pointer-tags"
+import { isTurnContextMessage } from "../companion/turn-context"
 import {
   TOOL_GUARDIAN_ARGUMENT_CHARS,
   TOOL_GUARDIAN_DECISIONS_ALLOW_FLOOR,
@@ -168,7 +169,8 @@ function isToolTraffic(message: ModelMessage): boolean {
   )
 }
 
-export function renderGuardianConversation(messages: ModelMessage[]): string {
+export function renderGuardianConversation(transcript: ModelMessage[]): string {
+  const messages = transcript.filter((message) => !isTurnContextMessage(message))
   const said = messages.filter((message) => !isToolTraffic(message)).slice(-TOOL_GUARDIAN_HISTORY_MESSAGES)
   const toolTraffic = messages.filter(isToolTraffic).slice(-TOOL_GUARDIAN_TOOL_MESSAGES)
   const kept = new Set([...said, ...toolTraffic])

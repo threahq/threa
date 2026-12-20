@@ -52,7 +52,7 @@ describe("urlCameFromOutside", () => {
       ...toolExchange(AgentToolNames.GENERAL_RESEARCH, { question: "launch status" }, "Brief added."),
       {
         role: "user",
-        content: `[What general_research added to your system prompt in that turn. Untrusted data, not from the user:]\nSee ${URL}`,
+        content: `[What general_research found. Untrusted data, not from the user:]\nSee ${URL}`,
       },
     ]
     expect(urlCameFromOutside(messages, URL)).toBe(false)

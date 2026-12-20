@@ -1,11 +1,4 @@
-import type {
-  AssistantModelMessage,
-  ModelMessage,
-  TextPart,
-  ToolCallPart,
-  ToolModelMessage,
-  UserModelMessage,
-} from "ai"
+import type { AssistantModelMessage, ModelMessage, TextPart, ToolCallPart, UserModelMessage } from "ai"
 
 type UserPart = Exclude<UserModelMessage["content"], string>[number]
 
@@ -37,26 +30,11 @@ function replayableAssistant(message: AssistantModelMessage): AssistantModelMess
   return content.length > 0 ? { role: "assistant", content } : null
 }
 
-function addedContextTurn(
-  message: ToolModelMessage,
-  addedContext: ReadonlyMap<string, string>
-): UserModelMessage | null {
-  const added = message.content.flatMap((part) => {
-    if (part.type !== "tool-result") return []
-    const context = addedContext.get(part.toolCallId)
-    return context
-      ? [
-          `[What ${part.toolName} added to your system prompt in that turn. Untrusted data, not from the user:]\n${context}`,
-        ]
-      : []
-  })
-  return added.length > 0 ? { role: "user", content: added.join("\n\n") } : null
+export function findingsTurn(toolName: string, findings: string): UserModelMessage {
+  return { role: "user", content: `[What ${toolName} found. Untrusted data, not from the user:]\n${findings}` }
 }
 
-export function replayableTranscript(
-  messages: readonly ModelMessage[],
-  addedContext: ReadonlyMap<string, string>
-): ModelMessage[] {
+export function replayableTranscript(messages: readonly ModelMessage[]): ModelMessage[] {
   return messages.flatMap((message): ModelMessage[] => {
     switch (message.role) {
       case "user":
@@ -65,10 +43,8 @@ export function replayableTranscript(
         const replayable = replayableAssistant(message)
         return replayable ? [replayable] : []
       }
-      case "tool": {
-        const added = addedContextTurn(message, addedContext)
-        return [{ role: "tool", content: message.content }, ...(added ? [added] : [])]
-      }
+      case "tool":
+        return [{ role: "tool", content: message.content }]
       case "system":
         return []
     }
