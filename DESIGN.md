@@ -98,7 +98,7 @@ only, `hsl(var(--gold))` by default.
 - Vesica path: `M 50 24 C 64 30, 72 42, 72 50 C 72 58, 64 70, 50 76 C 36 70, 28 58, 28 50 C 28 42, 36 30, 50 24 Z`
 - Thread path: `M 50 14 C 47 26, 46 38, 50 50 C 54 62, 53 74, 50 86`
 - ViewBox `0 0 100 100`. Stroke widths scale with size (xs–2xl); thicker at small sizes for legibility.
-- Wordmark companion (`ThreaLogoWithText`): `font-light tracking-[0.15em] uppercase`. Never bold, never italic.
+- Wordmark next to the mark (login): plain "Threa" in `text-2xl font-semibold`. No tracked uppercase, never italic.
 - `color` prop: `auto` (gold token), `dark` (`#C8A055`), `light` (`#8B7332`).
 
 **Ariadne icon** — `apps/frontend/src/components/ariadne-icon.tsx`. A
@@ -149,8 +149,7 @@ than picking its own.
   the mark with double ellipses or arcs; do not substitute a wordmark
   for the glyph.
 - **Wordmark:** `.wordmark` is Cabinet Grotesk 700 with `-0.01em` letter
-  spacing, never italic. The app's `ThreaLogoWithText` keeps its own
-  `font-light tracking-[0.15em] uppercase` treatment (§1.1).
+  spacing, never italic.
 - **Color tokens:** lift `--gold`, `--paper`, `--paper-warm`, `--ink`,
   `--ink-soft`, `--night`, `--night-soft`, `--line`, `--muted` from
   `apps/frontend/src/index.css`. Do not introduce competing palettes.
@@ -269,9 +268,9 @@ Settings (`apps/frontend/src/components/settings/`) are the reference for any
 form-like or admin surface. The rules live in `setting-text.ts` and
 `setting-primitives.tsx`; reuse those constants rather than restating them.
 
-- **Section:** `SettingsSection` — an uppercase `SETTING_SECTION_HEADING_TEXT` heading (`text-xs font-semibold uppercase tracking-wide text-muted-foreground`) over ruled rows (`divide-y divide-border border-y border-border`), no box. The heading and the rules carry the grouping, not extra headings.
+- **Section:** `SettingsSection` — a sentence-case `SETTING_SECTION_HEADING_TEXT` heading (`text-sm font-semibold`) over ruled rows (`divide-y divide-border border-y border-border`), no box. The heading and the rules carry the grouping, not extra headings.
 - **Rows:** `py-3` with no horizontal padding, so labels align with the section heading; label left in `text-sm font-medium`, control right. Everything under a label — descriptions, meta, empty notes, errors — is `SETTING_NOTE_TEXT` (`text-[0.8125rem] leading-snug`) in `rem`, so Text size scales it. The settings dialog and drawer set `SETTING_LEGIBLE_MUTED` once (`settings-shell.tsx`), so every muted line inside gets the stronger shade.
-- **Group band:** `SettingGroupBand` names a run of rows inside one section (`pb-1.5 pt-3 text-xs font-medium`, no fill), not uppercase, so it never reads as a second section.
+- **Group band:** `SettingGroupBand` names a run of rows inside one section (`pb-1.5 pt-3 text-xs font-medium`, no fill), smaller than the section heading, so it never reads as a second section.
 - **Choices:** `ChoiceSetting`, with `variant` `segmented` for two or three short options (`SegmentedControl`, one radio group: arrow keys move, Tab leaves), `list` when options carry descriptions (the default then), `select` for long lists. Booleans are a `SwitchSetting`.
 - **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): `rounded border text-xs`, muted, beside a label or after an item's name.
 - **Touch:** controls are `SETTING_CONTROL_HEIGHT` (`h-11`, `sm:h-9`, back to 44px on coarse pointers); icon buttons `SETTING_ICON_BUTTON` (44px, 36px on fine-pointer desktops). Below `sm`, rows stack the label over the control instead of shrinking it.

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { Linter } from "eslint"
 import tsParser from "@typescript-eslint/parser"
-import { aiProviderImportRestriction } from "./patterns.js"
+import { aiProviderImportRestriction, decorativeStyleRestrictedSyntax } from "./patterns.js"
 
 const CASES = [
   { code: "import { generateText } from 'ai'", flagged: true, why: "a model call from ai" },
@@ -37,4 +37,41 @@ test("aiProviderImportRestriction flags provider SDKs and ai's model calls under
   })
 
   expect(actual).toEqual(CASES.map(({ why, flagged }) => ({ why, flagged })))
+})
+
+const DECORATION_CASES = [
+  { code: 'import { Sparkles as S } from "lucide-react"', flagged: true, why: "an aliased sparkle icon" },
+  { code: 'const c = "animate-ping"', flagged: true, why: "a ping animation" },
+  { code: 'const c = "md:blur-3xl"', flagged: true, why: "a glow blur" },
+  { code: 'const c = "backdrop-blur-3xl blur-sm"', flagged: false, why: "a backdrop and a small blur" },
+  { code: 'const c = "text-xs uppercase tracking-wide"', flagged: true, why: "a tracked uppercase eyebrow" },
+  { code: "const c = `${a} · ${b}`", flagged: true, why: "a middle dot in a template" },
+  { code: "const e = <p>A &middot; B</p>", flagged: true, why: "a middle dot entity in JSX" },
+  { code: 'const m = "•".repeat(8)', flagged: false, why: "a repeated mask" },
+  { code: 'const m = "sk_••••"', flagged: false, why: "a key mask" },
+  { code: 'const e = <input placeholder="••••••••" />', flagged: false, why: "a password placeholder" },
+  { code: 'const t = "Quiet mode, Settings → Notifications"', flagged: false, why: "a feature name and a path arrow" },
+]
+
+test("decorativeStyleRestrictedSyntax flags decoration and leaves masks and functional text alone", () => {
+  const linter = new Linter()
+  const actual = DECORATION_CASES.map(({ code, why }) => {
+    const messages = linter.verify(
+      code,
+      [
+        {
+          files: ["**/*.tsx"],
+          languageOptions: {
+            parser: tsParser as Linter.Parser,
+            parserOptions: { ecmaVersion: "latest", sourceType: "module", ecmaFeatures: { jsx: true } },
+          },
+          rules: { "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax] },
+        },
+      ],
+      { filename: "case.tsx" }
+    )
+    return { why, flagged: messages.some((message) => message.ruleId === "no-restricted-syntax") }
+  })
+
+  expect(actual).toEqual(DECORATION_CASES.map(({ why, flagged }) => ({ why, flagged })))
 })

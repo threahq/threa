@@ -338,17 +338,15 @@ function AcceptForm({ token, lookup, workspaces }: { token: string; lookup: Pend
           </Select>
         </div>
         <div className="space-y-2">
-          <Label id="accept-visibility">Visibility</Label>
-          <div role="group" aria-labelledby="accept-visibility">
-            <VisibilityPicker
-              value={visibility}
-              onChange={(next) => {
-                accept.reset()
-                setVisibility(next)
-              }}
-              disabled={accept.isPending}
-            />
-          </div>
+          <Label>Visibility</Label>
+          <VisibilityPicker
+            value={visibility}
+            onChange={(next) => {
+              accept.reset()
+              setVisibility(next)
+            }}
+            disabled={accept.isPending}
+          />
         </div>
         {acceptError && (
           <p role="alert" className="text-sm text-destructive">

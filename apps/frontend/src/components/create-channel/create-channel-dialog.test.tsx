@@ -105,7 +105,7 @@ describe("CreateChannelDialog", () => {
     )
 
     await userEvent.click(screen.getByRole("button", { name: "set slug" }))
-    await userEvent.click(screen.getByRole("button", { name: /Open to guests/ }))
+    await userEvent.click(screen.getByRole("radio", { name: /Open to guests/ }))
     await userEvent.click(screen.getByRole("button", { name: "Create Channel" }))
 
     await waitFor(() =>

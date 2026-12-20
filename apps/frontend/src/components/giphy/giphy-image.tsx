@@ -111,7 +111,7 @@ export function GiphyImage({ url, title, className, width, height }: GiphyImageP
         )}
         style={hasDimensions ? { aspectRatio: `${width} / ${height}` } : undefined}
       />
-      <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/55 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-white/85 backdrop-blur-sm">
+      <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-md bg-black/55 px-1.5 py-px text-[10px] font-semibold text-white/85 backdrop-blur-sm">
         GIPHY
       </span>
     </span>

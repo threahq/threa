@@ -80,3 +80,43 @@ export const envAccessRestriction = {
   message:
     "INV-12: read the environment in the app's config module (apps/backend/src/lib/env.ts, apps/control-plane/src/config.ts) and pass the value in. Reasoned exceptions live in eslint/allowlists/process-env-readers.js.",
 }
+
+function classPattern(regex, message) {
+  return [
+    { selector: `Literal[value=${regex}]`, message },
+    { selector: `TemplateElement[value.raw=${regex}]`, message },
+  ]
+}
+
+export const decorativeStyleRestrictedSyntax = [
+  {
+    selector: "ImportDeclaration[source.value='lucide-react'] > ImportSpecifier[imported.name=/Sparkle/]",
+    message:
+      "Sparkle icons are decoration. Name the feature with a specific icon (Bot, Wand, FileText, the action's own icon) or none.",
+  },
+  ...classPattern(
+    "/\\banimate-ping\\b/",
+    "animate-ping draws attention without saying anything. Show state with a static icon, label or muted colour."
+  ),
+  ...classPattern(
+    "/(^|[\\s:])blur-(2xl|3xl)\\b/",
+    "Large blurs are glow decoration. Use spacing, weight or a border to separate the content instead."
+  ),
+  ...classPattern(
+    "/radial-gradient/",
+    "Radial gradients are glow decoration. Use a flat background token (bg-background, bg-muted) instead."
+  ),
+  ...classPattern(
+    "/\\buppercase\\b.*\\btracking-|\\btracking-.*\\buppercase\\b/",
+    "Tracked uppercase is an eyebrow label. Use a sentence-case heading or label with weight or muted colour instead."
+  ),
+  ...[
+    "JSXText[value=/[·•]|&(middot|bull);/]:not([value=/•{3,}/])",
+    "Literal[value=/[·•]/]:not([value=/•{3,}/]):not(MemberExpression[property.name='repeat'] > Literal.object)",
+    "TemplateElement[value.raw=/[·•]/]",
+  ].map((selector) => ({
+    selector,
+    message:
+      'Middle dots and bullets between words are decoration. Separate parts with spacing (MetaLine) or a list. A mask ("•".repeat(n), "sk_••••") is allowed.',
+  })),
+]

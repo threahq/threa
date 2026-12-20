@@ -1,7 +1,6 @@
 import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
-import { ArrowRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Page } from "@/components/layout/page"
 import { PageHeader } from "@/components/layout/page-header"
@@ -111,9 +110,8 @@ export function WelcomePage() {
 
 function ViewAllLink({ to }: { to: string }) {
   return (
-    <Link to={to} className="group inline-flex min-h-9 items-center gap-1 text-sm font-medium ink-link">
+    <Link to={to} className="inline-flex min-h-9 items-center text-sm font-medium ink-link">
       View all
-      <ArrowRight aria-hidden className="size-3.5 transition-transform group-hover:translate-x-0.5" />
     </Link>
   )
 }

@@ -11,26 +11,26 @@ function isShown(part: ReactNode): boolean {
   return part !== null && part !== undefined && part !== false && part !== ""
 }
 
-/**
- * Secondary facts laid out with a gap instead of separator glyphs. Falsy parts are skipped. The space between
- * parts is not rendered inside the flex row but keeps copied text and text matchers readable. `truncate` keeps
- * one line and lets the last part ellipsize.
- */
 export function MetaLine({ parts, truncate = false, className }: MetaLineProps) {
   const shown = parts.filter(isShown)
+  if (truncate) {
+    return (
+      <span className={cn("block min-w-0 truncate", className)}>
+        {shown.map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span className={cn(i > 0 && "ml-1")}>{part}</span>
+          </Fragment>
+        ))}
+      </span>
+    )
+  }
   return (
-    <span
-      className={cn(
-        truncate
-          ? "flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap"
-          : "inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5",
-        className
-      )}
-    >
+    <span className={cn("inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5", className)}>
       {shown.map((part, i) => (
         <Fragment key={i}>
           {i > 0 && " "}
-          <span className={cn(truncate && (i === shown.length - 1 ? "min-w-0 truncate" : "shrink-0"))}>{part}</span>
+          <span>{part}</span>
         </Fragment>
       ))}
     </span>

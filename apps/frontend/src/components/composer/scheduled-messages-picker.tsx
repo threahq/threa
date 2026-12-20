@@ -337,12 +337,8 @@ function ListMode({
             ))}
           </ul>
           <div className="border-t px-3 py-1.5 text-right">
-            <Link
-              to={`/w/${workspaceId}/scheduled`}
-              onClick={onClose}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              View all →
+            <Link to={`/w/${workspaceId}/scheduled`} onClick={onClose} className="text-xs font-medium ink-link">
+              View all
             </Link>
           </div>
         </>

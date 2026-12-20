@@ -138,7 +138,7 @@ export function AgentSessionEvent({
             {config.timestamp && (
               <RelativeTime date={config.timestamp} className="text-muted-foreground group-hover:hidden" />
             )}
-            <span className="text-primary hidden group-hover:inline">Show trace and sources →</span>
+            <span className="hidden font-medium text-primary group-hover:inline">Show trace and sources</span>
           </div>
         )}
       </Link>

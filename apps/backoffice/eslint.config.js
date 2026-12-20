@@ -1,5 +1,6 @@
 import tsParser from "@typescript-eslint/parser"
 import threaPlugin, {
+  decorativeStyleRestrictedSyntax,
   dotenvRestrictedImportPattern,
   exemptionBlock,
   floatingUiRestrictedImportPattern,
@@ -30,6 +31,7 @@ export default [
           ],
         },
       ],
+      "no-restricted-syntax": ["error", ...decorativeStyleRestrictedSyntax],
     },
   },
   {
