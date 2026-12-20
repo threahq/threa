@@ -2,11 +2,10 @@ import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { useActionMutation } from "@/hooks/use-action-mutation"
-import { Ban, Hourglass, Mail, RefreshCw, SearchX, UsersRound, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { StandalonePage } from "@/components/standalone-page"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { ApiError } from "@/api/client"
 import {
@@ -25,49 +24,40 @@ const ICON_SIZE = 56
 interface LookupErrorCopy {
   title: string
   body: string
-  icon: LucideIcon
 }
 
 const LOOKUP_ERROR_COPY = {
   [INVITATION_ERROR_CODES.NOT_FOUND]: {
     title: "Invitation not found",
     body: "This link is invalid or no longer exists. Ask the workspace admin for a fresh one.",
-    icon: SearchX,
   },
   [INVITATION_ERROR_CODES.REVOKED]: {
     title: "Invitation revoked",
     body: "This invitation has been revoked. Ask the workspace admin for a new link.",
-    icon: Ban,
   },
   [INVITATION_ERROR_CODES.EXPIRED]: {
     title: "Invitation expired",
     body: "This invite link has expired. Ask the workspace admin for a fresh one.",
-    icon: Hourglass,
   },
   [INVITATION_ERROR_CODES.ALREADY_CLAIMED]: {
     title: "Invite link already used",
     body: "Ask the workspace admin for a new link.",
-    icon: UsersRound,
   },
   [INVITATION_ERROR_CODES.EXHAUSTED]: {
     title: "Invitation link is full",
     body: "This link has reached its join limit. Ask the workspace admin to update it or send a new one.",
-    icon: UsersRound,
   },
   [INVITATION_ERROR_CODES.CLAIM_LIMIT]: {
     title: "Link is busy",
     body: "This link has too many pending join requests right now. Try again in a little while, or ask the admin to send you a direct invite.",
-    icon: UsersRound,
   },
   [INVITATION_ERROR_CODES.PREDATES_REMOVAL]: {
     title: "Invitation is out of date",
     body: "This link was created before you left the workspace. Ask the workspace admin for a new one.",
-    icon: Hourglass,
   },
   [INVITATION_ERROR_CODES.ROLLOUT_UNAVAILABLE]: {
     title: "Invitations unavailable",
     body: "Invitations are temporarily unavailable. Try again in a minute.",
-    icon: RefreshCw,
   },
 } satisfies Partial<Record<InvitationErrorCode, LookupErrorCopy>>
 
@@ -134,10 +124,7 @@ export function JoinPage() {
   if (lookupQuery.isLoading || !iconReady) {
     return (
       <StandalonePage>
-        <div className="text-center">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Resolving invitation</span>
-          <p className="mt-3 text-sm text-muted-foreground">Just a moment…</p>
-        </div>
+        <p className="text-sm text-muted-foreground">Loading invitation…</p>
       </StandalonePage>
     )
   }
@@ -179,7 +166,6 @@ export function JoinPage() {
           {data.workspaceIconKey && (
             <WorkspaceIcon workspaceId={data.workspaceId} iconKey={data.workspaceIconKey} size={ICON_SIZE} />
           )}
-          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Workspace invitation</span>
           <h1 className="text-2xl font-medium leading-tight">
             You're invited to <span className="text-primary">{data.workspaceName}</span>
           </h1>
@@ -196,12 +182,7 @@ export function JoinPage() {
           className="space-y-4"
         >
           <div className="space-y-2">
-            <Label
-              htmlFor="join-email"
-              className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground font-medium"
-            >
-              Email
-            </Label>
+            <Label htmlFor="join-email">Email</Label>
             <Input
               id="join-email"
               type="email"
@@ -217,11 +198,7 @@ export function JoinPage() {
 
           {claimErrorMessage && <p className="text-sm text-destructive">{claimErrorMessage}</p>}
 
-          <Button
-            type="submit"
-            className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-            disabled={!canSubmit}
-          >
+          <Button type="submit" size="lg" className="w-full" disabled={!canSubmit}>
             {claimMutation.isPending ? "Sending…" : "Continue"}
           </Button>
         </form>
@@ -241,13 +218,11 @@ function ErrorState({ code }: { code: LookupErrorCode }) {
   const copy = LOOKUP_ERROR_COPY[code]
   return (
     <div className="w-full space-y-6 text-center">
-      <HaloIcon icon={copy.icon} tone="muted" />
       <div className="space-y-2">
-        <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Workspace invitation</span>
         <h1 className="text-2xl font-medium leading-tight">{copy.title}</h1>
         <p className="text-sm text-muted-foreground">{copy.body}</p>
       </div>
-      <Button asChild variant="outline" className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]">
+      <Button asChild variant="outline" size="lg" className="w-full">
         <Link to="/login">Sign in instead</Link>
       </Button>
     </div>
@@ -266,16 +241,14 @@ function SubmittedState({
   if (alreadyMember) {
     return (
       <div className="w-full space-y-6 text-center">
-        <HaloIcon icon={Mail} tone="muted" />
         <div className="space-y-2">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Already a member</span>
           <h1 className="text-2xl font-medium leading-tight">You're already in</h1>
           <p className="text-sm text-muted-foreground">
             <span className="text-foreground">{email}</span> already belongs to{" "}
             <span className="text-foreground">{workspaceName}</span>. Sign in to continue.
           </p>
         </div>
-        <Button asChild className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]">
+        <Button asChild size="lg" className="w-full">
           <Link to="/login">Sign in</Link>
         </Button>
       </div>
@@ -284,9 +257,7 @@ function SubmittedState({
 
   return (
     <div className="w-full space-y-6 text-center">
-      <HaloIcon icon={Mail} tone="primary" />
       <div className="space-y-2">
-        <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Sign-in link sent</span>
         <h1 className="text-2xl font-medium leading-tight">Check your inbox</h1>
         <p className="text-sm text-muted-foreground">
           We sent a sign-in link to <span className="text-foreground">{email}</span>. Click it to join{" "}

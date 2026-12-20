@@ -35,7 +35,7 @@ export function ShareLoading() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
-        <ThreaLogo size="lg" className="animate-pulse" />
+        <ThreaLogo size="lg" />
         <p className="text-muted-foreground text-sm">Loading...</p>
       </div>
     </div>

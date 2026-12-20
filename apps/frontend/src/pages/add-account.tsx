@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { ArrowLeft, Mail } from "lucide-react"
 import { MAGIC_CODE_LENGTH, type SocialProvider } from "@threahq/types"
 import { API_BASE, ApiError, api } from "@/api/client"
-import { HaloIcon, StandalonePage } from "@/components/standalone-page"
+import { StandalonePage } from "@/components/standalone-page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
@@ -79,7 +79,7 @@ export function AddAccountPage() {
 
   return (
     <StandalonePage>
-      <div key={step} className="w-full animate-in fade-in duration-300">
+      <div key={step} className="w-full">
         {step === "picker" && (
           <PickerStep onSocial={goSocial} onEmail={() => setStep("email")} onCancel={() => navigate(-1)} />
         )}
@@ -128,7 +128,6 @@ function PickerStep({
   return (
     <div className="w-full space-y-8">
       <div className="space-y-3 text-center">
-        <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Add account</span>
         <h1 className="text-2xl font-medium leading-tight">Sign in to another account</h1>
         <p className="text-sm text-muted-foreground">
           Your current sessions stay parked — you can switch between them anytime.
@@ -148,7 +147,7 @@ function PickerStep({
             <span className="w-full border-t border-border/60" />
           </div>
           <div className="relative flex justify-center">
-            <span className="bg-background px-3 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">or</span>
+            <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
           </div>
         </div>
 
@@ -161,7 +160,7 @@ function PickerStep({
         <button
           type="button"
           onClick={onCancel}
-          className="text-xs uppercase tracking-[0.14em] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           Cancel
         </button>
@@ -194,19 +193,13 @@ function EmailStep({
       className="w-full space-y-8"
     >
       <div className="space-y-3 text-center">
-        <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Add account</span>
         <h1 className="text-2xl font-medium leading-tight">Use email instead</h1>
         <p className="text-sm text-muted-foreground">We'll send a one-time code to verify it's you.</p>
       </div>
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label
-            htmlFor="add-account-email"
-            className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground font-medium"
-          >
-            Email
-          </Label>
+          <Label htmlFor="add-account-email">Email</Label>
           <Input
             id="add-account-email"
             type="email"
@@ -223,11 +216,7 @@ function EmailStep({
 
         {error && <p className="text-sm text-destructive">{error}</p>}
 
-        <Button
-          type="submit"
-          className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-          disabled={busy || !email}
-        >
+        <Button type="submit" size="lg" className="w-full" disabled={busy || !email}>
           {busy ? "Sending…" : "Send code"}
         </Button>
       </div>
@@ -237,9 +226,9 @@ function EmailStep({
           type="button"
           onClick={onBack}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
-          <ArrowLeft className="size-3" />
+          <ArrowLeft className="size-3.5" />
           Back
         </button>
       </div>
@@ -273,9 +262,7 @@ function VerifyStep({
       className="w-full space-y-8"
     >
       <div className="space-y-6 text-center">
-        <HaloIcon icon={Mail} tone="primary" />
         <div className="space-y-2">
-          <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Code sent</span>
           <h1 className="text-2xl font-medium leading-tight">Check your inbox</h1>
           <p className="text-sm text-muted-foreground">
             We sent a 6-digit code to <span className="text-foreground">{email}</span>.
@@ -301,11 +288,7 @@ function VerifyStep({
 
         {error && <p className="text-center text-sm text-destructive">{error}</p>}
 
-        <Button
-          type="submit"
-          className="h-11 w-full text-xs font-medium uppercase tracking-[0.14em]"
-          disabled={busy || code.length !== MAGIC_CODE_LENGTH}
-        >
+        <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== MAGIC_CODE_LENGTH}>
           {busy ? "Verifying…" : "Verify"}
         </Button>
       </div>
@@ -315,7 +298,7 @@ function VerifyStep({
           type="button"
           onClick={onChangeEmail}
           disabled={busy}
-          className="text-xs uppercase tracking-[0.14em] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
         >
           Use a different email
         </button>
