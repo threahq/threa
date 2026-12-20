@@ -17,7 +17,6 @@ interface SearchRankedListProps {
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
   onRefine?: (refine: SearchRefinement) => void
-  foldHits?: boolean
 }
 
 export function SearchRankedList({
@@ -31,7 +30,6 @@ export function SearchRankedList({
   onConversationSelect,
   onMemoSelect,
   onRefine,
-  foldHits = false,
 }: SearchRankedListProps) {
   const { getActorName } = useActors(workspaceId)
   const streamIds = useMemo(() => clusters.map((cluster) => cluster.streamId), [clusters])
@@ -55,7 +53,6 @@ export function SearchRankedList({
           showStreamLabel
           expanded={expansion.isExpanded(cluster)}
           onExpand={() => expansion.expand(cluster)}
-          foldHits={foldHits}
           onResultSelect={onResultSelect}
           onConversationSelect={onConversationSelect}
           onMemoSelect={onMemoSelect}

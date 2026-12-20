@@ -173,6 +173,27 @@ describe("SearchPage", () => {
       expect(resultIds()).toEqual(["msg_1", "msg_2"])
       expect(screen.getByText("2 results")).toBeInTheDocument()
     })
+    it("heads an untitled conversation by its stream when ranked, and by its messages when grouped", async () => {
+      mockSearchState.clusters = [
+        createMockSearchCluster({
+          conversation: createMockClusterConversation({ topicSummary: null, summary: null }),
+          hits: [mockSearchResultsList[0]!],
+        }),
+      ]
+      const user = userEvent.setup()
+      renderPage()
+
+      const row = await waitFor(() => document.querySelector('[data-search-cluster="conv_1"]')!)
+      expect(row.querySelector("h3")).toBeNull()
+      expect(row.querySelector('[data-search-result-id="msg_1"]')).toBeInTheDocument()
+
+      await user.click(screen.getByRole("radio", { name: "Ranked results" }))
+
+      const ranked = document.querySelector('[data-search-cluster="conv_1"]')!
+      expect(ranked.querySelector("h3")).toHaveTextContent("#general")
+      expect(ranked.querySelectorAll("[data-search-stream-label]")).toHaveLength(1)
+      expect(screen.queryByText("Untitled conversation")).not.toBeInTheDocument()
+    })
   })
 
   describe("search query log", () => {

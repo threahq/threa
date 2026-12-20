@@ -252,7 +252,6 @@ export function SearchPage() {
               exploreHref={exploreHref}
               collapsedStreamIds={collapsedStreamIds}
               onToggleStream={toggleStreamGroup}
-              foldHits={isMobile}
               onResultSelect={handleResultSelect}
               onConversationSelect={(id) => recordResultClick({ kind: "conversation", id })}
               onMemoSelect={(id) => recordResultClick({ kind: "memo", id })}

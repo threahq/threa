@@ -83,6 +83,13 @@ export function buildSearchClusters(input: BuildSearchClustersInput): SearchClus
     land(cluster, "memory", index + 1)
   })
 
+  // A topic match without a matching message shows the conversation's opening message instead.
+  for (const cluster of clusters.values()) {
+    const opening = cluster.conversation?.firstMessageId
+    const message = opening ? sourceById.get(opening) : undefined
+    if (cluster.hits.length === 0 && message) cluster.hits.push(message)
+  }
+
   return [...clusters.values()].sort((a, b) => b.score - a.score || latestAt(b) - latestAt(a))
 }
 

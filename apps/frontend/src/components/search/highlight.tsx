@@ -8,10 +8,15 @@ export function extractSearchTerms(searchText: string): string[] {
   const phraseRegex = /["“]([^"“”]+)["”]|(\S+)/g
   let match: RegExpExecArray | null
   while ((match = phraseRegex.exec(searchText)) !== null) {
-    const term = (match[1] ?? match[2]).trim()
+    const term = match[1] !== undefined ? match[1].trim() : bareWord(match[2]!)
     if (term.length >= 2) terms.push(term)
   }
   return terms
+}
+
+/** "Pierre's," highlights "Pierre": a bare word drops edge punctuation and a possessive. */
+function bareWord(word: string): string {
+  return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
 }
 
 const SNIPPET_LEAD_CHARS = 32

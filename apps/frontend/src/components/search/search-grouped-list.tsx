@@ -21,7 +21,6 @@ interface SearchGroupedListProps {
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
   onRefine?: (refine: SearchRefinement) => void
-  foldHits?: boolean
 }
 
 export function SearchGroupedList({
@@ -36,7 +35,6 @@ export function SearchGroupedList({
   onConversationSelect,
   onMemoSelect,
   onRefine,
-  foldHits = false,
 }: SearchGroupedListProps) {
   const { getActorName } = useActors(workspaceId)
   const streamIds = useMemo(() => groups.map((group) => group.streamId), [groups])
@@ -96,7 +94,6 @@ export function SearchGroupedList({
                     showStreamLabel={false}
                     expanded={expansion.isExpanded(cluster)}
                     onExpand={() => expansion.expand(cluster)}
-                    foldHits={foldHits}
                     onResultSelect={onResultSelect}
                     onConversationSelect={onConversationSelect}
                     onMemoSelect={onMemoSelect}

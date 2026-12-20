@@ -20,7 +20,6 @@ interface SearchResultListProps {
   onConversationSelect: (conversationId: string) => void
   onMemoSelect: (memoId: string) => void
   onRefine?: (refine: SearchRefinement) => void
-  foldHits?: boolean
 }
 
 export function SearchResultList({
@@ -38,7 +37,6 @@ export function SearchResultList({
   onConversationSelect,
   onMemoSelect,
   onRefine,
-  foldHits = false,
 }: SearchResultListProps) {
   if (displayMode === "ranked") {
     return (
@@ -49,7 +47,6 @@ export function SearchResultList({
         terms={terms}
         activeResultId={activeResultId}
         exploreHref={exploreHref}
-        foldHits={foldHits}
         onResultSelect={onResultSelect}
         onConversationSelect={onConversationSelect}
         onMemoSelect={onMemoSelect}
@@ -67,7 +64,6 @@ export function SearchResultList({
       exploreHref={exploreHref}
       collapsedStreamIds={collapsedStreamIds}
       onToggleStream={onToggleStream}
-      foldHits={foldHits}
       onResultSelect={onResultSelect}
       onConversationSelect={onConversationSelect}
       onMemoSelect={onMemoSelect}

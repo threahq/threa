@@ -324,7 +324,10 @@ export class SearchService {
   }): Promise<SearchCluster[]> {
     const { workspaceId, streamIds, results, conversations, memos } = args
     const resultIds = new Set(results.map((r) => r.id))
-    const sourceIds = new Set(memos.flatMap((m) => m.memo.sourceMessageIds))
+    const sourceIds = new Set([
+      ...memos.flatMap((m) => m.memo.sourceMessageIds),
+      ...conversations.flatMap((c) => (c.firstMessageId ? [c.firstMessageId] : [])),
+    ])
     const [conversationByMessageId, sourceMessages] = await Promise.all([
       MessageSearchRepository.conversationsForMessages(this.pool, {
         workspaceId,

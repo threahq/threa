@@ -181,4 +181,17 @@ describe("buildSearchClusters", () => {
       ["msg_1", rrf(1)],
     ])
   })
+  test("should show a topic-only conversation through its opening message", () => {
+    const opening = message("msg_open")
+    const clusters = buildSearchClusters({
+      results: [],
+      conversations: [{ ...topicHit("conv_1", 0.1), firstMessageId: "msg_open" }],
+      memos: [],
+      conversationByMessageId: new Map(),
+      sourceMessages: [opening],
+      k: K,
+    })
+
+    expect(clusters.map((c) => [c.conversation?.id, c.matchedVia, c.hits])).toEqual([["conv_1", ["topic"], [opening]]])
+  })
 })
