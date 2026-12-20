@@ -69,7 +69,7 @@ test.describe("New Channel Socket Subscription", () => {
       await expect(userA.page.getByRole("main").locator("[data-slot='empty']")).toBeVisible({ timeout: 15_000 })
 
       const initialChannelLink = userA.page.locator(`a[href="/w/${workspaceId}/s/${streamId}"]`).first()
-      const everythingElseToggle = userA.page.getByRole("button", { name: "Expand Everything Else" })
+      const everythingElseToggle = userA.page.getByRole("button", { name: "Expand Everything else" })
       if (!(await initialChannelLink.isVisible()) && (await everythingElseToggle.isVisible())) {
         await everythingElseToggle.click()
       }

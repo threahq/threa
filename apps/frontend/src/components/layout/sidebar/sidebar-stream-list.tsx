@@ -53,7 +53,7 @@ function UnreadSectionTitle({ label, quiet = false }: { label: string; quiet?: b
   return (
     <span
       className={cn(
-        "flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide",
+        "flex items-center gap-1.5 text-xs font-medium",
         quiet ? "text-muted-foreground/50" : "text-muted-foreground"
       )}
     >

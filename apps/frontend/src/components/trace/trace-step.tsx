@@ -191,10 +191,7 @@ function VerificationBadge({ verification }: { verification: NonNullable<AgentSe
   const StatusIcon = display.icon
   return (
     <span
-      className={cn(
-        "px-2 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5",
-        display.className
-      )}
+      className={cn("px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5", display.className)}
     >
       <StatusIcon className={cn("w-3.5 h-3.5", display.iconClassName)} />
       {display.label}
@@ -204,7 +201,7 @@ function VerificationBadge({ verification }: { verification: NonNullable<AgentSe
 
 function WroteBadge() {
   return (
-    <span className="px-2 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5 bg-primary/10 text-primary">
+    <span className="px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 bg-primary/10 text-primary">
       <PenLine className="w-3.5 h-3.5" />
       Wrote
     </span>
@@ -252,7 +249,7 @@ function StepHeader({
 }: StepHeaderProps) {
   const label = (
     <span
-      className="px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wide inline-flex items-center gap-1.5"
+      className="px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5"
       style={{
         background: `hsl(${config.hue} ${config.saturation}% ${config.lightness}% / 0.15)`,
         color: `hsl(${config.hue} ${config.saturation}% ${config.lightness}%)`,
@@ -915,12 +912,10 @@ function ToolSectionDisclosure({
 
   return (
     <Collapsible defaultOpen={defaultOpen}>
-      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground transition-colors">
+      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">
         <ChevronRight className="w-3 h-3 transition-transform group-data-[state=open]:rotate-90" />
         <span>{section.label}</span>
-        {lineCount > 0 && (
-          <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground/70">{lineLabel}</span>
-        )}
+        {lineCount > 0 && <span className="ml-1 font-normal text-muted-foreground/70">{lineLabel}</span>}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <pre
@@ -974,7 +969,7 @@ function SubstepTimeline({
         border: `1px solid ${hueBorder}`,
       }}
     >
-      <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: hueColor }}>
+      <div className="mb-2 text-xs font-medium" style={{ color: hueColor }}>
         Phases
       </div>
       <ol className="relative space-y-1.5 pl-[18px]">

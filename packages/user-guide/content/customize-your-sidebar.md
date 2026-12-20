@@ -13,16 +13,16 @@ The sidebar is an ordered list of sections, and you decide which sections exist 
 
 Open the user menu at the bottom of the sidebar and choose **Customize sidebar**. The row is hidden when there is nothing to customize yet. The editor has three parts:
 
-- **Preset** switches between **Smart** (Important, Recent and Everything Else) and **All** (Scratchpads, Channels and Direct Messages). **Reset preset** returns to the preset you started from and is enabled only after you have changed the layout.
+- **Preset** switches between **Smart** (Important, Recent and Everything else) and **All** (Scratchpads, Channels and Direct messages). **Reset preset** returns to the preset you started from and is enabled only after you have changed the layout.
 - **Sections** is the current list. Drag a row by its grip to reorder it, or focus the grip and use Space to lift, the arrow keys to move and Space to drop. Each row has a remove button.
 - **Available to add** lists the sections you do not have yet. Click one to append it, or drag it to the position you want.
 
 The sections you can add are:
 
-- **Quick Links**, whose links are listed beneath it in the editor, where you can reorder them and set each to show or hide. Board, Drafts, Saved, Scheduled and Activity also offer show when active, which shows the link only while it has something to show.
+- **Quick links**, whose links are listed beneath it in the editor, where you can reorder them and set each to show or hide. Board, Drafts, Saved, Scheduled and Activity also offer show when active, which shows the link only while it has something to show.
 - **Inbox**, which lists streams with unread messages. A stream in the Inbox appears only there and returns to its usual section once it leaves the Inbox. By default that happens when you reply or react. Change it under **Settling** in [Appearance settings](app:settings/appearance).
-- **Important**, **Recent** and **Everything Else**.
-- **Scratchpads**, **Channels** and **Direct Messages**, one section per stream type.
+- **Important**, **Recent** and **Everything else**.
+- **Scratchpads**, **Channels** and **Direct messages**, one section per stream type.
 - A section for each of your [labels](/guide/labels), shown with the label's colour and name.
 
 Under **Create a custom section**, enter a name and select **Add section** to make a section of your own. Rename a custom section by editing its name in the list.

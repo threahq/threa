@@ -86,7 +86,7 @@ function AdminSection({
   return (
     <section aria-labelledby={headingId}>
       <div className="flex min-h-9 items-center border-b border-border/50 pb-1">
-        <h3 id={headingId} className="flex-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 id={headingId} className="flex-1 text-sm font-medium">
           Admin
         </h3>
       </div>
@@ -148,7 +148,7 @@ function GroupSection({ group, scopes, onChange, disabled }: PickerProps & { gro
   return (
     <section aria-labelledby={headingId}>
       <div className="flex min-h-9 items-center gap-3 border-b border-border/50 pb-1">
-        <h3 id={headingId} className="flex-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 id={headingId} className="flex-1 text-sm font-medium">
           {group.label}
         </h3>
         <span id={bulkId} className="sr-only">

@@ -145,7 +145,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
         <section>
           <div
             className={cn(
-              "mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider",
+              "mb-1 flex items-center gap-1.5 text-xs font-medium",
               polishedActive ? "text-primary" : "text-muted-foreground"
             )}
           >
@@ -164,7 +164,7 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
         <section className="border-t pt-2.5">
           <div
             className={cn(
-              "mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider",
+              "mb-1 flex items-center gap-1.5 text-xs font-medium",
               rawActive ? "text-primary" : "text-muted-foreground"
             )}
           >

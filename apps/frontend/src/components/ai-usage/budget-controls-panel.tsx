@@ -80,7 +80,7 @@ export function BudgetControlsPanel({
   const thresholdHit = (t: number) => usedPct >= t
 
   return (
-    <UsageSection label="Controls" title="Budget & guardrails">
+    <UsageSection title="Budget & guardrails">
       <div className="space-y-6">
         {budget?.operatorAiDisabled && (
           <p className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
@@ -89,10 +89,7 @@ export function BudgetControlsPanel({
         )}
         <div className={RULED_ROWS}>
           <div className="space-y-2 py-4">
-            <Label
-              htmlFor="monthly-budget"
-              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <Label htmlFor="monthly-budget" className="text-xs font-medium text-muted-foreground">
               Monthly budget
             </Label>
             <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
@@ -168,10 +165,7 @@ export function BudgetControlsPanel({
           </div>
 
           <div className="space-y-2 py-4">
-            <Label
-              htmlFor="default-agent-allowance"
-              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-            >
+            <Label htmlFor="default-agent-allowance" className="text-xs font-medium text-muted-foreground">
               Default agent allowance per person
             </Label>
             <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
@@ -198,7 +192,7 @@ export function BudgetControlsPanel({
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Alert thresholds</h4>
+            <h4 className="text-sm font-medium">Alert thresholds</h4>
           </div>
           <div className={RULED_ROWS}>
             {[

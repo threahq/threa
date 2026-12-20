@@ -106,7 +106,7 @@ describe("resolveSections — Smart preset", () => {
     expect(recent?.items.map((i) => i.id)).toEqual(["u1", "u2", "r1", "r2", "r3"])
   })
 
-  it("moves reads capped out of Recent into Everything Else", () => {
+  it("moves reads capped out of Recent into Everything else", () => {
     const processedStreams = Array.from({ length: 6 }, (_, i) =>
       makeItem({ id: `r${i + 1}`, section: "recent", activity: 100 - i })
     )

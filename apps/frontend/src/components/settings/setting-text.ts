@@ -4,7 +4,7 @@ export const SETTING_INPUT_FRAME = "rounded-lg border border-input bg-background
 
 export const SETTING_LEGIBLE_MUTED = "[--muted-foreground:var(--muted-foreground-strong)]"
 
-export const SETTING_SECTION_HEADING_TEXT = "text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+export const SETTING_SECTION_HEADING_TEXT = "text-sm font-semibold"
 
 export const SETTING_MUTED_NOTE_TEXT = `text-muted-foreground ${SETTING_NOTE_TEXT}`
 

@@ -321,9 +321,7 @@ export function StashedDraftsPicker({
                         data-testid="stashed-drafts-borrowed-separator"
                         className="flex items-center gap-2 px-3 pt-2 pb-1"
                       >
-                        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                          From elsewhere
-                        </span>
+                        <span className="text-xs font-medium text-muted-foreground">From elsewhere</span>
                         <span className="h-px flex-1 bg-border" aria-hidden />
                       </li>
                     )}

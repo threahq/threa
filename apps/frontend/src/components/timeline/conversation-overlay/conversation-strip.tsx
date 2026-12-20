@@ -506,7 +506,7 @@ const StripRows = memo(function StripRows({
               data-strip-label={segment.kind}
               className={cn(
                 "absolute left-0 whitespace-nowrap font-mono text-[9px] leading-[14px]",
-                segment.kind === "unread" ? "font-medium uppercase text-primary" : "text-muted-foreground",
+                segment.kind === "unread" ? "font-medium text-primary" : "text-muted-foreground",
                 segment.kind === "heading" && "max-w-full overflow-hidden text-ellipsis"
               )}
               style={{ top: row.top }}

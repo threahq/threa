@@ -42,7 +42,7 @@ export const SMART_SECTIONS: Record<SectionKey, SmartSectionConfig> = {
     showPreviewOnHover: true,
   },
   other: {
-    label: "Everything Else",
+    label: "Everything else",
     icon: "📂",
     compact: true,
     showPreviewOnHover: true,

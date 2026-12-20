@@ -324,14 +324,7 @@ function EmojiGridContent({
 
   const reactionsBlock = activeEmojis.length > 0 && !searching && (
     <div className={isMobile ? "px-4 pb-2" : "shrink-0 px-2 pb-1"}>
-      <p
-        className={cn(
-          "text-[10px] font-medium uppercase tracking-wider",
-          isMobile ? "text-muted-foreground/60 mb-1.5" : "text-muted-foreground/70 px-0.5 mb-1"
-        )}
-      >
-        Reactions
-      </p>
+      <p className={cn("text-xs font-medium text-muted-foreground", isMobile ? "mb-1.5" : "mb-1 px-0.5")}>Reactions</p>
       <div
         className={isMobile ? "grid gap-1" : "flex gap-0.5 flex-wrap"}
         style={isMobile ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}

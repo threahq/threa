@@ -271,9 +271,7 @@ function EmojiGridInner(
       )}
       {showRecent && (
         <div ref={recentRef} className="shrink-0 px-2 pt-2 pb-1">
-          <p className="text-[10px] font-medium text-muted-foreground/70 uppercase tracking-wider px-0.5 mb-1">
-            Recently used
-          </p>
+          <p className="mb-1 px-0.5 text-xs font-medium text-muted-foreground">Recently used</p>
           <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))` }}>
             {visibleRecent.map((item, itemIndex) => (
               <EmojiButton

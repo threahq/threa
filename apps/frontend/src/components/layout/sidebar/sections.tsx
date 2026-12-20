@@ -95,13 +95,7 @@ export const SectionHeader = memo(function SectionHeader({
       {titleContent ? (
         <h3 className="m-0 min-w-0 truncate">{titleContent}</h3>
       ) : (
-        <h3
-          className={cn(
-            "font-semibold uppercase tracking-wide text-muted-foreground m-0 truncate",
-            nested ? "text-[10px]" : "text-xs",
-            hasAggregate && "text-foreground"
-          )}
-        >
+        <h3 className={cn("m-0 truncate text-xs font-medium text-muted-foreground", hasAggregate && "text-foreground")}>
           {icon && `${icon} `}
           {label}
         </h3>
@@ -718,7 +712,7 @@ export function MoreDivider({ isOpen, hiddenCount, onToggle }: MoreDividerProps)
       type="button"
       onClick={onToggle}
       aria-expanded={isOpen}
-      className="mt-0.5 flex w-full items-center gap-2 px-3 py-1 text-[11px] uppercase tracking-wide text-muted-foreground/70 hover:text-foreground transition-colors"
+      className="mt-0.5 flex w-full items-center gap-2 px-3 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
     >
       <span className="h-px flex-1 bg-border/70" aria-hidden />
       <span className="flex items-center gap-1">

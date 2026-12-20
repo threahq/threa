@@ -141,7 +141,7 @@ export const SidebarQuickLinks = memo(function SidebarQuickLinks({
   return (
     <div className="mb-2 space-y-1">
       <SectionHeader
-        label="Quick Links"
+        label="Quick links"
         state={state}
         onToggle={() => toggleSectionState(SECTION_KEY, DEFAULT_STATE)}
         unreadAggregate={unreadAggregate}

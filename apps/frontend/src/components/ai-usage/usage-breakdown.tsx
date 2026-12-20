@@ -40,7 +40,7 @@ export function UsageSplitCard({
   const assistantPct = totalCost > 0 ? (assistantCost / totalCost) * 100 : 0
 
   return (
-    <UsageSection label="Split by source" title="Where the spend is going">
+    <UsageSection title="Where the spend is going">
       <div className="space-y-5">
         <div className="space-y-2">
           <div className="relative h-3 overflow-hidden rounded-full bg-muted">
@@ -145,7 +145,6 @@ export function TopSpendersCard({
 
   return (
     <UsageSection
-      label="Top spenders"
       title="Assistant usage by member"
       note={`${activeCount} ${activeCount === 1 ? "member" : "members"} active this cycle`}
       aside={

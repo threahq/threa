@@ -279,7 +279,7 @@ const TYPE_PRESENTATION: Record<SidebarTypeSection, SectionPresentation> = {
     defaultCollapse: "open",
   },
   dm: {
-    label: "Direct Messages",
+    label: "Direct messages",
     tiered: true,
     compact: true,
     showPreviewOnHover: true,
@@ -306,7 +306,7 @@ const LABEL_PRESENTATION: SectionPresentation = {
 }
 
 const QUICK_LINKS_PRESENTATION: SectionPresentation = {
-  label: "Quick Links",
+  label: "Quick links",
   tiered: false,
   compact: false,
   showPreviewOnHover: false,

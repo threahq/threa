@@ -175,7 +175,7 @@ function countLabel(count: number, noun: string): string {
 }
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h2>
+  return <h2 className="mb-2.5 text-sm font-medium">{children}</h2>
 }
 
 function LabelHero({

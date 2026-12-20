@@ -11,7 +11,7 @@ Labels group the things you want to keep together, such as a project, a reading 
 
 ## Create and manage labels
 
-Open the [Labels](app:labels) page from **Labels** in the sidebar's Quick Links. Select **Add label** to open the dialog:
+Open the [Labels](app:labels) page from **Labels** in the sidebar's Quick links. Select **Add label** to open the dialog:
 
 - **Name**, up to 80 characters.
 - **Color**, from ten presets or a custom colour picker.

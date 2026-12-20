@@ -441,7 +441,7 @@ export function ConversationOverlayPanel({
           )}
         >
           <div className="flex items-center gap-0.5 border-b border-border/40 py-1 pl-3 pr-1">
-            <h2 className="flex-1 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <h2 className="flex-1 truncate text-xs font-medium text-muted-foreground">
               {listed && streamName
                 ? `${streamName} · ${conversationCountLabel(model.conversations.length)}`
                 : "Conversations in view"}

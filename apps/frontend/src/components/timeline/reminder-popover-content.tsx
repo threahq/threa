@@ -116,7 +116,7 @@ export function ReminderPopoverContent({
       </div>
 
       <div className="p-1">
-        <div className="px-2 py-1 text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
           <Clock className="h-3 w-3" />
           Remind me
         </div>
