@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { Settings } from "lucide-react"
+import { Search, Settings } from "lucide-react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { CompanionModes, StreamTypes } from "@threahq/types"
 import { render, screen, spyOnExport, userEvent } from "@/test"
-import { StreamSheet } from "./stream-sheet"
+import { StreamSheet, type StreamSheetQuickAction } from "./stream-sheet"
 import type { SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 import * as drawerModule from "@/components/ui/drawer"
@@ -13,6 +13,7 @@ import * as useStreamsModule from "@/hooks/use-streams"
 import * as useWorkspacesModule from "@/hooks/use-workspaces"
 import * as activeBotPresenceModule from "@/hooks/use-active-bot-presence"
 import * as sessionCommandPickersModule from "@/components/stream-settings/use-session-command-pickers"
+import * as streamSettingsModule from "@/components/stream-settings/use-stream-settings"
 
 function makeStream(overrides: Partial<VirtualStream> = {}): VirtualStream {
   return {
@@ -32,14 +33,17 @@ function makeStream(overrides: Partial<VirtualStream> = {}): VirtualStream {
 }
 
 const updateCompanionMode = vi.fn()
+const openStreamSettings = vi.fn()
 
 function arrange({
   stream = makeStream(),
   actions = [],
+  quickActions = [],
   onOpenChange = vi.fn(),
 }: {
   stream?: VirtualStream
   actions?: SidebarActionItem[]
+  quickActions?: StreamSheetQuickAction[]
   onOpenChange?: (open: boolean) => void
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -52,6 +56,7 @@ function arrange({
         streamId={stream.id}
         stream={stream}
         streamName={stream.displayName ?? "Stream"}
+        quickActions={quickActions}
         actions={actions}
       />
     </QueryClientProvider>
@@ -63,6 +68,8 @@ describe("StreamSheet", () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     updateCompanionMode.mockReset()
+    openStreamSettings.mockReset()
+    vi.spyOn(streamSettingsModule, "useStreamSettings").mockReturnValue({ openStreamSettings })
 
     spyOnExport(drawerModule, "Drawer").mockReturnValue((({
       open,
@@ -108,16 +115,52 @@ describe("StreamSheet", () => {
     vi.spyOn(sessionCommandPickersModule, "useSessionCommandPickers").mockReturnValue({})
   })
 
-  it("colocates the full name, type, and companion-mode settings for a scratchpad", async () => {
-    arrange()
+  it("lists a scratchpad's agent settings as rows that open the companion settings", async () => {
+    const { onOpenChange } = arrange()
 
     expect(screen.getByText("Big plans")).toBeInTheDocument()
     expect(screen.getByText("Scratchpad")).toBeInTheDocument()
+    expect(screen.queryByRole("radio")).toBeNull()
+    expect(screen.getByRole("button", { name: "Agent" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Tool access/ })).toBeInTheDocument()
 
-    const quiet = screen.getByRole("radio", { name: "Quiet" })
-    expect(screen.getByRole("radio", { name: "On" })).toBeChecked()
-    await userEvent.click(quiet)
-    expect(updateCompanionMode).toHaveBeenCalledWith({ companionMode: CompanionModes.OFF })
+    await userEvent.click(screen.getByRole("button", { name: "Agent replies, On" }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(openStreamSettings).toHaveBeenCalledWith("stream_1", "companion", "stream-replies")
+    expect(updateCompanionMode).not.toHaveBeenCalled()
+  })
+
+  it("locks the model picker for a member who does not own the scratchpad's bot", () => {
+    vi.spyOn(useWorkspacesModule, "useCurrentWorkspaceUser").mockReturnValue({
+      id: "usr_other",
+    } as unknown as ReturnType<typeof useWorkspacesModule.useCurrentWorkspaceUser>)
+    vi.spyOn(sessionCommandPickersModule, "useSessionCommandPickers").mockReturnValue({
+      model: {
+        suggestions: [
+          { value: "sonnet", label: "Sonnet" },
+          { value: "opus", label: "Opus" },
+        ],
+        value: "sonnet",
+        onPick: vi.fn(),
+      },
+    } as unknown as ReturnType<typeof sessionCommandPickersModule.useSessionCommandPickers>)
+
+    arrange({ stream: makeStream({ agentBotId: "bot_1", createdBy: "usr_1" } as Partial<VirtualStream>) })
+
+    expect(screen.getByRole("combobox")).toBeDisabled()
+  })
+
+  it("closes the sheet and runs a quick action", async () => {
+    const onSelect = vi.fn()
+    const { onOpenChange } = arrange({
+      stream: makeStream({ type: StreamTypes.CHANNEL }),
+      quickActions: [{ id: "search", label: "Search", ariaLabel: "Search in conversation", icon: Search, onSelect }],
+    })
+
+    expect(screen.queryByRole("button", { name: /^Agent replies/ })).toBeNull()
+    await userEvent.click(screen.getByRole("button", { name: "Search in conversation" }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onSelect).toHaveBeenCalled()
   })
 
   it("closes the sheet and runs the selected action", async () => {

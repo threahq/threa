@@ -42,14 +42,16 @@ export function AgentRunningChip({
     ? `${target.personaName} is working — open agent trace`
     : `${summary.length} agents working — open agent trace`
 
+  const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+
   if (compact) {
     return (
       <Link
         to={getTraceUrl(target.sessionId)}
         aria-label={ariaLabel}
-        className="inline-flex shrink-0 items-center rounded-md border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-primary transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className={cn("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gold", focusRing)}
       >
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
       </Link>
     )
   }
@@ -59,15 +61,15 @@ export function AgentRunningChip({
       to={getTraceUrl(target.sessionId)}
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-0.5 text-xs font-semibold text-foreground transition-colors",
-        "hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        "inline-flex h-8 min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-xs font-semibold text-foreground",
+        focusRing
       )}
     >
-      <Loader2 className="h-3 w-3 animate-spin text-primary" aria-hidden="true" />
+      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gold" aria-hidden="true" />
       <span className="truncate">{label}</span>
       {single && stepCount > 0 && (
-        <span className="text-muted-foreground tabular-nums">
-          · {stepCount} step{stepCount === 1 ? "" : "s"}
+        <span className="font-normal tabular-nums text-muted-foreground">
+          {stepCount} step{stepCount === 1 ? "" : "s"}
         </span>
       )}
     </Link>

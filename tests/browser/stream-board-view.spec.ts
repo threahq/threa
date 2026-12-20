@@ -75,7 +75,10 @@ test.describe("Stream Board view", () => {
     await page.goto(`/w/${workspaceId}/s/${streamId}`)
 
     const openSheet = async () => {
-      await page.getByTestId("main-pane").getByRole("button", { name: "Stream actions" }).click()
+      await page
+        .getByTestId("main-pane")
+        .getByRole("button", { name: /stream details and actions/ })
+        .click()
       await expect(viewSwitch(page)).toBeVisible()
     }
 
@@ -114,7 +117,10 @@ test.describe("Stream Board view on a touch phone", () => {
 
     await expect(sidebar.getByRole("button", { name: "Collapse sidebar" })).toBeHidden()
     expect(new URL(page.url()).searchParams.get("board")).toBe(streamId)
-    await page.getByTestId("main-pane").getByRole("button", { name: "Stream actions" }).tap()
+    await page
+      .getByTestId("main-pane")
+      .getByRole("button", { name: /stream details and actions/ })
+      .tap()
     await expect(viewSwitch(page).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "true")
   })
 })

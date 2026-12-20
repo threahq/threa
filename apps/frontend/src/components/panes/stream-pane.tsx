@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import { toast } from "sonner"
-import { useParams, useSearchParams } from "react-router-dom"
+import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   AppWindow,
   ListChecks,
@@ -26,7 +26,7 @@ import {
   FilePlus,
 } from "lucide-react"
 import { ScratchpadAgentPill } from "@/components/stream-settings/agent-pill"
-import { AgentStatusDot, agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
+import { agentConnectionLabel } from "@/components/stream-settings/companion-agent-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { EmojiText } from "@/components/workspace-emoji"
@@ -63,6 +63,7 @@ import { useDocDeepLinkLanding } from "@/components/docs/use-doc-deep-link-landi
 import { useLiveDocTitle } from "@/components/docs/use-live-doc-title"
 import { DocPresenceAvatars } from "@/components/docs/doc-presence-avatars"
 import { DocsHeaderChip, useHostedDocs } from "@/components/docs/docs-header-chip"
+import { docListHref } from "@/components/docs/doc-list"
 import { LabelPicker } from "@/components/labels/label-picker"
 import { LabelStack } from "@/components/labels/label-stack"
 import { StreamHeaderEncryptionAction } from "@/components/encryption/stream-encryption-affordance"
@@ -75,6 +76,7 @@ import { StreamTitlePreview } from "@/components/layout"
 import { useConversationOverlayParam } from "@/components/timeline/conversation-overlay/use-conversation-overlay"
 import { AsideHeaderChip, useAsideHeaderAction } from "@/components/aside/aside-header-chip"
 import { useInputMode } from "@/hooks/use-input-mode"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useCreateDoc } from "@/hooks/use-create-doc"
 import { PANEL_PARAM, soleFirstPanelOf } from "@/lib/panel-tabs"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
@@ -85,6 +87,7 @@ import {
   isTopLevelDoc as isTopLevelDocStream,
 } from "@threahq/types"
 import {
+  STREAM_ICONS,
   findDmPeerUserId,
   getStreamTypeLabel,
   offersArchiveToggle,
@@ -128,6 +131,7 @@ export function StreamPane({
   className,
 }: StreamPaneProps) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const {
     stream,
     isDraft,
@@ -141,6 +145,7 @@ export function StreamPane({
     archivedAncestor,
   } = useStreamOrDraft(workspaceId, streamId)
   const { isMobile } = useSidebar()
+  const isNarrow = useIsMobile()
   const [isContextOpen, toggleContext] = useStreamContextToggle(streamId)
   const routeStreamId = useParams<{ streamId: string }>().streamId
   const isPageStream = routeStreamId === streamId
@@ -500,6 +505,42 @@ export function StreamPane({
   const openSearch = () => {
     document.dispatchEvent(new CustomEvent("threa:open-stream-search", { detail: { streamId } }))
   }
+  const offersSheet = isMobile && canOpenSheet
+  const sheetHoldsControls = isNarrow && canOpenSheet
+  const nameOpensSheet = offersSheet && !isEditing && !isThread && !isDoc
+  const asideNeedsHeader = asideAction?.attention === "new" || asideAction?.attention === "working"
+  const showsAside = !folded.has("aside") && (!sheetHoldsControls || asideNeedsHeader)
+  const quickActions = [
+    offersSearch && {
+      id: "search",
+      label: "Search",
+      ariaLabel: "Search in conversation",
+      icon: Search,
+      onSelect: openSearch,
+    },
+    hostedDocs.length > 0 && {
+      id: "docs",
+      label: "Docs",
+      ariaLabel: `Docs, ${hostedDocs.length}`,
+      icon: STREAM_ICONS[StreamTypes.DOC],
+      count: hostedDocs.length,
+      onSelect: () => navigate(docListHref(workspaceId, new URLSearchParams(), { host: streamId })),
+    },
+    asideAction && {
+      id: "aside",
+      label: "Aside",
+      ariaLabel: asideAction.label,
+      icon: MessageSquareDashed,
+      onSelect: asideAction.run,
+    },
+    offersGear && {
+      id: "settings",
+      label: "Settings",
+      ariaLabel: "Stream settings",
+      icon: SlidersHorizontal,
+      onSelect: () => openStreamSettings(streamId),
+    },
+  ].filter((action) => !!action)
   const callInMenu = offersCall && folded.has("call")
   const callActions: SidebarActionItem[] = callStart.takeOver
     ? [
@@ -544,11 +585,15 @@ export function StreamPane({
         ]
       : []),
   ]
-  const desktopMenuActions = [foldedActions, splitActions, ownMenuActions]
-    .filter((group) => group.length > 0)
-    .flatMap((group, groupIndex) =>
-      group.map((action, i) => (i === 0 && groupIndex > 0 ? { ...action, separatorBefore: true } : action))
-    )
+  const desktopMenuActions = joinActionGroups([foldedActions, splitActions, ownMenuActions])
+  const callInSheet = offersCall && sheetHoldsControls && !callStart.takeOver
+  const sheetActions = joinActionGroups([
+    sheetViewActions,
+    callInSheet && !callStart.callActive ? callActions : [],
+    (offersStreamActions ? streamMenuActions : []).filter(
+      (action) => !sheetHoldsControls || action.id !== settingsAction.id
+    ),
+  ])
 
   const streamNameText = <EmojiText>{streamName}</EmojiText>
   let headerTitle: React.ReactNode
@@ -586,12 +631,6 @@ export function StreamPane({
             <h1 className="min-w-0 truncate font-semibold">{streamNameText}</h1>
           )}
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          {headerAgent && <AgentStatusDot connected={headerAgent.connected} />}
-          {view === "board" && (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
-              Board
-            </span>
-          )}
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </StreamTitlePreview>
@@ -641,10 +680,12 @@ export function StreamPane({
   }
 
   const chips = (
-    <div ref={chipsRef} className="flex shrink-0 items-center gap-2 empty:hidden">
+    <div ref={chipsRef} className={cn("flex shrink-0 items-center empty:hidden", isMobile ? "gap-1" : "gap-2")}>
       <AgentActivityHeaderChip workspaceId={workspaceId} streamId={streamId} compact={isMobile || tabbed} />
       {docSync.phase === "ready" && <DocPresenceAvatars workspaceId={workspaceId} presence={docSync.presence} />}
-      {hostedDocs.length > 0 && <DocsHeaderChip workspaceId={workspaceId} hostId={streamId} docs={hostedDocs} />}
+      {hostedDocs.length > 0 && !sheetHoldsControls && (
+        <DocsHeaderChip workspaceId={workspaceId} hostId={streamId} docs={hostedDocs} />
+      )}
     </div>
   )
 
@@ -705,7 +746,7 @@ export function StreamPane({
             ) : (
               headerTitle
             )}
-            {chips}
+            {!isMobile && chips}
             {(!isMobile || !canOpenSheet) && !tabbed && (
               <div className="-mx-2 -my-1.5 flex min-w-0 items-center gap-2 overflow-x-auto px-2 py-1.5 scrollbar-none">
                 {stream && !isDraft && (
@@ -742,17 +783,19 @@ export function StreamPane({
         }
         menu={
           <>
-            {stream && isMobile && canOpenSheet && (
+            {stream && offersSheet && (
               <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  aria-label="Stream actions"
-                  onClick={() => setIsMenuDrawerOpen(true)}
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
+                {!nameOpensSheet && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label="Stream actions"
+                    onClick={() => setIsMenuDrawerOpen(true)}
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                )}
                 <StreamSheet
                   open={isMenuDrawerOpen}
                   onOpenChange={setIsMenuDrawerOpen}
@@ -771,12 +814,8 @@ export function StreamPane({
                       />
                     ) : undefined
                   }
-                  actions={[
-                    ...sheetViewActions,
-                    ...(offersStreamActions ? streamMenuActions : []).map((action, i) =>
-                      i === 0 && sheetViewActions.length > 0 ? { ...action, separatorBefore: true } : action
-                    ),
-                  ]}
+                  quickActions={sheetHoldsControls ? quickActions : []}
+                  actions={sheetActions}
                 />
               </>
             )}
@@ -796,15 +835,16 @@ export function StreamPane({
         }
       >
         <StreamLoadingIndicator isLoading={isLoading} />
-        {tabbed && chips}
+        {tabbed && !isMobile && chips}
         <div className="flex items-center gap-1 empty:hidden">
+          {isMobile && chips}
           {offersBoardView && !isMobile && !folded.has("view") && (
             <StreamViewSwitch streamId={streamId} view={view} ownsDeepLink={ownsDeepLink} />
           )}
-          {offersCall && !callInMenu && (
+          {offersCall && !callInMenu && !callInSheet && (
             <CallStartMenu workspaceId={workspaceId} streamId={streamId} startLabel="Start a call" />
           )}
-          {asideAction && !folded.has("aside") && (
+          {asideAction && showsAside && (
             <AsideHeaderChip action={asideAction} compact={isMobile || folded.has("aside-label")} />
           )}
           {offersSearch && !searchInMenu && (
@@ -845,7 +885,7 @@ export function StreamPane({
               <Layers className="h-4 w-4" />
             </Button>
           )}
-          {offersGear && !folded.has("settings") && (
+          {offersGear && !folded.has("settings") && !sheetHoldsControls && (
             <Button
               variant="ghost"
               size="icon"
@@ -900,4 +940,12 @@ export function StreamPane({
       )}
     </div>
   )
+}
+
+function joinActionGroups(groups: SidebarActionItem[][]): SidebarActionItem[] {
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, groupIndex) =>
+      group.map((action, i) => (i === 0 && groupIndex > 0 ? { ...action, separatorBefore: true } : action))
+    )
 }

@@ -26,12 +26,15 @@ import {
 } from "@/hooks/use-active-bot-presence"
 import {
   AgentSettingsPanel,
+  answererName,
+  repliesValueOf,
   useRecordLastAgentPick,
   type AgentPick,
   type ScratchpadAgent,
 } from "./agent-settings-panel"
 import { resolveCompanionSelection, type CompanionPersona } from "./companion-agent-select"
 import { AgentContextSummary } from "./agent-context-summary"
+import { toolsValue } from "./agent-context"
 import type { SessionCommandPickers } from "./use-session-command-pickers"
 
 interface LiveAgentControl {
@@ -102,6 +105,47 @@ export function useLiveAgentControl(
   }
 }
 
+function useLiveAgent(workspaceId: string, streamId: string, agent: ScratchpadAgent, e2e: boolean) {
+  const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
+  const control = useLiveAgentControl(
+    workspaceId,
+    streamId,
+    agent,
+    bootstrap?.stream?.createdBy,
+    e2e ? { enclaveMissing: !isActorInvited(bootstrap?.stream, "enclave") } : null
+  )
+  const selection = resolveCompanionSelection(control.personas, bootstrap?.stream?.companionPersonaId)
+  return { bootstrap, control, selection }
+}
+
+export interface LiveAgentSummary {
+  busy: boolean
+  agentName: string | undefined
+  replies: CompanionMode
+  tools: { value: string | undefined; setting: "stream-tools" | "stream-agent-context" } | null
+}
+
+export function useLiveAgentSummary(
+  workspaceId: string,
+  streamId: string,
+  agent: ScratchpadAgent,
+  e2e: boolean
+): LiveAgentSummary {
+  const { bootstrap, control, selection } = useLiveAgent(workspaceId, streamId, agent, e2e)
+  const botAnswers = agent.agentBotId !== null
+  return {
+    busy: control.busy,
+    agentName: answererName(agent, control.currentBot, control.personas, selection.companionName),
+    replies: repliesValueOf(agent),
+    tools: botAnswers
+      ? null
+      : {
+          value: bootstrap ? toolsValue(bootstrap.allowedToolCategories ?? null) : undefined,
+          setting: control.isOwner ? "stream-tools" : "stream-agent-context",
+        },
+  }
+}
+
 interface LiveAgentSettingsProps {
   workspaceId: string
   streamId: string
@@ -122,17 +166,12 @@ export function LiveAgentSettings({
   const { mutateAsync: updateToolPolicy, isPending: toolBusy } = useUpdateToolPolicy(workspaceId, streamId)
   const { workspaceDefault, personalDefault } = useDefaultCompanionPersona(workspaceId)
 
-  const bootstrap = useCachedStreamBootstrap(workspaceId, streamId, streamHydrationFallback(["stream"]))
   const agent = { companionMode, agentBotId }
-  const { handlePick, busy, isOwner, personas, bots, currentBot } = useLiveAgentControl(
-    workspaceId,
-    streamId,
-    agent,
-    bootstrap?.stream?.createdBy,
-    e2e ? { enclaveMissing: !isActorInvited(bootstrap?.stream, "enclave") } : null
-  )
-
-  const { selectedPersonaId } = resolveCompanionSelection(personas, bootstrap?.stream?.companionPersonaId)
+  const {
+    bootstrap,
+    control: { handlePick, busy, isOwner, personas, bots, currentBot },
+    selection: { selectedPersonaId },
+  } = useLiveAgent(workspaceId, streamId, agent, e2e)
 
   const handleToolPolicy = async (next: ToolPrivacyPolicy) => {
     try {
