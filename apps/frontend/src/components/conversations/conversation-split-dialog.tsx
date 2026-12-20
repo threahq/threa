@@ -12,6 +12,8 @@ import {
   ResponsiveDialogFooter,
 } from "@/components/ui/responsive-dialog"
 import { useProposeSplit, useApplySplit } from "@/hooks/use-conversations"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
+import { cn } from "@/lib/utils"
 
 export function ConversationSplitDialog({
   workspaceId,
@@ -91,7 +93,7 @@ export function ConversationSplitDialog({
         <p className="text-xs text-muted-foreground">
           The first group stays in this conversation — it takes on that title. The rest become new conversations.
         </p>
-        <ul className="max-h-[45vh] divide-y divide-border overflow-y-auto border-y border-border scrollbar-thin">
+        <ul className={cn("max-h-[45vh] overflow-y-auto scrollbar-thin", RULED_ROWS)}>
           {proposal!.groups.map((group, index) => (
             <li key={index} className="py-2.5">
               <div className="flex items-center justify-between gap-2">

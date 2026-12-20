@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
-import { ArchiveX } from "lucide-react"
+import { Archive } from "lucide-react"
 import { LabelableResourceTypes, StreamTypes } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { SidebarActionDrawer, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { ScratchpadAgentSettings } from "@/components/stream-settings/agent-pill"
 import { InviteActorButton, InviteBotButton } from "@/components/encryption"
@@ -47,10 +46,10 @@ export function StreamSheet({
             <SharedWithBadge workspaceId={workspaceId} stream={stream} wrap />
           )}
           {isArchived && (
-            <Badge variant="secondary" className="gap-1">
-              <ArchiveX className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
               Archived
-            </Badge>
+            </span>
           )}
           <LabelStack workspaceId={workspaceId} resourceType={LabelableResourceTypes.STREAM} resourceId={streamId} />
         </div>

@@ -55,11 +55,11 @@ export function SavedItem({ saved, workspaceId, onMarkDone, onArchive, onRestore
             <span className="font-medium truncate">{streamLabel}</span>
             {isUnavailable && (
               <span
-                className="ml-1 inline-flex items-center gap-1 rounded px-1.5 py-px text-[10px] font-medium uppercase tracking-wide bg-muted text-muted-foreground"
+                className="ml-1 inline-flex items-center gap-1 self-center text-xs text-muted-foreground"
                 title={saved.unavailableReason === "deleted" ? "Original message was deleted" : "Access lost"}
               >
-                <CircleAlert className="h-3 w-3" />
-                {saved.unavailableReason === "deleted" ? "deleted" : "no access"}
+                <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                {saved.unavailableReason === "deleted" ? "Deleted" : "No access"}
               </span>
             )}
           </div>

@@ -1,6 +1,8 @@
 import type { SealedSourceItem } from "@threahq/crypto"
 import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
+import { cn } from "@/lib/utils"
 
 export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) {
   if (sources.length === 0) return null
@@ -13,7 +15,7 @@ export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) 
         <ChevronRight className="w-3.5 h-3.5 transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="mt-1 divide-y divide-border border-y border-border text-xs">
+        <div className={cn("mt-1 text-xs", RULED_ROWS)}>
           {sources.map((source, i) => (
             <div key={i} className="py-1.5">
               <div className="font-semibold text-xs">

@@ -12,7 +12,6 @@ import {
   Loader2,
   MessageSquareReply,
   RotateCcw,
-  TerminalSquare,
   X,
 } from "lucide-react"
 import {
@@ -32,7 +31,9 @@ import {
   delegationAvailabilityLabel,
   DELEGATION_REOPEN_REASON_LABEL,
   DELEGATION_TERMINAL,
+  delegationRunState,
 } from "@/lib/delegation-display"
+import { RunStateIcon } from "@/components/run-state-icon"
 import { buildDelegationLink } from "@/lib/stream-links"
 import { cn } from "@/lib/utils"
 import { ThreadSlot } from "./thread-slot"
@@ -144,7 +145,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
 
   let availabilityLabel = delegationAvailabilityLabel(status, statusPatch?.reason)
   if (optimisticallyRequeued) availabilityLabel = DELEGATION_REOPEN_REASON_LABEL.requeued
-  const metaParts = [`${actorName} · ${availabilityLabel}`]
+  const metaParts = [actorName, availabilityLabel]
   if (statusPatch?.claimedByLabel && !optimisticFlip) metaParts.push(statusPatch.claimedByLabel)
   const statusNote = !optimisticFlip ? statusPatch?.statusNote : null
 
@@ -327,14 +328,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
         )}
       >
         <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-              terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
-            )}
-          >
-            <TerminalSquare className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <RunStateIcon state={delegationRunState(status)} />
 
           <div className="min-w-0 flex-1">
             <p
@@ -345,7 +339,13 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
             >
               {payload.title}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{metaParts.join(" · ")}</p>
+            <p className="mt-0.5 flex min-w-0 gap-3 text-[11px] text-muted-foreground">
+              {metaParts.map((part, index) => (
+                <span key={index} className="min-w-0 truncate">
+                  {part}
+                </span>
+              ))}
+            </p>
           </div>
 
           <button
@@ -364,13 +364,13 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
           </button>
         </div>
 
-        {statusNote && <p className="mt-1.5 pl-10 text-[11px] text-muted-foreground">{statusNote}</p>}
+        {statusNote && <p className="mt-1.5 pl-7 text-[11px] text-muted-foreground">{statusNote}</p>}
 
         <button
           type="button"
           onClick={() => setBriefOpen((open) => !open)}
           aria-expanded={briefOpen}
-          className="mt-1.5 hidden items-center gap-1 pl-10 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
+          className="mt-1.5 hidden items-center gap-1 pl-7 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
         >
           {briefOpen ? (
             <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -420,7 +420,7 @@ export function DelegationEvent({ event, workspaceId, streamId, statusPatch, isT
           onOpenChange={actionSurface.setDrawerOpen}
           actions={actions}
           title={payload.title}
-          subtitle={metaParts.join(" · ")}
+          subtitle={metaParts.join(", ")}
         />
       )}
     </>

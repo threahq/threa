@@ -112,12 +112,13 @@ function delegationItem(overrides: Partial<DelegationContextItem> = {}): Delegat
 }
 
 describe("StreamContextRow delegation", () => {
-  it("shows title, live status pill, and claim details; primary jumps to the card's event", async () => {
+  it("shows title, live status icon, and claim details; primary jumps to the card's event", async () => {
     const { onJumpToMessage } = renderRow(delegationItem())
 
     expect(screen.getByText("Add rate limiting")).toBeInTheDocument()
-    expect(screen.getByText("Running")).toBeInTheDocument()
-    expect(screen.getByText("Kris's MacBook · Installing dependencies")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Running" })).toBeInTheDocument()
+    expect(screen.getByText("Kris's MacBook")).toBeInTheDocument()
+    expect(screen.getByText("Installing dependencies")).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: /go to delegation add rate limiting/i }))
     expect(onJumpToMessage).toHaveBeenCalledWith("event_created_1")
@@ -177,7 +178,8 @@ describe("StreamContextRow pull request", () => {
 
     expect(screen.getByText("Fix the thing")).toBeInTheDocument()
     expect(screen.getByText("Merged")).toBeInTheDocument()
-    expect(screen.getByText("acme/repo#42 · 3×")).toBeInTheDocument()
+    expect(screen.getByText("acme/repo#42")).toBeInTheDocument()
+    expect(screen.getByText("3×")).toBeInTheDocument()
 
     const anchor = screen.getByRole("link", { name: /open fix the thing/i })
     expect(anchor).toHaveAttribute("href", "https://github.com/acme/repo/pull/42")
@@ -256,9 +258,9 @@ describe("StreamContextRow thread", () => {
 
     expect({
       name: screen.getByText("Launch plan").textContent,
-      secondary: screen.getByText(/5 replies/).textContent,
+      secondary: [screen.getByText("5 replies").textContent, screen.getByText("Ana: Ship it").textContent],
       unread: screen.getByText("3").textContent,
       agent: screen.queryByRole("img", { name: "Agent working" }) !== null,
-    }).toEqual({ name: "Launch plan", secondary: "5 replies · Ana: Ship it", unread: "3", agent: true })
+    }).toEqual({ name: "Launch plan", secondary: ["5 replies", "Ana: Ship it"], unread: "3", agent: true })
   })
 })

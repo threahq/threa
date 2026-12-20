@@ -11,8 +11,6 @@ export function SectionLabel({ children, className }: { children: React.ReactNod
   )
 }
 
-export const RULED_ROWS = "divide-y divide-border border-y border-border"
-
 export function UsageSection({
   label,
   title,

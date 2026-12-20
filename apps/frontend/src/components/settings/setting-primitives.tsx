@@ -54,6 +54,7 @@ import {
 import { useCommittedInteger, type CommittedInteger, type SaveState } from "./committed-field"
 import { SettingChangedMark, SettingTwinLink } from "./setting-relations"
 import { SETTING_MUTED_NOTE_TEXT, SETTING_NOTE_TEXT, SETTING_SECTION_HEADING_TEXT } from "./setting-text"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function settingIds(anchor: string) {
   const base = settingAnchorId(anchor)
@@ -393,7 +394,7 @@ export function SettingsSection({
         </h3>
         {aside}
       </div>
-      <div className="divide-y divide-border border-y border-border">{children}</div>
+      <div className={RULED_ROWS}>{children}</div>
     </section>
   )
 }
@@ -407,12 +408,12 @@ export function SettingBadge({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-px text-xs font-medium leading-4 text-muted-foreground",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs leading-4 text-muted-foreground",
         className
       )}
       {...props}
     >
-      {Icon && <Icon className="h-3 w-3" aria-hidden />}
+      {Icon && <Icon className="h-3.5 w-3.5" aria-hidden />}
       {children}
     </span>
   )

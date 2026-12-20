@@ -1,5 +1,4 @@
-import { X } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { getFilterLabel, removeFilterFromQuery, type ParsedFilter } from "@/lib/search-query-parser"
 
 interface SearchFilterChipsProps {
@@ -14,18 +13,15 @@ export function SearchFilterChips({ query, parsedFilters, onQueryChange }: Searc
   return (
     <div className="contents">
       {parsedFilters.map((filter, index) => (
-        <Badge key={`${filter.raw}-${index}`} variant="filter" className="gap-1 pr-0.5 text-[11px] font-normal">
+        <RemovableValue
+          key={`${filter.raw}-${index}`}
+          className="text-xs"
+          removeLabel={`Remove filter ${getFilterLabel(filter)}`}
+          onRemove={() => onQueryChange(removeFilterFromQuery(query, index))}
+        >
           <span className="text-muted-foreground">{filter.type}:</span>
-          {getFilterLabel(filter)}
-          <button
-            type="button"
-            aria-label={`Remove filter ${getFilterLabel(filter)}`}
-            onClick={() => onQueryChange(removeFilterFromQuery(query, index))}
-            className="rounded-full p-0.5 transition-colors hover:bg-destructive/20"
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </Badge>
+          <span className="min-w-0 truncate">{getFilterLabel(filter)}</span>
+        </RemovableValue>
       ))}
     </div>
   )

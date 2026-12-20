@@ -352,7 +352,7 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <SearchFilterChips query={query} parsedFilters={live.parsed.filters} onQueryChange={setQuery} />
           <SearchFilterMenu
             workspaceId={workspaceId}

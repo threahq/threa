@@ -31,6 +31,7 @@ import {
 import { formatFullDateTime, formatTime } from "@/lib/dates"
 import { isStandaloneApp } from "@/lib/device"
 import { cn } from "@/lib/utils"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 type AppUpdate = ReturnType<typeof useAppUpdate>
 type UpdateStatus = Pick<AppUpdate, "phase" | "failure" | "readyVersion" | "readyBuildId">
@@ -181,7 +182,7 @@ function DetailSection({ title, note, children }: { title: string; note: string;
         </h2>
         <p className="text-sm text-muted-foreground">{note}</p>
       </div>
-      <div className="divide-y divide-border border-y border-border">{children}</div>
+      <div className={RULED_ROWS}>{children}</div>
     </section>
   )
 }
@@ -213,16 +214,16 @@ function UpdateAction({ update }: { update: AppUpdate }) {
 
   const busy = phase === "checking" || phase === "downloading"
   return (
-    <Button
-      variant="outline"
+    <button
+      type="button"
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={() => void check()}
-      className={ACTION_CLASS}
+      className="inline-flex h-8 items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
     >
-      {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
       {phase === "downloading" ? "Downloading…" : "Check for updates"}
-    </Button>
+    </button>
   )
 }
 
@@ -257,21 +258,27 @@ export function AppStatusPage() {
 
       <main className="flex-1 overflow-auto p-4 sm:p-6">
         <div className="mx-auto max-w-4xl space-y-8">
-          <div className="flex flex-col gap-5 border-b border-border pb-6 sm:flex-row sm:items-center">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center">
-              <ThreaLogo size="lg" />
-            </div>
-            <div className="min-w-0 flex-1" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-2 border-b border-border pb-10 pt-8 text-center sm:pt-12">
+            <ThreaLogo size="xl" className="mb-2" />
+            <div className="flex flex-col items-center gap-1" role="status" aria-live="polite">
               <div className="flex items-center gap-2">
-                <StatusIcon className={cn("h-5 w-5 shrink-0", copy.iconClassName)} />
-                <h2 className="font-semibold">{copy.title}</h2>
+                <StatusIcon className={cn("h-4 w-4 shrink-0", copy.iconClassName)} aria-hidden />
+                <h2 className="text-base font-semibold">{copy.title}</h2>
               </div>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{copy.description}</p>
-              {update.lastCheckedAt && (
-                <p className="mt-2 text-xs text-muted-foreground">Last checked {formatTime(update.lastCheckedAt)}</p>
-              )}
+              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{copy.description}</p>
             </div>
-            <UpdateAction update={update} />
+            <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-mono tabular-nums">Version {version}</span>
+              {builtAt && (
+                <span>
+                  Built <time dateTime={builtAt.toISOString()}>{formatFullDateTime(builtAt)}</time>
+                </span>
+              )}
+              {update.lastCheckedAt && <span>Last checked {formatTime(update.lastCheckedAt)}</span>}
+            </div>
+            <div className="mt-2">
+              <UpdateAction update={update} />
+            </div>
           </div>
 
           <div className="grid gap-8 md:grid-cols-2">

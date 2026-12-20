@@ -26,8 +26,9 @@ import { CATEGORY_META } from "@/components/attachment-explorer/category"
 import { useFormattedDate } from "@/hooks"
 import { formatFileSize } from "@/lib/file-size"
 import { getKnowledgeConfig } from "@/lib/memo-display"
-import { DELEGATION_STATUS_LABEL, DELEGATION_TERMINAL, delegationStatusPillClass } from "@/lib/delegation-display"
-import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpStatusPillClass } from "@/lib/follow-up-display"
+import { DELEGATION_STATUS_LABEL, DELEGATION_TERMINAL, delegationRunState } from "@/lib/delegation-display"
+import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpRunState } from "@/lib/follow-up-display"
+import { RunStateIcon } from "@/components/run-state-icon"
 import { cn } from "@/lib/utils"
 import { resolveInternalAppPath } from "@/lib/internal-url"
 import { giphyGalleryId } from "@/components/gallery/giphy-gallery-id"
@@ -36,7 +37,12 @@ import { isRenderableMediaItem } from "./stream-gallery-items"
 import { useLiveThread } from "./use-live-thread"
 import { AgentActivityDot } from "@/components/layout/sidebar/stream-item"
 import { UnreadBadge } from "@/components/unread-badge"
-import { colorWithAlpha, PR_STATE_LABELS, prStateColor, StatePill } from "@/components/timeline/link-preview-primitives"
+import {
+  colorWithAlpha,
+  PR_STATE_LABELS,
+  prStateColor,
+  StateLabel,
+} from "@/components/timeline/link-preview-primitives"
 import type { ContextItem, LinkContextItem, MediaContextItem, PullRequestContextItem } from "@/lib/stream-context/types"
 
 const DocGlyph = STREAM_ICONS[StreamTypes.DOC]
@@ -144,21 +150,6 @@ function PullRequestLeading({ item }: { item: PullRequestContextItem }) {
   )
 }
 
-function BadgePill({ label, tone }: { label: string; tone: "github" | "linear" | "in-app" }) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide",
-        tone === "github" && "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-        tone === "linear" && "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
-        tone === "in-app" && "bg-primary/10 text-primary"
-      )}
-    >
-      {label}
-    </span>
-  )
-}
-
 export function StreamContextRow({
   workspaceId,
   item,
@@ -182,7 +173,7 @@ export function StreamContextRow({
 
   let leading: React.ReactNode
   let primaryText: string
-  let secondaryText: string | null = null
+  let secondaryParts: string[] = []
   let secondaryTime: string | null = null
   let unreadCount = 0
   let badge: React.ReactNode = null
@@ -196,14 +187,10 @@ export function StreamContextRow({
       const reference = `${item.owner}/${item.repo}#${item.number}`
       leading = <PullRequestLeading item={item} />
       primaryText = item.title ?? reference
-      secondaryText = item.title ? reference : item.snippet || reference
-      if (item.refCount > 1) secondaryText = `${secondaryText} · ${item.refCount}×`
+      secondaryParts = [item.title ? reference : item.snippet || reference]
+      if (item.refCount > 1) secondaryParts.push(`${item.refCount}×`)
       if (item.state) {
-        badge = (
-          <StatePill color={prStateColor(item.state)} dot>
-            {PR_STATE_LABELS[item.state]}
-          </StatePill>
-        )
+        badge = <StateLabel color={prStateColor(item.state)}>{PR_STATE_LABELS[item.state]}</StateLabel>
       }
       opensExternally = true
       primaryAction = (
@@ -221,11 +208,10 @@ export function StreamContextRow({
     case "link": {
       leading = <LinkLeading item={item} />
       primaryText = item.title ?? prettyHost(item.url)
-      secondaryText = item.title ? prettyHost(item.url) : item.snippet || prettyHost(item.url)
-      if (item.refCount > 1) secondaryText = `${secondaryText} · ${item.refCount}×`
+      secondaryParts = [item.title ? prettyHost(item.url) : item.snippet || prettyHost(item.url)]
+      if (item.refCount > 1) secondaryParts.push(`${item.refCount}×`)
       if (item.badge) {
-        const tones = { linear: "linear", "in-app": "in-app", github: "github", generic: "github" } as const
-        badge = <BadgePill label={item.badge} tone={tones[item.previewKind]} />
+        badge = <span className="shrink-0 text-xs text-muted-foreground">{item.badge}</span>
       }
       const internalPath = resolveInternalAppPath(item.url)
       opensExternally = internalPath == null
@@ -257,7 +243,7 @@ export function StreamContextRow({
       leading = <MediaThumb workspaceId={workspaceId} item={item} />
       primaryText = item.filename
       const mediaLabel = { image: "Image", gif: "GIF", video: "Video" }[item.mediaKind]
-      secondaryText = item.snippet || mediaLabel
+      secondaryParts = [item.snippet || mediaLabel]
       if (isRenderableMediaItem(item)) {
         galleryKey = item.attachmentId ?? (item.giphyUrl ? giphyGalleryId(item.giphyUrl) : null)
       }
@@ -290,7 +276,7 @@ export function StreamContextRow({
         </div>
       )
       primaryText = item.filename
-      secondaryText = formatFileSize(item.sizeBytes)
+      secondaryParts = [formatFileSize(item.sizeBytes)]
       const previewable = documentViewer(item) != null
       galleryKey = previewable ? item.attachmentId : null
       const fileKey = galleryKey
@@ -317,12 +303,12 @@ export function StreamContextRow({
       const config = getKnowledgeConfig(item.knowledgeType)
       const Icon = config.icon
       leading = (
-        <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md border", config.className)}>
+        <div className={cn("flex size-10 shrink-0 items-center justify-center", config.className)}>
           <Icon className="size-4" />
         </div>
       )
       primaryText = item.title
-      secondaryText = `${config.label} · Memory`
+      secondaryParts = [config.label, "Memory"]
       primaryAction = (
         <button
           type="button"
@@ -347,17 +333,9 @@ export function StreamContextRow({
         </div>
       )
       primaryText = item.title
-      badge = (
-        <span
-          className={cn(
-            "shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide",
-            delegationStatusPillClass(item.status)
-          )}
-        >
-          {DELEGATION_STATUS_LABEL[item.status]}
-        </span>
-      )
-      secondaryText = [item.claimedByLabel, item.statusNote].filter(Boolean).join(" · ") || "Delegated task"
+      badge = <RunStateIcon state={delegationRunState(item.status)} label={DELEGATION_STATUS_LABEL[item.status]} />
+      secondaryParts = [item.claimedByLabel, item.statusNote].filter((part): part is string => !!part)
+      if (secondaryParts.length === 0) secondaryParts = ["Delegated task"]
       const cardTarget = item.sourceMessageId
       jumpTarget = null
       primaryAction = cardTarget ? (
@@ -384,17 +362,8 @@ export function StreamContextRow({
         </div>
       )
       primaryText = item.note
-      badge = (
-        <span
-          className={cn(
-            "shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide",
-            followUpStatusPillClass(item.status)
-          )}
-        >
-          {FOLLOW_UP_STATUS_LABEL[item.status]}
-        </span>
-      )
-      secondaryText = item.scheduledFor ? formatRelative(new Date(item.scheduledFor)) : "Follow-up"
+      badge = <RunStateIcon state={followUpRunState(item.status)} label={FOLLOW_UP_STATUS_LABEL[item.status]} />
+      secondaryParts = [item.scheduledFor ? formatRelative(new Date(item.scheduledFor)) : "Follow-up"]
       const followUpTarget = item.sourceMessageId
       jumpTarget = null
       primaryAction = followUpTarget ? (
@@ -419,7 +388,7 @@ export function StreamContextRow({
       const replyCount = liveThread?.replyCount ?? item.replyCount
       const replies = `${replyCount} repl${replyCount === 1 ? "y" : "ies"}`
       const latest = liveThread?.latest?.line ?? item.lastReplyPreview
-      secondaryText = latest ? `${replies} · ${latest}` : replies
+      secondaryParts = latest ? [replies, latest] : [replies]
       if (liveThread?.latest) {
         secondaryTime = formatRelative(new Date(liveThread.latest.createdAt), undefined, { terse: true })
       }
@@ -443,8 +412,8 @@ export function StreamContextRow({
         </div>
       )
       primaryText = docLabel
-      secondaryText = item.snippet || "Doc"
-      if (item.refCount > 1) secondaryText = `${secondaryText} · ${item.refCount}×`
+      secondaryParts = [item.snippet || "Doc"]
+      if (item.refCount > 1) secondaryParts.push(`${item.refCount}×`)
       primaryAction = docHref && (
         <Link
           to={docHref}
@@ -478,11 +447,13 @@ export function StreamContextRow({
               <UnreadBadge count={unreadCount} className="shrink-0 text-[11px]" />
               {opensExternally && <ExternalLink className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />}
             </div>
-            {secondaryText && (
-              <p className="mt-0.5 flex gap-1.5 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  <HighlightedText text={secondaryText} terms={searchTerms} matchAnywhere />
-                </span>
+            {secondaryParts.length > 0 && (
+              <p className="mt-0.5 flex gap-3 text-xs text-muted-foreground">
+                {secondaryParts.map((part, index) => (
+                  <span key={index} className="min-w-0 truncate">
+                    <HighlightedText text={part} terms={searchTerms} matchAnywhere />
+                  </span>
+                ))}
                 {secondaryTime && <span className="shrink-0 tabular-nums">{secondaryTime}</span>}
               </p>
             )}

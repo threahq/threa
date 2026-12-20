@@ -29,7 +29,9 @@ import { PagePaneHeader } from "@/components/panes"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { useCreateLabel, useDeleteLabel, useLabelsSync, useLabelsView, type CachedLabel } from "@/hooks"
+import { LabelGlyph } from "@/components/labels/label-chip"
 import { ColorRow, EmojiField, Field, LabelEditForm, PRESET_COLORS } from "@/components/labels/label-edit-form"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function LabelsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()
@@ -71,7 +73,7 @@ function LabelsPageInner({ workspaceId }: { workspaceId: string }) {
               No labels yet. Create your first label to start grouping the things you save.
             </p>
           ) : (
-            <ul className="divide-y divide-border border-y border-border">
+            <ul className={RULED_ROWS}>
               {myLabels.map((label) => (
                 <li key={label.id}>
                   <OwnedLabelRow workspaceId={workspaceId} label={label} />
@@ -288,7 +290,7 @@ function LabelRow({
         to={`/w/${workspaceId}/labels/${label.id}`}
         className="group -mx-2 flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
       >
-        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
+        <LabelGlyph label={label} className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-semibold leading-snug group-hover:underline">{label.name}</h3>
           {label.description && (

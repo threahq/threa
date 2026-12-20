@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Bot } from "lucide-react"
 import type { AuthorType } from "@threahq/types"
 
 export interface ActorRowTheme {
@@ -21,7 +22,7 @@ export const ACTOR_ROW_THEME: Record<AuthorType, ActorRowTheme> = {
   bot: {
     rowAccent: "",
     nameClassName: "",
-    badge: <span className="text-[11px] font-normal text-muted-foreground cursor-default">bot</span>,
+    badge: <Bot role="img" aria-label="Bot" className="h-3.5 w-3.5 shrink-0 self-center text-muted-foreground" />,
   },
   system: {
     rowAccent: "",

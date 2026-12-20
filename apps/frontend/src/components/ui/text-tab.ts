@@ -1,0 +1,2 @@
+export const textTabClassName =
+  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-selected:border-foreground aria-selected:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground"

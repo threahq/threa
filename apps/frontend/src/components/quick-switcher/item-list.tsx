@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
-import { Check } from "lucide-react"
+import { Archive, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { MentionIndicator } from "@/components/mention-indicator"
@@ -240,8 +240,19 @@ function ItemRow({
       <div className="flex items-center gap-3 flex-1 min-w-0 px-3 py-3">
         {leadingVisual}
         <div className="flex flex-col flex-1 min-w-0">
-          <span className={cn("truncate", hasUnread ? "font-semibold" : "font-normal")}>
-            <EmojiText>{item.label}</EmojiText>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {item.archived && (
+              <Archive role="img" aria-label="Archived" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            )}
+            <span
+              className={cn(
+                "truncate",
+                hasUnread ? "font-semibold" : "font-normal",
+                item.archived && "text-muted-foreground"
+              )}
+            >
+              <EmojiText>{item.label}</EmojiText>
+            </span>
           </span>
           {item.description && <span className="text-xs text-muted-foreground truncate">{item.description}</span>}
         </div>

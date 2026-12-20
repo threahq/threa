@@ -17,8 +17,8 @@ import { E2E_ACTOR_LABELS } from "@/lib/crypto/stream-key-roll"
 import type { E2eActorKind } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
-const pillBase =
-  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-semibold"
+const ghostBase =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
 
 interface InviteActorButtonProps {
   workspaceId: string
@@ -46,12 +46,9 @@ export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButt
               onClick={() => setConfirmingRevoke(true)}
               disabled={isRevoking}
               aria-label={`Remove ${label} from this scratchpad`}
-              className={cn(
-                pillBase,
-                "border-border bg-secondary text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
-              )}
+              className={cn(ghostBase, "text-foreground")}
             >
-              <Bot className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+              <Bot className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <span>{label}</span>
             </button>
           </TooltipTrigger>
@@ -94,12 +91,9 @@ export function InviteActorButton({ workspaceId, stream, kind }: InviteActorButt
           onClick={() => void invite(kind)}
           disabled={isInviting}
           aria-label={`Invite ${label} to this scratchpad`}
-          className={cn(
-            pillBase,
-            "border-border bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
-          )}
+          className={cn(ghostBase, "text-muted-foreground hover:text-foreground")}
         >
-          <Bot className="h-3 w-3" aria-hidden="true" />
+          <Bot className="h-4 w-4" aria-hidden="true" />
           <span>{isInviting ? "Inviting…" : `Invite ${label}`}</span>
         </button>
       </TooltipTrigger>

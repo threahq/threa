@@ -18,10 +18,11 @@ import { useWorkspaceBots, type CachedBot } from "@/stores/workspace-store"
 import { StreamTypes } from "@threahq/types"
 import type { VirtualStream } from "@/hooks/use-stream-or-draft"
 
-const pillBase =
-  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-0.5 text-xs font-semibold"
-const overflowPillClass =
-  "shrink-0 border-border bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+const itemBase = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium"
+const ghostButtonClass = cn(
+  itemBase,
+  "text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+)
 const VISIBLE_CAP = 2
 
 function accessLabel(name: string, canRead: boolean): string {
@@ -57,14 +58,10 @@ export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
           <Tooltip key={bot.id}>
             <TooltipTrigger asChild>
               <span
-                className={cn(
-                  pillBase,
-                  "border-border bg-secondary",
-                  canRead(bot.id) ? "text-foreground" : "border-dashed text-muted-foreground"
-                )}
+                className={cn(itemBase, canRead(bot.id) ? "text-foreground" : "text-muted-foreground")}
                 aria-label={label}
               >
-                <BotIcon className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <BotIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="max-w-[8rem] truncate">{bot.name}</span>
               </span>
             </TooltipTrigger>
@@ -80,9 +77,9 @@ export function InviteBotButton({ workspaceId, stream }: InviteBotButtonProps) {
               type="button"
               disabled={isInviting}
               aria-label="Invite an agent to this scratchpad"
-              className={cn(pillBase, overflowPillClass, "disabled:opacity-60")}
+              className={cn(ghostButtonClass, "disabled:opacity-60")}
             >
-              <BotIcon className="h-3 w-3" aria-hidden="true" />
+              <BotIcon className="h-4 w-4" aria-hidden="true" />
               <span>{isInviting ? "Inviting…" : "Invite agent"}</span>
             </button>
           </DropdownMenuTrigger>
@@ -110,11 +107,7 @@ function InvitedBotsOverflow({ bots, canRead }: { bots: CachedBot[]; canRead: (b
   const isTouch = useInputMode() === "touch"
   const names = bots.map((b) => b.name).join(", ")
   const trigger = (
-    <button
-      type="button"
-      aria-label={`${bots.length} more agents invited: ${names}`}
-      className={cn(pillBase, overflowPillClass)}
-    >
+    <button type="button" aria-label={`${bots.length} more agents invited: ${names}`} className={ghostButtonClass}>
       +{bots.length}
     </button>
   )

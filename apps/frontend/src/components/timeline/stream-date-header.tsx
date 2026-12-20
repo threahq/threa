@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { Calendar } from "lucide-react"
 import { LazyPopover } from "@/components/ui/lazy-overlay"
 import { PopoverContent } from "@/components/ui/popover"
 import { formatDayDivider } from "@/lib/dates"
@@ -44,14 +44,14 @@ export function StreamDateHeader({ dayStartMs, visible, onJumpToDate, scrollerRe
             {...forwardScroll}
             className={cn(
               visible ? "pointer-events-auto" : "pointer-events-none",
-              "inline-flex items-center gap-1 rounded-md bg-background px-3 py-1.5",
-              "text-xs font-medium text-muted-foreground",
-              "transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex h-7 items-center gap-1.5 rounded-md border bg-card/90 px-2.5",
+              "text-xs font-medium text-foreground shadow-sm backdrop-blur",
+              "transition-colors hover:bg-accent",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             )}
           >
+            <Calendar className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
             <span>{label}</span>
-            <ChevronDown className="h-3 w-3 -mr-0.5 opacity-60" aria-hidden />
           </button>
         }
       >

@@ -10,15 +10,19 @@ export interface BoardViewSelection {
   excludeLabelIds: string[]
 }
 
-export function hasBoardAxisFilters(selection: BoardViewSelection): boolean {
+export function boardAxisFilterCount(selection: BoardViewSelection): number {
   return (
-    selection.scopeStreamIds.length > 0 ||
-    selection.scopeStreamTypes.length > 0 ||
-    selection.scopeLabelIds.length > 0 ||
-    selection.excludeStreamIds.length > 0 ||
-    selection.excludeStreamTypes.length > 0 ||
-    selection.excludeLabelIds.length > 0
+    selection.scopeStreamIds.length +
+    selection.scopeStreamTypes.length +
+    selection.scopeLabelIds.length +
+    selection.excludeStreamIds.length +
+    selection.excludeStreamTypes.length +
+    selection.excludeLabelIds.length
   )
+}
+
+export function hasBoardAxisFilters(selection: BoardViewSelection): boolean {
+  return boardAxisFilterCount(selection) > 0
 }
 
 export function isBoardFiltered(selection: BoardViewSelection): boolean {

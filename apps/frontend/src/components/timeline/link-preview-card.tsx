@@ -37,7 +37,6 @@ import { classifyLinkPreview } from "./link-preview-policy"
 import { LinkPreviewBody } from "./link-preview-body"
 import { useReportPreviewVisible } from "@/hooks/use-report-preview-visible"
 import {
-  AccentGlow,
   colorWithAlpha,
   Field,
   FieldGrid,
@@ -49,7 +48,7 @@ import {
   prStateColor,
   PREVIEW_CARD_WIDTH,
   PreviewSettingsLink,
-  StatePill,
+  StateLabel,
 } from "./link-preview-primitives"
 import type {
   GitHubFilePreviewData,
@@ -403,7 +402,6 @@ function ImagePreviewContent({ preview, messageId }: { preview: LinkPreviewSumma
       className="relative block w-full cursor-zoom-in overflow-hidden"
       aria-label={`Open image preview${preview.title ? `: ${preview.title}` : ""}`}
     >
-      <AccentGlow />
       {!imageError ? (
         <div className="relative flex h-48 w-full items-center justify-center overflow-hidden bg-muted/30">
           <img
@@ -462,7 +460,6 @@ function VideoPreviewContent({ video, workspaceId }: { video: VideoPreview; work
   return (
     <>
       <div className="relative w-full overflow-hidden bg-black" style={{ aspectRatio }}>
-        <AccentGlow />
         {playing ? (
           <iframe
             src={videoPlaybackSrc(video)}
@@ -606,7 +603,6 @@ function GenericPreviewContent({
 }) {
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow />
       <div className="relative flex gap-3.5">
         <div className="min-w-0 flex-1">
           {preview.description && (
@@ -651,14 +647,11 @@ function GitHubPrContent({ data }: { data: GitHubPrPreviewData }) {
 
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color={stateColor} />
       <div className="relative flex items-start gap-2.5">
         <ActorAvatar actor={data.author} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatePill color={stateColor} dot>
-              {PR_STATE_LABELS[data.state]}
-            </StatePill>
+            <StateLabel color={stateColor}>{PR_STATE_LABELS[data.state]}</StateLabel>
             <MonoTag>#{data.number}</MonoTag>
           </div>
           <FieldGrid className="mt-3">
@@ -700,14 +693,11 @@ function GitHubIssueContent({ data }: { data: GitHubIssuePreviewData }) {
 
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color={stateColor} />
       <div className="relative flex items-start gap-2.5">
         <ActorAvatar actor={data.author} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatePill color={stateColor} dot>
-              {data.state === "open" ? "Open" : "Closed"}
-            </StatePill>
+            <StateLabel color={stateColor}>{data.state === "open" ? "Open" : "Closed"}</StateLabel>
             <MonoTag>#{data.number}</MonoTag>
             {data.commentCount > 0 && (
               <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground">
@@ -737,13 +727,12 @@ function GitHubIssueContent({ data }: { data: GitHubIssuePreviewData }) {
 function GitHubCommitContent({ data }: { data: GitHubCommitPreviewData }) {
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow />
       <div className="relative flex items-start gap-2.5">
         <ActorAvatar actor={data.author} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <MonoTag>{data.shortSha}</MonoTag>
-            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/80">Commit</span>
+            <span className="text-xs text-muted-foreground">Commit</span>
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             <span>
@@ -780,7 +769,6 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
 
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow />
       <div className="relative min-w-0">
         <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
           {preview.previewData && "repository" in preview.previewData && preview.previewData.repository.fullName}
@@ -805,11 +793,8 @@ function GitHubFileContent({ preview, data }: { preview: LinkPreviewSummary; dat
 }
 
 function GitHubDiffContent({ data }: { data: GitHubDiffPreviewData }) {
-  const stateColor = prStateColor(data.pullRequest.state)
-
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color={stateColor} />
       <div className="relative min-w-0">
         <p className="mt-0.5 text-xs text-muted-foreground">
           PR #{data.pullRequest.number} · {data.pullRequest.title} · {capitalizeChangeType(data.changeType)}
@@ -870,7 +855,6 @@ function GitHubCommentContent({ data }: { data: GitHubCommentPreviewData }) {
 
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow />
       <div className="relative flex items-start gap-2.5">
         <ActorAvatar actor={data.author} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
@@ -973,17 +957,16 @@ function LinearContent({ preview }: { preview: LinearPreview }) {
 function LinearIssueContent({ data }: { data: LinearIssuePreviewData }) {
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color={data.state.color} />
       <div className="relative flex items-start gap-2.5">
         <LinearActorAvatar actor={data.assignee} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatePill color={data.state.color}>{data.state.name}</StatePill>
+            <StateLabel color={data.state.color}>{data.state.name}</StateLabel>
             <MonoTag>{data.identifier}</MonoTag>
           </div>
           {data.summary && (
             <div className="mt-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80">Summary</p>
+              <p className="text-xs text-muted-foreground">Summary</p>
               <div className="mt-1 overflow-hidden text-xs leading-relaxed text-foreground/90 line-clamp-3">
                 <MarkdownContent
                   content={data.summary}
@@ -1019,7 +1002,6 @@ function LinearIssueContent({ data }: { data: LinearIssuePreviewData }) {
 function LinearCommentContent({ data }: { data: LinearCommentPreviewData }) {
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color={data.parent.state.color} />
       <div className="relative flex items-start gap-2.5">
         <LinearActorAvatar actor={data.author} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
@@ -1053,13 +1035,12 @@ function LinearProjectContent({ data }: { data: LinearProjectPreviewData }) {
   const progressPct = Math.max(0, Math.min(100, Math.round(data.progress * 100)))
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color="#5E6AD2" />
       <div className="relative flex items-start gap-2.5">
         <LinearActorAvatar actor={data.lead} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {data.status && (
-              <span className="rounded bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+              <span className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
                 {formatLinearStatus(data.status)}
               </span>
             )}
@@ -1086,7 +1067,6 @@ function LinearProjectContent({ data }: { data: LinearProjectPreviewData }) {
 function LinearDocumentContent({ data }: { data: LinearDocumentPreviewData }) {
   return (
     <div className="relative overflow-hidden p-3">
-      <AccentGlow color="#5E6AD2" />
       <div className="relative flex items-start gap-2.5">
         <LinearActorAvatar actor={data.updatedBy} className="mt-0.5 ring-2 ring-background" />
         <div className="min-w-0 flex-1">

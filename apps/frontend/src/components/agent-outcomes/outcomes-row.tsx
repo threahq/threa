@@ -3,6 +3,7 @@ import { usePreferences } from "@/contexts"
 import { useFormattedDate } from "@/hooks"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { formatFutureTime } from "@/lib/dates"
+import { RunStateIcon } from "@/components/run-state-icon"
 import { cn } from "@/lib/utils"
 import type { OutcomeItem } from "@/lib/agent-outcomes/items"
 
@@ -44,29 +45,14 @@ export function OutcomesRow({ workspaceId, item, isSelected, onSelect }: Outcome
         isSelected ? "bg-accent" : "hover:bg-muted/60"
       )}
     >
-      <div
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-md",
-          item.isSettled ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
-        )}
-      >
-        <Icon className="size-4" />
-      </div>
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-w-0 items-center gap-2">
+          <RunStateIcon state={item.runState} label={item.statusLabel} className="h-3.5 w-3.5" />
           <span className="min-w-0 flex-1 truncate text-sm">{item.title}</span>
-          <span
-            className={cn(
-              "shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide",
-              item.statusPillClass
-            )}
-          >
-            {item.statusLabel}
-          </span>
         </div>
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
           <span className="min-w-0 truncate">{streamName ?? "this stream"}</span>
-          <span aria-hidden>·</span>
           <span className="shrink-0">{timeLabel}</span>
         </div>
       </div>

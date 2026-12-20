@@ -1,6 +1,7 @@
 export const scrollPositioningEffectAllowlist = {
   "apps/frontend/src/components/board/board-feed.tsx": 2,
   "apps/frontend/src/components/board/board-inline-composer.tsx": 1,
+  "apps/frontend/src/components/board/board-new-posts-row.tsx": 1,
   "apps/frontend/src/components/composer/message-composer.tsx": 2,
   "apps/frontend/src/components/conversations/conversation-panel.tsx": 1,
   "apps/frontend/src/components/editor/triggers/emoji-grid.tsx": 1,

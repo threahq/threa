@@ -14,6 +14,7 @@ import { INVITATION_ERROR_CODES, isInvitationErrorCode, type InvitationErrorCode
 import { usePreloadImages } from "@/hooks/use-preload-images"
 import { workspaceIconUrls } from "@/lib/workspace-icons"
 import { workspaceIconTileFor } from "@threahq/types"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 const ROW_ICON_SIZE = 20
 
@@ -190,7 +191,7 @@ export function WorkspaceSelectPage() {
         {pendingInvitations.length > 0 && (
           <div className="flex flex-col gap-2 w-64">
             <p className="text-sm font-medium text-muted-foreground">Pending invitations</p>
-            <div className="divide-y divide-border border-y border-border">
+            <div className={RULED_ROWS}>
               {pendingInvitations.map((invitation) => (
                 <div key={invitation.id} className="flex items-center justify-between py-2">
                   <span className="flex min-w-0 items-center gap-2">

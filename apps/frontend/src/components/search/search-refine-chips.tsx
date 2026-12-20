@@ -1,6 +1,6 @@
-import { Loader2, Sparkles, TriangleAlert, X } from "lucide-react"
+import { LoaderCircle, TriangleAlert } from "lucide-react"
 import type { SearchRefinement } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { serializeRefine } from "@/lib/search-query-parser"
 import { cn } from "@/lib/utils"
 
@@ -33,13 +33,11 @@ export function SearchRefineChips({
         const label = refineLabel(refine, conversationTitles)
         const editable = typeof refine === "string" && onEdit !== undefined
         return (
-          <Badge
+          <RemovableValue
             key={`${key}-${index}`}
-            variant="filter"
-            className={cn(
-              "max-w-full gap-1 pr-0.5 text-[11px] font-normal",
-              state === "failed" && "border-destructive/40 bg-destructive/10 text-destructive"
-            )}
+            className={cn("gap-1 text-xs", state === "failed" && "text-destructive")}
+            removeLabel={`Remove refinement ${label}`}
+            onRemove={() => onRemove(index)}
             data-search-refine={key}
             data-search-refine-state={state === "idle" ? undefined : state}
           >
@@ -58,15 +56,7 @@ export function SearchRefineChips({
                 {label}
               </span>
             )}
-            <button
-              type="button"
-              aria-label={`Remove refinement ${label}`}
-              onClick={() => onRemove(index)}
-              className="rounded-full p-0.5 transition-colors hover:bg-destructive/20"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </Badge>
+          </RemovableValue>
         )
       })}
     </div>
@@ -88,10 +78,10 @@ function chipState(isNewest: boolean, pending: boolean, failed: boolean): Refine
 
 function RefineChipIcon({ state }: { state: RefineChipState }) {
   if (state === "pending") {
-    return <Loader2 className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+    return <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" aria-label="Refining" />
   }
   if (state === "failed") {
-    return <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+    return <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-label="Refinement failed" />
   }
-  return <Sparkles className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+  return null
 }

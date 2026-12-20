@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils"
 import { AI_USAGE_CATEGORIES, type AIUsageByFunction, type AIUsageByModel, type AIUsageCategory } from "@threahq/types"
 import { categoryColor, categoryMeta } from "./category-meta"
 import { formatCurrency } from "./metrics"
-import { RULED_ROWS, SectionLabel, UsageSection } from "./primitives"
+import { SectionLabel, UsageSection } from "./primitives"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 interface CategoryGroup {
   category: AIUsageCategory

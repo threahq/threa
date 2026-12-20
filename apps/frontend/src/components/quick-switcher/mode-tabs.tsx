@@ -1,6 +1,6 @@
 import { useRef, useEffect } from "react"
-import { cn } from "@/lib/utils"
 import { ResponsiveTabs } from "@/components/ui/responsive-tabs"
+import { textTabClassName } from "@/components/ui/text-tab"
 import type { QuickSwitcherMode } from "./quick-switcher"
 
 interface ModeTabsProps {
@@ -81,7 +81,7 @@ export function ModeTabs({
         onValueChange={(v) => handleTabClick(v)}
         aria-label="Quick switcher mode"
       >
-        <div className="hidden sm:flex gap-1" role="tablist" aria-label="Quick switcher modes">
+        <div className="hidden sm:flex gap-4 px-1" role="tablist" aria-label="Quick switcher modes">
           {MODES.map(({ mode, label, shortcut }, index) => {
             const isSelected = mode === currentMode
 
@@ -107,15 +107,9 @@ export function ModeTabs({
                     }
                   })
                 }}
-                className={cn(
-                  "px-3 py-1.5 text-xs font-medium transition-colors rounded-md",
-                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-                  isSelected
-                    ? "bg-primary/15 text-primary border border-primary/40"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary border border-transparent"
-                )}
+                className={textTabClassName}
               >
-                {shortcut && <span className="text-muted-foreground mr-1">({shortcut})</span>}
+                {shortcut && <span className="text-muted-foreground">({shortcut})</span>}
                 {label}
               </button>
             )

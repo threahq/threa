@@ -407,7 +407,7 @@ describe("QuickSwitcher Integration Tests", () => {
       await user.type(screen.getByLabelText("Quick switcher input"), "retry budget")
 
       expect(await screen.findByText("Retry budget for the outbox")).toBeInTheDocument()
-      expect(screen.getByText("Thread · in #general")).toBeInTheDocument()
+      expect(screen.getByText("Thread in #general")).toBeInTheDocument()
     })
 
     it("should hide a named thread rooted in another member's aside when searching", async () => {

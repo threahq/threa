@@ -36,6 +36,7 @@ import {
   type CachedStream,
 } from "@/stores/workspace-store"
 import type { LabeledMessage, StreamType } from "@threahq/types"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function LabelDetailPage() {
   const { workspaceId, labelId } = useParams<{ workspaceId: string; labelId: string }>()
@@ -121,7 +122,7 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
             {namedStreams.length === 0 ? (
               <EmptyStreams />
             ) : (
-              <ul className="divide-y divide-border border-y border-border">
+              <ul className={RULED_ROWS}>
                 {namedStreams.map(({ stream, name }, i) => (
                   <li key={stream.id} className="py-1">
                     <StreamRow workspaceId={workspaceId} stream={stream} name={name} index={i} />
@@ -197,7 +198,7 @@ function LabelHero({
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h2 className="flex min-w-0 items-center gap-2 text-xl font-semibold leading-tight">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
+            <LabelGlyph label={label} className="h-5 w-5 text-sm" />
             <span className="truncate">{label.name}</span>
           </h2>
           <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -271,7 +272,7 @@ function LoadingState() {
           <div className="h-3 w-24 rounded bg-muted" />
         </div>
       </div>
-      <div className="mt-8 divide-y divide-border border-y border-border">
+      <div className={cn("mt-8", RULED_ROWS)}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center gap-3 py-3">
             <div className="h-4 w-4 shrink-0 rounded bg-muted" />
@@ -313,7 +314,7 @@ function MessagesSection({
   if (isLoading && messages.length === 0) return <MessagesLoading />
   if (messages.length === 0) return <EmptyMessages />
   return (
-    <div className="divide-y divide-border border-y border-border">
+    <div className={RULED_ROWS}>
       {messages.map((message) => (
         <div key={message.id} className="py-3">
           <MessageItem
@@ -333,7 +334,7 @@ function MessagesSection({
 
 function MessagesLoading() {
   return (
-    <div className="divide-y divide-border border-y border-border">
+    <div className={RULED_ROWS}>
       {[0, 1, 2].map((i) => (
         <div key={i} className="flex animate-pulse gap-3 py-3">
           <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />

@@ -17,7 +17,6 @@ import {
   isAsideHostType,
   type TitleSource,
 } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   SidebarActionDrawer,
@@ -199,10 +198,10 @@ export function ConversationActionsMenu({
                     {effectiveTitle ? contextLabel : "Conversation"}
                   </span>
                   {resolved && (
-                    <Badge variant="secondary" className="gap-1">
-                      <CircleCheck className="h-3 w-3" />
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <CircleCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                       Resolved
-                    </Badge>
+                    </span>
                   )}
                 </div>
               </div>

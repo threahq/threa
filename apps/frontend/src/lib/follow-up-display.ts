@@ -1,4 +1,5 @@
 import { FOLLOW_UP_TERMINAL_STATUSES, type FollowUpStatus } from "@threahq/types"
+import type { RunState } from "@/lib/run-state"
 
 export const FOLLOW_UP_STATUS_LABEL: Record<FollowUpStatus, string> = {
   pending: "Scheduled",
@@ -9,15 +10,15 @@ export const FOLLOW_UP_STATUS_LABEL: Record<FollowUpStatus, string> = {
 
 export const FOLLOW_UP_TERMINAL: ReadonlySet<FollowUpStatus> = new Set(FOLLOW_UP_TERMINAL_STATUSES)
 
-export function followUpStatusPillClass(status: FollowUpStatus): string {
+export function followUpRunState(status: FollowUpStatus): RunState {
   switch (status) {
     case "pending":
-      return "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+      return "queued"
     case "fired":
-      return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+      return "done"
     case "failed":
-      return "bg-red-500/15 text-red-600 dark:text-red-400"
+      return "failed"
     case "cancelled":
-      return "bg-muted text-muted-foreground"
+      return "stopped"
   }
 }

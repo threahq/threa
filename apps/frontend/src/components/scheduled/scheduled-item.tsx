@@ -66,9 +66,9 @@ export function ScheduledItem({ scheduled, workspaceId, onEdit, onCancel, onSend
         <span className="text-muted-foreground">{verbPrefix}</span>
         <span className="truncate font-medium">{streamName}</span>
         {isFailed && (
-          <span className="ml-1 inline-flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-destructive">
-            <AlertCircle className="h-3 w-3" />
-            failed
+          <span className="ml-1 inline-flex items-center gap-1 self-center text-xs text-destructive">
+            <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            Failed
           </span>
         )}
       </div>

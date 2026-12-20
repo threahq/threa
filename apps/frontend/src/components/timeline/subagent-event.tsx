@@ -2,17 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import {
-  ArrowUpRight,
-  Check,
-  CircleX,
-  Clock,
-  CornerUpLeft,
-  Loader2,
-  MessageCircleQuestion,
-  RotateCcw,
-  X,
-} from "lucide-react"
+import { ArrowUpRight, CornerUpLeft, Loader2, RotateCcw, X } from "lucide-react"
 import {
   AuthorTypes,
   SubagentStatuses,
@@ -33,13 +23,12 @@ import { getStepInlineLabel } from "@/lib/step-config"
 import {
   resolveSubagentCardState,
   subagentFailureLabel,
-  subagentStateAnimates,
-  subagentStatePillClass,
+  subagentRunState,
   SUBAGENT_STATE_LABEL,
   SUBAGENT_TERMINAL,
-  type SubagentCardState,
 } from "@/lib/subagent-display"
 import { cn } from "@/lib/utils"
+import { RunStateIcon } from "@/components/run-state-icon"
 import { useAgentActivityForAnchor } from "@/stores/agent-activity-store"
 import {
   TimelineCardActionDrawer,
@@ -62,16 +51,6 @@ interface SubagentEventProps {
   runFallback?: SubagentSummary
   isThreadParent?: boolean
 }
-
-const STATE_ICON = {
-  working: Loader2,
-  starting: Loader2,
-  waiting: MessageCircleQuestion,
-  completed: Check,
-  failed: CircleX,
-  cancelled: X,
-  expired: Clock,
-} as const satisfies Record<SubagentCardState, typeof Check>
 
 export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, isThreadParent }: SubagentEventProps) {
   const { getActorName } = useActors(workspaceId)
@@ -164,7 +143,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
       metaParts.push(modelLabel, "idle too long")
       break
   }
-  const meta = metaParts.filter((part): part is string => !!part).join(" · ")
+  const meta = metaParts.filter((part): part is string => !!part)
 
   const threadHref = isThreadParent ? null : getPanelUrl(payload.threadStreamId)
 
@@ -239,20 +218,9 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
     })
   }
 
-  const Icon = STATE_ICON[state]
-  const pillLabel = SUBAGENT_STATE_LABEL[state]
-
   const body = (
     <>
-      <span
-        data-testid="subagent-tile"
-        className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-          state === "waiting" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-        )}
-      >
-        <Icon className={cn("h-4 w-4", subagentStateAnimates(state) && "animate-spin")} aria-hidden="true" />
-      </span>
+      <RunStateIcon state={subagentRunState(state)} label={SUBAGENT_STATE_LABEL[state]} />
 
       <div className="min-w-0 flex-1">
         <p
@@ -263,12 +231,14 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
         >
           {payload.title}
         </p>
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{meta}</p>
+        <p className="mt-0.5 flex min-w-0 gap-3 text-[11px] text-muted-foreground">
+          {meta.map((part, index) => (
+            <span key={index} className="min-w-0 truncate">
+              {part}
+            </span>
+          ))}
+        </p>
       </div>
-
-      <span className={cn("shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold", subagentStatePillClass(state))}>
-        {pillLabel}
-      </span>
     </>
   )
 
@@ -291,7 +261,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
         <Link
           to={threadHref}
           draggable={false}
-          aria-label={`${payload.title} — ${pillLabel}`}
+          aria-label={`${payload.title} — ${SUBAGENT_STATE_LABEL[state]}`}
           className={cn(surfaceClass, "hover:border-border hover:bg-muted/60")}
         >
           {body}
@@ -314,7 +284,7 @@ export function SubagentEvent({ event, workspaceId, statusPatch, runFallback, is
           onOpenChange={actionSurface.setDrawerOpen}
           actions={actions}
           title={payload.title}
-          subtitle={meta}
+          subtitle={meta.join(", ")}
         />
       )}
     </>

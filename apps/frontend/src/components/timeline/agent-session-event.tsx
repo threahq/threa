@@ -99,9 +99,7 @@ export function AgentSessionEvent({
               {config.title}
             </div>
             {sessionVersion != null && sessionVersion > 1 && (
-              <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                Version {sessionVersion}
-              </span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">Version {sessionVersion}</span>
             )}
           </div>
           {showRedirectHint && (

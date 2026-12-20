@@ -6,8 +6,8 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { Badge } from "@/components/ui/badge"
 import { MarkdownContent } from "@/components/ui/markdown-content"
+import { textTabClassName } from "@/components/ui/text-tab"
 import { RelativeTime } from "@/components/relative-time"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useMessageService } from "@/contexts"
@@ -72,17 +72,14 @@ export function MessageHistoryDialog({
 
         {isMobile ? (
           <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            <div className="flex gap-2 px-4 pb-3 overflow-x-auto">
+            <div className="flex gap-4 px-4 pb-3 overflow-x-auto">
               {revisions.map((rev, i) => (
                 <button
                   key={rev.revisionNumber}
+                  type="button"
+                  aria-pressed={i === selectedIndex}
                   onClick={() => setSelectedIndex(i)}
-                  className={cn(
-                    "shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors",
-                    i === selectedIndex
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground active:bg-muted/80"
-                  )}
+                  className={cn(textTabClassName, "min-h-8")}
                 >
                   {rev.isCurrent ? "Current" : `v${rev.revisionNumber}`}
                 </button>
@@ -113,13 +110,9 @@ export function MessageHistoryDialog({
                     i === selectedIndex ? "bg-accent text-accent-foreground" : "hover:bg-muted text-muted-foreground"
                   )}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">Revision {rev.revisionNumber}</span>
-                    {rev.isCurrent && (
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                        Current
-                      </Badge>
-                    )}
+                    {rev.isCurrent && <span className="text-xs text-muted-foreground">Current</span>}
                   </div>
                   {rev.timestamp && (
                     <div className="text-xs mt-0.5">

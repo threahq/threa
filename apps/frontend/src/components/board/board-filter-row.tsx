@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 import { Link, useLocation, useSearchParams } from "react-router-dom"
-import { Archive, Check, CircleDot, ListFilter, Pencil, User } from "lucide-react"
+import { Archive, Check, ChevronDown, Pencil, X } from "lucide-react"
 import type { BoardScopeStreamType } from "@threahq/types"
-import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useBoardSelection } from "@/hooks/use-board-selection"
 import { useMuteStream, useUnmuteStream } from "@/hooks/use-conversations"
 import {
@@ -13,8 +13,7 @@ import {
 } from "@/stores/workspace-store"
 import { useBoardMutedStreamIds } from "@/stores/board-exclusions-store"
 import { resolveStreamName } from "@/lib/streams"
-import { hasBoardAxisFilters, isBoardFiltered } from "@/lib/board/filter-state"
-import { cn } from "@/lib/utils"
+import { boardAxisFilterCount, hasBoardAxisFilters, isBoardFiltered } from "@/lib/board/filter-state"
 import { lensHref } from "@/components/board/board-saved-views"
 import {
   BoardLabelOptions,
@@ -44,10 +43,43 @@ import {
   unreadFocusSearch,
 } from "@/components/board/board-filter-params"
 
-const PILL_CLASS =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors [@media(pointer:coarse)]:h-10"
-const PILL_IDLE = "border-border text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-const PILL_ACTIVE = "border-transparent bg-primary/10 text-foreground"
+const SENTENCE_VALUE_CLASS =
+  "inline-flex min-h-8 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-10"
+
+function SentenceValue({ children, ...props }: ComponentPropsWithoutRef<"button">) {
+  return (
+    <button type="button" className={SENTENCE_VALUE_CLASS} {...props}>
+      {children}
+      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+    </button>
+  )
+}
+
+function SentenceChoice({
+  value,
+  options,
+}: {
+  value: string
+  options: Array<{ label: ReactNode; to: string; selected: boolean; replace?: boolean }>
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SentenceValue>{value}</SentenceValue>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        {options.map((option) => (
+          <DropdownMenuItem key={option.to} asChild>
+            <Link to={option.to} replace={option.replace} aria-current={option.selected ? "true" : undefined}>
+              <span className="flex-1">{option.label}</span>
+              {option.selected && <Check aria-hidden="true" />}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 export function BoardFilterRow({ workspaceId }: { workspaceId: string }) {
   const location = useLocation()
@@ -61,41 +93,61 @@ export function BoardFilterRow({ workspaceId }: { workspaceId: string }) {
   const mineOn = currentLens === "mine"
   const hasAxisFilters = hasBoardAxisFilters(selection)
   const canClear = isBoardFiltered(selection) || unreadOn || draftsOn || archivedOn
+  const menuFilterCount = boardAxisFilterCount(selection) + Number(draftsOn) + Number(archivedOn)
 
   return (
     <div className="shrink-0 border-b">
-      <div className="mx-auto flex h-12 w-full max-w-[800px] items-center gap-2 px-2 sm:px-4 [@media(pointer:coarse)]:h-14">
-        <div
-          role="group"
-          aria-label="Board filters"
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 scrollbar-none"
-        >
-          <Link
-            to={`${location.pathname}${unreadOn ? clearUnreadSearch(location.search) : unreadFocusSearch(location.search)}`}
-            replace
-            aria-current={unreadOn ? "true" : undefined}
-            className={cn(PILL_CLASS, unreadOn ? PILL_ACTIVE : PILL_IDLE)}
-          >
-            <CircleDot className="h-3.5 w-3.5" />
-            Unread
-            {unreadStreamCount > 0 && <span className="tabular-nums text-muted-foreground">{unreadStreamCount}</span>}
-          </Link>
-          <Link
-            to={lensHref(workspaceId, mineOn ? "all" : "mine", location.search)}
-            aria-current={mineOn ? "true" : undefined}
-            className={cn(PILL_CLASS, mineOn ? PILL_ACTIVE : PILL_IDLE)}
-          >
-            <User className="h-3.5 w-3.5" />
-            Mine
-          </Link>
-          <BoardFilterMenu workspaceId={workspaceId} active={hasAxisFilters || draftsOn || archivedOn} />
-          {hasAxisFilters && <BoardActiveFilterChips workspaceId={workspaceId} selection={selection} />}
-        </div>
+      <div
+        role="group"
+        aria-label="Board filters"
+        className="mx-auto flex min-h-12 w-full max-w-[800px] flex-wrap items-center gap-x-1.5 gap-y-1 px-3 py-1.5 text-sm text-muted-foreground sm:px-4 [@media(pointer:coarse)]:min-h-14"
+      >
+        <span>Showing</span>
+        <SentenceChoice
+          value={unreadOn ? "unread" : "all posts"}
+          options={[
+            {
+              label: "All posts",
+              to: `${location.pathname}${clearUnreadSearch(location.search)}`,
+              selected: !unreadOn,
+              replace: true,
+            },
+            {
+              label: (
+                <>
+                  Unread
+                  {unreadStreamCount > 0 && (
+                    <span className="ml-2 tabular-nums text-muted-foreground">{unreadStreamCount}</span>
+                  )}
+                </>
+              ),
+              to: `${location.pathname}${unreadFocusSearch(location.search)}`,
+              selected: unreadOn,
+              replace: true,
+            },
+          ]}
+        />
+        <span>in</span>
+        <SentenceChoice
+          value={mineOn ? "your conversations" : "all conversations"}
+          options={[
+            { label: "All conversations", to: lensHref(workspaceId, "all", location.search), selected: !mineOn },
+            { label: "Your conversations", to: lensHref(workspaceId, "mine", location.search), selected: mineOn },
+          ]}
+        />
+        <span>from</span>
+        <BoardFilterMenu workspaceId={workspaceId} filterCount={menuFilterCount} />
+        {hasAxisFilters && (
+          <span className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1 sm:basis-auto sm:pl-2">
+            <BoardActiveFilterChips workspaceId={workspaceId} selection={selection} />
+          </span>
+        )}
         {canClear && (
           <Link
             to={`${location.pathname}${clearFiltersSearch(location.search)}`}
-            className="flex h-8 shrink-0 items-center px-1 text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline [@media(pointer:coarse)]:h-10"
+            className="ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 text-muted-foreground transition-colors hover:text-foreground [@media(pointer:coarse)]:min-h-10"
           >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
             Clear
           </Link>
         )}
@@ -104,7 +156,7 @@ export function BoardFilterRow({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-function BoardFilterMenu({ workspaceId, active }: { workspaceId: string; active: boolean }) {
+function BoardFilterMenu({ workspaceId, filterCount }: { workspaceId: string; filterCount: number }) {
   const [open, setOpen] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const { selection } = useBoardSelection()
@@ -144,16 +196,8 @@ function BoardFilterMenu({ workspaceId, active }: { workspaceId: string; active:
     )
   }
 
-  const trigger = (
-    <Button
-      variant={active ? "secondary" : "outline"}
-      size="sm"
-      className="h-8 shrink-0 gap-1.5 rounded-md px-3 text-xs font-normal [@media(pointer:coarse)]:h-10"
-    >
-      <ListFilter className="h-3.5 w-3.5" />
-      Filter
-    </Button>
-  )
+  const triggerText = filterCount === 0 ? "all streams" : `${filterCount} ${filterCount === 1 ? "filter" : "filters"}`
+  const trigger = <SentenceValue aria-label={`Filter: ${triggerText}`}>{triggerText}</SentenceValue>
 
   return (
     <FilterMenuShell title="Filter" open={open} onOpenChange={setOpen} trigger={trigger}>

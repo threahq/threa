@@ -7,6 +7,7 @@ import {
   type SubagentStatus,
   type ThreadSummary,
 } from "@threahq/types"
+import type { RunState } from "@/lib/run-state"
 
 export type SubagentCardState = "working" | "starting" | "waiting" | "completed" | "failed" | "cancelled" | "expired"
 
@@ -22,23 +23,21 @@ export const SUBAGENT_STATE_LABEL: Record<SubagentCardState, string> = {
   expired: "Expired",
 }
 
-export function subagentStateAnimates(state: SubagentCardState): boolean {
-  return state === "working"
-}
-
-export function subagentStatePillClass(state: SubagentCardState): string {
+export function subagentRunState(state: SubagentCardState): RunState {
   switch (state) {
-    case "waiting":
-      return "bg-primary/15 text-primary"
-    case "completed":
-      return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-    case "failed":
-      return "bg-red-500/15 text-red-600 dark:text-red-400"
     case "working":
+      return "running"
     case "starting":
+      return "queued"
+    case "waiting":
+      return "attention"
+    case "completed":
+      return "done"
+    case "failed":
+      return "failed"
     case "cancelled":
     case "expired":
-      return "bg-muted text-muted-foreground"
+      return "stopped"
   }
 }
 

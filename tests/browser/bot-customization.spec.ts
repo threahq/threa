@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test"
 import { loginAndCreateWorkspace, createChannel } from "./helpers"
 
 test.describe("Bot Customization", () => {
-  test("admin can create bot, generate key, send message, and see BOT label", async ({ page }) => {
+  test("admin can create bot, generate key, send message, and see the bot icon", async ({ page }) => {
     test.setTimeout(60000)
 
     const { testId } = await loginAndCreateWorkspace(page, "bot-e2e")
@@ -72,6 +72,6 @@ test.describe("Bot Customization", () => {
     await expect(page.getByRole("heading", { name: `#${channelName}`, level: 1 })).toBeVisible({ timeout: 10000 })
 
     await expect(page.getByRole("paragraph").filter({ hasText: messageContent })).toBeVisible({ timeout: 10000 })
-    await expect(page.getByText("BOT", { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole("img", { name: "Bot", exact: true }).first()).toBeVisible()
   })
 })

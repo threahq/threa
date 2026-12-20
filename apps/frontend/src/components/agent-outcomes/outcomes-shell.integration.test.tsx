@@ -127,7 +127,8 @@ describe("OutcomesShell", () => {
     const requeue = vi.spyOn(delegationsApi, "requeue").mockResolvedValue({ requeued: true })
 
     renderShell("/w/ws_1/agenda?aSelected=dlg_expired")
-    expect(await screen.findAllByText("Claim expired")).toHaveLength(2)
+    expect(await screen.findByRole("img", { name: "Claim expired" })).toBeInTheDocument()
+    expect(screen.getByText("Claim expired")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Mark done" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole("button", { name: "Requeue" }))

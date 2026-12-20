@@ -97,7 +97,8 @@ describe("DelegationEvent", () => {
     renderCard()
 
     expect(screen.getByText("Add rate limiting to the webhook endpoint")).toBeInTheDocument()
-    expect(screen.getByText(/Ariadne · Open/)).toBeInTheDocument()
+    expect(screen.getByText("Ariadne")).toBeInTheDocument()
+    expect(screen.getByText("Open")).toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: /Copy prompt/ })[0]).toHaveClass("min-h-9", "sm:hidden")
 
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
@@ -109,7 +110,8 @@ describe("DelegationEvent", () => {
   it("advances with the authoritative status patch: claimed shows the claimer label", async () => {
     renderCard({ delegationId: "dlg_1", status: "claimed", claimedByLabel: "Kris's MacBook / Claude Code" })
 
-    expect(screen.getByText(/Ariadne · Claimed · Kris's MacBook \/ Claude Code/)).toBeInTheDocument()
+    expect(screen.getByText("Claimed")).toBeInTheDocument()
+    expect(screen.getByText("Kris's MacBook / Claude Code")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     expect(screen.getByRole("menuitem", { name: "Cancel delegation" })).toBeInTheDocument()
   })
@@ -177,7 +179,7 @@ describe("DelegationEvent", () => {
     await selectCardAction("Mark done")
 
     expect(markDone).toHaveBeenCalledWith("ws_1", "dlg_1")
-    await waitFor(() => expect(screen.getByText(/Ariadne · Completed/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText("Completed")).toBeInTheDocument())
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     expect(screen.queryByRole("menuitem", { name: "Mark done" })).not.toBeInTheDocument()
     expect(screen.queryByRole("menuitem", { name: "Cancel delegation" })).not.toBeInTheDocument()
@@ -191,7 +193,7 @@ describe("DelegationEvent", () => {
     await selectCardAction("Mark done")
 
     await waitFor(() => expect(info).toHaveBeenCalled())
-    expect(screen.getByText(/Ariadne · Open/)).toBeInTheDocument()
+    expect(screen.getByText("Open")).toBeInTheDocument()
   })
 
   it("shows a winning requeue before pending invalidations finish", async () => {
@@ -205,7 +207,7 @@ describe("DelegationEvent", () => {
 
     await selectCardAction("Requeue")
 
-    expect(await screen.findByText(/Requeued · Open/)).toBeInTheDocument()
+    expect(await screen.findByText("Requeued, open")).toBeInTheDocument()
     expect(invalidate).toHaveBeenCalledTimes(2)
     finishInvalidations()
   })
@@ -218,7 +220,7 @@ describe("DelegationEvent", () => {
     await selectCardAction("Requeue")
     await waitFor(() => expect(info).toHaveBeenCalledWith("This delegation is no longer expired"))
     expect(invalidate).toHaveBeenCalledTimes(2)
-    expect(screen.getByText(/Ariadne · Claim expired/)).toBeInTheDocument()
+    expect(screen.getByText("Claim expired")).toBeInTheDocument()
   })
 
   it("cancels via the API and flips to Cancelled for the clicking member", async () => {
@@ -228,7 +230,7 @@ describe("DelegationEvent", () => {
     await selectCardAction("Cancel delegation")
 
     expect(cancel).toHaveBeenCalledWith("ws_1", "dlg_1")
-    await waitFor(() => expect(screen.getByText(/Ariadne · Cancelled/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText("Cancelled")).toBeInTheDocument())
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     expect(screen.queryByRole("menuitem", { name: "Cancel delegation" })).not.toBeInTheDocument()
   })
@@ -241,7 +243,7 @@ describe("DelegationEvent", () => {
     await selectCardAction("Cancel delegation")
 
     await waitFor(() => expect(info).toHaveBeenCalled())
-    expect(screen.getByText(/Ariadne · Open/)).toBeInTheDocument()
+    expect(screen.getByText("Open")).toBeInTheDocument()
   })
 
   it("opens the mobile action drawer on card long press", () => {

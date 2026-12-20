@@ -1216,11 +1216,7 @@ function MessagePreview({ message, highlight }: { message: MessageInfo; highligh
     >
       <div className="flex items-center gap-2 mb-1">
         <span className={cn("font-medium", isPersona && "text-primary")}>{message.authorName}</span>
-        {messageChangeLabel && (
-          <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {messageChangeLabel}
-          </span>
-        )}
+        {messageChangeLabel && <span className="text-[10px] text-muted-foreground">{messageChangeLabel}</span>}
         <span className="text-muted-foreground text-[10px]">
           <RelativeTime date={message.createdAt} className="text-[10px] text-muted-foreground" />
         </span>

@@ -1,4 +1,4 @@
-import { Check, X, Loader2 } from "lucide-react"
+import { RunStateIcon } from "@/components/run-state-icon"
 import type {
   ActiveAgentSession,
   StreamEvent,
@@ -139,11 +139,7 @@ export function buildSessionStatusConfig(
       return {
         title: "Session deleted",
         subtitle: "This session was removed because its invoking message was deleted.",
-        icon: (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-[hsl(210_15%_55%/0.15)]">
-            <X className="w-3.5 h-3.5 text-muted-foreground" />
-          </div>
-        ),
+        icon: <RunStateIcon state="stopped" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.4)",
         hoverBgColor: "hsl(var(--muted) / 0.6)",
@@ -170,11 +166,7 @@ export function buildSessionStatusConfig(
       return {
         title: "Session complete",
         subtitle: parts.join(" • "),
-        icon: (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-[hsl(142_76%_36%/0.15)]">
-            <Check className="w-3.5 h-3.5 text-[hsl(142,76%,36%)]" />
-          </div>
-        ),
+        icon: <RunStateIcon state="done" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.5)",
         hoverBgColor: "hsl(var(--muted) / 0.7)",
@@ -202,11 +194,7 @@ export function buildSessionStatusConfig(
       return {
         title: spendDenial ? "Session stopped" : "Session failed",
         subtitle: parts.join(" • "),
-        icon: (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-[hsl(0_84%_60%/0.15)]">
-            <X className="w-3.5 h-3.5 text-[hsl(0,84%,60%)]" />
-          </div>
-        ),
+        icon: <RunStateIcon state="failed" />,
         borderColor: "hsl(0 84% 60% / 0.3)",
         bgColor: "hsl(0 84% 60% / 0.05)",
         hoverBgColor: "hsl(0 84% 60% / 0.08)",
@@ -232,11 +220,7 @@ export function buildSessionStatusConfig(
       return {
         title: "Interrupted, retrying…",
         subtitle: parts.join(" • "),
-        icon: (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-[hsl(38_92%_50%/0.15)]">
-            <Loader2 className="w-3.5 h-3.5 text-[hsl(38,92%,50%)] animate-spin" />
-          </div>
-        ),
+        icon: <RunStateIcon state="running" />,
         borderColor: "hsl(38 92% 50% / 0.3)",
         bgColor: "hsl(38 92% 50% / 0.05)",
         hoverBgColor: "hsl(38 92% 50% / 0.08)",
@@ -260,11 +244,7 @@ export function buildSessionStatusConfig(
       return {
         title: `${personaName} is working…`,
         subtitle: parts.join(" • "),
-        icon: (
-          <div className="w-5 h-5 rounded-full flex items-center justify-center bg-[hsl(var(--primary)/0.15)]">
-            <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
-          </div>
-        ),
+        icon: <RunStateIcon state="running" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.5)",
         hoverBgColor: "hsl(var(--muted) / 0.7)",

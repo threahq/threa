@@ -865,7 +865,7 @@ describe("ConversationPanel event rows", () => {
     ])
     mountPanel({ cached: asCached(makePost()) })
     expect(await screen.findByText("Add rate limiting")).toBeTruthy()
-    expect(screen.getByText(/· Running$/)).toBeTruthy()
+    expect(screen.getByText("Running")).toBeTruthy()
     expect(screen.queryByText("Somebody else's task")).toBeNull()
   })
 

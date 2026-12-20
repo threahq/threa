@@ -56,7 +56,7 @@ export function ColorRow({ value, onChange }: { value: string; onChange: (next: 
           />
         )
       })}
-      <label className="ml-1 inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-xs font-medium text-muted-foreground">
+      <label className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted">
         <input
           type="color"
           value={value}
@@ -87,7 +87,7 @@ export function EmojiField({
         trigger={
           <button
             type="button"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border text-lg leading-none transition-colors hover:border-foreground/30"
+            className="flex h-9 w-9 items-center justify-center rounded-md text-lg leading-none transition-colors hover:bg-muted"
             aria-label="Search emoji"
           >
             {value ? (
@@ -107,8 +107,8 @@ export function EmojiField({
             type="button"
             onClick={() => onChange(selected ? "" : preset)}
             className={cn(
-              "h-9 w-9 rounded-full border text-lg leading-none transition-colors",
-              selected ? "border-foreground bg-foreground/5" : "border-transparent bg-muted hover:border-border"
+              "h-9 w-9 rounded-md text-lg leading-none transition-colors",
+              selected ? "bg-muted" : "hover:bg-muted/50"
             )}
             aria-label={`Pick emoji ${preset}`}
             aria-pressed={selected}
@@ -121,9 +121,9 @@ export function EmojiField({
         <button
           type="button"
           onClick={() => onChange("")}
-          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          <X className="h-3 w-3" />
+          <X className="h-4 w-4" />
           Clear
         </button>
       )}

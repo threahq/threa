@@ -52,7 +52,7 @@ import type { FeedStripSource } from "@/components/timeline/conversation-overlay
 import { BoardCard, BoardCardSkeleton } from "@/components/board/board-card"
 import { BoardFeedList } from "@/components/board/board-feed-list"
 import { FeedRowHoldContext, FeedRowKeyContext, useFeedRowHolds } from "@/components/board/feed-row-hold"
-import { BoardNewPostsPill } from "@/components/board/board-new-posts-pill"
+import { BoardNewPostsRow } from "@/components/board/board-new-posts-row"
 import { BoardRemovedCard } from "@/components/board/board-removed-card"
 import { useBoardBackfillPrimed } from "@/stores/conversation-messages-store"
 import { BoardUnreadLatchContext, createBoardUnreadLatchStorage } from "@/stores/board-unread-latch-store"
@@ -726,18 +726,18 @@ export function BoardFeed({
       : `var(${FLOATING_COMPOSER_HEIGHT_VAR}, var(${STREAM_COMPOSER_HEIGHT_VAR}, 0px))`
   return (
     <BoardUnreadLatchContext.Provider value={unreadLatchStorage}>
-      <div ref={setFloatingAnchorEl} className="relative flex-1 overflow-hidden">
+      <div ref={setFloatingAnchorEl} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <span className="sr-only" role="status" aria-live="polite">
           {newCount > 0 ? `${newCount} ${newCount === 1 ? "update" : "updates"} available` : ""}
         </span>
-        {newCount > 0 && <BoardNewPostsPill count={newCount} onReveal={revealNew} scrollerRef={scrollerRef} />}
+        {newCount > 0 && <BoardNewPostsRow count={newCount} onReveal={revealNew} scrollerRef={scrollerRef} />}
         <FloatingComposerAnchorProvider el={floatingAnchorEl}>
           <div
             ref={registerScroller}
             data-board-scroll-viewport
             data-pane-landing
             tabIndex={-1}
-            className="h-full [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain outline-none"
+            className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto overflow-x-hidden overscroll-y-contain outline-none"
             style={{ overflowAnchor: "none" }}
           >
             <Content

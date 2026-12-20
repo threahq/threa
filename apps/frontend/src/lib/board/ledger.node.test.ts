@@ -237,9 +237,9 @@ describe("ledgerEventContent", () => {
   })
 
   it.each([
-    ["claim_expired", "Claim expired · Open again"],
-    ["claim_released", "Claim released · Open again"],
-    ["requeued", "Requeued · Open"],
+    ["claim_expired", "Claim expired, open again"],
+    ["claim_released", "Claim released, open again"],
+    ["requeued", "Requeued, open"],
     [undefined, "Open"],
   ] as const)("carries the delegation's %s reopen reason", (reason, label) => {
     const row: BoardEventRow = {

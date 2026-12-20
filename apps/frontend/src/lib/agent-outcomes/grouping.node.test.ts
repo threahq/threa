@@ -10,7 +10,7 @@ function item(overrides: Partial<OutcomeItem> & { id: string; occursAt: string }
     streamId: "str_design",
     title: "A follow-up",
     statusLabel: "Scheduled",
-    statusPillClass: "",
+    runState: "queued",
     isSettled: false,
     scheduledFor: overrides.occursAt,
     claimedByLabel: null,

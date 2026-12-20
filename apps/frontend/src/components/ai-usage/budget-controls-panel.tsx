@@ -8,7 +8,8 @@ import { useUpdateAIBudget } from "@/hooks"
 import { AI_SPEND_STAGE_CUTOFFS, type AIBudgetConfig } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { formatCurrency, type BudgetMetrics } from "./metrics"
-import { RULED_ROWS, UsageSection } from "./primitives"
+import { UsageSection } from "./primitives"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function BudgetControlsPanel({
   workspaceId,
@@ -230,11 +231,7 @@ export function BudgetControlsPanel({
                   <Label htmlFor={t.id} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline gap-2 text-sm font-medium">
                       <span>{t.title}</span>
-                      {hit && (
-                        <span className="rounded-sm bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                          reached
-                        </span>
-                      )}
+                      {hit && <span className="text-xs font-normal text-amber-700 dark:text-amber-400">Reached</span>}
                     </span>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       Fires at{" "}

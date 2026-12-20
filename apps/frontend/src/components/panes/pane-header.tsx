@@ -14,6 +14,7 @@ interface PaneHeaderProps {
   workspaceId: string
   name: string
   title?: ReactNode
+  subtitle?: ReactNode
   editingTitle?: boolean
   fixedTitle?: boolean
   tabLabels?: ReactNode
@@ -30,6 +31,7 @@ export function PaneHeader({
   workspaceId,
   name,
   title,
+  subtitle,
   editingTitle,
   fixedTitle,
   tabLabels,
@@ -77,11 +79,17 @@ export function PaneHeader({
           canFoldControls={canFoldControls}
         />
       ) : (
-        title !== undefined && (
+        title !== undefined &&
+        (subtitle === undefined ? (
           <div className={cn("flex flex-1 items-center gap-2", !fixedTitle && "min-w-0")} {...dragHandle}>
             {title}
           </div>
-        )
+        ) : (
+          <div className={cn("flex flex-1 flex-col justify-center", !fixedTitle && "min-w-0")} {...dragHandle}>
+            <div className="flex h-7 min-w-0 items-center gap-2">{title}</div>
+            <div className="flex h-4 min-w-0 items-center gap-3 empty:hidden">{subtitle}</div>
+          </div>
+        ))
       )}
       {children}
       <div ref={measureRefs?.trailing} className="flex shrink-0 items-center gap-1 empty:hidden">

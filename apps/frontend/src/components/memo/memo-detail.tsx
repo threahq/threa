@@ -17,7 +17,6 @@ import {
 } from "lucide-react"
 import { Link } from "react-router-dom"
 import { MEMO_ABSTRACT_MAX_CHARS, MEMO_TITLE_MAX_CHARS, MemoScopes, type Memo, type StreamType } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveAlertDialog,
@@ -97,12 +96,12 @@ export function KnowledgeTypeBadge({ type, size = "sm" }: { type: string; size?:
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border font-medium",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium",
         config.className,
-        size === "sm" ? "px-2 py-0.5 text-xs" : "px-1.5 py-px text-[10px]"
+        size === "sm" ? "text-xs" : "text-[10px]"
       )}
     >
-      <Icon className={size === "sm" ? "h-3 w-3 shrink-0" : "h-2.5 w-2.5 shrink-0"} />
+      <Icon className={size === "sm" ? "h-3.5 w-3.5 shrink-0" : "h-3 w-3 shrink-0"} aria-hidden="true" />
       {config.label}
     </span>
   )
@@ -266,28 +265,24 @@ function MemoEditForm({
 
 export function AgentAuthoredBadge({ personaName }: { personaName?: string | null }) {
   return (
-    <Badge variant="outline" className="gap-1 text-[10px] text-muted-foreground">
-      <Bot className="h-2.5 w-2.5" />
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+      <Bot className="h-3.5 w-3.5" aria-hidden="true" />
       {personaName ? `Captured by ${personaName}` : "AI-captured"}
-    </Badge>
+    </span>
   )
 }
 
 function MemoStatusBadge({ status }: { status: string }) {
   if (status === "archived") {
     return (
-      <Badge variant="outline" className="gap-1 text-[10px] text-muted-foreground">
-        <Archive className="h-2.5 w-2.5" />
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
         Archived
-      </Badge>
+      </span>
     )
   }
   if (status === "superseded") {
-    return (
-      <Badge variant="outline" className="text-[10px] text-muted-foreground">
-        Superseded
-      </Badge>
-    )
+    return <span className="text-xs text-muted-foreground">Superseded</span>
   }
   return null
 }
@@ -388,22 +383,19 @@ export function MemoDetailContent({
     <div className="min-w-0 space-y-8 [overflow-wrap:anywhere]">
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <KnowledgeTypeBadge type={data.memo.knowledgeType} size="sm" />
             <ActionItemMeta memo={data.memo} />
-            <Badge variant="secondary" className="text-[10px] font-medium">
-              {memoLabel(data.memo.memoType)}
-            </Badge>
+            <span className="text-xs text-muted-foreground">{memoLabel(data.memo.memoType)}</span>
             <MemoStatusBadge status={data.memo.status} />
             {data.memo.scope === MemoScopes.USER && (
-              <Badge variant="outline" className="gap-1 text-[10px] font-medium">
-                <Lock className="h-2.5 w-2.5" />
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 About you
-              </Badge>
+              </span>
             )}
             {data.memo.authoredByKind === "agent" && <AgentAuthoredBadge personaName={data.capturedByPersonaName} />}
             <span className="text-[11px] tabular-nums text-muted-foreground/50">v{data.memo.version}</span>
-            <span className="text-muted-foreground/30">&middot;</span>
             <span className="text-[11px] text-muted-foreground/50">
               Updated <RelativeTime date={data.memo.updatedAt} />
             </span>

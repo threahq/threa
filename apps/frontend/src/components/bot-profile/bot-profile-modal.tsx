@@ -1,10 +1,9 @@
 import { Link, useLocation, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Eye, Sparkles, Settings } from "lucide-react"
+import { Eye, ListChecks, Settings } from "lucide-react"
 import type { BotProfile, BotProfileStream, BotRuntimeKind, BotRuntimeStatus } from "@threahq/types"
 import { botsApi } from "@/api/bots"
 import { ApiError } from "@/api/client"
-import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -135,7 +134,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
           </h2>
           <p className="text-sm text-muted-foreground">@{bot.slug}</p>
           <div className="mt-1 flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-            <Badge variant="secondary">{bot.type === "personal" ? "Personal" : "Shared"}</Badge>
+            <span>{bot.type === "personal" ? "Personal" : "Shared"}</span>
             {bot.type === "personal" && bot.ownerUserId && (
               <>
                 <span>owned by</span>
@@ -168,12 +167,10 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
         )}
         {bot.traits.length > 0 && (
           <div className="flex items-center gap-2.5">
-            <Sparkles className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <div className="flex flex-wrap gap-1.5">
+            <ListChecks className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Traits" />
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
               {bot.traits.map((trait) => (
-                <Badge key={trait} variant="outline" className="font-normal">
-                  {BOT_TRAIT_LABELS[trait]}
-                </Badge>
+                <span key={trait}>{BOT_TRAIT_LABELS[trait]}</span>
               ))}
             </div>
           </div>
@@ -183,13 +180,13 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
               <span className={cn("h-2 w-2 rounded-full", runtimeStatus.dotClassName)} />
             </span>
-            <span>
-              {runtimeStatus.label}
+            <span className="flex flex-wrap gap-x-3">
+              <span>{runtimeStatus.label}</span>
               <span className="text-muted-foreground">
-                {" · "}
                 {RUNTIME_KIND_LABELS[runtime.runtimeKind as BotRuntimeKind] ?? runtime.runtimeKind}
-                {" · seen "}
-                <RelativeTime date={runtime.lastSeenAt} />
+              </span>
+              <span className="text-muted-foreground">
+                seen <RelativeTime date={runtime.lastSeenAt} />
               </span>
             </span>
           </div>
@@ -199,7 +196,7 @@ function BotProfileDetails({ workspaceId, profile, onClose, onOpenUserProfile }:
       {streams.length > 0 && (
         <>
           <Separator />
-          <ul className="flex flex-wrap gap-1.5" aria-label="Streams">
+          <ul className="flex flex-wrap gap-x-4" aria-label="Streams">
             {streams.map((stream) => (
               <BotStreamLink key={stream.id} workspaceId={workspaceId} stream={stream} onClose={onClose} />
             ))}
@@ -238,7 +235,7 @@ function BotStreamLink({ workspaceId, stream, onClose }: BotStreamLinkProps) {
       <Link
         to={`/w/${workspaceId}/s/${stream.id}`}
         onClick={onClose}
-        className="flex min-w-0 items-center gap-1 rounded-md border px-2 py-1 text-sm hover:bg-accent/50"
+        className="flex min-h-8 min-w-0 items-center gap-1 text-sm hover:underline"
       >
         {prefix ? (
           <span className="text-muted-foreground">{prefix}</span>

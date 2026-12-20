@@ -116,12 +116,15 @@ export function SearchFilterMenu({
 
   const trigger = (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
-      className={cn("h-6 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground", className)}
+      className={cn(
+        "h-8 gap-1.5 rounded-md px-2 text-xs font-normal text-muted-foreground hover:text-foreground",
+        className
+      )}
       aria-label="Add search filter"
     >
-      <ListFilter className="h-3 w-3" />
+      <ListFilter className="h-4 w-4" />
       Add filter
     </Button>
   )

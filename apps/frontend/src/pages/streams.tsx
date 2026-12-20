@@ -49,6 +49,7 @@ import {
   type DirectorySort,
   type DirectoryTab,
 } from "@/components/stream-directory/directory"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 const TAB_LABELS: Record<DirectoryTab, string> = {
   all: "All",
@@ -281,7 +282,7 @@ function StreamsPageInner({
                 <Flame className="h-3.5 w-3.5" />
                 Most active
               </h2>
-              <ul className="divide-y divide-border border-y border-border">
+              <ul className={RULED_ROWS}>
                 {mostActive.map((row) => (
                   <MostActiveCard
                     key={row.stream.id}
