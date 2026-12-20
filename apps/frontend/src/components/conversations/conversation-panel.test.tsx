@@ -1102,9 +1102,9 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
     const captured: { disabled?: boolean; disabledReason?: string } = {}
     renderComposer = (props) => {
       captured.disabled = props.disabled
-      captured.disabledReason = props.disabledReason
+      captured.disabledReason = props.disabledReason?.text
       return props.disabled && props.disabledReason ? (
-        <div data-testid="composer-notice">{props.disabledReason}</div>
+        <div data-testid="composer-notice">{props.disabledReason.text}</div>
       ) : (
         <div data-testid="composer-form" />
       )
@@ -1120,7 +1120,7 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
     await screen.findByText("Opening message body.")
 
     expect(captured.disabled).toBe(true)
-    expect(captured.disabledReason).toBe("This conversation has been archived. It can be read but not extended.")
+    expect(captured.disabledReason).toBe("Archived, so you can read but not reply")
     expect(screen.getByTestId("composer-notice")).toBeTruthy()
     expect(screen.queryByTestId("composer-form")).toBeNull()
 
@@ -1135,8 +1135,6 @@ describe("ConversationPanel — archived is read-only (INV-62)", () => {
     await screen.findByText("Opening message body.")
 
     expect(captured.disabled).toBe(true)
-    expect(captured.disabledReason).toBe(
-      "The stream this conversation belongs to has been archived. It can be read but not extended."
-    )
+    expect(captured.disabledReason).toBe("Archived with its parent, so you can read but not reply")
   })
 })

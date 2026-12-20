@@ -64,6 +64,7 @@ import {
   useFloatingComposerHeight,
   FLOATING_COMPOSER_HEIGHT_VAR,
   conversationArchivedReason,
+  type ComposerDisabledReason,
 } from "@/components/composer"
 import { QuoteReplyProvider } from "@/components/timeline/quote-reply-context"
 import { TextSelectionQuote } from "@/components/timeline/text-selection-quote"
@@ -387,7 +388,7 @@ interface ConversationPanelBodyProps {
   workspaceId: string
   post: BoardViewPost
   hostStreamType: string | undefined
-  archivedReason: string | undefined
+  archivedReason: ComposerDisabledReason | undefined
   openReplySignal: number
   header: Omit<ConversationPanelHeaderProps, "phase" | "runningChipEntries">
   contentRef: (el: HTMLElement | null) => void

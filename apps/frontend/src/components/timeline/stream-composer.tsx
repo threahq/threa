@@ -1,3 +1,4 @@
+import { Bell, Link2Off, Lock } from "lucide-react"
 import {
   StreamReadOnlyReasons,
   StreamTypes,
@@ -7,6 +8,11 @@ import {
   type StreamMember,
 } from "@threahq/types"
 import { GUEST_DM_READ_ONLY_REASON } from "@/lib/guest-dm-policy"
+import {
+  ARCHIVED_REASON,
+  ROOT_ARCHIVED_REASON,
+  type ComposerDisabledReason,
+} from "@/components/composer/composer-disabled-notice"
 import { useGuestDmOpen } from "@/lib/use-guest-dm-open"
 import { findDmPeerUserId, streamBareName } from "@/lib/streams"
 import { useWorkspaceDmPeers } from "@/stores/workspace-store"
@@ -72,17 +78,20 @@ export function StreamComposer({
     )
   }
 
-  let disabledReason: string | undefined
+  let disabledReason: ComposerDisabledReason | undefined
   if (stream && streamTypeCapabilities(stream.type).messagesReadOnly === StreamReadOnlyReasons.SYSTEM_STREAM) {
-    disabledReason = "System notifications are read-only."
+    disabledReason = { text: "System notifications are read only", icon: Bell }
   } else if (stream?.archivedAt) {
-    disabledReason = "This thread has been sealed in the labyrinth. It can be read but not extended."
+    disabledReason = ARCHIVED_REASON
   } else if (ancestorArchived) {
-    disabledReason = "The stream this thread belongs to has been archived. It can be read but not extended."
+    disabledReason = ROOT_ARCHIVED_REASON
   } else if (stream?.disconnectedAt) {
-    disabledReason = "This conversation is no longer shared with your workspace. It can be read but not extended."
+    disabledReason = {
+      text: "No longer shared with your workspace, so you can read but not reply",
+      icon: Link2Off,
+    }
   } else if (isGuestDmClosed) {
-    disabledReason = GUEST_DM_READ_ONLY_REASON
+    disabledReason = { text: GUEST_DM_READ_ONLY_REASON, icon: Lock }
   }
 
   return (
