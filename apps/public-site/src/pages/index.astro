@@ -46,7 +46,7 @@ const schema = [
   <main id="main">
     <section class="section hero" aria-labelledby="hero-title">
       <div class="wrap split hero-copy">
-        <h1 id="hero-title" class="h1">Chat that remembers the decisions.</h1>
+        <h1 id="hero-title" class="h1">Chat that remembers the decisions</h1>
         <div class="hero-side">
           <p class="lede">
             Team chat with a memory underneath. When your team settles something,
@@ -97,7 +97,7 @@ const schema = [
               <Message author="maya" time="09:12">
                 <div class="tl-text"><span class="mention">@ariadne</span> we're picking auth back up this sprint. Why did we hold it?</div>
               </Message>
-              <TraceCard subtitle="3 steps • 4.1s" time="09:12" />
+              <TraceCard subtitle="3 steps in 4.1s" time="09:12" />
               <Message author="ariadne" time="09:12">
                 <div class="tl-text">You paused v3 on March 12 until Jordan reviewed the token-rotation model. That walkthrough hasn't happened yet.</div>
                 <div class="quote-card">
@@ -124,7 +124,7 @@ const schema = [
               <svg><use href="#icon-x" /></svg>
             </div>
             <div class="aw-memo">
-              <p class="aw-badges"><span class="aw-kind"><svg><use href="#icon-compass" /></svg>Decision</span><span class="aw-ver">#api-v3 • Mar 12</span></p>
+              <p class="aw-badges"><span class="aw-kind"><svg><use href="#icon-compass" /></svg>Decision</span><span class="aw-ver">#api-v3, Mar 12</span></p>
               <h3>Auth refactor held pending token-rotation review</h3>
               <p class="aw-abstract">Jordan asked to pause the v3 auth boundary until the rotation flow has been walked through. Migrating live sessions would otherwise force everyone to sign in again.</p>
               <p class="aw-memo-label">Key points</p>
@@ -147,9 +147,9 @@ const schema = [
     <section class="section" id="memory" aria-labelledby="memory-title">
       <div class="wrap split">
         <div class="copy">
-          <h2 id="memory-title" class="h2">What Threa keeps.</h2>
+          <h2 id="memory-title" class="h2">What Threa keeps</h2>
           <p class="lede">
-            Threa reads each conversation once it goes quiet and keeps the parts
+            Threa reads each conversation after it pauses and keeps the parts
             worth recalling as short memos, each linked to the messages it came
             from. Every message stays searchable either way. A memo puts the
             outcome and its reasons in one place, which is what Ariadne, the
@@ -200,7 +200,7 @@ const schema = [
       <div class="wrap">
         <div class="split stack-head">
           <div class="copy">
-            <h2 id="board-title" class="h2">Every conversation gets a card.</h2>
+            <h2 id="board-title" class="h2">Every conversation gets a card</h2>
           </div>
           <div class="media">
             <p class="lede">
@@ -293,7 +293,7 @@ const schema = [
     <section class="section" id="basics" aria-labelledby="basics-title">
       <div class="wrap split">
         <div class="copy">
-          <h2 id="basics-title" class="h2">Threads, quotes and code.</h2>
+          <h2 id="basics-title" class="h2">Threads, quotes and code</h2>
           <p class="lede">
             Threads nest, so a tangent off a tangent gets its own space instead of
             taking over the parent, and a stray reply can be moved into one after
@@ -316,7 +316,7 @@ const schema = [
 <span class="tk-k">return</span> <span class="tk-f">formatPrice</span>(annual <span class="tk-o">?</span> yearly : monthly)</code></pre>
               </div>
               <div class="thread-card">
-                <div class="thread-top"><span class="thread-avs"><span class="tl-avatar">JL</span><span class="tl-avatar">MR</span></span><span class="thread-count">3 replies</span><span class="thread-dot">·</span><span class="thread-when">2m</span><svg><use href="#icon-chevronright" /></svg></div>
+                <div class="thread-top"><span class="thread-avs"><span class="tl-avatar">JL</span><span class="tl-avatar">MR</span></span><span class="thread-count">3 replies</span><span class="thread-when">2m</span><svg><use href="#icon-chevronright" /></svg></div>
                 <p class="thread-last"><span>Maya Reyes</span>: two months free, that's what we agreed</p>
               </div>
             </Message>
@@ -337,7 +337,7 @@ const schema = [
       <div class="wrap">
         <div class="split stack-head">
           <div class="copy">
-            <h2 id="agents-title" class="h2">Bring the agent you already use.</h2>
+            <h2 id="agents-title" class="h2">Bring the agent you already use</h2>
           </div>
           <div class="media">
             <p class="lede">
@@ -362,7 +362,7 @@ const schema = [
                 <span class="ad-chip">
                   <svg><use href="#spinner-icon" /></svg>
                   <span>Claude Code</span>
-                  <span class="ad-chip-steps">• <span class="ad-steps">1 step</span></span>
+                  <span class="ad-chip-steps"><span class="ad-steps">1 step</span></span>
                 </span>
               </AppStreamHeader>
             </div>
@@ -399,9 +399,8 @@ const schema = [
                   <div class="trace-main">
                     <div class="trace-title ad-trace-title">Claude Code is working…</div>
                     <div class="trace-sub ad-trace-sub">
-                      <span class="ad-pulse"></span>
                       <span class="ad-substep">Searching messages for “token rotation”</span>
-                      <span class="ad-trace-count">• <span class="ad-steps">1 step</span></span>
+                      <span class="ad-trace-count"><span class="ad-steps">1 step</span></span>
                     </div>
                   </div>
                   <div class="trace-time" data-ago="0">14:07</div>
@@ -437,7 +436,7 @@ const schema = [
             <div class="tp-head" aria-hidden="true">
               <div>
                 <p class="tp-title">Agent Session Trace</p>
-                <p class="tp-meta">Claude Code • <span data-ago="0">14:07</span><span class="tp-duration"> • 34s</span></p>
+                <p class="tp-meta"><span>Claude Code</span><span data-ago="0">14:07</span><span class="tp-duration">34s</span></p>
               </div>
               <svg><use href="#icon-x" /></svg>
             </div>
@@ -445,19 +444,19 @@ const schema = [
             <summary class="tp-summary"><span>Show all five steps</span><svg aria-hidden="true"><use href="#icon-chevron" /></svg></summary>
             <ol class="tp-steps">
               <li class="tp-step" style="--hue: 270 60% 50%">
-                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-building" /></svg>Workspace Search</span><span class="tp-time">3s</span></div>
+                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-building" /></svg>Workspace search</span><span class="tp-time">3s</span></div>
                 <p>Searched messages for “token rotation”. Three matches in #api-v3, the closest from March 12.</p>
               </li>
               <li class="tp-step" style="--hue: 200 70% 50%">
-                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool Call</span><span class="tp-time">2s</span></div>
+                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool call</span><span class="tp-time">2s</span></div>
                 <p>Read memo “Auth refactor held pending token-rotation review” and its three source messages.</p>
               </li>
               <li class="tp-step" style="--hue: 200 70% 50%">
-                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool Call</span><span class="tp-time">11s</span></div>
+                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool call</span><span class="tp-time">11s</span></div>
                 <p>Read <code>src/auth/rotation.ts</code>. Refresh tokens issued before the migration fail the new signature check.</p>
               </li>
               <li class="tp-step" style="--hue: 200 70% 50%">
-                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool Call</span><span class="tp-time">16s</span></div>
+                <div class="tp-step-head"><span class="tp-chip"><svg><use href="#icon-wrench" /></svg>Tool call</span><span class="tp-time">16s</span></div>
                 <p>Pushed a fix to <code>auth-rotation</code> that migrates old tokens on their first refresh.</p>
               </li>
               <li class="tp-step" style="--hue: 142 76% 36%">
@@ -483,7 +482,7 @@ const schema = [
     <section class="section" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap split">
         <div class="copy">
-          <h2 id="privacy-title" class="h2">Some work stays between you and your agent.</h2>
+          <h2 id="privacy-title" class="h2">Private scratchpads and asides</h2>
           <p class="lede">
             A scratchpad is a conversation that belongs to you alone, for notes
             and for working with Ariadne or your own agent. That work means
@@ -549,7 +548,7 @@ const schema = [
     <section class="section section-compact" id="open-source" aria-labelledby="os-title">
       <div class="wrap split is-flipped">
         <div class="copy">
-          <h2 id="os-title" class="h2">It's open source.</h2>
+          <h2 id="os-title" class="h2">Threa is open source</h2>
           <p class="lede">
             The frontend, backend, control plane and infrastructure are public,
             and the public repo is the one we deploy. Read how Threa works, fork
@@ -576,7 +575,7 @@ const schema = [
     <section class="section section-compact" id="install" aria-labelledby="install-title">
       <div class="wrap split install-shell">
         <div class="copy install-copy">
-          <h2 id="install-title" class="h2">Install it on any device.</h2>
+          <h2 id="install-title" class="h2">Install Threa on any device</h2>
           <p class="lede">
             There's no App Store or Play Store version. Threa is a web app you
             install from your browser: it gets its own icon and window, opens
@@ -608,7 +607,7 @@ const schema = [
             <h3>Android</h3>
             <ol class="install-steps">
               <li>Open <a href={apiBase}>{appHost}</a> in Chrome.</li>
-              <li>Tap the menu <span class="glyph"><svg aria-hidden="true"><use href="#icon-morevert" /></svg><span class="sr">⋮</span></span> next to the address bar.</li>
+              <li>Tap the menu <span class="glyph"><svg aria-hidden="true"><use href="#icon-morevert" /></svg><span class="sr">More</span></span> next to the address bar.</li>
               <li>Tap <span class="ui">Add to home screen</span> or <span class="ui">Install app</span>, whichever your menu shows, then tap <span class="ui">Install</span>.</li>
               <li>Open Threa from your home screen or app list.</li>
             </ol>
@@ -621,7 +620,7 @@ const schema = [
               <li>Click <span class="ui">Install</span> <span class="glyph" aria-hidden="true"><svg><use href="#icon-install" /></svg></span> at the right end of the address bar. In Edge it's labeled <span class="ui">App available</span>.</li>
               <li>Click <span class="ui">Install</span>.</li>
             </ol>
-            <p class="install-note">No icon in the address bar? In Chrome, open the menu <span class="glyph"><svg aria-hidden="true"><use href="#icon-morevert" /></svg><span class="sr">⋮</span></span> and choose <span class="ui">Cast, save, and share → Install Threa</span>. In Edge, open <span class="glyph"><svg aria-hidden="true"><use href="#icon-morehoriz" /></svg><span class="sr">···</span></span> and choose <span class="ui">Apps → Install Threa</span>.</p>
+            <p class="install-note">No icon in the address bar? In Chrome, open the menu <span class="glyph"><svg aria-hidden="true"><use href="#icon-morevert" /></svg><span class="sr">More</span></span> and choose <span class="ui">Cast, save, and share → Install Threa</span>. In Edge, open <span class="glyph"><svg aria-hidden="true"><use href="#icon-morehoriz" /></svg><span class="sr">More</span></span> and choose <span class="ui">Apps → Install Threa</span>.</p>
           </section>
           <section class="install-panel" data-platform="mac-safari">
             <h3>Safari on a Mac</h3>
@@ -653,7 +652,7 @@ const schema = [
 
     <section class="section section-compact" id="questions" aria-labelledby="questions-title">
       <div class="wrap">
-        <h2 id="questions-title" class="h2">Questions.</h2>
+        <h2 id="questions-title" class="h2">Frequently asked questions</h2>
         <div class="faq faq-stack">
           <div class="faq-col">
             <details>
@@ -745,9 +744,9 @@ const schema = [
       ad.classList.remove('is-working')
       ad.classList.add('is-done')
       $('.ad-trace-title').textContent = 'Session complete'
-      $('.ad-trace-sub').textContent = '5 steps • 34s'
+      $('.ad-trace-sub').textContent = '5 steps in 34s'
       steps(traceSteps.length)
-      panel.querySelector('.tp-duration').textContent = ' • 34s'
+      panel.querySelector('.tp-duration').textContent = '34s'
     }
     const typed = $('.composer-typed')
     const trail = Array.from(typed.dataset.trail)
@@ -766,7 +765,7 @@ const schema = [
         typed.textContent = ''
         beat('sent')
       }],
-      [3200, () => { ad.classList.add('is-working'); beat('working'); steps(1); panel.querySelector('.tp-duration').textContent = ' • running' }],
+      [3200, () => { ad.classList.add('is-working'); beat('working'); steps(1); panel.querySelector('.tp-duration').textContent = 'running' }],
       [4500, () => { steps(2); substep('Reading memo “Auth refactor held pending token-rotation review”') }],
       [6100, () => { steps(3); substep('Reading src/auth/rotation.ts') }],
       [8300, () => { steps(4); substep('Pushing a fix to auth-rotation') }],

@@ -15,7 +15,7 @@ const hrefFor = (version: string) =>
   version === currentVersion ? "/developers/reference" : `/developers/reference/${version}`
 ---
 
-<h1>API reference.</h1>
+<h1>API reference</h1>
 <p class="lead">
   Every endpoint, generated from the <a class="link" href="/openapi.json">OpenAPI spec</a>
   we ship. Set your workspace ID and key in the Credentials panel (top right) and
@@ -67,7 +67,7 @@ const hrefFor = (version: string) =>
       <p class="api-recipes">
         <span class="api-recipes-label">Recipes</span>
         {g.recipes.map((r) => (
-          <a href={r.href}>{r.label} →</a>
+          <a href={r.href}>{r.label}</a>
         ))}
       </p>
     )}

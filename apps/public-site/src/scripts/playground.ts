@@ -110,7 +110,7 @@ async function verify(creds: Creds): Promise<void> {
     if (!res.ok) return setStatus("bad", `Error ${res.status}`)
     const body = await res.json()
     const principal = body?.data?.kind === "bot" ? "bot" : "user"
-    setStatus("ok", `Connected · ${principal}`)
+    setStatus("ok", `Connected as ${principal}`)
   } catch {
     setStatus("cors", "CORS blocked")
   }
@@ -316,7 +316,7 @@ function bindRun(): void {
         try {
           pretty = JSON.stringify(JSON.parse(text), null, 2)
         } catch {}
-        const head = `${cfg.method} ${res.status} ${res.statusText} · ${ms}ms\n\n`
+        const head = `${cfg.method} ${res.status} ${res.statusText} in ${ms}ms\n\n`
         renderOutput(out, res.ok ? "ok" : "err", head + (pretty || "(empty body)"))
       } catch {
         renderOutput(

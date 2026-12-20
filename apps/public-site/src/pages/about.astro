@@ -23,7 +23,7 @@ const schema = [
 ---
 
 <Layout
-  title="About · Threa"
+  title="About – Threa"
   description="Threa began as a side project, out of curiosity and frustration with workplace chat: how much more you can do with what a conversation already holds, and whether a tool like this has to lock you in. Built by Kristoffer Remback, in the open."
   schema={schema}
 >
@@ -33,7 +33,7 @@ const schema = [
   <main id="main" class="about">
     <section class="section ab-hero" aria-labelledby="hero-title">
       <div class="wrap ab-grid">
-        <h1 id="hero-title" class="h1">Threa came out of curiosity and frustration.</h1>
+        <h1 id="hero-title" class="h1">Threa came out of curiosity and frustration</h1>
         <p class="lede ab-lead">
           Hi, I'm Kristoffer. I'm building Threa. My day job is software
           engineering, where I spend a lot of time in tools that are fine but
@@ -46,7 +46,7 @@ const schema = [
     <section class="section section-band ab-strands" aria-labelledby="strands-title">
       <div class="wrap">
         <div class="ab-grid ab-intro">
-          <h2 id="strands-title" class="h2">What I kept running into.</h2>
+          <h2 id="strands-title" class="h2">What I kept running into</h2>
           <p class="lede">Three of them stuck around long enough that I did something about them.</p>
         </div>
 
@@ -64,7 +64,7 @@ const schema = [
               cost too much. So far it hasn't.
             </p>
           </div>
-          <figure class="app-ui ab-scene ab-scene-kept" aria-hidden="true">
+          <figure class="app-ui ab-scene" aria-hidden="true">
             <p class="ab-meta"><span>#launch</span><span>Oct 30</span></p>
             <Message author="alex" time="14:05">
               <div class="tl-text">the embargo note says the 21st, not the 14th</div>
@@ -141,7 +141,7 @@ const schema = [
     <section class="section" aria-labelledby="team-title">
       <div class="wrap ab-grid ab-team">
         <div class="ab-letter">
-          <h2 id="team-title" class="h2">I'm the team.</h2>
+          <h2 id="team-title" class="h2">Who builds Threa</h2>
           <p>
             Hi, I'm Kristoffer. I've been paid to build software for the last
             decade. During parental leave I started tinkering on Threa to keep
@@ -164,7 +164,7 @@ const schema = [
 
     <section class="section" aria-labelledby="principles-title">
       <div class="wrap ab-grid ab-principles">
-        <h2 id="principles-title" class="h2">Built the way I want tools to work.</h2>
+        <h2 id="principles-title" class="h2">Built the way I want tools to work</h2>
         <p class="ab-stance">
           Good at its job, composable with everything else, and easy to step away
           from. Threa is built that way on purpose. The door stays open, so if you
@@ -194,25 +194,6 @@ const schema = [
   </main>
 
   <SiteFooter />
-
-  <script is:inline>
-    /* The page's one moment: when the first scene scrolls into view, the two
-       source messages glow and the memory line lands under them, the way the app
-       marks a capture. Without the observer, or with reduced motion, the scene
-       is simply shown finished. */
-    (function () {
-      const scene = document.querySelector(".ab-scene-kept")
-      if (!scene || !("IntersectionObserver" in window)) return
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-      scene.classList.add("is-waiting")
-      const io = new IntersectionObserver((entries) => {
-        if (!entries.some((e) => e.intersectionRatio >= 0.8)) return
-        io.disconnect()
-        scene.classList.add("is-kept")
-      }, { threshold: 0.8 })
-      io.observe(scene)
-    })()
-  </script>
 
   <style>
     .ab-grid {
@@ -393,23 +374,6 @@ const schema = [
     .ab-practice {
       grid-column: 7 / -1;
       padding-top: 4px;
-    }
-
-    .ab-scene-kept.is-waiting :global(.memo-saved) {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    .ab-scene-kept.is-kept :global(.memo-saved) {
-      opacity: 1;
-      transform: none;
-      transition: opacity 0.5s ease-out 1.1s, transform 0.5s ease-out 1.1s;
-    }
-    .ab-scene-kept.is-kept :global(.tl-row) {
-      animation: kept-glow 2.4s ease-in-out 0.2s both;
-    }
-    @keyframes kept-glow {
-      0%, 100% { background-color: hsl(var(--ink) / 0); }
-      30%, 55% { background-color: hsl(var(--ink) / 0.07); }
     }
 
     @media (max-width: 880px) {

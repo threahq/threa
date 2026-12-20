@@ -1777,11 +1777,6 @@ body.docs-resizing .api-op {
   font-size: 12px;
   color: hsl(var(--ink-soft));
 }
-.api-scope + .api-scope::before {
-  content: "·";
-  color: hsl(var(--muted));
-  margin-right: 7px;
-}
 .api-scope-none {
   font-size: 13px;
   color: hsl(var(--muted));
@@ -1823,9 +1818,7 @@ body.docs-resizing .api-op {
 }
 .api-req {
   font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
   color: hsl(8 55% 50%);
 }
 .api-prop-note {
