@@ -21,19 +21,11 @@ export interface CheckboxListItem<T extends string> {
   describedBy?: string
 }
 
-const CHECKBOX_BLEED = {
-  card: "-mx-4 px-4",
-  inset: "-mx-2 rounded-md px-2",
-} as const
-
-export type SettingCheckboxBleed = keyof typeof CHECKBOX_BLEED
-
 export function SettingCheckboxList<T extends string>({
   items,
   selected,
   onCheckedChange,
   disabled = false,
-  bleed = "card",
   "aria-labelledby": labelledBy,
   "aria-describedby": describedBy,
 }: {
@@ -41,7 +33,6 @@ export function SettingCheckboxList<T extends string>({
   selected: ReadonlySet<T> | readonly T[]
   onCheckedChange: (value: T, checked: boolean) => void
   disabled?: boolean
-  bleed?: SettingCheckboxBleed
   "aria-labelledby": string
   "aria-describedby"?: string
 }) {
@@ -56,10 +47,7 @@ export function SettingCheckboxList<T extends string>({
           <li key={item.value}>
             <label
               htmlFor={id}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-start gap-3 py-2 transition-colors hover:bg-muted/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent motion-reduce:transition-none",
-                CHECKBOX_BLEED[bleed]
-              )}
+              className="-mx-2 flex min-h-11 cursor-pointer items-start gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent motion-reduce:transition-none"
             >
               <Checkbox
                 id={id}

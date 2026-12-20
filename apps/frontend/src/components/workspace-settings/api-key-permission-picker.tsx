@@ -92,7 +92,6 @@ function AdminSection({
       </div>
       <SettingCheckboxList
         aria-labelledby={headingId}
-        bleed="inset"
         disabled={disabled}
         selected={scopes}
         items={adminScopes.map((slug) => ({
@@ -227,7 +226,6 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
         <div id={panelId} className="pb-2 pl-10">
           <SettingCheckboxList
             aria-labelledby={labelId}
-            bleed="inset"
             disabled={disabled}
             selected={scopes}
             items={slugs.map((slug) => ({

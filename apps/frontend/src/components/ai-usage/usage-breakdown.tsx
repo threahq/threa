@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react"
 import { Bot, Cog, SlidersHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { AIUsageByUser, AIUserLimits } from "@threahq/types"
 import { formatCurrency } from "./metrics"
-import { SectionLabel } from "./primitives"
+import { UsageSection } from "./primitives"
 import { UserLimitsDialog } from "./user-limits-dialog"
 
 function describeUserLimits(limits: AIUserLimits): string[] {
@@ -31,14 +30,9 @@ export function UsageSplitCard({
 }) {
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-medium">Where the spend is going</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[120px] w-full" />
-        </CardContent>
-      </Card>
+      <UsageSection title="Where the spend is going">
+        <Skeleton className="h-[120px] w-full" />
+      </UsageSection>
     )
   }
 
@@ -46,12 +40,8 @@ export function UsageSplitCard({
   const assistantPct = totalCost > 0 ? (assistantCost / totalCost) * 100 : 0
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <SectionLabel>Split by source</SectionLabel>
-        <CardTitle className="text-base font-medium">Where the spend is going</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-5">
+    <UsageSection label="Split by source" title="Where the spend is going">
+      <div className="space-y-5">
         <div className="space-y-2">
           <div className="relative h-3 overflow-hidden rounded-full bg-muted">
             <div
@@ -76,7 +66,7 @@ export function UsageSplitCard({
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5 rounded-md border border-border/60 p-3">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Bot className="h-3.5 w-3.5" />
               Assistant
@@ -84,7 +74,7 @@ export function UsageSplitCard({
             <div className="text-xl font-semibold tabular-nums">{formatCurrency(assistantCost)}</div>
             <div className="text-[11px] text-muted-foreground">{assistantPct.toFixed(1)}% · companion responses</div>
           </div>
-          <div className="space-y-1.5 rounded-md border border-border/60 p-3">
+          <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Cog className="h-3.5 w-3.5" />
               System
@@ -93,8 +83,8 @@ export function UsageSplitCard({
             <div className="text-[11px] text-muted-foreground">{systemPct.toFixed(1)}% • background jobs</div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </UsageSection>
   )
 }
 
@@ -147,26 +137,19 @@ export function TopSpendersCard({
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-medium">Top assistant users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[280px] w-full" />
-        </CardContent>
-      </Card>
+      <UsageSection title="Top assistant users">
+        <Skeleton className="h-[280px] w-full" />
+      </UsageSection>
     )
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <SectionLabel>Top spenders</SectionLabel>
-        <CardTitle className="text-base font-medium">Assistant usage by member</CardTitle>
-        <CardDescription className="text-xs">
-          {activeCount} {activeCount === 1 ? "member" : "members"} active this cycle
-        </CardDescription>
-        {unlistedMembers.length > 0 && (
+    <UsageSection
+      label="Top spenders"
+      title="Assistant usage by member"
+      note={`${activeCount} ${activeCount === 1 ? "member" : "members"} active this cycle`}
+      aside={
+        unlistedMembers.length > 0 && (
           <SearchableSelect
             items={unlistedMembers}
             value={null}
@@ -180,61 +163,60 @@ export function TopSpendersCard({
             triggerIcon={SlidersHorizontal}
             className="mt-2 h-8 w-full text-xs"
           />
-        )}
-      </CardHeader>
-      <CardContent>
-        {items.length === 0 ? (
-          <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
-            <Bot className="h-6 w-6 text-muted-foreground/60" />
-            <div className="text-sm text-muted-foreground">No assistant usage yet this cycle</div>
-          </div>
-        ) : (
-          <ScrollArea className="h-[280px]">
-            <ul className="space-y-3 pr-3">
-              {items.map((item, idx) => {
-                const limits = limitsByUser.get(item.userId)
-                const limitParts = limits ? describeUserLimits(limits) : []
-                return (
-                  <li key={item.userId} className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <div className="flex min-w-0 items-baseline gap-2">
-                        <span className="w-5 shrink-0 text-[11px] tabular-nums text-muted-foreground">{idx + 1}</span>
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium">{item.name}</span>
-                          {limitParts.length > 0 && (
-                            <span className="truncate text-[11px] text-muted-foreground">{limitParts.join(" · ")}</span>
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1 tabular-nums">
-                        <span>{formatCurrency(item.cost)}</span>
-                        <span className="w-9 text-right text-[11px] text-muted-foreground">
-                          {item.percentOfAssistant.toFixed(0)}%
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          aria-label={`Edit AI limits for ${item.name}`}
-                          onClick={() => setEditingUserId(item.userId)}
-                        >
-                          <SlidersHorizontal className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
+        )
+      }
+    >
+      {items.length === 0 ? (
+        <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
+          <Bot className="h-6 w-6 text-muted-foreground/60" />
+          <div className="text-sm text-muted-foreground">No assistant usage yet this cycle</div>
+        </div>
+      ) : (
+        <ScrollArea className="h-[280px] border-y border-border">
+          <ul className="divide-y divide-border pr-3">
+            {items.map((item, idx) => {
+              const limits = limitsByUser.get(item.userId)
+              const limitParts = limits ? describeUserLimits(limits) : []
+              return (
+                <li key={item.userId} className="space-y-1.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span className="w-5 shrink-0 text-[11px] tabular-nums text-muted-foreground">{idx + 1}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-medium">{item.name}</span>
+                        {limitParts.length > 0 && (
+                          <span className="truncate text-[11px] text-muted-foreground">{limitParts.join(" · ")}</span>
+                        )}
+                      </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary transition-all"
-                        style={{ width: `${Math.min(item.barPct, 100)}%` }}
-                      />
+                    <div className="flex shrink-0 items-center gap-1 tabular-nums">
+                      <span>{formatCurrency(item.cost)}</span>
+                      <span className="w-9 text-right text-[11px] text-muted-foreground">
+                        {item.percentOfAssistant.toFixed(0)}%
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={`Edit AI limits for ${item.name}`}
+                        onClick={() => setEditingUserId(item.userId)}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </ScrollArea>
-        )}
-      </CardContent>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${Math.min(item.barPct, 100)}%` }}
+                    />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </ScrollArea>
+      )}
       {editingUserId && (
         <UserLimitsDialog
           open
@@ -247,6 +229,6 @@ export function TopSpendersCard({
           limits={limitsByUser.get(editingUserId) ?? null}
         />
       )}
-    </Card>
+    </UsageSection>
   )
 }

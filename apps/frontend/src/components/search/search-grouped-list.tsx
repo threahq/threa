@@ -82,7 +82,7 @@ export function SearchGroupedList({
             </button>
 
             {!collapsed && (
-              <ul className="mb-1 ml-2 flex flex-col gap-1.5">
+              <ul className="mb-1 ml-2 divide-y divide-border">
                 {group.clusters.map((cluster) => (
                   <ClusterRow
                     key={expansion.key(cluster)}

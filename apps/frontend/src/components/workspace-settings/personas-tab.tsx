@@ -90,7 +90,7 @@ export function PersonasTab({ workspaceId }: PersonasTabProps) {
           <SettingsDisclosure label="Archived agents" settings={[]} summary={`${archived.length} archived`}>
             <ul aria-label="Archived agents" className={SETTING_ITEM_DIVIDERS}>
               {archived.map((persona) => (
-                <li key={persona.id} className="flex min-h-11 items-center gap-3 px-4 py-2">
+                <li key={persona.id} className="flex min-h-11 items-center gap-3 py-2">
                   <PersonaListAvatar workspaceId={workspaceId} persona={persona} size="lg" />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{persona.name}</span>
                   <Button

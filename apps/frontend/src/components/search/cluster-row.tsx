@@ -101,10 +101,7 @@ export function ClusterRow({
   const bareTop = !conversation && !streamLine
 
   return (
-    <li
-      data-search-cluster={conversation?.id ?? undefined}
-      className="rounded-lg border border-border/50 bg-card [overflow-wrap:anywhere]"
-    >
+    <li data-search-cluster={conversation?.id ?? undefined} className="py-1 [overflow-wrap:anywhere]">
       {conversation ? (
         <ConversationHeader
           workspaceId={workspaceId}
@@ -234,7 +231,7 @@ function ConversationHeader({
         onClick={() => onSelect(conversation.id)}
         data-search-conversation-id={conversation.id}
         aria-label={heading ? undefined : title}
-        className="block min-w-0 rounded-t-lg pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
+        className="block min-w-0 rounded-md pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
       >
         {streamLine}
         {heading && (

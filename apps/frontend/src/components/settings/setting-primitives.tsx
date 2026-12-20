@@ -81,28 +81,18 @@ export function SettingPeopleList({ className, ...props }: ComponentPropsWithout
   const [list, setList] = useState<HTMLUListElement | null>(null)
   const { above, below } = useScrollEdges(list)
   return (
-    <div className="group/people relative -mx-4 overflow-hidden last:!-mb-3 last:rounded-b-[calc(var(--radius)-1px)]">
+    <div className="relative overflow-hidden">
       <ul
         ref={setList}
-        className={cn(
-          "max-h-[28rem] overflow-y-auto px-4 scrollbar-thin group-last/people:pb-3",
-          SETTING_ITEM_DIVIDERS,
-          className
-        )}
+        className={cn("max-h-[28rem] overflow-y-auto scrollbar-thin", SETTING_ITEM_DIVIDERS, className)}
         {...props}
       />
-      <ScrollEdgeShadows above={above} below={below} bottomClassName="group-last/people:border-b-0" />
+      <ScrollEdgeShadows above={above} below={below} />
     </div>
   )
 }
 
-export function ScrollEdgeShadows({
-  above,
-  below,
-  bottomClassName,
-}: ScrollEdges & {
-  bottomClassName?: string
-}) {
+export function ScrollEdgeShadows({ above, below }: ScrollEdges) {
   return (
     <>
       <div
@@ -118,7 +108,6 @@ export function ScrollEdgeShadows({
         className={cn(
           SCROLL_EDGE,
           "bottom-0 border-b bg-gradient-to-t from-foreground/[0.06] to-transparent",
-          bottomClassName,
           below ? "opacity-100" : "opacity-0"
         )}
       />
@@ -404,7 +393,7 @@ export function SettingsSection({
         </h3>
         {aside}
       </div>
-      <div className="divide-y divide-border rounded-lg border bg-card">{children}</div>
+      <div className="divide-y divide-border border-y border-border">{children}</div>
     </section>
   )
 }
@@ -640,9 +629,9 @@ export function SettingRow(props: SettingRowProps) {
         id: ids.row,
         "data-setting": landingAnchor,
         ...landingTargetProps,
-        className: cn("px-4 py-3 first:rounded-t-lg last:rounded-b-lg", LANDING_TARGET_CLASS),
+        className: cn("py-3", LANDING_TARGET_CLASS),
       }
-    : { className: "px-4 py-3 first:rounded-t-lg last:rounded-b-lg" }
+    : { className: "py-3" }
 
   return (
     <div {...rowProps}>
@@ -752,8 +741,8 @@ export function SettingLinkRow(props: SettingLinkRowProps) {
     />
   )
   const layout = cn(
-    "flex min-h-11 w-full items-center gap-3 text-left",
-    compact ? "rounded-md px-2 py-1.5" : "rounded-[inherit] px-4 py-3"
+    "flex min-h-11 items-center gap-3 rounded-md text-left",
+    compact ? "px-2 py-1.5" : "-mx-2 px-2 py-3"
   )
   const row = href ? (
     <Link
@@ -768,25 +757,20 @@ export function SettingLinkRow(props: SettingLinkRowProps) {
   ) : (
     <div className={layout}>{body}</div>
   )
-  if (!setting) return row
+  if (!setting) return <div>{row}</div>
   return (
-    <div
-      id={settingIds(setting).row}
-      data-setting={setting}
-      {...landingTargetProps}
-      className={cn("first:rounded-t-lg last:rounded-b-lg", LANDING_TARGET_CLASS)}
-    >
+    <div id={settingIds(setting).row} data-setting={setting} {...landingTargetProps} className={LANDING_TARGET_CLASS}>
       {row}
     </div>
   )
 }
 
-export const SETTING_GROUP_BAND_CLASS = "bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground"
+export const SETTING_GROUP_BAND_CLASS = "pb-1.5 pt-3 text-xs font-medium text-muted-foreground"
 
 export function SettingGroupBand({ label, children }: { label: ReactNode; children: ReactNode }) {
   const headingId = useId()
   return (
-    <div role="group" aria-labelledby={headingId} className="divide-y divide-border [&:first-child>h4]:rounded-t-lg">
+    <div role="group" aria-labelledby={headingId} className="divide-y divide-border">
       <h4 id={headingId} className={SETTING_GROUP_BAND_CLASS}>
         {label}
       </h4>
@@ -1311,17 +1295,13 @@ export const SettingsDisclosureTrigger = forwardRef<
     marks?: ReactNode
     summary?: ReactNode
     inactive?: ReactNode
-    className?: string
   }
->(function SettingsDisclosureTrigger({ heading, headingId, marks, summary, inactive, className }, ref) {
+>(function SettingsDisclosureTrigger({ heading, headingId, marks, summary, inactive }, ref) {
   return (
     <CollapsibleTrigger
       ref={ref}
       aria-disabled={inactive ? true : undefined}
-      className={cn(
-        "group flex min-h-11 w-full items-center gap-3 rounded-[inherit] px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent data-[state=open]:rounded-b-none motion-reduce:transition-none",
-        className
-      )}
+      className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent motion-reduce:transition-none"
     >
       <SettingValueRowBody
         text={
@@ -1367,7 +1347,7 @@ export function SettingsDisclosure(props: SettingsDisclosureProps) {
       id={ids?.row}
       data-setting={"setting" in props ? props.setting : undefined}
       {...(ids ? landingTargetProps : {})}
-      className={cn("first:rounded-t-lg last:rounded-b-lg", ids && LANDING_TARGET_CLASS)}
+      className={cn(ids && LANDING_TARGET_CLASS)}
     >
       <SettingsDisclosureTrigger
         heading={label}
@@ -1376,7 +1356,7 @@ export function SettingsDisclosure(props: SettingsDisclosureProps) {
         summary={summary}
         inactive={inactive}
       />
-      <CollapsibleContent className={cn(def ? "space-y-3 px-4 pb-4" : "divide-y divide-border border-t")}>
+      <CollapsibleContent className={cn(def ? "space-y-3 pb-4" : "divide-y divide-border border-t")}>
         {description && (
           <p id={ids?.description} className={SETTING_MUTED_NOTE_TEXT}>
             {description}

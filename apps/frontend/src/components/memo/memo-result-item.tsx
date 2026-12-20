@@ -34,87 +34,89 @@ export function MemoResultItem({
   const sourceCount = memo.sourceMessageIds.length
 
   return (
-    <div
-      className={cn(
-        "group overflow-hidden rounded-lg border transition-all [overflow-wrap:anywhere]",
-        isActive ? "border-border bg-muted" : "border-border/50 bg-card hover:border-border hover:shadow-sm"
-      )}
-    >
-      <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-3.5 pt-3 pb-2">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <h3 className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">
-            <EmojiText>{memo.title}</EmojiText>
-          </h3>
-          {memo.latestSourceAt && (
-            <RelativeTime
-              date={memo.latestSourceAt}
-              className="mt-0.5 shrink-0 text-[10px] tabular-nums text-muted-foreground/70"
-            />
+    <div className="py-1 [overflow-wrap:anywhere]">
+      <div
+        className={cn(
+          "group -mx-2 overflow-hidden rounded-md transition-colors",
+          isActive ? "bg-muted" : "hover:bg-muted/60"
+        )}
+      >
+        <Link to={href} onClick={() => capture("memo_opened")} className="block min-w-0 px-2 pt-2 pb-1.5">
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <h3 className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">
+              <EmojiText>{memo.title}</EmojiText>
+            </h3>
+            {memo.latestSourceAt && (
+              <RelativeTime
+                date={memo.latestSourceAt}
+                className="mt-0.5 shrink-0 text-[10px] tabular-nums text-muted-foreground/70"
+              />
+            )}
+          </div>
+
+          <p
+            className={cn(
+              "mt-1.5 text-xs leading-relaxed text-muted-foreground",
+              compact ? "line-clamp-1" : "line-clamp-2"
+            )}
+          >
+            <EmojiText>{memo.abstract}</EmojiText>
+          </p>
+
+          {!compact && (
+            <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <KnowledgeTypeBadge type={memo.knowledgeType} size="xs" />
+              <ActionItemMeta memo={memo} size="xs" />
+
+              {memo.tags.length > 0 && (
+                <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
+                  {memo.tags.slice(0, 2).map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex min-w-0 items-center gap-0.5 text-[10px] text-muted-foreground/70"
+                    >
+                      <Hash className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">{tag}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
-        </div>
+        </Link>
 
-        <p
-          className={cn(
-            "mt-1.5 text-xs leading-relaxed text-muted-foreground",
-            compact ? "line-clamp-1" : "line-clamp-2"
-          )}
-        >
-          <EmojiText>{memo.abstract}</EmojiText>
-        </p>
-
-        {!compact && (
-          <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <KnowledgeTypeBadge type={memo.knowledgeType} size="xs" />
-            <ActionItemMeta memo={memo} size="xs" />
-
-            {memo.tags.length > 0 && (
-              <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
-                {memo.tags.slice(0, 2).map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex min-w-0 items-center gap-0.5 text-[10px] text-muted-foreground/70"
-                  >
-                    <Hash className="h-2.5 w-2.5 shrink-0" />
-                    <span className="truncate">{tag}</span>
-                  </span>
-                ))}
-              </div>
+        {(sourceLabel || rootLabel) && (
+          <div className="flex min-w-0 items-center gap-1 px-2 pb-2 text-[10px] text-muted-foreground/60">
+            <MessageSquareQuote className="h-2.5 w-2.5 shrink-0" />
+            {sourceHref ? (
+              <Link
+                to={sourceHref}
+                className="min-w-0 truncate hover:text-foreground hover:underline"
+                data-memo-source-link={memo.id}
+              >
+                <SourceLabel count={sourceCount} sourceLabel={sourceLabel} rootLabel={rootLabel} result={result} />
+              </Link>
+            ) : (
+              <span className="min-w-0 truncate">
+                <SourceLabel count={sourceCount} sourceLabel={sourceLabel} rootLabel={rootLabel} result={result} />
+              </span>
+            )}
+            {sourceCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setSourcesOpen((open) => !open)}
+                aria-expanded={sourcesOpen}
+                aria-label={sourcesOpen ? "Hide source messages" : "Show source messages"}
+                className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-muted/60 hover:text-foreground"
+              >
+                {sourcesOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+              </button>
             )}
           </div>
         )}
-      </Link>
 
-      {(sourceLabel || rootLabel) && (
-        <div className="flex min-w-0 items-center gap-1 px-3.5 pb-2 text-[10px] text-muted-foreground/60">
-          <MessageSquareQuote className="h-2.5 w-2.5 shrink-0" />
-          {sourceHref ? (
-            <Link
-              to={sourceHref}
-              className="min-w-0 truncate hover:text-foreground hover:underline"
-              data-memo-source-link={memo.id}
-            >
-              <SourceLabel count={sourceCount} sourceLabel={sourceLabel} rootLabel={rootLabel} result={result} />
-            </Link>
-          ) : (
-            <span className="min-w-0 truncate">
-              <SourceLabel count={sourceCount} sourceLabel={sourceLabel} rootLabel={rootLabel} result={result} />
-            </span>
-          )}
-          {sourceCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setSourcesOpen((open) => !open)}
-              aria-expanded={sourcesOpen}
-              aria-label={sourcesOpen ? "Hide source messages" : "Show source messages"}
-              className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-muted/60 hover:text-foreground"
-            >
-              {sourcesOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            </button>
-          )}
-        </div>
-      )}
-
-      {sourcesOpen && <MemoSourceMessages workspaceId={memo.workspaceId} memoId={memo.id} />}
+        {sourcesOpen && <MemoSourceMessages workspaceId={memo.workspaceId} memoId={memo.id} />}
+      </div>
     </div>
   )
 }
@@ -146,12 +148,12 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
   const messages = data?.memo.sourceMessages ?? []
 
   if (error) {
-    return <p className="px-3.5 pb-2.5 text-[11px] text-destructive">Couldn't load source messages.</p>
+    return <p className="px-2 pb-2.5 text-[11px] text-destructive">Couldn't load source messages.</p>
   }
 
   if (isLoading || !data) {
     return (
-      <div className="flex flex-col gap-1 px-3.5 pb-2.5">
+      <div className="flex flex-col gap-1 px-2 pb-2.5">
         <Skeleton className="h-8 rounded-md" />
         <Skeleton className="h-8 rounded-md" />
       </div>
@@ -159,7 +161,7 @@ function MemoSourceMessages({ workspaceId, memoId }: { workspaceId: string; memo
   }
 
   if (messages.length === 0) {
-    return <p className="px-3.5 pb-2.5 text-[11px] text-muted-foreground/60">No accessible source messages.</p>
+    return <p className="px-2 pb-2.5 text-[11px] text-muted-foreground/60">No accessible source messages.</p>
   }
 
   return (

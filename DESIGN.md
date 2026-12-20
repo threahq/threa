@@ -257,8 +257,9 @@ yellow, `::highlight(stream-search-active)` orange), wrapped in `@supports`.
 
 ## 3. Spacing, radius, motion
 
-- Base radius: `--radius: 0.5rem` (`rounded-lg`; `md` / `sm` step down 2px each). Named radii in `tailwind.config.js`: `rounded-modal` 16px, `rounded-card` / `rounded-input` 12px, `rounded-button` 10px, `rounded-item` / `rounded-avatar` 8px. Settings cards are `rounded-lg`, tags `rounded` (4px), filter chips, small buttons and toolbars `rounded-md`, sidebar rows `rounded-l-lg` on the urgency-strip side. Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-lg` cards; only avatars, dots, spinners, thumbs and icon-only buttons stay `rounded-full`.
+- Base radius: `--radius: 0.5rem` (`rounded-lg`; `md` / `sm` step down 2px each). Named radii in `tailwind.config.js`: `rounded-modal` 16px, `rounded-card` / `rounded-input` 12px, `rounded-button` 10px, `rounded-item` / `rounded-avatar` 8px. Tags `rounded` (4px), filter chips, small buttons and toolbars `rounded-md`, sidebar rows `rounded-l-lg` on the urgency-strip side. Nothing with text is fully round: counts are bare numbers, floating notices are small `rounded-lg` cards; only avatars, dots, spinners, thumbs and icon-only buttons stay `rounded-full`.
 - Layout uses Tailwind spacing (`gap-2`, `px-3`, `py-2`); no custom scale.
+- No cards for page sections. A section is a heading, an optional one-line muted note, then rows ruled by `divide-y divide-border border-y border-border`, with no horizontal row padding so rows align with the heading. Hover fills bleed out with `-mx-2 rounded-md px-2` on the inner control so the rules stay aligned. Cards stay only for objects you open or move: board cards, link previews, attachments, players, code blocks, quoted messages and embeds, calls, the composer, agent cards, drag ghosts, dialogs and popovers. Warnings are a tint with no border; previews are a `rounded-md bg-muted/60` area.
 - Pull-to-refresh has three modes — see §5.
 - Reduced-motion users get a CSS class (`.reduced-motion`) that collapses all animation/transition durations to 0.01ms. See `index.css`.
 
@@ -268,13 +269,13 @@ Settings (`apps/frontend/src/components/settings/`) are the reference for any
 form-like or admin surface. The rules live in `setting-text.ts` and
 `setting-primitives.tsx`; reuse those constants rather than restating them.
 
-- **Section:** `SettingsSection` — an uppercase `SETTING_SECTION_HEADING_TEXT` heading (`text-xs font-semibold uppercase tracking-wide text-muted-foreground`) over one card, `rounded-lg border bg-card divide-y`. The card carries the grouping, not extra headings.
-- **Rows:** `px-4 py-3`, label left in `text-sm font-medium`, control right. Everything under a label — descriptions, meta, empty notes, errors — is `SETTING_NOTE_TEXT` (`text-[0.8125rem] leading-snug`) in `rem`, so Text size scales it. The settings dialog and drawer set `SETTING_LEGIBLE_MUTED` once (`settings-shell.tsx`), so every muted line inside gets the stronger shade.
-- **Group band:** `SettingGroupBand` names a run of rows inside one card (`bg-muted/40 px-4 py-1.5 text-xs font-medium`), not uppercase, so it never reads as a second section.
+- **Section:** `SettingsSection` — an uppercase `SETTING_SECTION_HEADING_TEXT` heading (`text-xs font-semibold uppercase tracking-wide text-muted-foreground`) over ruled rows (`divide-y divide-border border-y border-border`), no box. The heading and the rules carry the grouping, not extra headings.
+- **Rows:** `py-3` with no horizontal padding, so labels align with the section heading; label left in `text-sm font-medium`, control right. Everything under a label — descriptions, meta, empty notes, errors — is `SETTING_NOTE_TEXT` (`text-[0.8125rem] leading-snug`) in `rem`, so Text size scales it. The settings dialog and drawer set `SETTING_LEGIBLE_MUTED` once (`settings-shell.tsx`), so every muted line inside gets the stronger shade.
+- **Group band:** `SettingGroupBand` names a run of rows inside one section (`pb-1.5 pt-3 text-xs font-medium`, no fill), not uppercase, so it never reads as a second section.
 - **Choices:** `ChoiceSetting`, with `variant` `segmented` for two or three short options (`SegmentedControl`, one radio group: arrow keys move, Tab leaves), `list` when options carry descriptions (the default then), `select` for long lists. Booleans are a `SwitchSetting`.
 - **Badges:** `SettingBadge` is an attribute of what it sits on (scope, role, state): `rounded border text-xs`, muted, beside a label or after an item's name.
 - **Touch:** controls are `SETTING_CONTROL_HEIGHT` (`h-11`, `sm:h-9`, back to 44px on coarse pointers); icon buttons `SETTING_ICON_BUTTON` (44px, 36px on fine-pointer desktops). Below `sm`, rows stack the label over the control instead of shrinking it.
-- **Empty:** inside a card, `SettingEmptyNote` (one muted note line). A whole page with nothing to show, such as a search with no matches, gets a dashed `rounded-lg border border-dashed` box with centred text in the card's place; the back office uses that box for every empty, loading and error list.
+- **Empty:** one muted line, never a dashed box: `SettingEmptyNote` inside a section, and the same muted line in a list's place when a whole page has nothing to show, such as a search with no matches. The back office `ListPlaceholder` does the same for every empty, loading and error list.
 
 ### 3.2 Back office
 
@@ -282,7 +283,7 @@ form-like or admin surface. The rules live in `setting-text.ts` and
 components, so it mirrors the system instead of sharing it:
 
 - Same fonts (copied into `apps/backoffice/public/fonts/`), the same colour, control and radius tokens in `src/index.css` / `tailwind.config.js`. Its `--muted-foreground` is the settings shade (`--muted-foreground-strong`) everywhere, because every page is settings-dense meta.
-- Layout pieces follow §3.1: `components/layout/section.tsx` (heading + note text), `rows.tsx` (`CARD_CLASS`, `ROW_PADDING`, `RowList`, `LinkRow`, `RowText`, `MetaLine`, `ListPlaceholder`), `stat.tsx`, and one `Page` column (`max-w-5xl`).
+- Layout pieces follow §3.1: `components/layout/section.tsx` (heading + note text), `rows.tsx` (`RULED_ROWS`, `ROW_PADDING`, `RowList`, `LinkRow`, `RowText`, `MetaLine`, `ListPlaceholder`), `stat.tsx`, and one `Page` column (`max-w-5xl`).
 - No Radix select, switch or radio group here: `components/ui/native-select.tsx`, `switch.tsx` and `segmented-control.tsx` are native elements styled like their settings counterparts, keeping platform pickers on phones.
 - Flag names and descriptions come from `FEATURE_FLAG_COPY` in `@threahq/types`, the same copy the app's settings use; values stay raw, in mono, because admins set exact values.
 

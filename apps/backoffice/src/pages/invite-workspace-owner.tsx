@@ -20,7 +20,7 @@ import { InlineBanner } from "@/components/inline-banner"
 import { Page } from "@/components/layout/page"
 import { PageHeader } from "@/components/layout/page-header"
 import { Section } from "@/components/layout/section"
-import { CARD_CLASS, ListPlaceholder, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
+import { ListPlaceholder, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
 import { cn } from "@/lib/utils"
 import { readApiError } from "@/api/client"
 import {
@@ -120,7 +120,7 @@ export function InviteWorkspaceOwnerPage() {
       />
 
       <Section label="New invitation">
-        <form onSubmit={handleSubmit} className={cn(CARD_CLASS, "flex flex-col gap-3 p-4")}>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <Label htmlFor="email">Email</Label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input

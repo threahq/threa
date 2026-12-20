@@ -281,10 +281,7 @@ function EncryptionNoticeShell({
 }) {
   return (
     <div
-      className={cn(
-        "mb-2 flex items-center justify-between gap-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs",
-        className
-      )}
+      className={cn("mb-2 flex items-center justify-between gap-3 rounded-md bg-muted/60 px-3 py-2 text-xs", className)}
     >
       <span className="flex items-center gap-1.5 text-muted-foreground">
         <Lock className="h-3.5 w-3.5 shrink-0" />

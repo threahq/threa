@@ -1035,7 +1035,7 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
   }
 
   return (
-    <Collapsible className="rounded-lg border bg-card">
+    <Collapsible className="border-y border-border">
       <SettingsDisclosureTrigger
         ref={triggerRef}
         heading="Changed from default"
@@ -1048,11 +1048,11 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
             const canReset = settingReset(id, preferences) !== null
             const tab = tabOfSetting(id)
             return (
-              <li key={id} className="flex items-center gap-2 pr-2">
+              <li key={id} className="flex items-center gap-2">
                 <Link
                   to={tab ? getSettingsUrl(tab, id) : getSettingsUrl()}
                   state={linkHistory.state}
-                  className="min-w-0 flex-1 px-4 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="-ml-2 min-w-0 flex-1 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="block text-sm font-medium">{SETTINGS[id].label}</span>
                   <span className={cn("mt-0.5 block text-muted-foreground", SETTING_NOTE_TEXT)}>
@@ -1204,12 +1204,7 @@ function StreamSettingsPicker({
       {items.length > 0 ? (
         <SettingsIndexRows items={items} history={linkHistory} />
       ) : (
-        <p
-          className={cn(
-            "rounded-lg border border-dashed px-4 py-6 text-center text-muted-foreground",
-            SETTING_NOTE_TEXT
-          )}
-        >
+        <p className={cn("py-3 text-muted-foreground", SETTING_NOTE_TEXT)}>
           {options.length === 0 ? "None of your streams has this setting." : `No streams match “${filter.trim()}”.`}
         </p>
       )}

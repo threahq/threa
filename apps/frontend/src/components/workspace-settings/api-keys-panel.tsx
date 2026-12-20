@@ -274,10 +274,7 @@ export function RevokedList({
   if (items.length === 0) return null
   return (
     <Collapsible>
-      <SettingsDisclosureTrigger
-        className="-mx-4 w-[calc(100%+2rem)] rounded-none"
-        heading={`${items.length} revoked ${noun}${items.length > 1 ? "s" : ""}`}
-      />
+      <SettingsDisclosureTrigger heading={`${items.length} revoked ${noun}${items.length > 1 ? "s" : ""}`} />
       <CollapsibleContent>
         <ul className={SETTING_ITEM_DIVIDERS}>
           {items.map((item) => (

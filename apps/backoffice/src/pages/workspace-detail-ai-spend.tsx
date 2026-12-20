@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useParams } from "react-router-dom"
 import { Section } from "@/components/layout/section"
-import { CARD_CLASS, ListPlaceholder, ROW_PADDING } from "@/components/layout/rows"
+import { ListPlaceholder, ROW_PADDING, RULED_ROWS } from "@/components/layout/rows"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { InlineBanner } from "@/components/inline-banner"
@@ -49,7 +49,7 @@ export function WorkspaceAISpendSection({ workspaceId }: { workspaceId: string }
       {query.error ? <InlineBanner tone="error">Couldn't load AI spend controls.</InlineBanner> : null}
       {error ? <InlineBanner tone="error">Couldn't save AI spend controls: {error}</InlineBanner> : null}
       {controls ? (
-        <div className={cn(CARD_CLASS, "divide-y")}>
+        <div className={RULED_ROWS}>
           <label className={cn("flex min-h-14 cursor-pointer items-center justify-between gap-4", ROW_PADDING)}>
             <span className="text-sm font-medium">AI off for this workspace</span>
             <Switch

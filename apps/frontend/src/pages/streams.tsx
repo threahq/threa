@@ -281,7 +281,7 @@ function StreamsPageInner({
                 <Flame className="h-3.5 w-3.5" />
                 Most active
               </h2>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(max(8rem,calc((100%_-_1.5rem)/4)),1fr))] gap-2">
+              <ul className="divide-y divide-border border-y border-border">
                 {mostActive.map((row) => (
                   <MostActiveCard
                     key={row.stream.id}
@@ -346,28 +346,25 @@ function MostActiveCard({
   const Icon = STREAM_ICONS[row.stream.type]
   const { messageCount } = row.stream
   return (
-    <li>
+    <li className="py-0.5">
       <Link
         to={`/w/${workspaceId}/s/${row.stream.id}`}
-        className="flex h-full flex-col gap-2 rounded-lg border bg-card p-3 transition-colors hover:bg-muted/60"
+        className="-mx-2 flex min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
       >
-        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
           <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{row.name}</span>
         </span>
-        {stats && <ActivitySparkline activity={stats.activity} className="h-8 w-full" />}
-        <span className="flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
-          {messageCount !== undefined && (
-            <span className="whitespace-nowrap" title={messageCountLabel(messageCount)}>
-              {messageCountLabel(messageCount, COMPACT_COUNT.format(messageCount))}
-            </span>
-          )}
-          {stats && (
-            <span className="ml-auto">
-              <MemberStack workspaceId={workspaceId} stats={stats} max={3} />
-            </span>
-          )}
-        </span>
+        {stats && <ActivitySparkline activity={stats.activity} className="h-6 w-16 shrink-0 sm:w-24" />}
+        {messageCount !== undefined && (
+          <span
+            className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
+            title={messageCountLabel(messageCount)}
+          >
+            {messageCountLabel(messageCount, COMPACT_COUNT.format(messageCount))}
+          </span>
+        )}
+        {stats && <MemberStack workspaceId={workspaceId} stats={stats} max={3} />}
       </Link>
     </li>
   )

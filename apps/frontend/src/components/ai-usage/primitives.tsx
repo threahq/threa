@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { Info } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -7,6 +8,37 @@ export function SectionLabel({ children, className }: { children: React.ReactNod
     <span className={cn("text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", className)}>
       {children}
     </span>
+  )
+}
+
+export const RULED_ROWS = "divide-y divide-border border-y border-border"
+
+export function UsageSection({
+  label,
+  title,
+  note,
+  aside,
+  children,
+}: {
+  label?: string
+  title: string
+  note?: React.ReactNode
+  aside?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <div className="space-y-1">
+        {label && <SectionLabel className="block">{label}</SectionLabel>}
+        <h2 id={headingId} className="text-base font-medium">
+          {title}
+        </h2>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
+        {aside}
+      </div>
+      {children}
+    </section>
   )
 }
 

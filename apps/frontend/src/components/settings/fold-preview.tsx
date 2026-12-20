@@ -23,7 +23,7 @@ export function FoldPreview({ foldTo }: { foldTo: number }) {
     <div
       aria-hidden
       data-testid="fold-preview"
-      className="w-full select-none rounded-md border bg-background px-3 py-2.5 text-sm leading-5 sm:max-w-sm"
+      className="w-full select-none rounded-md bg-muted/60 px-3 py-2.5 text-sm leading-5 sm:max-w-sm"
     >
       <p data-testid="fold-preview-text" className="overflow-hidden" style={{ height, ...FADE_OUT }}>
         {SAMPLE_TEXT}

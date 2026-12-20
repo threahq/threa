@@ -640,7 +640,7 @@ export function CustomPersonaEditor({
         </div>
       </div>
 
-      <div className="rounded-lg border border-destructive/30 p-3">
+      <div className="border-t border-border pt-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-medium">Archive persona</p>

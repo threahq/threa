@@ -135,12 +135,12 @@ export function LabelEditForm({
   workspaceId,
   label,
   onDone,
-  variant = "card",
+  variant = "row",
 }: {
   workspaceId: string
   label: CachedLabel
   onDone: () => void
-  variant?: "card" | "dialog"
+  variant?: "row" | "dialog"
 }) {
   const [name, setName] = useState(label.name)
   const [color, setColor] = useState(label.color)
@@ -171,13 +171,7 @@ export function LabelEditForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className={cn(
-        "flex flex-col gap-3",
-        variant === "card" && "relative overflow-hidden rounded-xl border bg-card p-3.5"
-      )}
-    >
+    <form onSubmit={handleSubmit} className={cn("flex flex-col gap-3", variant === "row" && "py-3")}>
       <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoFocus />
       <ColorRow value={color} onChange={setColor} />
       <EmojiField workspaceId={workspaceId} value={emoji} onChange={setEmoji} />

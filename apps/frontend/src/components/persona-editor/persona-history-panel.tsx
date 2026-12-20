@@ -64,7 +64,7 @@ function PersonaRevisionRow({
 }: PersonaRevisionRowProps) {
   const createdAt = new Date(revision.createdAt)
   return (
-    <li className="rounded-lg border p-3">
+    <li className="py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Version {revision.version}</span>
@@ -122,7 +122,7 @@ function PersonaDefaultRow({
   onRestore: () => void
 }) {
   return (
-    <li className="rounded-lg border border-dashed p-3">
+    <li className="py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Built-in default</span>
@@ -233,7 +233,7 @@ export function PersonaHistoryPanel({
         <ResponsiveDialogBody className="py-2">
           {revisionsQuery.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>}
           {!revisionsQuery.isLoading && (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-border border-y border-border">
               {revisions.map((revision, index) => (
                 <PersonaRevisionRow
                   key={revision.id}

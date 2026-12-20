@@ -110,7 +110,7 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
 
   if (isLoading) {
     return (
-      <div className="space-y-3 px-4 py-3" aria-hidden>
+      <div className="space-y-3 py-3" aria-hidden>
         <Skeleton className="h-9 w-40" />
         <Skeleton className="h-16 w-full" />
       </div>
@@ -119,7 +119,7 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
 
   if (!bot) {
     return (
-      <div className="flex items-center gap-2 px-4 py-3">
+      <div className="flex items-center gap-2 py-3">
         {backButton}
         <p className={SETTING_MUTED_NOTE_TEXT}>Bot not found.</p>
       </div>
@@ -131,7 +131,7 @@ export function BotDetail({ workspaceId, botId, onBack }: BotDetailProps) {
 
   return (
     <>
-      <div className="flex min-h-11 items-center gap-2 px-4 py-3 first:rounded-t-lg">
+      <div className="flex min-h-11 items-center gap-2 py-3">
         {backButton}
         <BotAvatar bot={bot} workspaceId={workspaceId} size={32} />
         <div className="min-w-0 flex-1">

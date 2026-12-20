@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link, useParams } from "react-router-dom"
 import { Tag, Plus, Trash2, Pencil } from "lucide-react"
-import { WorkspaceEmoji } from "@/components/workspace-emoji"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,7 +27,6 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { PagePaneHeader } from "@/components/panes"
 import { useIsOnline } from "@/components/layout/connection-status"
-import { hexToRgba } from "@/lib/labels"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { useCreateLabel, useDeleteLabel, useLabelsSync, useLabelsView, type CachedLabel } from "@/hooks"
 import { ColorRow, EmojiField, Field, LabelEditForm, PRESET_COLORS } from "@/components/labels/label-edit-form"
@@ -60,27 +58,26 @@ function LabelsPageInner({ workspaceId }: { workspaceId: string }) {
           <SectionIntro
             title="Your labels"
             subtitle="Organize scratchpads, threads, and people with color and emoji. Labels are yours alone."
+            action={
+              <Button className="shrink-0 gap-1.5" onClick={() => setAddOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add label
+              </Button>
+            }
           />
 
           {myLabels.length === 0 ? (
-            <EmptyState
-              icon={Tag}
-              title="No labels yet"
-              body="Create your first label to start grouping the things you save."
-              action={
-                <Button className="gap-1.5" onClick={() => setAddOpen(true)}>
-                  <Plus className="h-4 w-4" />
-                  Add label
-                </Button>
-              }
-            />
+            <p className="py-3 text-sm text-muted-foreground">
+              No labels yet. Create your first label to start grouping the things you save.
+            </p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(16rem,calc((100%_-_1.5rem)/3))),1fr))] gap-3">
-              <AddLabelTile onClick={() => setAddOpen(true)} />
+            <ul className="divide-y divide-border border-y border-border">
               {myLabels.map((label) => (
-                <OwnedLabelCard key={label.id} workspaceId={workspaceId} label={label} />
+                <li key={label.id}>
+                  <OwnedLabelRow workspaceId={workspaceId} label={label} />
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </main>
       </ScrollArea>
@@ -151,7 +148,7 @@ function AddLabelDialog({
         <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-5 py-4">
             {!isOnline && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+              <div className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
                 You're offline. Labels need a live connection.
               </div>
             )}
@@ -201,7 +198,7 @@ function AddLabelDialog({
   )
 }
 
-function OwnedLabelCard({ workspaceId, label }: { workspaceId: string; label: CachedLabel }) {
+function OwnedLabelRow({ workspaceId, label }: { workspaceId: string; label: CachedLabel }) {
   const isOnline = useIsOnline()
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -217,13 +214,13 @@ function OwnedLabelCard({ workspaceId, label }: { workspaceId: string; label: Ca
   }
 
   if (editing) {
-    return <LabelEditForm workspaceId={workspaceId} label={label} onDone={() => setEditing(false)} variant="card" />
+    return <LabelEditForm workspaceId={workspaceId} label={label} onDone={() => setEditing(false)} variant="row" />
   }
 
   return (
     <>
-      <LabelSwatchCard workspaceId={workspaceId} label={label}>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      <LabelRow workspaceId={workspaceId} label={label}>
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button
             size="sm"
             variant="ghost"
@@ -245,7 +242,7 @@ function OwnedLabelCard({ workspaceId, label }: { workspaceId: string; label: Ca
             Delete
           </Button>
         </div>
-      </LabelSwatchCard>
+      </LabelRow>
 
       <ResponsiveAlertDialog
         open={confirmDelete}
@@ -276,7 +273,7 @@ function OwnedLabelCard({ workspaceId, label }: { workspaceId: string; label: Ca
   )
 }
 
-function LabelSwatchCard({
+function LabelRow({
   workspaceId,
   label,
   children,
@@ -286,83 +283,34 @@ function LabelSwatchCard({
   children?: React.ReactNode
 }) {
   return (
-    <article className="relative flex min-h-[160px] flex-col overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20">
-      <div className="flex flex-1 flex-col p-3.5">
-        <Link to={`/w/${workspaceId}/labels/${label.id}`} className="group flex flex-1 flex-col rounded-md">
-          <div className="flex items-start gap-2.5">
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xl"
-              style={{ backgroundColor: hexToRgba(label.color, 0.12), color: label.color }}
-              aria-hidden
-            >
-              {label.emoji ? (
-                <WorkspaceEmoji workspaceId={workspaceId} emoji={label.emoji} />
-              ) : (
-                <Tag className="h-4 w-4" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
-                <span className="truncate group-hover:underline">{label.name}</span>
-              </h3>
-            </div>
-          </div>
+    <article className="flex items-center gap-3 py-1">
+      <Link
+        to={`/w/${workspaceId}/labels/${label.id}`}
+        className="group -mx-2 flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-muted/60"
+      >
+        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold leading-snug group-hover:underline">{label.name}</h3>
           {label.description && (
-            <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
               {stripMarkdownToInline(label.description)}
             </p>
           )}
-        </Link>
-        {children}
-      </div>
+        </div>
+      </Link>
+      {children}
     </article>
   )
 }
 
-function AddLabelTile({ onClick }: { onClick: () => void }) {
+function SectionIntro({ title, subtitle, action }: { title: string; subtitle: string; action: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/40 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    >
-      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted">
-        <Plus className="h-4 w-4" />
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="max-w-2xl">
+        <h2 className="text-base font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
-      <span className="text-sm font-medium">Add label</span>
-    </button>
-  )
-}
-
-function SectionIntro({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div className="mb-6 max-w-2xl">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-    </div>
-  )
-}
-
-function EmptyState({
-  icon: Icon,
-  title,
-  body,
-  action,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  title: string
-  body: string
-  action?: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/40 px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Icon className="h-5 w-5" />
-      </div>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">{body}</p>
-      {action && <div className="mt-4">{action}</div>}
+      {action}
     </div>
   )
 }

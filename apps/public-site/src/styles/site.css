@@ -1378,11 +1378,7 @@ main a:not([class]):hover {
   grid-area: 1 / 1;
   align-self: start;
   min-width: 0;
-  padding: 28px 32px;
   display: none;
-  background: hsl(var(--paper-warm) / 0.6);
-  border: 1px solid hsl(var(--line));
-  border-radius: 14px;
 }
 .install-shell:has(#install-ios:checked) [data-platform="ios"],
 .install-shell:has(#install-android:checked) [data-platform="android"],
@@ -1895,10 +1891,6 @@ main a:not([class]):hover {
   }
   .board-card {
     --bc-pad: 12px;
-  }
-
-  .install-panel {
-    padding: 22px 20px;
   }
 
   .reads thead {

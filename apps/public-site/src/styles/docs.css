@@ -1500,14 +1500,12 @@ body.docs-resizing .api-op {
 .keytype-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
   margin: 22px 0;
+  border-bottom: 1px solid hsl(var(--line));
 }
 .keytype {
-  border: 1px solid hsl(var(--line));
-  border-radius: 8px;
-  padding: 18px;
-  background: hsl(var(--paper));
+  border-top: 1px solid hsl(var(--line));
+  padding: 18px 0;
 }
 .keytype h3 {
   margin: 0 0 4px;
@@ -1579,11 +1577,6 @@ body.docs-resizing .api-op {
 
 .fr-form {
   margin: 26px 0;
-  padding: 22px;
-  border: 1px solid hsl(var(--line));
-  border-top: 2px solid hsl(var(--ink));
-  border-radius: 0 0 8px 8px;
-  background: hsl(var(--paper));
 }
 .fr-form .row {
   display: flex;
@@ -2611,7 +2604,6 @@ body.docs-resizing .api-op {
   margin: 0 0 28px;
   padding: 10px 14px;
   background: hsl(var(--paper-warm));
-  border: 1px dashed hsl(var(--muted));
   border-radius: 8px;
   font-size: 13.5px;
   line-height: 1.55;

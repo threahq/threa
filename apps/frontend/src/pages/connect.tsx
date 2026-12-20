@@ -279,7 +279,7 @@ function ApproveForm({
             that asked.
           </p>
         </div>
-        <div className="flex items-start gap-2.5 rounded-md border px-3 py-2.5">
+        <div className="flex items-start gap-2.5">
           <Checkbox
             id="connect-reads-as-owner"
             checked={readsAsOwner}

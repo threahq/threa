@@ -112,7 +112,7 @@ function NotificationPreview({
   })
 
   return (
-    <div role="group" aria-label="Notification preview" className="max-w-sm rounded-md border bg-background p-3">
+    <div role="group" aria-label="Notification preview" className="max-w-sm rounded-md bg-muted/60 p-3">
       <div className="flex items-start gap-3">
         <Avatar className="h-9 w-9">
           {avatarSrc && <AvatarImage src={avatarSrc} alt="" />}
