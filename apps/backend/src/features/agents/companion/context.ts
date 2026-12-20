@@ -31,16 +31,13 @@ import { findMemoryModeStream, isMemoryAutomationOn } from "@threahq/record"
 import { awaitAttachmentProcessing } from "../../attachments"
 import { awaitLinkPreviewProcessing } from "../../link-previews"
 import { buildStreamContext, type BuildStreamContextOptions, type StreamContext } from "../context-builder"
-import type { ContextWindowPolicy } from "../context-window-policy"
-import type { ConversationSummaryService } from "../conversation-summary-service"
+import { CONTEXT_WINDOW_CANDIDATE_CEILING, DEFAULT_CONTEXT_WINDOW_CHARS } from "../context-window-policy"
 import { buildSystemPrompt, type SplitSystemPrompt } from "./prompt/system-prompt"
 import type { SelfKnowledge } from "./prompt/how-i-work"
 import { resolvePersonaStyleSlots } from "./config"
-import { loadTurnDigestPromptBlock } from "./turn-digests"
-import { loadEpisodeSummaryPromptBlock } from "./episode-summaries"
 import { loadConversationHighlight } from "./conversation-highlight"
 import { loadCrossSurfaceStitch, formatSpawnedFromContext, type CrossSurfaceStitch } from "./cross-surface-stitch"
-import { formatMessagesWithTemporal } from "./prompt/message-format"
+import { buildConversationReplay } from "./conversation-replay"
 import { resolveQuoteReplies, renderMessageWithQuoteContext, DEFAULT_MAX_QUOTE_DEPTH } from "../quote-resolver"
 import {
   computeAgentAccessSpec,
@@ -57,7 +54,6 @@ import { escapeXmlAttr } from "@threahq/backend-common"
 export interface ContextDeps {
   db: Pool
   userPreferencesService: UserPreferencesService
-  conversationSummaryService: ConversationSummaryService
   preparedRecall: PreparedRecall
 }
 
@@ -65,10 +61,10 @@ export interface ContextParams {
   workspaceId: string
   streamId: string
   stream: Stream
+  sessionStreamId: string
   messageId: string
   persona: Persona
   purpose: TurnPurpose
-  policy: ContextWindowPolicy
   currentTime?: Date
   followUp?: { note: string; scheduledFor: Date }
   subagentBrief?: { title: string }
@@ -79,7 +75,10 @@ export interface ContextParams {
 
 export interface AgentContext {
   composeSystemPrompt: (tools: AgentTool[], purpose: TurnPurpose) => SplitSystemPrompt
-  messages: ModelMessage[]
+  replayedMessages: ModelMessage[]
+  newInput: ModelMessage[]
+  transcriptAfterSequence: bigint | null
+  seenThroughSequence: bigint | null
   triggerMessage: Message | null
   invokingUserId: string | undefined
   invokingWorkosUserId: string | undefined
@@ -122,14 +121,14 @@ async function resolveScratchpadCustomPrompt(
 }
 
 export async function buildAgentContext(deps: ContextDeps, params: ContextParams): Promise<AgentContext> {
-  const { db, userPreferencesService, conversationSummaryService, preparedRecall } = deps
+  const { db, userPreferencesService, preparedRecall } = deps
   const {
     workspaceId,
     stream,
+    sessionStreamId,
     messageId,
     persona,
     purpose,
-    policy,
     currentTime,
     followUp,
     subagentBrief,
@@ -216,8 +215,8 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       preferences,
       deviceTimezone: invokingUser?.timezone ?? undefined,
       currentTime,
-      maxMessages: policy.maxMessages,
-      maxChars: policy.maxChars,
+      maxMessages: CONTEXT_WINDOW_CANDIDATE_CEILING,
+      maxChars: DEFAULT_CONTEXT_WINDOW_CHARS,
       triggerMessageId: messageId,
       includeAttachments: true,
       includeLinkPreviews: true,
@@ -252,21 +251,6 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
   })
 
   const streamScopedMessages = streamContext.conversationHistory.filter((m) => m.streamId === stream.id)
-  const rollingConversationSummary = await conversationSummaryService.updateForContext({
-    db,
-    workspaceId,
-    streamId: stream.id,
-    personaId: persona.id,
-    keptMessages: streamScopedMessages,
-  })
-
-  const previousSessions = await loadEpisodeSummaryPromptBlock(db, {
-    workspaceId,
-    streamId: stream.id,
-    personaId: persona.id,
-    accessibleStreamIds,
-    memoAudienceBrowses,
-  })
 
   const streamBrief = await StreamBriefRepository.findByStreamId(db, workspaceId, resolveBriefStreamId(stream))
 
@@ -288,7 +272,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     crossSurfaceStitch = await loadCrossSurfaceStitch(db, {
       workspaceId,
       thread: stream,
-      maxChars: policy.maxChars - windowChars,
+      maxChars: DEFAULT_CONTEXT_WINDOW_CHARS - windowChars,
     })
   }
 
@@ -334,8 +318,15 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
     if (!authorNames.has(id)) authorNames.set(id, name)
   }
   const quotedStreamIds = new Set<string>()
+  const expandedSourceStreamIds = new Map<string, Set<string>>()
+  const recordExpandedSource = (messageId: string, sourceStreamId: string) => {
+    const ids = expandedSourceStreamIds.get(messageId) ?? new Set<string>()
+    ids.add(sourceStreamId)
+    expandedSourceStreamIds.set(messageId, ids)
+  }
   if (resolvedQuotes.size > 0) {
     streamContext.conversationHistory = streamContext.conversationHistory.map((m) => {
+      const rendered = new Set<string>()
       const expanded = renderMessageWithQuoteContext(
         m,
         resolvedQuotes,
@@ -343,8 +334,12 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
         0,
         DEFAULT_MAX_QUOTE_DEPTH,
         pinnedQuoteVersions,
-        quotedStreamIds
+        rendered
       )
+      for (const id of rendered) {
+        quotedStreamIds.add(id)
+        recordExpandedSource(m.id, id)
+      }
       if (expanded === m.contentMarkdown) return m
       return { ...m, contentMarkdown: expanded }
     })
@@ -412,6 +407,7 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
         const source = allowedSources.get(id)
         if (!source) continue
         const author = authorNames.get(source.authorId) ?? "Unknown"
+        recordExpandedSource(m.id, source.streamId)
         blocks.push(
           `<shared-message-source sourceMessageId="${escapeXmlAttr(source.id)}" author="${escapeXmlAttr(author)}" sourceStreamId="${escapeXmlAttr(source.streamId)}" createdAt="${source.createdAt.toISOString()}">\n${source.contentMarkdown}\n</shared-message-source>`
         )
@@ -423,16 +419,19 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
 
   const scratchpadCustomPrompt = await resolveScratchpadCustomPrompt(db, stream, preferences)
 
-  const turnDigests = policy.carryDigests
-    ? await loadTurnDigestPromptBlock(db, {
-        workspaceId,
-        streamId: stream.id,
-        personaId: persona.id,
-        accessibleStreamIds,
-        memoAudienceBrowses,
-      })
-    : { text: null, sourceStreamIds: [] }
-  const carriedSourceStreamIds = [...previousSessions.sourceStreamIds, ...turnDigests.sourceStreamIds]
+  const replay = await buildConversationReplay(db, {
+    workspaceId,
+    streamId: stream.id,
+    sessionStreamId,
+    personaId: persona.id,
+    history: streamContext.conversationHistory,
+    streamContext,
+    authorNames,
+    accessibleStreamIds,
+    memoAudienceBrowses,
+    expandedSourceStreamIds,
+  })
+  const carriedSourceStreamIds = replay.sourceStreamIds
 
   const spawnedFromContext =
     crossSurfaceStitch && crossSurfaceStitch.messages.length > 0
@@ -448,13 +447,11 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       scratchpadCustomPrompt,
       purpose: effectivePurpose,
       mentionerName,
-      rollingConversationSummary,
       tools,
       conversationTopic,
       spawnedFromContext,
       followUp,
       subagentBrief,
-      previousSessions: previousSessions.text,
       currentSettings: tools.some((tool) => tool.name === AgentToolNames.UPDATE_USER_SETTINGS)
         ? (preferences ?? null)
         : null,
@@ -464,13 +461,10 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
       selfKnowledge,
       deviceContext,
     })
-    const volatileTail = [turnDigests.text, recalledMemosBlock].filter((block) => block !== null)
-    return volatileTail.length > 0
-      ? { ...systemPrompt, volatile: [systemPrompt.volatile, ...volatileTail].join("\n\n") }
+    return recalledMemosBlock
+      ? { ...systemPrompt, volatile: [systemPrompt.volatile, recalledMemosBlock].join("\n\n") }
       : systemPrompt
   }
-
-  const messages = formatMessagesWithTemporal(streamContext.conversationHistory, streamContext, persona.id, authorNames)
 
   const contextStreamIds = new Set<string>([
     ...streamContext.conversationHistory.map((m) => m.streamId),
@@ -486,7 +480,10 @@ export async function buildAgentContext(deps: ContextDeps, params: ContextParams
 
   return {
     composeSystemPrompt,
-    messages,
+    replayedMessages: replay.replayed,
+    newInput: replay.newInput,
+    transcriptAfterSequence: replay.afterSequence,
+    seenThroughSequence: replay.seenThroughSequence,
     triggerMessage,
     invokingUserId,
     invokingWorkosUserId: invokingUser?.workosUserId ?? undefined,

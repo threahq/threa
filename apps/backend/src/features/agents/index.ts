@@ -46,9 +46,6 @@ export { createAgentFollowUpHandlers } from "./follow-up-handlers"
 export { createAgentFollowUpFireWorker } from "./follow-up-worker"
 export { AgentFollowUpRepository } from "./follow-up-repository"
 
-export { EpisodeSummaryService } from "./episode-summary-service"
-
-export { createEpisodeSummarizeWorker } from "./episode-summary-worker"
 export { ReflectiveCaptureService } from "./reflective-capture-service"
 
 export { createReflectiveCaptureWorker } from "./reflective-capture-worker"
@@ -87,17 +84,11 @@ export { StreamPersonaParticipantRepository } from "./stream-persona-participant
 
 export { ConversationSummaryRepository } from "./conversation-summary-repository"
 
-export { ConversationSummaryService } from "./conversation-summary-service"
-
 export { resolveActorNames } from "./actor-names"
 
 export { buildStreamContext } from "./context-builder"
 
-export {
-  resolveContextWindowPolicy,
-  CONTEXT_WINDOW_CANDIDATE_CEILING,
-  DEFAULT_CONTEXT_WINDOW_CHARS,
-} from "./context-window-policy"
+export { CONTEXT_WINDOW_CANDIDATE_CEILING, DEFAULT_CONTEXT_WINDOW_CHARS } from "./context-window-policy"
 
 export { buildEnclaveSystemPrompt } from "./enclave-system-prompt"
 
@@ -109,8 +100,6 @@ export type { AgentAccessSpec } from "./researcher"
 export { GeneralResearcher } from "./general-researcher"
 
 export { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "./companion/config"
-export { COMPANION_SUMMARY_MODEL_ID, COMPANION_SUMMARY_TEMPERATURE } from "./companion/config"
-export { EPISODE_SUMMARY_MODEL_ID, EPISODE_SUMMARY_TEMPERATURE, EPISODE_SUMMARY_MAX_TOKENS } from "./companion/config"
 export { TONE_PRESET_FRAGMENTS, BREVITY_PRESET_FRAGMENTS } from "./companion/config"
 export { VIEWPORT_WINDOW_PAD } from "./context-bag/config"
 

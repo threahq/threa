@@ -10,16 +10,6 @@ if (ariadneTemperature == null) {
 }
 export const COMPANION_TEMPERATURE = ariadneTemperature
 
-export const COMPANION_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
-
-export const COMPANION_SUMMARY_TEMPERATURE = 0.1
-
-export const EPISODE_SUMMARY_MODEL_ID = "openai/gpt-6-luna"
-export const EPISODE_SUMMARY_TEMPERATURE = 0.1
-export const EPISODE_SUMMARY_MAX_TOKENS = 256
-
-export const EPISODE_SUMMARY_INJECT_COUNT = 3
-
 export const TONE_PRESET_FRAGMENTS: Record<TonePreset, string> = {
   warm: "Be warm and encouraging. Acknowledge the person's effort or situation, and let genuine care come through in how you phrase things. Keep it natural — warmth lives in the wording, not in added flattery.",
   neutral:

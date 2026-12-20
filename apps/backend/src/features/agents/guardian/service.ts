@@ -124,7 +124,11 @@ function renderMessage(message: ModelMessage): GuardianConversationEntry | null 
   const author = role === "user" ? MSG_AUTHOR_TAG.exec(trimmed) : null
   const body = author ? trimmed.slice(author[0].length) : trimmed
   if (!body) return null
-  return { role, ...(author ? { author: author[1] } : {}), text: truncate(body, TOOL_GUARDIAN_MESSAGE_CHARS) }
+  return {
+    role,
+    ...(author ? { author: author.groups?.authorId } : {}),
+    text: truncate(body, TOOL_GUARDIAN_MESSAGE_CHARS),
+  }
 }
 
 export function renderToolOutput(output: ToolResultPart["output"]): string {

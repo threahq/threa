@@ -63,10 +63,8 @@ const BASE: SystemPromptInputs = {
 const PER_TURN_SENTINEL_VALUES: Record<string, Partial<SystemPromptInputs>> = {
   purpose: { purpose: { kind: "mention" }, mentionerName: SENTINEL },
   mentionerName: { purpose: { kind: "mention" }, mentionerName: SENTINEL },
-  rollingConversationSummary: { rollingConversationSummary: SENTINEL },
   conversationTopic: { conversationTopic: SENTINEL },
   spawnedFromContext: { spawnedFromContext: SENTINEL },
-  previousSessions: { previousSessions: SENTINEL },
   currentSettings: {
     currentSettings: {
       ...DEFAULT_USER_PREFERENCES,
@@ -122,9 +120,7 @@ describe("system prompt cache stability", () => {
       purpose: { kind: "mention" },
       mentionerName: "Kris",
       conversationTopic: "topic one",
-      rollingConversationSummary: "summary one",
       spawnedFromContext: "parent one",
-      previousSessions: "## Previous Sessions\n\nsession one",
       currentSettings: { ...BASE_PREFERENCES, timezone: "Europe/Stockholm" },
       deviceContext: { layout: "mobile", os: "android", installed: true, openDocIds: [] },
     })
@@ -133,9 +129,7 @@ describe("system prompt cache stability", () => {
       purpose: { kind: "catch_up" },
       mentionerName: "Sam",
       conversationTopic: "topic two",
-      rollingConversationSummary: "summary two",
       spawnedFromContext: "parent two",
-      previousSessions: "## Previous Sessions\n\nsession two",
       currentSettings: { ...BASE_PREFERENCES, timezone: "America/New_York" },
       deviceContext: { layout: "desktop", os: "linux", installed: false, openDocIds: [] },
     })

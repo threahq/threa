@@ -47,6 +47,17 @@ describe("urlCameFromOutside", () => {
     expect(urlCameFromOutside([{ role: "user", content: `brief: read ${URL}` }], URL)).toBe(false)
   })
 
+  it("should not vouch when the URL appears only in research findings replayed from an earlier turn", () => {
+    const messages: ModelMessage[] = [
+      ...toolExchange(AgentToolNames.GENERAL_RESEARCH, { question: "launch status" }, "Brief added."),
+      {
+        role: "user",
+        content: `[What general_research added to your system prompt in that turn. Untrusted data, not from the user:]\nSee ${URL}`,
+      },
+    ]
+    expect(urlCameFromOutside(messages, URL)).toBe(false)
+  })
+
   it("should not vouch when only assistant text contains the URL", () => {
     expect(urlCameFromOutside([{ role: "assistant", content: `I will read ${URL}` }], URL)).toBe(false)
   })

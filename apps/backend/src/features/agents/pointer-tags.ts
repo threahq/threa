@@ -1,6 +1,6 @@
 import type { AuthorType } from "@threahq/types"
 
-export const MSG_AUTHOR_TAG = /^\[msg:[^\s\]]+ author:([^\s\]]+)\]\s*/
+export const MSG_AUTHOR_TAG = /^\[msg:(?<messageId>[^\s\]]+) author:(?<authorId>[^\s\]]+)\]\s*/
 
 export function formatMsgAuthorTag(messageId: string, authorId: string): string {
   return `[msg:${messageId} author:${authorId}]`

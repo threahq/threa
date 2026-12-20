@@ -39,7 +39,6 @@ import type { WebSearchJudge } from "./web-search-judge"
 import { resolveEligibleConversation } from "./companion/conversation-highlight"
 import { messageLinkCalls } from "./companion/message-links"
 import { PersonaRepository, resolveDraftTestPersona, type Persona } from "./persona-repository"
-import { resolveActorNames } from "./actor-names"
 import { PersonaConfigDraftRepository } from "./persona-config-draft-repository"
 import { AgentSessionRepository, type AgentSession } from "./session-repository"
 import { StreamEventRepository } from "../streams"
@@ -56,7 +55,6 @@ import type {
   ConfigResolver,
 } from "@threahq/agent-runtime"
 import { docHostFor, type DocAgentService } from "../docs"
-import type { ConversationSummaryService } from "./conversation-summary-service"
 import type { AttachmentService } from "../attachments"
 import type { StorageProvider } from "../../lib/storage/s3-client"
 import type { DecisionsAvailability, ModelRegistry } from "@threahq/agent-runtime"
@@ -76,7 +74,8 @@ import {
 import { deriveTurnFlags, type TurnPurpose } from "./turn-purpose"
 import { ONBOARDING_GREETING_OPENER } from "./companion/prompt/turn-purpose-prompt"
 import { loadModelPlacement, resolveTurnModel, type ModelEntitlements } from "./turn-model"
-import { resolveContextWindowPolicy } from "./context-window-policy"
+import { listStreamMessageChanges } from "./companion/stream-changes"
+import { atLeast } from "./companion/conversation-replay"
 import { resolveBagForStream, persistSnapshot, appendBagToSystemPrompt, type ResolvedBag } from "./context-bag"
 import { renderAsideDrafts } from "./aside-drafts-context"
 import {
@@ -89,7 +88,7 @@ import {
   type RunGeneralResearchOptions,
   type StreamSandboxDeps,
 } from "./tools"
-import { createSessionTraceProjector, type AgentRuntimeConfig, type NewMessageInfo } from "./runtime"
+import { createSessionTraceProjector, type AgentRuntimeConfig } from "./runtime"
 import { ToolGuardianService } from "./guardian/service"
 import {
   InProcessTurnDriver,
@@ -119,6 +118,8 @@ async function writesRequireBrowse(
   )
 }
 
+const MID_TURN_CHANGE_LIMIT = 50
+
 const STUB_EFFECTS: AgentToolEffect[] = [
   { kind: "settings", target: "theme", before: "light", after: "dark" },
   { kind: "settings", target: "timezone", before: "Europe/Stockholm", after: "Europe/Copenhagen" },
@@ -142,7 +143,6 @@ export interface PersonaAgentDeps {
   workspaceAgent: WorkspaceAgent
   generalResearcher: GeneralResearcher
   searchService: SearchService
-  conversationSummaryService: ConversationSummaryService
   preparedRecall: PreparedRecall
   attachmentService: AttachmentService
   memoExplorerService: MemoExplorerService
@@ -370,7 +370,6 @@ export class PersonaAgent {
       workspaceAgent,
       generalResearcher,
       searchService,
-      conversationSummaryService,
       preparedRecall,
       attachmentService,
       memoExplorerService,
@@ -679,10 +678,8 @@ export class PersonaAgent {
           })
         )
 
-        const policy = await withClient(pool, (client) => resolveContextWindowPolicy(client, { stream }))
-
         const agentContext = await buildAgentContext(
-          { db: pool, userPreferencesService, conversationSummaryService, preparedRecall },
+          { db: pool, userPreferencesService, preparedRecall },
           {
             workspaceId,
             streamId,
@@ -690,7 +687,7 @@ export class PersonaAgent {
             messageId,
             persona,
             purpose,
-            policy,
+            sessionStreamId,
             currentTime,
             followUp: followUpContext,
             subagentBrief: subagentKickoffBrief ? { title: subagentKickoffBrief.title } : undefined,
@@ -1259,17 +1256,17 @@ export class PersonaAgent {
           ? { stable: withBag.stable, volatile: [withBag.volatile, asideDrafts].filter(Boolean).join("\n\n") }
           : withBag
 
-        let modelHistory = agentContext.messages
+        let newInput = agentContext.newInput
         if (subagentKickoffBrief) {
-          modelHistory = [
+          newInput = [
             {
               role: "user" as const,
               content: `Hand-off brief — "${subagentKickoffBrief.title}":\n\n${subagentKickoffBrief.brief}`,
             },
-            ...modelHistory,
+            ...newInput,
           ]
         } else if (effectivePurpose.kind === "onboarding_greeting") {
-          modelHistory = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...modelHistory]
+          newInput = [{ role: "user" as const, content: ONBOARDING_GREETING_OPENER }, ...newInput]
         }
 
         const turnRequest: TurnRequest = {
@@ -1284,7 +1281,7 @@ export class PersonaAgent {
           },
           systemPrompt: composedPrompt.stable,
           volatileSystemPrompt: composedPrompt.volatile,
-          messages: modelHistory,
+          messages: [...agentContext.replayedMessages, ...newInput],
           initialContext,
           tools,
           openingCalls:
@@ -1377,85 +1374,14 @@ export class PersonaAgent {
           toolSignalProvider: () => sessionAbortController.signal,
           runAbortSignal: sessionAbortController.signal,
           newMessages: {
-            check: async (checkStreamId, sinceSequence, excludeAuthorId) => {
-              const events = await StreamEventRepository.list(db, workspaceId, checkStreamId, {
-                types: ["message_created", "message_edited", "message_deleted"],
-                afterSequence: sinceSequence,
-                limit: 50,
-              })
-
-              const filteredEvents = events.filter((event) => event.actorId !== excludeAuthorId)
-              if (filteredEvents.length === 0) return []
-
-              const changedMessageIds = filteredEvents
-                .map((event) => (event.payload as { messageId?: string }).messageId)
-                .filter((messageId): messageId is string => typeof messageId === "string")
-
-              const messagesById = await MessageRepository.findByIds(db, workspaceId, changedMessageIds)
-
-              const names = await resolveActorNames(
-                db,
+            check: (checkStreamId, sinceSequence, excludeAuthorId) =>
+              listStreamMessageChanges(db, {
                 workspaceId,
-                filteredEvents.flatMap((event) => (event.actorId ? [event.actorId] : []))
-              )
-
-              return filteredEvents.flatMap<NewMessageInfo>((event) => {
-                const eventPayload = event.payload as { messageId?: string }
-                const eventMessageId = eventPayload.messageId
-                if (!eventMessageId) return []
-
-                const message = messagesById.get(eventMessageId)
-                const authorId = event.actorId ?? message?.authorId ?? "system"
-                const authorType = event.actorType ?? message?.authorType ?? AuthorTypes.SYSTEM
-                const authorName = names.get(authorId) ?? (authorType === AuthorTypes.SYSTEM ? "System" : "Unknown")
-
-                if (event.eventType === "message_created") {
-                  if (!message) return []
-                  return [
-                    {
-                      sequence: event.sequence,
-                      messageId: message.id,
-                      changeType: "message_created" as const,
-                      content: message.contentMarkdown,
-                      authorId,
-                      authorName,
-                      authorType,
-                      createdAt: event.createdAt.toISOString(),
-                    },
-                  ]
-                }
-
-                if (event.eventType === "message_edited") {
-                  return [
-                    {
-                      sequence: event.sequence,
-                      messageId: eventMessageId,
-                      changeType: "message_edited" as const,
-                      content: message?.contentMarkdown
-                        ? `[Message edited]\\n${message.contentMarkdown}`
-                        : "[Message edited]",
-                      authorId,
-                      authorName,
-                      authorType,
-                      createdAt: event.createdAt.toISOString(),
-                    },
-                  ]
-                }
-
-                return [
-                  {
-                    sequence: event.sequence,
-                    messageId: eventMessageId,
-                    changeType: "message_deleted" as const,
-                    content: "[Message deleted]",
-                    authorId,
-                    authorName,
-                    authorType,
-                    createdAt: event.createdAt.toISOString(),
-                  },
-                ]
-              })
-            },
+                streamId: checkStreamId,
+                afterSequence: sinceSequence,
+                excludeAuthorId,
+                limit: MID_TURN_CHANGE_LIMIT,
+              }),
             updateSequence: async (updateSessionId, sequence) => {
               await AgentSessionRepository.updateLastSeenSequence(db, workspaceId, updateSessionId, sequence)
             },
@@ -1472,7 +1398,10 @@ export class PersonaAgent {
             streamId: targetStreamId,
             sessionId: session.id,
             personaId: persona.id,
-            lastProcessedSequence: session.lastSeenSequence ?? initialSequence,
+            lastProcessedSequence: atLeast(
+              session.lastSeenSequence ?? initialSequence,
+              agentContext.seenThroughSequence
+            ),
           },
         }
 
@@ -1524,6 +1453,7 @@ export class PersonaAgent {
             await persistSnapshot(pool, workspaceId, resolvedBag.bagId, resolvedBag.nextSnapshot)
           }
 
+          const audienceBrowses = await writesRequireBrowse(pool, workspaceId, agentContext)
           await this.persistTurnDigest({
             ai,
             digestCollector,
@@ -1532,8 +1462,7 @@ export class PersonaAgent {
             workspaceId,
             subjectRefs: disclosedStreamRefs(),
             invokingUserId: agentContext.invokingUserId,
-            pool,
-            browseContext: agentContext,
+            audienceBrowses,
             replyText: loopResult.sentContents.at(-1),
           })
 
@@ -1541,6 +1470,14 @@ export class PersonaAgent {
             messagesSent: loopResult.messagesSent,
             sentMessageIds: retainedMessageIds,
             lastSeenSequence: loopResult.lastProcessedSequence,
+            transcript: {
+              messages: [...newInput, ...loopResult.transcript],
+              afterSequence: agentContext.transcriptAfterSequence,
+              sourceStreamIds: [
+                ...new Set([...agentContext.carriedSourceStreamIds, ...digestCollector.provenanceStreamIds]),
+              ],
+              audienceBrowses,
+            },
           }
         } finally {
           sessionAbortRegistry.unregister(session.id)
@@ -1559,8 +1496,7 @@ export class PersonaAgent {
     workspaceId: string
     subjectRefs: ReadonlyArray<{ type: string; id: string }>
     invokingUserId: string | undefined
-    pool: Querier
-    browseContext: Pick<AgentContext, "memoAudienceBrowses" | "memoBrowseAudience">
+    audienceBrowses: boolean
     replyText: string | undefined
   }): Promise<void> {
     const {
@@ -1571,8 +1507,7 @@ export class PersonaAgent {
       workspaceId,
       subjectRefs,
       invokingUserId,
-      pool,
-      browseContext,
+      audienceBrowses,
       replyText,
     } = params
     if (!digestCollector.hasToolWork) return
@@ -1605,7 +1540,7 @@ export class PersonaAgent {
         stepType: AgentStepTypes.TURN_DIGEST,
         content: JSON.stringify({
           ...digest,
-          audienceBrowses: await writesRequireBrowse(pool, workspaceId, browseContext),
+          audienceBrowses,
         }),
       })
       await step.complete({})

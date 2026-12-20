@@ -20,6 +20,7 @@ import { protectToolOutputText, untrustedMediaNote } from "./tool-trust-boundary
 import { stripEchoedPointerTag } from "./output-guard"
 import { sanitizeAssistantReplay } from "./reasoning-replay"
 import { MAX_MESSAGE_CHARS, truncateMessages } from "./truncation"
+import { replayableTranscript } from "./turn-transcript"
 import { createKeepResponseTool } from "../tools/keep-response-tool"
 import { createSendMessageTool } from "../tools/send-message-tool"
 import type { AgentTool } from "./agent-tool"
@@ -53,6 +54,10 @@ export interface NewMessageAwareness {
 }
 
 export type AgentRuntimeAI = Pick<AI, "generateTextWithTools">
+
+export function formatNewMessageForModel(message: NewMessageInfo): string {
+  return `[msg:${message.messageId} author:${message.authorId}] [@${message.authorName}] ${message.content}`
+}
 
 export interface AgentRuntimeConfig {
   ai: AgentRuntimeAI
@@ -105,6 +110,7 @@ export interface AgentRuntimeResult {
   sources: SourceItem[]
   noMessageReason?: string
   responseValidationFailed?: boolean
+  transcript: ModelMessage[]
 }
 
 interface PendingMessage {
@@ -301,6 +307,7 @@ export class AgentRuntime {
     let messagesSent = 0
     let sources: SourceItem[] = []
     let retrievedContext: string | null = null
+    const addedContext = new Map<string, string>()
     let lastAssistantText: string | undefined
     let lastContentStep: string | null = null
     let hasTextReconsidered = false
@@ -493,6 +500,7 @@ export class AgentRuntime {
       )
       sources = execResult.sources
       retrievedContext = execResult.retrievedContext
+      for (const [toolCallId, context] of execResult.addedContext) addedContext.set(toolCallId, context)
 
       if (execResult.resultParts.length > 0) {
         conversation.push({ role: "tool", content: execResult.resultParts })
@@ -632,6 +640,7 @@ export class AgentRuntime {
           sources,
           noMessageReason,
           responseValidationFailed: validationFailureTerminal,
+          transcript: replayableTranscript(conversation.slice(this.config.messages.length), addedContext),
         }
       }
 
@@ -648,7 +657,14 @@ export class AgentRuntime {
       )
     }
 
-    return { messagesSent, sentMessageIds: sent.ids, sentContents: sent.contents, lastProcessedSequence, sources }
+    return {
+      messagesSent,
+      sentMessageIds: sent.ids,
+      sentContents: sent.contents,
+      lastProcessedSequence,
+      sources,
+      transcript: replayableTranscript(conversation.slice(this.config.messages.length), addedContext),
+    }
   }
 
   private async reviewGuardedCall(
@@ -728,6 +744,7 @@ export class AgentRuntime {
     keepResponseReason: string | null
     sources: SourceItem[]
     retrievedContext: string | null
+    addedContext: Map<string, string>
   }> {
     const resultParts: ToolResultPart[] = []
     const extraMessages: ModelMessage[] = []
@@ -735,6 +752,7 @@ export class AgentRuntime {
     let keepResponseReason: string | null = null
     let sources = currentSources
     let retrievedContext = currentContext
+    const addedContext = new Map<string, string>()
 
     const sendMessageCalls = toolCalls.filter((tc) => tc.toolName === AgentToolNames.SEND_MESSAGE)
     const keepResponseCalls = this.config.allowNoMessageOutput
@@ -768,7 +786,10 @@ export class AgentRuntime {
       if (outcome.extraMessage) extraMessages.push(outcome.extraMessage)
       if (outcome.sources && outcome.sources.length > 0) sources = mergeSourceItems(sources, outcome.sources)
       const newCtx = outcome.systemContext?.trim()
-      if (newCtx) retrievedContext = retrievedContext ? `${retrievedContext}\n\n${newCtx}` : newCtx
+      if (newCtx) {
+        retrievedContext = retrievedContext ? `${retrievedContext}\n\n${newCtx}` : newCtx
+        addedContext.set(outcome.resultPart.toolCallId, newCtx)
+      }
     }
 
     for (const tc of sendMessageCalls) {
@@ -802,7 +823,7 @@ export class AgentRuntime {
       )
     }
 
-    return { resultParts, extraMessages, pendingMessages, keepResponseReason, sources, retrievedContext }
+    return { resultParts, extraMessages, pendingMessages, keepResponseReason, sources, retrievedContext, addedContext }
   }
 
   private async runToolCall(
@@ -1037,7 +1058,7 @@ export class AgentRuntime {
 
     const userMessages: ModelMessage[] = newMessages.map((m) => ({
       role: "user" as const,
-      content: `[msg:${m.messageId} author:${m.authorId}] [@${m.authorName}] ${m.content}`,
+      content: formatNewMessageForModel(m),
     }))
     conversation.push(...userMessages)
 

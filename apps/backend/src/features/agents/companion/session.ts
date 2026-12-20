@@ -4,7 +4,7 @@ import { AISpendDeniedError } from "@threahq/agent-runtime"
 import type { Pool } from "pg"
 import type { AgentSessionRerunContext } from "@threahq/types"
 import { withTransaction, type Querier } from "../../../db"
-import { AgentSessionRepository, type AgentSession } from "../session-repository"
+import { AgentSessionRepository, type AgentSession, type SessionTranscript } from "../session-repository"
 import { collectSessionEffects } from "../session-effects"
 import { OutboxRepository } from "../../../lib/outbox"
 import { StreamEventRepository } from "../../streams"
@@ -43,7 +43,12 @@ export async function withCompanionSession(
     session: AgentSession,
     pool: Pool,
     reportTurnRoute: (route: string) => void
-  ) => Promise<{ messagesSent: number; sentMessageIds: string[]; lastSeenSequence: bigint }>
+  ) => Promise<{
+    messagesSent: number
+    sentMessageIds: string[]
+    lastSeenSequence: bigint
+    transcript?: SessionTranscript | null
+  }>
 ): Promise<WithSessionResult> {
   const {
     pool,
@@ -162,7 +167,7 @@ export async function withCompanionSession(
       }
     }, 15_000)
 
-    const { messagesSent, sentMessageIds, lastSeenSequence } = await work(session, pool, (route) => {
+    const { messagesSent, sentMessageIds, lastSeenSequence, transcript } = await work(session, pool, (route) => {
       attemptRoute = route
     })
 
@@ -173,6 +178,7 @@ export async function withCompanionSession(
           lastSeenSequence,
           responseMessageId: sentMessageIds[0] ?? null,
           sentMessageIds,
+          transcript,
         })
 
         if (!completed) {

@@ -16,8 +16,6 @@ import { COMPANION_MODEL_ID, COMPANION_TEMPERATURE } from "./config"
 import {
   AgentSessionRepository,
   ARIADNE_AGENT_ID,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
   PersonaAgent,
   type PersonaAgentInput,
   type PersonaAgentDeps,
@@ -27,7 +25,6 @@ import {
   PersonaRepository,
   TraceEmitter,
   SessionAbortRegistry,
-  ConversationSummaryService,
   buildAgentMessageContent,
 } from "../../../src/features/agents"
 import { AttachmentService, createMalwareScanner } from "../../../src/features/attachments"
@@ -289,11 +286,6 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
       refiner: new SearchRefiner({ ai: ctx.ai }),
       streams: threaStreamGate,
     })
-    const conversationSummaryService = new ConversationSummaryService({
-      ai: ctx.ai,
-      modelId: COMPANION_SUMMARY_MODEL_ID,
-      temperature: COMPANION_SUMMARY_TEMPERATURE,
-    })
 
     const stubIo = { to: () => ({ to: () => ({ emit: () => {} }), emit: () => {} }) } as unknown as Server
     const traceEmitter = new TraceEmitter({ io: stubIo, pool: ctx.pool })
@@ -390,7 +382,6 @@ async function runDocEditTask(input: DocEditInput, ctx: EvalContext): Promise<Do
       workspaceAgent,
       generalResearcher,
       searchService,
-      conversationSummaryService,
       attachmentService,
       memoExplorerService,
       preparedRecall: new PreparedRecall({

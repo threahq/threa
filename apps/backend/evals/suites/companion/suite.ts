@@ -25,8 +25,6 @@ import {
   ARIADNE_AGENT_ID,
   COMPANION_MODEL_ID,
   COMPANION_TEMPERATURE,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
   PersonaAgent,
   type PersonaAgentInput,
   type PersonaAgentDeps,
@@ -36,7 +34,6 @@ import {
   PersonaRepository,
   TraceEmitter,
   SessionAbortRegistry,
-  ConversationSummaryService,
   AgentSessionRepository,
   ContextBagRepository,
   buildAgentMessageContent,
@@ -506,11 +503,6 @@ export async function runCompanionTask(
       },
     }
 
-    const conversationSummaryService = new ConversationSummaryService({
-      ai: ctx.ai,
-      modelId: COMPANION_SUMMARY_MODEL_ID,
-      temperature: COMPANION_SUMMARY_TEMPERATURE,
-    })
     const attachmentService = new AttachmentService(
       ctx.pool,
       stubStorage,
@@ -529,7 +521,6 @@ export async function runCompanionTask(
       workspaceAgent,
       generalResearcher,
       searchService,
-      conversationSummaryService,
       attachmentService,
       memoExplorerService,
       preparedRecall: new PreparedRecall({

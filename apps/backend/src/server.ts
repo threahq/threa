@@ -190,8 +190,6 @@ import {
   AgentFollowUpRepository,
   PersonaConfigService,
   createAgentFollowUpFireWorker,
-  EpisodeSummaryService,
-  createEpisodeSummarizeWorker,
   ReflectiveCaptureService,
   createReflectiveCaptureWorker,
   WorkspaceAgent,
@@ -205,12 +203,6 @@ import {
   SessionAbortRegistry,
   AgentSessionRepository,
   AgentSessionMetricsCollector,
-  ConversationSummaryService,
-  COMPANION_SUMMARY_MODEL_ID,
-  COMPANION_SUMMARY_TEMPERATURE,
-  EPISODE_SUMMARY_MODEL_ID,
-  EPISODE_SUMMARY_TEMPERATURE,
-  EPISODE_SUMMARY_MAX_TOKENS,
   buildAgentMessageContent,
   loadModelOffer,
   modelEntitlementsLoader,
@@ -1152,18 +1144,6 @@ export async function startServer(): Promise<ServerInstance> {
   const generalResearcher = new GeneralResearcher({ ai, configResolver })
 
   const traceEmitter = new TraceEmitter({ io, pool })
-  const conversationSummaryService = new ConversationSummaryService({
-    ai,
-    modelId: COMPANION_SUMMARY_MODEL_ID,
-    temperature: COMPANION_SUMMARY_TEMPERATURE,
-  })
-  const episodeSummaryService = new EpisodeSummaryService({
-    pool,
-    ai,
-    modelId: EPISODE_SUMMARY_MODEL_ID,
-    temperature: EPISODE_SUMMARY_TEMPERATURE,
-    maxTokens: EPISODE_SUMMARY_MAX_TOKENS,
-  })
   const reflectiveCaptureService = new ReflectiveCaptureService({ pool, memoService })
 
   let sandboxRunner: SandboxRunner | null = null
@@ -1188,7 +1168,6 @@ export async function startServer(): Promise<ServerInstance> {
     workspaceAgent,
     generalResearcher,
     searchService,
-    conversationSummaryService,
     preparedRecall,
     attachmentService,
     memoExplorerService,
@@ -1771,12 +1750,6 @@ export async function startServer(): Promise<ServerInstance> {
   }
   jobQueue.registerHandler(JobQueues.AGENT_FOLLOW_UP_FIRE, agentFollowUpFireWorker, {
     hooks: { onDLQ: agentFollowUpOnDLQ },
-    tier: QueueTiers.LIGHT,
-    fairness: QueueFairness.NONE,
-  })
-
-  const episodeSummarizeWorker = createEpisodeSummarizeWorker({ episodeSummaryService })
-  jobQueue.registerHandler(JobQueues.AGENT_EPISODE_SUMMARIZE, episodeSummarizeWorker, {
     tier: QueueTiers.LIGHT,
     fairness: QueueFairness.NONE,
   })

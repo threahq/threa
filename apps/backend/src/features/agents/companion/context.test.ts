@@ -47,7 +47,6 @@ beforeEach(() => {
 const deps = {
   db: emptyDb,
   userPreferencesService: { getPreferences: mock(async () => undefined) } as never,
-  conversationSummaryService: { updateForContext: mock(async () => null) } as never,
   preparedRecall: { recall: mock(async () => ({ outcome: "nothing_relevant", memos: [] })) } as never,
 }
 
@@ -83,7 +82,7 @@ describe("buildAgentContext doc audience", () => {
         messageId: hasTrigger ? "msg_trigger" : "followup_synthetic",
         persona,
         purpose: hasTrigger ? { kind: "catch_up" } : { kind: "follow_up", followUpId: "followup_1" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: "stream_host",
         docScope: { hostStreamId: "stream_host", userId: "usr_editor" },
       })
 
@@ -132,7 +131,7 @@ describe("buildAgentContext stream brief (roadmap 4.1)", () => {
       messageId: "msg_1",
       persona,
       purpose: { kind: "catch_up" },
-      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+      sessionStreamId: "stream_thread",
     })
 
     expect(findByStreamId.mock.calls.at(-1)?.slice(1)).toEqual(["ws_1", "stream_root"])
@@ -206,7 +205,7 @@ describe("buildAgentContext prepared recall", () => {
         currentTime: new Date("2026-10-08T09:00:00Z"),
         persona,
         purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: "stream_pad",
       }
     )
 
@@ -264,7 +263,7 @@ describe("buildAgentContext prepared recall audience", () => {
           messageId: "msg_1",
           persona,
           purpose: { kind: "catch_up" },
-          policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+          sessionStreamId: stream.id,
         }
       )
       return recall.mock.calls[0]?.[0].memoAudience
@@ -324,7 +323,7 @@ describe("buildAgentContext device context", () => {
         messageId: "msg_1",
         persona,
         purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: "stream_pad",
       }
     )
     return context.composeSystemPrompt([], { kind: "catch_up" }).volatile
@@ -359,7 +358,7 @@ describe("buildAgentContext people viewer", () => {
         invokingUserOverride: "usr_1",
         persona,
         purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: stream.id,
       })
       return context.peopleViewer
     }
@@ -401,7 +400,7 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
       messageId: "msg_1",
       persona,
       purpose: { kind: "catch_up" },
-      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+      sessionStreamId: "stream_pad",
     })
 
     expect(listWithContent).not.toHaveBeenCalled()
@@ -433,7 +432,7 @@ describe("buildAgentContext persona knowledge (context attachments, decision 7)"
         messageId: "msg_1",
         persona: { ...persona, id: "persona_custom", managedBy: "workspace", workspaceId: "ws_1" },
         purpose: { kind: "catch_up" },
-        policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+        sessionStreamId: "stream_shared",
       }
     )
 
@@ -507,7 +506,7 @@ describe("buildAgentContext bot-turn source gating", () => {
       messageId: "msg_bot",
       persona,
       purpose: { kind: "catch_up" },
-      policy: { episode: { kind: "stream" }, maxMessages: 10, maxChars: 10_000, carryDigests: false },
+      sessionStreamId: "stream_pad",
     })
 
     const rendered = context.streamContext.conversationHistory.map((m) => m.contentMarkdown).join("\n")

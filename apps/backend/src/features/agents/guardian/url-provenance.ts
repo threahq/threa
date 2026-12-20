@@ -30,7 +30,7 @@ function userText(message: ModelMessage): string {
 }
 
 function writtenByPerson(text: string): boolean {
-  const authorId = MSG_AUTHOR_TAG.exec(text)?.[1]
+  const authorId = MSG_AUTHOR_TAG.exec(text)?.groups?.authorId
   return authorId !== undefined && authorTypeOfId(authorId) === AuthorTypes.USER
 }
 

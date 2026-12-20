@@ -32,7 +32,6 @@ export {
   type PushSessionExpiredJobData,
   type ScheduledMessageSendJobData,
   type AgentFollowUpFireJobData,
-  type AgentEpisodeSummarizeJobData,
   type AgentReflectiveCaptureJobData,
   type ContextBagPrecomputeJobData,
   type StreamConnectionPullJobData,
