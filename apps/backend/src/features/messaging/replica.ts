@@ -1,9 +1,8 @@
 import { isDeepStrictEqual } from "node:util"
 import type { PoolClient } from "pg"
-import { serializeBigInt, QueueRepository } from "@threahq/backend-common"
+import { authorTypeOfId, serializeBigInt, QueueRepository } from "@threahq/backend-common"
 import {
   AttachmentSafetyStatuses,
-  AuthorTypes,
   ProcessingStatuses,
   type AttachmentSafetyStatus,
   type AttachmentSummary,
@@ -478,8 +477,7 @@ async function writeReaction(
 }
 
 function reactorType(id: string): AuthorType {
-  if (id.startsWith("usr_")) return AuthorTypes.USER
-  if (id.startsWith("persona_")) return AuthorTypes.PERSONA
-  if (id.startsWith("bot_")) return AuthorTypes.BOT
-  throw new Error(`Reactor ${id} is not a user, persona or bot`)
+  const type = authorTypeOfId(id)
+  if (!type) throw new Error(`Reactor ${id} is not a user, persona or bot`)
+  return type
 }

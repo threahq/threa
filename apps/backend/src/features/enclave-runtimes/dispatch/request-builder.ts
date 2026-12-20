@@ -59,7 +59,7 @@ export function buildEnclaveSessionAssignment(inputs: BuildInvokeInputs): Enclav
     .map((m) => ({
       ciphertext: m.ciphertext!.toString("base64"),
       envelope: m.envelope as EnclaveStreamEnvelope,
-      role: m.authorType === "persona" ? ("assistant" as const) : ("user" as const),
+      role: m.authorId === inputs.replySenderId ? ("assistant" as const) : ("user" as const),
       sequence: m.sequence.toString(),
     }))
 

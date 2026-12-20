@@ -44,11 +44,16 @@ const baseContext: StreamContext = {
 
 describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
   test("user messages get a [msg:… author:…] tag before the timestamp", () => {
-    const formatted = formatMessagesWithTemporal([userMsg()], baseContext)
+    const formatted = formatMessagesWithTemporal(
+      [userMsg()],
+      baseContext,
+      "persona_self",
+      new Map([["user_alice", "Alice"]])
+    )
     expect(formatted).toHaveLength(1)
     const content = formatted[0].content as string
     expect(content).toContain("[msg:msg_user_1 author:user_alice]")
-    expect(content).toMatch(/^\[msg:msg_user_1 author:user_alice\] \[Date: [\d-]+\]\n\(10:00\) Hello there/)
+    expect(content).toMatch(/^\[msg:msg_user_1 author:user_alice\] \[Date: [\d-]+\]\n\(10:00\) \[@Alice\] Hello there/)
     expect(content).toContain("Hello there")
   })
 
@@ -76,7 +81,7 @@ describe("formatMessagesWithTemporal — ID tagging for pointer URLs", () => {
       ],
     })
 
-    const formatted = formatMessagesWithTemporal([msg], baseContext)
+    const formatted = formatMessagesWithTemporal([msg], baseContext, "persona_self")
     const content = formatted[0].content as string
 
     expect(content).toContain("[Image: diagram.png (attach:att_image_a #1)]")
@@ -93,9 +98,57 @@ describe("formatMessagesWithTemporal — reactions awareness", () => {
       ["persona_ariadne", "Ariadne"],
     ])
 
-    const formatted = formatMessagesWithTemporal([msg], baseContext, actorNames)
+    const formatted = formatMessagesWithTemporal([msg], baseContext, "persona_self", actorNames)
     const content = formatted[0].content as string
 
     expect(content).toContain("[Reactions: :+1: by Alice; :tada: by Ariadne]")
+  })
+})
+
+describe("formatMessagesWithTemporal — who said what", () => {
+  const SELF = "persona_ariadne"
+  const names = new Map([
+    ["user_alice", "Alice"],
+    ["bot_t3code", "T3Code"],
+    ["persona_other", "Savant"],
+  ])
+
+  test("should make only the persona's own messages assistant turns and name every other author", () => {
+    const history = [
+      userMsg({ id: "msg_1", authorId: "user_alice", contentMarkdown: "hi" }),
+      userMsg({
+        id: "msg_2",
+        authorId: "bot_t3code",
+        authorType: AuthorTypes.BOT,
+        contentMarkdown: "status: PR is ready",
+      }),
+      userMsg({
+        id: "msg_3",
+        authorId: "persona_other",
+        authorType: AuthorTypes.PERSONA,
+        contentMarkdown: "I can help",
+      }),
+      userMsg({ id: "msg_4", authorId: SELF, authorType: AuthorTypes.PERSONA, contentMarkdown: "On it" }),
+    ]
+
+    const formatted = formatMessagesWithTemporal(history, baseContext, SELF, names)
+
+    expect(formatted).toEqual([
+      { role: "user", content: "[msg:msg_1 author:user_alice] [Date: 2026-04-30]\n(10:00) [@Alice] hi" },
+      { role: "user", content: "[msg:msg_2 author:bot_t3code] (10:00) [@T3Code] status: PR is ready" },
+      { role: "user", content: "[msg:msg_3 author:persona_other] (10:00) [@Savant] I can help" },
+      { role: "assistant", content: "[msg:msg_4 author:persona_ariadne] On it" },
+    ])
+  })
+
+  test("should name authors without timestamps when the stream has no temporal context", () => {
+    const formatted = formatMessagesWithTemporal(
+      [userMsg({ authorId: "bot_t3code", authorType: AuthorTypes.BOT, contentMarkdown: "done" })],
+      { ...baseContext, temporal: undefined },
+      SELF,
+      names
+    )
+
+    expect(formatted).toEqual([{ role: "user", content: "[msg:msg_user_1 author:bot_t3code] [@T3Code] done" }])
   })
 })

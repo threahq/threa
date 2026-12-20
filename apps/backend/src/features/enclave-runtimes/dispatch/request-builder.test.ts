@@ -30,7 +30,7 @@ function msg(id: string, authorType: "user" | "persona", text: string, gen = 1):
   return {
     id,
     authorType,
-    authorId: "usr_kris",
+    authorId: authorType === "persona" ? "persona_ariadne" : "usr_kris",
     sequence: ++seq,
     createdAt: new Date("2026-06-02T09:27:00.000Z"),
     ciphertext: Buffer.from(`cipher:${text}`),
@@ -80,6 +80,16 @@ describe("buildEnclaveSessionAssignment", () => {
       trigger: { messageId: "msg_trigger", authorName: "Kris", authorType: "user" },
     })
     expect(assignment).not.toHaveProperty("maxTokens")
+  })
+
+  it("should send only the persona's own messages as assistant history", () => {
+    const own = msg("msg_own", "persona", "on it")
+    const otherPersona = { ...msg("msg_other", "persona", "I can help"), authorId: "persona_savant" }
+    const fromUser = msg("msg_user", "user", "thanks")
+
+    const assignment = buildEnclaveSessionAssignment(inputs({ priorMessages: [own, otherPersona, fromUser] }))
+
+    expect(assignment?.history.map((item) => item.role)).toEqual(["assistant", "user", "user"])
   })
 
   it("ships opaque revision-fenced naming without plaintext title metadata", () => {

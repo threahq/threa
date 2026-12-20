@@ -9,8 +9,7 @@ import {
   type MessageVersion,
   type MessageVersionKey,
 } from "../messaging"
-import { UserRepository } from "../workspaces"
-import { PersonaRepository } from "./persona-repository"
+import { resolveActorNames } from "./actor-names"
 import { logger } from "../../lib/logger"
 import { escapeXmlAttr } from "@threahq/backend-common"
 
@@ -124,7 +123,11 @@ export async function resolveQuoteReplies(
     }
   }
 
-  const authorNames = await resolveAuthorNamesForMessages(db, workspaceId, [...resolved.values()])
+  const authorNames = await resolveActorNames(
+    db,
+    workspaceId,
+    [...resolved.values()].map((m) => m.authorId)
+  )
 
   const versionKeys: MessageVersionKey[] = []
   const seenKeys = new Set<string>()
@@ -202,29 +205,4 @@ export function extractAppendedQuoteContext(rendered: string, base: string): str
   }
   const tail = rendered.slice(base.length)
   return tail.startsWith("\n\n") ? tail.slice(2) : tail
-}
-
-async function resolveAuthorNamesForMessages(
-  db: Querier,
-  workspaceId: string,
-  messages: Message[]
-): Promise<Map<string, string>> {
-  if (messages.length === 0) return new Map()
-
-  const userIds = new Set<string>()
-  const personaIds = new Set<string>()
-  for (const m of messages) {
-    if (m.authorType === "user") userIds.add(m.authorId)
-    else if (m.authorType === "persona") personaIds.add(m.authorId)
-  }
-
-  const [users, personas] = await Promise.all([
-    userIds.size > 0 ? UserRepository.findByIds(db, workspaceId, [...userIds]) : Promise.resolve([]),
-    personaIds.size > 0 ? PersonaRepository.findByIds(db, workspaceId, [...personaIds]) : Promise.resolve([]),
-  ])
-
-  const names = new Map<string, string>()
-  for (const u of users) names.set(u.id, u.name)
-  for (const p of personas) names.set(p.id, p.name)
-  return names
 }
