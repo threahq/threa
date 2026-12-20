@@ -7,7 +7,6 @@ import {
   MoreHorizontal,
   Pencil,
   Archive,
-  ArchiveX,
   Search,
   Phone,
   PhoneForwarded,
@@ -31,7 +30,6 @@ import { AgentStatusDot, agentConnectionLabel } from "@/components/stream-settin
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { EmojiText } from "@/components/workspace-emoji"
-import { Badge } from "@/components/ui/badge"
 import { SidebarActionMenu, type SidebarActionItem } from "@/components/layout/sidebar/sidebar-actions"
 import { cn } from "@/lib/utils"
 import { useElementWidth } from "@/hooks/use-element-width"
@@ -569,14 +567,7 @@ export function StreamPane({
       />
     )
   } else if ((isThread || isDoc) && stream) {
-    headerTitle = (
-      <>
-        <ThreadHeader workspaceId={workspaceId} stream={stream} />
-        {isMobile && canOpenSheet && isArchived && (
-          <ArchiveX className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Archived" role="img" />
-        )}
-      </>
-    )
+    headerTitle = <ThreadHeader workspaceId={workspaceId} stream={stream} />
   } else if (isMobile && canOpenSheet) {
     const headerAgent = isScratchpad ? activeBotPresence : null
     const agentState = headerAgent ? `, ${agentConnectionLabel(headerAgent)}` : ""
@@ -585,7 +576,7 @@ export function StreamPane({
         <button
           type="button"
           onClick={() => setIsMenuDrawerOpen(true)}
-          aria-label={`${streamName}${agentState}${view === "board" ? ", Board" : ""} — stream details and actions`}
+          aria-label={`${streamName}${agentState}${isArchived ? ", Archived" : ""}${view === "board" ? ", Board" : ""} — stream details and actions`}
           aria-haspopup="dialog"
           className="-ml-2 flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors active:bg-accent/50"
         >
@@ -596,7 +587,6 @@ export function StreamPane({
           )}
           {isEncryptedScratchpad && <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {headerAgent && <AgentStatusDot connected={headerAgent.connected} />}
-          {isArchived && <ArchiveX className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
           {view === "board" && (
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted-foreground">
               Board
@@ -652,7 +642,6 @@ export function StreamPane({
 
   const chips = (
     <div ref={chipsRef} className="flex shrink-0 items-center gap-2 empty:hidden">
-      {!tabbed && companionModeIndicator}
       <AgentActivityHeaderChip workspaceId={workspaceId} streamId={streamId} compact={isMobile || tabbed} />
       {docSync.phase === "ready" && <DocPresenceAvatars workspaceId={workspaceId} presence={docSync.presence} />}
       {hostedDocs.length > 0 && <DocsHeaderChip workspaceId={workspaceId} hostId={streamId} docs={hostedDocs} />}
@@ -706,7 +695,16 @@ export function StreamPane({
         }
         title={
           <>
-            {headerTitle}
+            {isArchived && !isEditing ? (
+              <div className="contents text-muted-foreground">
+                <span role="img" aria-label="Archived" title="Archived" className="shrink-0">
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                {headerTitle}
+              </div>
+            ) : (
+              headerTitle
+            )}
             {chips}
             {(!isMobile || !canOpenSheet) && !tabbed && (
               <div className="-mx-2 -my-1.5 flex min-w-0 items-center gap-2 overflow-x-auto px-2 py-1.5 scrollbar-none">
@@ -727,21 +725,18 @@ export function StreamPane({
                     <InviteBotButton workspaceId={workspaceId} stream={stream} />
                   </>
                 )}
-                {stream && !isThread && !isScratchpad && !isChannel && !isDraft && (
-                  <Badge variant="secondary" className="shrink-0">
-                    {getStreamTypeLabel(stream.type)}
-                  </Badge>
-                )}
                 {stream && (isChannel || isThread) && !isDraft && (
                   <SharedWithBadge workspaceId={workspaceId} stream={stream} className="shrink-0" />
                 )}
-                {isArchived && (
-                  <Badge variant="secondary" className="gap-1 shrink-0">
-                    <ArchiveX className="h-3 w-3" />
-                    Archived
-                  </Badge>
-                )}
               </div>
+            )}
+          </>
+        }
+        subtitle={
+          <>
+            {companionModeIndicator}
+            {stream && !isThread && !isScratchpad && !isChannel && !isDraft && (
+              <span className="truncate text-xs text-muted-foreground">{getStreamTypeLabel(stream.type)}</span>
             )}
           </>
         }

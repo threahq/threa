@@ -1,7 +1,6 @@
 import { useParams, Link } from "react-router-dom"
 import { MessageCircle, Phone, Github, Globe } from "lucide-react"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -68,17 +67,10 @@ function ProfileCallButton({
   )
 }
 
-function getRoleBadge(role: User["role"]) {
-  switch (role) {
-    case "owner":
-      return <Badge variant="secondary">Owner</Badge>
-    case "admin":
-      return <Badge variant="secondary">Admin</Badge>
-    case "guest":
-      return <Badge variant="secondary">Guest</Badge>
-    default:
-      return null
-  }
+const ROLE_LABELS: Partial<Record<User["role"], string>> = {
+  owner: "Owner",
+  admin: "Admin",
+  guest: "Guest",
 }
 
 interface UserProfileModalProps {
@@ -157,7 +149,7 @@ export function UserProfileModal({ userId, open, onOpenChange }: UserProfileModa
                   )}
                 </>
               )}
-              <div className="mt-1">{getRoleBadge(user.role)}</div>
+              {ROLE_LABELS[user.role] && <p className="mt-1 text-sm text-muted-foreground">{ROLE_LABELS[user.role]}</p>}
             </div>
           </div>
 

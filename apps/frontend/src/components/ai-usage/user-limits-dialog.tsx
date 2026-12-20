@@ -122,7 +122,7 @@ export function UserLimitsDialog({ open, onOpenChange, workspaceId, userId, user
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 p-3">
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
             <Label htmlFor="user-limit-disabled" className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-sm font-medium">Turn off AI</span>
               <span className="text-xs font-normal text-muted-foreground">

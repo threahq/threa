@@ -207,7 +207,7 @@ describe("StreamContextPanel", () => {
     const { onJumpToMessage } = renderPanel({ outcomes: [followUp] })
 
     expect(await screen.findByText("Check the staging deploy")).toBeInTheDocument()
-    expect(screen.getByText("Scheduled")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Scheduled" })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: "Go to follow-up Check the staging deploy" }))
     expect(onJumpToMessage).toHaveBeenCalledWith("event_followup")
@@ -320,7 +320,8 @@ describe("StreamContextPanel", () => {
     await userEvent.click(chip)
     expect(await screen.findByRole("link", { name: "Open Stream PR section" })).toHaveAttribute("href", PR)
     expect(screen.getByText("Open")).toBeInTheDocument()
-    expect(screen.getByText("threahq/threa#1826 · 2×")).toBeInTheDocument()
+    expect(screen.getByText("threahq/threa#1826")).toBeInTheDocument()
+    expect(screen.getByText("2×")).toBeInTheDocument()
     expect(screen.queryByText("Alpha")).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: /^Links/ }))

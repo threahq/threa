@@ -123,11 +123,8 @@ export function TraceStep({
   return (
     <Collapsible open={open} onOpenChange={setDetailsOpen} asChild>
       <div
-        className="px-6 py-5 border-b border-border border-l-[3px]"
-        style={{
-          background: `hsl(${config.hue} ${config.saturation}% ${config.lightness}% / 0.03)`,
-          borderLeftColor: hasEffects ? hueColor : "transparent",
-        }}
+        className="px-6 py-5 border-b border-border"
+        style={{ background: `hsl(${config.hue} ${config.saturation}% ${config.lightness}% / 0.03)` }}
       >
         <StepHeader
           config={headerConfig}
@@ -158,7 +155,7 @@ export function TraceStep({
 
           {hasEffects && <StepEffectList effects={effects} workspaceId={workspaceId} />}
 
-          {hasSources && <SourceList sources={effectiveSources!} config={config} workspaceId={workspaceId} />}
+          {hasSources && <SourceList sources={effectiveSources!} workspaceId={workspaceId} />}
         </CollapsibleContent>
       </div>
     </Collapsible>
@@ -1122,32 +1119,23 @@ function RerunContextSummary({ rerunContext }: { rerunContext: RerunContextInfo 
 
 interface SourceListProps {
   sources: TraceSource[]
-  config: { hue: number; saturation: number; lightness: number }
   workspaceId: string
 }
 
-function SourceList({ sources, config, workspaceId }: SourceListProps) {
+function SourceList({ sources, workspaceId }: SourceListProps) {
   return (
     <Collapsible className="mt-4">
       <CollapsibleTrigger className="flex items-center justify-between w-full py-2 text-left group">
         <div className="flex items-center gap-2 text-[13px] font-semibold">
           <FileText className="w-4 h-4" />
           Sources
-          <span className="bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full text-[11px] font-semibold">
-            {sources.length}
-          </span>
+          <span className="text-muted-foreground tabular-nums text-[11px] font-semibold">{sources.length}</span>
         </div>
         <ChevronRight className="w-4 h-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>
 
       <CollapsibleContent>
-        <div
-          className="mt-2 rounded-md text-xs"
-          style={{
-            background: "hsl(var(--muted) / 0.3)",
-            borderLeft: `3px solid hsl(${config.hue} ${config.saturation}% ${config.lightness}%)`,
-          }}
-        >
+        <div className="mt-2 rounded-md text-xs" style={{ background: "hsl(var(--muted) / 0.3)" }}>
           {sources.map((source, i) => (
             <SourceItem key={i} source={source} workspaceId={workspaceId} isLast={i === sources.length - 1} />
           ))}
@@ -1228,11 +1216,7 @@ function MessagePreview({ message, highlight }: { message: MessageInfo; highligh
     >
       <div className="flex items-center gap-2 mb-1">
         <span className={cn("font-medium", isPersona && "text-primary")}>{message.authorName}</span>
-        {messageChangeLabel && (
-          <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {messageChangeLabel}
-          </span>
-        )}
+        {messageChangeLabel && <span className="text-[10px] text-muted-foreground">{messageChangeLabel}</span>}
         <span className="text-muted-foreground text-[10px]">
           <RelativeTime date={message.createdAt} className="text-[10px] text-muted-foreground" />
         </span>

@@ -423,7 +423,7 @@ export function InlineComposerForm({
     : null
 
   const contextChipNode = contextChip ? (
-    <div className="flex w-fit min-w-0 max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+    <div className="flex w-fit min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
       <CornerDownRight className="h-3 w-3 shrink-0" />
       <span className="truncate">{contextChip}</span>
     </div>

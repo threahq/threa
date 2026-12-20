@@ -6,10 +6,12 @@ import { NOTE_TEXT } from "./section"
 
 export const CARD_CLASS = "rounded-lg border bg-card"
 
-export const ROW_PADDING = "px-4 py-3"
+export const ROW_PADDING = "py-3"
+
+export const RULED_ROWS = "divide-y divide-border border-y border-border"
 
 export function RowList({ className, ...props }: ComponentProps<"ul">) {
-  return <ul className={cn(CARD_CLASS, "divide-y overflow-hidden", className)} {...props} />
+  return <ul className={cn(RULED_ROWS, className)} {...props} />
 }
 
 export function RowText({ title, meta, badges }: { title: ReactNode; meta?: ReactNode; badges?: ReactNode }) {
@@ -43,7 +45,7 @@ export function LinkRow({ to, children }: { to: string; children: ReactNode }) {
       <Link
         to={to}
         className={cn(
-          "group flex min-h-14 items-center gap-4 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "group -mx-2 flex min-h-14 items-center gap-4 rounded-md px-2 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           ROW_PADDING
         )}
       >
@@ -58,9 +60,5 @@ export function LinkRow({ to, children }: { to: string; children: ReactNode }) {
 }
 
 export function ListPlaceholder({ children }: { children: ReactNode }) {
-  return (
-    <div className="rounded-lg border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <p className="py-3 text-sm text-muted-foreground">{children}</p>
 }

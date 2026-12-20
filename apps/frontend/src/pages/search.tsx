@@ -152,7 +152,7 @@ export function SearchPage() {
           field={field}
         />
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/40 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/40 px-4 py-2">
           <SearchFilterChips query={localQuery} parsedFilters={parsedFilters} onQueryChange={handleQueryChange} />
           <SearchRefineChips
             refines={refines}

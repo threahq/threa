@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { Bell, Globe, Power } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -9,7 +8,8 @@ import { useUpdateAIBudget } from "@/hooks"
 import { AI_SPEND_STAGE_CUTOFFS, type AIBudgetConfig } from "@threahq/types"
 import { cn } from "@/lib/utils"
 import { formatCurrency, type BudgetMetrics } from "./metrics"
-import { SectionLabel } from "./primitives"
+import { UsageSection } from "./primitives"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function BudgetControlsPanel({
   workspaceId,
@@ -62,14 +62,9 @@ export function BudgetControlsPanel({
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-medium">Cost controls</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[420px] w-full" />
-        </CardContent>
-      </Card>
+      <UsageSection title="Cost controls">
+        <Skeleton className="h-[420px] w-full" />
+      </UsageSection>
     )
   }
 
@@ -85,67 +80,60 @@ export function BudgetControlsPanel({
   const thresholdHit = (t: number) => usedPct >= t
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <SectionLabel>Controls</SectionLabel>
-        <CardTitle className="text-base font-medium">Budget &amp; guardrails</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="space-y-2">
-          <Label
-            htmlFor="monthly-budget"
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Monthly budget
-          </Label>
-          <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
-            <span className="text-lg font-semibold tabular-nums text-muted-foreground">$</span>
-            <Input
-              id="monthly-budget"
-              type="number"
-              min="0"
-              step="1"
-              value={localBudget}
-              onChange={(e) => onBudgetChange(e.target.value)}
-              onBlur={onBudgetCommit}
-              className="h-auto w-full rounded-none border-0 bg-transparent px-0 text-2xl font-semibold tabular-nums shadow-none focus-visible:ring-0"
-              aria-label="Monthly budget"
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Hard monthly limit · resets {resetDateStr} · currently {formatCurrency(metrics.totalCost)} of{" "}
-            {formatCurrency(metrics.enforcedLimit, 0)} used
+    <UsageSection label="Controls" title="Budget & guardrails">
+      <div className="space-y-6">
+        {budget?.operatorAiDisabled && (
+          <p className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">
+            Threa has turned AI off for this workspace.
           </p>
-          {budget && budget.operatorCeilingUsd < metrics.budgetAmount && (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              Threa caps this workspace at {formatCurrency(budget.operatorCeilingUsd, 0)}, so the stop points use that
-              amount.
+        )}
+        <div className={RULED_ROWS}>
+          <div className="space-y-2 py-4">
+            <Label
+              htmlFor="monthly-budget"
+              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              Monthly budget
+            </Label>
+            <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
+              <span className="text-lg font-semibold tabular-nums text-muted-foreground">$</span>
+              <Input
+                id="monthly-budget"
+                type="number"
+                min="0"
+                step="1"
+                value={localBudget}
+                onChange={(e) => onBudgetChange(e.target.value)}
+                onBlur={onBudgetCommit}
+                className="h-auto w-full rounded-none border-0 bg-transparent px-0 text-2xl font-semibold tabular-nums shadow-none focus-visible:ring-0"
+                aria-label="Monthly budget"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Hard monthly limit · resets {resetDateStr} · currently {formatCurrency(metrics.totalCost)} of{" "}
+              {formatCurrency(metrics.enforcedLimit, 0)} used
             </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Agents stop at {formatCurrency(metrics.enforcedLimit * AI_SPEND_STAGE_CUTOFFS.agents, 0)}, background AI
-            winds down after that, and everything stops at {formatCurrency(metrics.enforcedLimit, 0)}.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          {budget?.operatorAiDisabled && (
-            <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
-              Threa has turned AI off for this workspace.
-            </p>
-          )}
-          <div
-            className={cn(
-              "flex items-center justify-between gap-3 rounded-md border border-border/60 p-3 transition-colors",
-              budget?.aiDisabled && "border-destructive/40 bg-destructive/5"
+            {budget && budget.operatorCeilingUsd < metrics.budgetAmount && (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Threa caps this workspace at {formatCurrency(budget.operatorCeilingUsd, 0)}, so the stop points use that
+                amount.
+              </p>
             )}
-          >
+            <p className="text-xs text-muted-foreground">
+              Agents stop at {formatCurrency(metrics.enforcedLimit * AI_SPEND_STAGE_CUTOFFS.agents, 0)}, background AI
+              winds down after that, and everything stops at {formatCurrency(metrics.enforcedLimit, 0)}.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-3">
             <Label htmlFor="ai-disabled" className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-2 text-sm font-medium">
                 <Power className="h-3.5 w-3.5 text-muted-foreground" />
                 Turn off AI
               </span>
-              <span className="text-xs font-normal text-muted-foreground">
+              <span
+                className={cn("text-xs font-normal", budget?.aiDisabled ? "text-destructive" : "text-muted-foreground")}
+              >
                 {budget?.aiDisabled
                   ? "All AI in this workspace is stopped."
                   : "Stops every AI feature for everyone in the workspace."}
@@ -158,58 +146,53 @@ export function BudgetControlsPanel({
               onCheckedChange={(checked) => updateBudget.mutate({ aiDisabled: checked })}
             />
           </div>
-        </div>
 
-        <div
-          className={cn(
-            "flex items-center justify-between gap-3 rounded-md border border-border/60 p-3 transition-colors",
-            budget?.aiResidencyPinned && "border-primary/40 bg-primary/5"
-          )}
-        >
-          <Label htmlFor="ai-residency-pinned" className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <Globe className="h-3.5 w-3.5 text-muted-foreground" />
-              Keep AI on regionally-runnable models
-            </span>
-            <span className="text-xs font-normal text-muted-foreground">
-              {budget?.aiResidencyPinned
-                ? "AI only picks models Threa can run in this workspace's region."
-                : "AI picks the best model for each job, including models that can only run in one region."}
-            </span>
-          </Label>
-          <Switch
-            id="ai-residency-pinned"
-            checked={budget?.aiResidencyPinned ?? false}
-            disabled={updateBudget.isPending}
-            onCheckedChange={(checked) => updateBudget.mutate({ aiResidencyPinned: checked })}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label
-            htmlFor="default-agent-allowance"
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Default agent allowance per person
-          </Label>
-          <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
-            <span className="text-sm font-semibold tabular-nums text-muted-foreground">$</span>
-            <Input
-              id="default-agent-allowance"
-              type="number"
-              min="0"
-              step="1"
-              inputMode="decimal"
-              placeholder="No default"
-              value={allowanceDraft}
-              onChange={(e) => setAllowanceDraft(e.target.value)}
-              onBlur={commitAllowance}
-              className="h-auto w-full rounded-none border-0 bg-transparent px-0 text-base font-semibold tabular-nums shadow-none focus-visible:ring-0"
+          <div className="flex items-center justify-between gap-3 py-3">
+            <Label htmlFor="ai-residency-pinned" className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                Keep AI on regionally-runnable models
+              </span>
+              <span className="text-xs font-normal text-muted-foreground">
+                {budget?.aiResidencyPinned
+                  ? "AI only picks models Threa can run in this workspace's region."
+                  : "AI picks the best model for each job, including models that can only run in one region."}
+              </span>
+            </Label>
+            <Switch
+              id="ai-residency-pinned"
+              checked={budget?.aiResidencyPinned ?? false}
+              disabled={updateBudget.isPending}
+              onCheckedChange={(checked) => updateBudget.mutate({ aiResidencyPinned: checked })}
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Monthly agent spend for anyone without their own allowance. Leave empty for no default.
-          </p>
+
+          <div className="space-y-2 py-4">
+            <Label
+              htmlFor="default-agent-allowance"
+              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              Default agent allowance per person
+            </Label>
+            <div className="flex items-baseline gap-1 border-b border-border pb-1 focus-within:border-primary">
+              <span className="text-sm font-semibold tabular-nums text-muted-foreground">$</span>
+              <Input
+                id="default-agent-allowance"
+                type="number"
+                min="0"
+                step="1"
+                inputMode="decimal"
+                placeholder="No default"
+                value={allowanceDraft}
+                onChange={(e) => setAllowanceDraft(e.target.value)}
+                onBlur={commitAllowance}
+                className="h-auto w-full rounded-none border-0 bg-transparent px-0 text-base font-semibold tabular-nums shadow-none focus-visible:ring-0"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Monthly agent spend for anyone without their own allowance. Leave empty for no default.
+            </p>
+          </div>
         </div>
 
         <div className="space-y-3">
@@ -217,7 +200,7 @@ export function BudgetControlsPanel({
             <Bell className="h-3.5 w-3.5 text-muted-foreground" />
             <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Alert thresholds</h4>
           </div>
-          <div className="space-y-2">
+          <div className={RULED_ROWS}>
             {[
               {
                 pct: 50,
@@ -244,21 +227,11 @@ export function BudgetControlsPanel({
               const hit = thresholdHit(t.pct)
               const thresholdAmount = metrics.enforcedLimit * (t.pct / 100)
               return (
-                <div
-                  key={t.id}
-                  className={cn(
-                    "flex items-center justify-between gap-3 rounded-md border border-border/60 p-3 transition-colors",
-                    hit && t.checked && "border-amber-500/40 bg-amber-500/5"
-                  )}
-                >
+                <div key={t.id} className="flex items-center justify-between gap-3 py-3">
                   <Label htmlFor={t.id} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline gap-2 text-sm font-medium">
                       <span>{t.title}</span>
-                      {hit && (
-                        <span className="rounded-sm bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                          reached
-                        </span>
-                      )}
+                      {hit && <span className="text-xs font-normal text-amber-700 dark:text-amber-400">Reached</span>}
                     </span>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       Fires at{" "}
@@ -279,7 +252,7 @@ export function BudgetControlsPanel({
             })}
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </UsageSection>
   )
 }

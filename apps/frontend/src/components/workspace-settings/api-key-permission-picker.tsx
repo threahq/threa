@@ -92,7 +92,6 @@ function AdminSection({
       </div>
       <SettingCheckboxList
         aria-labelledby={headingId}
-        bleed="inset"
         disabled={disabled}
         selected={scopes}
         items={adminScopes.map((slug) => ({
@@ -133,7 +132,7 @@ function PresetChips({ scopes, onChange, disabled }: PickerProps) {
         <UnstyledRadioGroupItem
           key={id}
           value={id}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary))] motion-reduce:transition-none sm:min-h-8 [@media(pointer:coarse)]:min-h-11 [&[data-state=checked]>svg]:text-primary"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent data-[state=checked]:shadow-[inset_0_0_0_1px_hsl(var(--primary))] motion-reduce:transition-none sm:min-h-8 [@media(pointer:coarse)]:min-h-11 [&[data-state=checked]>svg]:text-primary"
         >
           <Icon aria-hidden className="h-3.5 w-3.5 text-muted-foreground max-sm:hidden" />
           {label}
@@ -227,7 +226,6 @@ function AreaRow({ area, scopes, onChange, disabled }: PickerProps & { area: Sco
         <div id={panelId} className="pb-2 pl-10">
           <SettingCheckboxList
             aria-labelledby={labelId}
-            bleed="inset"
             disabled={disabled}
             selected={scopes}
             items={slugs.map((slug) => ({

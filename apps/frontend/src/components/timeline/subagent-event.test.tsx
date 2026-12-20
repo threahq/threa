@@ -118,8 +118,9 @@ describe("SubagentEvent states", () => {
     const { container } = renderCard({ activity: LIVE_SESSION })
 
     expect(screen.getByText(CREATED_PAYLOAD.title)).toBeInTheDocument()
-    expect(screen.getByText("Working")).toBeInTheDocument()
-    expect(screen.getByText(/Claude Opus 5 · reading apps\/backend/)).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Working" })).toBeInTheDocument()
+    expect(screen.getByText("Claude Opus 5")).toBeInTheDocument()
+    expect(screen.getByText(/reading apps\/backend/)).toBeInTheDocument()
     expect(container.querySelector(".animate-spin")).not.toBeNull()
   })
 
@@ -136,10 +137,10 @@ describe("SubagentEvent states", () => {
       event: createdEvent({ replyCount: 2 }),
     })
 
-    expect(screen.getByText("Waiting for you")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Waiting for you" })).toBeInTheDocument()
     expect(screen.getByText(/Claude Opus 5 asked a question/)).toBeInTheDocument()
     expect(screen.getByText(/2 replies/)).toBeInTheDocument()
-    expect(container.querySelector('[data-testid="subagent-tile"]')?.className).toContain("text-primary")
+    expect(screen.getByRole("img", { name: "Waiting for you" })).toHaveClass("text-primary")
     expect(container.querySelector(".animate-spin")).toBeNull()
   })
 
@@ -162,8 +163,8 @@ describe("SubagentEvent states", () => {
       },
     })
 
-    expect(screen.getByText("Done")).toBeInTheDocument()
-    expect(screen.queryByText("Working")).not.toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Done" })).toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "Working" })).not.toBeInTheDocument()
   })
 })
 
@@ -175,7 +176,7 @@ describe("SubagentEvent actions", () => {
     const won = renderCard({ activity: LIVE_SESSION })
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     await userEvent.click(screen.getByRole("menuitem", { name: "Cancel subagent" }))
-    await waitFor(() => expect(screen.getByText("Cancelled")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole("img", { name: "Cancelled" })).toBeInTheDocument())
     expect(cancel).toHaveBeenCalledWith(WS, CREATED_PAYLOAD.subagentId)
     expect(info).not.toHaveBeenCalled()
     won.unmount()
@@ -185,7 +186,7 @@ describe("SubagentEvent actions", () => {
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     await userEvent.click(screen.getByRole("menuitem", { name: "Cancel subagent" }))
     await waitFor(() => expect(info).toHaveBeenCalledWith("This subagent already finished"))
-    expect(screen.getByText("Working")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Working" })).toBeInTheDocument()
   })
 
   it("flips back to working on a requeue and yields to a newer server patch", async () => {
@@ -206,11 +207,11 @@ describe("SubagentEvent actions", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Card actions" }))
     await userEvent.click(screen.getByRole("menuitem", { name: "Try again" }))
-    await waitFor(() => expect(screen.getByText("Working")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole("img", { name: "Working" })).toBeInTheDocument())
     expect(requeue).toHaveBeenCalledWith(WS, CREATED_PAYLOAD.subagentId)
 
     view.rerender(tree(statusPatch("cancelled")))
-    expect(screen.getByText("Cancelled")).toBeInTheDocument()
-    expect(screen.queryByText("Working")).not.toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Cancelled" })).toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "Working" })).not.toBeInTheDocument()
   })
 })

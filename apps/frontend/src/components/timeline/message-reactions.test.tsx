@@ -57,7 +57,7 @@ describe("MessageReactions", () => {
     expect(screen.getByText("1")).toBeInTheDocument()
   })
 
-  it("marks a pill as 'you reacted' (gold) when the current user is in the reactors list", () => {
+  it("marks a reaction as yours when the current user is in the reactors list", () => {
     const { container } = render(
       <MessageReactions
         reactions={{ ":tada:": ["user_me", "user_a"] }}
@@ -66,7 +66,7 @@ describe("MessageReactions", () => {
         currentUserId="user_me"
       />
     )
-    const reactedPill = container.querySelector("button.border-primary\\/50")
+    const reactedPill = container.querySelector("button[aria-pressed='true']")
     expect(reactedPill).not.toBeNull()
   })
 
@@ -153,7 +153,7 @@ describe("MessageReactions custom emoji", () => {
         />
       </EmojiProvider>
     )
-    const pill = container.querySelector<HTMLButtonElement>("button.min-h-\\[26px\\]")!
+    const pill = container.querySelector<HTMLButtonElement>("button[aria-pressed]")!
     return {
       pill,
       images: Array.from(pill.querySelectorAll("img")).map((img) => img.getAttribute("src")),

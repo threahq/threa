@@ -154,15 +154,9 @@ function BotWorkingSection({
   const hiddenChipCount = allChips.length - chips.length
 
   return (
-    <div
-      className="border-b border-border"
-      style={{
-        background: workHue(open ? 0.05 : 0.035),
-        borderLeft: `2px solid ${workHue(open ? 0.55 : 0.3)}`,
-      }}
-    >
+    <div className="border-b border-border" style={{ background: workHue(open ? 0.05 : 0.035) }}>
       <Collapsible open={open} onOpenChange={setDetailsOpen}>
-        <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-[22px] pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
+        <CollapsibleTrigger className="group flex min-h-11 w-full flex-wrap items-center gap-x-2.5 gap-y-1 py-2 pl-6 pr-4 text-left transition-colors hover:bg-foreground/[0.03]">
           <span
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
             style={{ background: workHue(0.12), color: workHue(), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}
@@ -223,7 +217,7 @@ function ToolChip({ chip }: { chip: ToolChipItem }) {
   return (
     <span
       className={cn(
-        "max-w-[42vw] shrink-0 truncate rounded-full px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
+        "max-w-[42vw] shrink-0 truncate rounded px-2 py-0.5 font-mono text-[10.5px] leading-[1.45] sm:max-w-[180px]",
         isError ? "bg-destructive/10 text-destructive ring-1 ring-inset ring-destructive/25" : "text-foreground/75"
       )}
       style={isError ? undefined : { background: workHue(0.09), boxShadow: `inset 0 0 0 1px ${workHue(0.22)}` }}

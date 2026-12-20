@@ -1,6 +1,7 @@
 import type { SealedSourceItem } from "@threahq/crypto"
 import { ChevronRight, FileText } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 import { cn } from "@/lib/utils"
 
 export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) {
@@ -10,13 +11,13 @@ export function MessageSourceList({ sources }: { sources: SealedSourceItem[] }) 
       <CollapsibleTrigger className="flex items-center gap-1.5 py-1 text-left group text-xs text-muted-foreground hover:text-foreground">
         <FileText className="w-3.5 h-3.5" />
         <span className="font-medium">Sources</span>
-        <span className="bg-muted px-1.5 py-0.5 rounded-full text-[11px] font-semibold">{sources.length}</span>
+        <span className="tabular-nums text-[11px] font-semibold">{sources.length}</span>
         <ChevronRight className="w-3.5 h-3.5 transition-transform group-data-[state=open]:rotate-90" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="mt-1 rounded-md border border-border/60 bg-muted/30 text-xs">
+        <div className={cn("mt-1 text-xs", RULED_ROWS)}>
           {sources.map((source, i) => (
-            <div key={i} className={cn("px-2.5 py-1.5", i < sources.length - 1 && "border-b border-border/60")}>
+            <div key={i} className="py-1.5">
               <div className="font-semibold text-xs">
                 <a href={source.url} target="_blank" rel="noopener noreferrer" className="ink-link">
                   {source.title}

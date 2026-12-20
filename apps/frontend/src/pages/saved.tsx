@@ -65,7 +65,7 @@ function SavedPageInner({ workspaceId, tab }: InnerProps) {
           href: tabHref(t.value),
           badge:
             t.value === "suggested" && suggestedCount > 0 ? (
-              <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 text-[10px] font-medium text-amber-600 tabular-nums">
+              <span className="ml-1.5 text-[11px] font-semibold text-foreground tabular-nums">
                 <RollingNumber value={suggestedCount} />
               </span>
             ) : undefined,

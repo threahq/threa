@@ -22,7 +22,7 @@ export function CallMovedChip() {
   if (!displaced) return null
   const Icon = DISPLACED_ICON[displaced.reason]
   return (
-    <div className="flex max-w-[calc(100vw-2rem)] items-center gap-1.5 rounded-full border bg-background py-1.5 pl-3 pr-1.5 text-xs shadow-lg">
+    <div className="flex max-w-[calc(100vw-2rem)] items-center gap-1.5 rounded-lg border bg-card py-1.5 pl-3 pr-1.5 text-xs shadow-sm">
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 truncate text-muted-foreground">{DISPLACED_TEXT[displaced.reason]}</span>
       <Button

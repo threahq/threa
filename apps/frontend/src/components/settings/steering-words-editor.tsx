@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { Plus, X } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { Plus } from "lucide-react"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { VOICE_STEERING_BASE_TERMS, VOICE_STEERING_WORDS_MAX, VOICE_STEERING_WORD_MAX_LENGTH } from "@threahq/types"
@@ -109,24 +109,22 @@ export function SteeringWordsEditor({
         )}
         <div className="space-y-2">
           {words.length > 0 && (
-            <div className="flex flex-wrap gap-x-2 gap-y-4 sm:gap-2">
-              {words.map((term) => (
-                <Badge key={term} variant="outline" className="gap-1 pr-1 font-normal">
-                  {term}
-                  {canEdit ? (
-                    <button
-                      {...FOCUS_ITEM}
-                      type="button"
-                      onClick={(event) => removeWord(term, event.currentTarget)}
-                      disabled={!writable}
-                      className="-my-3 inline-flex size-11 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:-my-1 sm:size-6 [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:size-11"
-                      aria-label={`Remove ${term}`}
-                    >
-                      <X className="h-3 w-3" aria-hidden />
-                    </button>
-                  ) : null}
-                </Badge>
-              ))}
+            <div className="flex flex-wrap gap-x-4 gap-y-4 text-sm sm:gap-y-2">
+              {words.map((term) =>
+                canEdit ? (
+                  <RemovableValue
+                    key={term}
+                    removeLabel={`Remove ${term}`}
+                    onRemove={(event) => removeWord(term, event.currentTarget)}
+                    removeDisabled={!writable}
+                    removeButtonProps={FOCUS_ITEM}
+                  >
+                    {term}
+                  </RemovableValue>
+                ) : (
+                  <span key={term}>{term}</span>
+                )
+              )}
             </div>
           )}
           <SettingEmptyNote>

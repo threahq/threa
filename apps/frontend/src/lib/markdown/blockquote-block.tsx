@@ -47,10 +47,7 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
   if (!foldable) {
     return (
       <blockquote
-        className={cn(
-          "border-l-2 border-primary/50 text-muted-foreground italic",
-          depth > 0 ? "my-1.5 pl-3" : "my-2 pl-4"
-        )}
+        className={cn("border-l-2 border-border text-muted-foreground italic", depth > 0 ? "my-1.5 pl-3" : "my-2 pl-4")}
       >
         <QuoteNestingDepthProvider>{children}</QuoteNestingDepthProvider>
       </blockquote>
@@ -68,7 +65,7 @@ export function BlockquoteBlock({ children }: BlockquoteBlockProps) {
     <InsideCollapsibleBlockProvider active={canToggle}>
       <blockquote
         className={cn(
-          "my-2 border-l-2 border-primary/50",
+          "my-2 border-l-2 border-border",
           canToggle ? "rounded-r-md bg-muted/20" : "pl-4 text-muted-foreground italic"
         )}
       >

@@ -261,8 +261,8 @@ describe("BoardCard unread divider", () => {
     expect(divider, "the New divider should render").toBeTruthy()
     expect(isBefore(rowFor("r2"), divider!)).toBe(true)
     expect(isBefore(divider!, rowFor("r3"))).toBe(true)
-    expect(ledgerRow("r3").className).toContain("border-destructive/70")
-    expect(ledgerRow("r2").className).toContain("border-muted-foreground/20")
+    expect(ledgerRow("r3").querySelector(".font-semibold")).not.toBeNull()
+    expect(ledgerRow("r2").querySelector(".font-semibold")).toBeNull()
   })
 
   it("draws the New line above the opening on an entirely-unread non-contiguous card", async () => {

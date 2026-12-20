@@ -269,7 +269,7 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
 
   const offlineBoundary = !isOnline && (hasNextPage || feed.isError || feed.mode === null)
   const boundaryNode = offlineBoundary ? (
-    <div className="mt-2 flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-[11px] text-muted-foreground">
+    <div className="mt-2 flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
       <WifiOff className="size-3.5 shrink-0" />
       <span>Offline — showing what's cached on this device. Older items load when you reconnect.</span>
     </div>
@@ -352,7 +352,7 @@ export function StreamContextIndexPanel(props: StreamContextPanelProps) {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <SearchFilterChips query={query} parsedFilters={live.parsed.filters} onQueryChange={setQuery} />
           <SearchFilterMenu
             workspaceId={workspaceId}

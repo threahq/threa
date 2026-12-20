@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from "react"
 import type { VirtualizerHandle } from "virtua"
-import { ChevronDown, Sparkles } from "lucide-react"
+import { ChevronDown, Inbox } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
+import { textTabClassName } from "@/components/ui/text-tab"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { DateJumpMenu } from "@/components/timeline/date-jump-menu"
 import { StreamContextList } from "./stream-context-list"
@@ -93,7 +94,7 @@ export function ContextChipRow({
   onSelect: (value: Filter) => void
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2 [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%_-_20px),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%_-_20px),transparent)] scrollbar-none">
+    <div className="flex shrink-0 items-center gap-4 overflow-x-auto border-b px-3 pt-1 [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%_-_20px),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%_-_20px),transparent)] scrollbar-none">
       {chips.map((chip) => {
         const isActive = active === chip.value
         return (
@@ -102,15 +103,10 @@ export function ContextChipRow({
             type="button"
             aria-pressed={isActive}
             onClick={() => !isActive && onSelect(chip.value)}
-            className={cn(
-              "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-              isActive
-                ? "bg-foreground text-background"
-                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
-            )}
+            className={cn(textTabClassName, "min-h-8 text-xs")}
           >
             {chip.label}
-            <span className={cn("ml-1 tabular-nums", isActive ? "opacity-80" : "opacity-60")}>{chip.count}</span>
+            <span className="tabular-nums text-muted-foreground">{chip.count}</span>
           </button>
         )
       })}
@@ -120,11 +116,7 @@ export function ContextChipRow({
 
 export function ContextCount({ total }: { total: number }) {
   if (total === 0) return null
-  return (
-    <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-      {total}
-    </span>
-  )
+  return <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">{total}</span>
 }
 
 export function ContextSkeleton() {
@@ -146,9 +138,7 @@ export function ContextSkeleton() {
 export function ContextEmpty({ message }: { message?: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Sparkles className="size-5" />
-      </div>
+      <Inbox className="size-6 text-muted-foreground" aria-hidden="true" />
       <p className="mt-3 text-sm font-medium">Nothing here yet</p>
       <p className="mt-1 max-w-[16rem] text-xs text-muted-foreground">
         {message ??

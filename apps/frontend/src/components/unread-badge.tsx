@@ -13,7 +13,7 @@ export function UnreadBadge({ count, maxCount = 99, className }: UnreadBadgeProp
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground",
+        "inline-flex items-center justify-end text-xs font-semibold tabular-nums text-foreground",
         className
       )}
     >

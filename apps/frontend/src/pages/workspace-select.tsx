@@ -14,6 +14,7 @@ import { INVITATION_ERROR_CODES, isInvitationErrorCode, type InvitationErrorCode
 import { usePreloadImages } from "@/hooks/use-preload-images"
 import { workspaceIconUrls } from "@/lib/workspace-icons"
 import { workspaceIconTileFor } from "@threahq/types"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 const ROW_ICON_SIZE = 20
 
@@ -190,26 +191,28 @@ export function WorkspaceSelectPage() {
         {pendingInvitations.length > 0 && (
           <div className="flex flex-col gap-2 w-64">
             <p className="text-sm font-medium text-muted-foreground">Pending invitations</p>
-            {pendingInvitations.map((invitation) => (
-              <div key={invitation.id} className="flex items-center justify-between rounded-md border px-3 py-2">
-                <span className="flex min-w-0 items-center gap-2">
-                  <WorkspaceIcon
-                    workspaceId={invitation.workspaceId}
-                    iconKey={invitation.workspaceIconKey}
-                    size={ROW_ICON_SIZE}
-                  />
-                  <span className="truncate text-sm">{invitation.workspaceName}</span>
-                </span>
-                <Button
-                  size="sm"
-                  variant="default"
-                  onClick={() => handleAcceptInvitation(invitation.id)}
-                  disabled={acceptingId === invitation.id}
-                >
-                  {acceptingId === invitation.id ? "Accepting..." : "Accept"}
-                </Button>
-              </div>
-            ))}
+            <div className={RULED_ROWS}>
+              {pendingInvitations.map((invitation) => (
+                <div key={invitation.id} className="flex items-center justify-between py-2">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <WorkspaceIcon
+                      workspaceId={invitation.workspaceId}
+                      iconKey={invitation.workspaceIconKey}
+                      size={ROW_ICON_SIZE}
+                    />
+                    <span className="truncate text-sm">{invitation.workspaceName}</span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => handleAcceptInvitation(invitation.id)}
+                    disabled={acceptingId === invitation.id}
+                  >
+                    {acceptingId === invitation.id ? "Accepting..." : "Accept"}
+                  </Button>
+                </div>
+              ))}
+            </div>
             {acceptError && <p className="text-sm text-destructive">{acceptError}</p>}
           </div>
         )}

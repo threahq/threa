@@ -285,10 +285,9 @@ describe("BoardPage", () => {
     mountBoard([], { entry: `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_9`, boardViews: [makeBoardView()] })
 
     expect(await screen.findByRole("button", { name: "Board view: Custom" })).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Unread/ }).getAttribute("href")).toBe(
-      `/w/${WORKSPACE_ID}/board?lens=mine&in=stream_9&unread=true`
-    )
-    expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "all posts" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "your conversations" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Filter: 1 filter" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Remove Unknown stream from the board scope" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Clear" }).getAttribute("href")).toBe(`/w/${WORKSPACE_ID}/board?lens=all`)
   })

@@ -48,8 +48,8 @@ export function ResultRow({
         data-search-result-id={result.id}
         aria-current={isActive ? "true" : undefined}
         className={cn(
-          "block rounded-md border-l-2 py-1.5 pl-3 pr-8 transition-colors",
-          isActive ? "border-primary bg-accent" : "border-transparent hover:bg-muted/60"
+          "block rounded-md py-1.5 pl-3 pr-8 transition-colors",
+          isActive ? "bg-muted" : "hover:bg-muted/60"
         )}
       >
         {showStreamLabel && (

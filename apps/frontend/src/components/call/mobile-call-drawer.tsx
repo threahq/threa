@@ -27,8 +27,8 @@ const REDUCED_MOTION =
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 const FRAME_CLASS: Record<CallSurfaceMode, string> = {
-  min: cn("mt-1.5 w-fit rounded-full", ISLAND_SURFACE),
-  compact: cn("mt-1.5 w-fit rounded-[26px]", ISLAND_SURFACE),
+  min: cn("mt-1.5 w-fit rounded-xl", ISLAND_SURFACE),
+  compact: cn("mt-1.5 w-fit rounded-xl", ISLAND_SURFACE),
   standard: "w-full border-b bg-background text-foreground shadow-lg",
   full: "w-full bg-background text-foreground",
 }

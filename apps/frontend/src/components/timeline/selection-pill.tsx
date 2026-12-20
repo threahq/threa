@@ -208,8 +208,8 @@ export function SelectionPill({
       data-testid="selection-pill"
       data-vaul-no-drag
       className={cn(
-        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-full",
-        "border border-border bg-popover/95 shadow-lg backdrop-blur-sm",
+        "absolute z-[60] flex h-11 touch-none select-none items-stretch overflow-hidden rounded-md",
+        "bg-foreground text-background shadow-md",
         "transition-opacity duration-100",
         dragging && "cursor-grabbing will-change-transform",
         placement ? "opacity-100" : "pointer-events-none opacity-0"
@@ -222,8 +222,8 @@ export function SelectionPill({
         aria-hidden="true"
         data-testid="selection-pill-grip"
         className={cn(
-          "flex touch-none items-center pl-2 pr-1 text-muted-foreground/60",
-          dragging ? "text-foreground/70" : "active:text-foreground/70"
+          "flex touch-none items-center pl-2 pr-1 text-background/50",
+          dragging ? "text-background/80" : "active:text-background/80"
         )}
         onPointerDown={handleGripDown}
         onPointerMove={handleGripMove}
@@ -237,23 +237,23 @@ export function SelectionPill({
         <>
           <button
             type="button"
-            className="flex items-center gap-2 px-3.5 text-[13px] font-medium text-secondary-foreground active:bg-muted/70"
+            aria-label="Share"
+            className="flex w-11 items-center justify-center active:bg-background/15"
             onClick={onShare}
           >
-            <Share2 className="h-3.5 w-3.5" />
-            Share
+            <Share2 className="h-4 w-4" />
           </button>
-          <span aria-hidden="true" className="my-2.5 w-px bg-border" />
+          <span aria-hidden="true" className="my-3.5 w-px bg-background/20" />
         </>
       )}
 
       <button
         type="button"
-        className="flex items-center gap-2 pl-3.5 pr-4 text-[13px] font-semibold text-primary active:bg-primary/10"
+        aria-label="Quote"
+        className="flex w-11 items-center justify-center active:bg-background/15"
         onClick={onQuote}
       >
-        <Quote className="h-3.5 w-3.5" />
-        Quote
+        <Quote className="h-4 w-4" />
       </button>
     </div>,
     portalHost

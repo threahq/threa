@@ -1,8 +1,8 @@
 import { memo, useEffect, useState, useCallback, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useParams } from "react-router-dom"
-import { Quote, Share2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Quote, Share2, type LucideIcon } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ShareMessageModal } from "@/components/share/share-message-modal"
 import type { SharedMessageAttrs } from "@/components/editor/shared-message-extension"
 import { useInputMode } from "@/hooks/use-input-mode"
@@ -57,6 +57,24 @@ function getAuthorFromDom(messageEl: HTMLElement): { authorName: string; authorI
     authorId: authorEl?.getAttribute("data-author-id")?.trim() ?? "",
     actorType: authorEl?.getAttribute("data-actor-type")?.trim() ?? "user",
   }
+}
+
+function SelectionAction({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className="flex h-8 w-9 items-center justify-center rounded-md transition-colors hover:bg-background/15"
+          onClick={onClick}
+        >
+          <Icon className="h-4 w-4" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 interface TextSelectionQuoteProps {
@@ -176,31 +194,22 @@ export const TextSelectionQuote = memo(function TextSelectionQuote({
   const toolbar =
     inputMode === "mouse" && selection && quoteReplyCtx
       ? createPortal(
-          <div
-            className="fixed z-50 flex -translate-x-1/2 items-center gap-1 animate-in fade-in-0 zoom-in-95"
-            style={{ top: selection.rect.top - 36, left: selection.rect.left + selection.rect.width / 2 }}
-          >
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-7 gap-1.5 rounded-full shadow-md px-3 text-xs"
-              onClick={handleQuote}
+          <TooltipProvider delayDuration={300}>
+            <div
+              role="toolbar"
+              aria-label="Selection actions"
+              className="fixed z-50 flex -translate-x-1/2 items-center rounded-md bg-foreground text-background shadow-md animate-in fade-in-0 zoom-in-95"
+              style={{ top: selection.rect.top - 36, left: selection.rect.left + selection.rect.width / 2 }}
             >
-              <Quote className="h-3 w-3" />
-              Quote
-            </Button>
-            {canShare && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-7 gap-1.5 rounded-full shadow-md px-3 text-xs"
-                onClick={handleShare}
-              >
-                <Share2 className="h-3 w-3" />
-                Share
-              </Button>
-            )}
-          </div>,
+              <SelectionAction label="Quote" icon={Quote} onClick={handleQuote} />
+              {canShare && (
+                <>
+                  <span aria-hidden="true" className="h-4 w-px bg-background/20" />
+                  <SelectionAction label="Share" icon={Share2} onClick={handleShare} />
+                </>
+              )}
+            </div>
+          </TooltipProvider>,
           document.body
         )
       : null

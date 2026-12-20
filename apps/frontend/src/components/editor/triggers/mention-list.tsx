@@ -23,11 +23,11 @@ const avatarStyles: Record<Mentionable["type"], string> = {
   broadcast: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
 }
 
-const typeBadgeStyles: Record<Mentionable["type"], string> = {
-  user: "bg-[hsl(200_70%_50%/0.1)] text-[hsl(200_70%_50%)]",
-  persona: "bg-primary/10 text-primary",
-  bot: "bg-green-500/10 text-green-600 dark:text-green-400",
-  broadcast: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+const typeLabelStyles: Record<Mentionable["type"], string> = {
+  user: "text-[hsl(200_70%_50%)]",
+  persona: "text-primary",
+  bot: "text-green-600 dark:text-green-400",
+  broadcast: "text-orange-600 dark:text-orange-400",
 }
 
 const typeLabels: Record<Mentionable["type"], string> = {
@@ -59,8 +59,8 @@ function MentionItem({ item }: { item: Mentionable }) {
           </span>
           <span
             className={cn(
-              "text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0",
-              item.mentionOnly ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : typeBadgeStyles[item.type]
+              "shrink-0 text-[11px]",
+              item.mentionOnly ? "text-amber-600 dark:text-amber-400" : typeLabelStyles[item.type]
             )}
           >
             {item.mentionOnly ? "Mention only" : typeLabels[item.type]}
@@ -69,7 +69,7 @@ function MentionItem({ item }: { item: Mentionable }) {
         </div>
         <span className="text-xs text-muted-foreground truncate w-full">
           @{item.slug}
-          {item.mentionOnly && " · only its owner can invoke it"}
+          {item.mentionOnly && <span className="ml-2">only its owner can invoke it</span>}
         </span>
       </div>
     </>

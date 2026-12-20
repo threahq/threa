@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom"
 import { RefreshCw, MoreHorizontal, Ban, UserPlus } from "lucide-react"
 import { roleDisplayName, WORKSPACE_ASSIGNABLE_ROLES, type WorkspaceRoleSlug } from "@threahq/types"
 import { Section } from "@/components/layout/section"
-import { CARD_CLASS, ListPlaceholder, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
+import { ListPlaceholder, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
 import { Badge, type BadgeProps } from "@/components/ui/badge"
 import { NativeSelect } from "@/components/ui/native-select"
 import { InlineBanner } from "@/components/inline-banner"
@@ -354,10 +354,7 @@ function AssignMemberForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className={cn(CARD_CLASS, "flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end")}
-    >
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-64">
         <Label htmlFor="assign-workos-user-id">WorkOS user ID</Label>
         <Input

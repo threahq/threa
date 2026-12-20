@@ -336,7 +336,7 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink-soft));
   background: hsl(var(--paper));
   border: 1px solid hsl(var(--line));
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 5px 12px;
   cursor: pointer;
   transition:
@@ -412,7 +412,7 @@ body.docs-resizing .api-op {
   font-size: 11px;
   letter-spacing: 0.04em;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid hsl(var(--line));
   color: hsl(var(--muted));
   white-space: nowrap;
@@ -590,9 +590,8 @@ body.docs-resizing .api-op {
   margin: 26px 0;
   padding: 14px 18px;
   max-width: 64ch;
-  background: hsl(var(--paper));
-  border-left: 3px solid hsl(var(--ink) / 0.3);
-  border-radius: 0 8px 8px 0;
+  background: hsl(var(--ink) / 0.05);
+  border-radius: 8px;
   font-size: 14.5px;
   line-height: 1.6;
   color: hsl(var(--ink-soft));
@@ -606,7 +605,7 @@ body.docs-resizing .api-op {
   color: hsl(var(--ink));
 }
 .note.warn {
-  border-left-color: hsl(8 60% 52%);
+  background: hsl(8 60% 52% / 0.08);
 }
 
 .facts {
@@ -810,9 +809,6 @@ body.docs-resizing .api-op {
 }
 .stream-preview .ss-count {
   margin-left: auto;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: hsl(var(--paper-warm));
   font-size: 10.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1504,14 +1500,12 @@ body.docs-resizing .api-op {
 .keytype-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
   margin: 22px 0;
+  border-bottom: 1px solid hsl(var(--line));
 }
 .keytype {
-  border: 1px solid hsl(var(--line));
-  border-radius: 8px;
-  padding: 18px;
-  background: hsl(var(--paper));
+  border-top: 1px solid hsl(var(--line));
+  padding: 18px 0;
 }
 .keytype h3 {
   margin: 0 0 4px;
@@ -1583,11 +1577,6 @@ body.docs-resizing .api-op {
 
 .fr-form {
   margin: 26px 0;
-  padding: 22px;
-  border: 1px solid hsl(var(--line));
-  border-top: 2px solid hsl(var(--ink));
-  border-radius: 0 0 8px 8px;
-  background: hsl(var(--paper));
 }
 .fr-form .row {
   display: flex;
@@ -1606,7 +1595,7 @@ body.docs-resizing .api-op {
   font-family: var(--font-body);
   font-size: 14px;
   color: hsl(var(--ink));
-  background: hsl(var(--paper-sunk));
+  background: hsl(var(--paper));
   border: 1px solid hsl(var(--line));
   border-radius: 5px;
   padding: 10px 12px;
@@ -2607,7 +2596,7 @@ body.docs-resizing .api-op {
   color: hsl(8 60% 64%);
 }
 [data-theme="dark"] .note.warn {
-  border-left-color: hsl(8 55% 55%);
+  background: hsl(8 55% 55% / 0.12);
 }
 
 .docs-draft-banner {
@@ -2615,7 +2604,6 @@ body.docs-resizing .api-op {
   margin: 0 0 28px;
   padding: 10px 14px;
   background: hsl(var(--paper-warm));
-  border: 1px dashed hsl(var(--muted));
   border-radius: 8px;
   font-size: 13.5px;
   line-height: 1.55;

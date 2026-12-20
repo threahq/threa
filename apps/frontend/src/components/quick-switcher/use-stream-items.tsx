@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react"
-import { Hash, Plus, X, Archive } from "lucide-react"
+import { Hash, Plus, Archive } from "lucide-react"
 import { StreamTypes, draftStreamScope, getAvatarUrl, isOpenVisibility } from "@threahq/types"
 import type { Stream, StreamType } from "@threahq/types"
 import { collectSealedStreamIds, getStreamName, resolveDmDisplayName, streamLabel, STREAM_ICONS } from "@/lib/streams"
@@ -7,7 +7,7 @@ import { createDmDraftId, useArchivedStreams, useUnreadCounts, useActivityCounts
 import { isPickableUser, useWorkspaceUnreadState, type CachedUnreadState } from "@/stores/workspace-store"
 import { asideHostKey, openAside } from "@/stores/aside-store"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { calculateUrgency } from "@/components/layout/sidebar/utils"
 import { useStreamPick } from "@/components/layout/sidebar/stream-pick"
@@ -217,9 +217,8 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
       const isNested = stream.type === StreamTypes.THREAD || stream.type === StreamTypes.DOC
       const notJoined = !isNested && !memberStreamIds.has(stream.id) && isOpenVisibility(stream.visibility)
       const parentLabel = isNested ? parentLabelFor(stream) : null
-      let description = parentLabel ? `${typeLabel} · in ${parentLabel}` : typeLabel
-      if (isArchived) description = `${description} · Archived`
-      else if (notJoined) description = `${typeLabel} · Not joined`
+      let description = parentLabel ? `${typeLabel} in ${parentLabel}` : typeLabel
+      if (!isArchived && notJoined) description = `${typeLabel}, not joined`
 
       let avatarUrl: string | undefined
       if (stream.type === StreamTypes.DM) {
@@ -232,6 +231,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
         id: stream.id,
         label: streamLabel(stream),
         description,
+        archived: isArchived,
         icon: STREAM_ICONS[stream.type],
         avatarUrl,
         href,
@@ -332,20 +332,19 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
   const header = (
     <>
       {(parsedFilters.length > 0 || addingFilter) && (
-        <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-2">
           {parsedFilters.map((filter, index) => (
-            <Badge key={index} variant="secondary" className="gap-1 pr-1">
-              {getFilterIcon(filter.type)}
-              <span className="text-xs">{getFilterLabel(filter)}</span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-4 w-4 rounded-full hover:bg-destructive/20"
-                onClick={() => handleRemoveFilter(index)}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </Badge>
+            <RemovableValue
+              key={index}
+              className="gap-1.5 text-xs"
+              removeLabel={`Remove filter ${getFilterLabel(filter)}`}
+              onRemove={() => handleRemoveFilter(index)}
+            >
+              <span className="inline-flex text-muted-foreground [&_svg]:h-3.5 [&_svg]:w-3.5">
+                {getFilterIcon(filter.type)}
+              </span>
+              {getFilterLabel(filter)}
+            </RemovableValue>
           ))}
           {addingFilter && (
             <FilterSelect

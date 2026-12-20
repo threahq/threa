@@ -83,32 +83,36 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe("BoardFilterRow", () => {
-  it("should toggle unread on and off with the sidebar's unread-stream count", async () => {
+  it("should switch between all and unread posts with the sidebar's unread-stream count", async () => {
     const user = userEvent.setup()
     stub()
     mountAt(`/w/${WS}/board?lens=all`)
 
-    const unread = screen.getByRole("link", { name: /Unread/ })
+    await user.click(screen.getByRole("button", { name: "all posts" }))
+    const unread = await screen.findByRole("menuitem", { name: /Unread/ })
     expect(unread).toHaveTextContent("Unread2")
     expect(unread).toHaveAttribute("href", `/w/${WS}/board?lens=all&unread=true`)
 
     await user.click(unread)
     expect(params().get("unread")).toBe("true")
-    expect(screen.getByRole("link", { name: /Unread/ })).toHaveAttribute("aria-current", "true")
 
-    await user.click(screen.getByRole("link", { name: /Unread/ }))
+    await user.click(screen.getByRole("button", { name: "unread" }))
+    expect(await screen.findByRole("menuitem", { name: /Unread/ })).toHaveAttribute("aria-current", "true")
+    await user.click(screen.getByRole("menuitem", { name: "All posts" }))
     expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all`)
   })
 
-  it("should switch the Mine lens on and off while keeping the filters", async () => {
+  it("should switch to your conversations and back while keeping the filters", async () => {
     const user = userEvent.setup()
     stub()
     mountAt(`/w/${WS}/board?lens=all&in=stream_1`)
 
-    await user.click(screen.getByRole("link", { name: "Mine" }))
+    await user.click(screen.getByRole("button", { name: "all conversations" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Your conversations" }))
     expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=mine&in=stream_1`)
 
-    await user.click(screen.getByRole("link", { name: "Mine" }))
+    await user.click(screen.getByRole("button", { name: "your conversations" }))
+    await user.click(await screen.findByRole("menuitem", { name: "All conversations" }))
     expect(screen.getByTestId("loc")).toHaveTextContent(`/w/${WS}/board?lens=all&in=stream_1`)
   })
 
@@ -117,7 +121,7 @@ describe("BoardFilterRow", () => {
     const { mute, unmute } = stub()
     mountAt(`/w/${WS}/board?lens=all`)
 
-    await user.click(screen.getByRole("button", { name: "Filter" }))
+    await user.click(screen.getByRole("button", { name: "Filter: all streams" }))
     const menu = await screen.findByRole("dialog")
     expect(within(menu).getByRole("textbox", { name: "Find a stream to filter the board by" })).toHaveFocus()
     const streams = within(menu).getByRole("region", { name: "Streams" })
@@ -181,7 +185,7 @@ describe("BoardFilterRow", () => {
     stub({ inputMode: "touch" })
     mountAt(`/w/${WS}/board?lens=all`)
 
-    await user.click(screen.getByRole("button", { name: "Filter" }))
+    await user.click(screen.getByRole("button", { name: "Filter: all streams" }))
     const sheet = await screen.findByRole("dialog", { name: "Filter" })
     fireEvent.click(within(sheet).getByRole("button", { name: "#design" }))
     expect(params().get("in")).toBe("stream_1")

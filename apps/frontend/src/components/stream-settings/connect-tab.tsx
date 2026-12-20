@@ -115,7 +115,7 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
   if (rows === undefined || (load.status === "loading" && empty)) {
     return (
       <SettingsSection section="stream-sharing">
-        <div className="space-y-2 px-4 py-3">
+        <div className="space-y-2 py-3">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-4 w-full" />
         </div>
@@ -224,7 +224,7 @@ export function ConnectTab({ workspaceId, stream, inviteLinks, onInviteLinkCreat
           <SettingGroupBand label="Shared with">
             <ul className={SETTING_ITEM_DIVIDERS}>
               {connected.map((connection) => (
-                <li key={connection.id} className="flex min-h-11 items-center gap-3 px-4 py-2">
+                <li key={connection.id} className="flex min-h-11 items-center gap-3 py-2">
                   {connection.remoteWorkspaceId && connection.remoteWorkspaceIconKey ? (
                     <WorkspaceIcon
                       workspaceId={connection.remoteWorkspaceId}
@@ -324,7 +324,7 @@ function PendingInvite({
   const note = [origin, `Expires ${expiryTime(expiresAt, timePrefs)}.`].filter(Boolean).join(" ")
 
   return (
-    <li className="space-y-2 px-4 py-2">
+    <li className="space-y-2 py-2">
       {link ? (
         <CopyableLink url={link} label="Invite link" />
       ) : (

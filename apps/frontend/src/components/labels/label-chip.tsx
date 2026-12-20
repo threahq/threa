@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 import { Tag } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { badgeVariants } from "@/components/ui/badge"
 import { hexToRgba } from "@/lib/labels"
 import { SlotEmoji } from "@/components/workspace-emoji"
 
@@ -43,7 +42,10 @@ export function LabelGlyph({
 export function LabelChip({ label, className }: { label: LabelChipLabel; className?: string }) {
   return (
     <span
-      className={cn(badgeVariants({ variant: "outline" }), "max-w-full gap-1.5 font-medium", className)}
+      className={cn(
+        "inline-flex max-w-full items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-medium text-foreground",
+        className
+      )}
       style={{ backgroundColor: hexToRgba(label.color, 0.12), borderColor: hexToRgba(label.color, 0.3) }}
     >
       <LabelGlyph label={label} />

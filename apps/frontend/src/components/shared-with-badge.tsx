@@ -1,7 +1,6 @@
 import { useMemo } from "react"
 import { Building2 } from "lucide-react"
 import type { ConnectedWorkspace } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { useStreamBootstrap } from "@/hooks/use-streams"
 import { useOtherWorkspaces } from "@/lib/use-other-workspace"
@@ -48,7 +47,7 @@ function WorkspaceIconStack({ workspaces }: { workspaces: ConnectedWorkspace[] }
           workspaceId={workspace.id}
           iconKey={workspace.iconKey}
           size={12}
-          className="ring-1 ring-secondary"
+          className="ring-1 ring-background"
         />
       ))}
     </span>
@@ -71,13 +70,20 @@ export function SharedWithBadge({ workspaceId, stream, className, wrap = false }
   const label = `Shared with ${connectedWorkspaces.map((workspace) => workspace.name).join(", ")}`
   const iconWorkspaces = connectedWorkspaces.filter((workspace) => workspace.iconKey).slice(0, MAX_ICONS)
   return (
-    <Badge variant="secondary" className={cn("gap-1", !wrap && "max-w-64", className)} title={label}>
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground",
+        !wrap && "max-w-64",
+        className
+      )}
+      title={label}
+    >
       {iconWorkspaces.length > 0 ? (
         <WorkspaceIconStack workspaces={iconWorkspaces} />
       ) : (
-        <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}
       <span className={cn(!wrap && "truncate")}>{label}</span>
-    </Badge>
+    </span>
   )
 }

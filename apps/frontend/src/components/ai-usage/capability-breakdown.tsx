@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react"
 import { ChevronRight, Layers } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 import { AI_USAGE_CATEGORIES, type AIUsageByFunction, type AIUsageByModel, type AIUsageCategory } from "@threahq/types"
 import { categoryColor, categoryMeta } from "./category-meta"
 import { formatCurrency } from "./metrics"
-import { SectionLabel } from "./primitives"
+import { SectionLabel, UsageSection } from "./primitives"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 interface CategoryGroup {
   category: AIUsageCategory
@@ -52,7 +52,7 @@ function CategoryRow({
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="flex w-full items-baseline gap-2 rounded-sm py-1 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         <ChevronRight
           className={cn(
@@ -74,7 +74,7 @@ function CategoryRow({
         </span>
       </button>
       {isExpanded && (
-        <ul className="mb-1 ml-[1.375rem] space-y-1 border-l border-border/60 pl-3">
+        <ul className="mb-2 ml-[1.375rem] space-y-1 border-l border-border/60 pl-3">
           {group.functions.map((fn) => (
             <li key={fn.functionId} className="flex items-baseline gap-2 text-[11px]">
               <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{fn.functionId}</span>
@@ -132,24 +132,15 @@ export function CapabilityBreakdown({
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-medium">Where the cost comes from</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[280px] w-full" />
-        </CardContent>
-      </Card>
+      <UsageSection title="Where the cost comes from">
+        <Skeleton className="h-[280px] w-full" />
+      </UsageSection>
     )
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <SectionLabel>By capability</SectionLabel>
-        <CardTitle className="text-base font-medium">Where the cost comes from</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-5">
+    <UsageSection label="By capability" title="Where the cost comes from">
+      <div className="space-y-5">
         {groups.length === 0 ? (
           <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
             <Layers className="h-6 w-6 text-muted-foreground/60" />
@@ -181,7 +172,7 @@ export function CapabilityBreakdown({
               </div>
             </div>
 
-            <ul className="space-y-0.5">
+            <ul className={RULED_ROWS}>
               {groups.map((group) => (
                 <CategoryRow
                   key={group.category}
@@ -195,11 +186,11 @@ export function CapabilityBreakdown({
             </ul>
 
             {topModels.length > 0 && (
-              <div className="space-y-2 border-t border-border/60 pt-4">
-                <SectionLabel>By model</SectionLabel>
-                <ul className="space-y-1.5">
+              <div className="space-y-2 pt-2">
+                <SectionLabel className="block">By model</SectionLabel>
+                <ul className={RULED_ROWS}>
                   {topModels.map((model) => (
-                    <li key={model.model} className="flex items-baseline gap-2 text-sm">
+                    <li key={model.model} className="flex items-baseline gap-2 py-2 text-sm">
                       <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
                         {model.model}
                       </span>
@@ -215,7 +206,7 @@ export function CapabilityBreakdown({
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </UsageSection>
   )
 }

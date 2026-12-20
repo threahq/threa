@@ -1,10 +1,11 @@
 import type { AgentOutcomeKind, AgentOutcomeSummary } from "@threahq/types"
-import { DELEGATION_STATUS_LABEL, DELEGATION_TERMINAL, delegationStatusPillClass } from "@/lib/delegation-display"
-import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpStatusPillClass } from "@/lib/follow-up-display"
+import type { RunState } from "@/lib/run-state"
+import { DELEGATION_STATUS_LABEL, DELEGATION_TERMINAL, delegationRunState } from "@/lib/delegation-display"
+import { FOLLOW_UP_STATUS_LABEL, FOLLOW_UP_TERMINAL, followUpRunState } from "@/lib/follow-up-display"
 import {
   resolveSubagentCardState,
   subagentFailureLabel,
-  subagentStatePillClass,
+  subagentRunState,
   SUBAGENT_STATE_LABEL,
   SUBAGENT_TERMINAL,
 } from "@/lib/subagent-display"
@@ -15,7 +16,7 @@ export interface OutcomeItem {
   streamId: string
   title: string
   statusLabel: string
-  statusPillClass: string
+  runState: RunState
   isSettled: boolean
   occursAt: string
   scheduledFor: string | null
@@ -46,18 +47,18 @@ export function outcomeAnchorPath(workspaceId: string, outcome: AgentOutcomeSumm
   return `/w/${workspaceId}/s/${outcome.streamId}?m=${outcome.anchorEventId}`
 }
 
-function statusFace(outcome: AgentOutcomeSummary): { label: string; pillClass: string; settled: boolean } {
+function statusFace(outcome: AgentOutcomeSummary): { label: string; runState: RunState; settled: boolean } {
   switch (outcome.kind) {
     case "follow_up":
       return {
         label: FOLLOW_UP_STATUS_LABEL[outcome.status],
-        pillClass: followUpStatusPillClass(outcome.status),
+        runState: followUpRunState(outcome.status),
         settled: FOLLOW_UP_TERMINAL.has(outcome.status),
       }
     case "delegation":
       return {
         label: DELEGATION_STATUS_LABEL[outcome.status],
-        pillClass: delegationStatusPillClass(outcome.status),
+        runState: delegationRunState(outcome.status),
         settled: DELEGATION_TERMINAL.has(outcome.status),
       }
     case "subagent": {
@@ -68,7 +69,7 @@ function statusFace(outcome: AgentOutcomeSummary): { label: string; pillClass: s
       })
       return {
         label: SUBAGENT_STATE_LABEL[state],
-        pillClass: subagentStatePillClass(state),
+        runState: subagentRunState(state),
         settled: SUBAGENT_TERMINAL.has(outcome.status),
       }
     }
@@ -84,7 +85,7 @@ export function toOutcomeItem(workspaceId: string, outcome: AgentOutcomeSummary)
     streamId: outcome.streamId,
     title: outcome.title,
     statusLabel: face.label,
-    statusPillClass: face.pillClass,
+    runState: face.runState,
     isSettled: face.settled,
     occursAt: outcome.occursAt,
     scheduledFor: outcome.scheduledFor,

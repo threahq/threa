@@ -15,7 +15,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -30,6 +29,7 @@ import { useActors } from "@/hooks/use-actors"
 import { useRestoreRevision, useRevisions, useUpdatePersonaOverride } from "@/hooks/use-personas"
 import { formatFullDateTime, formatRelativeTime } from "@/lib/dates"
 import { changedPatchFields, PERSONA_FIELD_LABELS } from "./persona-form"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 interface PersonaHistoryPanelProps {
   workspaceId: string
@@ -64,12 +64,12 @@ function PersonaRevisionRow({
 }: PersonaRevisionRowProps) {
   const createdAt = new Date(revision.createdAt)
   return (
-    <li className="rounded-lg border p-3">
+    <li className="py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Version {revision.version}</span>
-          {isCurrent && <Badge variant="secondary">Current</Badge>}
         </div>
+        {isCurrent && <span className="text-xs text-muted-foreground">Current</span>}
         {!isCurrent && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -101,8 +101,8 @@ function PersonaRevisionRow({
           </AlertDialog>
         )}
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {who} ·{" "}
+      <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+        <span>{who}</span>
         <time dateTime={revision.createdAt} title={formatFullDateTime(createdAt)}>
           {formatRelativeTime(createdAt)}
         </time>
@@ -122,12 +122,12 @@ function PersonaDefaultRow({
   onRestore: () => void
 }) {
   return (
-    <li className="rounded-lg border border-dashed p-3">
+    <li className="py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Built-in default</span>
-          {isCurrent && <Badge variant="secondary">Current</Badge>}
         </div>
+        {isCurrent && <span className="text-xs text-muted-foreground">Current</span>}
         {!isCurrent && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -233,7 +233,7 @@ export function PersonaHistoryPanel({
         <ResponsiveDialogBody className="py-2">
           {revisionsQuery.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>}
           {!revisionsQuery.isLoading && (
-            <ul className="space-y-3">
+            <ul className={RULED_ROWS}>
               {revisions.map((revision, index) => (
                 <PersonaRevisionRow
                   key={revision.id}

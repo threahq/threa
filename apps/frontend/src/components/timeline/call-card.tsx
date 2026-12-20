@@ -63,7 +63,7 @@ function ParticipantAvatars({ userIds, workspaceId }: { userIds: string[]; works
         )
       })}
       {extra > 0 && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full border border-background bg-muted px-1 text-[9px] font-medium text-muted-foreground">
+        <span className="flex h-5 items-center pl-1.5 text-[10px] font-medium tabular-nums text-muted-foreground">
           +{extra}
         </span>
       )}

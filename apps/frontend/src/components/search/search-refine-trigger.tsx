@@ -1,6 +1,5 @@
 import { forwardRef } from "react"
-import { Sparkles } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { textTabClassName } from "@/components/ui/text-tab"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useCoarsePointer } from "@/hooks"
 import { cn } from "@/lib/utils"
@@ -21,19 +20,16 @@ export const SearchRefineTrigger = forwardRef<HTMLButtonElement, SearchRefineTri
   const isCoarsePointer = useCoarsePointer()
 
   const trigger = (
-    <Button
+    <button
       ref={ref}
       type="button"
-      variant="outline"
-      size="sm"
       aria-expanded={open}
       onClick={onToggle}
       onFocus={(event) => event.preventDefault()}
-      className={cn("h-6 gap-1 rounded-full px-2 text-[11px] font-normal text-muted-foreground", className)}
+      className={cn(textTabClassName, "min-h-8 text-xs", open && "border-foreground text-foreground", className)}
     >
-      <Sparkles className="h-3 w-3" aria-hidden="true" />
       Refine
-    </Button>
+    </button>
   )
 
   if (isCoarsePointer) return trigger

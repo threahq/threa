@@ -64,6 +64,7 @@ import { resolveFrontierEventId, resolveFrontierSequence } from "@/lib/read-fron
 import { useReadCommitQueue } from "@/sync/read-commit-queue"
 import { effectiveConversationTitle } from "@/lib/conversations/title"
 import { useUser } from "@/auth"
+import { StreamLoadingIndicator } from "@/components/loading/stream-loading-indicator"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import {
@@ -2311,31 +2312,18 @@ export function StreamContent({
                           floatingChromeHidden={typingChromeHidden}
                           edgePaginationRef={edgePaginationRef}
                         />
-                        <div
-                          aria-hidden={!isFetchingOlder}
-                          className={cn(
-                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 rounded-full bg-background/90 px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
-                            isSearchOpen ? "top-14" : "top-2",
-                            isFetchingOlder ? "opacity-100" : "opacity-0"
-                          )}
-                        >
-                          Loading older messages...
+                        <div role="status" className="sr-only">
+                          {isFetchingOlder && "Loading older messages"}
+                          {!isFetchingOlder && isFetchingNewer && "Loading newer messages"}
                         </div>
-                        <div
-                          aria-hidden={!isFetchingNewer}
-                          className={cn(
-                            "pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 rounded-full bg-background/90 px-3 py-1 shadow-sm border text-xs text-muted-foreground transition-opacity",
-                            isFetchingNewer ? "opacity-100" : "opacity-0"
-                          )}
-                          style={{
-                            bottom:
-                              (isJumpMode || isScrolledFarFromBottom) && !chromeCollapsed
-                                ? "calc(var(--composer-height, 0px) + 3.5rem)"
-                                : "calc(var(--composer-height, 0px) + 0.5rem)",
-                          }}
-                        >
-                          Loading newer messages...
-                        </div>
+                        <StreamLoadingIndicator
+                          isLoading={isFetchingOlder}
+                          className={cn("bottom-auto z-10", isSearchOpen ? "top-[45px] sm:top-[49px]" : "top-0")}
+                        />
+                        <StreamLoadingIndicator
+                          isLoading={isFetchingNewer}
+                          className="z-10 bottom-[var(--composer-height,0px)]"
+                        />
                       </>
                     )}
                     {!isDraft && !useVirtualized && (
@@ -3015,9 +3003,9 @@ function BatchSelectionBar({ count, onCancel }: { count: number; onCancel: () =>
       <div className="flex items-center gap-2 shrink-0">
         <span
           className={cn(
-            "inline-flex items-center justify-center h-6 min-w-6 px-1.5 rounded-full",
-            "text-xs font-medium tabular-nums tracking-tight transition-colors",
-            count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            "inline-flex items-center justify-center h-6 min-w-6",
+            "text-xs font-semibold tabular-nums tracking-tight transition-colors",
+            count > 0 ? "text-foreground" : "text-muted-foreground"
           )}
           aria-live="polite"
         >
@@ -3074,9 +3062,9 @@ function SplitSelectionBar({
       <div className="flex items-center gap-2 shrink-0">
         <span
           className={cn(
-            "inline-flex items-center justify-center h-6 min-w-6 px-1.5 rounded-full",
-            "text-xs font-medium tabular-nums tracking-tight transition-colors",
-            count > 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+            "inline-flex items-center justify-center h-6 min-w-6",
+            "text-xs font-semibold tabular-nums tracking-tight transition-colors",
+            count > 0 ? "text-foreground" : "text-muted-foreground"
           )}
           aria-live="polite"
         >

@@ -132,7 +132,7 @@ export function PersonaEditorForm({ workspaceId, personaId, config, onSyncStateC
     <div className="space-y-6">
       {conflict && <PersonaConflictBanner onLoadTheirs={editor.resetToSaved} />}
 
-      <div className="flex items-center gap-3 rounded-lg border border-input bg-card p-3">
+      <div className="flex items-center gap-3 border-b border-border pb-4">
         <PersonaAvatar slug={defaults.slug} fallback={avatarFallback} size="lg" />
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{defaults.name}</p>

@@ -11,6 +11,7 @@ export interface QuickSwitcherItem {
   icon?: React.ComponentType<{ className?: string }>
   avatarUrl?: string
   description?: string
+  archived?: boolean
   group?: string
   href?: string
   onSelect: () => void

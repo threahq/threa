@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { SwitchSetting, settingIds } from "@/components/settings/setting-primitives"
-import { SettingCheckboxList, type SettingCheckboxBleed } from "@/components/settings/setting-lists"
+import { SettingCheckboxList } from "@/components/settings/setting-lists"
 import { SETTING_MUTED_NOTE_TEXT } from "@/components/settings/setting-text"
 import { settingDef } from "@/components/settings/settings-registry"
 import { useUpdateToolPolicy } from "@/hooks/use-streams"
@@ -68,7 +68,6 @@ export function ToolPolicyControl({ value, onChange, configuredCategories, e2e, 
         e2e={e2e}
         disabled={disabled}
         labelledBy={`${switchId}-label`}
-        bleed="inset"
       />
     </div>
   )
@@ -81,8 +80,7 @@ function ToolCategories({
   e2e,
   disabled,
   labelledBy,
-  bleed,
-}: ToolPolicyControlProps & { labelledBy: string; bleed: SettingCheckboxBleed }) {
+}: ToolPolicyControlProps & { labelledBy: string }) {
   const emptyId = useId()
   if (value === null) return null
   const allowed = new Set(value)
@@ -96,7 +94,6 @@ function ToolCategories({
     <div className="space-y-2">
       <SettingCheckboxList
         items={items}
-        bleed={bleed}
         selected={allowed}
         disabled={disabled}
         onCheckedChange={(category, checked) => {
@@ -150,7 +147,6 @@ export function ToolPolicyPicker({ workspaceId, streamId, value, configuredCateg
         e2e={e2e}
         disabled={isPending}
         labelledBy={settingIds("stream-tools").label}
-        bleed="card"
       />
     </SwitchSetting>
   )

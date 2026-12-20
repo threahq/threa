@@ -154,11 +154,11 @@ export function AIUsageAdminPage() {
         </div>
       </header>
       <main className="flex-1 overflow-auto p-4 sm:p-6">
-        <div className="mx-auto max-w-6xl space-y-6">
+        <div className="mx-auto max-w-6xl space-y-10">
           <BudgetHealthHero metrics={metrics} timezone={timezone ?? deviceZone} isLoading={isLoading} />
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-6">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-10">
               <DailySpendChart
                 byDay={usage?.byDay ?? []}
                 periodStart={usage?.period.start ?? new Date().toISOString()}

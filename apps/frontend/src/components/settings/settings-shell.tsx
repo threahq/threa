@@ -150,15 +150,9 @@ export function SettingsIndexRows({
   columns?: boolean
 }) {
   return (
-    <ul className={cn("rounded-lg border bg-card", columns ? "grid lg:grid-cols-2" : "divide-y")}>
+    <ul className={cn("border-t border-border", columns && "grid lg:grid-cols-2 lg:gap-x-8")}>
       {items.map((item) => (
-        <li
-          key={item.key}
-          className={cn(
-            columns &&
-              "border-b last:border-b-0 lg:odd:border-r lg:last:odd:col-span-2 lg:last:odd:border-r-0 lg:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
-          )}
-        >
+        <li key={item.key} className={cn("border-b border-border", columns && "lg:last:odd:col-span-2")}>
           <SettingsIndexRow item={item} history={history} />
         </li>
       ))}
@@ -174,7 +168,7 @@ function SettingsIndexRow({ item, history }: { item: SettingsIndexItem; history:
       to={href}
       state={history.state}
       aria-describedby={access ? accessId : undefined}
-      className="flex h-full min-h-12 items-start gap-3 px-4 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:px-3 sm:py-2"
+      className="-mx-2 flex h-full min-h-12 items-start gap-3 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-10 sm:py-2"
     >
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground sm:h-4 sm:w-4" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -331,12 +325,9 @@ export function SettingsSearchResults({
         {results.length === 0 ? "No settings found" : `${results.length} settings found`}
       </p>
       {results.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-6 py-10 text-center">
-          <p className="text-sm font-medium">No settings match “{query.trim()}”.</p>
-          <p className={cn("mt-1 text-muted-foreground", SETTING_NOTE_TEXT)}>
-            Try the word for what you see, like “dark”, “send” or “preview”.
-          </p>
-        </div>
+        <p className="py-3 text-sm text-muted-foreground">
+          No settings match “{query.trim()}”. Try the word for what you see, like “dark”, “send” or “preview”.
+        </p>
       ) : (
         <>
           <p aria-hidden className="mb-2 hidden text-xs text-muted-foreground [@media(pointer:fine)]:block">
@@ -350,7 +341,7 @@ export function SettingsSearchResults({
             tabIndex={0}
             aria-activedescendant={activeId}
             onKeyDown={onKeyDown}
-            className="rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="border-y border-border outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {direct.map(option)}
             {groups.map(
@@ -399,7 +390,7 @@ function SettingsSearchOption({
         to={href}
         state={history.state}
         onClick={onPicked}
-        className="flex min-h-11 items-start gap-3 px-4 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
+        className="-mx-2 flex min-h-11 items-start gap-3 rounded-md px-2 py-3 outline-none transition-colors hover:bg-muted/60 aria-selected:bg-muted"
       >
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="min-w-0 flex-1">

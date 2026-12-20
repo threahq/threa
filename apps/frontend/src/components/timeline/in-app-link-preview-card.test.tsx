@@ -76,7 +76,7 @@ describe("InAppLinkPreviewCard", () => {
     expect(screen.queryByText("Auth redesign")).not.toBeInTheDocument()
   })
 
-  it("renders a full-access delegation link with title, status pill, claimer, and stream deep-link", async () => {
+  it("renders a full-access delegation link with title, status icon, claimer, and stream deep-link", async () => {
     vi.spyOn(workspaceStoreModule, "useWorkspaceStreams").mockReturnValue([
       { id: "stream_src", type: "channel", slug: "eng", displayName: null },
     ] as never)
@@ -99,7 +99,7 @@ describe("InAppLinkPreviewCard", () => {
 
     await waitFor(() => expect(screen.getByText("Add rate limiting to the webhook")).toBeInTheDocument())
     expect(screen.getByText("Kris's MacBook / Claude Code")).toBeInTheDocument()
-    expect(screen.getByText("Running")).toHaveClass("text-amber-600")
+    expect(screen.getByRole("img", { name: "Running" })).toHaveClass("animate-spin")
     expect(screen.getByText("#eng")).toBeInTheDocument()
     expect(screen.getByRole("link")).toHaveAttribute("href", "/w/ws_123/s/stream_src?m=evt_created")
   })

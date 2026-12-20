@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom"
 import { X } from "lucide-react"
 import { FEATURE_FLAG_COPY, isFeatureFlagKey, type FeatureFlagScope } from "@threahq/types"
 import { NOTE_TEXT, Section } from "@/components/layout/section"
-import { CARD_CLASS, ListPlaceholder, MetaLine, ROW_PADDING } from "@/components/layout/rows"
+import { ListPlaceholder, MetaLine, ROW_PADDING, RULED_ROWS } from "@/components/layout/rows"
 import { InlineBanner } from "@/components/inline-banner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -170,9 +170,9 @@ function FlagsBody({
           No members to flag. The WorkOS membership mirror is empty for this workspace.
         </p>
       ) : null}
-      <ul className="flex flex-col gap-3">
+      <ul className={RULED_ROWS}>
         {flags.flags.map((flag) => (
-          <FlagCard
+          <FlagRow
             key={flag.key}
             flag={flag}
             workspaceId={workspaceId}
@@ -187,7 +187,7 @@ function FlagsBody({
   )
 }
 
-function FlagCard({
+function FlagRow({
   flag,
   workspaceId,
   overrides,
@@ -222,7 +222,7 @@ function FlagCard({
     onSet({ subjectType, subjectId, flagKey: flag.key, value, defaultValue: flag.default }, onSuccess)
 
   return (
-    <li aria-labelledby={headingId} className={cn(CARD_CLASS, "overflow-hidden")}>
+    <li aria-labelledby={headingId}>
       <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6", ROW_PADDING)}>
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -335,14 +335,14 @@ function MemberOverrides({
   if (draftId) rows.push({ subjectId: draftId, value: null })
 
   return (
-    <div className="border-t bg-muted/20">
-      <div className={cn("flex items-center justify-between gap-3 px-4 py-1.5 text-muted-foreground", NOTE_TEXT)}>
+    <div className="pb-3 pl-4">
+      <div className={cn("flex items-center justify-between gap-3 py-1.5 text-muted-foreground", NOTE_TEXT)}>
         <span className="font-medium">Member overrides</span>
         <span>
           Everyone else: <span className="font-mono">{inheritedValue}</span>
         </span>
       </div>
-      <ul className="divide-y border-t">
+      <ul className="divide-y divide-border border-t border-border">
         {rows.map((row) => {
           const member = byId.get(row.subjectId)
           const name = member ? memberDisplayName(member) : row.subjectId

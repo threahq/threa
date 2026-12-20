@@ -16,8 +16,6 @@ import { LabelGlyph } from "@/components/labels/label-chip"
 import { LabelEditForm } from "@/components/labels/label-edit-form"
 import { MessageItem } from "@/components/message/message-item"
 import { cn } from "@/lib/utils"
-import { SlotEmoji } from "@/components/workspace-emoji"
-import { hexToRgba } from "@/lib/labels"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { truncateContent } from "@/components/layout/sidebar/utils"
 import { resolveStreamName, streamFallbackLabel, STREAM_ICONS } from "@/lib/streams"
@@ -38,6 +36,7 @@ import {
   type CachedStream,
 } from "@/stores/workspace-store"
 import type { LabeledMessage, StreamType } from "@threahq/types"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 export function LabelDetailPage() {
   const { workspaceId, labelId } = useParams<{ workspaceId: string; labelId: string }>()
@@ -123,15 +122,13 @@ function LabelDetailPageInner({ workspaceId, labelId }: { workspaceId: string; l
             {namedStreams.length === 0 ? (
               <EmptyStreams />
             ) : (
-              <div className="overflow-hidden rounded-xl border bg-card">
-                <ul className="divide-y">
-                  {namedStreams.map(({ stream, name }, i) => (
-                    <li key={stream.id}>
-                      <StreamRow workspaceId={workspaceId} stream={stream} name={name} index={i} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className={RULED_ROWS}>
+                {namedStreams.map(({ stream, name }, i) => (
+                  <li key={stream.id} className="py-1">
+                    <StreamRow workspaceId={workspaceId} stream={stream} name={name} index={i} />
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
           <section>
@@ -178,7 +175,7 @@ function countLabel(count: number, noun: string): string {
 }
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-2.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h2>
+  return <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</h2>
 }
 
 function LabelHero({
@@ -197,20 +194,13 @@ function LabelHero({
   const counts = [countLabel(streamCount, "stream")]
   if (messageCount !== null) counts.push(countLabel(messageCount, "message"))
   return (
-    <div
-      className="relative overflow-hidden rounded-xl border p-5 sm:p-6"
-      style={{ backgroundColor: hexToRgba(label.color, 0.05), borderLeft: `3px solid ${label.color}` }}
-    >
+    <div className="border-b border-border pb-5">
       <div className="flex items-start gap-4">
-        <div
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl"
-          style={{ backgroundColor: hexToRgba(label.color, 0.14), color: label.color }}
-          aria-hidden
-        >
-          {label.emoji ? <SlotEmoji emoji={label.emoji} /> : <Tag className="h-6 w-6" />}
-        </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-semibold leading-tight">{label.name}</h2>
+          <h2 className="flex min-w-0 items-center gap-2 text-xl font-semibold leading-tight">
+            <LabelGlyph label={label} className="h-5 w-5 text-sm" />
+            <span className="truncate">{label.name}</span>
+          </h2>
           <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <span>{counts.join(" · ")}</span>
           </div>
@@ -248,7 +238,7 @@ function StreamRow({
   return (
     <Link
       to={`/w/${workspaceId}/s/${stream.id}`}
-      className="group flex animate-in fade-in items-center gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40"
+      className="group -mx-2 flex animate-in fade-in items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/40"
       style={{ animationDelay: `${Math.min(index, 8) * 25}ms`, animationFillMode: "both" }}
     >
       <span className="shrink-0 text-muted-foreground" aria-hidden>
@@ -276,16 +266,15 @@ function StreamRow({
 function LoadingState() {
   return (
     <div className="animate-pulse">
-      <div className="flex items-start gap-4 rounded-xl border p-5 sm:p-6">
-        <div className="h-12 w-12 shrink-0 rounded-xl bg-muted" />
-        <div className="flex-1 space-y-2 pt-1">
+      <div className="border-b border-border pb-5">
+        <div className="space-y-2 pt-1">
           <div className="h-4 w-40 rounded bg-muted" />
           <div className="h-3 w-24 rounded bg-muted" />
         </div>
       </div>
-      <div className="mt-8 overflow-hidden rounded-xl border">
+      <div className={cn("mt-8", RULED_ROWS)}>
         {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-3 border-b px-3.5 py-3 last:border-b-0">
+          <div key={i} className="flex items-center gap-3 py-3">
             <div className="h-4 w-4 shrink-0 rounded bg-muted" />
             <div className="flex-1 space-y-1.5">
               <div className="h-3.5 w-1/3 rounded bg-muted" />
@@ -300,15 +289,10 @@ function LoadingState() {
 
 function EmptyStreams() {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/40 px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Tag className="h-5 w-5" />
-      </div>
-      <h3 className="text-sm font-semibold">Nothing here yet</h3>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">
-        Apply this label to a scratchpad, channel, or thread from its “Labels…” menu and it will show up here.
-      </p>
-    </div>
+    <p className="py-3 text-sm text-muted-foreground">
+      Nothing here yet. Apply this label to a scratchpad, channel, or thread from its “Labels…” menu and it will show up
+      here.
+    </p>
   )
 }
 
@@ -330,9 +314,9 @@ function MessagesSection({
   if (isLoading && messages.length === 0) return <MessagesLoading />
   if (messages.length === 0) return <EmptyMessages />
   return (
-    <div className="divide-y overflow-hidden rounded-xl border bg-card">
+    <div className={RULED_ROWS}>
       {messages.map((message) => (
-        <div key={message.id} className="px-4 py-3">
+        <div key={message.id} className="py-3">
           <MessageItem
             workspaceId={workspaceId}
             streamId={message.streamId}
@@ -350,9 +334,9 @@ function MessagesSection({
 
 function MessagesLoading() {
   return (
-    <div className="divide-y overflow-hidden rounded-xl border bg-card">
+    <div className={RULED_ROWS}>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="flex animate-pulse gap-3 px-4 py-3">
+        <div key={i} className="flex animate-pulse gap-3 py-3">
           <div className="h-8 w-8 shrink-0 rounded-full bg-muted" />
           <div className="flex-1 space-y-2 pt-0.5">
             <div className="h-3.5 w-1/3 rounded bg-muted" />
@@ -366,24 +350,15 @@ function MessagesLoading() {
 
 function EmptyMessages() {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/40 px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Tag className="h-5 w-5" />
-      </div>
-      <h3 className="text-sm font-semibold">No messages yet</h3>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">
-        Pick “Label message” from any message's menu to file it under this label.
-      </p>
-    </div>
+    <p className="py-3 text-sm text-muted-foreground">
+      No messages yet. Pick “Label message” from any message's menu to file it under this label.
+    </p>
   )
 }
 
 function NotFound({ workspaceId }: { workspaceId: string }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed bg-card/40 px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Tag className="h-5 w-5" />
-      </div>
+    <div className="py-3">
       <h3 className="text-sm font-semibold">Label not found</h3>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
         This label may have been deleted or is no longer shared with you.

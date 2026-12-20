@@ -134,7 +134,7 @@ export function QuoteReplyBlock({
   if (isRail) {
     return (
       <InsideCollapsibleBlockProvider active={canToggle}>
-        <div className="my-1.5 min-w-0 border-l-2 border-primary/40 pl-3 text-sm">
+        <div className="my-1.5 min-w-0 border-l-2 border-border pl-3 text-sm">
           {header}
           {body}
         </div>

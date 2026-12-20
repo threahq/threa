@@ -126,7 +126,7 @@ test.describe("Board Filter menu on a phone", () => {
     const { workspaceId } = await setUpChannel(page)
     await page.goto(`/w/${workspaceId}/board`)
 
-    await page.getByRole("button", { name: "Filter" }).tap()
+    await page.getByRole("button", { name: /^Filter/ }).tap()
     const menu = page.getByRole("dialog")
     await menu.getByRole("region", { name: "Streams" }).getByRole("button", { pressed: false }).first().tap()
     await expect(menu.getByRole("button", { name: "Clear streams" })).toBeVisible()

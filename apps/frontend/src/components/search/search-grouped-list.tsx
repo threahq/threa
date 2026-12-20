@@ -76,13 +76,13 @@ export function SearchGroupedList({
               <span className="h-3 w-3 shrink-0">
                 {archived && <Archive className="h-3 w-3 text-foreground" aria-label="Archived stream" role="img" />}
               </span>
-              <span className="ml-auto shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium tabular-nums text-muted-foreground">
+              <span className="ml-auto shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
                 {countClusterResults(group.clusters)}
               </span>
             </button>
 
             {!collapsed && (
-              <ul className="mb-1 ml-2 flex flex-col gap-1.5">
+              <ul className="mb-1 ml-2 divide-y divide-border">
                 {group.clusters.map((cluster) => (
                   <ClusterRow
                     key={expansion.key(cluster)}

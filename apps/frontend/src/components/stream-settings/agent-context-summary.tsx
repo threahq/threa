@@ -175,7 +175,7 @@ function AgentContextDetailRow({
         onClick={() => setOpen((value) => !value)}
         className={cn(
           "flex min-h-11 w-full items-center gap-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
-          variant === "section" ? "px-4 py-3" : "rounded-md px-2 py-1.5"
+          variant === "section" ? "-mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-3" : "rounded-md px-2 py-1.5"
         )}
       >
         <SettingValueRowBody
@@ -191,7 +191,7 @@ function AgentContextDetailRow({
         />
       </button>
       {open && (
-        <div id={regionId} className={cn("space-y-2 pb-3", variant === "section" ? "px-4" : "px-2")}>
+        <div id={regionId} className={cn("space-y-2 pb-3", variant === "panel" && "px-2")}>
           <div className={cn("break-words sm:max-h-64 sm:overflow-y-auto", SETTING_INPUT_FRAME)}>
             <MarkdownContent content={item.detail ?? ""} className="text-sm leading-relaxed" />
           </div>

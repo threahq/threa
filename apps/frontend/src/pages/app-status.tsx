@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import {
   AlertTriangle,
@@ -20,7 +20,6 @@ import { SidebarToggle } from "@/components/layout/sidebar-toggle"
 import { useIsOnline } from "@/components/layout/connection-status"
 import { ThreaLogo } from "@/components/threa-logo"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   APP_UPDATE_POLL_INTERVAL_MS,
   currentAppBuiltAt,
@@ -32,6 +31,7 @@ import {
 import { formatFullDateTime, formatTime } from "@/lib/dates"
 import { isStandaloneApp } from "@/lib/device"
 import { cn } from "@/lib/utils"
+import { RULED_ROWS } from "@/components/ui/ruled-rows"
 
 type AppUpdate = ReturnType<typeof useAppUpdate>
 type UpdateStatus = Pick<AppUpdate, "phase" | "failure" | "readyVersion" | "readyBuildId">
@@ -162,15 +162,28 @@ function statusCopy(status: UpdateStatus): StatusCopy {
 
 function DetailRow({ icon: Icon, label, children }: { icon: typeof Info; label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Icon className="h-4 w-4" />
-      </span>
+    <div className="flex items-start gap-3 py-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
         <div className="mt-0.5 text-sm text-foreground">{children}</div>
       </div>
     </div>
+  )
+}
+
+function DetailSection({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="space-y-2">
+      <div>
+        <h2 id={headingId} className="text-sm font-semibold">
+          {title}
+        </h2>
+        <p className="text-sm text-muted-foreground">{note}</p>
+      </div>
+      <div className={RULED_ROWS}>{children}</div>
+    </section>
   )
 }
 
@@ -201,16 +214,16 @@ function UpdateAction({ update }: { update: AppUpdate }) {
 
   const busy = phase === "checking" || phase === "downloading"
   return (
-    <Button
-      variant="outline"
+    <button
+      type="button"
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={() => void check()}
-      className={ACTION_CLASS}
+      className="inline-flex h-8 items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline [@media(pointer:coarse)]:min-h-11"
     >
-      {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCw className="h-4 w-4" aria-hidden />}
       {phase === "downloading" ? "Downloading…" : "Check for updates"}
-    </Button>
+    </button>
   )
 }
 
@@ -244,81 +257,68 @@ export function AppStatusPage() {
       </header>
 
       <main className="flex-1 overflow-auto p-4 sm:p-6">
-        <div className="mx-auto max-w-4xl space-y-6">
-          <Card className="overflow-hidden">
-            <CardContent className="relative p-5 sm:p-6">
-              <div className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-primary" />
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                  <ThreaLogo size="lg" />
-                </div>
-                <div className="min-w-0 flex-1" role="status" aria-live="polite">
-                  <div className="flex items-center gap-2">
-                    <StatusIcon className={cn("h-5 w-5 shrink-0", copy.iconClassName)} />
-                    <h2 className="font-semibold">{copy.title}</h2>
-                  </div>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{copy.description}</p>
-                  {update.lastCheckedAt && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Last checked {formatTime(update.lastCheckedAt)}
-                    </p>
-                  )}
-                </div>
-                <UpdateAction update={update} />
+        <div className="mx-auto max-w-4xl space-y-8">
+          <div className="flex flex-col items-center gap-2 border-b border-border pb-10 pt-8 text-center sm:pt-12">
+            <ThreaLogo size="xl" className="mb-2" />
+            <div className="flex flex-col items-center gap-1" role="status" aria-live="polite">
+              <div className="flex items-center gap-2">
+                <StatusIcon className={cn("h-4 w-4 shrink-0", copy.iconClassName)} aria-hidden />
+                <h2 className="text-base font-semibold">{copy.title}</h2>
               </div>
-            </CardContent>
-          </Card>
-
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-base">Build details</CardTitle>
-                <CardDescription>The version currently running on this device.</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y">
-                <DetailRow icon={HardDrive} label="Current version">
-                  <span className="font-mono tabular-nums">{version}</span>
-                </DetailRow>
-                <DetailRow icon={RefreshCw} label="Updated on this device">
-                  {installedAt ? (
-                    <time dateTime={installedAt.toISOString()}>{formatFullDateTime(installedAt)}</time>
-                  ) : (
-                    "Not available"
-                  )}
-                </DetailRow>
-                <DetailRow icon={CloudDownload} label="Build created">
-                  {builtAt ? (
-                    <time dateTime={builtAt.toISOString()}>{formatFullDateTime(builtAt)}</time>
-                  ) : (
-                    "Not available for this build"
-                  )}
-                </DetailRow>
-                <DetailRow icon={Globe2} label="App host">
-                  <span className="break-all font-mono text-xs">{window.location.hostname || "Local development"}</span>
-                </DetailRow>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-base">Device readiness</CardTitle>
-                <CardDescription>Local capabilities that keep Threa available.</CardDescription>
-              </CardHeader>
-              <CardContent className="divide-y">
-                <DetailRow icon={isOnline ? Wifi : WifiOff} label="Connection">
-                  <span className={cn(!isOnline && "text-muted-foreground")}>{isOnline ? "Online" : "Offline"}</span>
-                </DetailRow>
-                <DetailRow icon={CloudDownload} label="Offline support">
-                  {offlineSupportLabel(isServiceWorkerControlled)}
-                </DetailRow>
-                <DetailRow icon={MonitorSmartphone} label="Running as">
-                  {isStandaloneApp() ? "Installed app" : "Web browser"}
-                </DetailRow>
-              </CardContent>
-            </Card>
+              <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{copy.description}</p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-mono tabular-nums">Version {version}</span>
+              {builtAt && (
+                <span>
+                  Built <time dateTime={builtAt.toISOString()}>{formatFullDateTime(builtAt)}</time>
+                </span>
+              )}
+              {update.lastCheckedAt && <span>Last checked {formatTime(update.lastCheckedAt)}</span>}
+            </div>
+            <div className="mt-2">
+              <UpdateAction update={update} />
+            </div>
           </div>
 
-          <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+          <div className="grid gap-8 md:grid-cols-2">
+            <DetailSection title="Build details" note="The version currently running on this device.">
+              <DetailRow icon={HardDrive} label="Current version">
+                <span className="font-mono tabular-nums">{version}</span>
+              </DetailRow>
+              <DetailRow icon={RefreshCw} label="Updated on this device">
+                {installedAt ? (
+                  <time dateTime={installedAt.toISOString()}>{formatFullDateTime(installedAt)}</time>
+                ) : (
+                  "Not available"
+                )}
+              </DetailRow>
+              <DetailRow icon={CloudDownload} label="Build created">
+                {builtAt ? (
+                  <time dateTime={builtAt.toISOString()}>{formatFullDateTime(builtAt)}</time>
+                ) : (
+                  "Not available for this build"
+                )}
+              </DetailRow>
+              <DetailRow icon={Globe2} label="App host">
+                <span className="break-all font-mono text-xs">{window.location.hostname || "Local development"}</span>
+              </DetailRow>
+            </DetailSection>
+
+            <DetailSection title="Device readiness" note="Local capabilities that keep Threa available.">
+              <DetailRow icon={isOnline ? Wifi : WifiOff} label="Connection">
+                <span className={cn(!isOnline && "text-muted-foreground")}>{isOnline ? "Online" : "Offline"}</span>
+              </DetailRow>
+              <DetailRow icon={CloudDownload} label="Offline support">
+                {offlineSupportLabel(isServiceWorkerControlled)}
+              </DetailRow>
+              <DetailRow icon={MonitorSmartphone} label="Running as">
+                {isStandaloneApp() ? "Installed app" : "Web browser"}
+              </DetailRow>
+            </DetailSection>
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted-foreground">
             Updates are checked every {APP_UPDATE_POLL_INTERVAL_MS / 60_000} minutes, when Threa returns to the
             foreground, and after reconnecting. A downloaded update stays ready until you reload, online or off.
           </p>

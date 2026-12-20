@@ -101,10 +101,7 @@ export function ClusterRow({
   const bareTop = !conversation && !streamLine
 
   return (
-    <li
-      data-search-cluster={conversation?.id ?? undefined}
-      className="rounded-lg border border-border/50 bg-card [overflow-wrap:anywhere]"
-    >
+    <li data-search-cluster={conversation?.id ?? undefined} className="py-1 [overflow-wrap:anywhere]">
       {conversation ? (
         <ConversationHeader
           workspaceId={workspaceId}
@@ -126,10 +123,10 @@ export function ClusterRow({
       )}
 
       {hasChips && (
-        <div className={cn("flex flex-wrap items-center gap-1 px-3 pb-1.5", bareTop && "pt-2")}>
+        <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-1.5", bareTop && "pt-2")}>
           {topicOnly && (
-            <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border/60 px-1.5 text-[10px] text-muted-foreground">
-              <Waypoints className="h-3 w-3" aria-hidden="true" />
+            <span className="inline-flex h-5 items-center gap-1 text-[11px] text-muted-foreground">
+              <Waypoints className="h-3.5 w-3.5" aria-hidden="true" />
               Matched by topic
             </span>
           )}
@@ -189,9 +186,9 @@ function MemoChip({
       onClick={() => onSelect(result.memo.id)}
       data-search-memo-id={result.memo.id}
       title={result.memo.title}
-      className="inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-border/60 px-1.5 text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+      className="inline-flex h-5 max-w-full items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
     >
-      <Brain className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 truncate">{result.memo.title}</span>
     </Link>
   )
@@ -234,7 +231,7 @@ function ConversationHeader({
         onClick={() => onSelect(conversation.id)}
         data-search-conversation-id={conversation.id}
         aria-label={heading ? undefined : title}
-        className="block min-w-0 rounded-t-lg pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
+        className="block min-w-0 rounded-md pb-1.5 pl-3 pr-8 pt-2 transition-colors hover:bg-muted/60"
       >
         {streamLine}
         {heading && (

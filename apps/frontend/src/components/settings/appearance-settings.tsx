@@ -37,7 +37,7 @@ function MessagePreview() {
     <div
       aria-hidden
       data-testid="appearance-preview"
-      className="pointer-events-none select-none overflow-hidden rounded-md border bg-background pb-2.5"
+      className="pointer-events-none select-none overflow-hidden rounded-md bg-muted/60 pb-2.5"
     >
       {PREVIEW_MESSAGES.map((message, index) => (
         <div

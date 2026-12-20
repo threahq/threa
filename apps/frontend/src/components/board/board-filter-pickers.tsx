@@ -1,16 +1,16 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { Ban, Bell, BellOff, Check, Layers, X } from "lucide-react"
+import { Ban, Bell, BellOff, Check, Layers } from "lucide-react"
 import {
   BOARD_SCOPE_STREAM_TYPES,
   MAX_BOARD_SCOPE_STREAMS,
   MAX_BOARD_SCOPE_LABELS,
   type BoardScopeStreamType,
 } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { useInputMode } from "@/hooks/use-input-mode"
 import { useWorkspaceStreams } from "@/stores/workspace-store"
 import type { CachedLabel } from "@/hooks/use-labels"
@@ -23,8 +23,7 @@ import { SlotEmoji } from "@/components/workspace-emoji"
 
 const SCOPE_STREAM_TYPES = new Set<string>(BOARD_SCOPE_STREAM_TYPES)
 
-export const FILTER_MENU_SECTION_LABEL_CLASS =
-  "m-0 px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+export const FILTER_MENU_SECTION_LABEL_CLASS = "m-0 px-3 pb-1 pt-2.5 text-xs font-medium text-muted-foreground"
 
 export type FilterChange<T> = (include: T[], exclude: T[]) => void
 
@@ -46,26 +45,15 @@ export function FilterChip({
   removeLabel: string
 }) {
   return (
-    <Badge
-      variant="secondary"
-      className={cn("shrink-0 gap-1 pr-1", excluded && "bg-destructive/10 text-destructive dark:bg-destructive/20")}
-    >
-      {excluded && <span className="font-normal">Not:</span>}
+    <RemovableValue className="shrink-0 gap-1" removeLabel={removeLabel} onRemove={onRemove}>
+      {excluded && <span className="text-muted-foreground">not</span>}
       {swatch ? (
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: swatch }} aria-hidden />
       ) : (
-        <Icon className="h-3 w-3" />
+        <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className="max-w-[140px] truncate">{label}</span>
-      <button
-        type="button"
-        className="relative rounded-full p-0.5 transition-colors hover:bg-foreground/10 hover:text-foreground [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3"
-        onClick={onRemove}
-        aria-label={removeLabel}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </Badge>
+      <span className={cn("max-w-[140px] truncate", excluded && "line-through")}>{label}</span>
+    </RemovableValue>
   )
 }
 

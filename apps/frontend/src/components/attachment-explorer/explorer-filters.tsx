@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react"
-import { X, Filter as FilterIcon, Hash, User as UserIcon, Calendar, FileType, FileText } from "lucide-react"
+import { Filter as FilterIcon, Hash, User as UserIcon, Calendar, FileType, FileText } from "lucide-react"
 import { StreamTypes, type AttachmentCategory } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -15,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { useWorkspaceStreams, useWorkspaceUnreadState, useWorkspaceUsers } from "@/stores/workspace-store"
 import { useActivityCounts, useUnreadCounts } from "@/hooks"
 import { calculateUrgency } from "@/components/layout/sidebar/utils"
@@ -40,18 +40,10 @@ interface FilterChipProps {
 
 function FilterChip({ icon: Icon, label, removeLabel, onRemove, labelMaxWidth }: FilterChipProps) {
   return (
-    <Badge variant="secondary" className="gap-1 pr-1">
-      <Icon className="h-3 w-3" />
+    <RemovableValue className="gap-1 text-xs" removeLabel={removeLabel} onRemove={onRemove}>
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className={labelMaxWidth ? `${labelMaxWidth} truncate` : undefined}>{label}</span>
-      <button
-        type="button"
-        className="rounded-full p-0.5 transition-colors hover:bg-foreground/10 hover:text-foreground"
-        onClick={onRemove}
-        aria-label={removeLabel}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </Badge>
+    </RemovableValue>
   )
 }
 
@@ -136,7 +128,7 @@ export function ExplorerFilters({ workspaceId, filters, parentStreamId, onUpdate
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-3 pt-1">
       {selectedStreams.map(({ id, stream }) => (
         <FilterChip
           key={id}

@@ -22,7 +22,7 @@ export function MobileCallJoining() {
       ) : (
         <div
           className={cn(
-            "pointer-events-auto mt-1.5 flex items-center gap-2.5 rounded-full py-2 pl-4 pr-2",
+            "pointer-events-auto mt-1.5 flex items-center gap-2.5 rounded-xl py-2 pl-4 pr-2",
             ISLAND_SURFACE
           )}
           role="status"

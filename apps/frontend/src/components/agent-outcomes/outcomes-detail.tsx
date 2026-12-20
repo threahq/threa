@@ -10,7 +10,7 @@ import { useStreamName } from "@/hooks/use-stream-name"
 import { agentOutcomeKeys } from "@/hooks/use-agent-outcomes"
 import { delegationKeys } from "@/hooks/use-stream-delegations"
 import { OUTCOME_KIND_LABEL, type OutcomeItem } from "@/lib/agent-outcomes/items"
-import { cn } from "@/lib/utils"
+import { RunStateIcon } from "@/components/run-state-icon"
 
 interface OutcomesDetailProps {
   workspaceId: string
@@ -20,7 +20,7 @@ interface OutcomesDetailProps {
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-sm">{value}</div>
     </div>
   )
@@ -83,17 +83,11 @@ export function OutcomesDetail({ workspaceId, item }: OutcomesDetailProps) {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-4" data-testid="outcomes-detail">
-      <div className="flex items-start gap-2">
-        <h2 className="min-w-0 flex-1 text-sm font-semibold">{item.title}</h2>
-        <span
-          className={cn(
-            "shrink-0 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide",
-            item.statusPillClass
-          )}
-        >
-          {item.statusLabel}
-        </span>
-      </div>
+      <h2 className="text-sm font-semibold">{item.title}</h2>
+      <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <RunStateIcon state={item.runState} className="h-3.5 w-3.5" />
+        {item.statusLabel}
+      </p>
 
       <div className="mt-4 grid gap-3">
         <Field label="Kind" value={OUTCOME_KIND_LABEL[item.kind]} />

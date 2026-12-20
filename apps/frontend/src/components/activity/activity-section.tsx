@@ -13,7 +13,7 @@ export function ActivitySection({ label, count, children }: ActivitySectionProps
       <div className="sticky top-0 z-10 flex items-center gap-2 bg-background/90 py-1.5 pl-4 pr-3 backdrop-blur-sm sm:pl-5 sm:pr-4">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
         {count !== undefined && count > 0 && (
-          <span className="rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted-foreground">
+          <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
             <RollingNumber value={count} />
           </span>
         )}

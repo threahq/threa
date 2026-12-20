@@ -1,9 +1,9 @@
 import { useState, useMemo, useCallback } from "react"
-import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import { RemovableValue } from "@/components/ui/removable-value"
 import { SearchableList } from "@/components/ui/searchable-list"
 import { renderUserListItem, type UserListItem } from "@/components/ui/user-list-item"
-import { UserPlus, X } from "lucide-react"
+import { UserPlus } from "lucide-react"
 import { isPickableUser, useWorkspaceUsers } from "@/stores/workspace-store"
 import { getInitials } from "@/lib/initials"
 import { getAvatarColor } from "@/lib/avatar-color"
@@ -57,28 +57,26 @@ export function UserPicker({ workspaceId, currentUserId, selectedUserIds, onChan
       <p className="text-xs text-muted-foreground -mt-1.5">You'll be added automatically as the creator</p>
 
       {selectedUsers.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {selectedUsers.map((user) => {
             const initials = getInitials(user.name || user.slug)
             const color = getAvatarColor(user.id)
 
             return (
-              <Badge key={user.id} variant="secondary" className="gap-1.5 pl-1 pr-1.5 py-0.5 text-xs font-medium">
+              <RemovableValue
+                key={user.id}
+                className="gap-1.5"
+                removeLabel={`Remove ${user.name || user.slug}`}
+                onRemove={() => handleRemove(user.id)}
+              >
                 <span
                   className={`inline-flex items-center justify-center h-4.5 w-4.5 rounded-full text-[9px] font-semibold leading-none shrink-0 ${color}`}
                   style={{ width: 18, height: 18 }}
                 >
                   {initials}
                 </span>
-                {user.name || user.slug}
-                <button
-                  type="button"
-                  onClick={() => handleRemove(user.id)}
-                  className="rounded-full hover:bg-muted-foreground/20 p-0.5 -mr-0.5"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </Badge>
+                <span className="truncate">{user.name || user.slug}</span>
+              </RemovableValue>
             )
           })}
         </div>

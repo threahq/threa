@@ -38,7 +38,7 @@ export function SearchRankedList({
   const expansion = useClusterExpansion(clusters, activeResultId)
 
   return (
-    <ul className="flex flex-col gap-1.5">
+    <ul className="divide-y divide-border">
       {clusters.map((cluster) => (
         <ClusterRow
           key={expansion.key(cluster)}

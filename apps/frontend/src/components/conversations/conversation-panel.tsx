@@ -31,7 +31,6 @@ import {
   BranchProvenanceRow,
   type BranchedBoardRowProps,
   BRANCH_SETTLING_RAIL_CLASS,
-  BRANCH_ACCENTED_SETTLING_RAIL_CLASS,
 } from "@/components/board/branch-rows"
 import { resolveBoardEventRows } from "@/lib/board/board-event-rows"
 import { AgentRunningChip } from "@/components/timeline/agent-activity-header-chip"
@@ -51,7 +50,6 @@ import { ConversationActionsMenu } from "@/components/conversations/conversation
 import { useBoardHiddenConversations } from "@/stores/board-exclusions-store"
 import { useWorkspaceStreamReadStates, useWorkspaceUnreadState } from "@/stores/workspace-store"
 import { cn } from "@/lib/utils"
-import { actorRowTheme } from "@/components/message/actor-row-theme"
 import { ConversationReadProvider, useConversationReadController } from "@/components/message/conversation-read-context"
 import { useConversationAutoRead } from "@/components/message/use-conversation-auto-read"
 import { DeletedMessageEvent } from "@/components/timeline/deleted-message-event"
@@ -683,7 +681,6 @@ function ConversationPanelBody({
   }
   const renderBranchMessage = (branch: BranchConversationView, message: RenderableMessage, continuation: boolean) => {
     const canBranch = !structuralIndex.threadsByAnchorId.has(message.id)
-    const rail = actorRowTheme(message.authorType).railClassName
     return (
       <ConversationReadProvider value={null}>
         <MessageItem
@@ -695,9 +692,8 @@ function ConversationPanelBody({
           continuation={continuation}
           conversationId={branch.conversationId}
           conversationRootStreamId={branch.threadStreamId}
-          surfaceClassName={rail ? cn("bg-background border-l-2 px-2 sm:px-3", rail) : "bg-background"}
-          rowInsetClassName={rail ? "-mx-2.5 sm:-mx-3.5" : undefined}
-          settlingRailClassName={rail ? BRANCH_ACCENTED_SETTLING_RAIL_CLASS : BRANCH_SETTLING_RAIL_CLASS}
+          surfaceClassName="bg-background"
+          settlingRailClassName={BRANCH_SETTLING_RAIL_CLASS}
           suppressRowAccent
           onNewSubtopic={
             canBranch && !archivedReason

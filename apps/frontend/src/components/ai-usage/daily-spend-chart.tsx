@@ -1,13 +1,12 @@
 import { useMemo } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { CalendarRange } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AI_USAGE_CATEGORIES, type AIUsageByDay } from "@threahq/types"
 import { categoryColor, categoryMeta } from "./category-meta"
 import { formatCurrency, formatShortDate, MS_PER_DAY } from "./metrics"
-import { SectionLabel } from "./primitives"
+import { UsageSection } from "./primitives"
 
 type DailyDatum = { date: string } & Record<string, string | number>
 
@@ -71,87 +70,76 @@ export function DailySpendChart({
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-medium">Daily spend</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[260px] w-full" />
-        </CardContent>
-      </Card>
+      <UsageSection title="Daily spend">
+        <Skeleton className="h-[260px] w-full" />
+      </UsageSection>
     )
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <SectionLabel>Per day</SectionLabel>
-        <CardTitle className="text-base font-medium">Daily spend</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {byDay.length === 0 ? (
-          <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
-            <CalendarRange className="h-6 w-6 text-muted-foreground/60" />
-            <div className="text-sm text-muted-foreground">No AI usage recorded yet this cycle</div>
-          </div>
-        ) : (
-          <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
-            <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
-              <CartesianGrid vertical={false} strokeDasharray="2 3" strokeOpacity={0.15} />
-              <XAxis
-                dataKey="date"
-                tickFormatter={(value: string) => String(Number(value.slice(8, 10)))}
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 10 }}
-                minTickGap={8}
+    <UsageSection label="Per day" title="Daily spend">
+      {byDay.length === 0 ? (
+        <div className="flex h-[200px] flex-col items-center justify-center gap-1 text-center">
+          <CalendarRange className="h-6 w-6 text-muted-foreground/60" />
+          <div className="text-sm text-muted-foreground">No AI usage recorded yet this cycle</div>
+        </div>
+      ) : (
+        <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
+          <BarChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
+            <CartesianGrid vertical={false} strokeDasharray="2 3" strokeOpacity={0.15} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={(value: string) => String(Number(value.slice(8, 10)))}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 10 }}
+              minTickGap={8}
+            />
+            <YAxis
+              tickFormatter={(v: number) => formatCurrency(v, 0)}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 10 }}
+              width={56}
+            />
+            {AI_USAGE_CATEGORIES.map((category) => (
+              <Bar
+                key={category}
+                dataKey={category}
+                stackId="cost"
+                fill={categoryColor[category]}
+                isAnimationActive={false}
               />
-              <YAxis
-                tickFormatter={(v: number) => formatCurrency(v, 0)}
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 10 }}
-                width={56}
-              />
-              {AI_USAGE_CATEGORIES.map((category) => (
-                <Bar
-                  key={category}
-                  dataKey={category}
-                  stackId="cost"
-                  fill={categoryColor[category]}
-                  isAnimationActive={false}
+            ))}
+            <ChartTooltip
+              cursor={{ fill: "currentColor", fillOpacity: 0.06 }}
+              content={
+                <ChartTooltipContent
+                  labelFormatter={(_label, payload) => {
+                    const date = payload?.[0]?.payload?.date
+                    if (typeof date !== "string") return ""
+                    return formatShortDate(new Date(`${date}T00:00:00.000Z`), "UTC")
+                  }}
+                  formatter={(value, name, item) => {
+                    const num = typeof value === "number" ? value : 0
+                    if (num <= 0) return null
+                    const category = name as (typeof AI_USAGE_CATEGORIES)[number]
+                    return (
+                      <>
+                        <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: item.color }} />
+                        <div className="flex flex-1 items-center justify-between gap-4 leading-none">
+                          <span className="text-muted-foreground">{categoryMeta[category].label}</span>
+                          <span className="font-medium tabular-nums text-foreground">{formatCurrency(num)}</span>
+                        </div>
+                      </>
+                    )
+                  }}
                 />
-              ))}
-              <ChartTooltip
-                cursor={{ fill: "currentColor", fillOpacity: 0.06 }}
-                content={
-                  <ChartTooltipContent
-                    labelFormatter={(_label, payload) => {
-                      const date = payload?.[0]?.payload?.date
-                      if (typeof date !== "string") return ""
-                      return formatShortDate(new Date(`${date}T00:00:00.000Z`), "UTC")
-                    }}
-                    formatter={(value, name, item) => {
-                      const num = typeof value === "number" ? value : 0
-                      if (num <= 0) return null
-                      const category = name as (typeof AI_USAGE_CATEGORIES)[number]
-                      return (
-                        <>
-                          <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: item.color }} />
-                          <div className="flex flex-1 items-center justify-between gap-4 leading-none">
-                            <span className="text-muted-foreground">{categoryMeta[category].label}</span>
-                            <span className="font-medium tabular-nums text-foreground">{formatCurrency(num)}</span>
-                          </div>
-                        </>
-                      )
-                    }}
-                  />
-                }
-              />
-            </BarChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
+              }
+            />
+          </BarChart>
+        </ChartContainer>
+      )}
+    </UsageSection>
   )
 }

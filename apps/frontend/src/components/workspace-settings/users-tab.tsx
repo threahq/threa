@@ -153,21 +153,16 @@ interface InvitationRowActions {
 function InvitationList({
   label,
   invitations,
-  inset,
   actions,
 }: {
   label: string
   invitations: WorkspaceInvitation[]
-  inset?: boolean
   actions: InvitationRowActions
 }) {
   return (
     <ul aria-label={label} className={SETTING_ITEM_DIVIDERS}>
       {invitations.map((invitation) => (
-        <li
-          key={invitation.id}
-          className={cn("flex min-h-11 items-center justify-between gap-2 py-2", inset && "px-4")}
-        >
+        <li key={invitation.id} className="flex min-h-11 items-center justify-between gap-2 py-2">
           {invitation.kind === "link" ? (
             <InviteLinkRow invitation={invitation} actions={actions} />
           ) : (
@@ -605,12 +600,12 @@ export function UsersTab({ workspaceId }: UsersTabProps) {
             settings={[]}
             summary={`${grouped.accepted.length} accepted`}
           >
-            <InvitationList label="Accepted invitations" invitations={grouped.accepted} inset actions={rowActions} />
+            <InvitationList label="Accepted invitations" invitations={grouped.accepted} actions={rowActions} />
           </SettingsDisclosure>
         )}
         {grouped.expired.length > 0 && (
           <SettingsDisclosure label="Expired invitations" settings={[]} summary={`${grouped.expired.length} expired`}>
-            <InvitationList label="Expired invitations" invitations={grouped.expired} inset actions={rowActions} />
+            <InvitationList label="Expired invitations" invitations={grouped.expired} actions={rowActions} />
           </SettingsDisclosure>
         )}
       </SettingsSection>

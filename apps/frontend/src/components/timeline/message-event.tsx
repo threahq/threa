@@ -57,7 +57,7 @@ import {
   findVisibleZoneEditor,
   useThreadDraft,
 } from "@/hooks"
-import { Quote, MessageSquareReply, Check, Layers } from "lucide-react"
+import { Quote, MessageSquareReply, Check, Layers, CircleAlert } from "lucide-react"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { EmojiText, WorkspaceEmoji } from "@/components/workspace-emoji"
@@ -553,7 +553,6 @@ function MessageLayout({
         </span>
       )}
       {theme.badge}
-      {modelBadgeId && <ModelBadge modelId={modelBadgeId} />}
       {event.actorType !== "bot" && payload.sentVia && isSentViaApi(payload.sentVia) && (
         <LazyTooltip
           trigger={<span className="text-[10px] text-muted-foreground/70 font-medium cursor-default">via API</span>}
@@ -562,6 +561,7 @@ function MessageLayout({
         </LazyTooltip>
       )}
       {statusIndicator}
+      {modelBadgeId && <ModelBadge modelId={modelBadgeId} />}
       <MessageAuthorStatus actorId={event.actorId} actorType={event.actorType} workspaceId={workspaceId} />
       {actions}
     </div>
@@ -1617,12 +1617,16 @@ function FailedMessageEvent({
         isFirstMessage={isFirstMessage}
         deferSecondaryHydration={deferSecondaryHydration}
         containerClassName={cn(
-          "border-l-2 border-destructive pl-2",
           isTouchInput && "select-none",
           longPress.isPressed && "opacity-70 transition-opacity duration-100"
         )}
         touchHandlers={touchCapable ? longPress.handlers : undefined}
-        statusIndicator={<span className="text-xs text-destructive">Failed to send</span>}
+        statusIndicator={
+          <span className="inline-flex items-center gap-1 text-xs text-destructive">
+            <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Failed to send
+          </span>
+        }
         actions={
           <div className="flex gap-1 mt-1 hidden sm:flex">
             <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => void retryMessage(event.id)}>

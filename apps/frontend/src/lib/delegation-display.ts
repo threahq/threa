@@ -1,4 +1,5 @@
 import { DELEGATION_TERMINAL_STATUSES, type DelegationReopenReason, type DelegationStatus } from "@threahq/types"
+import type { RunState } from "@/lib/run-state"
 
 export const DELEGATION_STATUS_LABEL: Record<DelegationStatus, string> = {
   open: "Open",
@@ -11,9 +12,9 @@ export const DELEGATION_STATUS_LABEL: Record<DelegationStatus, string> = {
 }
 
 export const DELEGATION_REOPEN_REASON_LABEL: Record<DelegationReopenReason, string> = {
-  claim_expired: "Claim expired · Open again",
-  claim_released: "Claim released · Open again",
-  requeued: "Requeued · Open",
+  claim_expired: "Claim expired, open again",
+  claim_released: "Claim released, open again",
+  requeued: "Requeued, open",
 }
 
 export const DELEGATION_TERMINAL: ReadonlySet<DelegationStatus> = new Set(DELEGATION_TERMINAL_STATUSES)
@@ -22,20 +23,20 @@ export function delegationAvailabilityLabel(status: DelegationStatus, reason?: D
   return status === "open" && reason ? DELEGATION_REOPEN_REASON_LABEL[reason] : DELEGATION_STATUS_LABEL[status]
 }
 
-export function delegationStatusPillClass(status: DelegationStatus): string {
+export function delegationRunState(status: DelegationStatus): RunState {
   switch (status) {
     case "open":
-      return "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+      return "queued"
     case "expired":
-      return "bg-primary/15 text-primary"
+      return "attention"
     case "claimed":
     case "running":
-      return "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+      return "running"
     case "completed":
-      return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+      return "done"
     case "failed":
-      return "bg-red-500/15 text-red-600 dark:text-red-400"
+      return "failed"
     case "cancelled":
-      return "bg-muted text-muted-foreground"
+      return "stopped"
   }
 }

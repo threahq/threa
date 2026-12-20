@@ -1,9 +1,9 @@
-import { Hash, X } from "lucide-react"
+import { Hash } from "lucide-react"
 import { AGENT_OUTCOME_KINDS, type AgentOutcomeKind, type AgentOutcomeState } from "@threahq/types"
-import { Badge } from "@/components/ui/badge"
+import { RemovableValue } from "@/components/ui/removable-value"
+import { textTabClassName } from "@/components/ui/text-tab"
 import { useStreamName } from "@/hooks/use-stream-name"
 import { OUTCOME_KIND_PLURAL } from "@/lib/agent-outcomes/items"
-import { cn } from "@/lib/utils"
 import type { OutcomesFilters as OutcomesFiltersValue } from "./use-outcomes-url-state"
 
 interface OutcomesFiltersProps {
@@ -25,17 +25,7 @@ const KIND_CHIPS: Array<{ value: AgentOutcomeKind; label: string }> = AGENT_OUTC
 
 function ToggleChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-        active
-          ? "border-primary/40 bg-primary/10 text-primary"
-          : "border-transparent bg-muted text-muted-foreground hover:text-foreground"
-      )}
-    >
+    <button type="button" aria-pressed={active} onClick={onClick} className={textTabClassName}>
       {label}
     </button>
   )
@@ -53,41 +43,36 @@ function ScopeChip({
   const name = useStreamName(workspaceId, streamId, "noun")
 
   return (
-    <Badge variant="secondary" className="gap-1 pr-1">
-      <Hash className="h-3 w-3" />
+    <RemovableValue className="gap-1 text-sm" removeLabel={`Remove ${name ?? "stream"} scope`} onRemove={onRemove}>
+      <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className="max-w-[12rem] truncate">{name ?? "this stream"}</span>
-      <button
-        type="button"
-        className="rounded-full p-0.5 transition-colors hover:bg-foreground/10 hover:text-foreground"
-        onClick={onRemove}
-        aria-label={`Remove ${name ?? "stream"} scope`}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </Badge>
+    </RemovableValue>
   )
 }
 
 export function OutcomesFilters({ workspaceId, filters, onUpdate }: OutcomesFiltersProps) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="outcomes-chips">
-      {STATE_CHIPS.map((chip) => (
-        <ToggleChip
-          key={chip.value}
-          label={chip.label}
-          active={filters.state === chip.value}
-          onClick={() => onUpdate({ state: chip.value, selectedOutcomeId: null })}
-        />
-      ))}
-      <span className="mx-1 h-4 w-px bg-border" aria-hidden />
-      {KIND_CHIPS.map((chip) => (
-        <ToggleChip
-          key={chip.value}
-          label={chip.label}
-          active={filters.kind === chip.value}
-          onClick={() => onUpdate({ kind: filters.kind === chip.value ? null : chip.value, selectedOutcomeId: null })}
-        />
-      ))}
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-2 px-3 py-2" data-testid="outcomes-chips">
+      <div className="flex flex-wrap items-center gap-4">
+        {STATE_CHIPS.map((chip) => (
+          <ToggleChip
+            key={chip.value}
+            label={chip.label}
+            active={filters.state === chip.value}
+            onClick={() => onUpdate({ state: chip.value, selectedOutcomeId: null })}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {KIND_CHIPS.map((chip) => (
+          <ToggleChip
+            key={chip.value}
+            label={chip.label}
+            active={filters.kind === chip.value}
+            onClick={() => onUpdate({ kind: filters.kind === chip.value ? null : chip.value, selectedOutcomeId: null })}
+          />
+        ))}
+      </div>
       {filters.streamIds.map((streamId) => (
         <ScopeChip
           key={streamId}

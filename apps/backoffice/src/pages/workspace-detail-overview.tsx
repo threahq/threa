@@ -5,7 +5,7 @@ import { ChevronRight, ExternalLink } from "lucide-react"
 import { WORKSPACE_TIERS, WORKSPACE_TIER_VALUES, type WorkspaceTier } from "@threahq/types"
 import { Section } from "@/components/layout/section"
 import { InlineBanner } from "@/components/inline-banner"
-import { CARD_CLASS, ListPlaceholder, ROW_PADDING } from "@/components/layout/rows"
+import { ListPlaceholder, ROW_PADDING, RULED_ROWS } from "@/components/layout/rows"
 import { NativeSelect } from "@/components/ui/native-select"
 import {
   backofficeKeys,
@@ -175,7 +175,7 @@ function ExternalIdLink({ href, children }: { href: string; children: ReactNode 
 }
 
 function FieldGrid({ children }: { children: ReactNode }) {
-  return <dl className={cn(CARD_CLASS, "divide-y")}>{children}</dl>
+  return <dl className={RULED_ROWS}>{children}</dl>
 }
 
 const FIELD_ROW = cn(

@@ -499,13 +499,13 @@ export function MemoryPage() {
             sideBySide && "w-[22rem] flex-none border-r"
           )}
         >
-          <div className="min-w-0 space-y-1.5 p-2 [overflow-wrap:anywhere]">
+          <div className="min-w-0 divide-y divide-border px-4 py-1 [overflow-wrap:anywhere]">
             {searchResponse.isLoading && (
               <>
-                <Skeleton className="h-24 rounded-lg" />
-                <Skeleton className="h-24 rounded-lg" />
-                <Skeleton className="h-24 rounded-lg" />
-                <Skeleton className="h-24 rounded-lg" />
+                <Skeleton className="my-2 h-20 rounded-md" />
+                <Skeleton className="my-2 h-20 rounded-md" />
+                <Skeleton className="my-2 h-20 rounded-md" />
+                <Skeleton className="my-2 h-20 rounded-md" />
               </>
             )}
 

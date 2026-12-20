@@ -74,7 +74,7 @@ describe("toOutcomeItem", () => {
       streamId: "str_design",
       title: "Check in on the migration",
       statusLabel: "Scheduled",
-      statusPillClass: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+      runState: "queued",
       isSettled: false,
       occursAt: "2026-08-01T18:00:00.000Z",
       scheduledFor: "2026-08-01T18:00:00.000Z",

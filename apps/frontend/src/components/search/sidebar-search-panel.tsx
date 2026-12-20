@@ -191,7 +191,7 @@ export function SidebarSearchPanel({ workspaceId }: { workspaceId: string }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2">
             <SearchFilterChips query={query} parsedFilters={parsedFilters} onQueryChange={setQuery} />
             <SearchRefineChips
               refines={refines}

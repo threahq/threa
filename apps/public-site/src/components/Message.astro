@@ -30,7 +30,7 @@ const avatarClass = a.kind === "bot" ? "av-bot" : `av-${author}`
   <div class="tl-body">
     <div class="tl-head-line">
       <span class="tl-name">{a.name}</span>
-      {a.kind === "bot" && <span class="tl-badge">BOT</span>}
+      {a.kind === "bot" && <span class="tl-badge">bot</span>}
       <span class="tl-time" data-ago={ago}>{time}</span>
     </div>
     <slot />
