@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { MetaLine } from "@/components/ui/meta-line"
 import { cn } from "@/lib/utils"
 import { WorkspaceIcon } from "@/components/workspace-icon"
 import { usePreferencesOptional, useSettings } from "@/contexts"
@@ -417,10 +418,10 @@ function SettingsWindow({
       activeSetting && Object.hasOwn(STREAM_SETTINGS, activeSetting)
         ? STREAM_SETTINGS[activeSetting as StreamSettingId].label
         : STREAM_SETTINGS_PAGE_CONFIG[picking].label
-    eyebrow = `${ANY_STREAM_GROUP_LABEL} · ${named}`
+    eyebrow = `${ANY_STREAM_GROUP_LABEL}: ${named}`
     pageTitle = "Choose a stream"
   } else if (streamTab) {
-    eyebrow = stream ? `${SEARCH_SCOPE_LABELS.stream} · ${stream.name}` : SEARCH_SCOPE_LABELS.stream
+    eyebrow = stream ? `${SEARCH_SCOPE_LABELS.stream}: ${stream.name}` : SEARCH_SCOPE_LABELS.stream
     pageTitle = STREAM_SETTINGS_PAGE_CONFIG[streamTab].label
   }
 
@@ -758,7 +759,7 @@ function SectionJumpList({
   return <JumpChips label="On this page" items={ordered} active={active} onJump={jump} />
 }
 
-const GROUP_NAME_CLASS = "font-normal normal-case tracking-normal"
+const GROUP_NAME_CLASS = "ml-1 font-normal"
 
 interface GroupWorkspace {
   id: string
@@ -779,7 +780,7 @@ function GroupLabelText({
     if (!stream) return <>{ANY_STREAM_GROUP_LABEL}</>
     return (
       <>
-        {SEARCH_SCOPE_LABELS.stream} <span className={GROUP_NAME_CLASS}>· {stream.name}</span>
+        {SEARCH_SCOPE_LABELS.stream} <span className={GROUP_NAME_CLASS}>{stream.name}</span>
       </>
     )
   }
@@ -790,7 +791,6 @@ function GroupLabelText({
         <>
           {" "}
           <span className={GROUP_NAME_CLASS}>
-            ·{" "}
             {workspace.iconKey && (
               <WorkspaceIcon
                 workspaceId={workspace.id}
@@ -1055,9 +1055,10 @@ function ChangedSettings({ visibility, summaries, getSettingsUrl, linkHistory, o
                   className="-ml-2 min-w-0 flex-1 rounded-md px-2 py-2.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="block text-sm font-medium">{SETTINGS[id].label}</span>
-                  <span className={cn("mt-0.5 block text-muted-foreground", SETTING_NOTE_TEXT)}>
-                    {[value, settingPageTrail(id)].filter(Boolean).join(" · ")}
-                  </span>
+                  <MetaLine
+                    className={cn("mt-0.5 flex text-muted-foreground", SETTING_NOTE_TEXT)}
+                    parts={[value, settingPageTrail(id)]}
+                  />
                 </Link>
                 {canReset && (
                   <Button

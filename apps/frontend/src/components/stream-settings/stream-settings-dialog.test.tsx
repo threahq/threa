@@ -159,7 +159,7 @@ describe("a stream's pages in the settings window", () => {
     expect(pageLinks()).toEqual(["General", "Agent", "Stream members"])
     expect(within(pages()).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("heading", { name: "General", level: 2 })).toBeInTheDocument()
-    expect(screen.getByText("This stream · Direct chat", { selector: "p" })).toBeInTheDocument()
+    expect(screen.getByText("This stream: Direct chat", { selector: "p" })).toBeInTheDocument()
     expect(screen.getByText("General panel")).toBeVisible()
   })
 

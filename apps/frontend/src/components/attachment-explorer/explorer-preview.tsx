@@ -25,6 +25,7 @@ import { documentViewer, isRenderableImageAttachment } from "@/lib/attachment-ki
 import { downloadAttachment } from "@/lib/image-utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFileSize } from "@/lib/file-size"
+import { MetaLine } from "@/components/ui/meta-line"
 import { CATEGORY_META } from "./category"
 import { attachmentSource } from "./source-link"
 
@@ -253,17 +254,20 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         <div className="space-y-3 border-t p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-4">
           <div className="space-y-1">
             <div className="break-all text-sm font-medium">{item.filename}</div>
-            <div className="text-xs text-muted-foreground">
-              {item.uploaderName ? <span>{item.uploaderName} · </span> : null}
-              {item.streamSlug ? (
-                <>
-                  <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
-                  {item.streamSlug} ·{" "}
-                </>
-              ) : null}
-              <span title={formatFull(new Date(item.createdAt))}>{formatFull(new Date(item.createdAt))}</span>
-              <span> · {formatFileSize(item.sizeBytes)}</span>
-            </div>
+            <MetaLine
+              className="text-xs text-muted-foreground"
+              parts={[
+                item.uploaderName,
+                item.streamSlug && (
+                  <>
+                    <Hash className="mr-0.5 inline h-3 w-3 align-[-2px]" />
+                    {item.streamSlug}
+                  </>
+                ),
+                <span title={formatFull(new Date(item.createdAt))}>{formatFull(new Date(item.createdAt))}</span>,
+                formatFileSize(item.sizeBytes),
+              ]}
+            />
           </div>
 
           {item.extraction?.summary ? (

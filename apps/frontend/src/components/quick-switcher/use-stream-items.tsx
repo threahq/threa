@@ -291,7 +291,7 @@ export function useStreamItems(context: ModeContext): StreamModeResult {
         ({ workspaceUser }): QuickSwitcherItem => ({
           id: createDmDraftId(workspaceUser.id),
           label: workspaceUser.name,
-          description: "Direct Message · Start conversation",
+          description: "Start a direct message",
           icon: STREAM_ICONS[StreamTypes.DM],
           avatarUrl: getAvatarUrl(workspaceId, workspaceUser.avatarUrl, 64),
           group: "Users",

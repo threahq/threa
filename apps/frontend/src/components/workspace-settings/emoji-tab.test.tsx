@@ -114,7 +114,7 @@ describe("EmojiTab", () => {
       remove: screen.queryAllByRole("button", { name: /^Remove/ }).map((b) => b.getAttribute("aria-label")),
       add: screen.queryByRole("button", { name: "New emoji" }) !== null,
     }).toEqual({
-      rows: [":approved:Lin Sample · 2026-11-02", ":blob_wave:Ada Example · 2026-11-02"],
+      rows: [":approved:Lin Sample 2026-11-02", ":blob_wave:Ada Example 2026-11-02"],
       remove: ["Remove :blob_wave:"],
       add: true,
     })
@@ -582,7 +582,7 @@ describe("EmojiTab pack re-check", () => {
     const none = { names: [], boxes: [], takeIn: [] }
     expect({
       review: reviewOf(dialog),
-      count: within(dialog).queryByText("3 images · 1 unchanged") !== null,
+      count: within(dialog).queryByText("3 images, 1 unchanged") !== null,
       submit: within(dialog).queryByRole("button", { name: "Apply 2 changes" }) !== null,
     }).toEqual({
       review: {

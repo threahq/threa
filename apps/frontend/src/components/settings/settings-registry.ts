@@ -1037,7 +1037,7 @@ export function streamNotifyLabel(
 ): string {
   const labels = SETTING_CHOICE_LABELS["stream-notifications"]
   if (choice !== "default") return labels[choice]
-  return `${streamNotifyDefaultChoice(type).label} · ${lowerFirst(labels[inheritedLevel])}`
+  return `${streamNotifyDefaultChoice(type).label} (${lowerFirst(labels[inheritedLevel])})`
 }
 
 export function sectionTitle(id: SettingsSectionId | StreamSettingsSectionId): string {

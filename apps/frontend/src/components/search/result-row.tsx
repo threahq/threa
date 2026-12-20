@@ -70,9 +70,8 @@ export function ResultRow({
           {snippet.truncatedStart && <span className="text-muted-foreground/60">…</span>}
           <HighlightedText text={snippet.text} terms={terms} />
         </p>
-        <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground/70">
+        <p className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground/70">
           <span className="min-w-0 truncate">{actorName}</span>
-          <span aria-hidden="true">·</span>
           <RelativeTime date={result.createdAt} className="shrink-0 tabular-nums" />
         </p>
       </Link>

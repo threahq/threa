@@ -9,6 +9,7 @@ import { SessionEffectGrid } from "./session-effect-grid"
 import { LiveSessionEffectGrid } from "./live-session-effect-grid"
 import { useAgentSessionActivity } from "@/stores/agent-activity-store"
 import { deriveSessionStatus, buildSessionStatusConfig, sessionEffectsFor } from "./agent-session-status"
+import { MetaLine } from "@/components/ui/meta-line"
 
 const REDIRECT_HINT_MS = 5000
 
@@ -116,19 +117,14 @@ export function AgentSessionEvent({
               >
                 {liveSubstep}
               </span>
-              {config.subtitle && (
-                <>
-                  <span aria-hidden className="shrink-0 text-muted-foreground/40">
-                    ·
-                  </span>
-                  <span className="shrink-0 text-muted-foreground/70">{config.subtitle}</span>
-                </>
+              {config.subtitle.length > 0 && (
+                <MetaLine parts={config.subtitle} className="shrink-0 flex-nowrap pl-1.5 text-muted-foreground/70" />
               )}
             </div>
           )}
           {!showRedirectHint && !showLiveSubstep && (
             <div className="mt-0.5 min-w-0 truncate text-[11px] text-muted-foreground">
-              {config.subtitle || "\u00a0"}
+              {config.subtitle.length > 0 ? <MetaLine truncate parts={config.subtitle} /> : "\u00a0"}
             </div>
           )}
         </div>

@@ -12,6 +12,7 @@ import {
   type WorkspaceRoleSlug,
 } from "@threahq/types"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
@@ -191,12 +192,15 @@ function InviteLinkRow({ invitation, actions }: { invitation: WorkspaceInvitatio
           {state && <SettingBadge>{state}</SettingBadge>}
           <SettingBadge>{roleDisplayName(invitation.role)}</SettingBadge>
         </div>
-        <p className={SETTING_MUTED_NOTE_TEXT}>
-          {invitation.useCount} of {invitation.maxUses ?? "unlimited"} joined ·{" "}
-          {invitation.expiresAt
-            ? `${state === "Expired" ? "Expired" : "Expires"} ${actions.formatDate(new Date(invitation.expiresAt))}`
-            : "Never expires"}
-        </p>
+        <MetaLine
+          className={cn("flex", SETTING_MUTED_NOTE_TEXT)}
+          parts={[
+            `${invitation.useCount} of ${invitation.maxUses ?? "unlimited"} joined`,
+            invitation.expiresAt
+              ? `${state === "Expired" ? "Expired" : "Expires"} ${actions.formatDate(new Date(invitation.expiresAt))}`
+              : "Never expires",
+          ]}
+        />
         {invitation.note && (
           <TooltipProvider delayDuration={300}>
             <Tooltip>

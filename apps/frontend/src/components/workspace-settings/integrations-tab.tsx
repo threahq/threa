@@ -10,6 +10,7 @@ import {
   type IntegrationProvider,
 } from "@/api/integrations"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import {
@@ -239,10 +240,13 @@ export function IntegrationsTab({ workspaceId }: IntegrationsTabProps) {
                           )}
                         </div>
 
-                        <p className={SETTING_MUTED_NOTE_TEXT}>
-                          {installation.repositorySelection === "all" ? "All repositories" : "Selected repositories"}
-                          {rateLimit.remaining !== null && ` · ${rateLimit.remaining} API requests remaining`}
-                        </p>
+                        <MetaLine
+                          className={cn("flex", SETTING_MUTED_NOTE_TEXT)}
+                          parts={[
+                            installation.repositorySelection === "all" ? "All repositories" : "Selected repositories",
+                            rateLimit.remaining !== null && `${rateLimit.remaining} API requests remaining`,
+                          ]}
+                        />
 
                         {repositories.length > 0 && (
                           <ul aria-label="Repositories" className="flex flex-wrap gap-1.5">

@@ -69,12 +69,14 @@ export function DocActivityEvent({ events, workspaceId }: DocActivityEventProps)
         <EmojiText>{title}</EmojiText>
       </span>{" "}
       {details.length > 0 && (
-        <span className="min-w-0 shrink-[2] truncate">
-          · <EmojiText>{details.join(", ")}</EmojiText>
+        <span className="min-w-0 shrink-[2] truncate pl-1.5">
+          <EmojiText>{details.join(", ")}</EmojiText>
         </span>
       )}{" "}
       {removed.size > 0 && (
-        <span className="shrink-0">· {removed.size === 1 ? "1 block removed" : `${removed.size} blocks removed`}</span>
+        <span className="shrink-0 pl-1.5">
+          {removed.size === 1 ? "1 block removed" : `${removed.size} blocks removed`}
+        </span>
       )}{" "}
       {reason && (
         <span className="min-w-0 shrink-[3] truncate">

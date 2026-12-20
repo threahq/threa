@@ -87,7 +87,7 @@ export const ActorAvatar = memo(function ActorAvatar({
   if (!statusEmoji && !showDnd) return avatar
   const statusTitle = [info.status?.text, formatStatusClearLabel(info.status?.expiresAt ?? null)]
     .filter(Boolean)
-    .join(" · ")
+    .join(", ")
   return (
     <span
       className="relative inline-flex shrink-0"

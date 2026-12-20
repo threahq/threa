@@ -265,7 +265,7 @@ export function ApiKeyScopeSummary({
       ) : (
         grantedAreas(held).map(({ area, level }) => (
           <SettingBadge key={area.id} icon={area.icon}>
-            {area.label} · {LEVEL_LABELS[level]}
+            {area.label}: {LEVEL_LABELS[level]}
           </SettingBadge>
         ))
       )}

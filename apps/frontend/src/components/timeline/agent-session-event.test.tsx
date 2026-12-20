@@ -192,7 +192,9 @@ describe("AgentSessionEvent", () => {
       renderEvent(<AgentSessionEvent workspaceId={WS} events={[startedEvent, failedEvent]} />)
 
       expect(screen.getByText("Session stopped")).toBeInTheDocument()
-      expect(screen.getByText("1 step • 2.0s • Agent allowance used up")).toBeInTheDocument()
+      expect(screen.getByText("Agent allowance used up").parentElement).toHaveTextContent(
+        "1 step 2.0s Agent allowance used up"
+      )
       expect(screen.queryByText("Session failed")).not.toBeInTheDocument()
       expect(screen.queryByText(/Error during execution/)).not.toBeInTheDocument()
     })
@@ -286,11 +288,11 @@ describe("AgentSessionEvent live progress", () => {
 
     renderEvent(<AgentSessionEvent workspaceId={WS} events={runningEvents} />)
 
-    expect(screen.getByText("3 steps • 1 message sent")).toBeInTheDocument()
+    expect(screen.getByText("1 message sent").parentElement).toHaveTextContent("3 steps 1 message sent")
 
     act(() => updateAgentSessionProgress(WS, "session_live", { stepCount: 4, messageCount: 2 }))
 
-    expect(screen.getByText("4 steps • 2 messages sent")).toBeInTheDocument()
+    expect(screen.getByText("2 messages sent").parentElement).toHaveTextContent("4 steps 2 messages sent")
   })
 })
 

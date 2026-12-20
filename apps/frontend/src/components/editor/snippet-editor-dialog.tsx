@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { FileCode2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -137,9 +138,10 @@ export function SnippetEditorDialog({
         </div>
 
         <div className="border-t border-border px-4 sm:px-6 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 bg-muted/30">
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            {charCount.toLocaleString()} chars · {lineCount.toLocaleString()} lines
-          </span>
+          <MetaLine
+            className="text-[11px] text-muted-foreground tabular-nums"
+            parts={[`${charCount.toLocaleString()} chars`, `${lineCount.toLocaleString()} lines`]}
+          />
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               Cancel

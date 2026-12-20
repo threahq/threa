@@ -20,7 +20,7 @@ import { InlineBanner } from "@/components/inline-banner"
 import { Page } from "@/components/layout/page"
 import { PageHeader } from "@/components/layout/page-header"
 import { Section } from "@/components/layout/section"
-import { ListPlaceholder, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
+import { ListPlaceholder, MetaLine, ROW_PADDING, RowList, RowText } from "@/components/layout/rows"
 import { cn } from "@/lib/utils"
 import { readApiError } from "@/api/client"
 import {
@@ -156,7 +156,7 @@ export function InviteWorkspaceOwnerPage() {
         </div>
       ) : null}
 
-      <Section label={`Pending · ${pending.length}`}>
+      <Section label={`Pending (${pending.length})`}>
         <InvitationList
           loading={invitationsQ.isLoading}
           invitations={pending}
@@ -173,7 +173,7 @@ export function InviteWorkspaceOwnerPage() {
         />
       </Section>
 
-      <Section label={`History · ${history.length}`}>
+      <Section label={`History (${history.length})`}>
         <InvitationList
           loading={invitationsQ.isLoading}
           invitations={history}
@@ -258,15 +258,12 @@ function InvitationRow({
           </Badge>
         }
         meta={
-          <>
-            {timestampLabel(invitation)}
-            {invitation.workspaces.length > 0 ? (
-              <>
-                <span className="px-1.5 text-muted-foreground/50">·</span>
-                <WorkspaceLinks workspaces={invitation.workspaces} />
-              </>
-            ) : null}
-          </>
+          <MetaLine
+            parts={[
+              timestampLabel(invitation),
+              invitation.workspaces.length > 0 && <WorkspaceLinks workspaces={invitation.workspaces} />,
+            ]}
+          />
         }
       />
       {hasActions ? (

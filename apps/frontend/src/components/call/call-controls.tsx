@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { setCallSelfMirror, useCallPrefs, type CallSelfMirror } from "@/stores/call-prefs-store"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { MetaLine } from "@/components/ui/meta-line"
 import { useIsMobile } from "@/hooks/use-mobile"
 import type { CallDeviceState, CallDiagnostics } from "@/stores/call-store"
 import { CALL_SURFACE_PROTECTED_ATTR } from "./call-surface-geometry"
@@ -337,9 +338,14 @@ export function ConnectionDiagnostics({ diagnostics }: { diagnostics: CallDiagno
               return (
                 <li key={peer.endpointId}>
                   <div className="truncate font-medium">{user?.name ?? user?.slug ?? "Participant"}</div>
-                  <div className="text-muted-foreground">
-                    {formatMediaPath(peer.candidateType)} · {formatRtt(peer.rttMs)} · {formatLoss(peer.packetLoss)} loss
-                  </div>
+                  <MetaLine
+                    className="text-muted-foreground"
+                    parts={[
+                      formatMediaPath(peer.candidateType),
+                      formatRtt(peer.rttMs),
+                      `${formatLoss(peer.packetLoss)} loss`,
+                    ]}
+                  />
                 </li>
               )
             })}

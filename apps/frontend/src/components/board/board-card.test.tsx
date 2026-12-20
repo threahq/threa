@@ -541,7 +541,7 @@ describe("BoardCard ledger", () => {
   it("collapses the mass above the ledger window into one head row linking to the panel", async () => {
     const { container } = mountCard(await seedLedgerRail(20))
 
-    const head = await screen.findByText(/^4 earlier · /)
+    const head = await screen.findByText("4 earlier")
     expect(ledgerRows(container).length).toBe(15)
     expect(head.closest("a")?.getAttribute("href")).toBe(`/w/${WS}/board?panel=conv:conv_1`)
     expect(screen.queryByText("Reply 4.")).toBeNull()

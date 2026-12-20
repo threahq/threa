@@ -162,7 +162,7 @@ describe("ledgerEventContent", () => {
       key: "slot_1",
       kind: "session",
       label: "Ariadne",
-      meta: "41 steps · 12m 0s",
+      meta: "41 steps, 12m 0s",
       href: "/w/ws_1/trace/sess_1",
     })
   })

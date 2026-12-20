@@ -9,14 +9,7 @@ import { memoDeepLink } from "@/lib/memo-url"
 import { cn } from "@/lib/utils"
 
 function FooterSegment({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <span className={cn("relative whitespace-nowrap pl-5", className)}>
-      <span aria-hidden className="absolute left-2 text-muted-foreground/60">
-        ·
-      </span>
-      {children}
-    </span>
-  )
+  return <span className={cn("whitespace-nowrap", className)}>{children}</span>
 }
 
 interface SavedSuggestionItemProps {
@@ -52,7 +45,7 @@ export function SavedSuggestionItem({
         )}
 
         <div className="mt-1 overflow-hidden text-xs text-muted-foreground/60">
-          <div className="-ml-5 flex flex-wrap items-baseline gap-y-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <FooterSegment className="flex min-w-0 max-w-full gap-1">
               Suggested from
               <Link to={sourceHref} className="truncate font-medium text-muted-foreground hover:underline">

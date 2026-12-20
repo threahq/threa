@@ -237,19 +237,16 @@ function ConversationHeader({
         {heading && (
           <h3 className="mt-0.5 text-[13px] font-semibold leading-snug text-foreground line-clamp-2">{heading}</h3>
         )}
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground/70">
+        <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground/70">
           <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
             <MessagesSquare className="h-2.5 w-2.5" aria-hidden="true" />
             {conversation.messageCount} {conversation.messageCount === 1 ? "message" : "messages"}
           </span>
           {names.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="min-w-0 truncate">
-                {names.join(", ")}
-                {extra > 0 && ` +${extra}`}
-              </span>
-            </>
+            <span className="min-w-0 truncate">
+              {names.join(", ")}
+              {extra > 0 && ` +${extra}`}
+            </span>
           )}
           {conversation.lastMessageAt && (
             <RelativeTime date={conversation.lastMessageAt} className="ml-auto shrink-0 tabular-nums" terse />

@@ -123,7 +123,7 @@ describe("SubagentModelsSection", () => {
     const recommended = screen.getByRole("group", { name: /Recommended/ })
     expect(within(recommended).getByLabelText(SONNET.label)).toHaveAttribute("data-state", "checked")
     const more = screen.getByRole("group", { name: /More models/ })
-    expect(within(more).getByLabelText(TERRA.label)).toHaveAccessibleDescription("$2 · $12")
+    expect(within(more).getByLabelText(TERRA.label)).toHaveAccessibleDescription("$2 in, $12 out")
     expect(screen.getByRole("group", { name: /Premium/ })).toBeInTheDocument()
     expect(
       within(screen.getByRole("group", { name: /Needs a higher plan/ })).getByLabelText(LOCKED.label)

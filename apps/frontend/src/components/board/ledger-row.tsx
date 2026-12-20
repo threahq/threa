@@ -541,7 +541,7 @@ export function LedgerEventRow({
         {icon}
       </span>
       <span className="min-w-0 truncate">{label}</span>
-      {meta && <span className="shrink-0 text-muted-foreground/70">· {meta}</span>}
+      {meta && <span className="ml-0.5 shrink-0 text-muted-foreground/70">{meta}</span>}
     </>
   )
   const className = "flex w-full items-center gap-1.5 text-left text-xs text-muted-foreground"
@@ -615,7 +615,7 @@ export function LedgerEventGroup({
   return (
     <LedgerEventRow
       icon={<ChevronRight className="size-3" />}
-      label={`${events.length} events — ${events.map((e) => e.label).join(" · ")}`}
+      label={`${events.length} events — ${events.map((e) => e.label).join(", ")}`}
       onToggle={toggle}
       expanded={false}
     />

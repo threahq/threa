@@ -43,6 +43,7 @@ import { stripMarkdownToInline } from "@/lib/markdown/strip"
 import { useDecryptedStepContent } from "@/hooks/use-decrypted-step-content"
 import { useOptionalSettings } from "@/contexts"
 import { EmojiText } from "@/components/workspace-emoji"
+import { MetaLine } from "@/components/ui/meta-line"
 import { EffectRow } from "@/lib/effect-links"
 import { RedirectSessionButton, StopSessionButton } from "./session-action-buttons"
 
@@ -271,17 +272,12 @@ function StepHeader({
       )}
       {verification && <VerificationBadge verification={verification} />}
       {hasEffects && <WroteBadge />}
-      <div className="flex items-center gap-2 ml-auto text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-3 ml-auto text-[11px] text-muted-foreground">
         {rightSlot ??
           (startedAt && (
             <>
               <RelativeTime date={startedAt} className="text-[11px] text-muted-foreground" />
-              {duration && (
-                <>
-                  <span>•</span>
-                  <span>{duration}</span>
-                </>
-              )}
+              {duration && <span>{duration}</span>}
             </>
           ))}
       </div>
@@ -1149,11 +1145,10 @@ function SourceItem({ source, workspaceId, isLast }: { source: TraceSource; work
         </div>
       )}
       {(source.streamName || source.authoredByKind === "agent") && source.type === "workspace_memo" && (
-        <div className="text-[11px] text-muted-foreground mb-1">
-          {source.streamName ? `from ${source.streamName}` : null}
-          {source.streamName && source.authoredByKind === "agent" ? " · " : null}
-          {source.authoredByKind === "agent" ? "AI-captured" : null}
-        </div>
+        <MetaLine
+          className="mb-1 flex text-[11px] text-muted-foreground"
+          parts={[source.streamName && `from ${source.streamName}`, source.authoredByKind === "agent" && "AI-captured"]}
+        />
       )}
       {source.snippet && (
         <div className="text-muted-foreground text-[11px] leading-snug line-clamp-2">{source.snippet}</div>

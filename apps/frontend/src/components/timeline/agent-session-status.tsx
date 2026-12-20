@@ -18,7 +18,7 @@ export type SessionStatus = "running" | "retrying" | "completed" | "failed" | "d
 
 export interface StatusConfig {
   title: string
-  subtitle: string
+  subtitle: string[]
   icon: React.ReactNode
   borderColor: string
   bgColor: string
@@ -138,7 +138,7 @@ export function buildSessionStatusConfig(
     case "deleted":
       return {
         title: "Session deleted",
-        subtitle: "This session was removed because its invoking message was deleted.",
+        subtitle: ["This session was removed because its invoking message was deleted."],
         icon: <RunStateIcon state="stopped" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.4)",
@@ -165,7 +165,7 @@ export function buildSessionStatusConfig(
       }
       return {
         title: "Session complete",
-        subtitle: parts.join(" • "),
+        subtitle: parts,
         icon: <RunStateIcon state="done" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.5)",
@@ -193,7 +193,7 @@ export function buildSessionStatusConfig(
       }
       return {
         title: spendDenial ? "Session stopped" : "Session failed",
-        subtitle: parts.join(" • "),
+        subtitle: parts,
         icon: <RunStateIcon state="failed" />,
         borderColor: "hsl(0 84% 60% / 0.3)",
         bgColor: "hsl(0 84% 60% / 0.05)",
@@ -219,7 +219,7 @@ export function buildSessionStatusConfig(
       }
       return {
         title: "Interrupted, retrying…",
-        subtitle: parts.join(" • "),
+        subtitle: parts,
         icon: <RunStateIcon state="running" />,
         borderColor: "hsl(38 92% 50% / 0.3)",
         bgColor: "hsl(38 92% 50% / 0.05)",
@@ -243,7 +243,7 @@ export function buildSessionStatusConfig(
       parts.push(`${formatCount(messageCount, "message")} sent`)
       return {
         title: `${personaName} is working…`,
-        subtitle: parts.join(" • "),
+        subtitle: parts,
         icon: <RunStateIcon state="running" />,
         borderColor: "hsl(var(--border))",
         bgColor: "hsl(var(--muted) / 0.5)",

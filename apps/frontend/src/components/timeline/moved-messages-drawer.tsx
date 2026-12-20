@@ -63,8 +63,7 @@ export function MovedMessagesDrawer({ open, onOpenChange, event, workspaceId }: 
               </span>
             </ResponsiveDialogTitle>
             <ResponsiveDialogDescription className="mt-1 text-xs text-muted-foreground inline-flex items-center gap-1.5 flex-wrap">
-              <RelativeTime date={event.createdAt} className="text-xs text-muted-foreground" />
-              <span aria-hidden="true">•</span>
+              <RelativeTime date={event.createdAt} className="mr-1.5 text-xs text-muted-foreground" />
               <Link
                 to={`/w/${workspaceId}/s/${payload.sourceStreamId}`}
                 className="font-medium text-foreground hover:underline underline-offset-2"

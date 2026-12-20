@@ -36,7 +36,7 @@ export function useRunFoldBody(messageId: string): {
     if (!store || !fold) return undefined
     if (fold.state === "folded") {
       const count = fold.hiddenCount
-      const unread = fold.unreadCount > 0 ? ` · ${fold.unreadCount} new` : ""
+      const unread = fold.unreadCount > 0 ? `, ${fold.unreadCount} new` : ""
       return {
         collapsed: true,
         toggleLabel: `Show ${count} more message${count === 1 ? "" : "s"}${unread}`,

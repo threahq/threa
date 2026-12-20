@@ -6,6 +6,7 @@ import { StreamTypes, type IncomingWebhook, type WorkspaceBootstrap } from "@thr
 import { botsApi } from "@/api/bots"
 import { API_BASE } from "@/api/client"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -347,10 +348,13 @@ export function BotWebhooksSection({ workspaceId, botId, isArchived }: BotWebhoo
                       <span className="truncate text-sm font-medium">{hook.name}</span>
                       <span className={cn("truncate", SETTING_MUTED_NOTE_TEXT)}>{streamNameFor(hook.streamId)}</span>
                     </div>
-                    <p className={cn("mt-0.5", SETTING_MUTED_NOTE_TEXT)}>
-                      Created {formatDate(new Date(hook.createdAt))}
-                      {hook.lastUsedAt && ` · Last used ${formatDate(new Date(hook.lastUsedAt))}`}
-                    </p>
+                    <MetaLine
+                      className={cn("mt-0.5 flex", SETTING_MUTED_NOTE_TEXT)}
+                      parts={[
+                        `Created ${formatDate(new Date(hook.createdAt))}`,
+                        hook.lastUsedAt && `Last used ${formatDate(new Date(hook.lastUsedAt))}`,
+                      ]}
+                    />
                   </div>
                   {!isArchived && (
                     <div className="flex shrink-0 items-center gap-1">

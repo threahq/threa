@@ -109,7 +109,7 @@ export function ReminderPopoverContent({
         <span className="font-medium">
           {saved ? "Saved" : "Save for later"}
           {status && status !== "saved" && (
-            <span className="ml-1.5 text-xs text-muted-foreground capitalize">· {status}</span>
+            <span className="ml-2 text-xs text-muted-foreground capitalize">{status}</span>
           )}
         </span>
         {saved && <ReminderBadge remindAt={saved.remindAt} reminderSentAt={saved.reminderSentAt} className="text-xs" />}

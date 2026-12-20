@@ -184,7 +184,10 @@ export const GettingStarted = memo(function GettingStarted({ state }: { state: G
     <div className="mb-2 border-b border-border pb-2">
       <div className="flex items-center justify-between pb-0.5 pl-2 pr-0.5">
         <p className="text-xs font-medium text-muted-foreground">
-          Getting started · {doneCount}/{tasks.length}
+          Getting started{" "}
+          <span className="ml-1 tabular-nums">
+            {doneCount}/{tasks.length}
+          </span>
         </p>
         <button
           type="button"

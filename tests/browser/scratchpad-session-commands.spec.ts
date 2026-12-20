@@ -9,8 +9,8 @@ const MODELS = [
   { value: "sonnet", label: "Sonnet", description: "Claude", provider: "Claude" },
   { value: "opus", label: "Opus", description: "OpenCode", provider: "OpenCode" },
 ]
-const SONNET = "Sonnet · Claude"
-const OPUS = "Opus · OpenCode"
+const SONNET = "Sonnet (Claude)"
+const OPUS = "Opus (OpenCode)"
 const LEVELS = ["low", "high"]
 const PHONE = { width: 390, height: 844 }
 

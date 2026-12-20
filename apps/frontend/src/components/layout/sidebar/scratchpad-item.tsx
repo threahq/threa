@@ -324,7 +324,9 @@ export function ScratchpadItem({
                       <span className={cn("truncate text-sm", hasUnread ? "font-semibold" : "font-medium")}>
                         <EmojiText>{name}</EmojiText>
                         {isDraft && <span className="ml-1.5 text-xs text-muted-foreground font-normal">(draft)</span>}
-                        {homeHint && <span className="text-xs text-muted-foreground font-normal"> · {homeHint}</span>}
+                        {homeHint && (
+                          <span className="ml-1 text-xs text-muted-foreground font-normal"> {homeHint}</span>
+                        )}
                       </span>
                     )}
                     <StreamRowTrailing

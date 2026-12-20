@@ -4,6 +4,7 @@ import { Clock, Check, Loader2 } from "lucide-react"
 import type { AgentFollowUpScheduledEventPayload, StreamEvent } from "@threahq/types"
 import { Link, useSearchParams } from "react-router-dom"
 import { agentFollowUpsApi } from "@/api"
+import { MetaLine } from "@/components/ui/meta-line"
 import { outcomesSearch } from "@/components/agent-outcomes"
 import { useActors } from "@/hooks"
 import { formatFireTime, formatFullDateTime } from "@/lib/dates"
@@ -82,8 +83,8 @@ export function FollowUpScheduledEvent({ event, workspaceId, cancelledByEvent = 
           >
             {payload.note}
           </Link>
-          <p className="mt-0.5 truncate text-[11px] text-muted-foreground" title={formatFullDateTime(scheduledFor)}>
-            {actorName} · fires {formatFireTime(scheduledFor)}
+          <p className="mt-0.5 text-[11px] text-muted-foreground" title={formatFullDateTime(scheduledFor)}>
+            <MetaLine truncate parts={[actorName, `fires ${formatFireTime(scheduledFor)}`]} />
           </p>
         </div>
 

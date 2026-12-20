@@ -3,6 +3,7 @@ import { Link2, LogIn, MessageSquareReply, Phone, PhoneForwarded, Video } from "
 import { toast } from "sonner"
 import type { CallEndedEventPayload, CallStartedEventPayload, StreamEvent, ThreadSummary } from "@threahq/types"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MetaLine } from "@/components/ui/meta-line"
 import { usePanel } from "@/contexts"
 import { useActors, useThreadDraft } from "@/hooks"
 import { useActiveCall } from "@/stores/active-calls-store"
@@ -147,7 +148,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
 
   let subtitle = "Call ended"
   if (isLive) subtitle = "Call in progress"
-  else if (endedPatch) subtitle = `Call ended · ${formatClock(endedPatch.durationMs / 1000)}`
+  else if (endedPatch) subtitle = `Call ended, ${formatClock(endedPatch.durationMs / 1000)}`
 
   const card = (
     <div
@@ -187,9 +188,10 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
             </>
           ) : (
             <>
-              <p className="text-[13px] font-medium text-muted-foreground">
-                {endedPatch ? `Call ended · ${formatClock(endedPatch.durationMs / 1000)}` : "Call ended"}
-              </p>
+              <MetaLine
+                className="flex text-[13px] font-medium text-muted-foreground"
+                parts={["Call ended", endedPatch && formatClock(endedPatch.durationMs / 1000)]}
+              />
               {endedPatch && endedPatch.participantUserIds.length > 0 && (
                 <div className="mt-1">
                   <ParticipantAvatars userIds={endedPatch.participantUserIds} workspaceId={workspaceId} />

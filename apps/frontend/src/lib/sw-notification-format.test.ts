@@ -123,7 +123,7 @@ describe("formatTitle", () => {
       { authorName: "Bob", contentPreview: "second" },
       { authorName: "Carol", contentPreview: "third" },
     ]
-    expect(formatTitle(messages, "#general")).toBe("#general · 3 new messages")
+    expect(formatTitle(messages, "#general")).toBe("3 new messages in #general")
   })
 })
 

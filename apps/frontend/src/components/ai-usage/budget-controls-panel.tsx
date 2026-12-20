@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Bell, Globe, Power } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -106,10 +107,14 @@ export function BudgetControlsPanel({
                 aria-label="Monthly budget"
               />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Hard monthly limit · resets {resetDateStr} · currently {formatCurrency(metrics.totalCost)} of{" "}
-              {formatCurrency(metrics.enforcedLimit, 0)} used
-            </p>
+            <MetaLine
+              className="flex text-xs text-muted-foreground"
+              parts={[
+                "Hard monthly limit",
+                `Resets ${resetDateStr}`,
+                `Currently ${formatCurrency(metrics.totalCost)} of ${formatCurrency(metrics.enforcedLimit, 0)} used`,
+              ]}
+            />
             {budget && budget.operatorCeilingUsd < metrics.budgetAmount && (
               <p className="text-xs text-foreground">
                 Threa caps this workspace at {formatCurrency(budget.operatorCeilingUsd, 0)}, so the stop points use that
@@ -231,8 +236,8 @@ export function BudgetControlsPanel({
                       Fires at{" "}
                       <span className="font-medium tabular-nums text-foreground">
                         {formatCurrency(thresholdAmount, 0)}
-                      </span>{" "}
-                      · {t.pct}% of budget
+                      </span>
+                      , {t.pct}% of budget
                     </span>
                   </Label>
                   <Switch

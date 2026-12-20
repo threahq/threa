@@ -86,7 +86,7 @@ export function formatTitle(messages: NotificationMessage[], streamName?: string
   if (mentioned) {
     return streamName ? `${count} new mentions in ${streamName}` : `${count} new mentions`
   }
-  return streamName ? `${streamName} · ${count} new messages` : `${count} new messages`
+  return streamName ? `${count} new messages in ${streamName}` : `${count} new messages`
 }
 
 function truncate(text: string, maxLen: number): string {

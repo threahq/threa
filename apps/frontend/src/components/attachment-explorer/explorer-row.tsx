@@ -70,24 +70,17 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       </div>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{item.filename}</div>
-        <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 truncate text-xs text-muted-foreground">
           {item.streamSlug ? (
-            <>
+            <span className="flex min-w-0 items-center gap-0.5">
               <Hash className="h-3 w-3 flex-none" />
               <span className="truncate">{item.streamSlug}</span>
-              <span aria-hidden>·</span>
-            </>
+            </span>
           ) : null}
-          {item.uploaderName ? (
-            <>
-              <span className="truncate">{item.uploaderName}</span>
-              <span aria-hidden>·</span>
-            </>
-          ) : null}
+          {item.uploaderName ? <span className="truncate">{item.uploaderName}</span> : null}
           <span className="flex-none" title={formatTime(createdAt)}>
             {formatRelative(createdAt, undefined, { terse: true })}
           </span>
-          <span aria-hidden>·</span>
           <span className="flex-none">{formatFileSize(item.sizeBytes)}</span>
         </div>
       </div>

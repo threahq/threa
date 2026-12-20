@@ -15,6 +15,7 @@ import {
 import { RelativeTime } from "@/components/relative-time"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { MessageItem, type RenderableMessage } from "@/components/message/message-item"
 import { SettingsGearLink } from "@/components/in-context-settings/settings-gear-link"
@@ -483,13 +484,13 @@ export function BoardCard({
   const failedOlder = unsyncedOlder > 0 && expandFailed
   const contiguous = earlierCount === 0 && !loadingMore && !failedOlder
   const { formatTime, formatDate } = useFormattedDate()
-  let earlierLabel = `${earlierCount} earlier`
+  let earlierRange: string | null = null
   if (hiddenOlder.length > 0) {
     const first = new Date(hiddenOlder[0].createdAt)
     const last = new Date(hiddenOlder[hiddenOlder.length - 1].createdAt)
     const sameDay = localStartOfDayMs(first) === localStartOfDayMs(last)
     const render = (date: Date) => (sameDay ? formatTime(date) : formatDate(date))
-    earlierLabel = `${earlierCount} earlier · ${render(first)} → ${render(last)}`
+    earlierRange = `${render(first)} → ${render(last)}`
   }
 
   useConversationAutoRead({
@@ -536,7 +537,7 @@ export function BoardCard({
       to={continueThreadTo()}
       className="mt-3 block w-fit text-xs text-muted-foreground transition-colors hover:text-foreground"
     >
-      {earlierLabel}
+      <MetaLine parts={[`${earlierCount} earlier`, earlierRange]} />
     </Link>
   )
   if (loadingMore)
@@ -773,12 +774,9 @@ export function BoardCard({
     )
   }
   const subtopicLabel = subtopicCount > 0 && (
-    <>
-      <span className="shrink-0 opacity-50">·</span>
-      <span className="shrink-0">
-        {subtopicCount} {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
-      </span>
-    </>
+    <span className="shrink-0 pl-1.5">
+      {subtopicCount} {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
+    </span>
   )
 
   return (
@@ -833,8 +831,7 @@ export function BoardCard({
                   )}
                 >
                   {locatorLink("xs")}
-                  <span className="shrink-0 opacity-50">·</span>
-                  <RelativeTime date={conversation.lastActivityAt} terse className="shrink-0" />
+                  <RelativeTime date={conversation.lastActivityAt} terse className="shrink-0 pl-1.5" />
                   {subtopicLabel}
                 </div>
               </>
@@ -860,15 +857,18 @@ export function BoardCard({
                   onClick={toggleBodyCollapsed}
                   className="flex w-fit items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  <span>
-                    <RollingNumber value={messageCount} /> {messageCount === 1 ? "message" : "messages"}
-                    {subtopicCount > 0 && (
+                  <MetaLine
+                    parts={[
                       <>
-                        {" · "}
-                        <RollingNumber value={subtopicCount} /> {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
-                      </>
-                    )}
-                  </span>
+                        <RollingNumber value={messageCount} /> {messageCount === 1 ? "message" : "messages"}
+                      </>,
+                      subtopicCount > 0 && (
+                        <>
+                          <RollingNumber value={subtopicCount} /> {subtopicCount === 1 ? "sub-topic" : "sub-topics"}
+                        </>
+                      ),
+                    ]}
+                  />
                 </button>
                 <SettingsGearLink
                   setting={boardCardCollapseEnabled && tall ? "board-card-collapse" : "board-card-collapse-to"}

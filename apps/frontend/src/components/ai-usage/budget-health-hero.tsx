@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton"
+import { MetaLine } from "@/components/ui/meta-line"
 import { cn } from "@/lib/utils"
 import { formatCurrency, formatShortDate, statusStyles, type BudgetMetrics } from "./metrics"
 import { Stat } from "./primitives"
@@ -36,10 +37,13 @@ export function BudgetHealthHero({
           <span className={cn("h-1.5 w-1.5 flex-none translate-y-[-3px] rounded-full", styles.dot)} aria-hidden />
           <p className="text-lg leading-snug sm:text-xl">{metrics.statusCopy}</p>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Cycle {formatShortDate(metrics.periodStart, timezone)} – {formatShortDate(metrics.periodEnd, timezone)} ·{" "}
-          {metrics.daysRemaining} days remaining
-        </p>
+        <MetaLine
+          className="flex text-sm text-muted-foreground"
+          parts={[
+            `Cycle ${formatShortDate(metrics.periodStart, timezone)} – ${formatShortDate(metrics.periodEnd, timezone)}`,
+            `${metrics.daysRemaining} days remaining`,
+          ]}
+        />
       </div>
 
       <div className="grid gap-6 border-y border-border py-5 sm:grid-cols-4">

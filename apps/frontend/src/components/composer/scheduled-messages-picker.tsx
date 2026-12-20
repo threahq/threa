@@ -7,6 +7,7 @@ import { EmojiText } from "@/components/workspace-emoji"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { MetaLine } from "@/components/ui/meta-line"
 import { cn } from "@/lib/utils"
 import { stripMarkdownToInline } from "@/lib/markdown"
 import { formatFutureTime, formatSendCountdown } from "@/lib/dates"
@@ -582,8 +583,7 @@ function ScheduledRow({ scheduled, now, timezone, onEdit, onSendNow, onCancel, o
             <EmojiText>{preview}</EmojiText>
           </p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {label}
-            {attachmentCount > 0 && <span className="ml-1.5">· {attachmentCount} 📎</span>}
+            <MetaLine parts={[label, attachmentCount > 0 && `${attachmentCount} 📎`]} />
           </p>
         </button>
         <div className="flex shrink-0 items-center gap-1 reveal-actions-hover-only">

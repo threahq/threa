@@ -740,7 +740,7 @@ export function MessageComposer({
   const effectiveSendMode = expanded || isMobile ? "cmdEnter" : messageSendMode
   const sendHint = useMemo(() => {
     if (effectiveSendMode === "enter") {
-      return `Enter to send · Shift+Enter for new line`
+      return `Enter to send, Shift+Enter for new line`
     }
     return `${MOD_SYMBOL}Enter to send`
   }, [effectiveSendMode])

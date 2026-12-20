@@ -55,7 +55,7 @@ describe("LinkPreviewCard", () => {
     expect(toggle).toHaveBeenCalledWith(preview.id)
     rerender(<LinkPreviewCard preview={preview} onToggleCollapse={toggle} />)
     expect(screen.getByRole("link", { name: "Read this" })).toHaveAttribute("href", preview.url)
-    expect(screen.getByText("· PDF")).toBeInTheDocument()
+    expect(screen.getByText("PDF")).toBeInTheDocument()
     const collapse = screen.getByRole("button", { name: "Collapse preview: Read this" })
     expect(collapse).toHaveAttribute("aria-expanded", "true")
     toggle.mockClear()

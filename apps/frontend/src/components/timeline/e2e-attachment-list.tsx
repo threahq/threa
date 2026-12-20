@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { Download, FileLock2, Loader2 } from "lucide-react"
 import { isAudioAttachment, type AttachmentSummary } from "@threahq/types"
 import { type AttachmentRef } from "@/lib/crypto/attachment-crypto"
+import { MetaLine } from "@/components/ui/meta-line"
 import { getCachedAttachmentBytes, requestAttachmentBytes } from "@/lib/crypto/attachment-cache"
 import { AudioPlayer } from "@/components/media-player/audio-player"
 import { fetchAndDecryptAttachment, useDecryptedAttachment } from "@/hooks/use-decrypted-attachment"
@@ -115,7 +116,10 @@ function E2eFileAttachment({ workspaceId, attachmentRef }: { workspaceId: string
       <FileLock2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{attachmentRef.filename}</p>
-        <p className="text-xs text-muted-foreground">{formatSize(attachmentRef.sizeBytes)} · encrypted</p>
+        <MetaLine
+          className="flex text-xs text-muted-foreground"
+          parts={[formatSize(attachmentRef.sizeBytes), "encrypted"]}
+        />
       </div>
       <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2" disabled={busy} onClick={handleDownload}>
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}

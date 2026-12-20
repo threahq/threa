@@ -78,7 +78,7 @@ export function WelcomePage() {
 
       {pendingInvites.length > 0 ? (
         <Section
-          label={`Needs attention · ${pendingInvites.length}`}
+          label={`Needs attention (${pendingInvites.length})`}
           description="Invitations still waiting on the recipient."
           actions={<ViewAllLink to="/invites/workspace-owners" />}
         >

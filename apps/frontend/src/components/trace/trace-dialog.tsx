@@ -16,6 +16,7 @@ import { useWorkspaceUserId } from "@/hooks/use-workspaces"
 import { TraceStepList } from "./trace-step-list"
 import { X } from "lucide-react"
 import { formatDuration } from "@/lib/dates"
+import { MetaLine } from "@/components/ui/meta-line"
 import type { AgentSession, AgentSessionRerunContext, AgentSessionStatus } from "@threahq/types"
 
 function focusFirstVisibleComposer(): boolean {
@@ -175,26 +176,10 @@ function TraceHeader({
           <div className="mt-1 space-y-1">
             <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
               <span>{personaName}</span>
-              <span className="max-sm:hidden">•</span>
               <RelativeTime date={sessionCreatedAt} className="text-xs text-muted-foreground" />
-              {sessionDuration && (
-                <>
-                  <span className="max-sm:hidden">•</span>
-                  <span>{sessionDuration}</span>
-                </>
-              )}
-              {rerunReasonLabel && (
-                <>
-                  <span className="max-sm:hidden">•</span>
-                  <span className="max-sm:hidden">{rerunReasonLabel}</span>
-                </>
-              )}
-              {supersededByVersion && (
-                <>
-                  <span className="max-sm:hidden">•</span>
-                  <span className="max-sm:hidden">Superseded by {supersededByVersion}</span>
-                </>
-              )}
+              {sessionDuration && <span>{sessionDuration}</span>}
+              {rerunReasonLabel && <span className="max-sm:hidden">{rerunReasonLabel}</span>}
+              {supersededByVersion && <span className="max-sm:hidden">Superseded by {supersededByVersion}</span>}
             </div>
             {rerunReasonDetail && (
               <div className="text-[11px] text-muted-foreground max-sm:hidden">{rerunReasonDetail}</div>
@@ -325,10 +310,12 @@ function TraceFooter({
   return (
     <div className="px-4 sm:px-6 py-4 border-t shrink-0 flex items-center justify-between text-xs text-muted-foreground">
       <span>{STATUS_TEXT[status]}</span>
-      <span>
-        {stepCount} {stepCount === 1 ? "step" : "steps"} • {messageCount} {messageCount === 1 ? "message" : "messages"}{" "}
-        sent
-      </span>
+      <MetaLine
+        parts={[
+          `${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
+          `${messageCount} ${messageCount === 1 ? "message" : "messages"} sent`,
+        ]}
+      />
     </div>
   )
 }
@@ -355,7 +342,7 @@ function buildSessionOptions(sessions: AgentSession[]): SessionOption[] {
     const status = STATUS_TEXT[session.status].replace(/^Session\s+/, "")
     return {
       id: session.id,
-      label: version > 1 ? `Version ${version} • ${status}` : status,
+      label: version > 1 ? `Version ${version}, ${status}` : status,
     }
   })
 }

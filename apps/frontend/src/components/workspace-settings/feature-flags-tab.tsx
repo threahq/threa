@@ -23,7 +23,7 @@ export function FeatureFlagsTab({ workspaceId }: FeatureFlagsTabProps) {
               {FEATURE_FLAG_COPY[key].description}
             </p>
             <p className={cn("mt-0.5 text-muted-foreground", SETTING_NOTE_TEXT)}>
-              {scope === "user" ? "Rolling out to you" : "Rolling out to this workspace"} · normally{" "}
+              {scope === "user" ? "Rolling out to you" : "Rolling out to this workspace"}, normally{" "}
               {FEATURE_FLAG_VALUE_LABELS[defaultValue].toLowerCase()}
             </p>
           </div>

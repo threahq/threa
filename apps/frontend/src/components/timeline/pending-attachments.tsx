@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { AttachmentPill, type AttachmentPillStatus } from "@/components/composer/attachment-pill"
+import { MetaLine } from "@/components/ui/meta-line"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { useComposerPillDragHost } from "@/components/editor/composer-pill-dnd"
@@ -291,8 +292,12 @@ function AttachmentListDrawer({
       <DrawerContent className="max-h-[85dvh]">
         <DrawerTitle className="px-4 pt-1 text-sm font-medium">Attachments</DrawerTitle>
         <p className="px-4 pb-2 text-xs text-muted-foreground">
-          {entries.length} {entries.length === 1 ? "file" : "files"}
-          {failed.length > 0 && <span className="font-medium text-destructive"> · {failed.length} failed</span>}
+          <MetaLine
+            parts={[
+              `${entries.length} ${entries.length === 1 ? "file" : "files"}`,
+              failed.length > 0 && <span className="font-medium text-destructive">{failed.length} failed</span>,
+            ]}
+          />
         </p>
         <ul className="min-h-0 flex-1 overflow-y-auto px-2">
           {entries.map(({ attachment, key, source }) => {
@@ -506,13 +511,14 @@ export function PendingAttachments({
   const foldChips = (isMobile && resting) || (collapsed && attachments.length > 0)
 
   const rollupSummary = (
-    <>
-      <span className="truncate">
-        {attachments.length} {attachments.length === 1 ? "file" : "files"}
-        {uploadingCount > 0 && ` · ${uploadingCount} uploading`}
-      </span>
-      {failedCount > 0 && <span className="font-medium text-destructive">· {failedCount} failed</span>}
-    </>
+    <MetaLine
+      truncate
+      parts={[
+        `${attachments.length} ${attachments.length === 1 ? "file" : "files"}`,
+        uploadingCount > 0 && `${uploadingCount} uploading`,
+        failedCount > 0 && <span className="font-medium text-destructive">{failedCount} failed</span>,
+      ]}
+    />
   )
 
   return (

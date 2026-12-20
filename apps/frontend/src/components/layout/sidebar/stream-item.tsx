@@ -604,8 +604,8 @@ export function StreamItem({
                       ) : (
                         <EmojiText>{name}</EmojiText>
                       )}
-                      {threadRootContext && <span className="font-normal text-xs"> · {threadRootContext}</span>}
-                      {!threadRootContext && homeHint && <span className="font-normal text-xs"> · {homeHint}</span>}
+                      {threadRootContext && <span className="ml-1 font-normal text-xs"> {threadRootContext}</span>}
+                      {!threadRootContext && homeHint && <span className="ml-1 font-normal text-xs"> {homeHint}</span>}
                     </span>
                     {stream.type === StreamTypes.CHANNEL && stream.visibility === Visibilities.PRIVATE && (
                       <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />

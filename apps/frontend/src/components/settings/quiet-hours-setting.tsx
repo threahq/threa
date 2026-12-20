@@ -9,6 +9,7 @@ import {
   type Weekday,
   type WorkSchedule,
 } from "@threahq/types"
+import { MetaLine } from "@/components/ui/meta-line"
 import { usePreferences } from "@/contexts"
 import { useEffectiveWorkSchedule } from "@/hooks/use-work-schedule"
 import { deviceTimezone, formatFutureTime, formatTime } from "@/lib/dates"
@@ -59,12 +60,11 @@ function QuietHoursNow({ schedule, timeFormat }: { schedule: WorkSchedule; timeF
   const deviceZone = deviceTimezone()
   const { quiet, changesAt } = quietHoursState(schedule, now, deviceZone)
   let state: string
-  if (quiet) state = changesAt ? `Quiet now · resumes ${formatChange(changesAt, now, timeFormat)}` : "Quiet now"
+  if (quiet) state = changesAt ? `Quiet now, resumes ${formatChange(changesAt, now, timeFormat)}` : "Quiet now"
   else state = changesAt ? `Next quiet ${formatChange(changesAt, now, timeFormat)}` : "Not quiet"
   return (
     <span data-slot="quiet-hours-now" className="mt-0.5 block">
-      {state}
-      {` · ${deviceZone.replace(/_/g, " ")} time, from this device`}
+      <MetaLine parts={[state, `${deviceZone.replace(/_/g, " ")} time, from this device`]} />
     </span>
   )
 }
@@ -85,9 +85,12 @@ export function QuietHoursSetting({ workspaceId }: { workspaceId: string }) {
         <>
           {settingDef("quiet-hours").description}
           <span data-slot="quiet-hours-schedule" className="mt-0.5 block">
-            <WorkScheduleLine schedule={schedule} />
-            {" · "}
-            {ownHours ? "your hours" : "workspace default"}
+            <MetaLine
+              parts={[
+                <WorkScheduleLine key="hours" schedule={schedule} />,
+                ownHours ? "your hours" : "workspace default",
+              ]}
+            />
           </span>
           {enabled && <QuietHoursNow schedule={schedule} timeFormat={preferences?.timeFormat ?? "24h"} />}
         </>

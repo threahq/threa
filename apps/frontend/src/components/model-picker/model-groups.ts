@@ -13,7 +13,7 @@ const MODEL_GROUP_LABELS: Record<ModelGroupId, string> = {
   older: "Older models",
 }
 
-const PRICE_LEGEND = "per 1M tokens, in · out"
+const PRICE_LEGEND = "per 1M tokens"
 const PREMIUM_DISABLED_NOTE = "An admin can allow these"
 
 export interface ModelGroup {
@@ -79,7 +79,7 @@ function formatRate(perMTok: number): string {
 
 export function formatModelPrice(price: ModelCatalogEntry["price"]): string | null {
   if (price === null) return null
-  return `${formatRate(price.inputPerMTok)} · ${formatRate(price.outputPerMTok)}`
+  return `${formatRate(price.inputPerMTok)} in, ${formatRate(price.outputPerMTok)} out`
 }
 
 export function unlistedModelEntry(id: string): ModelCatalogEntry {

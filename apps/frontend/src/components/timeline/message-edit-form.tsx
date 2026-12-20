@@ -430,10 +430,13 @@ export function MessageEditForm({
       </div>
       <AskOverlay askRow={askRow} className="mt-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground/70 hidden sm:flex items-center gap-1.5 mr-auto">
-            <kbd className="kbd-hint">Esc</kbd> cancel
-            <span className="text-muted-foreground/30">·</span>
-            <kbd className="kbd-hint">↵</kbd> {isEmpty ? "delete" : "save"}
+          <span className="text-[11px] text-muted-foreground/70 hidden sm:flex items-center gap-3 mr-auto">
+            <span className="flex items-center gap-1.5">
+              <kbd className="kbd-hint">Esc</kbd> cancel
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd className="kbd-hint">↵</kbd> {isEmpty ? "delete" : "save"}
+            </span>
           </span>
           <Tooltip>
             <TooltipTrigger asChild>

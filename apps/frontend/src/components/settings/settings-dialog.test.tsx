@@ -227,7 +227,7 @@ describe("SettingsDialog", () => {
 
     const thread = await screen.findByRole("region", { name: /^This stream/ })
     await waitFor(() =>
-      expect(within(thread).getByRole("link", { name: /^General/ })).toHaveTextContent("Notify: thread default · muted")
+      expect(within(thread).getByRole("link", { name: /^General/ })).toHaveTextContent("Notify: thread default (muted)")
     )
   })
 
@@ -346,7 +346,7 @@ describe("SettingsDialog", () => {
     const user = userEvent.setup()
     renderWindow("?settings=")
 
-    const streamCard = await screen.findByRole("region", { name: "This stream · #design" })
+    const streamCard = await screen.findByRole("region", { name: "This stream #design" })
     expect(
       streamCard.compareDocumentPosition(screen.getByRole("region", { name: "You" })) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
@@ -355,7 +355,7 @@ describe("SettingsDialog", () => {
       within(nav)
         .getAllByRole("list")
         .map((list) => document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent)
-    ).toEqual(["This stream · #design", "You", "Workspace"])
+    ).toEqual(["This stream #design", "You", "Workspace"])
     expect(within(streamCard).getByRole("link", { name: /^Stream members/ })).toHaveAttribute(
       "href",
       "/w/ws_1/s/stream_1?stream-settings=members&sid=stream_1"

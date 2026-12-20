@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react"
+import { Fragment, type ComponentProps, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -27,15 +27,16 @@ export function RowText({ title, meta, badges }: { title: ReactNode; meta?: Reac
 }
 
 export function MetaLine({ parts }: { parts: ReactNode[] }) {
+  const shown = parts.filter((part) => part !== null && part !== undefined && part !== false && part !== "")
   return (
-    <>
-      {parts.map((part, i) => (
-        <span key={i}>
-          {i > 0 ? <span className="px-1.5 text-muted-foreground/50">·</span> : null}
-          {part}
-        </span>
+    <span>
+      {shown.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          <span className={i > 0 ? "ml-1" : undefined}>{part}</span>
+        </Fragment>
       ))}
-    </>
+    </span>
   )
 }
 

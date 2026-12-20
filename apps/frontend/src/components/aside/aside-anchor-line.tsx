@@ -26,7 +26,7 @@ export function AsideAnchorLine({
   const anchored = useAsideAnchor(workspaceId, hostStreamId, anchorId)
 
   const prefix = anchored ? "Anchored to " : "Anchored in "
-  const where = anchored ? `${anchored.author} · ${anchored.at}` : (hostName ?? "this conversation")
+  const where = anchored ? `${anchored.author} at ${anchored.at}` : (hostName ?? "this conversation")
   const label = (
     <span className={compact ? "sr-only" : "min-w-0 truncate"}>
       <span className="sr-only">{prefix}</span>
