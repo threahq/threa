@@ -59,7 +59,7 @@ export function ExplorerRow({ workspaceId, item, isSelected, onSelect, onSelectA
       <div
         className={cn(
           "flex h-8 w-8 flex-none items-center justify-center overflow-hidden rounded-md",
-          !thumbnailUrl && meta.accent
+          !thumbnailUrl && "text-muted-foreground"
         )}
       >
         {thumbnailUrl ? (

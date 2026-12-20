@@ -11,32 +11,32 @@ export const KNOWLEDGE_TYPE_CONFIG: Record<string, KnowledgeDisplay> = {
   decision: {
     icon: Compass,
     label: "Decision",
-    className: "text-blue-600 dark:text-blue-400",
+    className: "text-muted-foreground",
   },
   learning: {
     icon: Lightbulb,
     label: "Learning",
-    className: "text-emerald-600 dark:text-emerald-400",
+    className: "text-muted-foreground",
   },
   procedure: {
     icon: ListChecks,
     label: "Procedure",
-    className: "text-amber-600 dark:text-amber-400",
+    className: "text-muted-foreground",
   },
   context: {
     icon: BookOpen,
     label: "Context",
-    className: "text-violet-600 dark:text-violet-400",
+    className: "text-muted-foreground",
   },
   reference: {
     icon: BookmarkIcon,
     label: "Reference",
-    className: "text-slate-600 dark:text-slate-400",
+    className: "text-muted-foreground",
   },
   action_item: {
     icon: CalendarClock,
     label: "Action item",
-    className: "text-rose-600 dark:text-rose-400",
+    className: "text-muted-foreground",
   },
 } satisfies Record<KnowledgeType, KnowledgeDisplay>
 

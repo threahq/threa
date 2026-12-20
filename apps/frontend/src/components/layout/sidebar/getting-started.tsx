@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { Bell, Camera, Check, PenLine, Sparkles, UserPlus, X } from "lucide-react"
+import { Bell, Bot, Camera, Check, PenLine, UserPlus, X } from "lucide-react"
 import { useSettings, useSidebar, usePreferencesOptional } from "@/contexts"
 import { usePushNotifications } from "@/hooks/use-push-notifications"
 import { useMeetAriadne } from "@/hooks/use-meet-ariadne"
@@ -126,7 +126,7 @@ export function useGettingStarted({
       tasks.push({
         id: "meet-ariadne",
         label: "Meet Ariadne",
-        icon: Sparkles,
+        icon: Bot,
         done: onboardingStreamId != null,
         onSelect: () => void meetAriadne(),
       })

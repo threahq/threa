@@ -39,13 +39,13 @@ describe("mention-renderer", () => {
       expect(result[1]).toBe(" in ")
     })
 
-    it("should render broadcast mentions with orange styling", () => {
+    it("should render broadcast mentions with bold ink styling", () => {
       const result = renderMentions("@channel", noEmoji)
       render(<>{result}</>)
 
       const chip = screen.getByText(/@channel/)
       expect(chip).toBeInTheDocument()
-      expect(chip.className).toContain("bg-orange")
+      expect(chip.className).toContain("font-semibold")
     })
 
     it("should not parse email addresses as mentions", () => {

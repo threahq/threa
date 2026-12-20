@@ -1,6 +1,6 @@
 import type { JSONContent, VoiceReplacementAckStatus, VoiceTranscriptReplacementSourceV4 } from "@threahq/types"
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react"
-import { Mic, Loader2, AlertTriangle, Sparkles, X } from "lucide-react"
+import { Mic, Loader2, AlertTriangle, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { formatClock } from "@/lib/dates"
@@ -181,14 +181,14 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
               e.stopPropagation()
               dismissNoAudioWarning()
             }}
-            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-amber-50 shadow-lg ring-1 ring-inset ring-white/15 transition-colors hover:bg-amber-500 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
+            className="pointer-events-auto relative flex select-none items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-background shadow-lg transition-opacity hover:opacity-90 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 duration-150"
           >
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span>{noAudioWarning}</span>
             <X className="h-3 w-3 shrink-0 opacity-70" aria-hidden />
             <span
               aria-hidden
-              className="absolute left-1/2 top-full size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] bg-amber-600"
+              className="absolute left-1/2 top-full size-2 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] bg-foreground"
             />
           </button>
         </span>
@@ -232,7 +232,6 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
                 : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
             )}
           >
-            <Sparkles className={cn("h-2.5 w-2.5", showOriginal && "opacity-50")} aria-hidden />
             {polishLabel}
           </button>
         </span>

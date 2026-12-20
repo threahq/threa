@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Sparkles, X } from "lucide-react"
+import { ListFilter, X } from "lucide-react"
 import { MAX_SEARCH_REFINE_CHARS } from "@threahq/types"
 import { cn } from "@/lib/utils"
 
@@ -87,7 +87,7 @@ export function SearchRefineRow({ initialValue = "", onCommit, onClose, size = "
             SEGMENT_WIDTH[size]
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         <button
           type="button"

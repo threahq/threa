@@ -112,7 +112,7 @@ export function ToolChecklist({ value, defaults, onChange, disabled }: ToolCheck
                     {diverges && (
                       <span
                         aria-hidden
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
                         title="Changed from default"
                       />
                     )}

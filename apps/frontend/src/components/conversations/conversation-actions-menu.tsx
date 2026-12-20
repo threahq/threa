@@ -7,8 +7,9 @@ import {
   Link2,
   MessageSquareDashed,
   Pencil,
+  RefreshCw,
   RotateCcw,
-  Sparkles,
+  Split,
 } from "lucide-react"
 import {
   ConversationStatuses,
@@ -118,7 +119,7 @@ export function ConversationActionsMenu({
     actions.push({
       id: "regenerate",
       label: regeneration.isPending ? "Regenerating…" : "Regenerate title",
-      icon: Sparkles,
+      icon: RefreshCw,
       onSelect: () => {
         if (regeneration.isPending) return
         void regeneration.regenerate().catch(() => undefined)
@@ -142,7 +143,7 @@ export function ConversationActionsMenu({
     onSelect: () => copyConversationLink(workspaceId, conversationId),
   })
   if (streamId && !isScratchpad) {
-    actions.push({ id: "split", label: "Split with AI…", icon: Sparkles, onSelect: () => setSplitOpen(true) })
+    actions.push({ id: "split", label: "Split with AI…", icon: Split, onSelect: () => setSplitOpen(true) })
   }
   if (canOpenAside) {
     actions.push({

@@ -220,11 +220,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
       )
     }
     if (!rawUrl) {
-      return (
-        <div className={`flex h-16 w-16 items-center justify-center rounded-card ${meta.accent}`}>
-          <Icon className="h-8 w-8" />
-        </div>
-      )
+      return <Icon className="h-8 w-8 text-muted-foreground" />
     }
     if (category === "video") {
       return (
@@ -241,9 +237,7 @@ export function ExplorerPreview({ workspaceId, item }: ExplorerPreviewProps) {
         rel="noreferrer"
         className="group flex flex-col items-center gap-3 rounded-card border border-transparent px-6 py-5 transition-colors hover:border-border hover:bg-card"
       >
-        <div className={`flex h-16 w-16 items-center justify-center rounded-card ${meta.accent}`}>
-          <Icon className="h-8 w-8" />
-        </div>
+        <Icon className="h-8 w-8 text-muted-foreground" />
         <span className="text-xs font-medium text-primary underline-offset-4 group-hover:underline">Open original</span>
       </a>
     )

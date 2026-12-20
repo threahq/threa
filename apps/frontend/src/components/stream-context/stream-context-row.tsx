@@ -271,7 +271,7 @@ export function StreamContextRow({
       const meta = CATEGORY_META[item.fileCategory]
       const Icon = meta.icon
       leading = (
-        <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", meta.accent)}>
+        <div className="flex size-10 shrink-0 items-center justify-center text-muted-foreground">
           <Icon className="size-4" />
         </div>
       )

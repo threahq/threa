@@ -377,11 +377,11 @@ From the file's own comment:
 
 Three explicit modes — `pullModeConfig` in `app-shell.tsx`:
 
-| Mode   | Background         | Foreground              | Label                |
-| ------ | ------------------ | ----------------------- | -------------------- |
-| `idle` | `bg-muted/50`      | `text-muted-foreground` | "Pull to refresh"    |
-| `soft` | `bg-muted/50`      | `text-muted-foreground` | "Release to refresh" |
-| `hard` | `bg-orange-500/15` | `text-orange-500`       | "Release to reload"  |
+| Mode   | Background      | Foreground              | Label                |
+| ------ | --------------- | ----------------------- | -------------------- |
+| `idle` | `bg-muted/50`   | `text-muted-foreground` | "Pull to refresh"    |
+| `soft` | `bg-muted/50`   | `text-muted-foreground` | "Release to refresh" |
+| `hard` | `bg-primary/15` | `text-primary`          | "Release to reload"  |
 
 Indicator grows with pull (`28 + progress * 8`px), rotates 0→270°, fades in opacity 0.4→1.0. While refreshing, the icon switches to `text-primary animate-spin`.
 

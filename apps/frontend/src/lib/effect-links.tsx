@@ -9,12 +9,12 @@ import {
 } from "@threahq/types"
 import {
   Bot,
+  Brain,
   Clock,
   File,
   FileText,
   PenLine,
   SlidersHorizontal,
-  Sparkles,
   TerminalSquare,
   type LucideIcon,
 } from "lucide-react"
@@ -42,7 +42,7 @@ export function kindNoun(kind: ToolEffectKind): string {
 const EFFECT_KIND_ICONS = {
   settings: SlidersHorizontal,
   delegation: TerminalSquare,
-  memo: Sparkles,
+  memo: Brain,
   follow_up: Clock,
   brief: FileText,
   doc: File,

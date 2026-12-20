@@ -114,7 +114,7 @@ export function BudgetControlsPanel({
               {formatCurrency(metrics.enforcedLimit, 0)} used
             </p>
             {budget && budget.operatorCeilingUsd < metrics.budgetAmount && (
-              <p className="text-xs text-amber-700 dark:text-amber-400">
+              <p className="text-xs text-foreground">
                 Threa caps this workspace at {formatCurrency(budget.operatorCeilingUsd, 0)}, so the stop points use that
                 amount.
               </p>
@@ -231,7 +231,7 @@ export function BudgetControlsPanel({
                   <Label htmlFor={t.id} className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline gap-2 text-sm font-medium">
                       <span>{t.title}</span>
-                      {hit && <span className="text-xs font-normal text-amber-700 dark:text-amber-400">Reached</span>}
+                      {hit && <span className="text-xs font-medium text-foreground">Reached</span>}
                     </span>
                     <span className="truncate text-xs font-normal text-muted-foreground">
                       Fires at{" "}

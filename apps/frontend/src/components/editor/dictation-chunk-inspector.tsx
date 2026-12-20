@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useFloating, offset, flip, shift, autoUpdate } from "@floating-ui/react"
-import { Sparkles } from "lucide-react"
 import type { DictationChunkRecord } from "@/hooks/use-voice-dictation"
 import { cn } from "@/lib/utils"
 
@@ -150,7 +149,6 @@ export function DictationChunkInspector({ chunks, onToggle }: DictationChunkInsp
               polishedActive ? "text-primary" : "text-muted-foreground"
             )}
           >
-            <Sparkles className="h-3 w-3" />
             <span>Polished</span>
             {polishedActive && <span className="rounded bg-primary/15 px-1 text-[9px] font-medium">in editor</span>}
           </div>

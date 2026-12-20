@@ -39,7 +39,7 @@ const MIN_PASSPHRASE_LENGTH = 10
 const STRENGTH_PIP_CLASSES = [
   "bg-destructive",
   "bg-destructive/80",
-  "bg-amber-500",
+  "bg-muted-foreground",
   "bg-emerald-500/80",
   "bg-emerald-500",
 ] as const

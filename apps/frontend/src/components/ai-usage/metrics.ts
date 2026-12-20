@@ -117,6 +117,6 @@ export function computeMetrics(opts: {
 
 export const statusStyles: Record<Status, { dot: string; stroke: string }> = {
   on_track: { dot: "bg-emerald-500", stroke: "#059669" },
-  at_risk: { dot: "bg-amber-500", stroke: "#d97706" },
+  at_risk: { dot: "bg-foreground", stroke: "hsl(var(--foreground))" },
   over: { dot: "bg-destructive", stroke: "#dc2626" },
 }

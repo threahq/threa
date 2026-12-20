@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { toast } from "sonner"
-import { Loader2, Sparkles } from "lucide-react"
+import { Loader2, Split } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDialog,
@@ -120,7 +120,7 @@ export function ConversationSplitDialog({
       <ResponsiveDialogContent>
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden />
+            <Split className="h-4 w-4 text-muted-foreground" aria-hidden />
             Split with AI
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription>

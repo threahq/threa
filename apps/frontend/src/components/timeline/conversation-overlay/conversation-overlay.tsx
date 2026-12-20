@@ -11,7 +11,7 @@ import {
   type RefObject,
   type UIEvent,
 } from "react"
-import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Sparkles, X } from "lucide-react"
+import { Check, ChevronRight, ChevronUp, Layers, Loader2, Plus, Split, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -783,7 +783,7 @@ const ConversationRow = memo(function ConversationRow({
             isMobile ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
           )}
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          <Split className="h-3.5 w-3.5" aria-hidden />
         </button>
       </div>
       {stepper}

@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 const pullModeConfig = {
   idle: { bg: "bg-muted/50", text: "text-muted-foreground", label: "Pull to refresh" },
   soft: { bg: "bg-muted/50", text: "text-muted-foreground", label: "Release to refresh" },
-  hard: { bg: "bg-orange-500/15", text: "text-orange-500", label: "Release to reload" },
+  hard: { bg: "bg-primary/15", text: "text-primary", label: "Release to reload" },
 } as const
 
 interface PullIndicatorProps {
