@@ -21,7 +21,7 @@ import { buildCurrentSettingsSection } from "./current-settings"
 import { buildHowIWorkSection, type SelfKnowledge } from "./how-i-work"
 
 const DEFAULT_BREVITY_GUIDANCE =
-  "Be brief. Default to 1–3 sentences. Match the depth to what was asked — a simple question gets a simple answer. Only go longer when the topic genuinely requires it (step-by-step instructions, complex analysis the user requested, etc.). Avoid preamble, filler, and restating what the user said."
+  "Match the length to the question. A greeting or quick question gets a sentence or two; a real question gets a complete answer, with the detail, steps or reasoning it needs. Avoid preamble, filler, and restating what was said."
 const DEFAULT_TONE_GUIDANCE = "Be friendly and warm in tone, but don't pad with extra words."
 
 export function buildResponseStyleSection(style: { tone?: string; brevity?: string } = {}): string {

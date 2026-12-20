@@ -242,6 +242,9 @@ const MESSAGE_SEARCH_TOOLS: ReadonlySet<string> = new Set<CardToolName>([
   AgentToolNames.SEARCH_MESSAGES,
 ])
 
+const SESSION_MEMORY =
+  "You keep your session in this conversation: your earlier messages, tool calls and their results here are your own, with the older part summarised once it gets long."
+
 function memoryLine(self: SelfKnowledge, toolNames: readonly string[]): string {
   if (self.sealed) {
     return "Nothing said here becomes a memo, because the server can't read it. Between conversations you remember only through summaries of your earlier sessions in this stream."
@@ -252,12 +255,12 @@ function memoryLine(self: SelfKnowledge, toolNames: readonly string[]): string {
       ? "Memory capture is on here, so decisions, facts and how-tos from this conversation can become memos the workspace can recall later. Casual chat usually becomes none."
       : `Memory capture is off here, so nothing from this conversation becomes a memo${onRequest}.`
   if (self.access === null) {
-    return `${capture} Between conversations you remember only through summaries of your earlier sessions in this stream.`
+    return `${capture} ${SESSION_MEMORY}`
   }
   if (!wiresAny(toolNames, MESSAGE_SEARCH_TOOLS)) {
-    return `${capture} Between conversations you remember only through memos and summaries of your earlier sessions in this stream.`
+    return `${capture} ${SESSION_MEMORY} Other conversations reach you only through memos.`
   }
-  return `${capture} As time passes, the few messages that settled something get buried in the past under everything said since. A memo condenses what they settled into one clear entry, so a search still finds it long after, and nobody has to piece those messages back together each time. Memos are not the only record, though: every message stays searchable whether or not it became a memo, so you can find this conversation, or any other within your reach, again by searching. Between conversations you also have summaries of your earlier sessions in this stream. Never suggest something is lost because it wasn't saved as a memo.`
+  return `${capture} As time passes, the few messages that settled something get buried in the past under everything said since. A memo condenses what they settled into one clear entry, so a search still finds it long after, and nobody has to piece those messages back together each time. Memos are not the only record, though: every message stays searchable whether or not it became a memo, so you can find this conversation, or any other within your reach, again by searching. ${SESSION_MEMORY} Never suggest something is lost because it wasn't saved as a memo.`
 }
 
 export function buildHowIWorkSection(persona: CardPersona, self: SelfKnowledge, toolNames: readonly string[]): string {

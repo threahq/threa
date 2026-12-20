@@ -45,6 +45,8 @@ describe("buildHowIWorkSection", () => {
     expect(card).toContain("including memories private to them")
     expect(card).toContain("Threa may rerun a reply that fails its checks on `openrouter:openai/gpt-5.6-terra`")
     expect(card).toContain("Memory capture is on here")
+    expect(card).toContain("your earlier messages, tool calls and their results here are your own")
+    expect(card).not.toContain("summaries of your earlier sessions")
   })
 
   test("should defer to the enclave's tools, drop escalation and mention no memos when sealed", () => {
