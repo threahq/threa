@@ -5,7 +5,7 @@ description: Systematically triage and respond to PR review comments. Use when a
 
 # Respond to PR Review
 
-Every review comment gets one explicit disposition, judged on technical merit, never on the reviewer's severity label. CodeRabbit runs on project rules (`docs/invariants.md`); treat it like human review.
+Every review comment gets one explicit disposition, judged on technical merit, never on the reviewer's severity label. Findings from `/code-review` and other bots get the same treatment as human review.
 
 - **Accept**: real; fix it in this PR and reply with the fix.
 - **Acknowledge**: real but out of scope; reply with why and the planned follow-up. Leave the thread open.

@@ -1,6 +1,6 @@
 # Invariants
 
-The rules Threa code holds to. Lint messages, CodeRabbit and reviews cite them by id (`INV-n`). Most are enforced by a lint rule, a type or a test; this file is the registry those checks point back to, not guidance loaded into every agent session.
+The rules Threa code holds to. Lint messages and reviews cite them by id (`INV-n`). Most are enforced by a lint rule, a type or a test; this file is the registry those checks point back to, not guidance loaded into every agent session.
 
 Lint layout: one rule per file in `eslint/rules/<rule>.js` with its proof in `<rule>.test.ts`, allowlists in `eslint/allowlists/`, ratchets in `eslint/ratchets/` built on `eslint/lib/ratchet.ts` (per-file counts only fall, a new file is rejected, `eslint-disable` doesn't count). `lint:ox` scans every first-party tree (`eslint/ratchets/lint-coverage.test.ts`); oxlint-converted app configs exempt files with `exemptionBlock()`, never `ignores`. Root `bun run lint` runs the proofs.
 

@@ -55,10 +55,10 @@ Changes contain both `before` and `after` values for updates. Do not infer CI fa
    - Every required check/status is successful; none queued or in progress.
    - No unresolved review thread or unhandled new/edited comment remains.
    - Latest applicable human reviews satisfy repository policy; no current change-request review remains.
-   - Mergeability is acceptable and CodeRabbit is no longer processing.
+   - Mergeability is acceptable.
 7. Merge only when the user's requested condition is satisfied. Never treat a timeout as success.
 
-GitHub has no generic “handled comment” state. Determine handling from thread resolution/replies and project review policy. CodeRabbit's processing marker is bot-specific comment content, so inspect current comments rather than baking wording into the watcher.
+GitHub has no generic “handled comment” state. Determine handling from thread resolution/replies and project review policy.
 
 ## Injection limits
 
