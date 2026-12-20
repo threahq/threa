@@ -49,7 +49,6 @@ export function ClusterRow({
   onRefine,
 }: ClusterRowProps) {
   const { conversation, hits } = cluster
-  // Matching messages explain themselves; a topic-only card's message is its opening, not a match.
   const topicOnly = cluster.matchedVia.includes("topic") && !cluster.matchedVia.includes("message")
   const hasChips = topicOnly || memos.length > 0
   const visibleHits = expanded ? hits : hits.slice(0, VISIBLE_HITS)
@@ -92,7 +91,6 @@ export function ClusterRow({
       </span>
     </>
   )
-  // Scratchpad and aside conversations are never named, so the stream name is their title.
   const conversationTitle = conversation ? (conversation.topicSummary ?? conversation.summary) : null
   const streamAsTitle = showStreamLabel && conversation !== null && conversationTitle === null
   const streamLine =

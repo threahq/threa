@@ -14,7 +14,6 @@ export function extractSearchTerms(searchText: string): string[] {
   return terms
 }
 
-/** "Pierre's," highlights "Pierre": a bare word drops edge punctuation and a possessive. */
 function bareWord(word: string): string {
   return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
 }
