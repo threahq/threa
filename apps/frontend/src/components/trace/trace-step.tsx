@@ -985,7 +985,6 @@ function SubstepTimeline({
         />
         {substeps.map((substep, i) => {
           const isLast = i === substeps.length - 1
-          const showPulse = isLast && isLive
           const offset = firstAt && !isLast ? formatPhaseOffset(firstAt, substep.at) : null
           return (
             <li
@@ -1000,12 +999,6 @@ function SubstepTimeline({
                 aria-hidden
                 className="absolute -left-[18px] top-[5px] inline-flex h-[9px] w-[9px] items-center justify-center"
               >
-                {showPulse && (
-                  <span
-                    className="absolute inset-0 rounded-full animate-activity-pulse"
-                    style={{ background: hueColor, opacity: 0.35 }}
-                  />
-                )}
                 <span
                   className="relative h-[7px] w-[7px] rounded-full"
                   style={{

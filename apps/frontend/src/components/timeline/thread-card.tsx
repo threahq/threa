@@ -114,10 +114,7 @@ export function ThreadCard({
           </span>
         )}
         {isActive && (
-          <span className="relative flex h-1.5 w-1.5" aria-label="Session active">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold/60 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-gold" />
-          </span>
+          <span className="inline-flex h-1.5 w-1.5 rounded-full bg-gold" role="img" aria-label="Session active" />
         )}
         {summary && (
           <>

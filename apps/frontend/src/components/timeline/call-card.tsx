@@ -177,10 +177,7 @@ export function CallCard({ event, workspaceId, streamId, endedPatch, isThreadPar
           {isLive ? (
             <>
               <p className="flex items-center gap-2 text-[13px] font-medium text-foreground/90">
-                <span
-                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold animate-activity-pulse"
-                  aria-hidden="true"
-                />
+                <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
                 Call in progress
                 <CallDurationTicker startedAt={payload.startedAt} />
               </p>

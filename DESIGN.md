@@ -51,8 +51,9 @@ the back office; the public site adds one marketing display face (§1.3).
 `tailwind.config.js`: entries are `0.2s ease-out` (`fade-in`,
 `accordion-down`); the one "satisfying" entry is `thread-grow` at `450ms
 cubic-bezier(0.22, 1, 0.36, 1)` (a gentle settle, no overshoot); ambient
-loops are `2s ease-in-out infinite` (`activity-pulse`, `ariadne-breathe`,
-`topbar-shimmer`). There are no spring physics, no bounce, no flips. The
+loops are `2s ease-in-out infinite` (`ariadne-breathe`, `topbar-shimmer`).
+Status dots (agent working, call live) are still; a running agent shows the
+spinning `LoaderCircle`. There are no spring physics, no bounce, no flips. The
 Ariadne icon "breathes"; the topbar "shimmers"; an arriving message fades
 its primary tint to transparent over 2s and disappears. Anything louder
 than this is wrong for Threa. Reduced-motion users get every duration
@@ -247,7 +248,6 @@ types, each with `{hue, saturation, lightness}`. See §6.
 Defined in `index.css`:
 
 - `.ink-link` — the one link style: ink text, 1px underline at 40% ink, full ink on hover.
-- `.input-glow-wrapper` — faint ink halo on `:focus-within`.
 - `.kbd-hint` — muted bg, mono, 11px — used in quick-switcher footer.
 
 In-stream search uses the CSS Custom Highlight API (`::highlight(stream-search)`
