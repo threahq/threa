@@ -47,7 +47,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-const MIN_BARE_WORD_CHARS = 3
+const WORD_CHAR = "[\\p{L}\\p{M}\\p{N}]"
 
 function bareWord(term: string): string {
   return term.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
@@ -56,9 +56,10 @@ function bareWord(term: string): string {
 function highlightPattern(terms: string[]): RegExp {
   const variants = terms.flatMap((term) => {
     const bare = bareWord(term)
-    return bare !== term && bare.length >= MIN_BARE_WORD_CHARS ? [term, bare] : [term]
+    const wholeBare = `(?<!${WORD_CHAR})${escapeRegExp(bare)}(?!${WORD_CHAR})`
+    return bare && bare !== term ? [escapeRegExp(term), wholeBare] : [escapeRegExp(term)]
   })
-  return new RegExp(variants.map(escapeRegExp).join("|"), "gi")
+  return new RegExp(variants.join("|"), "giu")
 }
 
 export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
