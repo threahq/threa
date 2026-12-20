@@ -1,19 +1,22 @@
 import { DisabledAnalyticsReporter } from "@threahq/backend-common"
 import type { EvalSuite, EvalContext } from "../../framework/types"
-import { companionCases, type CompanionInput, type CompanionExpected } from "./cases"
-import type { CompanionOutput, CompanionMessage, CompanionTrajectoryStep } from "./types"
+import { companionCases, type CompanionInput, type CompanionExpected, type CompanionHistoryMessage } from "./cases"
+import type { CompanionOutput, CompanionTrajectoryStep, CompanionTurn } from "./types"
 import {
   shouldRespondEvaluator,
   contentContainsEvaluator,
   contentContainsAnyEvaluator,
   contentNotContainsEvaluator,
   brevityEvaluator,
+  minWordsEvaluator,
   asksQuestionEvaluator,
   webSearchUsageEvaluator,
   webSearchQueryEvaluator,
   guideUsageEvaluator,
   wholePageReadEvaluator,
   lookupBeforeAnswerEvaluator,
+  sessionAnswerEvaluator,
+  ownClaimsEvaluator,
   createResponseQualityEvaluator,
   createToneEvaluator,
   createLanguageEvaluator,
@@ -28,6 +31,7 @@ import {
   PersonaAgent,
   type PersonaAgentInput,
   type PersonaAgentDeps,
+  type AgentSessionStep,
   WorkspaceAgent,
   PeopleResolver,
   GeneralResearcher,
@@ -61,10 +65,17 @@ import { WorkspaceAIResidencyPolicy } from "../../../src/features/ai-usage"
 import type { StorageProvider } from "../../../src/lib/storage/s3-client"
 import { EventService } from "../../../src/features/messaging"
 import type { Server } from "socket.io"
+import type { Pool } from "pg"
 import { parseMarkdown } from "@threahq/prosemirror"
-import { AuthorTypes, ContextIntents, ContextRefKinds, MemoTypes, StreamTypes } from "@threahq/types"
+import { BotRepository } from "../../../src/features/public-api"
+import { AuthorTypes, type AuthorType, ContextIntents, ContextRefKinds, MemoTypes, StreamTypes } from "@threahq/types"
 import { ulid } from "ulid"
-import { memoId as generateMemoId, streamId as generateStreamId, userId as generateUserId } from "../../../src/lib/id"
+import {
+  botId as generateBotId,
+  memoId as generateMemoId,
+  streamId as generateStreamId,
+  userId as generateUserId,
+} from "../../../src/lib/id"
 import { insertEvalPersona } from "../../framework/eval-persona"
 import { loadGuideArticles } from "@threahq/user-guide"
 
@@ -95,13 +106,20 @@ function mapStreamTypeToDbStreamType(
   return STREAM_TYPE_TO_DB_STREAM_TYPE[streamType]
 }
 
+async function setMessageCreatedAt(pool: Pool, messageId: string, createdAt: string): Promise<void> {
+  const date = new Date(createdAt)
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid eval message createdAt: ${createdAt}`)
+  }
+  await pool.query(`UPDATE messages SET created_at = $1 WHERE id = $2`, [date, messageId])
+}
+
 async function setupTestData(
   input: CompanionInput,
   ctx: EvalContext
 ): Promise<{
   personaId: string
   streamId: string
-  messageId: string
 }> {
   const pool = ctx.pool
   const modelConfig = getModelConfig(ctx)
@@ -176,17 +194,45 @@ async function setupTestData(
   const userPreferencesService = new UserPreferencesService(pool)
   await userPreferencesService.updatePreferences(ctx.workspaceId, ctx.userId, { timezone: input.timezone ?? "UTC" })
 
-  const setMessageCreatedAt = async (messageId: string, createdAt: string): Promise<void> => {
-    const date = new Date(createdAt)
-    if (Number.isNaN(date.getTime())) {
-      throw new Error(`Invalid eval message createdAt: ${createdAt}`)
-    }
-    await pool.query(`UPDATE messages SET created_at = $1 WHERE id = $2`, [date, messageId])
+  const otherAuthors = new Map<string, { id: string; type: AuthorType }>()
+  const resolveAuthor = async (msg: CompanionHistoryMessage): Promise<{ id: string; type: AuthorType }> => {
+    if (msg.role === "user") return { id: ctx.userId, type: AuthorTypes.USER }
+    if (msg.role === "assistant") return { id: testPersonaId, type: AuthorTypes.PERSONA }
+    const key = `${msg.role}:${msg.name}`
+    const known = otherAuthors.get(key)
+    if (known) return known
+    const suffix = ulid().toLowerCase().slice(-8)
+    const author =
+      msg.role === "bot"
+        ? {
+            id: (
+              await BotRepository.create(pool, {
+                id: generateBotId(),
+                workspaceId: ctx.workspaceId,
+                type: "shared",
+                ownerUserId: null,
+                slug: `eval-bot-${suffix}`,
+                name: msg.name,
+              })
+            ).id,
+            type: AuthorTypes.BOT,
+          }
+        : {
+            id: await insertEvalPersona(pool, {
+              template: templatePersona,
+              model: modelConfig.model,
+              slugPrefix: "eval-other-persona",
+              name: msg.name,
+            }),
+            type: AuthorTypes.PERSONA,
+          }
+    otherAuthors.set(key, author)
+    return author
   }
 
   const seedConversationHistory = async (
     targetStreamId: string,
-    history: Array<{ role: "user" | "assistant"; content: string; createdAt?: string }>,
+    history: CompanionHistoryMessage[],
     pinTimeIso?: string
   ): Promise<void> => {
     const pinMs = pinTimeIso ? new Date(pinTimeIso).getTime() : undefined
@@ -195,20 +241,19 @@ async function setupTestData(
     }
     for (let i = 0; i < history.length; i++) {
       const msg = history[i]
-      const authorId = msg.role === "user" ? ctx.userId : testPersonaId
-      const authorType = msg.role === "user" ? AuthorTypes.USER : AuthorTypes.PERSONA
+      const author = await resolveAuthor(msg)
       const message = await eventService.createMessage({
         workspaceId: ctx.workspaceId,
         streamId: targetStreamId,
-        authorId,
-        authorType,
+        authorId: author.id,
+        authorType: author.type,
         contentJson: parseMarkdown(msg.content),
         contentMarkdown: msg.content,
       })
       const syntheticCreatedAt =
         msg.createdAt ?? (pinMs !== undefined ? new Date(pinMs - (history.length - i) * 1000).toISOString() : undefined)
       if (syntheticCreatedAt) {
-        await setMessageCreatedAt(message.id, syntheticCreatedAt)
+        await setMessageCreatedAt(pool, message.id, syntheticCreatedAt)
       }
     }
   }
@@ -294,22 +339,42 @@ async function setupTestData(
     })
   }
 
-  const triggerMessage = await eventService.createMessage({
-    workspaceId: ctx.workspaceId,
-    streamId: testStreamId,
-    authorId: ctx.userId,
-    authorType: AuthorTypes.USER,
-    contentJson: parseMarkdown(input.message),
-    contentMarkdown: input.message,
-  })
-  if (input.currentTime) {
-    await setMessageCreatedAt(triggerMessage.id, input.currentTime)
-  }
-
   return {
     personaId: testPersonaId,
     streamId: testStreamId,
-    messageId: triggerMessage.id,
+  }
+}
+
+async function postUserTurn(ctx: EvalContext, streamId: string, content: string, createdAt?: string): Promise<string> {
+  const message = await new EventService(ctx.pool).createMessage({
+    workspaceId: ctx.workspaceId,
+    streamId,
+    authorId: ctx.userId,
+    authorType: AuthorTypes.USER,
+    contentJson: parseMarkdown(content),
+    contentMarkdown: content,
+  })
+  if (createdAt) {
+    await setMessageCreatedAt(ctx.pool, message.id, createdAt)
+  }
+  return message.id
+}
+
+function toTrajectoryStep(step: AgentSessionStep): CompanionTrajectoryStep {
+  return {
+    stepType: step.stepType,
+    completed: step.completedAt !== null,
+    sourceUrls: (step.sources ?? []).flatMap((source) => (typeof source.url === "string" ? [source.url] : [])),
+    sourceMemoIds: (step.sources ?? []).flatMap((source) => (source.memoId ? [source.memoId] : [])),
+    sourceStreamIds: (step.sources ?? []).flatMap((source) => (source.streamId ? [source.streamId] : [])),
+    sourceMessageIds: (step.sources ?? []).flatMap((source) => (source.messageId ? [source.messageId] : [])),
+    durationMs: step.completedAt ? step.completedAt.getTime() - step.startedAt.getTime() : null,
+    ...(step.stepType === "tool_error" ||
+    step.stepType === "tool_call" ||
+    step.stepType === "workspace_search" ||
+    step.stepType === "visit_page"
+      ? { content: typeof step.content === "string" ? Array.from(step.content).slice(0, 4000).join("") : null }
+      : {}),
   }
 }
 
@@ -340,7 +405,7 @@ export async function runCompanionTask(
       )
     }
 
-    const { personaId, streamId, messageId } = await setupTestData(input, ctx)
+    const { personaId, streamId } = await setupTestData(input, ctx)
     let createdThreadId: string | undefined
 
     const embeddingService = new EmbeddingService({ ai: ctx.ai })
@@ -545,65 +610,68 @@ export async function runCompanionTask(
       createThread,
     })
 
-    const agentInput: PersonaAgentInput = {
-      workspaceId: ctx.workspaceId,
-      streamId,
-      messageId,
-      personaId,
-      serverId: `eval-server-${ulid()}`,
-      initiatingUserId: ctx.userId,
-      purpose: input.trigger === "mention" ? { kind: "mention" } : { kind: "catch_up" },
-      currentTime: input.currentTime ? new Date(input.currentTime) : undefined,
+    const runTurn = async (
+      message: string
+    ): Promise<
+      CompanionTurn & { toolCalls: CompanionOutput["toolCalls"]; recalledMemoIds: string[]; error?: string }
+    > => {
+      const messageId = await postUserTurn(ctx, streamId, message, input.currentTime)
+      const agentInput: PersonaAgentInput = {
+        workspaceId: ctx.workspaceId,
+        streamId,
+        messageId,
+        personaId,
+        serverId: `eval-server-${ulid()}`,
+        initiatingUserId: ctx.userId,
+        purpose: input.trigger === "mention" ? { kind: "mention" } : { kind: "catch_up" },
+        currentTime: input.currentTime ? new Date(input.currentTime) : undefined,
+      }
+
+      firstReplyMs = undefined
+      runStartedAt = Date.now()
+      const runResult = await personaAgent.run(agentInput)
+      let error: string | undefined
+      if (runResult.status === "failed") {
+        const session = runResult.sessionId
+          ? await AgentSessionRepository.findById(ctx.pool, ctx.workspaceId, runResult.sessionId)
+          : null
+        error = `agent session failed: ${session?.error ?? "no error recorded"}`
+      }
+
+      const responseStreamId = input.trigger === "mention" && createdThreadId ? createdThreadId : streamId
+      const allMessages = await MessageRepository.list(ctx.pool, ctx.workspaceId, responseStreamId, { limit: 100 })
+      const triggerMessage = allMessages.find((m) => m.id === messageId)
+      const agentMessages = allMessages.filter(
+        (m) => m.authorId === personaId && (!triggerMessage || m.sequence > triggerMessage.sequence)
+      )
+
+      const steps =
+        runResult.sessionId == null
+          ? []
+          : await AgentSessionRepository.findStepsBySession(ctx.pool, ctx.workspaceId, runResult.sessionId)
+
+      return {
+        message,
+        messages: agentMessages.map((m) => ({ content: m.contentMarkdown })),
+        toolCalls: steps
+          .filter((step) => step.stepType === "web_search" && step.completedAt !== null)
+          .map((step) => ({
+            name: "web_search",
+            args: { query: typeof step.content === "string" ? step.content : undefined },
+          })),
+        trajectory: steps.map(toTrajectoryStep),
+        recalledMemoIds: readRecalledMemoIds(steps),
+        error,
+      }
     }
 
-    runStartedAt = Date.now()
-    const runResult = await personaAgent.run(agentInput)
-    let error: string | undefined
-    if (runResult.status === "failed") {
-      const session = runResult.sessionId
-        ? await AgentSessionRepository.findById(ctx.pool, ctx.workspaceId, runResult.sessionId)
-        : null
-      error = `agent session failed: ${session?.error ?? "no error recorded"}`
+    const earlierTurns: CompanionTurn[] = []
+    for (const turn of input.earlierTurns ?? []) {
+      const { message, messages, trajectory, error } = await runTurn(turn.message)
+      if (error) throw new Error(`earlier turn "${turn.message}" failed: ${error}`)
+      earlierTurns.push({ message, messages, trajectory })
     }
-
-    const responseStreamId = input.trigger === "mention" && createdThreadId ? createdThreadId : streamId
-    const allMessages = await MessageRepository.list(ctx.pool, ctx.workspaceId, responseStreamId, { limit: 100 })
-    const triggerMessage = allMessages.find((m) => m.id === messageId)
-    const agentMessages = allMessages.filter(
-      (m) => m.authorId === personaId && (!triggerMessage || m.sequence > triggerMessage.sequence)
-    )
-
-    const messages: CompanionMessage[] = agentMessages.map((m) => ({
-      content: m.contentMarkdown,
-    }))
-
-    const steps =
-      runResult.sessionId == null
-        ? []
-        : await AgentSessionRepository.findStepsBySession(ctx.pool, ctx.workspaceId, runResult.sessionId)
-
-    const toolCalls = steps
-      .filter((step) => step.stepType === "web_search" && step.completedAt !== null)
-      .map((step) => ({
-        name: "web_search",
-        args: { query: typeof step.content === "string" ? step.content : undefined },
-      }))
-
-    const trajectory: CompanionTrajectoryStep[] = steps.map((step) => ({
-      stepType: step.stepType,
-      completed: step.completedAt !== null,
-      sourceUrls: (step.sources ?? []).flatMap((source) => (typeof source.url === "string" ? [source.url] : [])),
-      sourceMemoIds: (step.sources ?? []).flatMap((source) => (source.memoId ? [source.memoId] : [])),
-      sourceStreamIds: (step.sources ?? []).flatMap((source) => (source.streamId ? [source.streamId] : [])),
-      sourceMessageIds: (step.sources ?? []).flatMap((source) => (source.messageId ? [source.messageId] : [])),
-      durationMs: step.completedAt ? step.completedAt.getTime() - step.startedAt.getTime() : null,
-      ...(step.stepType === "tool_error" ||
-      step.stepType === "tool_call" ||
-      step.stepType === "workspace_search" ||
-      step.stepType === "visit_page"
-        ? { content: typeof step.content === "string" ? Array.from(step.content).slice(0, 4000).join("") : null }
-        : {}),
-    }))
+    const { messages, toolCalls, trajectory, recalledMemoIds, error } = await runTurn(input.message)
 
     return {
       input,
@@ -611,8 +679,9 @@ export async function runCompanionTask(
       responded: messages.length > 0,
       toolCalls,
       trajectory,
+      ...(earlierTurns.length > 0 ? { earlierTurns } : {}),
       firstReplyMs,
-      recalledMemoIds: readRecalledMemoIds(steps),
+      recalledMemoIds,
       error,
     }
   } catch (error) {
@@ -639,12 +708,15 @@ export const companionSuite: EvalSuite<CompanionInput, CompanionOutput, Companio
     contentContainsAnyEvaluator,
     contentNotContainsEvaluator,
     brevityEvaluator,
+    minWordsEvaluator,
     asksQuestionEvaluator,
     webSearchUsageEvaluator,
     webSearchQueryEvaluator,
     guideUsageEvaluator,
     wholePageReadEvaluator,
     lookupBeforeAnswerEvaluator,
+    sessionAnswerEvaluator,
+    ownClaimsEvaluator,
     createResponseQualityEvaluator(),
     createToneEvaluator(),
     createLanguageEvaluator(),

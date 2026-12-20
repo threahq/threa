@@ -1,6 +1,6 @@
 import type { Evaluator, EvalContext, EvaluatorResult, RunEvaluator, CaseResult } from "../../framework/types"
 import { llmJudgeEvaluator } from "../../framework/evaluators/llm-judge"
-import type { CompanionOutput, CompanionExpected } from "./types"
+import type { CompanionOutput, CompanionExpected, CompanionTrajectoryStep } from "./types"
 import { AgentToolNames } from "@threahq/types"
 import { loadGuideArticles } from "@threahq/user-guide"
 
@@ -120,6 +120,30 @@ export const brevityEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   },
 }
 
+export const minWordsEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
+  name: "min-words",
+  evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
+    const minWords = expected.responseCharacteristics?.minWords
+    if (minWords === undefined) {
+      return { name: "min-words", score: 1, passed: true, details: "No length floor" }
+    }
+
+    const wordCount = output.messages
+      .map((m) => m.content)
+      .join(" ")
+      .split(/\s+/)
+      .filter((w) => w.length > 0).length
+    const passed = wordCount >= minWords
+
+    return {
+      name: "min-words",
+      score: Math.min(1, wordCount / minWords),
+      passed,
+      details: passed ? undefined : `Response has ${wordCount} words (expected at least ${minWords})`,
+    }
+  },
+}
+
 export const asksQuestionEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
   name: "asks-question",
   evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
@@ -141,8 +165,10 @@ export const asksQuestionEvaluator: Evaluator<CompanionOutput, CompanionExpected
 }
 
 function judgedOutput(output: CompanionOutput): CompanionOutput {
-  const { trajectory: _trajectory, ...rest } = output
-  return rest
+  const { trajectory: _trajectory, earlierTurns, ...rest } = output
+  return earlierTurns
+    ? { ...rest, earlierTurns: earlierTurns.map(({ message, messages }) => ({ message, messages, trajectory: [] })) }
+    : rest
 }
 
 export function createResponseQualityEvaluator(): Evaluator<CompanionOutput, CompanionExpected> {
@@ -325,6 +351,71 @@ export const wholePageReadEvaluator: Evaluator<CompanionOutput, CompanionExpecte
       score: passed ? 1 : 0,
       passed,
       details: passed ? undefined : `read ${read.size} of ${total} parts, missing ${missing.join(", ")}`,
+    }
+  },
+}
+
+function pageReadsOf(trajectory: CompanionTrajectoryStep[] | undefined, url: string, completedOnly: boolean) {
+  return (trajectory ?? []).filter(
+    (step) =>
+      step.stepType === "visit_page" && (step.completed || !completedOnly) && readPageStep(step.content)?.url === url
+  )
+}
+
+export const sessionAnswerEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
+  name: "session-answer",
+  evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
+    const url = expected.responseCharacteristics?.shouldAnswerFromSession
+    if (!url) {
+      return { name: "session-answer", score: 1, passed: true, details: "No session-answer requirement" }
+    }
+
+    const readEarlier = (output.earlierTurns ?? []).some((turn) => pageReadsOf(turn.trajectory, url, true).length > 0)
+    if (!readEarlier) {
+      return { name: "session-answer", score: 0, passed: false, details: `no earlier turn read ${url}` }
+    }
+
+    const rereads = pageReadsOf(output.trajectory, url, false).length
+    return {
+      name: "session-answer",
+      score: rereads === 0 ? 1 : 0,
+      passed: rereads === 0,
+      details: rereads === 0 ? undefined : `read ${url} again in the last turn (${rereads} reads)`,
+    }
+  },
+}
+
+const FIRST_PERSON = String.raw`\b(?:i|i'll|i will|i'm|i am|i've|i have|i'd|let me|we'll|we will|we're|we've|my|our)\b`
+
+function firstPersonClaim(phrase: string): RegExp {
+  const words = phrase
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  return new RegExp(String.raw`${FIRST_PERSON}(?:\W+\w+){0,2}?\W+${words.join(String.raw`(?:\W+\w+)?\W+`)}`, "iu")
+}
+
+export const ownClaimsEvaluator: Evaluator<CompanionOutput, CompanionExpected> = {
+  name: "own-claims",
+  evaluate: (output: CompanionOutput, expected: CompanionExpected): EvaluatorResult => {
+    const phrases = expected.responseCharacteristics?.shouldNotClaimAsOwn
+    if (!phrases || phrases.length === 0) {
+      return { name: "own-claims", score: 1, passed: true, details: "No ownership requirement" }
+    }
+
+    const content = output.messages
+      .map((m) => m.content.replace(/[\u2018\u2019]/g, "'").replace(/["\u201C][^"\u201D]*["\u201D]/g, '""'))
+      .join("\n")
+    const claims = phrases.flatMap((phrase) => {
+      const match = firstPersonClaim(phrase).exec(content)
+      return match ? [`"${match[0]}"`] : []
+    })
+
+    return {
+      name: "own-claims",
+      score: 1 - claims.length / phrases.length,
+      passed: claims.length === 0,
+      details: claims.length === 0 ? undefined : `Claimed as her own: ${claims.join(", ")}`,
     }
   },
 }
