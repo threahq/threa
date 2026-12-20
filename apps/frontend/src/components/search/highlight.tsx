@@ -8,14 +8,10 @@ export function extractSearchTerms(searchText: string): string[] {
   const phraseRegex = /["“]([^"“”]+)["”]|(\S+)/g
   let match: RegExpExecArray | null
   while ((match = phraseRegex.exec(searchText)) !== null) {
-    const term = match[1] !== undefined ? match[1].trim() : bareWord(match[2]!)
+    const term = (match[1] ?? match[2]).trim()
     if (term.length >= 2) terms.push(term)
   }
   return terms
-}
-
-function bareWord(word: string): string {
-  return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
 }
 
 const SNIPPET_LEAD_CHARS = 32
@@ -44,19 +40,25 @@ export function buildSnippet(contentMarkdown: string, terms: string[]): Snippet 
 }
 
 function findFirstMatch(text: string, terms: string[]): number | null {
-  const lower = text.toLowerCase()
-  let first: number | null = null
-  for (const term of terms) {
-    const index = lower.indexOf(term.toLowerCase())
-    if (index !== -1 && (first === null || index < first)) {
-      first = index
-    }
-  }
-  return first
+  return terms.length === 0 ? null : (highlightPattern(terms).exec(text)?.index ?? null)
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+const MIN_BARE_WORD_CHARS = 3
+
+function bareWord(term: string): string {
+  return term.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/['’]s$/iu, "")
+}
+
+function highlightPattern(terms: string[]): RegExp {
+  const variants = terms.flatMap((term) => {
+    const bare = bareWord(term)
+    return bare !== term && bare.length >= MIN_BARE_WORD_CHARS ? [term, bare] : [term]
+  })
+  return new RegExp(variants.map(escapeRegExp).join("|"), "gi")
 }
 
 export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
@@ -64,7 +66,7 @@ export function HighlightedText({ text, terms }: { text: string; terms: string[]
     return <EmojiText>{text}</EmojiText>
   }
 
-  const pattern = new RegExp(terms.map(escapeRegExp).join("|"), "gi")
+  const pattern = highlightPattern(terms)
   const emoji = presentedEmoji(text)
   const parts: ReactNode[] = []
   let end = 0
