@@ -547,7 +547,7 @@ describe("Ariadne replays her own session", () => {
     })
   })
 
-  test("should keep her system prompt fixed and store the thread's origin once when ten turns run in a minute apart", async () => {
+  test("should keep her system prompt fixed and store the stream context and thread origin once when ten turns run a minute apart", async () => {
     const seeded = await seed()
     const reply = await post(
       seeded.workspace,
@@ -587,7 +587,13 @@ describe("Ariadne replays her own session", () => {
     }).toEqual({
       systemPrompts: 1,
       headings: [
-        ["## Invocation Context", STANDING, "## Discussion This Thread Was Spawned From", "## Current Time"],
+        [
+          "## Invocation Context",
+          STANDING,
+          "## Context",
+          "## Discussion This Thread Was Spawned From",
+          "## Current Time",
+        ],
         ...Array.from({ length: 9 }, () => ["## Invocation Context", STANDING, "## Current Time"]),
       ],
       historyEnd: stored.slice(0, 9).flat().length - 1,

@@ -155,6 +155,15 @@ export function formatCurrentTime(
   return `${dateStr} ${timeStr}`
 }
 
+export function buildTimeGuidanceSection(timeFormat: TimeFormat): string {
+  const formatExample = timeFormat === "12h" ? "2:30 PM" : "14:30"
+  return `\n\n## Times
+
+Each turn gives the time it started in its "## Current Time" section. Treat the latest one as the invocation-time definition of now for relative terms like today, tomorrow, yesterday, this week, recently, latest, and current. It is not your training cutoff date and not the stream creation date. Resolve relative times silently while reasoning; mention the current time only when the user asks for it.
+When referencing times, use ${timeFormat === "12h" ? "12-hour" : "24-hour"} format (e.g., ${formatExample}).
+User messages are prefixed with their send time on the current time's clock, e.g., (${formatExample}). Do not include timestamps in your responses.`
+}
+
 export function buildTemporalPromptSection(temporal: TemporalContext, participants?: ParticipantTemporal[]): string {
   const currentTimeFormatted = formatCurrentTime(
     new Date(temporal.currentTime),
@@ -168,29 +177,14 @@ export function buildTemporalPromptSection(temporal: TemporalContext, participan
     participants.length > 0 &&
     !hasSameOffset([temporal.utcOffset, ...participants.map((p) => p.utcOffset)])
 
-  const formatExample = temporal.timeFormat === "12h" ? "2:30 PM" : "14:30"
-  const formatInstruction = `When referencing times, use ${temporal.timeFormat === "12h" ? "12-hour" : "24-hour"} format (e.g., ${formatExample}).`
-  const timestampInstruction = `User messages are prefixed with their send time on the current time's clock, e.g., (${formatExample}). Do not include timestamps in your responses.`
-  const groundingInstruction =
-    "Treat the current time above as the invocation-time definition of now for relative terms like today, tomorrow, yesterday, this week, recently, latest, and current. It is not your training cutoff date and not the stream creation date. Resolve relative times silently while reasoning; mention the current time only when the user asks for it."
-
-  if (hasMixedTimezones && participants) {
-    let section = `\n\n## Current Time\n\n`
-    section += `Current time: ${currentTimeFormatted} (${temporal.utcOffset}, canonical)\n\n`
-    section += `Participant timezones:\n`
-
-    for (const p of participants) {
-      if (p.utcOffset !== temporal.utcOffset) {
-        const offsetDiff = getOffsetDifference(temporal.utcOffset, p.utcOffset)
-        section += `- ${p.name}: ${p.utcOffset} (${offsetDiff})\n`
-      }
-    }
-
-    section += `\n${groundingInstruction}\n${formatInstruction}\n${timestampInstruction}`
-    return section
+  if (!hasMixedTimezones || !participants) {
+    return `\n\n## Current Time\n\nCurrent time: ${currentTimeFormatted} (${temporal.utcOffset})`
   }
 
-  return `\n\n## Current Time\n\nCurrent time: ${currentTimeFormatted} (${temporal.utcOffset})\n\n${groundingInstruction}\n${formatInstruction}\n${timestampInstruction}`
+  const others = participants
+    .filter((p) => p.utcOffset !== temporal.utcOffset)
+    .map((p) => `- ${p.name}: ${p.utcOffset} (${getOffsetDifference(temporal.utcOffset, p.utcOffset)})`)
+  return `\n\n## Current Time\n\nCurrent time: ${currentTimeFormatted} (${temporal.utcOffset}, canonical)\n\nParticipant timezones:\n${others.join("\n")}`
 }
 
 function getOffsetDifference(canonicalOffset: string, otherOffset: string): string {
