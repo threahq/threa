@@ -60,12 +60,13 @@ export function useStreamTitlePreview(name: string): UseStreamTitlePreviewResult
       const el = anchorRef.current
       if (!el) return
       const labelRect = el.getBoundingClientRect()
+      const textLeft = labelRect.left + parseFloat(getComputedStyle(el).paddingLeft)
       const bar = el.closest("header")
       if (bar) {
         setAnchor({
           target: bar,
           inBar: true,
-          left: labelRect.left - bar.getBoundingClientRect().left,
+          left: textLeft - bar.getBoundingClientRect().left,
           top: 0,
           height: 0,
         })
@@ -73,7 +74,7 @@ export function useStreamTitlePreview(name: string): UseStreamTitlePreviewResult
         setAnchor({
           target: document.body,
           inBar: false,
-          left: labelRect.left,
+          left: textLeft,
           top: labelRect.top,
           height: labelRect.height,
         })
