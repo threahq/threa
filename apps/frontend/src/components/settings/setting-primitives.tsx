@@ -544,7 +544,7 @@ export const landingTargetProps = {
 } as const
 
 export const LANDING_TARGET_CLASS =
-  "scroll-mt-6 outline-none transition-colors duration-700 data-[highlighted=true]:bg-primary/10 data-[landed=true]:ring-2 data-[landed=true]:ring-inset data-[landed=true]:ring-ring motion-reduce:transition-none"
+  "relative isolate scroll-mt-6 outline-none before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-3 before:-z-10 before:rounded-xl before:transition-colors before:duration-700 data-[highlighted=true]:before:bg-primary/10 data-[landed=true]:before:ring-2 data-[landed=true]:before:ring-inset data-[landed=true]:before:ring-ring motion-reduce:before:transition-none"
 
 interface SettingRowLayoutProps {
   control?: ReactNode

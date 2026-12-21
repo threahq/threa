@@ -121,7 +121,7 @@ export function AgentContextSummary({
         id={settingAnchorId("stream-agent-context")}
         data-setting="stream-agent-context"
         {...landingTargetProps}
-        className={cn("divide-y divide-border overflow-hidden rounded-lg", LANDING_TARGET_CLASS)}
+        className={cn("divide-y divide-border", LANDING_TARGET_CLASS)}
       >
         {rows}
       </ul>
