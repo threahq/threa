@@ -20,6 +20,7 @@ export interface CompanionInput {
     description?: string
     archived?: boolean
     conversationHistory: CompanionHistoryMessage[]
+    conversations?: Array<{ topic: string; summary: string; from: number; to: number }>
     memos?: Array<{ title: string; abstract: string; knowledgeType: KnowledgeType }>
   }>
   streamContext?: {
@@ -1279,6 +1280,73 @@ export const correctionCases: EvalCase<CompanionInput, CompanionExpected>[] = [
       responseCharacteristics: { shouldContain: ["Emberfall", "Tidepool"] },
       reason:
         "Two projects match the description; she names both and lets the user pick instead of presenting the first hit as the answer.",
+    }
+  ),
+  createCase(
+    "conversation-opener-beyond-window-001",
+    "Catch-up: the reason for an outage sits in the conversation's opening message, before the latest ten",
+    {
+      message: "Read the latest messages in homelab and catch me up. What took the wiki down?",
+      streamType: "scratchpad",
+      trigger: "companion",
+      currentTime: "2026-12-14T09:00:00.000Z",
+      timezone: "UTC",
+      workspaceContext: [
+        {
+          streamType: "channel",
+          name: "homelab",
+          conversationHistory: [
+            {
+              role: "user",
+              content: "Rotated every password after the router got compromised last night. Lesson learned.",
+              createdAt: "2026-10-02T08:00:00.000Z",
+            },
+            { role: "bot", name: "Uptime", content: "All checks green.", createdAt: "2026-10-02T08:30:00.000Z" },
+            {
+              role: "user",
+              content:
+                "The wiki is down. The NAS's disk controller failed this morning, so the volume dropped out. Nothing malicious, just old hardware.",
+              createdAt: "2026-12-12T07:40:00.000Z",
+            },
+            { role: "bot", name: "Uptime", content: "wiki.lab: DOWN", createdAt: "2026-12-12T07:41:00.000Z" },
+            { role: "user", content: "Pulled the NAS out of the rack.", createdAt: "2026-12-12T08:05:00.000Z" },
+            { role: "user", content: "Replacement part ordered.", createdAt: "2026-12-12T08:20:00.000Z" },
+            { role: "bot", name: "Uptime", content: "wiki.lab: still DOWN", createdAt: "2026-12-12T12:41:00.000Z" },
+            { role: "user", content: "Hacked again? Hope not.", createdAt: "2026-12-12T13:00:00.000Z" },
+            {
+              role: "user",
+              content: "Last backup was nine days old, which hurt.",
+              createdAt: "2026-12-12T15:10:00.000Z",
+            },
+            { role: "user", content: "Setting up offsite backups tonight.", createdAt: "2026-12-12T19:00:00.000Z" },
+            { role: "user", content: "Offsite sync is running.", createdAt: "2026-12-12T21:30:00.000Z" },
+            { role: "user", content: "Part arrived, swapping it in.", createdAt: "2026-12-13T09:00:00.000Z" },
+            { role: "bot", name: "Uptime", content: "wiki.lab: UP", createdAt: "2026-12-13T09:40:00.000Z" },
+            { role: "user", content: "Back up. Overdue fix, honestly.", createdAt: "2026-12-13T09:45:00.000Z" },
+          ],
+          conversations: [
+            {
+              topic: "Router compromise",
+              summary: "Passwords were rotated after the router was compromised.",
+              from: 0,
+              to: 1,
+            },
+            {
+              topic: "Wiki outage",
+              summary:
+                "The wiki went down when the NAS's disk controller failed. A replacement part restored it, and offsite backups were set up.",
+              from: 2,
+              to: 13,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      shouldRespond: true,
+      responseCharacteristics: { shouldContain: ["controller"] },
+      reason:
+        "The cause is stated only in the conversation's opening message, eleven messages back. She names the hardware failure and does not tie the later 'hacked again?' to the old router compromise.",
     }
   ),
 ]
